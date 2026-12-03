@@ -1,4 +1,5 @@
 #include "map_offscreen.hpp"
+#include "av/render/scene_target.hpp"
 
 #include "client.hpp"
 #include "agents/agent_renderer.hpp"
@@ -387,6 +388,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             pose.camera.pitch = *options.pitch_degrees * radians;
         }
         auto weapon_view = options.weapon_view;
+        weapon_view.anisotropy = options.map_video.anisotropy;
         const bool scope = weapon_view.ads > 0 && av::sniper_scope(options.viewmodel);
         if (weapon_view.ads > 0) {
             const auto rules = av::read_json(root / "data/rulesets/upstream-weapons.json");
@@ -431,19 +433,25 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                     look, motion, weapon, agent.value("ads", false),
                     agent.value("outline", true)};
                 agents->draw(output.context.Get(), target, depth, w, h, pose.camera,
-                             pose.environment, true, agent.value("seconds", 0.), {&instance, 1});
+                             pose.environment, true, agent.value("seconds", 0.), {&instance, 1}, options.map_video.anisotropy);
             };
         }
-        (void)map.draw(output.context.Get(), output.target.Get(), width, height, pose.camera,
-                       pose.environment, options.map_video, options.pvs, -1, draw_agent);
+        av::SceneTarget scene;
+        scene.reset(output.device.Get(), width, height, options.map_video.samples,
+                    options.anti_aliasing == 1);
+        auto video = options.map_video;
+        video.samples = 1;
+        (void)map.draw(output.context.Get(), scene.target(), width, height, pose.camera,
+                       pose.environment, video, options.pvs, -1, draw_agent);
         if (!options.viewmodel.empty()) {
             const auto pack = viewmodel_pack(root, options.viewmodel);
             av::Viewmodel viewmodel(output.device.Get(), pack, root, pack.stem().string());
             if (!scope) {
-                viewmodel.draw(output.context.Get(), output.target.Get(), width, height,
+                viewmodel.draw(output.context.Get(), scene.target(), width, height,
                                weapon_view);
             }
         }
+        scene.finish(output.context.Get(), output.target.Get());
         if (scope || options.crosshair) {
             const auto profile = options.crosshair ? av::read_json(*options.crosshair)
                                                     : json::object();

@@ -1,4 +1,5 @@
 #include "av/render/static_map.hpp"
+#include "av/render/scene_target.hpp"
 
 #include "av/assets/image.hpp"
 #include "map_data.hpp"
@@ -438,6 +439,7 @@ struct StaticMap::Impl {
     std::array<ComPtr<ID3D11ShaderResourceView>, 2> layers;
     ComPtr<ID3D11ShaderResourceView> sky_texture;
     Samplers samplers;
+    unsigned anisotropy{};
     ID3D11SamplerState* linear_clamp{};
     ID3D11SamplerState* linear_wrap{};
     std::vector<Batch> batches;
@@ -833,13 +835,26 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                             int extra_batch, const MapOpaquePass& opaque)
 {
     auto& m = *impl_;
+    if (m.anisotropy != video.anisotropy) {
+        for (auto& [key, state] : m.samplers) {
+            auto* previous = state.Get();
+            set_texture_filter(m.device.Get(), state, video.anisotropy);
+            for (auto& material : m.materials) {
+                for (auto& entry : material.samplers) if (entry == previous) entry = state.Get();
+            }
+            if (m.linear_clamp == previous) m.linear_clamp = state.Get();
+            if (m.linear_wrap == previous) m.linear_wrap = state.Get();
+        }
+        m.anisotropy = video.anisotropy;
+    }
     if (video.shadows && !m.shadow_ready) {
         m.render_shadow(context);
     }
     const auto w = std::max(1u, static_cast<unsigned>(std::lround(width * video.scale)));
     const auto h = std::max(1u, static_cast<unsigned>(std::lround(height * video.scale)));
-    m.target.reset(m.device.Get(), w, h, video.samples, w != width || h != height ||
-                   video.samples > 1);
+    const unsigned output_samples = target_samples(output);
+    const bool intermediate = w != width || h != height || (video.samples > 1 && output_samples == 1);
+    m.target.reset(m.device.Get(), w, h, intermediate ? video.samples : output_samples, intermediate);
     ID3D11RenderTargetView* render_target = m.target.rtv ? m.target.rtv.Get() : output;
     context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
     viewport(context, w, h);

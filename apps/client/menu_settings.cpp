@@ -129,11 +129,22 @@ void Menus::settings_page(double fov, bool reflex_available)
             if (ImGui::Checkbox("RmlUi menus", &use_rml_)) {
                 save_menu_backend();
             }
-            ImGui::TextDisabled("Video changes apply after restart.");
+            ImGui::TextDisabled("Display and pipeline changes require restart.");
             int display = !settings_.borderless;
             ImGui::SetNextItemWidth(260);
             if (ImGui::Combo("Display mode", &display, "Borderless\0Windowed\0")) {
                 settings_.borderless = display == 0;
+                changed = true;
+            }
+            ImGui::SetNextItemWidth(260);
+            changed |= ImGui::Combo("Anti-Aliasing", &settings_.anti_aliasing,
+                                    "None\0FXAA\0MSAA 2x\0MSAA 4x\0");
+            constexpr std::array filtering_values{1, 2, 4, 8, 16};
+            int filtering = int(std::find(filtering_values.begin(), filtering_values.end(),
+                                          settings_.anisotropic_filtering) - filtering_values.begin());
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Anisotropic Filtering", &filtering, "Off\0" "2x\0" "4x\0" "8x\0" "16x\0")) {
+                settings_.anisotropic_filtering = filtering_values[filtering];
                 changed = true;
             }
             const auto count = GetSystemMetrics(SM_CMONITORS);

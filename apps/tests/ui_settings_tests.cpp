@@ -19,6 +19,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.monitor = 2;
     settings.cap = 480;
     settings.reflex = 2;
+    settings.anti_aliasing = 3;
+    settings.anisotropic_filtering = 16;
     settings.borderless = false;
     settings.threaded = false;
     settings.ads_toggle = false;
@@ -39,6 +41,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(loaded.monitor == 2);
     CHECK(loaded.cap == 480);
     CHECK(loaded.reflex == 2);
+    CHECK(loaded.anti_aliasing == 3);
+    CHECK(loaded.anisotropic_filtering == 16);
     CHECK_FALSE(loaded.borderless);
     CHECK_FALSE(loaded.threaded);
     CHECK_FALSE(loaded.ads_toggle);
@@ -55,6 +59,35 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(damaged.cap == defaults.cap);
     CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
+}
+
+TEST_CASE("Video settings accept only supported modes and preserve older defaults")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "video-settings/settings.json";
+    for (int aa : {0, 1, 2, 3}) {
+        for (int af : {1, 2, 4, 8, 16}) {
+            PlayerSettings settings;
+            settings.anti_aliasing = aa;
+            settings.anisotropic_filtering = af;
+            save_player_settings(path, settings);
+            const auto loaded = load_player_settings(path, {});
+            CHECK(loaded.anti_aliasing == aa);
+            CHECK(loaded.anisotropic_filtering == af);
+        }
+    }
+    for (const auto& bad : {"-1", "17", "3.5", "null", "true", "\"4\"", "{}"}) {
+        std::ofstream(path) << "{\"anti_aliasing\":" << bad
+                            << ",\"anisotropic_filtering\":" << bad << "}";
+        const auto loaded = load_player_settings(path, {});
+        CHECK(loaded.anti_aliasing == 0);
+        CHECK(loaded.anisotropic_filtering == 1);
+    }
+    std::ofstream(path) << R"({"anisotropic_filtering":3})";
+    CHECK(load_player_settings(path, {}).anisotropic_filtering == 1);
+    std::ofstream(path) << "{}";
+    const auto old = load_player_settings(path, {});
+    CHECK(old.anti_aliasing == 0);
+    CHECK(old.anisotropic_filtering == 1);
 }
 
 TEST_CASE("VALORANT import reads copies from a single fixture account")

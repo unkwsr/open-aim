@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "av/render/scene_target.hpp"
 #include "map_offscreen.hpp"
 
 #include "av/core/json.hpp"
@@ -105,6 +106,18 @@ Options parse(int argc, wchar_t** argv)
             result.pitch_degrees = real(arg());
         } else if (flag == L"--out") {
             result.output = std::filesystem::path(arg());
+        } else if (flag == L"--aa") {
+            const auto value = arg();
+            if (value == L"none") result.anti_aliasing = 0;
+            else if (value == L"fxaa") result.anti_aliasing = 1;
+            else if (value == L"msaa2") result.anti_aliasing = 2;
+            else if (value == L"msaa4") result.anti_aliasing = 3;
+            else throw std::runtime_error("--aa must be none, fxaa, msaa2 or msaa4");
+            result.map_video.samples = av::aa_samples(*result.anti_aliasing);
+        } else if (flag == L"--af") {
+            const auto value = number(arg());
+            if (!av::valid_anisotropy(value)) throw std::runtime_error("--af must be 1, 2, 4, 8 or 16");
+            result.map_video.anisotropy = value;
         } else if (flag == L"--msaa") {
             result.map_video.samples = number(arg());
             if (result.map_video.samples != 1 && result.map_video.samples != 2 &&
@@ -397,6 +410,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.cap_fps = player.cap;
                 options.reflex = static_cast<av::ReflexMode>(player.reflex);
             }
+        }
+        if (options.player) {
+            if (options.anti_aliasing) options.player->anti_aliasing = *options.anti_aliasing;
+            if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
         }
         const auto report = aimval::run(options, settings, binds);
         if (options.smoke || options.latency_report || options.menu_flow || options.play_test) {

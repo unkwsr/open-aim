@@ -66,6 +66,8 @@ struct PostConstants {
 
 struct Target {
     ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11Texture2D> resolved;
+    unsigned samples{1};
     ComPtr<ID3D11RenderTargetView> rtv;
     ComPtr<ID3D11ShaderResourceView> srv;
     unsigned width{};
@@ -78,7 +80,7 @@ constexpr int bloom_levels = 5;
 void require(HRESULT status, const char* action);
 
 Target make_target(ID3D11Device* device, unsigned width, unsigned height,
-                   DXGI_FORMAT format = DXGI_FORMAT_R16G16B16A16_FLOAT, bool with_rtv = true)
+                   DXGI_FORMAT format = DXGI_FORMAT_R16G16B16A16_FLOAT, bool with_rtv = true, unsigned samples = 1)
 {
     Target target;
     target.width = (std::max)(width, 1u);
@@ -87,7 +89,9 @@ Target make_target(ID3D11Device* device, unsigned width, unsigned height,
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = target.width;
     desc.Height = target.height;
-    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.MipLevels = desc.ArraySize = 1;
+    desc.SampleDesc.Count = samples;
+    target.samples = samples;
     desc.Format = format;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | (with_rtv ? D3D11_BIND_RENDER_TARGET : 0);
     require(device->CreateTexture2D(&desc, nullptr, &target.texture), "Create VFX target");
@@ -95,7 +99,12 @@ Target make_target(ID3D11Device* device, unsigned width, unsigned height,
         require(device->CreateRenderTargetView(target.texture.Get(), nullptr, &target.rtv),
                 "Create VFX target view");
     }
-    require(device->CreateShaderResourceView(target.texture.Get(), nullptr, &target.srv),
+    if (samples > 1) {
+        desc.SampleDesc.Count = 1;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        require(device->CreateTexture2D(&desc, nullptr, &target.resolved), "Create VFX resolve");
+    }
+    require(device->CreateShaderResourceView(target.resolved ? target.resolved.Get() : target.texture.Get(), nullptr, &target.srv),
             "Create VFX sampler view");
     return target;
 }
@@ -296,6 +305,7 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
     rasterizer.FillMode = D3D11_FILL_SOLID;
     rasterizer.CullMode = D3D11_CULL_NONE;
     rasterizer.DepthClipEnable = true;
+    rasterizer.MultisampleEnable = true;
     require(device->CreateRasterizerState(&rasterizer, &s.raster), "Create VFX rasterizer");
     // Single sided effect materials cull like Riot does. The glTF meshes wind counter clockwise
     // around their normals, so that is the front face.
@@ -386,8 +396,10 @@ void System::prepare(ID3D11RenderTargetView* target)
     ComPtr<ID3D11Texture2D> texture;
     require(resource.As(&texture), "Read the effect target");
     texture->GetDesc(&s.target_desc);
-    if (s.hdr.width != s.target_desc.Width || s.hdr.height != s.target_desc.Height) {
-        s.hdr = make_target(s.gpu.Get(), s.target_desc.Width, s.target_desc.Height);
+    if (s.hdr.width != s.target_desc.Width || s.hdr.height != s.target_desc.Height ||
+        s.hdr.samples != s.target_desc.SampleDesc.Count) {
+        s.hdr = make_target(s.gpu.Get(), s.target_desc.Width, s.target_desc.Height,
+                            DXGI_FORMAT_R16G16B16A16_FLOAT, true, s.target_desc.SampleDesc.Count);
         for (int i = 0; i < bloom_levels; ++i) {
             s.mips[static_cast<std::size_t>(i)] = make_target(
                 s.gpu.Get(), s.target_desc.Width >> (i + 1), s.target_desc.Height >> (i + 1));
@@ -416,7 +428,11 @@ ID3D11RenderTargetView* System::begin_hdr(ID3D11DeviceContext* context, ID3D11Re
     ComPtr<ID3D11Resource> texture;
     target->GetResource(&texture);
     context->OMSetRenderTargets(0, nullptr, nullptr);
-    context->CopyResource(s.background.texture.Get(), texture.Get());
+    if (s.target_desc.SampleDesc.Count > 1) {
+        context->ResolveSubresource(s.background.texture.Get(), 0, texture.Get(), 0, s.target_desc.Format);
+    } else {
+        context->CopyResource(s.background.texture.Get(), texture.Get());
+    }
     const float clear[4]{0, 0, 0, 0};
     context->ClearRenderTargetView(s.hdr.rtv.Get(), clear);
     ID3D11RenderTargetView* hdr_view = s.hdr.rtv.Get();
@@ -595,6 +611,11 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         drawn_.push_back(effect.name);
     }
     context->RSSetState(s.raster.Get());
+    // Resolve effects before the bloom and tonemap passes sample them.
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    if (s.hdr.resolved) {
+        context->ResolveSubresource(s.hdr.resolved.Get(), 0, s.hdr.texture.Get(), 0, s.hdr.format);
+    }
     // Bloom and composite.
     const auto fullscreen = [&](ID3D11PixelShader* shader, ID3D11RenderTargetView* destination,
                                 unsigned width, unsigned height) {

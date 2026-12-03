@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "av/render/scene_target.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
 #include "kill_banner.hpp"
@@ -346,6 +347,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<FreeCamera> free_camera;
     av::MapEnvironment map_environment;
     av::MapDrawStats map_stats;
+    av::SceneTarget scene;
     std::array<unsigned, 2> scene_size{};
     std::shared_ptr<av::Viewmodel> viewmodel;
     std::array<std::shared_ptr<av::Viewmodel>, 3> slot_viewmodels;
@@ -415,6 +417,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
+        auto video = options.map_video;
+        const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
+        if (menus) {
+            video.samples = av::aa_samples(aa);
+            video.anisotropy = menus->settings().anisotropic_filtering;
+        }
+        scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
+        video.samples = 1;
         std::optional<std::array<float, 3>> muzzle_view;
         if (viewmodel && frame.hud.scope == 0) {
             viewmodel->prepare(frame.weapon);
@@ -435,24 +445,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts);
+                             frame.bursts, video.anisotropy);
         };
         if (map) {
-            map_stats = map->draw(renderer.context(), renderer.target(), renderer.width(),
+            map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
                                    renderer.height(), frame.map_camera, map_environment,
-                                   options.map_video, options.pvs, -1,
+                                   video, options.pvs, -1,
                                    drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{});
         } else if (drill_draw) {
             renderer.clear(background);
-            draw_shapes(renderer.target(), nullptr, renderer.width(), renderer.height());
+            renderer.context()->ClearRenderTargetView(scene.target(), background);
+            draw_shapes(scene.target(), nullptr, renderer.width(), renderer.height());
         } else {
             renderer.clear(background);
-            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9);
+            renderer.context()->ClearRenderTargetView(scene.target(), background);
+            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target());
         }
         if (frame.viewmodel && frame.hud.scope == 0) {
-            frame.viewmodel->draw(renderer.context(), renderer.target(), renderer.width(),
-                            renderer.height(), frame.weapon);
+            auto weapon = frame.weapon;
+            weapon.anisotropy = video.anisotropy;
+            frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
+                                  renderer.height(), weapon);
         }
+        }
+        scene.finish(renderer.context(), renderer.target());
         if (crosshair) {
             auto hud = frame.hud;
             hud.stretch = options.stretched ? .75f : 1.f;

@@ -14,6 +14,7 @@ struct ID3D11RenderTargetView;
 namespace av {
 
 struct ViewmodelInput {
+    unsigned anisotropy{1};
     float seconds{};
     float moving{};
     float ads{};

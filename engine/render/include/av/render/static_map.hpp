@@ -34,6 +34,7 @@ struct MapVideo {
     unsigned samples{1};
     float scale{1};
     bool shadows{true};
+    unsigned anisotropy{1};
 };
 
 struct MapDrawStats {
