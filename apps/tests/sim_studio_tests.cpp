@@ -102,7 +102,8 @@ TEST_CASE("Creator compile matches upstream for range fixtures")
              "range-patrol", "range-copycat", "range-trigger-trade", "range-waves",
              "range-onebyone", "range-dot", "range-clear", "range-zone", "range-spots",
              "range-trade-start", "range-spots-trade", "range-spots-trade-start",
-             "range-waves-trade", "range-waves-trade-start"}) {
+             "range-waves-trade", "range-waves-trade-start", "zone-spot", "zone-turn-spot",
+             "zone-spot-far", "zone-dot-wall"}) {
         CAPTURE(name);
         const auto drill = load_fixture(name);
         const auto compiled = av::sim::compile(drill);
@@ -373,6 +374,95 @@ TEST_CASE("Creator export accepts wave drills")
     }
 }
 
+TEST_CASE("Creator import keeps peek spots, runner spots and random peeks stable")
+{
+    const auto as_scene = [](const av::sim::StudioDrill& drill) {
+        return av::sim::parse_drill(av::sim::export_scenario(drill), "creator-roundtrip.json");
+    };
+
+    // A peeker with a strafe and a hold at the same spot, plus a second spot.
+    // The import must take the peek spot (route[1]), not the end of the A-D
+    // strafe, or it walks half the peek width further out on every pass.
+    auto peeker = av::sim::new_drill();
+    auto peek = av::sim::new_bot("peek", point(0, 0, -3));
+    peek["peekStrafe"] = "random";
+    peek["spots"] = nlohmann::json::array({nlohmann::json{{"x", 4}, {"y", 0}, {"z", -3},
+        {"route", nlohmann::json::array({nlohmann::json{{"x", 2}, {"y", 0}, {"z", -3}},
+                      nlohmann::json{{"x", 4}, {"y", 0}, {"z", -3}}})}}});
+    peeker["items"].push_back(peek);
+    av::sim::StudioDrill peek_now = peeker;
+    for (int pass = 0; pass < 4; ++pass) {
+        CAPTURE(pass);
+        const auto parsed = as_scene(peek_now);
+        const auto& dispatcher = parsed.doc.extras["dispatchers"][0];
+        REQUIRE(dispatcher["routes"].size() == 4);
+        peek_now = av::sim::import_drill(parsed);
+        const auto& bot = peek_now["items"][0];
+        CHECK(bot["peekStrafe"] == "random");
+        REQUIRE(bot["spots"].size() == 1);
+        CHECK(bot["route"][1]["x"] == 0.0);
+        CHECK(bot["route"][1]["z"] == -3.0);
+        CHECK(bot["spots"][0]["route"][1]["x"] == 4.0);
+        CHECK(bot["spots"][0]["route"][1]["z"] == -3.0);
+    }
+
+    // A runner with an extra spot keeps one route per spot instead of losing
+    // the extra spot (bot_spots needs a route on every extra spot).
+    auto runner = av::sim::new_drill();
+    auto cross = av::sim::new_bot("cross", point(0, 0, -3));
+    cross["spots"] = nlohmann::json::array({nlohmann::json{{"x", 0}, {"y", 0}, {"z", -6},
+        {"route", nlohmann::json::array({nlohmann::json{{"x", -4}, {"y", 0}, {"z", -6}},
+                      nlohmann::json{{"x", 4}, {"y", 0}, {"z", -6}}})}}});
+    runner["items"].push_back(cross);
+    av::sim::StudioDrill runner_now = runner;
+    for (int pass = 0; pass < 4; ++pass) {
+        CAPTURE(pass);
+        const auto parsed = as_scene(runner_now);
+        const auto& dispatcher = parsed.doc.extras["dispatchers"][0];
+        CHECK(dispatcher["routes"].size() == 2);
+        runner_now = av::sim::import_drill(parsed);
+        CHECK(runner_now["items"][0]["spots"].size() == 1);
+        CHECK(runner_now["items"][0]["x"] == -4.0);
+    }
+}
+
+TEST_CASE("Creator import round trips every shipped creator scenario")
+{
+    // The same loop as tools/studio/roundtrip.mjs, reduced to the structure of
+    // the three scenarios that used to lose dispatchers or double routes.
+    const auto compare_structure = [](const av::sim::DrillFile& original,
+                                       const av::sim::StudioDrill& drill) {
+        const auto doc = av::sim::to_json(av::sim::compile(drill).doc);
+        const auto count = [](const nlohmann::json& value) {
+            return value.is_array() ? value.size() : (value.is_null() ? 0 : 1);
+        };
+        return count(doc["spawners"]) == original.doc.spawners.size()
+            && count(doc["dispatchers"]) == original.doc.extras.value("dispatchers",
+                   nlohmann::json::array())
+                   .size()
+            && count(doc["actors"]) == original.doc.actors.size();
+    };
+    for (const auto* name : {"creator-haven-a-long-hold", "creator-icebox-hold-site",
+             "creator-sunset-drill-top-mid-holding"}) {
+        CAPTURE(name);
+        const auto scenario = std::filesystem::path(AV_UPSTREAM_DIR) / "scenarios"
+            / (std::string(name) + ".json");
+        if (!std::filesystem::exists(scenario)) {
+            MESSAGE("skipping: upstream scenario missing");
+            continue;
+        }
+        const auto original = av::sim::load_drill(scenario);
+        auto exported = av::sim::export_scenario(av::sim::import_drill(original));
+        for (int pass = 0; pass < 4; ++pass) {
+            CAPTURE(pass);
+            const auto parsed = av::sim::parse_drill(exported, "creator-roundtrip.json");
+            const auto imported = av::sim::import_drill(parsed);
+            CHECK(compare_structure(original, imported));
+            exported = av::sim::export_scenario(imported);
+        }
+    }
+}
+
 TEST_CASE("Creator {item, drill} draft shape round trips")
 {
     const auto drill = load_fixture("range-spots");
@@ -436,5 +526,112 @@ TEST_CASE("Creator collision ports upstream block parts")
     // An arch is not a solid box: four side parts plus the stepped crown (the
     // two segments that meet at the crown collapse to zero height).
     CHECK(triangles(doc_for(av::sim::BlockShape::arch)) == 14 * 12);
+}
+
+TEST_CASE("Creator block defaults match upstream mt")
+{
+    // A scene block may omit steps: mt defaults stairs to 8, not round(height /
+    // 0.25). A 3 m tall stair then has 8 steps, 96 triangles.
+    const auto stair_doc = [](std::optional<std::int64_t> steps) {
+        auto doc = [&] {
+            auto drill = av::sim::new_drill();
+            drill["items"].push_back(av::sim::new_block("box", point(0, 0, 0)));
+            return av::sim::compile(drill).doc;
+        }();
+        doc.blocks.erase(std::remove_if(doc.blocks.begin(), doc.blocks.end(),
+                             [](const av::sim::SceneBlock& block) {
+                                 return block.id != "block-1";
+                             }),
+            doc.blocks.end());
+        auto& block = doc.blocks.front();
+        block.shape = av::sim::BlockShape::stairs;
+        block.size = {4, 3, 1};
+        block.steps = steps;
+        return doc;
+    };
+    const auto implicit_stairs = av::sim::drill_blocks(stair_doc(std::nullopt), false);
+    const auto eight_stairs = av::sim::drill_blocks(stair_doc(8), false);
+    CHECK(implicit_stairs.size() == 8 * 12);
+    REQUIRE(implicit_stairs.size() == eight_stairs.size());
+    for (std::size_t i = 0; i < implicit_stairs.size(); ++i) {
+        CHECK(implicit_stairs[i] == eight_stairs[i]);
+    }
+
+    // A missing arch rise is half of min(hole.width, size.x), not half the
+    // clipped hole. Here the hole is 1.2 wide and offset to the edge, so the
+    // clipped width is 1.1: the default rise is 0.6, not 0.55.
+    const auto arch_doc = [](std::optional<double> rise) {
+        auto doc = [&] {
+            auto drill = av::sim::new_drill();
+            drill["items"].push_back(av::sim::new_block("box", point(0, 0, 0)));
+            return av::sim::compile(drill).doc;
+        }();
+        doc.blocks.erase(std::remove_if(doc.blocks.begin(), doc.blocks.end(),
+                             [](const av::sim::SceneBlock& block) {
+                                 return block.id != "block-1";
+                             }),
+            doc.blocks.end());
+        auto& block = doc.blocks.front();
+        block.shape = av::sim::BlockShape::arch;
+        block.size = {4, 6, 1};
+        block.hole = av::sim::BlockHole{1.2, 3.0, 1.5, 0.0};
+        block.steps = 4;
+        block.archRise = rise;
+        return doc;
+    };
+    const auto implicit_arch = av::sim::drill_blocks(arch_doc(std::nullopt), false);
+    const auto default_rise = av::sim::drill_blocks(arch_doc(0.6), false);
+    const auto clipped_rise = av::sim::drill_blocks(arch_doc(0.55), false);
+    REQUIRE(implicit_arch.size() == default_rise.size());
+    for (std::size_t i = 0; i < implicit_arch.size(); ++i) {
+        CHECK(implicit_arch[i] == default_rise[i]);
+    }
+    bool differs = implicit_arch.size() != clipped_rise.size();
+    for (std::size_t i = 0; !differs && i < implicit_arch.size(); ++i) {
+        differs = implicit_arch[i] != clipped_rise[i];
+    }
+    CHECK(differs);
+}
+
+TEST_CASE("Creator zone samples keep points apart and follow the map floor")
+{
+    // Port: app/studio/drill.js zoneSamples @f74986c. One still bot with a turned
+    // zone gets 12 hidden points, all at least 0.6 m apart.
+    auto drill = av::sim::new_drill();
+    auto bot = av::sim::new_bot("still", point(0, 0, -4));
+    bot["facing"] = 0;
+    bot["zone"] = nlohmann::json{{"on", true}, {"w", 6}, {"d", 2}, {"turn", 30}};
+    drill["items"].push_back(bot);
+    const auto plain = av::sim::to_json(av::sim::compile(drill).doc);
+    REQUIRE(plain.contains("dispatchers"));
+    const auto& routes = plain["dispatchers"][0]["routes"];
+    REQUIRE(routes.size() == 12);
+    for (std::size_t i = 0; i < routes.size(); ++i) {
+        CHECK(routes[i]["at"]["y"] == 0.0);
+        for (std::size_t j = i + 1; j < routes.size(); ++j) {
+            CHECK(std::hypot(routes[i]["at"]["x"].get<double>()
+                        - routes[j]["at"]["x"].get<double>(),
+                      routes[i]["at"]["z"].get<double>()
+                          - routes[j]["at"]["z"].get<double>())
+                >= 0.6);
+        }
+    }
+
+    // With a map floor: every point takes the floor height, and a point the
+    // floor rejects is dropped instead of keeping the spot height.
+    const av::sim::StudioFloor floor_at = [](double x, double, double) {
+        if (x > 0) {
+            return std::optional<double>{};
+        }
+        return std::optional<double>{1.5};
+    };
+    const auto on_floor = av::sim::to_json(av::sim::compile(drill, 1, floor_at).doc);
+    REQUIRE(on_floor.contains("dispatchers"));
+    const auto& floor_routes = on_floor["dispatchers"][0]["routes"];
+    REQUIRE(floor_routes.size() == 12);
+    for (const auto& route : floor_routes) {
+        CHECK(route["at"]["x"].get<double>() <= 0.0);
+        CHECK(route["at"]["y"] == 1.5);
+    }
 }
 

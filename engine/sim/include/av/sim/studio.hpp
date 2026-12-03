@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -59,8 +60,16 @@ struct StudioCompiled {
     std::string type;
 };
 
+// Map floor lookup for a map drill (port: the `floorAt` argument of
+// app/studio/drill.js compile @f74986c). It returns the floor height at (x, z)
+// near near_y, or nothing when the point is off the map's floor. Without it the
+// Studio's stored heights are used, as upstream does when floorAt is null.
+using StudioFloor = std::function<std::optional<double>(double x, double z, double near_y)>;
+
 // Port: app/studio/drill.js compile @f74986c. `seed` seeds the random draws.
 [[nodiscard]] StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed = 1);
+[[nodiscard]] StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed,
+                                     const StudioFloor& floor_at);
 
 // The full export { item, scene } for one Creator drill, matching
 // tools/export-studio-drills.mjs @f74986c, ready to drop into scenarios/*.json.
@@ -90,6 +99,7 @@ struct StudioCompiled {
 // The recording scene for one copycat bot, and its compiled doc with studioRecord.
 [[nodiscard]] StudioDrill recording_drill(const StudioDrill& drill, const StudioDrill& bot);
 [[nodiscard]] StudioCompiled compile_recording(const StudioDrill& drill, const StudioDrill& bot,
-                                               std::uint64_t seed = 1);
+                                               std::uint64_t seed = 1,
+                                               const StudioFloor& floor_at = {});
 
 } // namespace av::sim

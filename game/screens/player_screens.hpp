@@ -126,6 +126,7 @@ private:
     CreatorMap creator_map_;
     std::string creator_status_;
     bool creator_loaded_{};
+    bool creator_export_ok_{};
     bool creator_detailed_{};
     std::string creator_place_loaded_;
     int creator_selected_{-1};

@@ -114,6 +114,10 @@ add_test(NAME aimval_studio_upstream
         --fixtures "${PROJECT_SOURCE_DIR}/apps/tests/fixtures/studio"
         --aimval-drills $<TARGET_FILE:aimval_drills>)
 set_tests_properties(aimval_studio_upstream PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+add_test(NAME aimval_studio_roundtrip
+    COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/studio/roundtrip.mjs"
+        --aimval-drills $<TARGET_FILE:aimval_drills>)
+set_tests_properties(aimval_studio_roundtrip PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME aimval_fpgraph_reference
     COMMAND "${AIMVAL_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/render_viewmodel_reference.mjs"
         "$<TARGET_FILE:aimval_tests>"

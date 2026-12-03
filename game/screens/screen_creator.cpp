@@ -137,7 +137,7 @@ void PlayerScreens::creator_new()
     creator_cursor_z_ = -2;
     creator_loaded_ = true;
     creator_place_loaded_.clear();
-    creator_status_ = "New drill. Click the map, then use Add.";
+    creator_status_.clear();
 }
 
 void PlayerScreens::creator_load()
@@ -175,13 +175,15 @@ void PlayerScreens::creator_save_draft()
 
 void PlayerScreens::creator_export()
 {
+    creator_export_ok_ = false;
     try {
         const auto exported = av::sim::export_scenario(creator_);
         const auto name = av::sim::export_file_name(creator_);
         const auto path = creator_folder() / name;
         write_text(path, exported.dump(1));
         menus_.refresh_creator_drills();
-        creator_status_ = "Exported " + name + " to the Creator folder.";
+        creator_export_ok_ = true;
+        creator_status_.clear();
     } catch (const std::exception& error) {
         creator_status_ = std::string("Export failed: ") + error.what();
     }
@@ -204,7 +206,7 @@ void PlayerScreens::creator_import()
         av::sim::normalize(creator_);
         creator_selected_ = creator_["items"].empty() ? -1 : 0;
         creator_place_loaded_.clear();
-        creator_status_ = "Imported " + std::filesystem::path(file).filename().string() + ".";
+        creator_status_.clear();
     } catch (const std::exception& error) {
         creator_status_ = std::string("Import failed: ") + error.what();
     }
@@ -234,7 +236,7 @@ void PlayerScreens::creator_import_run()
         const auto name = std::filesystem::path(file).stem().string();
         const auto destination = creator_folder() / "runs" / (name + ".json");
         write_text(destination, json{{"name", name}, {"track", track}}.dump(1));
-        creator_status_ = "Added run " + name + " to the Runs library.";
+        creator_status_.clear();
     } catch (const std::exception& error) {
         creator_status_ = std::string("Run import failed: ") + error.what();
     }
@@ -246,7 +248,7 @@ void PlayerScreens::creator_add_bot(std::string_view move)
     const auto bot = av::sim::new_bot(move, at);
     creator_["items"].push_back(bot);
     creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
-    creator_status_ = "Added " + av::sim::item_name(creator_, creator_["items"].back()) + ".";
+    creator_status_.clear();
 }
 
 void PlayerScreens::creator_ensure_wave()
@@ -591,6 +593,9 @@ void PlayerScreens::update_creator()
     }
     set_text(document_, "creator-runs", runs);
     set_text(document_, "creator-status", PlayerScreens::markup(creator_status_));
+    if (auto* status = document_->GetElementById("creator-status")) {
+        status->SetClass("is-hidden", creator_status_.empty());
+    }
 }
 
 void PlayerScreens::handle_creator_map(Rml::Event& event)
@@ -680,13 +685,10 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
         menus_.set_screen(Screen::drills);
     } else if (action == "creator-detailed") {
         creator_detailed_ = !creator_detailed_;
-        creator_status_ = creator_detailed_
-            ? "Detailed shows route points and trigger lines."
-            : "Map shows item markers only.";
     } else if (action == "creator-play") {
         creator_save_draft();
         creator_export();
-        if (!creator_status_.starts_with("Export failed")) {
+        if (creator_export_ok_) {
             try {
                 const auto name = av::sim::export_file_name(creator_);
                 menus_.select_drill(name);
@@ -698,14 +700,14 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
     } else if (action == "creator-place") {
         creator_["place"] = element->GetAttribute<Rml::String>("map-id", "range");
         creator_place_loaded_.clear();
-        creator_status_ = "Map: " + creator_["place"].get<std::string>();
+        creator_status_.clear();
     } else if (action == "creator-add-bot") {
         creator_add_bot(element->GetAttribute<Rml::String>("move", "still"));
     } else if (action == "creator-add-dot") {
         const av::sim::ScenePoint at{creator_cursor_x_, 0, creator_cursor_z_};
         creator_["items"].push_back(av::sim::new_dot(at));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
-        creator_status_ = "Added a Dot card.";
+        creator_status_.clear();
     } else if (action == "creator-add-wall") {
         creator_["items"].push_back(av::sim::new_wall({creator_cursor_x_, 0, creator_cursor_z_}));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
@@ -755,7 +757,7 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
                 const av::sim::ScenePoint start{creator_["start"].value("x", 0.0), 0,
                     creator_["start"].value("z", 0.0)};
                 item["trigger"] = av::sim::new_trigger(item, start);
-                creator_status_ = "Trigger line added. It waits for you to cross it.";
+                creator_status_.clear();
             }
         }
     } else if (action == "creator-goal-score") {
@@ -825,7 +827,7 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
                     item["track"] = run["track"];
                     item["move"] = "copycat";
                     item["shoots"] = item.value("shoots", std::string("gold"));
-                    creator_status_ = "Applied run " + runs[index].stem().string() + ".";
+                    creator_status_.clear();
                 } else {
                     creator_status_ = "Select a bot before applying a run.";
                 }

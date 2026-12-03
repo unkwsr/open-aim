@@ -231,6 +231,29 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     verify_doc("ui/screens/agent_picker.rml", {"ap-title", "ap-close", "ap-list", "ap-hint"});
     verify_doc("ui/screens/lobby.rml", {"brand-title", "nav-collection", "nav-settings"});
     verify_doc("ui/screens/pause.rml", {"pause-title", "btn-agent", "btn-settings"});
+    verify_doc("ui/screens/creator.rml",
+               {"creator-title", "creator-map", "creator-status", "creator-props", "creator-runs"});
+
+    // Creator status text is for failures only, so an empty status must take no
+    // row. The screen hides it when there is nothing to say.
+    {
+        auto* creator = ui.context().LoadDocument("ui/screens/creator.rml");
+        REQUIRE(creator);
+        creator->Show();
+        ui.render(1280, 720);
+        auto* status = creator->GetElementById("creator-status");
+        REQUIRE(status);
+        status->SetInnerRML("Export failed: no bots");
+        creator->UpdateDocument();
+        CHECK(status->IsVisible());
+        status->SetClass("is-hidden", true);
+        creator->UpdateDocument();
+        CHECK_FALSE(status->IsVisible());
+        status->SetClass("is-hidden", false);
+        creator->UpdateDocument();
+        CHECK(status->IsVisible());
+        creator->Close();
+    }
 
     const auto default_rects = av::crosshair_rects(nlohmann::json::object(), {});
     CHECK(default_rects.size() >= 4);

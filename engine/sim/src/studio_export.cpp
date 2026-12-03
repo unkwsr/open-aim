@@ -511,28 +511,43 @@ nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t see
         }
         return code;
     }();
-    const std::string code = sha256_hex16("creator-to-lobby:" + share_seed);
+    // An imported drill already carries the exported lobby code. Reusing it keeps
+    // the sceneKey stable across import and export instead of hashing it again.
+    const bool imported_code = !text(source, "shareCode").empty()
+        || !text(source, "code").empty();
+    const std::string code = imported_code ? share_seed
+                                           : sha256_hex16("creator-to-lobby:" + share_seed);
     const std::string scene_text = doc.dump();
     const std::string create_time = text(source, "createTime", now_text());
     const std::string update_time = now_text();
     const bool shoots = std::any_of(bots.begin(), bots.end(),
         [](const json* bot) { return text(*bot, "shoots", "off") != "off"; });
+    std::string summary;
+    if (!pick.is_null()) {
+        summary = std::to_string(pick["count"].get<long>()) + " of "
+            + std::to_string(pick["pool"].size()) + " spots each round, new spots every round.";
+    } else if (trades) {
+        summary = "Trades: kill one and the next swings in.";
+    } else if (single) {
+        summary = "One enemy, comes back after each kill.";
+    } else {
+        summary = std::to_string(bots.size()) + " bots, each one once.";
+    }
+    summary += shoots ? " Bots shoot back." : " Bots don't shoot.";
     std::string description;
     const auto note = trim(collapse_space(text(source, "note")));
     if (!note.empty()) {
-        description = note.substr(0, 160) + " ";
-    }
-    if (!pick.is_null()) {
-        description += std::to_string(pick["count"].get<long>()) + " of "
-            + std::to_string(pick["pool"].size()) + " spots each round, new spots every round.";
-    } else if (trades) {
-        description += "Trades: kill one and the next swings in.";
-    } else if (single) {
-        description += "One enemy, comes back after each kill.";
+        // An imported drill's note is the exported description, which already
+        // ends with this summary. Keep it instead of appending the summary again.
+        if (note.size() >= summary.size()
+            && note.compare(note.size() - summary.size(), summary.size(), summary) == 0) {
+            description = note;
+        } else {
+            description = note.substr(0, 160) + " " + summary;
+        }
     } else {
-        description += std::to_string(bots.size()) + " bots, each one once.";
+        description = summary;
     }
-    description += shoots ? " Bots shoot back." : " Bots don't shoot.";
     const auto name = trim(text(source, "name", "My drill"));
     const auto place = text(source, "place", "range");
     const auto doc_bytes = static_cast<long>(scene_text.size());
@@ -798,14 +813,25 @@ StudioDrill import_drill_impl(const DrillFile& file)
         }
         // route from path or cross
         if (const auto* cross = behavior_named(actor, "cross")) {
-            if (const auto* data = cross->as<CrossBehavior>()) {
+            if (const auto* data = cross->as<CrossBehavior>(); data && !data->waypoints.empty()) {
                 json route = json::array();
-                for (const auto& point : data->waypoints) {
-                    route.push_back(json{{"x", point.x}, {"y", point.y}, {"z", point.z},
+                if (move == "peek") {
+                    // A peeker's route is [cover, spot]; the cross waypoints add the
+                    // A-D strafe after the spot (and the 20% flash point before it),
+                    // so keep only the two Creator points. (drill.js plan @f74986c)
+                    const std::size_t spot = data->flashStops.empty() ? 1 : 2;
+                    route.push_back(json{{"x", data->waypoints.front().x},
+                        {"y", data->waypoints.front().y}, {"z", data->waypoints.front().z},
                         {"wait", 0}});
-                }
-                if (data->waypoints.size() > 2) {
-                    route = json::array({route[0], route[1], route[route.size() - 1]});
+                    const auto& at = data->waypoints.size() > spot
+                        ? data->waypoints[spot]
+                        : data->waypoints.back();
+                    route.push_back(json{{"x", at.x}, {"y", at.y}, {"z", at.z}, {"wait", 0}});
+                } else {
+                    for (const auto& point : data->waypoints) {
+                        route.push_back(json{{"x", point.x}, {"y", point.y}, {"z", point.z},
+                            {"wait", 0}});
+                    }
                 }
                 if (!route.empty()) {
                     bot["route"] = route;
@@ -813,10 +839,13 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     bot["y"] = route[0]["y"];
                     bot["z"] = route[0]["z"];
                 }
-                if (data->flashStops.empty()) {
-                    bot["speed"] = "run";
-                    bot["speedScale"] = std::max(0.75,
-                        std::min(3.0, data->speed / 5.4));
+                bot["speed"] = "run";
+                // speedScale null means the Creator default (1.25 unarmed, 1.0 with
+                // a weapon); keep null for it so a second import sees the same field.
+                const double scale = std::max(0.75, std::min(3.0, data->speed / 5.4));
+                const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;
+                if (std::abs(scale - fallback) > 1e-9) {
+                    bot["speedScale"] = scale;
                 }
                 bot["backAfter"] = data->killDelay ? data->killDelay->min : 1.5;
                 bot["back"] = data->respawn;
@@ -834,7 +863,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     bot["y"] = route[0]["y"];
                     bot["z"] = route[0]["z"];
                 }
-                bot["speedScale"] = std::max(0.75, std::min(3.0, data->speed / 5.4));
+                const double scale = std::max(0.75, std::min(3.0, data->speed / 5.4));
+                const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;
+                if (std::abs(scale - fallback) > 1e-9) {
+                    bot["speedScale"] = scale;
+                }
             }
         }
         // copycat track: reverse copycatFrames
@@ -849,20 +882,48 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 const double length = std::hypot(dx, dz) > 0.0 ? std::hypot(dx, dz) : 1.0;
                 const Vec2 toward{dx / length, dz / length};
                 const Vec2 side{-toward.z, toward.x};
-                json points = json::array();
-                for (std::size_t i = 0; i + 6 <= data->frames.size(); i += 6) {
-                    const double ox = data->frames[i] - bx;
-                    const double oz = data->frames[i + 2] - bz;
-                    points.push_back(round2(ox * side.x + oz * side.z));
-                    points.push_back(round2(data->frames[i + 1] - by));
-                    points.push_back(round2(ox * toward.x + oz * toward.z));
-                    points.push_back(data->frames[i + 3]);
-                    points.push_back(data->frames[i + 4]);
-                    points.push_back(data->frames[i + 5]);
+                const auto track_points = [&](const std::vector<double>& source) {
+                    std::vector<double> out;
+                    for (std::size_t i = 0; i + 6 <= source.size(); i += 6) {
+                        const double ox = source[i] - bx;
+                        const double oz = source[i + 2] - bz;
+                        out.push_back(round2(ox * side.x + oz * side.z));
+                        out.push_back(round2(source[i + 1] - by));
+                        out.push_back(round2(ox * toward.x + oz * toward.z));
+                        out.push_back(source[i + 3]);
+                        out.push_back(source[i + 4]);
+                        out.push_back(source[i + 5]);
+                    }
+                    return out;
+                };
+                auto points = track_points(data->frames);
+                // The scene stores world positions rounded to 2 decimals and the
+                // track is relative to the bot, so the reverse can land on a
+                // rounding tie. Re-export the fixed point of that round trip, so a
+                // second import and export keeps the same numbers.
+                for (int pass = 0; pass < 16; ++pass) {
+                    std::vector<double> rebuilt(points.size());
+                    for (std::size_t i = 0; i + 6 <= points.size(); i += 6) {
+                        rebuilt[i] = round2(bx + side.x * points[i] + toward.x * points[i + 2]);
+                        rebuilt[i + 1] = round2(by + points[i + 1]);
+                        rebuilt[i + 2] = round2(bz + side.z * points[i] + toward.z * points[i + 2]);
+                        rebuilt[i + 3] = points[i + 3];
+                        rebuilt[i + 4] = points[i + 4];
+                        rebuilt[i + 5] = points[i + 5];
+                    }
+                    auto next = track_points(rebuilt);
+                    if (next == points) {
+                        break;
+                    }
+                    points = std::move(next);
+                }
+                json p = json::array();
+                for (const double value : points) {
+                    p.push_back(value);
                 }
                 json track{{"hz", data->hz},
-                    {"secs", round2((points.size() / 6 - 1) / std::max(1.0, data->hz))},
-                    {"p", points}};
+                    {"secs", round2((p.size() / 6 - 1) / std::max(1.0, data->hz))},
+                    {"p", p}};
                 bot["track"] = track;
                 bot["playback"] = data->playback;
                 bot["fireWhen"] = data->fireWhen;
@@ -882,18 +943,65 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (const auto* cross = behavior_named(actor, "cross")) {
             if (const auto* data = cross->as<CrossBehavior>(); data && !data->waypoints.empty()) {
                 Cover found{data->waypoints.front(), data->waypoints.front()};
-                double reach = 0.0;
-                for (const auto& point : data->waypoints) {
-                    const double gap = std::hypot(point.x - found.cover.x, point.z - found.cover.z);
-                    if (gap > reach) {
-                        reach = gap;
-                        found.spot = point;
+                if (data->waypoints.size() > 1) {
+                    // A peeker's route is [cover, peek spot, strafe steps...]; with
+                    // a flash, waypoint 1 is the 20% throw point and the spot is
+                    // waypoint 2. Taking the farthest waypoint instead picks the
+                    // end of the A-D strafe, half a peek width past the spot.
+                    // (drill.js plan @f74986c)
+                    if (actor.name.starts_with("Peeker")) {
+                        const std::size_t index = data->flashStops.empty() ? 1 : 2;
+                        if (data->waypoints.size() > index) {
+                            found.spot = data->waypoints[index];
+                        } else {
+                            found.spot = data->waypoints.back();
+                        }
+                    } else {
+                        double reach = 0.0;
+                        for (const auto& point : data->waypoints) {
+                            const double gap =
+                                std::hypot(point.x - found.cover.x, point.z - found.cover.z);
+                            if (gap > reach) {
+                                reach = gap;
+                                found.spot = point;
+                            }
+                        }
                     }
                 }
                 cover = found;
             }
         }
         return cover;
+    };
+
+    const auto cross_route = [&](const SceneActor& actor) {
+        json route = json::array();
+        std::vector<ScenePoint> points;
+        if (const auto* cross = behavior_named(actor, "cross")) {
+            if (const auto* data = cross->as<CrossBehavior>()) {
+                points = data->waypoints;
+            }
+        } else if (const auto* path = behavior_named(actor, "path")) {
+            if (const auto* data = path->as<PathBehavior>()) {
+                points = data->waypoints;
+            }
+        }
+        for (const auto& point : points) {
+            route.push_back(json{{"x", point.x}, {"y", point.y}, {"z", point.z}, {"wait", 0}});
+        }
+        return route;
+    };
+
+    const auto cross_strafes = [&](const SceneActor& actor) {
+        if (const auto* cross = behavior_named(actor, "cross")) {
+            if (const auto* data = cross->as<CrossBehavior>()) {
+                // A hold is [cover, spot, cover], or [cover, 20%, spot, cover]
+                // with a flash. Anything longer adds at least one A-D step.
+                const std::size_t hold = data->flashStops.empty() ? 3 : 4;
+                return data->waypoints.size() > hold;
+            }
+        }
+        return false;
     };
 
     const auto route_at = [&](const json& route, const SceneActor& actor) {
@@ -1043,16 +1151,27 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 move = "copycat";
             }
             json bot = make_bot(*base, route_at(dispatcher["routes"].front(), *base));
-            // One spot per cover point. A peeker's two modes (strafe and hold)
-            // share a cover: merge them back into peekStrafe = "random".
+            // One spot per place the bot shows up. A peeker's two modes (strafe
+            // and hold) share a cover and a peek spot: merge them back into
+            // peekStrafe = "random".
             struct Spot {
                 json point;
-                std::size_t routes = 0;
+                std::size_t strafes = 0;
+                std::size_t holds = 0;
             };
             std::vector<Spot> spots;
-            const auto spot_key = [](const ScenePoint& p) {
-                return std::to_string(std::llround(p.x * 1000.0)) + ","
-                    + std::to_string(std::llround(p.z * 1000.0));
+            const auto spot_key = [](const json& point) {
+                std::string key;
+                for (const auto* field : {"x", "z", "y"}) {
+                    key += std::to_string(std::llround(point.value(field, 0.0) * 1000.0)) + ",";
+                }
+                if (point.contains("route") && point["route"].is_array()) {
+                    for (const auto& leg : point["route"]) {
+                        key += std::to_string(std::llround(leg.value("x", 0.0) * 1000.0)) + ":"
+                            + std::to_string(std::llround(leg.value("z", 0.0) * 1000.0)) + ";";
+                    }
+                }
+                return key;
             };
             std::map<std::string, std::size_t> spot_index;
             for (const auto& route : dispatcher["routes"]) {
@@ -1063,23 +1182,42 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 const json at = route_at(route, *actor);
                 const ScenePoint where{at.value("x", 0.0), at.value("y", 0.0),
                     at.value("z", 0.0)};
-                const auto key = spot_key(where);
                 json point{{"x", where.x}, {"y", where.y}, {"z", where.z}};
                 if (move == "peek") {
                     if (const auto cover = cross_cover(*actor)) {
+                        point["x"] = cover->cover.x;
+                        point["y"] = cover->cover.y;
+                        point["z"] = cover->cover.z;
                         point["route"] = json::array({json{{"x", cover->cover.x},
                                                                {"y", cover->cover.y},
                                                                {"z", cover->cover.z}},
                             json{{"x", cover->spot.x}, {"y", cover->spot.y},
                                 {"z", cover->spot.z}}});
                     }
+                } else if (move == "cross" || move == "patrol") {
+                    // A runner or rusher keeps its whole run on every extra spot,
+                    // otherwise compile drops the spot (bot_spots needs a route).
+                    const json run = cross_route(*actor);
+                    if (run.size() >= 2) {
+                        point["route"] = run;
+                        point["x"] = run[0]["x"];
+                        point["y"] = run[0]["y"];
+                        point["z"] = run[0]["z"];
+                    }
                 }
+                const auto key = spot_key(point);
+                const bool strafe = move == "peek" && cross_strafes(*actor);
                 const auto found = spot_index.find(key);
                 if (found == spot_index.end()) {
                     spot_index[key] = spots.size();
-                    spots.push_back({point, 1});
+                    spots.push_back({point, strafe ? 1u : 0u, strafe ? 0u : 1u});
                 } else {
-                    ++spots[found->second].routes;
+                    Spot& spot = spots[found->second];
+                    if (strafe) {
+                        ++spot.strafes;
+                    } else {
+                        ++spot.holds;
+                    }
                 }
             }
             if (spots.empty()) {
@@ -1089,7 +1227,7 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bot["x"] = spots.front().point["x"];
                 bot["y"] = spots.front().point["y"];
                 bot["z"] = spots.front().point["z"];
-            } else if (move == "peek" && spots.front().point.contains("route")) {
+            } else if (spots.front().point.contains("route")) {
                 bot["route"] = spots.front().point["route"];
                 bot["x"] = spots.front().point["route"][0]["x"];
                 bot["y"] = spots.front().point["route"][0]["y"];
@@ -1099,12 +1237,32 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bot["spots"].push_back(spots[i].point);
             }
             if (move == "peek") {
-                bool random_modes = false;
+                bool strafes = false;
+                bool holds = false;
                 for (const auto& spot : spots) {
-                    random_modes = random_modes || spot.routes > 1;
+                    if (spot.strafes > 1 || spot.holds > 1) {
+                        throw std::runtime_error(
+                            "Creator import: a peeker repeats one mode at a spot, which the "
+                            "Creator cannot represent");
+                    }
+                    strafes = strafes || spot.strafes > 0;
+                    holds = holds || spot.holds > 0;
                 }
-                if (random_modes) {
+                if (strafes && holds) {
+                    bool mixed = false;
+                    for (const auto& spot : spots) {
+                        mixed = mixed || spot.strafes == 0 || spot.holds == 0;
+                    }
+                    if (mixed) {
+                        throw std::runtime_error(
+                            "Creator import: a peeker mixes strafe and hold spots, which one "
+                            "peekStrafe setting cannot represent");
+                    }
                     bot["peekStrafe"] = "random";
+                } else if (holds) {
+                    bot["peekStrafe"] = false;
+                } else {
+                    bot["peekStrafe"] = true;
                 }
             }
             const double lo = dispatcher.contains("interval") && dispatcher["interval"].is_array()

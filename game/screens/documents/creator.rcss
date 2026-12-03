@@ -184,6 +184,7 @@
     font-size: 12px;
     min-height: 18px;
 }
+.creator-status.is-hidden { display: none; }
 .creator-props { display: block; }
 .creator-field {
     display: flex;

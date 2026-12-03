@@ -137,10 +137,10 @@ StudioDrill recording_drill(const StudioDrill& drill, const StudioDrill& bot)
 }
 
 StudioCompiled compile_recording(const StudioDrill& drill, const StudioDrill& bot,
-    std::uint64_t seed)
+    std::uint64_t seed, const StudioFloor& floor_at)
 {
     // Port: app/studio/drill.js compileRecording @f74986c.
-    auto compiled = compile(recording_drill(drill, bot), seed);
+    auto compiled = compile(recording_drill(drill, bot), seed, floor_at);
     compiled.doc.rules.extras["studioRecord"] = true;
     return compiled;
 }

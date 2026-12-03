@@ -9,6 +9,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
@@ -127,9 +129,19 @@ inline std::string to_lower(std::string value)
 }
 
 // Raw scene doc JSON of one compile, before the typed parse. Kept separate so the
-// export path can bump rules and dispatchers without re-parsing.
+// export path can bump rules and dispatchers without re-parsing. `floor_at` is
+// upstream's optional map floor lookup; empty means the stored heights are used.
 [[nodiscard]] json compile_doc_json(const StudioDrill& drill, std::uint64_t seed,
-                                    std::string& type);
+                                    std::string& type, const StudioFloor& floor_at = {});
+
+// Upstream's ground(x, z, y): the map floor when there is a lookup, else y.
+inline double ground_at(const StudioFloor& floor_at, double x, double z, double y)
+{
+    if (!floor_at) {
+        return y;
+    }
+    return floor_at(x, z, y).value_or(y);
+}
 
 // tools/export-studio-drills.mjs @f74986c, and its file naming.
 [[nodiscard]] json export_scenario_impl(const StudioDrill& drill, std::uint64_t seed);

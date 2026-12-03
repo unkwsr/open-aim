@@ -50,9 +50,13 @@ TEST_CASE("Creator map backdrop is a PNG and refreshes when stale")
         file << "pack";
     }
     // The pack is newer than the picture, so the backdrop must be regenerated.
+    // Set the time explicitly: a fast write can land in the same clock tick as
+    // the PNG, which is a current picture too.
+    std::filesystem::last_write_time(pack,
+        std::filesystem::last_write_time(png) + std::chrono::minutes(1));
     CHECK_FALSE(aimval::creator_map_png_current(png, pack));
     std::filesystem::last_write_time(png,
-        std::filesystem::file_time_type::clock::now() + std::chrono::hours(1));
+        std::filesystem::last_write_time(pack) + std::chrono::minutes(1));
     CHECK(aimval::creator_map_png_current(png, pack));
     // Old builds wrote BMP bytes under the .png name; that is not current either.
     {

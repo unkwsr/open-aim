@@ -1,0 +1,528 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-Dot basic",
+  "name": "Zone Dot Wall",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  },
+  {
+   "id": "wall-2",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": 1.5,
+    "z": -2
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 8,
+    "y": 3,
+    "z": 0.3
+   },
+   "color": "#202024",
+   "collidable": true,
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 1.2,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot2",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot3",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot4",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot5",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot6",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot7",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot8",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot9",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot10",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot11",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  },
+  {
+   "id": "actor-1-spot12",
+   "name": "Dot 1",
+   "body": {
+    "shape": "sphere",
+    "headSize": 0.2,
+    "radius": 0.2
+   },
+   "color": "#ffffff",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 1,
+   "studioTargetContrast": true
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ },
+ "dispatchers": [
+  {
+   "id": "dispatcher-1",
+   "name": "Dot 1",
+   "routes": [
+    {
+     "templateId": "actor-1",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 1.464,
+      "y": 0.636,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot2",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.195,
+      "y": 0.521,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot3",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.596,
+      "y": 1.411,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot4",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -0.279,
+      "y": 1.135,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot5",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 1.642,
+      "y": 1.056,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot6",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -1.159,
+      "y": 0.722,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot7",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.856,
+      "y": 1.249,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot8",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.713,
+      "y": 0.613,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot9",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -0.779,
+      "y": 1.148,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot10",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 1.239,
+      "y": 1.097,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot11",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -1.554,
+      "y": 0.871,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot12",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 1.846,
+      "y": 0.783,
+      "z": -1.63
+     },
+     "rotationY": 6.283,
+     "point": true
+    }
+   ],
+   "order": "random",
+   "maxAlive": 1,
+   "interval": [
+    1.5,
+    1.8
+   ],
+   "faceTarget": false
+  }
+ ]
+}

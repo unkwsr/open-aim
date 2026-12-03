@@ -95,8 +95,9 @@ Done:
 - RmlUi player screens (M6b.1 to M6b.5, 2026-12-03): D3D11 RmlUi backend with upstream `theme-esports.css` tokens (`data/ui/theme.rcss`), Lobby, Loading, Pause, Results, Settings (Sens tools, live crosshair preview, VALORANT import with preview/backup/undo), Collection (skins, melee, agents), in-round `N` Agent Picker, and EN/KO/JA/ZH translations with CJK font fallback. ImGui fallback remains selectable in Settings > Video (`--imgui-ui` / `AIMVAL_RML_UI=0`).
 - Creator (M7, 2026-12-03): `engine/sim/src/studio_*.cpp` ports app/studio/drill.js and arena.js at `f74986c`
   (constructors, normalize, item names, compile, Dot cards, zones, trades, triggers, waves, copycat tracks,
-  export/import). `aimval_tests --test-case="*Creator*"` compares 18 compiled range fixtures with docs generated
-  by upstream `drill.js`: zones, random spots, start trades, trades with spots and wave trades are included. The
+  export/import). `aimval_tests --test-case="*Creator*"` compares 22 compiled range fixtures with docs generated
+  by upstream `drill.js`: zones, random spots, start trades, trades with spots and wave trades are included. Zones are
+  covered for a zone plus extra spots (with and without turn, far from the wall) and for a dot on a wall. The
   comparison is exact, random picks included, because `tools/studio/verify-upstream.mjs` pins Math.random to the
   same mt19937_64 stream AimVal uses. ctest runs it as `aimval_studio_upstream` against `aimval_drills
   --studio-compile`. `--studio-export`, `--studio-draft` and `--studio-import` are the tool entry points.
@@ -107,6 +108,14 @@ Done:
   import without errors, and the checked counts match: the four Pearl peekers keep 4 dispatchers and 41 routes,
   and a 19-spawner pre-aim drill keeps 19 spawners plus its 3-route dispatcher. Wave dispatchers are rejected
   with an error instead of being merged.
+  Import and export are stable: ctest `aimval_studio_roundtrip` (`tools/studio/roundtrip.mjs`) re-imports and
+  re-exports all 35 shipped creator scenarios four times and requires the same spawners, dispatchers, routes and
+  actors as the shipped scene, with every Creator field unchanged (generated item ids and the fields pointing at
+  them are new on each import by design). Peek spots keep their spot instead of the end of the A-D strafe,
+  speedScale keeps the Creator default as null, note/shareCode no longer grow or rehash, and a peeker's random
+  strafe-or-hold stays random instead of doubling its spots; a Runner keeps the route on its extra spots.
+  Zones sample hidden points at least 0.6 m apart (0.4 m on a wall, counting height) and follow the map floor
+  when a floor lookup is passed, dropping points off the floor.
   Wave drills now export too (actor names in wave dispatchers are "Holder 0" upstream, so the exporter matches
   them through the dispatcher id).
   RmlUi Creator screen (`game/screens/screen_creator.cpp`, `creator.rml`): packed minimap (a real PNG in
@@ -115,14 +124,16 @@ Done:
   Runs library, save draft as `{item, drill}` in `%APPDATA%/AimVal/creator`, export and Play. `tools/ui/capture-menus.ps1
   -Only creator` writes `build/validation/m7/creator.png` (range and map variants kept as `creator-range.png`,
   `creator-map.png`). `drill_blocks` ports upstream `mt()`: openings default to half-size holes, rooms have six
-  walls with the upstream thickness clamp, pillars are 16-sided cylinders and arches are stepped boxes.
+  walls with the upstream thickness clamp, pillars are 16-sided cylinders, stairs default to 8 steps and arches
+  use half of min(hole width, block width) as their rise.
   Play evidence: exporting the `range-holder` fixture and running `--play-test` completed a 60 s round with
   30 kills and score 32412 (`build/validation/m7/creator-play.json`).
-  Gate state: compile is automated and exact against upstream's compiler; export is accepted by upstream's
-  scenario checker and import round-trips every shipped scenario. The M7 gate is still not passed. The missing
-  gate piece is the human play pass in upstream openVaim (and its reverse), which needs a real mouse. Wave
-  playback, in-game copycat take capture and the textured Detailed view are still M7.2/M7.3 work; the minimap is
-  also still stretched to the stage. Repro steps for the play pass are under Next action.
+  Gate state: compile is automated and exact against upstream's compiler, export is accepted by upstream's
+  scenario checker, and import and export keep all 35 shipped scenarios identical over four passes. The M7 gate
+  is still not passed. The missing gate piece is the human play pass in upstream openVaim (and its reverse),
+  which needs a real mouse. Wave playback, in-game copycat take capture and the textured Detailed view are still
+  M7.2/M7.3 work; the minimap is also still stretched to the stage. Repro steps for the play pass are under
+  Next action.
 - Online screen dropdowns and load hang (2026-12-03): RmlUi draws `selectbox` with no background unless the theme
   styles it, so the list showed through the fields below. `data/ui/theme.rcss` now styles `select.es-control selectbox`
   and its options (panel fill, red border, hover and checked rows). Map and drill loads used to run on the window

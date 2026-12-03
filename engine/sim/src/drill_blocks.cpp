@@ -89,9 +89,13 @@ std::vector<Triangle> drill_blocks(const SceneDoc& doc, bool projectiles)
             part({(f + p) / 2.0, (high + half.y) / 2.0, 0},
                 {(p - f) / 2.0, (half.y - high) / 2.0, half.z});
             // The rounded top of the doorway: stepped boxes from the spring line
-            // to the crown (mt: ut / lt / ht).
+            // to the crown (mt: ut / lt / ht). A missing arch rise is half the
+            // hole width clipped to the block (mt: lt, Math.min(hole.width,
+            // size.x) / 2).
             const double rise = std::max(0.0,
-                std::min(block.archRise.value_or((p - f) / 2.0), high - low));
+                std::min(block.archRise.value_or(
+                             std::min(hole.width, half.x * 2.0) / 2.0),
+                    high - low));
             const double spring = high - rise;
             const double radius = (p - f) / 2.0;
             const double middle = (f + p) / 2.0;
@@ -165,10 +169,9 @@ std::vector<Triangle> drill_blocks(const SceneDoc& doc, bool projectiles)
             break;
         }
         case BlockShape::stairs: {
+            // mt: X(t) = max(1, min(64, round(steps ?? 8))).
             const int steps = static_cast<int>(
-                std::clamp<std::int64_t>(block.steps.value_or(static_cast<std::int64_t>(
-                               std::max(2L, std::lround(half.y * 2.0 / 0.25)))),
-                    1, 64));
+                std::clamp<std::int64_t>(block.steps.value_or(8), 1, 64));
             const double depth = half.z * 2.0 / steps;
             for (int i = 0; i < steps; ++i) {
                 const double top = -half.y + (half.y * 2.0) * static_cast<double>(i + 1) / steps;

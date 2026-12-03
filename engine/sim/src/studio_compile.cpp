@@ -13,8 +13,9 @@
 // top level props, dispatchers and waves keys.
 //
 // AimVal difference: the seeded Stream replaces Math.random, so the same drill
-// and seed compile to the same doc (see studio.hpp). Map floors are not passed
-// in; items keep the heights the Studio stored for them.
+// and seed compile to the same doc (see studio.hpp). compile() also takes an
+// optional map floor lookup, like upstream's floorAt; without it, items keep the
+// heights the Studio stored for them.
 
 namespace av::sim {
 namespace studio_detail {
@@ -965,7 +966,7 @@ bool zone_spawner(const json& bot)
 }
 
 json zone_samples(const json& bot, const ScenePoint& start, const json& spot, int count,
-    const json& drill, Stream& random)
+    const json& drill, Stream& random, const StudioFloor& floor_at)
 {
     const auto center = zone_center(bot, spot);
     const auto [a, t] = zone_axes(bot, start, center);
@@ -996,6 +997,21 @@ json zone_samples(const json& bot, const ScenePoint& start, const json& spot, in
             if (onx * wx + onz * wz < 0.95) {
                 continue;
             }
+            // Keep points apart on the wall too, counting their height, so a wide
+            // wall does not stack them (drill.js zoneSamples @f74986c).
+            bool too_close = false;
+            for (const auto& point : out) {
+                if (std::hypot(number(point, "x", 0.0) - number(on, "x", 0.0),
+                        number(point, "z", 0.0) - number(on, "z", 0.0))
+                        + std::abs(number(point, "dotHeight", 0.0) - h)
+                    < 0.4) {
+                    too_close = true;
+                    break;
+                }
+            }
+            if (too_close && tries < count * 8) {
+                continue;
+            }
             out.push_back(json{{"x", r2(number(on, "x", 0.0))}, {"y", floor_y},
                 {"z", r2(number(on, "z", 0.0))},
                 {"wall", json{{"x", r2(onx)}, {"z", r2(onz)}}},
@@ -1015,8 +1031,26 @@ json zone_samples(const json& bot, const ScenePoint& start, const json& spot, in
         const double u = (random.next() - 0.5) * zone_d;
         const double x = r2(cx + a.x * s + t.x * u);
         const double z = r2(cz + a.z * s + t.z * u);
-        const double y = number_in(center, "y", 0.0);
-        json point{{"x", x}, {"y", y}, {"z", z}};
+        std::optional<double> y = number_in(center, "y", 0.0);
+        if (floor_at) {
+            y = floor_at(x, z, number_in(center, "y", 0.0));
+            if (!y.has_value()) {
+                // Off the map's floor: draw another point (drill.js 990).
+                continue;
+            }
+        }
+        // Keep points apart, so twelve picks spread over the zone (drill.js 992).
+        bool too_close = false;
+        for (const auto& point : out) {
+            if (std::hypot(number(point, "x", 0.0) - x, number(point, "z", 0.0) - z) < 0.6) {
+                too_close = true;
+                break;
+            }
+        }
+        if (too_close && tries < count * 8) {
+            continue;
+        }
+        json point{{"x", x}, {"y", *y}, {"z", z}};
         if (is_dot(bot)) {
             point["wall"] = nullptr;
             point["facing"] = nullptr;
@@ -1037,7 +1071,7 @@ json zone_samples(const json& bot, const ScenePoint& start, const json& spot, in
 }
 
 json spots_with_zones(const json& bot, const ScenePoint& start, const json& drill,
-    Stream& random)
+    Stream& random, const StudioFloor& floor_at)
 {
     const auto spots = bot_spots(bot);
     if (!zone_has(bot)) {
@@ -1046,7 +1080,7 @@ json spots_with_zones(const json& bot, const ScenePoint& start, const json& dril
     const int per = std::max(2, static_cast<int>(std::floor(12.0 / static_cast<double>(spots.size()))));
     json out = json::array();
     for (const auto& spot : spots) {
-        for (const auto& point : zone_samples(bot, start, spot, per, drill, random)) {
+        for (const auto& point : zone_samples(bot, start, spot, per, drill, random, floor_at)) {
             if (text(bot, "move") == "peek") {
                 json copy = spot;
                 if (copy.contains("route") && copy["route"].size() >= 2) {
@@ -1226,14 +1260,30 @@ json wave_coming(const json& drill, const std::string& bot_id, const json& group
     return json{{"first", start}, {"n", (start ? 1 : 0) + 1}};
 }
 
-json with_floors(const json& bot)
+json with_floors(const json& bot, const StudioFloor& floor_at)
 {
-    // No map floor callback here: the Studio already stored the heights.
-    return bot;
+    if (!floor_at) {
+        return bot;
+    }
+    // Port: drill.js withFloors @f74986c. The bot and every route point take the
+    // map's floor height at their x, z.
+    json result = bot;
+    result["y"] = ground_at(floor_at, number(bot, "x", 0.0), number(bot, "z", 0.0),
+        number(bot, "y", 0.0));
+    if (bot.contains("route") && bot["route"].is_array()) {
+        for (auto& point : result["route"]) {
+            if (!point.is_object()) {
+                continue;
+            }
+            point["y"] = ground_at(floor_at, number(point, "x", 0.0),
+                number(point, "z", 0.0), number(point, "y", 0.0));
+        }
+    }
+    return result;
 }
 
 json random_spot_dispatcher(const json& source, long n, const json& drill,
-    const ScenePoint& start, const json* trade, Stream& random)
+    const ScenePoint& start, const json* trade, Stream& random, const StudioFloor& floor_at)
 {
     const bool clear = text(drill["round"], "goal") == "clear";
     json item = source;
@@ -1248,7 +1298,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
     json actors = json::array();
     json routes = json::array();
     long v = 0;
-    const auto spots = spots_with_zones(item, start, drill, random);
+    const auto spots = spots_with_zones(item, start, drill, random, floor_at);
     for (std::size_t g = 0; g < spots.size(); ++g) {
         for (const auto& mode : modes) {
             json bot = item;
@@ -1266,7 +1316,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
                 bot[key] = value;
             }
             bot["peekStrafe"] = !(mode.x == 0.0);
-            bot = with_floors(bot);
+            bot = with_floors(bot, floor_at);
             const std::string id = "actor-" + std::to_string(n)
                 + (v > 0 ? "-spot" + std::to_string(v + 1) : "");
             ++v;
@@ -1348,7 +1398,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
 }
 
 json wave_dispatcher(const json& item, long n, const json& drill, const ScenePoint& start,
-    const json* trade, Stream& random)
+    const json* trade, Stream& random, const StudioFloor& floor_at)
 {
     json copy = item;
     copy["back"] = false;
@@ -1356,7 +1406,7 @@ json wave_dispatcher(const json& item, long n, const json& drill, const ScenePoi
     copy["tradeOf"] = nullptr;
     copy["randomWait"] = 0;
     copy["waveOnce"] = true;
-    auto result = random_spot_dispatcher(copy, n, drill, start, nullptr, random);
+    auto result = random_spot_dispatcher(copy, n, drill, start, nullptr, random, floor_at);
     auto& dispatcher = result["dispatcher"];
     for (const auto* key : {"total", "killDelay", "firstDelay", "trigger", "spawnDelay",
              "afterKill", "afterKillFirst"}) {
@@ -1489,7 +1539,8 @@ void lift_dots(json& doc)
 }
 
 // Exposed through studio_detail: the raw doc and lobby category.
-json compile_doc(const json& source, std::uint64_t seed, std::string& type)
+json compile_doc(const json& source, std::uint64_t seed, std::string& type,
+    const StudioFloor& floor_at)
 {
     json drill = source;
     if (!drill.contains("items") || !drill["items"].is_array()) {
@@ -1704,7 +1755,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
                 {"minAngularGapFromPrevious", 4}});
         } else if (kind == "bot") {
             const std::string id = "actor-" + std::to_string(n);
-            json bot = with_floors(item);
+            json bot = with_floors(item, floor_at);
             const auto wave_found = wave_bots.find(text(item, "id"));
             if (wave_found != wave_bots.end()) {
                 const json* tt = trade_target(drill, item);
@@ -1725,7 +1776,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
                         {"tradeD", "dispatcher-" + std::to_string(tk->second)}};
                 }
                 auto result = wave_dispatcher(item, n, drill, start,
-                    trade.is_null() ? nullptr : &trade, random);
+                    trade.is_null() ? nullptr : &trade, random, floor_at);
                 own_dispatchers.push_back(result["dispatcher"]);
                 for (const auto& actor : result["actors"]) {
                     extra_actors.push_back(actor);
@@ -1776,7 +1827,8 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
                             trade[key] = value;
                         }
                     }
-                    auto result = random_spot_dispatcher(item, n, drill, start, &trade, random);
+                    auto result = random_spot_dispatcher(item, n, drill, start, &trade, random,
+                        floor_at);
                     own_dispatchers.push_back(result["dispatcher"]);
                     for (const auto& actor : result["actors"]) {
                         extra_actors.push_back(actor);
@@ -1813,7 +1865,8 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
                 && !(text(bot, "move") == "patrol" && !flash_on)
                 && text(bot, "move") != "copycat";
             if (!turn_taker && uses_own_dispatcher(item)) {
-                auto result = random_spot_dispatcher(item, n, drill, start, nullptr, random);
+                auto result = random_spot_dispatcher(item, n, drill, start, nullptr, random,
+                    floor_at);
                 own_dispatchers.push_back(result["dispatcher"]);
                 for (const auto& actor : result["actors"]) {
                     extra_actors.push_back(actor);
@@ -1841,7 +1894,8 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
                         for (const auto& [key, value] : spot_fields.items()) {
                             one[key] = value;
                         }
-                        const auto sampled = spots_with_zones(one, start, drill, random);
+                        const auto sampled = spots_with_zones(one, start, drill, random,
+                            floor_at);
                         if (!sampled.empty()) {
                             const auto pick_index = static_cast<std::size_t>(
                                 std::min<double>(sampled.size() - 1,
@@ -1878,7 +1932,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
                         sb[key] = value;
                     }
                     sb["peekStrafe"] = ways[v]["mode"];
-                    sb = with_floors(sb);
+                    sb = with_floors(sb, floor_at);
                     const std::string tid = v ? id + "-spot" + std::to_string(v + 1) : id;
                     doc["actors"].push_back(bot_template(sb, drill, tid, item_name(drill, item),
                         start, true, random));
@@ -2129,19 +2183,26 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type)
 
 } // namespace
 
-json compile_doc_json(const StudioDrill& drill, std::uint64_t seed, std::string& type)
+json compile_doc_json(const StudioDrill& drill, std::uint64_t seed, std::string& type,
+    const StudioFloor& floor_at)
 {
-    return compile_doc(drill, seed, type);
+    return compile_doc(drill, seed, type, floor_at);
 }
 
 } // namespace studio_detail
 
 StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed)
 {
+    return compile(drill, seed, {});
+}
+
+StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed,
+    const StudioFloor& floor_at)
+{
     // Port: app/studio/drill.js compile @f74986c, with the seeded stream noted
     // in studio.hpp.
     std::string type;
-    studio_detail::json raw = studio_detail::compile_doc_json(drill, seed, type);
+    studio_detail::json raw = studio_detail::compile_doc_json(drill, seed, type, floor_at);
     // Targets use sway/decay behaviors the shipped corpus does not have yet; keep
     // them in the raw doc but parse the common part here.
     try {
