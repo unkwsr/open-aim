@@ -39,7 +39,9 @@ try {
         & $exe export $cards (Join-Path $work 'actorx') actorx
         if ($LASTEXITCODE -ne 0) { throw 'Collection art export failed.' }
         & $exe export $files (Join-Path $work 'gltf') gltf
-        & $exe sounds 'Play_Wp_AK47_DStone_Fire|Play_UI_KillBanner_DStone_[1-5]' (Join-Path $work 'sounds')
+        # Fire and the UI kill banners, plus the equip, reload and charging handle events under the
+        # Wp_Mvt_AK47_DStone package folder. The importer copies the action layers into media/.
+        & $exe sounds 'Play_Wp_AK47_DStone_Fire|Play_UI_KillBanner_DStone_[1-5]|Play_Wp_Mvt_AK47_DStone' (Join-Path $work 'sounds')
     } finally {
         Pop-Location
     }

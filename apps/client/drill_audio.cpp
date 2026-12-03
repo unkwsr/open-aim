@@ -24,6 +24,11 @@ void DrillAudio::fire(std::string_view weapon)
     (void)bank_.play(mixer, av::audio::Cue::fire, weapon, skin_);
 }
 
+void DrillAudio::reset_equip() noexcept
+{
+    equipped_ = false;
+}
+
 // Upstream app/site/next/js/OkAdunfX.js:841 @ f74986c (shot dispatch).
 // Upstream app/site/aim-audio/hit-feedback.mjs:83-101 @ f74986c (per actor).
 void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)

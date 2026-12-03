@@ -92,6 +92,22 @@ std::string media(const Skin& skin, const std::string& name)
     return "media/" + std::string(skin.directory) + "/" + name;
 }
 
+std::string media(const LocalSkin& skin, const std::string& name)
+{
+    return "media/" + skin.directory + "/" + name;
+}
+
+const LocalSkin* find_local(const std::vector<LocalSkin>& local, std::string_view weapon,
+                            std::string_view id)
+{
+    for (const auto& skin : local) {
+        if (matches(weapon, id, skin.weapon, skin.id)) {
+            return &skin;
+        }
+    }
+    return nullptr;
+}
+
 std::string fire_path(const Skin& skin, unsigned variant)
 {
     auto name = std::string(skin.fire);
@@ -192,6 +208,36 @@ void Bank::add_local_skins(const nlohmann::json& registry)
         for (unsigned i = 0; i < 5; ++i) {
             complete &= resolve(kill_path(view, i)).has_value();
         }
+        // Optional weapon action metadata. Every declared equip clip and reload clip has to resolve
+        // like the fire and kill files, so a machine without the assets layer leaves the skin out.
+        if (const auto actions = audio.value("actions", nlohmann::json::object());
+            actions.is_object()) {
+            if (const auto equip = actions.value("equip", nlohmann::json::object());
+                equip.is_object()) {
+                const auto gain = equip.value("gain", .55f);
+                for (const auto& file : equip.value("clips", nlohmann::json::array())) {
+                    const auto path = media(skin, file.get<std::string>());
+                    complete &= resolve(path).has_value();
+                    skin.equip.push_back({path, gain, 0});
+                }
+            }
+            if (const auto rows = actions.value("reload", nlohmann::json::array());
+                rows.is_array()) {
+                for (const auto& row : rows) {
+                    if (!row.is_object()) {
+                        continue;
+                    }
+                    auto& variants = skin.reload.emplace_back();
+                    const auto gain = row.value("gain", .55f);
+                    const auto at = row.value("at", 0u);
+                    for (const auto& file : row.value("clips", nlohmann::json::array())) {
+                        const auto path = media(skin, file.get<std::string>());
+                        complete &= resolve(path).has_value();
+                        variants.push_back({path, gain, at});
+                    }
+                }
+            }
+        }
         if (complete) {
             local_skins_.push_back(std::move(skin));
         }
@@ -228,6 +274,16 @@ std::vector<std::string> Bank::references() const
         if (!skin.kill_extension.empty()) {
             for (unsigned i = 0; i < 5; ++i) {
                 refs.insert(kill_path(skin, i));
+            }
+        }
+    }
+    for (const auto& skin : local_skins_) {
+        for (const auto& clip : skin.equip) {
+            refs.insert(clip.path);
+        }
+        for (const auto& variants : skin.reload) {
+            for (const auto& clip : variants) {
+                refs.insert(clip.path);
             }
         }
     }
@@ -280,6 +336,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         return emit({grid_hit});
     }
     auto selected = find_skin(local_skins_, weapon, skin);
+    const auto* local = find_local(local_skins_, weapon, skin);
     if (feedback) {
         // Upstream app/site/aim-audio/hit-feedback.mjs:2-6,47-55 @ f74986c.
         const bool head = cue == Cue::head;
@@ -314,9 +371,26 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         }
     }
     if (cue == Cue::equip) {
+        // A registry skin that ships action sounds plays them before the built in weapon cases.
+        if (local && !local->equip.empty()) {
+            if (emit(local->equip[rotation_++ % local->equip.size()])) {
+                return true;
+            }
+        }
         return weapon == "headhunter" && emit({headhunter_equip});
     }
     if (cue == Cue::reload) {
+        if (local && !local->reload.empty()) {
+            bool played = false;
+            for (const auto& variants : local->reload) {
+                if (!variants.empty()) {
+                    played |= emit(variants[rotation_++ % variants.size()]);
+                }
+            }
+            if (played) {
+                return true;
+            }
+        }
         if (selected && selected->id == "prime-guardian") {
             return emit({guardian_reload, 1.5f});
         }

@@ -10,6 +10,10 @@ public:
     DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
     void step(const av::sim::DrillRound& round, bool alternate);
     void fire(std::string_view weapon);
+    // The drill draws its one weapon on the first step. A weapon swap calls this so the next step
+    // emits the equip cue for the new gun.
+    void reset_equip() noexcept;
+    [[nodiscard]] const av::audio::Bank& bank() const noexcept { return bank_; }
     av::audio::Mixer mixer;
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> played{};
 

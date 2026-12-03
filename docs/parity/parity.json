@@ -57,7 +57,7 @@
     { "id": "crosshair", "area": "weapons", "feature": "Crosshair options, applied live in drills", "upstream": ["app/site/next/js", "app/valorant-import.js"], "milestone": "M4.5", "status": "todo" },
     { "id": "tracers", "area": "fx", "feature": "Tracers and advanced tracers", "upstream": ["app/site/aim-tracers/", "app/advanced-tracers.js"], "milestone": "M4.2", "status": "todo" },
     { "id": "kill-fx", "area": "fx", "feature": "Kill effects and banners per skin", "upstream": ["app/site/media/", "app/site/aim-impact/"], "milestone": "M4.6", "status": "todo" },
-    { "id": "sounds", "area": "audio", "feature": "Fire, hit, kill, footstep and ability sounds", "upstream": ["app/site/aim-audio/", "app/hit-sound.js", "app/fan-audio.js"], "milestone": "M4.6", "status": "todo" },
+    { "id": "sounds", "area": "audio", "feature": "Fire, hit, kill, footstep, weapon equip and reload, and ability sounds", "upstream": ["app/site/aim-audio/", "app/hit-sound.js", "app/fan-audio.js"], "milestone": "M4.6", "status": "todo" },
     { "id": "jett", "area": "agents", "feature": "Jett: dash, Updraft, Blade Storm", "upstream": ["tools/import-bladestorm-motion.cjs", "tools/patch-bladestorm-motion.cjs", "app/site/aim-audio/jett.mjs"], "milestone": "M8.1", "status": "todo" },
     { "id": "neon", "area": "agents", "feature": "Neon kit", "upstream": ["app/site/aim-audio/neon.mjs", "app/site/next/js"], "milestone": "M8.2", "status": "todo" },
     { "id": "chamber", "area": "agents", "feature": "Chamber: Headhunter, Tour de Force", "upstream": ["app/site/aim-ads/headhunter-transition.mjs", "app/site/aim-ads/tour-de-force/"], "milestone": "M8.3", "status": "todo" },

@@ -15,6 +15,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <condition_variable>
 #include <deque>
@@ -986,6 +987,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
     report["audio"]["playback_device_open"] = device_open;
     if (!device_open) {
         report["audio"]["device_peak"] = 0;
+    }
+    if (audio) {
+        // Cues that resolved to a real file and started, so a play test can prove routing.
+        constexpr std::array cue_names{"fire", "alternate", "enemy", "equip", "reload", "body",
+                                       "head", "kill", "step", "land", "grid"};
+        for (unsigned i = 0; i < cue_names.size(); ++i) {
+            report["audio"]["played"][cue_names[i]] = audio->played[i];
+        }
+        for (const auto& skin : audio->bank().local_skins()) {
+            if (skin.equip.empty() && skin.reload.empty()) {
+                continue;
+            }
+            report["audio"]["local_skin_actions"].push_back(
+                {{"id", skin.id}, {"equip", skin.equip.size()}, {"reload_rows", skin.reload.size()}});
+        }
     }
     if (map) {
         report["map_batches"] = draw_counts(map_stats);

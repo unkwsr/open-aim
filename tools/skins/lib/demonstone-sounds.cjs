@@ -142,7 +142,46 @@ function build({ work, out, family, report }) {
     }
     fs.writeFileSync(path.join(folder, `fire${i}.wav`), encodeWav(mix(layers)));
   }
-  report.push('sounds written to ' + folder);
+
+  // Weapon action layers (equip and reload). The registry entry schedules the reload rows
+  // (data/skins/registry.json "audio.actions"). The exported Wwise events carry no delay data, so
+  // the offsets come from the DemonStone reload animation
+  // (GN_Core_AK_DemonStone_Reload_Cosmetic.psa, 177 frames at 60.341 Hz), measured on the hand and
+  // charging handle bones against the 2.5 s Vandal reload the viewmodel samples: the right hand
+  // pulls the magazine out at 0.99 s, the left hand starts the insert at 1.53 s, the magazine seats
+  // at 1.97 s, and the charging handle is drawn back at 1.66 s and released at 2.05 s. The upstream
+  // Primordium timeline (app/site/aim-audio/primordium-vandal/timelines.json @ f74986c) uses the
+  // same phase shape for the stock Vandal reload.
+  const action = (output, inputs) => {
+    for (let i = 0; i < inputs.length; i++) {
+      fs.copyFileSync(wavOf(inputs[i]), path.join(folder, output + (i + 1) + '.wav'));
+    }
+  };
+  action('equip', ['Wp_AK47_DStone_Equip_Elem_A_1', 'Wp_AK47_DStone_Equip_Elem_A_2',
+    'Wp_AK47_DStone_Equip_Elem_A_3']);
+  action('reload-move-a', ['Wp_AK47_DStone_Reload_Mvt_A', 'Wp_AK47_DStone_Reload_Mvt_A_2',
+    'Wp_AK47_DStone_Reload_Mvt_A_3']);
+  action('reload-elem-a', ['Wp_AK47_DStone_Reload_Elem_A_1', 'Wp_AK47_DStone_Reload_Elem_A_2',
+    'Wp_AK47_DStone_Reload_Elem_A_3']);
+  action('reload-magout', ['Wp_AK47_Dstone_MagOut_1', 'Wp_AK47_Dstone_MagOut_2',
+    'Wp_AK47_Dstone_MagOut_3']);
+  action('reload-magin-start', ['Wp_AK47_Dstone_MagIn_Start_1', 'Wp_AK47_Dstone_MagIn_Start_2',
+    'Wp_AK47_Dstone_MagIn_Start_3']);
+  action('reload-move-b', ['Wp_AK47_DStone_Reload_Mvt_B', 'Wp_AK47_DStone_Reload_Mvt_B_2',
+    'Wp_AK47_DStone_Reload_Mvt_B_3']);
+  action('reload-elem-b', ['Wp_AK47_DStone_Reload_Elem_B_1', 'Wp_AK47_DStone_Reload_Elem_B_2',
+    'Wp_AK47_DStone_Reload_Elem_B_3']);
+  action('reload-bolt-back', ['Wp_AK47_DStone_Chg_Hndl_Back_1', 'Wp_AK47_DStone_Chg_Hndl_Back_2',
+    'Wp_AK47_DStone_Chg_Hndl_Back_3']);
+  action('reload-magin-end', ['Wp_AK47_Dstone_MagIn_End_1', 'Wp_AK47_Dstone_MagIn_End_2',
+    'Wp_AK47_Dstone_MagIn_End_3']);
+  action('reload-bolt-fwd', ['Wp_AK47_DStone_Chg_Hndl_Fwd_1', 'Wp_AK47_DStone_Chg_Hndl_Fwd_2',
+    'Wp_AK47_DStone_Chg_Hndl_Fwd_3']);
+  action('reload-move-c', ['Wp_AK47_DStone_Reload_Mvt_C', 'Wp_AK47_DStone_Reload_Mvt_C_2',
+    'Wp_AK47_DStone_Reload_Mvt_C_3']);
+  action('reload-elem-c', ['Wp_AK47_DStone_Reload_Elem_C_1', 'Wp_AK47_DStone_Reload_Elem_C_2',
+    'Wp_AK47_DStone_Reload_Elem_C_3']);
+  report.push('sounds written to ' + folder + ' (fire, kill, equip and reload action layers)');
 }
 
 module.exports = { build, decodeWav };

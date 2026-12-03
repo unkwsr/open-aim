@@ -30,6 +30,11 @@ struct LocalSkin {
     float fire_gain = 1;
     float kill_gain = .65f;
     unsigned variants = 1;
+    // Optional "actions" metadata. Equip clips are picked in rotation. Reload rows keep their
+    // offset in Clip::delay_ms and play one of their variants per reload, like the Primordium
+    // timeline (upstream app/site/local/primordium-audio.mjs:11-16 @ f74986c).
+    std::vector<Clip> equip;
+    std::vector<std::vector<Clip>> reload;
 };
 
 class Bank {

@@ -61,6 +61,13 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
    the audio reference test still passes. `aimval_audio_local_skin_tests` covers both cases and, with
    `AIMVAL_ASSETS` set, decodes and plays the fire, kill and ace (stage 5) sounds offline.
    Never play them through speakers.
+   Optional `audio.actions` adds a draw sound and a reload timeline:
+   `"equip": { "gain": 0.5, "clips": ["equip1.wav", ...] }` plays one clip per draw, and
+   `"reload": [ { "at": 1000, "gain": 0.5, "clips": ["reload-magout1.wav", ...] }, ... ]` plays one
+   clip from every row at its millisecond offset, like the Primordium timeline. A skin without
+   `actions` loads unchanged. The importer copies the Prelude action layers from
+   `_work/demonstone/wav/` and the registry offsets follow the DemonStone reload animation (see the
+   comment in `tools/skins/lib/demonstone-sounds.cjs`).
 7. **VFX.** Dump each Cascade system (`Extract.exe json`) and read emitter modules with `enabled` set:
    required material, mesh, location, rotation (`MeshRotation` in turns), size, color and alpha,
    `ColorScaleOverLife`. Write the effects in `data/skins/<family>.vfx.json` (schema below). Map each
