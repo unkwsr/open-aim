@@ -155,6 +155,11 @@ void PlayerScreens::reload_locale()
     update_ = true;
 }
 
+std::string PlayerScreens::creator_place() const
+{
+    return creator_.value("place", std::string("range"));
+}
+
 std::string PlayerScreens::tr(std::string_view text) const
 {
     return i18n_.translate(text);

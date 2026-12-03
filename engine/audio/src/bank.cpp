@@ -2,8 +2,10 @@
 #include "av/core/json.hpp"
 
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <set>
+#include <sstream>
 
 namespace av::audio {
 namespace {
@@ -128,6 +130,67 @@ std::string hit_path(bool head, unsigned variant)
            std::to_string(variant + 1) + ".wav";
 }
 
+std::string ambient_key(std::string value)
+{
+    if (value.starts_with("Play_")) value.erase(0, 5);
+    if (const auto suffix = value.find(" (SFX)"); suffix != std::string::npos) {
+        value.erase(suffix);
+    }
+    if (const auto first = value.find_first_not_of("0123456789_"); first != std::string::npos) {
+        value.erase(0, first);
+    }
+    std::string key;
+    for (const unsigned char c : value) {
+        if (std::isalnum(c)) key.push_back(static_cast<char>(std::tolower(c)));
+    }
+    return key;
+}
+
+std::set<std::string> ambient_tokens(std::string value, std::string_view map)
+{
+    if (value.starts_with("Play_")) value.erase(0, 5);
+    if (const auto suffix = value.find(" (SFX)"); suffix != std::string::npos) {
+        value.erase(suffix);
+    }
+    if (const auto first = value.find_first_not_of("0123456789_"); first != std::string::npos) {
+        value.erase(0, first);
+    }
+    std::string lower;
+    for (const unsigned char c : value) {
+        lower.push_back(std::isalnum(c) ? static_cast<char>(std::tolower(c)) : ' ');
+    }
+    std::set<std::string> result;
+    std::istringstream words(lower);
+    for (std::string word; words >> word;) {
+        if (word != "play" && word != "bg" && word != "bgfx" && word != "emitter" &&
+            word != map) result.insert(std::move(word));
+    }
+    return result;
+}
+
+glm::vec3 ambient_position(const nlohmann::json& value)
+{
+    const auto x = value.at("x").get<float>();
+    const auto y = value.at("y").get<float>();
+    const auto z = value.at("z").get<float>();
+    // AimVal map lights use {UE Y, UE Z, -UE X} in meters, with Y up.
+    return {y * .01f, z * .01f, -x * .01f};
+}
+
+bool ambient_loop_hint(std::string_view event, std::string_view file)
+{
+    const auto has_loop = [](std::string_view value) {
+        std::string lower(value);
+        std::ranges::transform(lower, lower.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return lower.find("_loop") != std::string::npos || lower.ends_with("loop") ||
+            lower.find("_bed") != std::string::npos || lower.find("_drone") != std::string::npos ||
+            lower.find("_hum") != std::string::npos || lower.find("_lp") != std::string::npos;
+    };
+    return has_loop(event) || has_loop(file);
+}
+
 }
 
 Bank::Bank(const std::filesystem::path& root)
@@ -137,6 +200,60 @@ Bank::Bank(const std::filesystem::path& root)
         layers_.emplace_back(std::vector{pack_root(dir) / "audio"});
         if (dir == dir.root_path()) {
             break;
+        }
+    }
+    const auto ambience_file = root / "data" / "map-ambience.json";
+    std::error_code ambience_error;
+    if (std::filesystem::is_regular_file(ambience_file, ambience_error)) {
+        const auto manifest = read_json(ambience_file);
+        for (const auto& [map, entry] : manifest.at("maps").items()) {
+            if (map.empty() || map.size() > 64 ||
+                map.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) {
+                continue;
+            }
+            std::set<std::string> global_events;
+            std::set<std::string> spatial_emitters;
+            for (const auto& emitter : entry.at("emitters")) {
+                const auto event = emitter.at("event").get<std::string>();
+                const bool spatial = emitter.value("mode", std::string{}) == "3d";
+                if (!spatial && !global_events.insert(event).second) continue;
+                std::string file;
+                std::optional<std::filesystem::path> resolved;
+                const auto event_key = ambient_key(event);
+                const auto event_tokens = ambient_tokens(event, map);
+                unsigned best_score{};
+                for (const auto& clip : entry.at("clips")) {
+                    const auto candidate = clip.at("path").get<std::string>();
+                    const auto filename = std::filesystem::path(candidate).filename().string();
+                    const auto key = ambient_key(filename);
+                    const auto tokens = ambient_tokens(filename, map);
+                    unsigned score = 0;
+                    if (key.find(event_key) != std::string::npos ||
+                        event_key.find(key) != std::string::npos) {
+                        score = 1000;
+                    } else {
+                        for (const auto& token : event_tokens) score += tokens.contains(token);
+                    }
+                    if (score > best_score) {
+                        auto path = resolve(candidate);
+                        if (!path) continue;
+                        best_score = score;
+                        resolved = std::move(path);
+                        file = std::filesystem::path(candidate).filename().string();
+                    }
+                }
+                if (!resolved || !best_score) continue;
+                const auto position = spatial ? ambient_position(emitter.at("position")) : glm::vec3{};
+                if (spatial && !spatial_emitters.insert(event + emitter.at("position").dump()).second) {
+                    continue;
+                }
+                const bool declared_loop = emitter.contains("loop") &&
+                    emitter.at("loop").is_boolean() && emitter.at("loop").get<bool>();
+                const bool looping = declared_loop ||
+                    (emitter.value("kind", std::string{}) == "unknown" &&
+                     ambient_loop_hint(event, file));
+                ambience_[map].push_back({*resolved, spatial, looping, position});
+            }
         }
     }
     // Skins that declare their sounds in data/skins/registry.json: the nearest registry wins.
@@ -181,6 +298,20 @@ Bank::Bank(const std::filesystem::path& root)
             }
         }
     }
+}
+
+std::size_t Bank::play_ambience(Mixer& mixer, std::string_view map)
+{
+    mixer.stop(VoiceGroup::ambience);
+    const auto entry = ambience_.find(map);
+    if (entry == ambience_.end()) return 0;
+    std::size_t played = 0;
+    for (const auto& emitter : entry->second) {
+        played += mixer.play(emitter.path, emitter.spatial ? .18f : .12f, 1,
+                             emitter.spatial ? std::optional{emitter.position} : std::nullopt,
+                             VoiceGroup::ambience, 0, emitter.looping);
+    }
+    return played;
 }
 
 void Bank::add_local_skins(const nlohmann::json& registry)

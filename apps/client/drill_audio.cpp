@@ -32,6 +32,16 @@ void DrillAudio::preload(std::string_view weapon, std::string skin)
     skins_.insert_or_assign(std::string(weapon), std::move(skin));
 }
 
+std::size_t DrillAudio::start_ambience(std::string_view map)
+{
+    return bank_.play_ambience(mixer, map);
+}
+
+void DrillAudio::stop_ambience()
+{
+    mixer.stop(av::audio::VoiceGroup::ambience);
+}
+
 void DrillAudio::reset_equip() noexcept
 {
     equipped_ = false;

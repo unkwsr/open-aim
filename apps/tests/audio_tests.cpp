@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -182,4 +183,95 @@ TEST_CASE("Audio mixer pans positions and applies master volume offline")
     const auto muted = energy(6, 0);
     CHECK(muted[0] == 0);
     CHECK(muted[1] == 0);
+}
+
+TEST_CASE("Map ambience matches extracted clips and stays outside gameplay voices")
+{
+    namespace fs = std::filesystem;
+    struct AssetsOverride {
+        std::wstring previous;
+        bool existed{};
+
+        explicit AssetsOverride(const fs::path& path)
+        {
+            if (const auto* value = _wgetenv(L"AIMVAL_ASSETS")) {
+                previous = value;
+                existed = true;
+            }
+            _wputenv_s(L"AIMVAL_ASSETS", path.c_str());
+        }
+        ~AssetsOverride()
+        {
+            _wputenv_s(L"AIMVAL_ASSETS", existed ? previous.c_str() : L"");
+        }
+    };
+    const auto root = fs::temp_directory_path() /
+        ("aimval-map-ambience-" + std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto wave = root / "assets-local/media/ambience/test-map/0001_Test_Bed_Loop (SFX).wav";
+    fs::create_directories(wave.parent_path());
+    fs::create_directories(root / "data");
+    std::vector<float> tone(Mixer::sample_rate * Mixer::channels / 20, .2f);
+    REQUIRE(av::audio::write_wave(wave, tone));
+    {
+        std::ofstream manifest(root / "data/map-ambience.json");
+        manifest << R"({"maps":{"test-map":{"clips":[{"path":"media/ambience/test-map/0001_Test_Bed_Loop (SFX).wav"}],"emitters":[{"event":"Play_Test_Bed_Loop","mode":"2d","loop":true,"kind":"unknown"},{"event":"Play_Test_Bed_Loop","mode":"2d","loop":true,"kind":"unknown"},{"event":"Play_Test_Bed_Loop","mode":"3d","loop":true,"kind":"positional_loop","position":{"x":0,"y":0,"z":0}}]}}})";
+    }
+
+    {
+        AssetsOverride override(root / "assets-local");
+        av::audio::Bank bank(root);
+        Mixer mixer;
+        mixer.listener({}, {0, 0, -1});
+        CHECK(bank.play_ambience(mixer, "missing-map") == 0);
+        CHECK(bank.play_ambience(mixer, "test-map") == 2);
+        for (int i = 0; i < 80; ++i) {
+            REQUIRE(mixer.play(wave));
+        }
+        std::vector<float> samples(Mixer::sample_rate * Mixer::channels / 5);
+        REQUIRE(mixer.render(samples));
+        CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .001f; }));
+        mixer.stop(av::audio::VoiceGroup::ambience);
+        samples.assign(Mixer::sample_rate * Mixer::channels / 5, 0);
+        REQUIRE(mixer.render(samples));
+        CHECK(std::ranges::none_of(samples, [](float sample) { return std::abs(sample) > .001f; }));
+    }
+    fs::remove_all(root);
+}
+
+TEST_CASE("Map ambience manifest starts extracted clips for every map")
+{
+    auto root = test::root;
+    auto manifest_path = root / "data/map-ambience.json";
+    if (!fs::is_regular_file(manifest_path)) {
+        root /= "build/dev/apps/client";
+        manifest_path = root / "data/map-ambience.json";
+    }
+    if (!fs::is_regular_file(manifest_path)) {
+        MESSAGE("Skipping map ambience check: manifest unavailable");
+        return;
+    }
+
+    const auto manifest = av::read_json(manifest_path);
+    av::audio::Bank bank(root);
+    bool have_assets = false;
+    for (const auto& [map, entry] : manifest.at("maps").items()) {
+        for (const auto& clip : entry.at("clips")) {
+            if (bank.resolve(clip.at("path").get<std::string>())) {
+                have_assets = true;
+                break;
+            }
+        }
+        if (have_assets) break;
+    }
+    if (!have_assets) {
+        MESSAGE("Skipping map ambience check: local WAVs unavailable");
+        return;
+    }
+
+    Mixer mixer;
+    for (auto item = manifest.at("maps").begin(); item != manifest.at("maps").end(); ++item) {
+        CAPTURE(item.key());
+        CHECK(bank.play_ambience(mixer, item.key()) > 0);
+    }
 }

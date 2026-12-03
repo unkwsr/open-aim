@@ -8,7 +8,7 @@
 
 namespace av::audio {
 
-enum class VoiceGroup { general, feedback, kill, action };
+enum class VoiceGroup { general, feedback, kill, action, ambience };
 
 class Mixer {
 public:
@@ -22,7 +22,7 @@ public:
     bool preload(const std::filesystem::path& path);
     bool play(const std::filesystem::path& path, float gain = 1, float pitch = 1,
               std::optional<glm::vec3> position = {}, VoiceGroup group = VoiceGroup::general,
-              unsigned delay_ms = 0);
+              unsigned delay_ms = 0, bool looping = false);
     void stop();
     void stop(VoiceGroup group);
     bool render(std::span<float> samples);

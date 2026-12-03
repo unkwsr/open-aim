@@ -540,6 +540,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
         render_thread.emplace(settings.lag, draw);
     }
     const auto root = av::executable_folder();
+    audio.emplace(root, playback);
+    if (free_camera) {
+        (void)audio->start_ambience(std::filesystem::path(options.map).string());
+    }
     const auto stop_render_thread = [&] {
         if (render_thread) {
             render_thread->flush();
@@ -606,10 +610,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
             menus->results(fallback_summary());
             menus->error(error.what());
         }
+        if (audio) audio->stop_ambience();
     };
     bool awaiting_escape_release = false;
     bool awaiting_agent_release = false;
     unsigned menu_frames = 0;
+    std::string creator_ambience_map;
     unsigned flow_step = 0;
     // Scripted 2, 3, 1 slot test. Each stage sends a real bind edge through apply_input.
     struct SwitchStage {
@@ -662,6 +668,23 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 renderer.clear(bg);
             }
             auto action = menus->draw(renderer, settings.fov_16_9, latency.available());
+            if (menus->screen() == Screen::creator && !drill && !online) {
+                const auto map_id = menus->creator_map();
+                if (map_id != creator_ambience_map) {
+                    creator_ambience_map = map_id;
+                    if (audio->start_ambience(map_id)) {
+                        const std::wstring map_wide(map_id.begin(), map_id.end());
+                        const auto camera = map_poses(root / "data", map_wide,
+                                                      settings.fov_16_9).front().camera;
+                        const auto forward = av::map_forward(camera.yaw, camera.pitch);
+                        audio->mixer.listener({camera.eye[0], camera.eye[1], camera.eye[2]},
+                            glm::vec3{forward[0], forward[1], forward[2]});
+                    }
+                }
+            } else if (!creator_ambience_map.empty()) {
+                audio->stop_ambience();
+                creator_ambience_map.clear();
+            }
             if (std::exchange(join_pending, false)) {
                 if (options.duel_preview) {
                     auto setup = av::read_json(*options.duel_preview);
@@ -713,6 +736,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const std::wstring map_id(connection.map.begin(), connection.map.end());
                         const auto pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
                         drill.reset();
+                        if (audio) audio->stop_ambience();
                         audio.reset();
                         free_camera.reset();
                         viewmodel.reset();
@@ -739,6 +763,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         if (quit_during_load) break;
                         profile = menus->settings().crosshair;
                         audio.emplace(root, playback, equipped.id);
+                        (void)audio->start_ambience(connection.map);
                         // A cold map can outlast the short join token.
                         if (!connection.local) {
                             connecting = std::async(std::launch::async, renew_room_token, root,
@@ -766,6 +791,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     show_results();
                 }
             } else if (action == MenuAction::leave) {
+                if (audio) audio->stop_ambience();
                 menus->set_screen(Screen::drills);
             } else if (action == MenuAction::start || action == MenuAction::resume) {
                 try {
@@ -774,6 +800,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto chosen = menus->selected();
                         const auto map_id = std::wstring(chosen.map.begin(), chosen.map.end());
                         const auto weapon = std::wstring(chosen.weapon.begin(), chosen.weapon.end());
+                        if (audio) audio->stop_ambience();
                         map.reset();
                         map_environment = {};
                         free_camera.reset();
@@ -804,6 +831,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         if (quit_during_load) break;
                     } else if (!drill) {
                         continue;
+                    } else if (audio) {
+                        (void)audio->start_ambience(menus->selected().map);
                     }
                     if (action == MenuAction::start) {
                         const auto chosen = menus->selected();
@@ -821,14 +850,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         flash_rules = std::make_shared<const av::sim::FlashRules>(
                             drill->flash_rules());
                         audio.emplace(root, playback, drill_skin.id);
-                        load_off_window_thread([&] {
-                            for (int slot = 0; slot < 3; ++slot) {
-                                if (!drill->slot_weapon(slot).empty()) {
-                                    audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
-                                }
+                        if (!chosen.map.empty()) (void)audio->start_ambience(chosen.map);
+                        for (int slot = 0; slot < 3; ++slot) {
+                            if (!drill->slot_weapon(slot).empty()) {
+                                audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
                             }
-                        });
-                        if (quit_during_load) break;
+                        }
                         if (!kill_banner) {
                             kill_banner.emplace(renderer.device(), root);
                         }
@@ -1092,6 +1119,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.weapon = options.weapon_view;
             frame.weapon.left_handed = left_handed;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
+        }
+        if (audio && (drill || online || free_camera)) {
+            const auto forward = av::map_forward(frame.map_camera.yaw,
+                                                 frame.map_camera.pitch);
+            audio->mixer.listener({frame.map_camera.eye[0], frame.map_camera.eye[1],
+                                   frame.map_camera.eye[2]},
+                                  glm::vec3{forward[0], forward[1], forward[2]});
         }
         frame.trace.record(FrameStep::fire);
         if ((drill && drill->fired()) || online_fired) {

@@ -27,6 +27,7 @@ public:
                     bool reflex_available);
     bool message(unsigned, std::uintptr_t, std::intptr_t);
     void draw_online_hud(const av::D3D11Renderer&, const std::string&);
+    [[nodiscard]] std::string creator_place() const;
     void invalidate() { update_ = true; }
     void reload_locale();
 

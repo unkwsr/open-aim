@@ -485,6 +485,11 @@ MenuAction Menus::drill_list()
     return start ? MenuAction::start : MenuAction::none;
 }
 
+std::string Menus::creator_map() const
+{
+    return player_screens_ ? player_screens_->creator_place() : std::string{};
+}
+
 MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool reflex_available)
 {
     if (use_rml_) {

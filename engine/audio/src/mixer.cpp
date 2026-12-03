@@ -36,11 +36,15 @@ struct Mixer::State {
     bool ready{};
     std::uint64_t serial{};
     std::array<Voice, 64> voices;
+    std::array<Voice, 64> ambience;
     std::map<std::filesystem::path, std::unique_ptr<ma_sound>> cached;
 
     ~State()
     {
         for (auto& voice : voices) {
+            voice.reset();
+        }
+        for (auto& voice : ambience) {
             voice.reset();
         }
         for (auto& [path, sound] : cached) {
@@ -98,7 +102,8 @@ bool Mixer::preload(const std::filesystem::path& path)
 }
 
 bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
-                 std::optional<glm::vec3> position, VoiceGroup group, unsigned delay_ms)
+                 std::optional<glm::vec3> position, VoiceGroup group, unsigned delay_ms,
+                 bool looping)
 {
     if (!state_->ready) {
         return false;
@@ -106,11 +111,12 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     if (group == VoiceGroup::kill) {
         stop(group);
     }
+    auto& pool = group == VoiceGroup::ambience ? state_->ambience : state_->voices;
     Voice* free = nullptr;
-    Voice* oldest = &state_->voices.front();
+    Voice* oldest = nullptr;
     Voice* oldest_feedback = nullptr;
     unsigned active_feedback = 0;
-    for (auto& voice : state_->voices) {
+    for (auto& voice : pool) {
         if (voice.serial && ma_sound_at_end(&voice.sound)) {
             voice.reset();
         }
@@ -122,7 +128,7 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
                 oldest_feedback = &voice;
             }
         }
-        if (voice.serial < oldest->serial) {
+        if (!oldest || voice.serial < oldest->serial) {
             oldest = &voice;
         }
     }
@@ -142,10 +148,16 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     voice.group = group;
     ma_sound_set_volume(sound, gain);
     ma_sound_set_pitch(sound, pitch);
+    ma_sound_set_looping(sound, looping ? MA_TRUE : MA_FALSE);
     if (position) {
         ma_sound_set_position(sound, position->x, position->y, position->z);
-        // The bank applies distance gain. Zero rolloff leaves miniaudio panning active.
-        ma_sound_set_rolloff(sound, 0);
+        if (group == VoiceGroup::ambience) {
+            ma_sound_set_min_distance(sound, 3.f);
+            ma_sound_set_max_distance(sound, 32.f);
+            ma_sound_set_rolloff(sound, 1.f);
+        } else {
+            ma_sound_set_rolloff(sound, 0);
+        }
     }
     if (delay_ms) {
         ma_sound_set_start_time_in_milliseconds(sound,
@@ -159,11 +171,15 @@ void Mixer::stop()
     for (auto& voice : state_->voices) {
         voice.reset();
     }
+    for (auto& voice : state_->ambience) {
+        voice.reset();
+    }
 }
 
 void Mixer::stop(VoiceGroup group)
 {
-    for (auto& voice : state_->voices) {
+    auto& pool = group == VoiceGroup::ambience ? state_->ambience : state_->voices;
+    for (auto& voice : pool) {
         if (voice.group == group) {
             voice.reset();
         }

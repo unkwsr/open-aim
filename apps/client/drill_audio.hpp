@@ -11,6 +11,8 @@ public:
     void step(const av::sim::DrillRound& round, bool alternate);
     void fire(std::string_view weapon);
     void preload(std::string_view weapon, std::string skin);
+    std::size_t start_ambience(std::string_view map);
+    void stop_ambience();
     // The drill draws its one weapon on the first step. A weapon swap calls this so the next step
     // emits the equip cue for the new gun.
     void reset_equip() noexcept;

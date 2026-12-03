@@ -68,6 +68,7 @@ public:
     const UiPreferences& ui_prefs() const { return ui_prefs_; }
     Screen screen() const { return screen_; }
     bool open() const { return screen_ != Screen::playing; }
+    [[nodiscard]] std::string creator_map() const;
     void draw_loading(av::D3D11Renderer&);
     void draw_online_hud(const av::D3D11Renderer&, const std::string& status);
     RoomRequest room_request;

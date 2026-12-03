@@ -4,8 +4,9 @@
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 
-#include <random>
+#include <cstddef>
 #include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -49,12 +50,20 @@ public:
     bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
               unsigned stage = 1, std::optional<glm::vec3> position = {}, float distance = 0,
               bool preload = false);
+    std::size_t play_ambience(Mixer& mixer, std::string_view map);
 
 private:
     void add_local_skins(const nlohmann::json& registry);
     std::vector<FileLayers> layers_;
     std::map<std::string, std::optional<std::filesystem::path>, std::less<>> resolved_;
     std::vector<LocalSkin> local_skins_;
+    struct AmbientEmitter {
+        std::filesystem::path path;
+        bool spatial{};
+        bool looping{};
+        glm::vec3 position{};
+    };
+    std::map<std::string, std::vector<AmbientEmitter>, std::less<>> ambience_;
     std::vector<Clip> arcane_fire_, arcane_equip_, arcane_reload_;
     std::vector<std::vector<Clip>> primordium_reload_;
     std::mt19937 random_{1};
