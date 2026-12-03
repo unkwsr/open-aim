@@ -1,10 +1,14 @@
 #include "viewmodel/fpgraph.hpp"
+#include "viewmodel/procedural.hpp"
+#include "../client/drill_session.hpp"
 
 #include "av/assets/pack.hpp"
 #include "av/core/json.hpp"
 
 #include <doctest/doctest.h>
+#include <cmath>
 #include <cstdlib>
+#include <numbers>
 
 TEST_CASE("fpgraph matches upstream bone transforms")
 {
@@ -51,4 +55,132 @@ TEST_CASE("fpgraph matches upstream bone transforms")
         av::vm::apply_delta(local, pose, rig, test.at("weight").get<float>());
         compare(local, test.at("localPose"));
     }
+}
+
+TEST_CASE("viewmodel aim-lag spring converges, clamps, and mirrors")
+{
+    av::vm::AimLagSpring spring;
+    CHECK(spring.aim_yaw() == doctest::Approx(0.0f));
+    CHECK(spring.aim_pitch() == doctest::Approx(0.0f));
+
+    spring.add_delta(20.0f, -10.0f);
+    CHECK(spring.active());
+    CHECK(spring.aim_yaw() == doctest::Approx(-15.0f));
+    CHECK(spring.aim_pitch() == doctest::Approx(7.5f));
+
+    for (int i = 0; i < 120; ++i) {
+        spring.step(1.0f / 60.0f);
+    }
+    CHECK_FALSE(spring.active());
+    CHECK(spring.aim_yaw() == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK(spring.aim_pitch() == doctest::Approx(0.0f).epsilon(0.01));
+
+    spring.add_delta(500.0f, -500.0f);
+    CHECK(spring.aim_yaw() == doctest::Approx(-89.0f));
+    CHECK(spring.aim_pitch() == doctest::Approx(89.0f));
+}
+
+TEST_CASE("viewmodel procedural lean, lowering curve, ADS attenuation, and left-handed mirror")
+{
+    CHECK(av::vm::procedural_bob_curve(0.0f) == doctest::Approx(0.0f));
+    CHECK(av::vm::procedural_bob_curve(0.2f) == doctest::Approx(0.0f));
+    CHECK(av::vm::procedural_bob_curve(0.6f) > 0.0f);
+    CHECK(av::vm::procedural_bob_curve(0.6f) < 1.0f);
+    CHECK(av::vm::procedural_bob_curve(1.0f) == doctest::Approx(1.0f));
+
+    const auto lower_hip = av::vm::procedural_lower(5.4f, 5.4f, false, 0.0f);
+    CHECK(lower_hip.alpha == doctest::Approx(0.8f));
+    CHECK(lower_hip.translation_rig.x == doctest::Approx(-5.0f));
+    CHECK(lower_hip.translation_rig.z == doctest::Approx(-1.25f));
+    CHECK(lower_hip.pitch_deg == doctest::Approx(0.5f));
+
+    const auto lower_zoomable = av::vm::procedural_lower(5.4f, 5.4f, true, 0.0f);
+    CHECK(lower_zoomable.alpha == doctest::Approx(1.0f));
+
+    const auto lower_half_ads = av::vm::procedural_lower(5.4f, 5.4f, true, 0.5f);
+    CHECK(lower_half_ads.alpha == doctest::Approx(0.5f));
+    CHECK(av::vm::procedural_lower(5.4f, 5.4f, true, 1.0f).alpha == doctest::Approx(0.0f));
+
+    const auto lean_rh = av::vm::procedural_lean(2.0f, 4.0f, false, false);
+    const auto lean_lh = av::vm::procedural_lean(2.0f, 4.0f, true, true);
+    CHECK(lean_rh.alpha == doctest::Approx(0.67f));
+    CHECK(lean_lh.alpha == doctest::Approx(1.0f));
+    CHECK(lean_lh.translation_rig.y == doctest::Approx(-lean_rh.translation_rig.y));
+    CHECK(lean_lh.roll_deg == doctest::Approx(-lean_rh.roll_deg));
+    CHECK(lean_lh.pitch_deg == doctest::Approx(lean_rh.pitch_deg));
+}
+
+TEST_CASE("viewmodel landing camera shake envelope and melee airborne dip")
+{
+    av::vm::LandingCameraShake shake;
+    shake.trigger(0.20f);
+    CHECK_FALSE(shake.active());
+
+    shake.trigger(2.0f);
+    REQUIRE(shake.active());
+    shake.advance(0.05f);
+    const auto peak = shake.sample();
+    CHECK(peak.eye_y_m == doctest::Approx(-0.40f));
+    CHECK(peak.roll_rad == doctest::Approx(0.5f * std::numbers::pi_v<float> / 180.0f));
+
+    shake.advance(0.0625f);
+    const auto mid = shake.sample();
+    CHECK(mid.eye_y_m == doctest::Approx(-0.20f));
+
+    shake.advance(0.07f);
+    CHECK_FALSE(shake.active());
+    CHECK(shake.sample().eye_y_m == doctest::Approx(0.0f));
+
+    av::vm::MeleeAirborneState melee;
+    for (int i = 0; i < 20; ++i) {
+        melee.update(0.02f, false, -5.0f);
+    }
+    CHECK(melee.lift() > 0.02f);
+    CHECK(melee.pitch() > 0.04f);
+    for (int i = 0; i < 40; ++i) {
+        melee.update(0.02f, true, 0.0f);
+    }
+    CHECK(melee.lift() == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(melee.pitch() == doctest::Approx(0.0f).epsilon(0.001));
+}
+
+TEST_CASE("viewmodel recoil kick-back decays over 0.25s")
+{
+    CHECK(av::vm::procedural_recoil_kick(-0.1f, 2.0f, 1.0f, 5.0f, 10, false).kick_alpha ==
+          doctest::Approx(0.0f));
+
+    const auto start = av::vm::procedural_recoil_kick(0.0f, 2.0f, 1.0f, 5.0f, 10, false);
+    CHECK(start.kick_alpha == doctest::Approx(1.0f));
+    CHECK(start.loco_scale == doctest::Approx(0.4f));
+    CHECK(start.kick_back_cm == doctest::Approx(-4.0f));
+    CHECK(start.pitch_deg == doctest::Approx(0.56f));
+    CHECK(start.yaw_deg == doctest::Approx(0.6f));
+
+    const auto mirrored = av::vm::procedural_recoil_kick(0.0f, 2.0f, 1.0f, 5.0f, 10, true);
+    CHECK(mirrored.yaw_deg == doctest::Approx(-0.6f));
+
+    const auto mid = av::vm::procedural_recoil_kick(0.125f, 2.0f, 1.0f, 5.0f, 10, false);
+    CHECK(mid.kick_alpha == doctest::Approx(0.75f));
+
+    const auto end = av::vm::procedural_recoil_kick(0.25f, 2.0f, 1.0f, 5.0f, 10, false);
+    CHECK(end.kick_alpha == doctest::Approx(0.0f));
+    CHECK(end.loco_scale == doctest::Approx(1.0f));
+}
+
+TEST_CASE("DrillSession interpolates sub-tick alpha between 0 and 1")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const aimval::Drill arena{"aimval-arena", "Arena", "", "arena", "vandal", "arena.json"};
+    aimval::DrillSession session(source, arena, 0);
+
+    session.advance(0.01, nullptr);
+    const double first_alpha = session.alpha();
+    CHECK(first_alpha > 0.0);
+    CHECK(first_alpha < 1.0);
+
+    const auto v0 = session.weapon_view(0.0);
+    const auto v_mid = session.weapon_view(0.5);
+    const auto v1 = session.weapon_view(1.0);
+    CHECK(v1.seconds > v0.seconds);
+    CHECK(v_mid.seconds == doctest::Approx(0.5f * (v0.seconds + v1.seconds)));
 }

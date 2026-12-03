@@ -272,6 +272,7 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
       weapons_(av::sim::WeaponRules::load(root / "data/rulesets/upstream-weapons.json",
                                           root / "data/rulesets/upstream.json")),
       weapon_(weapons_.weapon(connection_.weapon)), gun_(av::sim::equip_weapon(weapon_)),
+      previous_gun_(gun_),
       client_(connection_.token, [this](auto state, const auto& input) {
           const bool aiming = connection_.mode == "duels" && !weapon_.levels.empty() &&
                               (input.buttons & av::net::aimButton) != 0;
@@ -298,6 +299,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                          const std::optional<av::net::ShotView>& displayed, bool active)
 {
     using av::sim::MoveButton;
+    aim_spring_.step(static_cast<float>(elapsed));
+    land_shake_.advance(static_cast<float>(elapsed));
     const auto bound = [&](const char* action, unsigned key) {
         return key && std::ranges::any_of(player.binds.at(action), [key](const auto& slot) {
             return slot == key;
@@ -338,11 +341,26 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             view_.yaw = self->movement.view.yaw / radians;
             view_.pitch = self->movement.view.pitch / radians;
             gun_ = av::sim::equip_weapon(weapon_);
+            previous_gun_ = gun_;
+            previous_movement_ = self->movement;
+            aim_spring_.reset();
+            land_shake_.reset();
+            last_spring_yaw_ = view_.yaw;
+            last_spring_pitch_ = view_.pitch;
             round_ = round;
         }
     }
-    if (active) view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
-        settings.pitch_limit, av::sim::weapon_sensitivity(gun_, weapon_, player.ads, player.scope));
+    if (active) {
+        view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
+            settings.pitch_limit, av::sim::weapon_sensitivity(gun_, weapon_, player.ads, player.scope));
+        if (last_spring_yaw_ && last_spring_pitch_) {
+            const auto d_yaw = static_cast<float>(std::remainder(*last_spring_yaw_ - view_.yaw, 360.0));
+            const auto d_pitch = static_cast<float>(*last_spring_pitch_ - view_.pitch);
+            aim_spring_.add_delta(d_yaw, d_pitch);
+        }
+        last_spring_yaw_ = view_.yaw;
+        last_spring_pitch_ = view_.pitch;
+    }
     av::sim::PlayerInput input;
     input.moveAxes = {static_cast<std::int8_t>(127 * (int(pressed("moveForward")) - int(pressed("moveBack")))),
                       static_cast<std::int8_t>(127 * (int(pressed("moveRight")) - int(pressed("moveLeft"))))};
@@ -358,8 +376,13 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         const bool trigger = std::exchange(click_, false) || pressed("fire");
         input.shotCount = trigger && round_ &&
             (!duel || duel->phase == av::net::DuelPhase::fight) ? 1 : 0;
+        previous_movement_ = client_.predicted().movement;
+        previous_gun_ = gun_;
         av::net::ShotViews shot_views{displayed};
         const auto packet = client_.step(++tick_, input, &shot_views);
+        if (!previous_movement_.grounded && client_.predicted().movement.grounded) {
+            land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_movement_.velocity.y)));
+        }
         if (round_ && (!duel || duel->phase == av::net::DuelPhase::fight)) {
             auto state = client_.predicted().movement;
             state.view = {view_.yaw * radians, view_.pitch * radians};
@@ -388,29 +411,86 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
 
 av::MapCamera OnlineSession::camera(double fov) const
 {
+    return camera(fov, alpha());
+}
+
+av::MapCamera OnlineSession::camera(double fov, double a) const
+{
+    const double interp = std::clamp(a, 0.0, 1.0);
     auto state = client_.predicted().movement;
     const auto feet = client_.local_pose();
     state.position = {feet.x, feet.y, feet.z};
+    state.crouchAmount = std::lerp(previous_movement_.crouchAmount, state.crouchAmount, interp);
     const auto eye = rules_.interpolate(state, state, 1).eye;
-    const auto zoom_fov = 2 * std::atan(std::tan(fov * radians / 2) / gun_.zoomMagnification) / radians;
-    return {{float(eye.x), float(eye.y), float(eye.z)}, float(view_.yaw * radians + gun_.cameraRecoil.yaw),
-            float(view_.pitch * radians + gun_.cameraRecoil.pitch), float(zoom_fov)};
+    const double cam_yaw = std::lerp(previous_gun_.cameraRecoil.yaw, gun_.cameraRecoil.yaw, interp);
+    const double cam_pitch = std::lerp(previous_gun_.cameraRecoil.pitch, gun_.cameraRecoil.pitch, interp);
+    const double zoom_mag = std::lerp(previous_gun_.zoomMagnification, gun_.zoomMagnification, interp);
+    const auto zoom_fov = 2 * std::atan(std::tan(fov * radians / 2) / zoom_mag) / radians;
+    const auto shake = land_shake_.sample();
+    return {{float(eye.x), float(eye.y) + shake.eye_y_m, float(eye.z)},
+            float(view_.yaw * radians + cam_yaw),
+            float(view_.pitch * radians + cam_pitch), float(zoom_fov), shake.roll_rad};
 }
 
 av::ViewmodelInput OnlineSession::weapon_view() const
 {
-    const auto& velocity = client_.predicted().movement.velocity;
+    return weapon_view(alpha());
+}
+
+av::ViewmodelInput OnlineSession::weapon_view(double a) const
+{
+    const double interp = std::clamp(a, 0.0, 1.0);
+    const auto& cur_move = client_.predicted().movement;
+    const av::sim::Vec3 vel{
+        std::lerp(previous_movement_.velocity.x, cur_move.velocity.x, interp),
+        std::lerp(previous_movement_.velocity.y, cur_move.velocity.y, interp),
+        std::lerp(previous_movement_.velocity.z, cur_move.velocity.z, interp),
+    };
     av::ViewmodelInput model;
-    model.seconds = model.equip_seconds = float(gun_.tick * av::sim::tick_seconds);
-    model.ads = float(gun_.adsAmount);
-    model.moving = float(std::min(1.0, std::hypot(velocity.x, velocity.z) / weapon_.runSpeed));
+    const double prev_sec = previous_gun_.tick * av::sim::tick_seconds;
+    const double cur_sec = gun_.tick * av::sim::tick_seconds;
+    model.seconds = model.equip_seconds = static_cast<float>(std::lerp(prev_sec, cur_sec, interp));
+    model.ads = static_cast<float>(std::lerp(previous_gun_.adsAmount, gun_.adsAmount, interp));
+    if (weapon_.runSpeed > 0) {
+        model.moving = static_cast<float>(
+            std::min(1.0, std::hypot(vel.x, vel.z) / weapon_.runSpeed));
+    }
+    const auto fwd = av::map_forward(float(view_.yaw * radians), 0.f);
+    const auto right = av::map_forward(float(view_.yaw * radians - std::numbers::pi / 2), 0.f);
+    model.forward_speed = static_cast<float>(vel.x * fwd[0] + vel.z * fwd[2]);
+    model.right_speed = static_cast<float>(vel.x * right[0] + vel.z * right[2]);
+    model.vertical_speed = static_cast<float>(vel.y);
+    model.grounded = cur_move.grounded;
+    model.crouch_alpha = static_cast<float>(
+        std::lerp(previous_movement_.crouchAmount, cur_move.crouchAmount, interp));
+    model.aim_yaw = aim_spring_.aim_yaw();
+    model.aim_pitch = aim_spring_.aim_pitch();
+    model.run_speed = static_cast<float>(weapon_.runSpeed);
+    model.zoomable = !weapon_.levels.empty();
+    model.is_melee = connection_.weapon == "melee";
     if (gun_.lastFireTick >= 0) {
-        model.fire_seconds = float((gun_.tick - gun_.lastFireTick) * av::sim::tick_seconds);
+        if (gun_.lastFireTick == gun_.tick && interp < 1.0 && previous_gun_.lastFireTick >= 0) {
+            model.fire_seconds = static_cast<float>(
+                (previous_gun_.tick - previous_gun_.lastFireTick + interp) * av::sim::tick_seconds);
+            model.fire_tick = previous_gun_.lastFireTick;
+        } else {
+            model.fire_seconds = static_cast<float>(
+                std::max(0.0, (gun_.tick - gun_.lastFireTick - 1 + interp) * av::sim::tick_seconds));
+            model.fire_tick = gun_.lastFireTick;
+        }
     }
     if (gun_.reloadEndTick) {
-        model.reload_seconds = float(std::max(0.0, weapon_.reloadSeconds -
-            (gun_.reloadEndTick - gun_.tick) * av::sim::tick_seconds));
+        model.reload_seconds = static_cast<float>(std::max(0.0, weapon_.reloadSeconds -
+            (gun_.reloadEndTick - (gun_.tick - 1 + interp)) * av::sim::tick_seconds));
     }
+    model.recoil_yaw = static_cast<float>(
+        std::lerp(previous_gun_.shotRecoil.yaw, gun_.shotRecoil.yaw, interp) / radians);
+    model.recoil_pitch = static_cast<float>(
+        std::lerp(previous_gun_.shotRecoil.pitch, gun_.shotRecoil.pitch, interp) / radians);
+    const auto& spray = gun_.zoomLevel > 0 ? gun_.zoom : gun_.hip;
+    const auto& spread = spray.spread;
+    const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;
+    model.firing_error = static_cast<float>(std::lerp(spread.start, spread.target, progress));
     return model;
 }
 

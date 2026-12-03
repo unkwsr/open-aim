@@ -4,6 +4,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/net/client.hpp"
 #include "av/net/udp_socket.hpp"
+#include "viewmodel/procedural.hpp"
 
 #include <bitset>
 
@@ -30,8 +31,11 @@ public:
 
     bool step(const av::InputSample&, const PlayerSettings&, const Settings&, double elapsed,
               const std::optional<av::net::ShotView>& displayed, bool active);
+    [[nodiscard]] double alpha() const { return std::clamp(ticks_.alpha(), 0.0, 1.0); }
     [[nodiscard]] av::MapCamera camera(double fov) const;
+    [[nodiscard]] av::MapCamera camera(double fov, double alpha) const;
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
+    [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
     [[nodiscard]] std::optional<av::net::RemoteView> remote_view() const;
     [[nodiscard]] bool scoped() const;
     [[nodiscard]] std::string status() const;
@@ -48,6 +52,11 @@ private:
     av::sim::WeaponRules weapons_;
     const av::sim::WeaponDefinition& weapon_;
     av::sim::WeaponState gun_;
+    av::sim::WeaponState previous_gun_;
+    av::sim::PlayerState previous_movement_;
+    av::vm::AimLagSpring aim_spring_;
+    av::vm::LandingCameraShake land_shake_;
+    std::optional<double> last_spring_yaw_, last_spring_pitch_;
     av::sim::ShotRandom spread_{0};
     std::optional<av::net::UdpSocket> socket_;
     av::net::Client client_;

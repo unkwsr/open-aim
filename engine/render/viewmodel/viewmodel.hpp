@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string_view>
@@ -21,6 +22,19 @@ struct ViewmodelInput {
     float fov_horizontal{70};
     float aim_yaw{};
     float aim_pitch{};
+    float forward_speed{};
+    float right_speed{};
+    float vertical_speed{};
+    bool grounded{true};
+    float crouch_alpha{};
+    float land_speed{};
+    float recoil_yaw{};
+    float recoil_pitch{};
+    float firing_error{};
+    float run_speed{5.4f};
+    bool zoomable{true};
+    bool is_melee{};
+    std::int64_t fire_tick{-1};
 };
 
 class Viewmodel {

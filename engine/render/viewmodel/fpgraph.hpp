@@ -27,6 +27,19 @@ void blend_pose(Pose& pose, const Pose& target, float weight);
 void apply_delta(Pose& pose, const Pose& delta, const Rig& rig, float weight, bool local = false);
 void apply_equip(Pose& pose, const PackedClip& clip, float seconds);
 
+struct FpGraphState {
+    float crouch_blend{};
+    float move_blend{};
+    float run_blend{};
+    float jump_blend{};
+    float jump_time{};
+    float land_blend{};
+    float land_time{};
+    bool was_grounded{true};
+
+    void update(float dt, float speed_mps, float run_speed_mps, bool grounded, float crouch_alpha);
+};
+
 class FpGraph {
 public:
     FpGraph(const nlohmann::json& manifest, std::span<const std::byte> bytes, const Rig& rig,
@@ -34,7 +47,8 @@ public:
     [[nodiscard]] Pose clip(std::string_view name, float seconds) const;
     [[nodiscard]] Pose aim(std::string_view space, glm::vec2 input) const;
     void apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,
-               glm::vec2 aim_input) const;
+               glm::vec2 aim_input, const FpGraphState* state = nullptr,
+               float loco_scale = 1.0f) const;
 
 private:
     nlohmann::json spaces_;

@@ -267,23 +267,119 @@ Pose FpGraph::aim(std::string_view space_name, glm::vec2 input) const
     return result;
 }
 
+namespace {
+
+float step_towards(float current, float target, float dt, float duration)
+{
+    if (duration <= 0.0f || dt <= 0.0f) {
+        return duration <= 0.0f ? target : current;
+    }
+    const float max_delta = dt / duration;
+    if (target > current) {
+        return std::min(target, current + max_delta);
+    }
+    return std::max(target, current - max_delta);
+}
+
+}
+
+void FpGraphState::update(float dt, float speed_mps, float run_speed_mps, bool grounded,
+                          float crouch_alpha)
+{
+    const float clamped_dt = std::clamp(dt, 0.0f, 0.1f);
+    const bool crouching = crouch_alpha > 0.5f;
+    const bool moving = grounded && speed_mps > 0.05f;
+    const float walk_threshold = run_speed_mps > 0.0f ? run_speed_mps * 0.65f : 3.5f;
+    const bool running = moving && !crouching && speed_mps > walk_threshold;
+
+    crouch_blend = step_towards(crouch_blend, crouching ? 1.0f : 0.0f, clamped_dt, 0.2f);
+    move_blend = step_towards(move_blend, moving ? 1.0f : 0.0f, clamped_dt,
+                              moving ? 0.3f : 0.2f);
+    run_blend = step_towards(run_blend, running ? 1.0f : 0.0f, clamped_dt, 0.3f);
+
+    if (!grounded) {
+        if (was_grounded) {
+            jump_time = 0.0f;
+        } else {
+            jump_time += clamped_dt;
+        }
+        jump_blend = step_towards(jump_blend, 1.0f, clamped_dt, 0.2f);
+        land_blend = step_towards(land_blend, 0.0f, clamped_dt, 0.1f);
+    } else {
+        if (!was_grounded) {
+            land_time = 0.0f;
+            land_blend = std::max(land_blend, 0.5f);
+        } else if (land_blend > 0.0f) {
+            land_time += clamped_dt;
+        }
+        jump_blend = step_towards(jump_blend, 0.0f, clamped_dt, 0.1f);
+        const bool keep_land = !was_grounded || (land_time < 0.3f && speed_mps < 1.5f);
+        land_blend = step_towards(land_blend, keep_land ? 1.0f : 0.0f, clamped_dt,
+                                  keep_land ? 0.1f : 0.5f);
+    }
+    was_grounded = grounded;
+}
+
 void FpGraph::apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,
-                    glm::vec2 aim_input) const
+                    glm::vec2 aim_input, const FpGraphState* state, float loco_scale) const
 {
     const auto& slots = slots_.contains("hip") ? slots_.at(ads > .5f ? "alt" : "hip") : slots_;
-    const auto apply_slot = [&](const char* slot, float weight) {
+    const auto has_slot = [&](const char* slot) -> const PackedClip* {
         const auto name = slots.find(slot);
-        if (name == slots.end() || !name->is_string() || weight <= 0) {
-            return;
+        if (name == slots.end() || !name->is_string()) {
+            return nullptr;
         }
         const auto it = clips_.find(name->get<std::string>());
-        if (it != clips_.end()) {
-            const auto delta = clip(it->first, seconds * it->second.rate);
-            apply_delta(pose, delta, rig, weight, it->second.local);
+        return it != clips_.end() ? &it->second : nullptr;
+    };
+    const auto apply_slot = [&](const char* slot, float time_sec, float weight) {
+        const float w = weight * loco_scale;
+        if (w <= 1e-5f) {
+            return;
+        }
+        if (const auto* found = has_slot(slot)) {
+            Pose delta(bones_);
+            found->sample(time_sec * found->rate, delta);
+            apply_delta(pose, delta, rig, w, found->local);
         }
     };
-    apply_slot("idleAdd", 1 - moving);
-    apply_slot("walkAdd", moving);
+
+    if (!state) {
+        apply_slot("idleAdd", seconds, 1 - moving);
+        apply_slot("walkAdd", seconds, moving);
+    } else {
+        const float idle_w = 1.0f - moving;
+        const float crouch_w = state->crouch_blend;
+        if (idle_w > 1e-5f) {
+            if (has_slot("crouchIdleAdd")) {
+                apply_slot("idleAdd", seconds, idle_w * (1.0f - crouch_w));
+                apply_slot("crouchIdleAdd", seconds, idle_w * crouch_w);
+            } else {
+                apply_slot("idleAdd", seconds, idle_w);
+            }
+        }
+        if (moving > 1e-5f) {
+            const float stand_move_w = moving * (1.0f - crouch_w);
+            const float crouch_move_w = moving * crouch_w;
+            if (has_slot("runAdd")) {
+                apply_slot("walkAdd", seconds, stand_move_w * (1.0f - state->run_blend));
+                apply_slot("runAdd", seconds, stand_move_w * state->run_blend);
+            } else {
+                apply_slot("walkAdd", seconds, stand_move_w);
+            }
+            if (has_slot("crouchWalkAdd")) {
+                apply_slot("crouchWalkAdd", seconds, crouch_move_w);
+            } else {
+                apply_slot("walkAdd", seconds, crouch_move_w);
+            }
+        }
+        if (state->jump_blend > 1e-5f && has_slot("jumpAdd")) {
+            apply_slot("jumpAdd", state->jump_time, state->jump_blend);
+        }
+        if (state->land_blend > 1e-5f && has_slot("jumpLandAdd")) {
+            apply_slot("jumpLandAdd", state->land_time, state->land_blend);
+        }
+    }
     apply_delta(pose, aim(ads > .5f ? "aimPrimaryAlt" : "aimPrimary", aim_input), rig, 1);
     apply_delta(pose, aim(ads > .5f ? "aimSecondaryAlt" : "aimSecondary", aim_input), rig, 1);
 }

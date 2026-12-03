@@ -1,5 +1,6 @@
 #include "viewmodel.hpp"
 #include "fpgraph.hpp"
+#include "procedural.hpp"
 #include "rig.hpp"
 #include "vfx/system.hpp"
 
@@ -297,6 +298,10 @@ struct Viewmodel::Impl {
     int attach_bone{};
     Rig arms;
     Rig gun;
+    ArmIkRig ik;
+    FpGraphState graph_state;
+    MeleeAirborneState melee_airborne;
+    float last_seconds{-1.f};
     std::unordered_map<std::string, Clip> clips;
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
@@ -318,6 +323,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     const auto& gun_spec = manifest.at("gun");
     arms = read_rig(manifest.at("arms").at("skeleton"));
     gun = read_rig(gun_spec.at("skeleton"));
+    ik = find_arm_ik_rig(arms);
     const auto& attach = manifest.at("attach");
     attach_bone = arms.index(attach.at("bone").get<std::string>());
     if (attach_bone < 0) {
@@ -602,6 +608,22 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         };
         return seconds >= 0 && (active(arms) || active(gun));
     };
+    const float dt = (last_seconds >= 0.f && input.seconds >= last_seconds)
+        ? std::min(0.1f, input.seconds - last_seconds) : 0.f;
+    last_seconds = input.seconds;
+    const float raw_speed = std::hypot(input.forward_speed, input.right_speed);
+    const float speed_mps = raw_speed > 1e-5f ? raw_speed : input.moving * input.run_speed;
+    graph_state.update(dt, speed_mps, input.run_speed, input.grounded, input.crouch_alpha);
+    const auto recoil = procedural_recoil_kick(input.fire_seconds, input.recoil_pitch,
+                                               input.recoil_yaw, input.firing_error,
+                                               input.fire_tick, input.left_handed);
+    const bool is_melee = input.is_melee || (!graph && !locomotion);
+    if (is_melee) {
+        melee_airborne.update(dt, input.grounded, input.vertical_speed);
+    } else {
+        melee_airborne.reset();
+    }
+
     if (input.equip_seconds >= 0 && (equipping(arm_equip) || equipping(gun_equip))) {
         if (arm_equip) {
             apply_equip(a, *arm_equip, input.equip_seconds);
@@ -615,14 +637,17 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     } else if (playing("armsFire", "gunFire", input.fire_seconds)) {
         sample("armsFire", input.fire_seconds, false, a);
         sample("gunFire", input.fire_seconds, false, g);
-    } else if (input.seconds > 0 || input.moving > 0 || input.aim_yaw || input.aim_pitch) {
+    } else if (input.seconds > 0 || input.moving > 0 || input.aim_yaw || input.aim_pitch ||
+               !input.grounded || input.crouch_alpha > 0 || graph_state.land_blend > 0) {
         const auto moving = std::clamp(input.moving, 0.f, 1.f);
         const glm::vec2 aim_input{input.left_handed ? -input.aim_yaw : input.aim_yaw,
                                   input.aim_pitch};
         if (graph) {
-            graph->apply(a, arms, input.seconds, moving, ads, aim_input);
+            graph->apply(a, arms, input.seconds, moving, ads, aim_input, &graph_state,
+                         recoil.loco_scale);
         } else if (locomotion) {
-            locomotion->apply(a, arms, input.seconds, moving, ads, aim_input);
+            locomotion->apply(a, arms, input.seconds, moving, ads, aim_input, &graph_state,
+                              recoil.loco_scale);
         } else if (moving > 0) {
             // port: app/site/next/js/DXHU7cEs.js:17 (fe, additive walk) @f74986c
             const auto walk = clips.find("armsWalk");
@@ -649,12 +674,23 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             }
         }
     }
+    if (!is_melee) {
+        const auto lean = procedural_lean(input.forward_speed, input.right_speed,
+                                          input.left_handed, input.zoomable);
+        const auto lower = procedural_lower(speed_mps, input.run_speed, input.zoomable, ads);
+        apply_wgo_procedural(a, arms, ik, lean, lower, recoil, ads);
+    }
     const auto aw = arms.world(a);
     const auto gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1}, {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
+    const auto melee_xform = is_melee
+        ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
+          glm::rotate(glm::mat4{1}, melee_airborne.pitch(), {1.f, 0.f, 0.f})
+        : glm::mat4{1};
     const auto mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
-        offset * camera;
-    const auto gun_mount = mount * aw[attach_bone] * attachment;
+        melee_xform * offset * camera;
+    const int gun_bone = ik.wgo >= 0 ? ik.wgo : attach_bone;
+    const auto gun_mount = mount * aw[static_cast<std::size_t>(gun_bone)] * attachment;
     constexpr float reference_aspect = 16.f / 9;
     const auto aspect = static_cast<float>(w) / static_cast<float>(h);
     const auto fov = glm::radians(std::clamp(input.fov_horizontal, 10.f, 170.f));

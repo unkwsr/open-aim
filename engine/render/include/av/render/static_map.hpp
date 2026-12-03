@@ -16,6 +16,7 @@ struct MapCamera {
     float yaw{};
     float pitch{};
     float fov_16_9{103};
+    float roll{};
 };
 
 [[nodiscard]] std::array<float, 3> map_forward(float yaw, float pitch);

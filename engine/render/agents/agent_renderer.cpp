@@ -366,8 +366,11 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     }
     auto& d = *data_;
     const auto fwd = map_forward(camera.yaw, camera.pitch);
-    const auto view = XMMatrixLookToRH(XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
+    auto view = XMMatrixLookToRH(XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
         XMVectorSet(fwd[0], fwd[1], fwd[2], 0), XMVectorSet(0, 1, 0, 0));
+    if (camera.roll != 0) {
+        view = view * XMMatrixRotationZ(camera.roll);
+    }
     const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
     const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
                                                      float(width) / height, .1f, 200);

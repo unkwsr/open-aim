@@ -15,6 +15,7 @@ struct PlayerSettings {
     int reflex{1};
     bool borderless{true};
     bool threaded{true};
+    bool left_handed{false};
     float volume{1};
     int rank{};
     std::vector<std::string> favorites;

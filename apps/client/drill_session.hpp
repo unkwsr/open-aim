@@ -5,6 +5,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/sim/drill_history.hpp"
 #include "crosshair.hpp"
+#include "viewmodel/procedural.hpp"
 
 namespace aimval {
 
@@ -49,8 +50,11 @@ public:
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
     void advance(double elapsed, DrillAudio* audio);
     void resume();
+    [[nodiscard]] double alpha() const;
     [[nodiscard]] av::MapCamera camera(double fov) const;
+    [[nodiscard]] av::MapCamera camera(double fov, double alpha) const;
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
+    [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
     [[nodiscard]] av::CrosshairInput crosshair(unsigned height) const;
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
@@ -78,8 +82,12 @@ private:
     av::ViewAngles view_;
     av::sim::DrillInput intent_;
     std::bitset<257> held_;
-    double tick_budget_{}, hit_feedback_{};
+    double tick_budget_{}, hit_feedback_{}, previous_time_{};
     av::sim::PlayerState previous_;
+    av::sim::WeaponState previous_weapon_;
+    av::vm::AimLagSpring aim_spring_;
+    av::vm::LandingCameraShake land_shake_;
+    std::optional<double> last_spring_yaw_, last_spring_pitch_;
     bool jump_{}, reload_{}, alternate_{}, click_{}, release_fire_{}, ads_held_{};
     std::uint64_t previous_shots_{};
     bool script_fire_{}, script_walk_{};

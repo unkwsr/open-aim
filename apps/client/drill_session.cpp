@@ -153,13 +153,17 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_, {.rank = std::string(rank_ids.at(rank)),
                                         .botGround = &ground_}),
-      previous_(round_.player())
+      previous_time_(round_.result().time),
+      previous_(round_.player()),
+      previous_weapon_(round_.weapon_state())
 {
     if (drill_.item.shareCode != drill.id || drill_.doc.environment.map.value_or("") != drill.map) {
         throw std::runtime_error("Scenario differs from the drill catalog");
     }
     view_.yaw = previous_.view.yaw / radians;
     view_.pitch = previous_.view.pitch / radians;
+    last_spring_yaw_ = view_.yaw;
+    last_spring_pitch_ = view_.pitch;
 }
 
 void DrillSession::resume()
@@ -168,6 +172,10 @@ void DrillSession::resume()
     click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
     ads_held_ = false;
     intent_.zoom = 0;
+    aim_spring_.reset();
+    land_shake_.reset();
+    last_spring_yaw_ = view_.yaw;
+    last_spring_pitch_ = view_.pitch;
 }
 
 void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettings& player,
@@ -213,6 +221,13 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     }
     view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
                      settings.pitch_limit, zoom);
+    if (last_spring_yaw_ && last_spring_pitch_) {
+        const auto d_yaw = static_cast<float>(std::remainder(*last_spring_yaw_ - view_.yaw, 360.0));
+        const auto d_pitch = static_cast<float>(*last_spring_pitch_ - view_.pitch);
+        aim_spring_.add_delta(d_yaw, d_pitch);
+    }
+    last_spring_yaw_ = view_.yaw;
+    last_spring_pitch_ = view_.pitch;
     intent_.movement.view = {view_.yaw * radians, view_.pitch * radians};
     intent_.movement.forward = int(pressed("moveForward")) - int(pressed("moveBack"));
     intent_.movement.strafe = int(pressed("moveRight")) - int(pressed("moveLeft"));
@@ -225,6 +240,8 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
     previous_shots_ = result().shots;
     hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
+    aim_spring_.step(static_cast<float>(elapsed));
+    land_shake_.advance(static_cast<float>(elapsed));
     tick_budget_ += elapsed;
     // Borrow at most one fixed tick so a fresh click can use this frame's eye and aim.
     const bool urgent = (click_ || alternate_) && tick_budget_ >= 0;
@@ -241,8 +258,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             release_fire_ = std::exchange(click_, false) && !intent_.fire;
         }
         previous_ = round_.player();
+        previous_weapon_ = round_.weapon_state();
+        previous_time_ = result().time;
         const auto kills = result().kills;
         round_.step(input);
+        if (!previous_.grounded && round_.player().grounded) {
+            land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
+        }
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
             shot_effects_.add(pellets, round_.player().view, result().time);
         }
@@ -252,6 +274,8 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         tick_budget_ -= tick_seconds;
         if (result().fell) {
             previous_ = round_.player();
+            previous_weapon_ = round_.weapon_state();
+            previous_time_ = result().time;
         }
         if (!round_.hits().empty() || result().kills != kills) {
             hit_feedback_ = .16;
@@ -263,37 +287,92 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     shot_effects_.expire(result().time);
 }
 
+double DrillSession::alpha() const
+{
+    return std::clamp(tick_budget_ < 0 ? 1.0 + tick_budget_ / tick_seconds
+                                       : tick_budget_ / tick_seconds,
+                      0.0, 1.0);
+}
+
 av::MapCamera DrillSession::camera(double fov) const
 {
-    const auto pose = movement_.interpolate(previous_, round_.player(),
-        std::clamp(1 + tick_budget_ / tick_seconds, 0.0, 1.0));
+    return camera(fov, alpha());
+}
+
+av::MapCamera DrillSession::camera(double fov, double a) const
+{
+    const double interp = std::clamp(a, 0.0, 1.0);
+    const auto pose = movement_.interpolate(previous_, round_.player(), interp);
     const auto& gun = round_.weapon_state();
-    const double zoom_fov = 2 * std::atan(std::tan(fov * radians / 2) /
-                                        gun.zoomMagnification) / radians;
-    return {{float(pose.eye.x), float(pose.eye.y), float(pose.eye.z)},
-            float(view_.yaw * radians + gun.cameraRecoil.yaw),
-            float(view_.pitch * radians + gun.cameraRecoil.pitch), float(zoom_fov)};
+    const double cam_yaw = std::lerp(previous_weapon_.cameraRecoil.yaw, gun.cameraRecoil.yaw, interp);
+    const double cam_pitch = std::lerp(previous_weapon_.cameraRecoil.pitch, gun.cameraRecoil.pitch, interp);
+    const double zoom_mag = std::lerp(previous_weapon_.zoomMagnification, gun.zoomMagnification, interp);
+    const double zoom_fov = 2 * std::atan(std::tan(fov * radians / 2) / zoom_mag) / radians;
+    const auto shake = land_shake_.sample();
+    return {{float(pose.eye.x), float(pose.eye.y) + shake.eye_y_m, float(pose.eye.z)},
+            float(view_.yaw * radians + cam_yaw),
+            float(view_.pitch * radians + cam_pitch), float(zoom_fov), shake.roll_rad};
 }
 
 av::ViewmodelInput DrillSession::weapon_view() const
 {
+    return weapon_view(alpha());
+}
+
+av::ViewmodelInput DrillSession::weapon_view(double a) const
+{
+    const double interp = std::clamp(a, 0.0, 1.0);
     const auto& gun = round_.weapon_state();
-    const auto& velocity = round_.player().velocity;
+    const auto& current_player = round_.player();
+    const Vec3 vel{
+        std::lerp(previous_.velocity.x, current_player.velocity.x, interp),
+        std::lerp(previous_.velocity.y, current_player.velocity.y, interp),
+        std::lerp(previous_.velocity.z, current_player.velocity.z, interp),
+    };
     av::ViewmodelInput model;
-    model.seconds = static_cast<float>(result().time);
+    model.seconds = static_cast<float>(std::lerp(previous_time_, result().time, interp));
     model.equip_seconds = model.seconds;
-    model.ads = static_cast<float>(gun.adsAmount);
+    model.ads = static_cast<float>(std::lerp(previous_weapon_.adsAmount, gun.adsAmount, interp));
     if (weapon().runSpeed > 0) {
         model.moving = static_cast<float>(
-            std::clamp(std::hypot(velocity.x, velocity.z) / weapon().runSpeed, 0.0, 1.0));
+            std::clamp(std::hypot(vel.x, vel.z) / weapon().runSpeed, 0.0, 1.0));
     }
+    const auto fwd = av::map_forward(float(view_.yaw * radians), 0.f);
+    const auto right = av::map_forward(float(view_.yaw * radians - std::numbers::pi / 2), 0.f);
+    model.forward_speed = static_cast<float>(vel.x * fwd[0] + vel.z * fwd[2]);
+    model.right_speed = static_cast<float>(vel.x * right[0] + vel.z * right[2]);
+    model.vertical_speed = static_cast<float>(vel.y);
+    model.grounded = current_player.grounded;
+    model.crouch_alpha = static_cast<float>(
+        std::lerp(previous_.crouchAmount, current_player.crouchAmount, interp));
+    model.aim_yaw = aim_spring_.aim_yaw();
+    model.aim_pitch = aim_spring_.aim_pitch();
+    model.run_speed = static_cast<float>(weapon().runSpeed);
+    model.zoomable = !weapon().levels.empty();
+    model.is_melee = weapon().id == "melee";
     if (result().shots) {
-        model.fire_seconds = static_cast<float>((gun.tick - gun.lastFireTick) * tick_seconds);
+        if (gun.lastFireTick == gun.tick && interp < 1.0 && previous_weapon_.lastFireTick >= 0) {
+            model.fire_seconds = static_cast<float>(
+                (previous_weapon_.tick - previous_weapon_.lastFireTick + interp) * tick_seconds);
+            model.fire_tick = previous_weapon_.lastFireTick;
+        } else {
+            model.fire_seconds = static_cast<float>(
+                std::max(0.0, (gun.tick - gun.lastFireTick - 1 + interp) * tick_seconds));
+            model.fire_tick = gun.lastFireTick;
+        }
     }
     if (gun.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0,
-            weapon().reloadSeconds - (gun.reloadEndTick - gun.tick) * tick_seconds));
+            weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
     }
+    model.recoil_yaw = static_cast<float>(
+        std::lerp(previous_weapon_.shotRecoil.yaw, gun.shotRecoil.yaw, interp) / radians);
+    model.recoil_pitch = static_cast<float>(
+        std::lerp(previous_weapon_.shotRecoil.pitch, gun.shotRecoil.pitch, interp) / radians);
+    const auto& spray = gun.zoomLevel > 0 ? gun.zoom : gun.hip;
+    const auto& spread = spray.spread;
+    const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;
+    model.firing_error = static_cast<float>(std::lerp(spread.start, spread.target, progress));
     if (gun.zoomLevel > 0) {
         const auto fov = weapon().levels.at(gun.zoomLevel - 1).viewmodelFovDegrees;
         if (fov > 0) {

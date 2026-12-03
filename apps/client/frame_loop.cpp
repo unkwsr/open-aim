@@ -818,6 +818,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         frame.dy = sample.dy;
         frame.trace.record(FrameStep::advance);
         bool online_fired = false;
+        const bool left_handed = options.weapon_view.left_handed ||
+            (menus ? menus->settings().left_handed
+                   : options.player && options.player->left_handed);
         if (drill) {
             const auto now = av::monotonic_ns();
             const bool fast_test = options.play_test && !options.smoke &&
@@ -830,8 +833,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 audio->mixer.volume(menus->settings().volume * menus->ui_prefs().sfx_volume);
             }
             drill->advance(elapsed, audio ? &*audio : nullptr);
-            frame.map_camera = drill->camera(settings.fov_16_9);
-            frame.weapon = drill->weapon_view();
+            const double alpha = drill->alpha();
+            frame.map_camera = drill->camera(settings.fov_16_9, alpha);
+            frame.weapon = drill->weapon_view(alpha);
+            frame.weapon.left_handed = left_handed;
             frame.hud = drill->crosshair(1);
             frame.hud.hit = drill->hit_feedback();
             frame.script_target = drill->script_seeing_target();
@@ -895,9 +900,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& snapshot = client.latest();
             const auto ready = client.snapshot_count() &&
                 (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::waiting);
-            frame.map_camera = ready ? online->camera(settings.fov_16_9) : *online_wait_camera;
+            const double alpha = online->alpha();
+            frame.map_camera = ready ? online->camera(settings.fov_16_9, alpha)
+                                     : *online_wait_camera;
             frame.room_status = online->status();
-            frame.weapon = online->weapon_view();
+            frame.weapon = online->weapon_view(alpha);
+            frame.weapon.left_handed = left_handed;
             frame.hud.ads = frame.weapon.ads > 0;
             frame.hud.scope = online->scoped() ? 1.f : 0.f;
             if (const auto remote = online->remote_view(); ready && remote) {
@@ -912,6 +920,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
         } else {
             frame.weapon = options.weapon_view;
+            frame.weapon.left_handed = left_handed;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
         }
         frame.trace.record(FrameStep::fire);
