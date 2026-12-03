@@ -15,7 +15,7 @@ const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 
 const vgmstream = process.env.AIMVAL_VGMSTREAM ||
-  '<repo>/FModel/Output/.data/vgmstream-cli.exe';
+  path.join(path.resolve(__dirname, '../../..'), 'FModel/Output/.data/vgmstream-cli.exe');
 const ffmpeg = process.env.AIMVAL_FFMPEG || 'ffmpeg';
 
 function walk(dir, found = []) {

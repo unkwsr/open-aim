@@ -3,6 +3,8 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <cstring>
 #include <stdexcept>
 
 namespace av::vfx {
@@ -63,6 +65,9 @@ ColorSpec color(const json& spec, std::string_view chroma)
     result.gradient_offset = read(value, "gradientOffset", 0.f);
     result.gradient_v = read(value, "gradientV", .5f);
     result.glow_intensity = read(value, "glowIntensity", 0.f);
+    result.saturation = read(value, "saturation", 0.f);
+    result.saturation_multiplier = read(value, "saturationMultiplier", 1.f);
+    result.ramp_floor = read(value, "rampFloor", true);
     return result;
 }
 
@@ -79,6 +84,8 @@ Layer layer(const json& spec)
     result.multiply = read(spec, "op", std::string("multiply")) != "add";
     result.clamp = read(spec, "clamp", false);
     result.clip = read(spec, "clip", false);
+    result.center = read(spec, "center", true);
+    result.srgb = read(spec, "srgb", false);
     result.wave_x = vec3(spec, "waveX", {0, 0, 0});
     result.wave_y = vec3(spec, "waveY", {0, 0, 0});
     return result;
@@ -157,8 +164,11 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         }
         effect.fresnel = vec2(spec, "fresnel", {0, 1});
         effect.gradient = vec2(spec, "gradient", {0, 1});
-        effect.grazing_fade = read(spec, "grazingFade", 0.f);
-        effect.rim_fade = read(spec, "rimFade", 0.f);
+        effect.cull = read<std::string>(spec, "cull", "");
+        effect.vertex_color = read(spec, "vertexColor", false);
+        if (!effect.cull.empty() && effect.cull != "back" && effect.cull != "front") {
+            throw std::runtime_error("VFX cull must be back or front");
+        }
         if (spec.contains("radial")) {
             const auto& radial = spec.at("radial");
             effect.radial = {read(radial, "radius", 0.f), read(radial, "density", 1.f),
@@ -210,6 +220,52 @@ glm::mat4 local_matrix(const Effect& effect)
     glm::mat4 result{mirror * rotation * mirror};
     result = result * glm::scale(glm::mat4{1}, effect.size);
     result[3] = glm::vec4{mirror * effect.location, 1};
+    return result;
+}
+
+PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> bytes,
+                     std::string_view name)
+{
+    const auto& spec = table.at("meshes").at(std::string(name));
+    const auto count = spec.at("verts").get<std::size_t>();
+    const auto triangles = spec.at("tris").get<std::size_t>();
+    const bool color = spec.value("color", false);
+    const auto range = table.at("offsets").at(std::string(name) + ".mesh")
+                           .get<std::array<std::size_t, 2>>();
+    // Positions, normals and uvs are float32; the optional vertex color is RGBA8; indices are
+    // 16 bit and follow the vertex block.
+    const std::size_t stride = color ? 36 : 32;
+    if (count > 65535 || range[0] > bytes.size() || range[1] > bytes.size() - range[0] ||
+        range[1] < count * stride + triangles * 6) {
+        throw std::runtime_error("Invalid VFX mesh data: " + std::string(name));
+    }
+    const auto* base = bytes.data() + range[0];
+    std::vector<glm::vec3> positions(count);
+    std::vector<glm::vec3> normals(count);
+    std::vector<glm::vec2> uvs(count);
+    std::memcpy(positions.data(), base, count * 12);
+    std::memcpy(normals.data(), base + count * 12, count * 12);
+    std::memcpy(uvs.data(), base + count * 24, count * 8);
+    PackedMesh result;
+    result.vertices.resize(count);
+    result.indices.resize(triangles * 3);
+    std::memcpy(result.indices.data(), base + count * stride, triangles * 6);
+    glm::vec3 min_p = positions.empty() ? glm::vec3{0} : positions[0];
+    glm::vec3 max_p = min_p;
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& vertex = result.vertices[i];
+        vertex.position = positions[i];
+        vertex.normal = normals[i];
+        vertex.uv = uvs[i];
+        if (color) {
+            const auto* rgba = reinterpret_cast<const unsigned char*>(base + count * 32 + i * 4);
+            vertex.color = {rgba[0] / 255.f, rgba[1] / 255.f, rgba[2] / 255.f, rgba[3] / 255.f};
+        }
+        min_p = (glm::min)(min_p, positions[i]);
+        max_p = (glm::max)(max_p, positions[i]);
+    }
+    result.bounds_min = min_p;
+    result.bounds_span = (glm::max)(max_p - min_p, glm::vec3{1e-5f});
     return result;
 }
 

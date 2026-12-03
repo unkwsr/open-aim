@@ -26,6 +26,7 @@ struct Vertex {
     glm::vec3 position;
     glm::vec3 normal;
     glm::vec2 uv;
+    glm::vec4 color{1};
 };
 
 struct Constants {
@@ -37,10 +38,13 @@ struct Constants {
     glm::vec4 extent;
     glm::vec4 axis;
     glm::vec4 color_info;
+    glm::vec4 color_extra;
     glm::vec4 camera;
     std::array<glm::vec4, 3> layer_a;
     std::array<glm::vec4, 3> layer_b;
     glm::vec4 layer_op;
+    glm::vec4 layer_flags;
+    glm::vec4 layer_srgb;
     glm::vec4 radial;
     glm::vec4 radial_shape;
     glm::vec4 layer_clamp;
@@ -50,7 +54,6 @@ struct Constants {
     glm::vec4 wave_y;
     glm::vec4 distort;
     glm::vec4 distort_info;
-    glm::vec4 edge;
     glm::vec4 bounds_min;
     glm::vec4 bounds_span;
 };
@@ -163,8 +166,8 @@ constexpr int beam_segments = 32;
 Mesh quad(ID3D11Device* device)
 {
     return upload(device,
-        {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{0, 0, 0}, {0, 0, 1}, {1, 0}},
-         {{0, 0, 0}, {0, 0, 1}, {0, 1}}, {{0, 0, 0}, {0, 0, 1}, {1, 1}}},
+        {{{0, 0, 0}, {0, 0, 1}, {0, 0}, {1, 1, 1, 1}}, {{0, 0, 0}, {0, 0, 1}, {1, 0}, {1, 1, 1, 1}},
+         {{0, 0, 0}, {0, 0, 1}, {0, 1}, {1, 1, 1, 1}}, {{0, 0, 0}, {0, 0, 1}, {1, 1}, {1, 1, 1, 1}}},
         {0, 1, 2, 2, 1, 3});
 }
 
@@ -174,8 +177,8 @@ Mesh strip(ID3D11Device* device)
     std::vector<std::uint16_t> indices;
     for (int i = 0; i <= beam_segments; ++i) {
         const float t = static_cast<float>(i) / beam_segments;
-        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 0}});
-        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 1}});
+        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 0}, {1, 1, 1, 1}});
+        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 1}, {1, 1, 1, 1}});
     }
     for (int i = 0; i < beam_segments; ++i) {
         const auto a = static_cast<std::uint16_t>(i * 2);
@@ -198,6 +201,8 @@ struct System::Impl {
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11SamplerState> clamped;
     ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11RasterizerState> cull_back;
+    ComPtr<ID3D11RasterizerState> cull_front;
     ComPtr<ID3D11BlendState> translucent;
     ComPtr<ID3D11BlendState> upsample;
     ComPtr<ID3D11BlendState> replace;
@@ -264,8 +269,9 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(Vertex, uv)},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(Vertex, color)},
     };
-    require(device->CreateInputLayout(elements, 3, vertex->GetBufferPointer(),
+    require(device->CreateInputLayout(elements, 4, vertex->GetBufferPointer(),
                                       vertex->GetBufferSize(), &s.layout), "Create VFX layout");
     s.constants = buffer(device, sizeof(Constants), D3D11_BIND_CONSTANT_BUFFER, nullptr);
     D3D11_SAMPLER_DESC sampling{};
@@ -280,6 +286,13 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
     rasterizer.CullMode = D3D11_CULL_NONE;
     rasterizer.DepthClipEnable = true;
     require(device->CreateRasterizerState(&rasterizer, &s.raster), "Create VFX rasterizer");
+    // Single sided effect materials cull like Riot does. The glTF meshes wind counter clockwise
+    // around their normals, so that is the front face.
+    rasterizer.FrontCounterClockwise = TRUE;
+    rasterizer.CullMode = D3D11_CULL_BACK;
+    require(device->CreateRasterizerState(&rasterizer, &s.cull_back), "Create VFX cull state");
+    rasterizer.CullMode = D3D11_CULL_FRONT;
+    require(device->CreateRasterizerState(&rasterizer, &s.cull_front), "Create VFX cull state");
     D3D11_BLEND_DESC blending{};
     auto& target = blending.RenderTarget[0];
     target.BlendEnable = true;
@@ -332,39 +345,22 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
     s.views.try_emplace("m:", textures("", false));
     s.sprite = quad(device);
     s.beam = strip(device);
-    // Mesh table: { meshes: { name: { verts, tris } }, offsets: { "name.mesh": [at, size] } } with
-    // positions, normals, uvs and 16 bit indices in the binary, like the viewmodel meshes.
+    // Mesh table: { meshes: { name: { verts, tris, color } }, offsets: { "name.mesh": [at, size] } }
+    // with positions, normals, uvs, an optional RGBA8 vertex color and 16 bit indices in the binary,
+    // like the viewmodel meshes.
     for (const auto& effect : s.descriptor.effects) {
         if (effect.kind != Kind::mesh || s.meshes.contains(effect.mesh)) {
             continue;
         }
-        const auto& spec = table.at("meshes").at(effect.mesh);
-        const auto count = spec.at("verts").get<std::size_t>();
-        const auto triangles = spec.at("tris").get<std::size_t>();
-        const auto range = table.at("offsets").at(effect.mesh + ".mesh").get<std::array<std::size_t, 2>>();
-        if (range[0] > bytes.size() || range[1] > bytes.size() - range[0] ||
-            range[1] < count * 32 + triangles * 6 || count > 65535) {
-            throw std::runtime_error("Invalid VFX mesh data: " + effect.mesh);
-        }
-        const auto* base = bytes.data() + range[0];
-        std::vector<glm::vec3> positions(count);
-        std::vector<glm::vec3> normals(count);
-        std::vector<glm::vec2> uvs(count);
-        std::vector<std::uint16_t> indices(triangles * 3);
-        std::memcpy(positions.data(), base, count * 12);
-        std::memcpy(normals.data(), base + count * 12, count * 12);
-        std::memcpy(uvs.data(), base + count * 24, count * 8);
-        std::memcpy(indices.data(), base + count * 32, triangles * 6);
+        const auto mesh = read_mesh(table, bytes, effect.mesh);
+        const auto count = mesh.vertices.size();
         std::vector<Vertex> vertices(count);
-        glm::vec3 min_p = positions.empty() ? glm::vec3{0} : positions[0];
-        glm::vec3 max_p = min_p;
         for (std::size_t i = 0; i < count; ++i) {
-            vertices[i] = {positions[i], normals[i], uvs[i]};
-            min_p = (glm::min)(min_p, positions[i]);
-            max_p = (glm::max)(max_p, positions[i]);
+            const auto& source = mesh.vertices[i];
+            vertices[i] = {source.position, source.normal, source.uv, source.color};
         }
-        const auto span = (glm::max)(max_p - min_p, glm::vec3{1e-5f});
-        s.meshes.emplace(effect.mesh, upload(device, vertices, indices, min_p, span));
+        s.meshes.emplace(effect.mesh,
+                         upload(device, vertices, mesh.indices, mesh.bounds_min, mesh.bounds_span));
     }
 }
 
@@ -486,6 +482,8 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         cb.axis = {axis, effect.axis.empty() ? 0.f : 1.f};
         cb.color_info = {effect.color.exponent, effect.color.gradient_scale,
                          effect.color.gradient_offset, effect.color.gradient_v};
+        cb.color_extra = {effect.color.saturation, effect.color.saturation_multiplier,
+                          effect.color.ramp_floor ? 1.f : 0.f, effect.vertex_color ? 1.f : 0.f};
         // The camera sits at the view origin looking down -Z.
         const auto to_bone = glm::inverse(glm::mat3(world));
         cb.camera = {glm::normalize(to_bone * glm::vec3{0, 0, -1}), effect.color.glow_intensity};
@@ -494,6 +492,8 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             cb.layer_a[i] = {layer.scale, layer.offset};
             cb.layer_b[i] = {layer.scroll, layer.rotate, layer.power};
             cb.layer_op[static_cast<int>(i)] = layer.multiply ? 1.f : 0.f;
+            cb.layer_flags[static_cast<int>(i)] = layer.center ? 1.f : 0.f;
+            cb.layer_srgb[static_cast<int>(i)] = layer.srgb ? 1.f : 0.f;
             cb.layer_clamp[static_cast<int>(i)] = layer.clip ? 2.f : layer.clamp ? 1.f : 0.f;
             cb.layer_bias[static_cast<int>(i)] = layer.bias;
         }
@@ -502,8 +502,7 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             cb.wave_y = {effect.layers[0].wave_y, 0};
         }
         cb.distort = {effect.distort.scale, effect.distort.scroll};
-        cb.distort_info = {effect.distort.strength, effect.grazing_fade, 0, 0};
-        cb.edge = {effect.rim_fade, 0, 0, 0};
+        cb.distort_info = {effect.distort.strength, 0, 0, 0};
         cb.radial = effect.radial;
         cb.radial_shape = {effect.radial_shape, 0, 0};
         cb.blades = effect.blades;
@@ -521,6 +520,9 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
                              (static_cast<float>(row) + .5f) / effect.flipbook.y - .5f};
         }
         context->UpdateSubresource(s.constants.Get(), 0, nullptr, &cb, 0, 0);
+        context->RSSetState(effect.cull == "back" ? s.cull_back.Get()
+                           : effect.cull == "front" ? s.cull_front.Get()
+                                                    : s.raster.Get());
 
         std::array<ID3D11ShaderResourceView*, 5> views{};
         for (std::size_t i = 0; i < 3; ++i) {
@@ -538,6 +540,7 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         context->DrawIndexed(mesh.count, 0, 0);
         drawn_.push_back(effect.name);
     }
+    context->RSSetState(s.raster.Get());
     // Bloom and composite.
     const auto fullscreen = [&](ID3D11PixelShader* shader, ID3D11RenderTargetView* destination,
                                 unsigned width, unsigned height) {

@@ -8,10 +8,13 @@ cbuffer Effect : register(b0) {
     float4 extent;       // width, length (view meters), pivot, jitter (view meters)
     float4 axis;         // bone frame axis, w nonzero when axis locked
     float4 color_info;   // lut exponent, gradient u scale, gradient u offset, gradient v / opacity offset
+    float4 color_extra;  // lut saturation, lut saturation multiplier, ramp floor, vertex color on
     float4 camera;       // camera direction in the bone frame, w glow intensity
     float4 layer_a[3];   // scale xy, offset zw
     float4 layer_b[3];   // scroll xy, rotate (turns), power
     float4 layer_op;     // 1 multiply, 0 add, per layer
+    float4 layer_flags;  // 1 scale about the center, 0 scale from the origin, per layer
+    float4 layer_srgb;   // 1 linearize the sample (Unreal SRGB), per layer
     float4 radial;       // radius, density, noise radius, noise density (radius 0 is off)
     float4 radial_shape; // multiplier, power, blade base
     float4 layer_clamp;  // 0 wrap, 1 clamp, 2 clip
@@ -20,8 +23,7 @@ cbuffer Effect : register(b0) {
     float4 wave_x;       // period, speed, amplitude
     float4 wave_y;       // period, speed, amplitude
     float4 distort;      // scale xy, scroll zw
-    float4 distort_info; // distortion strength, grazing fade
-    float4 edge;         // V rim fade width
+    float4 distort_info; // distortion strength
     float4 bounds_min;   // local AABB min xyz
     float4 bounds_span;  // local AABB size xyz
 };
@@ -37,6 +39,7 @@ struct Vertex {
     float3 p : POSITION;
     float3 n : NORMAL;
     float2 uv : TEXCOORD;
+    float4 color : COLOR0;
 };
 struct Pixel {
     float4 clip : SV_Position;
@@ -44,6 +47,7 @@ struct Pixel {
     float3 n : TEXCOORD1;
     float2 uv : TEXCOORD2;
     float3 gen : TEXCOORD3;
+    float4 color : COLOR0;
 };
 
 Pixel vs_main(Vertex v) {
@@ -86,7 +90,12 @@ Pixel vs_main(Vertex v) {
     o.n = normal;
     o.uv = uv;
     o.gen = (v.p - bounds_min.xyz) / max(bounds_span.xyz, 1e-5);
+    o.color = v.color;
     return o;
+}
+
+float3 linear_from_srgb(float3 color) {
+    return lerp(color / 12.92, pow(max((color + .055) / 1.055, 0), 2.4), step(.04045, color));
 }
 
 float2 layer_uv(float2 uv, int i) {
@@ -95,7 +104,11 @@ float2 layer_uv(float2 uv, int i) {
     float s = sin(turns);
     float k = cos(turns);
     c = float2(c.x * k - c.y * s, c.x * s + c.y * k);
-    return c * layer_a[i].xy + .5 + layer_a[i].zw + layer_b[i].xy * mode.x;
+    float2 p = c + .5;
+    // Scale about the center (VALORANT's Scale Center = true) or from the texture origin
+    // (Scale Center = false), then offset and scroll.
+    float2 scaled = layer_flags[i] > .5 ? c * layer_a[i].xy + .5 : p * layer_a[i].xy;
+    return scaled + layer_a[i].zw + layer_b[i].xy * mode.x;
 }
 
 float mask(int i, float2 uv) {
@@ -108,6 +121,11 @@ float mask(int i, float2 uv) {
     if (clamp_mode > 1.5 && (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)) {
         value = 0;
     }
+    // A texture with SRGB set in Unreal is linearized by the sampler; AimVal mask pngs keep the
+    // encoded bytes, so decode here instead.
+    if (layer_srgb[i] > .5) {
+        value = linear_from_srgb(value.xxx).x;
+    }
     float shaped = pow(saturate(value), max(layer_b[i].w, .01));
     if (layer_bias[i] != 0) {
         shaped = saturate(shaped + layer_bias[i]);
@@ -117,10 +135,6 @@ float mask(int i, float2 uv) {
 
 float3 srgb(float3 color) {
     return lerp(12.92 * color, 1.055 * pow(max(color, 0), 1.0 / 2.4) - .055, step(.0031308, color));
-}
-
-float3 linear_from_srgb(float3 color) {
-    return lerp(color / 12.92, pow(max((color + .055) / 1.055, 0), 2.4), step(.04045, color));
 }
 
 // RadialGradientExponential: 1 at the center, 0 at the radius, shaped by the density.
@@ -181,23 +195,27 @@ float4 ps_main(Pixel i) : SV_Target {
         a *= shape.x * pow(1 - saturate(abs(dot(normalize(i.n), v))), shape.y);
     }
     if (shape.z > 0) {
-        // The meshes' V runs from 1 at the narrow base to 0 at the open end.
-        float v = saturate(uv.y);
-        a *= shape.z * pow(v, shape.w);
-        if (edge.x > 0) {
-            // Fade the rim that meets the well, so the cone's open end does not draw a ring.
-            a *= smoothstep(0, edge.x, 1 - v);
-        }
+        // Riot's LinearGradient: pow(max(0, uv.y * GradientMult), GradientPower). The meshes' V
+        // runs from 1 at the narrow base to 0 at the open end.
+        a *= pow(max(0, uv.y * shape.z), shape.w);
     }
+    // Riot's opacity: fire * gradient * ParticleColor.a * VertexColor.a, saturated. Only effects
+    // whose material reads the mesh vertex color multiply it in.
     float raw = a;
-    a *= tint.a;
+    float vertex_alpha = lerp(1.0, i.color.a, color_extra.w);
+    float opacity = saturate(raw * tint.a * vertex_alpha);
     float3 c = tint.rgb;
     if (mode.w > .5 && mode.w < 1.5) {
-        float3 ramp_color = ramp.Sample(clamped, float2(pow(saturate(a), color_info.x), .5)).rgb;
-        // The ramp images keep a dark but nonzero left edge. Subtract it so the transparent
-        // tail adds no color and the LUT floor is zero.
-        float3 floor_color = ramp.Sample(clamped, float2(0, .5)).rgb;
-        c *= max(ramp_color - floor_color, 0);
+        // The LUT is sampled at the unpowered opacity and can be desaturated (VALORANT's Saturation
+        // and Saturation Multiplier on DStone_v3_IdleRune_Godrays_MAT).
+        float3 ramp_color = ramp.Sample(clamped, float2(pow(opacity, color_info.x), .5)).rgb;
+        if (color_extra.z > .5) {
+            // The ramp images keep a dark but nonzero left edge. Subtract it so the transparent
+            // tail adds no color and the LUT floor is zero.
+            ramp_color = max(ramp_color - ramp.Sample(clamped, float2(0, .5)).rgb, 0);
+        }
+        float luma = dot(ramp_color, float3(.3, .59, .11));
+        c *= lerp(ramp_color, luma.xxx, color_extra.x) * color_extra.y;
     } else if (mode.w > 1.5) {
         float u = camera.x * color_info.y + color_info.z;
         float v = clamp(raw * color_info.w, -.99, .99);
@@ -205,13 +223,6 @@ float4 ps_main(Pixel i) : SV_Target {
     }
     // BLEND_TranslucentGreyTransmittance: emissive * opacity + background * (1 - opacity). The
     // HDR layer keeps the premultiplied emission; ps_composite tone maps it after the bloom.
-    float opacity = saturate(a);
-    if (distort_info.y > 0) {
-        // Feather the projected mesh silhouette without changing its LUT lookup. The wide
-        // curve dissolves a cone's side edges instead of cutting them at a visible angle.
-        float facing = abs(dot(normalize(i.n), normalize(i.p)));
-        opacity *= smoothstep(0, distort_info.y, facing);
-    }
     return float4(c * opacity, opacity);
 }
 

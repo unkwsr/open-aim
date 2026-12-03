@@ -34,7 +34,20 @@ function accessor(glb, id) {
   return result;
 }
 
-const emptyMesh = () => ({ position: [], normal: [], uv: [], joints: [], weights: [], indices: [], groups: [] });
+const emptyMesh = () => ({
+  position: [], normal: [], uv: [], color: [], hasColor: false,
+  joints: [], weights: [], indices: [], groups: []
+});
+
+// Reads a glTF color attribute as 8 bit RGBA. CUE4Parse exports _UE_COLOR_0 as UNSIGNED_BYTE
+// (FColor); a float accessor is scaled to the same range.
+function colorAttribute(glb, id) {
+  const rows = accessor(glb, id);
+  if (glb.json.accessors[id].componentType === 5126) {
+    return rows.map(row => row.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255)));
+  }
+  return rows;
+}
 
 // Appends every primitive of the first mesh. `bones` is the target skeleton's name list and
 // `materials` maps glTF material names to group material indices (or is a function).
@@ -49,6 +62,8 @@ function addGlb(target, glb, bones, materials) {
     const position = accessor(glb, at.POSITION);
     const normal = accessor(glb, at.NORMAL);
     const uv = accessor(glb, at.TEXCOORD_0);
+    const colorId = at._UE_COLOR_0 ?? at.COLOR_0;
+    const color = colorId === undefined ? null : colorAttribute(glb, colorId);
     const index = accessor(glb, primitive.indices);
     const joints = at.JOINTS_0 ? accessor(glb, at.JOINTS_0) : null;
     const weights = at.WEIGHTS_0 ? accessor(glb, at.WEIGHTS_0) : null;
@@ -58,6 +73,8 @@ function addGlb(target, glb, bones, materials) {
       target.position.push([100 * position[i][0], -100 * position[i][2], 100 * position[i][1]]);
       target.normal.push([normal[i][0], -normal[i][2], normal[i][1]]);
       target.uv.push(uv[i]);
+      target.color.push(color ? color[i] : [255, 255, 255, 255]);
+      if (color) target.hasColor = true;
       if (!joints) {
         target.joints.push([0, 0, 0, 0]);
         target.weights.push([255, 0, 0, 0]);

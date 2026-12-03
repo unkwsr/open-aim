@@ -5,7 +5,10 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,10 +32,18 @@ struct ColorSpec {
     float gradient_offset{0};
     float gradient_v{.5f};
     float glow_intensity{0};
+    // Desaturation(lut, saturation) * saturation_multiplier, VALORANT's LUT color parameters.
+    // Zero saturation and 1 multiplier leave the ramp color alone.
+    float saturation{0};
+    float saturation_multiplier{1};
+    // Subtract the ramp's left-edge color so the transparent tail carries no color. Riot's godray
+    // material samples the ramp directly, which is what `ramp_floor: false` asks for.
+    bool ramp_floor{true};
 };
 
-// One alpha texture layer of an effect's material. UVs are scaled about the center, offset,
-// scrolled per second and rotated (turns) about the center, like VALORANT's material parameters.
+// One alpha texture layer of an effect's material. UVs are scaled about the center (or from the
+// texture origin, VALORANT's Scale Center = false), offset, scrolled per second and rotated (turns)
+// about the center, like VALORANT's material parameters.
 struct Layer {
     std::string texture;
     glm::vec2 scale{1};
@@ -44,6 +55,8 @@ struct Layer {
     bool multiply{true};
     bool clamp{false};  // clamp instead of wrap, like a texture sampled with Extend addressing
     bool clip{false};   // zero outside [0, 1], like Blender Image Texture CLIP addressing
+    bool center{true};  // scale about (0.5, 0.5); false is VALORANT's Scale Center = false
+    bool srgb{false};   // linearize the sample, like a Texture2D whose SRGB is true in Unreal
     glm::vec3 wave_x{0};  // period, speed, amplitude for UV.x sine distortion
     glm::vec3 wave_y{0};  // period, speed, amplitude for UV.y sine distortion
 };
@@ -68,11 +81,13 @@ struct Effect {
     std::vector<Layer> layers;
     DistortSpec distort;
     glm::vec2 fresnel{0};   // multiplier, power; zero multiplier is off
-    glm::vec2 gradient{0};  // multiplier, power along the mesh V coordinate; zero is off
-    float grazing_fade{};  // facing cosine at full coverage, zero disables the fade
-    // Fraction of the V range at the V=1 rim that fades to zero, so a cone's open end does
-    // not draw its geometry edge. Zero disables the fade.
-    float rim_fade{};
+    glm::vec2 gradient{0};  // Gradient Mult, Gradient Power along the mesh V coordinate; zero is off
+    // Multiply opacity by the mesh's baked vertex color alpha (Riot's mesh particle shaders do;
+    // the .blend ports of the other Prelude effects do not).
+    bool vertex_color{};
+    // "back" or "front" culls like VALORANT's single sided effect materials. Empty draws both
+    // faces, which is what most VFX use.
+    std::string cull;
     // Radial disc (VALORANT's RadialGradientExponential): radius, density, noise radius, noise
     // density on the planar mesh UV, shaped by radial_shape (multiplier, power). Layer 0 streaks
     // are read at polar coordinates inside the noise radius. A zero radius turns it off.
@@ -126,5 +141,27 @@ struct SkinEntry {
 // with Unreal location L, rotation R and size S sits at T(S*L) * (S R S) * diag(size) where S
 // mirrors Y. Mesh vertices are already mirrored by the importer.
 [[nodiscard]] glm::mat4 local_matrix(const Effect& effect);
+
+// One vertex of a packed effect mesh (<id>.vfx.bin). Positions and normals are UE centimeters in
+// the mirrored skeleton frame, uv is top-down like Unreal's, and color is the mesh's baked vertex
+// color (glTF _UE_COLOR_0); it is white when the source mesh had no vertex color.
+struct PackedVertex {
+    glm::vec3 position{0};
+    glm::vec3 normal{0, 0, 1};
+    glm::vec2 uv{0};
+    glm::vec4 color{1};
+};
+
+struct PackedMesh {
+    std::vector<PackedVertex> vertices;
+    std::vector<std::uint16_t> indices;
+    glm::vec3 bounds_min{0};
+    glm::vec3 bounds_span{1};
+};
+
+// Reads one mesh from the pack's manifest (`meshes` and `offsets` tables) and binary. A mesh entry
+// with `"color": true` carries an RGBA8 vertex color after its uvs.
+[[nodiscard]] PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> bytes,
+                                   std::string_view name);
 
 }

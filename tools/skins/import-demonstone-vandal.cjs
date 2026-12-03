@@ -24,7 +24,8 @@ const sounds = require('./lib/demonstone-sounds.cjs');
 const effects = require('./lib/demonstone-vfx.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const mainRepo = '<repo>';
+// The checkout this script lives in: the launcher and the extractor defaults both start here.
+const mainRepo = repo;
 
 function option(name, fallback) {
   const at = process.argv.indexOf('--' + name);

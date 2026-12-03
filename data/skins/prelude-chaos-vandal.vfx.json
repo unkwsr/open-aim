@@ -284,37 +284,45 @@
       "mesh": "godrays",
       "bone": "Root",
       "rotation": [-90, 0, 0],
-      "grazingFade": 0.9,
-      "rimFade": 0.1,
+      "cull": "back",
+      "vertexColor": true,
       "alpha": 0.2,
       "layers": [
         {
           "texture": "prelude-chaos-vandal-vfx-fireshape-orm.png",
           "rotate": 0.25,
           "scale": [0.15, 1],
-          "scroll": [-0.25, 0.1]
+          "center": false,
+          "scroll": [-0.25, 0.1],
+          "srgb": true
         }
       ],
       "gradient": [1, 4],
       "color": {
-        "standard": [8, 0.8944, 0.576],
+        "standard": [8, 0.894264, 0.575847],
         "green": {
           "rgb": [1, 1, 1],
           "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
           "gradientScale": 0.65,
           "gradientOffset": 0,
-          "gradientV": 2.0,
+          "gradientV": 4.0,
           "glowIntensity": 0
         },
         "white": {
-          "rgb": [1.5, 1.5, 1.5],
+          "rgb": [1, 1, 1],
           "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
-          "exponent": 1
+          "exponent": 1,
+          "saturation": -1,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "blue": {
-          "rgb": [8, 8, 8],
+          "rgb": [1, 1, 1],
           "lut": "prelude-chaos-vandal-vfx-lut-v3-rays.png",
-          "exponent": 1
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         }
       },
       "chroma": {

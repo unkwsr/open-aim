@@ -97,12 +97,20 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
   places them as `T(S*loc) * (S R S) * diag(size)` in the bone frame, S mirroring Y, on top of the bone
   world matrix. Take values from the emitter modules, not from a screenshot.
 - `layers`: up to three alpha masks multiplied (or added) with scale, offset, scroll per second, rotate in
-  turns and power, like the material parameters. `fresnel` and `gradient` are `[multiplier, power]`.
-  `grazingFade` is the facing cosine at full coverage; `rimFade` is the V range at the V=1 edge that
-  fades to zero. `flipbook` is `[columns, rows]`, advanced by effect age.
+  turns and power, like the material parameters. `center: false` scales from the texture origin
+  (VALORANT's `UVScale Scale Center = false`); the default scales about `(0.5, 0.5)`. `srgb: true`
+  linearizes the sample for a `Texture2D` whose `SRGB` is true in Unreal, because AimVal `-orm` masks
+  keep the encoded bytes. `fresnel` is `[multiplier, power]` and `gradient` is Riot's
+  `[GradientMult, GradientPower]`, applied as `pow(max(0, uv.y * mult), power)`. `flipbook` is
+  `[columns, rows]`, advanced by effect age.
+- `cull`: `back` or `front` for a single sided effect material. Omitted draws both faces.
+- `vertexColor: true` multiplies opacity by the packed mesh vertex color alpha (glTF `_UE_COLOR_0`).
+  A mesh without the attribute reads as 1.
 - `color` is one value or an object keyed by chroma (`default` allowed). A value is `[r, g, b]` (HDR peak),
   or an object with `rgb` and either `lut` and `exponent` (ramp read at the layer opacity) or `gradient`
-  (iridescence ramp read at a coordinate that follows the camera heading).
+  (iridescence ramp read at a coordinate that follows the camera heading). A LUT spec can add
+  `saturation`, `saturationMultiplier` and `rampFloor: false` to match Riot's
+  `Desaturation(lut, Saturation) * SaturationMultiplier` sampled at the unpowered opacity.
 - `on`: `idle` effects always draw; `fire` effects draw for `lifetime` seconds after a shot and fade
   linearly. Idle bob and turbine spin come from the baked looping `gunIdle` clip.
 
@@ -121,10 +129,8 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
   clamped X sampling of post-alpha `saturate(a)`, while `v1` uses `DStone_VFX_Iridescence_Grad3` with
   camera-facing `U`, `clamp(raw * opacityOffset)` `V`, and `(1 + glowIntensity * raw)` gain. Per-chroma
   overrides live in each effect's `chroma` block.
-- Godray silhouette: `grazingFade` uses a wide `smoothstep(0, fade, facing)` so the cone wall fades out
-  across its side instead of ending on a visible edge, `rimFade` fades the cone's V=1 rim so it does not
-  draw a ring where it meets the well, and the LUT branch subtracts the ramp's left-edge color so the
-  transparent tail carries no color. The three are effect data and apply to every chroma equally.
+- Godray silhouette: the cone follows Riot's `DStone_IdleRune_Godrays_MAT` chain on all four chromas.
+  See the godray section below; the earlier `grazingFade` and `rimFade` terms are gone.
 - `idleBones` lists the bones that keep the looping idle motion (orb, turbine) while equip, reload and
   fire clips replace the rest of the gun pose.
 - Static attachment meshes (magazine, red dot) are authored in their bone's frame, so the importer moves
@@ -135,6 +141,57 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
   materials colorize `Demonstone_Decals_Color_Mask` (`Color 01/02/03/Base`).
 - Validation against the .blend: render `Cam_FP` headless from `PreludeToChaos_Vandal.blend` (read-only,
   never saved) and compare with a `--shot` capture in `build/validation/demonstone-v2/report.md`.
+
+## Prelude rear godray (Riot port, 2026-12-03)
+
+The `godrays` effect (`Demonstone_Logo_Godrays_SM`, `CoreRay` in each chroma's idle rune system) is a
+direct port of Riot's material chain, not the `.blend` approximation. Parent material per chroma:
+`AK/DemonStone/VFX/DStone_IdleRune_Godrays_MAT` (standard),
+`SniperRifles/Boltsniper/.../Chromas/v1/DStone_IdleRune_Godrays_v1_MAT` (green),
+`AK/DemonStone/Chromas/v3/VFX/DStone_v3_IdleRune_Godrays_MAT` (white and blue, each through its own
+`DStone_v3_IdleRune_Godrays_MI`).
+
+Exact math from the cooked SM5 pixel shaders:
+
+```hlsl
+uv1 = float2(1 - uv.y, uv.x);                       // UVRotate90
+uv2 = uv1 * float2(0.15, 1.0) + time * float2(-0.25, 0.1);
+fire = Z_FireShapeTile_TFX.Sample(wrap, uv2).r;     // SRGB true: linearize the sample
+grad = pow(max(0, uv.y * GradientMult), GradientPower);
+op   = fire * grad * ParticleColor.a * VertexColor.a;
+out.a = saturate(op);
+```
+
+Descriptor per chroma:
+
+| Field | Standard | Green (v1) | White (v2) | Blue (v3) |
+| --- | --- | --- | --- | --- |
+| `alpha` (StartAlpha) | 0.2 | 2.0 | 0.7 | 1.0 |
+| `gradient` | `[1, 4]` | `[0.75, 3]` | `[1, 2]` | `[0.683901, 1.5]` |
+| color | `[8, 0.894264, 0.575847]` | iridescence, `gradientV` 4.0 | LUT green-yellow, `saturation` -1 | LUT blue spectrum, `saturation` 0 |
+
+All four use `cull: "back"` (the godray MIs set `bOverride_TwoSided` and leave `TwoSided` false) and
+`vertexColor: true`. `layer.center` is false, `layer.srgb` is true, and `rampFloor` is false on the two
+LUT chromas because Riot samples `LUT.Sample(op)` and applies `Desaturation(lut, Saturation) *
+SaturationMultiplier` without the left-edge subtraction or a `ParticleColor.rgb` multiply.
+
+AimVal gaps this closed (numbers are the shader mismatch list in `aimval-mapping.md`):
+2. `gradient` now puts `GradientMult` inside the `pow`, so descriptor values are Riot's raw pair.
+3. `layer.center: false` scales `uv1` from the origin after the centered quarter turn, matching
+   `UVScale` with `Scale Center = false` (`uv * scale + scroll * time`).
+5. LUT chromas read the unpowered `opacity` and support `saturation` / `saturationMultiplier`.
+7. `gradientV` on green is `StartAlpha * Opacity Offset` = 4.0 and `glowIntensity` is 0, because
+   AimVal's `raw` excludes the particle alpha that Riot's ramp offset includes.
+
+Vertex color: `addGlb` packs glTF `_UE_COLOR_0` and `packStatic` appends it as RGBA8 after the uvs
+with `"color": true` in the mesh table. `read_mesh` reads it and a mesh without the flag reads alpha 1.
+On `Demonstone_Logo_Godrays_SM` both rims (`v = 0` and `v = 1`) are alpha 0 and the interior is 255,
+which is Riot's edge fade. `cull` and `vertexColor` stay off for the other Prelude effects: their
+meshes also carry `_UE_COLOR_0` (fake light and turbine have painted alpha) but their ports come from
+the `.blend`, so multiplying it there would change them.
+
+Validation: `build/validation/godray/round3/sheet.png` (rows standard, green, white, blue; columns
+round 1 pose before, round 3 pose, close crop with rune, close crop without rune).
 
 ## Gaps in this skin
 

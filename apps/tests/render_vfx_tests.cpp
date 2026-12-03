@@ -6,7 +6,11 @@
 #include <glm/gtc/epsilon.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstring>
 #include <filesystem>
+#include <map>
+#include <vector>
 
 namespace {
 
@@ -55,9 +59,10 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
       "levels": { "base": [], "vfx": ["disc"] },
       "effects": { "disc": {
         "type": "mesh", "mesh": "fakelight", "bone": "Root", "alpha": 1, "gradient": [1, 4],
-        "rimFade": 0.12,
+        "cull": "back",
         "distort": { "texture": "clouds.png", "scale": [1, 1], "scroll": [0.5, 0.5], "strength": 0.03 },
         "layers": [ { "texture": "a.png", "clamp": true, "clip": true, "power": 3, "bias": 0.8,
+                      "center": false, "srgb": true,
                       "waveX": [1, 0.5, 0.2], "waveY": [2, 1, 0.1] } ],
         "radial": { "radius": 0.5, "density": 0.8, "noiseRadius": 0.3, "noiseDensity": 2.2,
                     "mult": 4, "power": 3 },
@@ -75,7 +80,11 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
     const auto& base = standard.effects[0];
     CHECK(base.alpha == doctest::Approx(1));
     CHECK(base.gradient.y == doctest::Approx(4));
-    CHECK(base.rim_fade == doctest::Approx(0.12));
+    CHECK(base.cull == "back");
+    CHECK_FALSE(base.vertex_color);
+    CHECK_FALSE(base.layers[0].center);
+    CHECK(base.layers[0].srgb);
+    CHECK(base.color.ramp_floor);
     CHECK(base.distort.texture == "clouds.png");
     CHECK(base.distort.strength == doctest::Approx(0.03));
     CHECK(base.layers[0].clamp);
@@ -96,6 +105,25 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
     // A merged object keeps the fields it does not name.
     CHECK(white.radial.w == doctest::Approx(2.2));
     CHECK(white.color.glow_intensity == doctest::Approx(3));
+
+    // The material color parameters and the cull option are read from a color spec.
+    const auto lut = nlohmann::json::parse(R"({
+      "skin": "test", "levels": { "base": [], "vfx": ["rays"] },
+      "effects": { "rays": { "type": "mesh", "mesh": "godrays", "bone": "Root",
+        "cull": "back", "on": ["idle"],
+        "layers": [ { "texture": "a.png", "center": false, "srgb": true } ],
+        "color": { "standard": [1, 1, 1],
+                   "white": { "rgb": [1, 1, 1], "lut": "l.png", "saturation": -1,
+                              "saturationMultiplier": 0.5, "rampFloor": false } } } } })");
+    const auto rays = av::vfx::parse_descriptor(lut, "white").effects[0];
+    CHECK(rays.color.saturation == doctest::Approx(-1));
+    CHECK(rays.color.saturation_multiplier == doctest::Approx(0.5));
+    CHECK_FALSE(rays.color.ramp_floor);
+    CHECK(rays.cull == "back");
+    CHECK_THROWS((void)av::vfx::parse_descriptor(nlohmann::json::parse(R"({
+      "skin": "test", "levels": { "base": [], "vfx": ["bad"] },
+      "effects": { "bad": { "type": "mesh", "bone": "Root", "cull": "sideways", "on": ["idle"],
+                            "color": [1, 1, 1] } } })"), "standard"));
 }
 
 TEST_CASE("vfx placement mirrors Unreal locations into the gun skeleton")
@@ -141,14 +169,23 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
     for (const auto& skin : registry.at("skins")) {
         const auto document = av::read_json(root / skin.at("vfx").get<std::string>());
         for (const auto& variant : skin.at("variants")) {
-            const auto descriptor =
-                av::vfx::parse_descriptor(document, variant.at("chroma").get<std::string>());
+            const auto chroma = variant.at("chroma").get<std::string>();
+            const auto descriptor = av::vfx::parse_descriptor(document, chroma);
             CHECK_FALSE(descriptor.effects.empty());
             const auto rays = std::ranges::find(descriptor.effects, "godrays", &av::vfx::Effect::name);
             REQUIRE(rays != descriptor.effects.end());
-            CHECK(rays->grazing_fade == doctest::Approx(0.9));
-            CHECK(rays->rim_fade == doctest::Approx(0.1));
+            // Riot's godray material: single sided, Scale Center false, sRGB fire mask, no
+            // grazing or rim fades. Opacity is fire * gradient * StartAlpha * VertexColor.a.
+            CHECK(rays->cull == "back");
+            CHECK(rays->vertex_color);
+            CHECK_FALSE(rays->layers[0].center);
+            CHECK(rays->layers[0].srgb);
             CHECK(rays->gradient.y > 0);
+            CHECK(rays->layers[0].scale.x == doctest::Approx(0.15));
+            CHECK(rays->layers[0].scroll.x == doctest::Approx(-0.25));
+            const auto expected = std::map<std::string, float>{
+                {"standard", 0.2f}, {"green", 2.f}, {"white", 0.7f}, {"blue", 1.f}};
+            CHECK(rays->alpha == doctest::Approx(expected.at(chroma)));
             const auto reticle =
                 std::ranges::find(descriptor.effects, "ads-reticle", &av::vfx::Effect::name);
             REQUIRE(reticle != descriptor.effects.end());
@@ -157,4 +194,52 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
             CHECK_FALSE(reticle->on_fire);
         }
     }
+}
+
+TEST_CASE("packed effect meshes carry the vertex color alpha")
+{
+    // Two one-vertex meshes: one with an RGBA8 color block, one without (stride 32, alpha 1).
+    const auto table = nlohmann::json::parse(R"({
+      "meshes": { "colored": { "verts": 1, "tris": 1, "color": true },
+                  "plain": { "verts": 1, "tris": 1 } },
+      "offsets": { "colored.mesh": [0, 48], "plain.mesh": [48, 38] } })");
+    std::vector<std::byte> bytes(86);
+    const auto put = [&](std::size_t at, const void* data, std::size_t size) {
+        std::memcpy(bytes.data() + at, data, size);
+    };
+    const float position[3]{1, 2, 3};
+    const float normal[3]{0, 0, 1};
+    const float uv[2]{0.25f, 1.f};
+    put(0, position, 12);
+    put(12, normal, 12);
+    put(24, uv, 8);
+    const unsigned char color[4]{255, 255, 255, 0};
+    put(32, color, 4);
+    const std::uint16_t index = 0;
+    put(36, &index, 2);
+    // The plain mesh has no color block: positions, normals, uvs, then indices.
+    put(48, position, 12);
+    put(60, normal, 12);
+    put(72, uv, 8);
+    put(80, &index, 2);
+
+    const auto colored = av::vfx::read_mesh(table, bytes, "colored");
+    REQUIRE(colored.vertices.size() == 1);
+    CHECK(colored.vertices[0].color.a == doctest::Approx(0));
+    CHECK(colored.vertices[0].color.r == doctest::Approx(1));
+    CHECK(colored.indices.size() == 3);
+    CHECK(glm::all(glm::epsilonEqual(colored.vertices[0].position, glm::vec3{1, 2, 3}, tolerance)));
+    CHECK(colored.bounds_min.y == doctest::Approx(2));
+    CHECK(colored.bounds_span.z == doctest::Approx(1e-5f));
+
+    const auto plain = av::vfx::read_mesh(table, bytes, "plain");
+    REQUIRE(plain.vertices.size() == 1);
+    CHECK(plain.vertices[0].color.a == doctest::Approx(1));
+    CHECK(glm::all(glm::epsilonEqual(plain.vertices[0].uv, glm::vec2{0.25f, 1.f}, tolerance)));
+
+    // A mesh range shorter than its vertex block is rejected instead of reading past the pack.
+    const auto truncated = nlohmann::json::parse(R"({
+      "meshes": { "colored": { "verts": 1, "tris": 1, "color": true } },
+      "offsets": { "colored.mesh": [0, 37] } })");
+    CHECK_THROWS((void)av::vfx::read_mesh(truncated, bytes, "colored"));
 }

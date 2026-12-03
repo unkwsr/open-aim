@@ -59,6 +59,9 @@ function find(dir, name) {
   return null;
 }
 
+// Packed layout: positions, normals and uvs as float32, then (only when the source glb carried
+// _UE_COLOR_0) one RGBA8 vertex color per vertex, then 16 bit indices. The renderer multiplies
+// opacity by the vertex color alpha; a mesh without the attribute reads as 1.
 function packStatic(mesh) {
   const verts = mesh.position.length;
   assert(verts < 65536);
@@ -68,10 +71,20 @@ function packStatic(mesh) {
     mesh[key].forEach((row, i) => row.forEach((v, j) => b.writeFloatLE(v, (i * width + j) * 4)));
     parts.push(b);
   }
+  const meta = { verts, tris: mesh.indices.length / 3 };
+  if (mesh.hasColor) {
+    const b = Buffer.alloc(verts * 4);
+    mesh.color.forEach((row, i) => row.forEach((v, j) => {
+      assert(Number.isInteger(v) && v >= 0 && v <= 255, 'Invalid vertex color ' + v);
+      b[i * 4 + j] = v;
+    }));
+    parts.push(b);
+    meta.color = true;
+  }
   const indices = Buffer.alloc(mesh.indices.length * 2);
   mesh.indices.forEach((v, i) => indices.writeUInt16LE(v, i * 2));
   parts.push(indices);
-  return { blob: Buffer.concat(parts), meta: { verts, tris: mesh.indices.length / 3 } };
+  return { blob: Buffer.concat(parts), meta };
 }
 
 function radial() {
