@@ -119,6 +119,8 @@ Options parse(int argc, wchar_t** argv)
             }
         } else if (flag == L"--no-pvs") {
             result.pvs = false;
+        } else if (flag == L"--no-shadows") {
+            result.map_video.shadows = false;
         } else if (flag == L"--d3d-debug") {
             result.d3d_debug = true;
         } else if (flag == L"--menu-flow") {

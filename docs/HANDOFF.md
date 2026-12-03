@@ -63,6 +63,12 @@ Done:
   0.972 (`tools/render/compare-shots.mjs`, upstream references from `tools/trace/shots`). Offscreen
   `--bench` at 2560x1440, Reflex off: 1386 (Abyss) to 2746 (Ascent) FPS. The D3D debug layer is not
   installed (Windows optional feature Graphics Tools), so `--d3d-debug` is unverified.
+- Coplanar wall fix (2026-12-03): the pack carries legacy and current copies of some meshes at
+  the same bounds with different lightmaps and vertex tints, which z-fought into a dotted lattice
+  on flat walls. `--shot ascent 0 --eye -60 5.0 -49 --yaw 72 --pitch 12` reproduces it, and the
+  pattern survived `--no-shadows` but vanished with a 2.0 near plane, so it was main pass depth.
+  `map_data.cpp` now drops a legacy `__c` copy when a current copy of the same material occupies
+  the same bounds. Ascent SSIM mean 0.9851 to 0.9874, min 0.9721 to 0.9738.
 - Movement (M3, gate passed): all seven `traces/ascent-*.jsonl` replay with error at most 4e-11 m.
   `MovementRules::step` is the per-player tick for the netcode. Collision loads from the upstream clone
   in 1.6 to 3.1 s per map. sin and cos come from each platform's libm, so the server must stay

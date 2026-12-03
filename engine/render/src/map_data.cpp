@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <ranges>
 #include <stdexcept>
 #include <tuple>
 #include <unordered_map>
@@ -284,11 +285,106 @@ std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
     return result;
 }
 
+BoundingBox instance_bounds(const Instance& instance)
+{
+    XMVECTOR low{}, high{};
+    bool first = true;
+    const auto world = XMLoadFloat4x4(&instance.world);
+    for (const auto& vertex : instance.primitive->vertices) {
+        const auto& position = vertex.position;
+        const auto point = XMVector3TransformCoord(
+            XMVectorSet(position[0], position[1], position[2], 1), world);
+        if (first) {
+            low = high = point;
+            first = false;
+        } else {
+            low = XMVectorMin(low, point);
+            high = XMVectorMax(high, point);
+        }
+    }
+    BoundingBox box;
+    BoundingBox::CreateFromPoints(box, low, high);
+    return box;
+}
+
+// The pack carries legacy and current copies of some map meshes at the same bounds,
+// with different baked lightmaps and tinted vertex colors. Drawing both makes them z-fight
+// into a dotted pattern on flat walls, so a legacy copy is dropped when a current copy of
+// the same material occupies the same bounds. See openVaim app/site/next/js/BiMsX6Xn.js:4221
+// (f74986c), bF, which fans overlapping meshes apart instead.
+struct DuplicateGroup {
+    BoundingBox box;
+    std::vector<std::size_t> members;
+};
+
+constexpr float duplicate_tolerance = .02f;
+
+void drop_legacy_duplicates(const assets::Scene& scene,
+                            std::vector<std::pair<std::tuple<unsigned, unsigned, int, bool>,
+                                                  Instance>>& instances)
+{
+    std::map<std::string, std::vector<DuplicateGroup>> groups;
+    for (std::size_t i = 0; i < instances.size(); ++i) {
+        const auto& instance = instances[i].second;
+        const auto box = instance_bounds(instance);
+        const auto material = instance.primitive->material;
+        const std::string name = material < scene.materials.size()
+            ? scene.materials[material].name : std::string{};
+        if (name.empty()) {
+            continue;
+        }
+        auto& candidates = groups[name];
+        const auto same_bounds = [&](const BoundingBox& other) {
+            return std::abs(box.Center.x - other.Center.x) <= duplicate_tolerance &&
+                   std::abs(box.Center.y - other.Center.y) <= duplicate_tolerance &&
+                   std::abs(box.Center.z - other.Center.z) <= duplicate_tolerance &&
+                   std::abs(box.Extents.x - other.Extents.x) <= duplicate_tolerance &&
+                   std::abs(box.Extents.y - other.Extents.y) <= duplicate_tolerance &&
+                   std::abs(box.Extents.z - other.Extents.z) <= duplicate_tolerance;
+        };
+        const auto found = std::ranges::find_if(candidates,
+            [&](const DuplicateGroup& group) { return same_bounds(group.box); });
+        if (found == candidates.end()) {
+            candidates.push_back({box, {i}});
+        } else {
+            found->members.push_back(i);
+        }
+    }
+    std::vector<bool> drop(instances.size(), false);
+    for (const auto& family : groups | std::views::values) {
+        for (const auto& group : family) {
+            if (group.members.size() < 2) {
+                continue;
+            }
+            const bool current = std::ranges::any_of(group.members, [&](std::size_t index) {
+                return instances[index].second.name.find("__c") == std::string::npos;
+            });
+            if (!current) {
+                continue;
+            }
+            for (const auto index : group.members) {
+                if (instances[index].second.name.find("__c") != std::string::npos) {
+                    drop[index] = true;
+                }
+            }
+        }
+    }
+    std::vector<std::pair<std::tuple<unsigned, unsigned, int, bool>, Instance>> kept;
+    kept.reserve(instances.size());
+    for (std::size_t i = 0; i < instances.size(); ++i) {
+        if (!drop[i]) {
+            kept.push_back(std::move(instances[i]));
+        }
+    }
+    instances = std::move(kept);
+}
+
 Geometry build_geometry(const assets::Scene& scene, const json& metadata, const json& pvs,
                         bool remove_details)
 {
     // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), uF and pU.
     using SourceKey = std::tuple<unsigned, unsigned, int, bool>;
+    std::vector<std::pair<SourceKey, Instance>> instances;
     std::map<SourceKey, std::vector<Instance>> source_batches;
     std::vector<unsigned> children(scene.nodes.size());
     for (const auto& node : scene.nodes) {
@@ -319,10 +415,15 @@ Geometry build_geometry(const assets::Scene& scene, const json& metadata, const 
                 world_sphere_radius(primitive, matrix) <= 2.5f) {
                 continue;
             }
-            source_batches[{node.mesh, i, lm.atlas, determinant < 0}].push_back(
-                {&primitive, matrix, lm, batch_name(scene, id), determinant,
-                 static_cast<std::uint64_t>(dfs[id]) * 4096 + i});
+            instances.emplace_back(SourceKey{node.mesh, i, lm.atlas, determinant < 0},
+                                   Instance{&primitive, matrix, lm, batch_name(scene, id),
+                                            determinant,
+                                            static_cast<std::uint64_t>(dfs[id]) * 4096 + i});
         }
+    }
+    drop_legacy_duplicates(scene, instances);
+    for (auto& [key, instance] : instances) {
+        source_batches[key].push_back(std::move(instance));
     }
 
     // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), mU: a group takes every baked index
