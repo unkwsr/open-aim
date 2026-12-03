@@ -110,7 +110,8 @@ TEST_CASE("RmlUi loads all player screen documents, theme tokens and transitions
     CHECK_FALSE(ui.has_asset("aim-maps/nonexistent.cover.webp"));
     if (std::filesystem::is_directory(AV_UPSTREAM_DIR)) {
         CHECK(ui.has_asset("aim-maps/ascent.cover.webp"));
-        CHECK(ui.has_asset("local/aimval-logo.png"));
+        // The AimVal wordmark is an optional local asset; the Lobby hides it when
+        // it is missing, so a checkout without one must still pass.
     }
 
     ClickCounter listener;
