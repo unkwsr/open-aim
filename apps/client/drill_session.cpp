@@ -197,14 +197,22 @@ const std::string& DrillLoadout::weapon(int slot) const
 
 std::string DrillLoadout::skin_key() const
 {
-    return active_ == static_cast<int>(DrillWeaponSlot::melee) ? rules_.meleeSkin
-                                                              : active_weapon();
+    return skin_key(active_);
+}
+
+std::string DrillLoadout::skin_key(int slot) const
+{
+    return slot == static_cast<int>(DrillWeaponSlot::melee) ? rules_.meleeSkin : weapon(slot);
 }
 
 std::string DrillLoadout::viewmodel_weapon() const
 {
-    return active_ == static_cast<int>(DrillWeaponSlot::melee) ? rules_.meleeViewmodel
-                                                              : active_weapon();
+    return viewmodel_weapon(active_);
+}
+
+std::string DrillLoadout::viewmodel_weapon(int slot) const
+{
+    return slot == static_cast<int>(DrillWeaponSlot::melee) ? rules_.meleeViewmodel : weapon(slot);
 }
 
 double DrillLoadout::ready_seconds() const

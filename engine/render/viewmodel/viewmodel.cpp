@@ -930,6 +930,12 @@ Viewmodel::Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
 
 Viewmodel::~Viewmodel() = default;
 
+void Viewmodel::prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height)
+{
+    impl_->resize(width, height);
+    if (impl_->effects) impl_->effects->prepare(target);
+}
+
 void Viewmodel::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      unsigned width, unsigned height, const ViewmodelInput& input)
 {

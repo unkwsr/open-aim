@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <map>
 
 namespace av::audio {
 namespace {
@@ -35,11 +36,15 @@ struct Mixer::State {
     bool ready{};
     std::uint64_t serial{};
     std::array<Voice, 64> voices;
+    std::map<std::filesystem::path, std::unique_ptr<ma_sound>> cached;
 
     ~State()
     {
         for (auto& voice : voices) {
             voice.reset();
+        }
+        for (auto& [path, sound] : cached) {
+            ma_sound_uninit(sound.get());
         }
         if (ready) {
             ma_engine_uninit(&engine);
@@ -77,6 +82,19 @@ void Mixer::listener(glm::vec3 position, glm::vec3 direction)
         ma_engine_listener_set_position(engine, 0, position.x, position.y, position.z);
         ma_engine_listener_set_direction(engine, 0, direction.x, direction.y, direction.z);
     }
+}
+
+bool Mixer::preload(const std::filesystem::path& path)
+{
+    if (!state_->ready) return false;
+    if (state_->cached.contains(path)) return true;
+    auto sound = std::make_unique<ma_sound>();
+    if (ma_sound_init_from_file_w(&state_->engine, path.c_str(),
+        MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, nullptr, sound.get())
+        != MA_SUCCESS) return false;
+    // Keep a reference to decoded PCM even when the last playing voice finishes.
+    state_->cached.emplace(path, std::move(sound));
+    return true;
 }
 
 bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,

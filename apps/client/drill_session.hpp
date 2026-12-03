@@ -62,8 +62,10 @@ public:
     [[nodiscard]] const std::string& weapon(int slot) const;
     // Collection key for the equipped skin family.
     [[nodiscard]] std::string skin_key() const;
+    [[nodiscard]] std::string skin_key(int slot) const;
     // Pack id to fall back to when the Collection item has no exact pack.
     [[nodiscard]] std::string viewmodel_weapon() const;
+    [[nodiscard]] std::string viewmodel_weapon(int slot) const;
     [[nodiscard]] double ready_seconds() const;
     // Store the live state in the active slot. An empty or current slot returns nothing.
     [[nodiscard]] std::optional<Selection> select(int slot, const av::sim::WeaponState& live);
@@ -164,7 +166,12 @@ public:
     [[nodiscard]] const std::string& active_weapon() const { return loadout_.active_weapon(); }
     [[nodiscard]] const std::string& slot_weapon(int slot) const { return loadout_.weapon(slot); }
     [[nodiscard]] std::string skin_key() const { return loadout_.skin_key(); }
+    [[nodiscard]] std::string skin_key(int slot) const { return loadout_.skin_key(slot); }
     [[nodiscard]] std::string viewmodel_weapon() const { return loadout_.viewmodel_weapon(); }
+    [[nodiscard]] std::string viewmodel_weapon(int slot) const
+    {
+        return loadout_.viewmodel_weapon(slot);
+    }
     [[nodiscard]] double weapon_ready_seconds() const { return loadout_.ready_seconds(); }
     [[nodiscard]] double equip_seconds() const;
     [[nodiscard]] double equip_ready_at() const { return equip_ready_; }

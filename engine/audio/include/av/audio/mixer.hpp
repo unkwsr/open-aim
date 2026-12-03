@@ -19,6 +19,7 @@ public:
     ~Mixer();
     void volume(float gain);
     void listener(glm::vec3 position, glm::vec3 direction);
+    bool preload(const std::filesystem::path& path);
     bool play(const std::filesystem::path& path, float gain = 1, float pitch = 1,
               std::optional<glm::vec3> position = {}, VoiceGroup group = VoiceGroup::general,
               unsigned delay_ms = 0);

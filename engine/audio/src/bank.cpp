@@ -309,15 +309,38 @@ std::vector<std::string> Bank::references() const
     return {refs.begin(), refs.end()};
 }
 
+void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
+{
+    const auto rotation = rotation_;
+    const auto random = random_;
+    // Cover every fire variant, kill tier and rotating action without emitting a voice.
+    std::size_t variants = 5;
+    if (const auto* local = find_local(local_skins_, weapon, skin)) {
+        variants = std::max({variants, std::size_t(local->variants), local->equip.size()});
+        for (const auto& row : local->reload) variants = std::max(variants, row.size());
+    }
+    for (const auto cue : {Cue::fire, Cue::alternate, Cue::equip, Cue::reload, Cue::kill}) {
+        for (std::size_t i = 0; i < variants; ++i) {
+            rotation_ = static_cast<unsigned>(i);
+            (void)play(mixer, cue, weapon, skin, static_cast<unsigned>(i + 1), {}, 0, true);
+        }
+    }
+    rotation_ = rotation;
+    random_ = random;
+}
+
 bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin,
-                unsigned stage, std::optional<glm::vec3> position, float distance)
+                unsigned stage, std::optional<glm::vec3> position, float distance, bool preload)
 {
     const bool feedback = cue == Cue::head || cue == Cue::body;
     const auto group = feedback ? VoiceGroup::feedback : cue == Cue::kill ? VoiceGroup::kill :
         cue == Cue::equip || cue == Cue::reload ? VoiceGroup::action : VoiceGroup::general;
     const auto emit = [&](const Clip& clip, float pitch = 1) {
-        const auto path = resolve(clip.path);
-        return path && mixer.play(*path, clip.gain, pitch, position, group, clip.delay_ms);
+        const auto [entry, inserted] = resolved_.try_emplace(clip.path);
+        if (inserted) entry->second = resolve(clip.path);
+        const auto& path = entry->second;
+        return path && (preload ? mixer.preload(*path) :
+            mixer.play(*path, clip.gain, pitch, position, group, clip.delay_ms));
     };
     if (cue == Cue::step) {
         const auto count = static_cast<int>(footsteps.size());
@@ -356,7 +379,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         const auto& bank = selected ? *selected : default_kills;
         return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
     }
-    if (group == VoiceGroup::action) {
+    if (!preload && group == VoiceGroup::action) {
         mixer.stop(group);
     }
     if (selected && selected->id == "arcane-sheriff") {

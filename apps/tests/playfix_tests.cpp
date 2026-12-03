@@ -79,6 +79,11 @@ TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
     CHECK(loadout.active_weapon() == "vandal");
     CHECK(loadout.weapon(1) == "classic");
     CHECK(loadout.weapon(2) == "melee");
+    CHECK(loadout.skin_key(0) == "vandal");
+    CHECK(loadout.skin_key(1) == "classic");
+    CHECK(loadout.skin_key(2) == "melee");
+    CHECK(loadout.viewmodel_weapon(2) == "knife");
+    CHECK(loadout.active() == 0);
     CHECK(loadout.skin_key() == "vandal");
     CHECK(loadout.viewmodel_weapon() == "vandal");
     CHECK(loadout.ready_seconds() == doctest::Approx(1));
@@ -114,6 +119,8 @@ TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
     DrillLoadout sidearm(weapons, rules, "sheriff");
     CHECK(sidearm.active() == static_cast<int>(DrillWeaponSlot::secondary));
     CHECK(sidearm.weapon(0).empty());
+    CHECK(sidearm.skin_key(0).empty());
+    CHECK(sidearm.viewmodel_weapon(0).empty());
     CHECK(sidearm.weapon(1) == "sheriff");
     CHECK_FALSE(sidearm.select(0, equip_weapon(weapons.weapon("sheriff"))));
     CHECK(sidearm.active() == static_cast<int>(DrillWeaponSlot::secondary));

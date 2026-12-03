@@ -193,6 +193,13 @@ try {
     if ($report.drill.loadout.equip_cues -ne 3) {
         throw 'Expected one equip cue per switch.'
     }
+    if ($report.switch_timings.Count -ne 3 -or
+        ($report.switch_timings.slot -join ',') -ne '1,2,0') {
+        throw 'Missing switch latency measurements.'
+    }
+    $report.switch_timings | ForEach-Object {
+        Write-Host ("slot {0}: {1:N3} ms simulation and slot selection" -f $_.slot, $_.milliseconds)
+    }
     foreach ($stage in $stages) {
         $image = Join-Path $validation "$($stage.Name).png"
         $bitmap = [Drawing.Bitmap]::new($image)

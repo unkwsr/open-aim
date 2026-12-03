@@ -45,6 +45,7 @@ public:
     Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
               const std::filesystem::path& root, std::string_view id);
     ~Viewmodel();
+    void prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height);
 
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
