@@ -104,6 +104,7 @@ struct DrillRound::State {
     AbilityState ability;
     AbilityView abilityView;
     std::vector<AbilityEvent> abilityEvents;
+    std::vector<AbilityEvent> pendingAbilityEvents;
     std::string abilityWeaponId;
     bool abilityWeaponActive = false;
     ShotRandom random;
@@ -152,8 +153,11 @@ struct DrillRound::State {
         const auto chosen = scene.agent ? agent_from_string(*scene.agent)
             : options.agent.value_or(AgentId::jett);
         ability.agent = chosen == AgentId::none ? AgentId::jett : chosen;
+        // port: app/site/local/chamber-kit.mjs (any round with a gun) @f74986c
+        const bool staticChamber = ability.agent == AgentId::chamber
+            && scene.weapon != "melee";
         ability.enabled = abilityRules.enabled && scene.abilities.value_or(true)
-            && scene.playerMovable && scene.weapon != "melee";
+            && (scene.playerMovable || staticChamber);
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;
@@ -176,6 +180,7 @@ struct DrillRound::State {
             });
         });
         reset_player();
+        player.view.yaw = drill.doc.playerSpawn.yaw;
         const auto& score = rules.at("scoring");
         tracking = drill.doc.rules.scoring == "tracking";
         trackingZones = drill.doc.rules.extras.value("trackingZones", false);
@@ -203,14 +208,18 @@ struct DrillRound::State {
     void reset_player()
     {
         const auto& spawn = drill.doc.playerSpawn;
-        if (abilityWeaponActive) {
-            end_ability_weapon();
-        }
-        player = {};
-        blind = {};
-        ability_reset(ability, abilityRules);
         player.position = point(spawn.position);
-        player.view.yaw = spawn.yaw;
+        player.velocity = {};
+    }
+
+    // Ability events emitted between ticks (weapon key, slot switch) survive the next clear.
+    void stage_pending_events(std::size_t before)
+    {
+        if (abilityEvents.size() > before) {
+            pendingAbilityEvents.insert(pendingAbilityEvents.end(),
+                abilityEvents.begin() + static_cast<std::ptrdiff_t>(before), abilityEvents.end());
+            abilityEvents.resize(before);
+        }
     }
 
     // port: app/site/next/js/CnrSARj_.js (Blade Storm toggle, chamber-kit-v1) @f74986c
@@ -312,19 +321,20 @@ struct DrillRound::State {
 
     [[nodiscard]] double floor_distance() const
     {
-        for (const auto& hit : projectiles.crossings(player.position + Vec3{0, 0.01, 0},
-                                                     {0, -1, 0}, 0.36)) {
-            if (hit.entering && hit.normal.y >= 0.5) {
-                return hit.distance + 0.01;
-            }
-        }
-        return std::numeric_limits<double>::infinity();
+        // port: app/site/next/js/CnrSARj_.js (wD pawn ray) and jett-kit.mjs @f74986c
+        const auto& glide = abilityRules.jett.glide;
+        const double reach = glide.floorRayMeters;
+        const double hit = collision.floor_distance(
+            player.position + Vec3{0, glide.floorRayOffset, 0}, reach, 0.5);
+        return hit < reach ? std::max(0.0, hit - glide.floorRayOffset)
+                           : std::numeric_limits<double>::infinity();
     }
 
     // port: app/site/local/weapon-loadout.mjs (select) @f74986c
     // port: app/site/next/js/CnrSARj_.js (switch request and equipTick) @f74986c
     void equip(std::string_view id, WeaponState state, double readySeconds)
     {
+        const auto before = abilityEvents.size();
         // A slot switch while an ability weapon is out returns the held gun and then
         // applies the requested slot, so the player's choice wins over the restore.
         if (abilityWeaponActive) {
@@ -345,6 +355,14 @@ struct DrillRound::State {
             std::llround(readySeconds * tick_rate));
         gun = state;
         ++equipCount;
+        stage_pending_events(before);
+    }
+
+    void cancel_ability_weapon()
+    {
+        const auto before = abilityEvents.size();
+        end_ability_weapon();
+        stage_pending_events(before);
     }
 
     void make_targets()
@@ -580,6 +598,9 @@ struct DrillRound::State {
             move.view = input.movement.view;
         }
         abilityEvents.clear();
+        abilityEvents.insert(abilityEvents.end(), pendingAbilityEvents.begin(),
+                             pendingAbilityEvents.end());
+        pendingAbilityEvents.clear();
         if (input.weaponSelect) {
             end_ability_weapon();
         }
@@ -614,6 +635,7 @@ struct DrillRound::State {
         modifiers.weaponRunSpeed *= abilityStep.runSpeedMultiplier;
         modifiers.gravityScale = abilityStep.gravityScale;
         modifiers.forceVelocity = abilityStep.forceSlide;
+        modifiers.glide = abilityStep.glide;
         movement.step(player, move, collision, modifiers);
         ability_after_movement(ability, abilityRules, tick, actions, player, player.hitWall,
                                player.wallNormal, abilityEvents);
@@ -692,6 +714,12 @@ struct DrillRound::State {
         if (abilityWeaponActive) {
             save_ability_ammo();
         }
+        // port: app/site/next/js/CnrSARj_.js (YD, unlimited Blade Storm) @f74986c
+        // Upstream forces jettRules unlimited, so every throw restores all five knives.
+        if (ability.bladestormActive && abilityRules.jett.unlimited) {
+            ability.blades = abilityRules.jett.bladestormKnives;
+            gun.magazine = ability.blades;
+        }
         const int tickKills = static_cast<int>(result.kills - killsBefore);
         if (tickKills > 0) {
             ability_on_kill(ability, abilityRules, tickKills, abilityEvents);
@@ -699,7 +727,7 @@ struct DrillRound::State {
                 abilityEvents.push_back({AbilityEventType::refill, AbilitySlot::x,
                                          ability.blades, "kill"});
             }
-        } else if (ability.bladestormActive) {
+        } else if (ability.bladestormActive && !abilityRules.jett.unlimited) {
             ability.blades = gun.magazine;
         }
         apply_enemy_shots(eye);
@@ -746,7 +774,7 @@ void DrillRound::equip(std::string_view weapon, WeaponState state, double readyS
 {
     state_->equip(weapon, state, readySeconds);
 }
-void DrillRound::cancel_ability_weapon() { state_->end_ability_weapon(); }
+void DrillRound::cancel_ability_weapon() { state_->cancel_ability_weapon(); }
 std::uint64_t DrillRound::tick() const { return state_->tick; }
 const PlayerState& DrillRound::player() const { return state_->player; }
 const WeaponState& DrillRound::weapon_state() const { return state_->gun; }

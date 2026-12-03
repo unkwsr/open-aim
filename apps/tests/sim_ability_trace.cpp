@@ -35,6 +35,7 @@ const std::vector<Scenario>& scenarios()
 {
     static const std::vector<Scenario> list{
         {"jett-updraft", AgentId::jett, true, 220},
+        {"jett-glide", AgentId::jett, true, 260},
         {"jett-dash-wall", AgentId::jett, true, 240, true},
         {"jett-bladestorm", AgentId::jett, true, 340, false, true, 100},
         {"neon-sprint-slide", AgentId::neon, true, 260},
@@ -115,6 +116,10 @@ DrillInput input_at(const Scenario& scenario, std::int64_t tick)
     if (name == "jett-updraft") {
         input.movement.forward = 1;
         input.ability2 = tick == 10;
+    } else if (name == "jett-glide") {
+        input.movement.forward = 1;
+        input.ability2 = tick == 10;
+        input.glide = tick >= 60;
     } else if (name == "jett-dash-wall") {
         input.ability3 = tick == 1 || tick == 130;
     } else if (name == "jett-bladestorm") {
@@ -145,7 +150,6 @@ DrillInput input_at(const Scenario& scenario, std::int64_t tick)
         input.ability2 = tick == 7;
         input.ultimate = tick == 9;
     }
-    input.glide = false;
     return input;
 }
 

@@ -126,11 +126,12 @@ Gate: a drill built in AimVal's Creator plays in upstream openVaim and the rever
 
 Read `docs/research/04-m8-ability-architecture.md` first, then the kit report for the task: `01-m8-jett.md`, `02-m8-neon.md` or `03-m8-chamber.md`. Build the shared ability state and tick contract before any kit.
 
-- [x] M8.1 Jett: dash, Updraft, Blade Storm (port upstream motion data).
-- [x] M8.2 Neon kit as upstream ships it.
-- [x] M8.3 Chamber: Headhunter, Tour de Force.
+- [ ] M8.1 Jett: dash, Updraft, Blade Storm (port upstream motion data).
+- [ ] M8.2 Neon kit as upstream ships it.
+- [ ] M8.3 Chamber: Headhunter, Tour de Force.
 
-Gate: ability traces pass.
+Gate: ability traces pass against a captured upstream ability trace. The fixtures in `traces/` are
+self-recorded drift checks until `tools/trace` captures real upstream ability state, so M8 stays open.
 
 ## M9 Services and migration
 

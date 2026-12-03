@@ -226,6 +226,27 @@ TEST_CASE("Scene doc keeps identity, ranges and every behavior kind")
     CHECK(reloaded.rules.spawnerPick->pool[0] == "spawner-1");
 }
 
+TEST_CASE("Scene doc round trips the agent and abilities overrides")
+{
+    auto file = fixture();
+    file["scene"]["doc"]["rules"]["agent"] = "chamber";
+    file["scene"]["doc"]["rules"]["abilities"] = false;
+    const auto drill = av::sim::parse_drill(file, "agent-override.json");
+    REQUIRE(drill.doc.rules.agent.has_value());
+    CHECK(*drill.doc.rules.agent == "chamber");
+    REQUIRE(drill.doc.rules.abilities.has_value());
+    CHECK_FALSE(*drill.doc.rules.abilities);
+
+    const auto dumped = av::sim::to_json(drill.doc);
+    CHECK(dumped.at("rules").at("agent") == "chamber");
+    CHECK(dumped.at("rules").at("abilities") == false);
+    const auto reloaded = av::sim::parse_scene_doc(dumped, "agent-override.json");
+    REQUIRE(reloaded.rules.agent.has_value());
+    CHECK(*reloaded.rules.agent == "chamber");
+    REQUIRE(reloaded.rules.abilities.has_value());
+    CHECK_FALSE(*reloaded.rules.abilities);
+}
+
 TEST_CASE("Scene doc may be stored as a JSON string")
 {
     auto file = fixture();

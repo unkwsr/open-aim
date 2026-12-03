@@ -103,7 +103,13 @@
         "heightMeters": 2.0,
         "maxImpulse": 20,
         "horizontalForce": 10,
-        "maxCharges": 1
+        "maxCharges": 1,
+        "curve": {
+          "midTime": 0.35,
+          "midValue": 0.1,
+          "startTangent": 0.5681018,
+          "endTangent": 0.6187686
+        }
       },
       "glide": {
         "enabled": true,
@@ -114,7 +120,9 @@
         "maxAcceleration": 5.5,
         "response": 30,
         "minimumFloorDistance": 0.35,
-        "wallDisableSeconds": 0.1
+        "wallDisableSeconds": 0.1,
+        "floorRayMeters": 0.36,
+        "floorRayOffset": 0.01
       }
     },
     "neon": {

@@ -41,7 +41,7 @@ Creator output (ported from `app/studio/drill.js` and `tools/export-studio-drill
 - `rules.studioRecord: true` marks a copycat recording round; the game keeps the player's take.
 - `rules.agent: "jett" | "neon" | "chamber"` picks the kit for the scene and overrides the player preference. An omitted agent inherits the player's Collection choice, defaulting to Jett.
 - `rules.abilities: false` disables the selected kit for the scene. Movement and weapon behavior stay ordinary and every ability input is a no-op.
-- Kit tuning lives under `abilities` in `data/rulesets/upstream.json` (Jett Tailwind, Updraft, glide and Blade Storm; Neon sprint and slide; Chamber ability weapon ids). Do not put these numbers in code.
+- Kit tuning lives under `abilities` in `data/rulesets/upstream.json` (Jett Tailwind, Updraft including its velocity curve control points, glide including the floor ray reach and offset, and Blade Storm; Neon sprint and slide; Chamber ability weapon ids). Every key is required: a missing value fails the load instead of using a compiled default. Do not put these numbers in code.
 - `meta.seed` is the round seed. AimVal draws every compile choice from that seed, so a Creator drill recompiles to the same doc.
 - A saved Creator draft is `{ item, drill }` (upstream may also store `saved` and `sel`); a shipped drill is `{ item, scene }`. AimVal's `--studio-import` reads both, and `--studio-draft` writes the saved-draft shape.
 

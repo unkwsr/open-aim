@@ -5,37 +5,50 @@
 M8.1 to M8.3 are implemented for the simulation. `engine/sim/abilities.hpp` and
 `abilities.cpp` add the shared state, normalized input, ordered event list and view; each
 player owns `AbilityState` beside movement and weapon state. Values live under `abilities`
-in `data/rulesets/upstream.json`, and the scene keys `rules.agent` and `rules.abilities`
-select or disable a kit. `DrillOptions::agent` carries the Collection choice, and
-`DrillSession` now passes it and maps the ability1/2/3/ultimate and held jump edges.
+in `data/rulesets/upstream.json` with no compiled fallbacks, and the scene keys
+`rules.agent` and `rules.abilities` select or disable a kit and now round trip through
+`to_json`. `DrillOptions::agent` carries the Collection choice, and `DrillSession` passes it
+and maps the ability1/2/3/ultimate and held jump edges.
 
 - Jett (M8.1): Tailwind prime, 7.5 s primed window, 0.45 s dash with the 45 m/s curve times
-  the 0.945 gain, acceleration, 0.85 braking start, 0.15 s stop and the 50 degree wall stop;
-  Updraft 11.5 m/s on the ground down to 7 m/s two metres up, 0.1 to 0.35 s force and 0.6 s
-  recovery; glide gravity 0.06, speed 0.8 and the 0.35 m floor gate; Blade Storm five knives,
-  single-throw kill refill and the remaining-knife burst. Cloudburst is outside M8.1.
+  the 0.945 gain, acceleration, 0.85 braking start, 0.15 s stop and the 50 degree wall stop.
+  Every push tick is forced movement, so ground acceleration and friction do not run and the
+  held speed is 25.515 m/s. Updraft 11.5 m/s on the ground down to 7 m/s two metres up,
+  0.1 to 0.35 s force and 0.6 s recovery. Glide force is applied inside the movement step
+  after gravity against the pawn collision, the 0.36 m ray returns `max(0, hit - 0.01)` and
+  air acceleration is skipped while gliding. Blade Storm keeps five knives because upstream
+  forces the kit unlimited and restores all five after every throw. Cloudburst is outside
+  M8.1.
 - Neon (M8.2): High Gear on E with the 0.6 s equip delay, 1.35x on 6.75 m/s unarmed speed,
   0.2 s holster on toggle or fire, alt-fire slide after the 0.1 s buffer at 3 m/s minimum,
   fixed 12 m/s for 0.6 s with forced crouch, no jump and sprint end. Fast Lane and Relay Bolt
   do not exist in the pinned upstream kit and were not invented.
 - Chamber (M8.3): Headhunter on ability2 and Tour de Force on ultimate, temporary over the
   held gun, same or other ability key or a weapon slot returns it, independent magazines
-  across swaps. Uses are unlimited as upstream ships them. No kill refill was added because
-  the readable kit defines none.
+  across swaps. Any round with a non-melee gun enables Chamber, including static drills.
+  Uses are unlimited as upstream ships them. No kill refill was added because the readable
+  kit defines none.
+- A fall respawn now resets only position and velocity. It no longer puts away an ability
+  weapon or clears Tailwind, Updraft and glide state. A weapon-key cancel keeps its end
+  event for the next tick instead of losing it to the event clear.
 
-Tick order is ability weapon toggle, ability movement/forces, movement and collision,
-ability post-movement timers and wall stops, weapon fire, damage and kill recharge. Damage
-and ammo reuse the existing weapon rules, so Blade Storm and both Chamber guns keep their
-extracted cadence, damage, ADS and penetration values.
+Tick order is ability weapon toggle, Updraft and glide flags, Neon, the Tailwind push,
+movement and collision, ability post-movement timers and wall stops, weapon fire, damage and
+kill recharge. Damage and ammo reuse the existing weapon rules, so Blade Storm and both
+Chamber guns keep their extracted cadence, damage, ADS and penetration values.
 
-Tests: `apps/tests/sim_abilities.cpp` covers the data timings, Tailwind phases, Updraft
-charge and height curve, Neon equip/slide/holster, Chamber requests and disabled state.
-`traces/ability-*.jsonl` (seven fixtures) replay through `DrillRound` with exact ability
-state and event comparison; ctest runs them as `aimval_ability_traces`. The gate phrase
-"ability traces pass" is demonstrated by that test. Provenance is provisional: the fixtures
-are self-check drift traces generated with `aimval_tests --ability-record`, because the
-upstream recorder has no ability state or ability input capture. No upstream golden ability
-trace was recorded, and no client window was launched for M8.
+Verified: `apps/tests/sim_abilities.cpp` covers the data timings, Tailwind phases and forced
+movement flag, Updraft charge and height curve, glide force handoff and floor gate, Neon
+equip/slide/holster, Chamber requests and disabled state. `apps/tests/sim_scene_doc_tests.cpp`
+checks the agent and abilities scene round trip. All eight `traces/ability-*.jsonl` fixtures
+replay through `DrillRound` with exact ability state and event comparison, and ctest reports
+22/22. The dash fixture holds 25.515 m/s and the Blade Storm fixture stays at five knives.
+
+Self-recorded: the ability fixtures are drift traces generated with
+`aimval_tests --ability-record`. Missing upstream capture: `tools/trace` still records only
+movement, weapon and drill state, with no ability state or normalized ability inputs, so no
+upstream golden ability trace exists. For that reason the M8 boxes in `docs/PLAN.md` stay
+open and the jett, neon and chamber rows in `docs/parity/parity.json` are provisional.
 
 Not wired yet: ability HUD, ability audio, the Blade Storm and Chamber viewmodel swap in the
 client, and net snapshot or server authority for abilities in PvP. `ability_input_from_buttons`

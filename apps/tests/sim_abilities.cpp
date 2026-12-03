@@ -1,5 +1,6 @@
 #include "av/core/json.hpp"
 #include "av/sim/abilities.hpp"
+#include "sim_drill_fixture.hpp"
 
 #include <cmath>
 #include <doctest/doctest.h>
@@ -76,6 +77,7 @@ TEST_CASE("Jett Tailwind primes for one second then dashes on the second press")
     step = ability_before_movement(state, rules, 129, press, {}, player, true, false, {}, 1e9,
                                    5.4);
     CHECK(state.tailwindPhase == 3);
+    CHECK(step.forceSlide);
     const double firstTick = std::hypot(player.velocity.x, player.velocity.z);
     CHECK(firstTick == doctest::Approx(rules.jett.tailwind.accel * tick_seconds));
 
@@ -159,6 +161,43 @@ TEST_CASE("Jett Updraft starts at 11.5 m/s on the ground and 7 m/s two metres up
     player.grounded = true;
     (void)ability_before_movement(state, rules, 1, press, {}, player, true, false, {}, 1e9, 5.4);
     CHECK(state.updraftSpeed == doctest::Approx(11.5));
+}
+
+TEST_CASE("Jett glide hands the force to movement only above the floor gate")
+{
+    const auto rules = loaded_rules();
+    auto state = jett_state();
+    PlayerState player;
+    player.position.y = 6;
+    player.grounded = false;
+    player.velocity.y = -1;
+    AbilityInput glide;
+    glide.glideHeld = true;
+
+    auto step = ability_before_movement(state, rules, 1, glide, {}, player, false, false, {},
+                                       2.0, 5.4);
+    CHECK(state.gliding);
+    CHECK(state.glideForce);
+    CHECK(step.gravityScale == doctest::Approx(rules.jett.glide.gravityScale));
+    CHECK(step.runSpeedMultiplier == doctest::Approx(1));
+    CHECK(step.glide.gliding);
+    REQUIRE(step.glide.active);
+    CHECK(step.glide.baseSpeed == doctest::Approx(rules.jett.glide.baseSpeed));
+    CHECK(step.glide.maxSpeedRatio == doctest::Approx(rules.jett.glide.maxSpeedRatio));
+    CHECK(step.glide.maxDownwardSpeed
+          == doctest::Approx(rules.jett.glide.maxDownwardSpeed));
+    CHECK(step.glide.maxAcceleration
+          == doctest::Approx(rules.jett.glide.maxAcceleration));
+    CHECK(step.glide.response == doctest::Approx(rules.jett.glide.response));
+
+    state = jett_state();
+    step = ability_before_movement(state, rules, 1, glide, {}, player, false, false, {},
+                                   rules.jett.glide.minimumFloorDistance - 0.1, 5.4);
+    CHECK(state.gliding);
+    CHECK_FALSE(state.glideForce);
+    CHECK(step.gravityScale == doctest::Approx(rules.jett.glide.gravityScale));
+    CHECK(step.glide.gliding);
+    CHECK_FALSE(step.glide.active);
 }
 
 TEST_CASE("Neon High Gear waits for the equip delay then overrides the run speed")
@@ -286,6 +325,48 @@ TEST_CASE("Disabled ability state is a no-op")
     CHECK(state.tailwindPhase == 0);
     CHECK(state.updraftAt == -1);
     CHECK(player.velocity.x == doctest::Approx(1));
+}
+
+TEST_CASE("A weapon key cancel keeps its ability end event for the next tick")
+{
+    DrillFile file;
+    file.doc.rules.duration = 2;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.color = "#888888";
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::chamber});
+    DrillInput equip;
+    equip.ability2 = true;
+    round.step(equip);
+    CHECK(round.weapon().id == "headhunter");
+
+    round.cancel_ability_weapon();
+    DrillInput next;
+    round.step(next);
+    bool ended = false;
+    for (const auto& event : round.ability_events()) {
+        if (event.type == AbilityEventType::end && event.slot == AbilitySlot::q
+            && event.reason == "weapon") {
+            ended = true;
+        }
+    }
+    CHECK(ended);
 }
 
 TEST_CASE("Duel bot ability buttons expose press edges")

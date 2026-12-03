@@ -70,63 +70,70 @@ struct TailwindRules {
 
 // port: app/site/local/jett-kit.mjs (stepJettMovement, updraft-bp-v1) @f74986c
 struct UpdraftRules {
-    double recoverySeconds = 0.6;
-    double startSeconds = 0.1;
-    double endSeconds = 0.35;
-    double groundSpeed = 11.5;
-    double airSpeed = 7.0;
-    double heightMeters = 2.0;
-    double maxImpulse = 20;
-    double horizontalForce = 10;
-    int maxCharges = 1;
-    bool enabled = true;
+    double recoverySeconds;
+    double startSeconds;
+    double endSeconds;
+    double groundSpeed;
+    double airSpeed;
+    double heightMeters;
+    double maxImpulse;
+    double horizontalForce;
+    int maxCharges;
+    bool enabled;
+    // Curve_Wushu_Q_CycloneBoost_VelocityZ control points.
+    double curveMidTime;
+    double curveMidValue;
+    double curveStartTangent;
+    double curveEndTangent;
 };
 
 // port: app/site/local/jett-glide.mjs (glide-bp-v1) @f74986c
 struct GlideRules {
-    double gravityScale = 0.06;
-    double maxSpeedRatio = 0.8;
-    double baseSpeed = 5.2;
-    double maxDownwardSpeed = -2.1;
-    double maxAcceleration = 5.5;
-    double response = 30;
-    double minimumFloorDistance = 0.35;
-    double wallDisableSeconds = 0.1;
-    bool enabled = true;
+    double gravityScale;
+    double maxSpeedRatio;
+    double baseSpeed;
+    double maxDownwardSpeed;
+    double maxAcceleration;
+    double response;
+    double minimumFloorDistance;
+    double wallDisableSeconds;
+    double floorRayMeters;
+    double floorRayOffset;
+    bool enabled;
 };
 
 struct JettRules {
     TailwindRules tailwind;
     UpdraftRules updraft;
     GlideRules glide;
-    std::string bladestormWeapon = "bladestorm";
-    int bladestormKnives = 5;
-    bool bladestorm = true;
-    bool unlimited = true; // Upstream forces unlimited for the trainer.
+    std::string bladestormWeapon;
+    int bladestormKnives;
+    bool bladestorm;
+    bool unlimited; // Upstream forces unlimited for the trainer.
 };
 
 // port: app/site/local/neon-kit.mjs (neonTuning, stepNeon) @f74986c
 struct NeonRules {
-    double sprintSpeed = 1.35;
-    double unarmedRunSpeed = 6.75;
-    double equipSeconds = 0.6;
-    double unequipSeconds = 0.2;
-    double slideSpeed = 12;
-    double slideSeconds = 0.6;
-    double slideMinSpeed = 3;
-    double slideBufferSeconds = 0.1;
-    bool sprint = true;
-    bool slide = true;
-    bool unlimited = true;
+    double sprintSpeed;
+    double unarmedRunSpeed;
+    double equipSeconds;
+    double unequipSeconds;
+    double slideSpeed;
+    double slideSeconds;
+    double slideMinSpeed;
+    double slideBufferSeconds;
+    bool sprint;
+    bool slide;
+    bool unlimited;
 };
 
 // port: app/site/local/chamber-kit.mjs @f74986c
 struct ChamberRules {
-    std::string headhunterWeapon = "headhunter";
-    std::string tourdeforceWeapon = "tourdeforce";
-    bool headhunter = true;
-    bool tourdeforce = true;
-    bool unlimited = true;
+    std::string headhunterWeapon;
+    std::string tourdeforceWeapon;
+    bool headhunter;
+    bool tourdeforce;
+    bool unlimited;
 };
 
 struct AbilityRules {
@@ -234,6 +241,7 @@ struct AbilityStep {
     double gravityScale = 1;
     double runSpeedMultiplier = 1;
     double runSpeedOverride = -1;
+    GlideForce glide;
     AbilityWeaponRequest weapon = AbilityWeaponRequest::none;
     std::vector<AbilityEvent> events;
 };
@@ -262,8 +270,6 @@ void ability_reset(AbilityState& state, const AbilityRules& rules);
 
 [[nodiscard]] AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
                                        std::int64_t tick);
-[[nodiscard]] double ability_run_speed(const AbilityState& state, const AbilityRules& rules,
-                                       double weaponRunSpeed);
 
 // Convenience for a player simulation driven by a button bitfield (Duel bot). Ability
 // bits sit above the movement bits so a Duel bot can emit them without a new protocol.

@@ -22,13 +22,30 @@ try {
     if ($upstream) {
         $inventory = 'docs/parity/inventory.json'
         $before = (Get-FileHash -LiteralPath $inventory).Hash
-        & node tools/upstream/inventory.mjs --upstream $upstream
-        if ($LASTEXITCODE -ne 0) { throw "Inventory generation failed (exit $LASTEXITCODE)." }
-        if ((Get-FileHash -LiteralPath $inventory).Hash -ne $before) {
+        # PowerShell 5.1 turns native stderr into a terminating error while
+        # ErrorActionPreference is Stop. Capture the output and read the exit code instead.
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $inventoryOutput = & node tools/upstream/inventory.mjs --upstream $upstream 2>&1
+            $inventoryExit = $LASTEXITCODE
+            $regenerated = (Get-FileHash -LiteralPath $inventory).Hash
+            $gitOutput = & git diff --exit-code -- $inventory 2>&1
+            $gitExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previous
+        }
+        if ($inventoryExit -ne 0) {
+            $inventoryOutput | ForEach-Object { Write-Host $_ }
+            throw "Inventory generation failed (exit $inventoryExit)."
+        }
+        if ($regenerated -ne $before) {
             throw "$inventory changed after regeneration."
         }
-        & git diff --exit-code -- $inventory
-        if ($LASTEXITCODE -ne 0) { throw "$inventory differs from the Git index." }
+        if ($gitExit -ne 0) {
+            $gitOutput | ForEach-Object { Write-Host $_ }
+            throw "$inventory differs from the Git index (exit $gitExit)."
+        }
     } else {
         Write-Host 'Skipped inventory: no upstream clone found.'
     }

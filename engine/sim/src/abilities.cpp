@@ -34,17 +34,19 @@ double sample_curve(const std::vector<std::array<double, 2>>& curve, double time
 }
 
 // port: app/site/local/jett-kit.mjs (updraftTimeCurve) @f74986c
-double updraft_curve(double time)
+double updraft_curve(double time, const UpdraftRules& rules)
 {
     time = std::clamp(time, 0.0, 1.0);
-    if (time >= 0.35) {
-        return 0.1 + (time - 0.35) / 0.65 * 0.9;
+    if (time >= rules.curveMidTime) {
+        return rules.curveMidValue + (time - rules.curveMidTime)
+            / (1 - rules.curveMidTime) * (1 - rules.curveMidValue);
     }
-    const double u = time / 0.35;
+    const double u = time / rules.curveMidTime;
     const double u2 = u * u;
     const double u3 = u2 * u;
-    return (u3 - 2 * u2 + u) * 0.35 * 0.5681018 + (-2 * u3 + 3 * u2) * 0.1
-        + (u3 - u2) * 0.35 * 0.6187686;
+    return (u3 - 2 * u2 + u) * rules.curveMidTime * rules.curveStartTangent
+        + (-2 * u3 + 3 * u2) * rules.curveMidValue
+        + (u3 - u2) * rules.curveMidTime * rules.curveEndTangent;
 }
 
 // port: app/site/next/js/CnrSARj_.js (QP) @f74986c
@@ -62,39 +64,6 @@ Vec3 input_direction(const MovementInput& input, double yaw)
 bool tailwind_blocking(const AbilityState& state)
 {
     return state.tailwindPhase == 3;
-}
-
-// port: app/site/local/jett-glide.mjs (stepGlideVelocity) @f74986c
-void glide_velocity(AbilityState& state, const GlideRules& glide, const MovementInput& input,
-                    PlayerState& player, double runSpeed, double dt)
-{    if (!state.glideForce) {
-        return;
-    }
-    const double speed = std::min(glide.baseSpeed, std::max(0.0, runSpeed) * glide.maxSpeedRatio);
-    const double length = std::hypot(input.strafe, input.forward);
-    double wishX = 0;
-    double wishZ = 0;
-    if (length > 0) {
-        const double right = input.strafe / length;
-        const double forward = input.forward / length;
-        wishX = (std::cos(input.view.yaw) * right - std::sin(input.view.yaw) * forward) * speed;
-        wishZ = (-std::sin(input.view.yaw) * right - std::cos(input.view.yaw) * forward) * speed;
-    }
-    const double wishY = std::max(player.velocity.y, glide.maxDownwardSpeed);
-    double fx = (wishX - player.velocity.x) * glide.response;
-    double fy = (wishY - player.velocity.y) * glide.response;
-    double fz = (wishZ - player.velocity.z) * glide.response;
-    const double magnitude = std::hypot(fx, fy, fz);
-    if (magnitude > glide.maxAcceleration) {
-        const double scale = glide.maxAcceleration / magnitude;
-        fx *= scale;
-        fy *= scale;
-        fz *= scale;
-    }
-    const double step = std::min(dt, 1 / glide.response);
-    player.velocity.x += fx * step;
-    player.velocity.y += fy * step;
-    player.velocity.z += fz * step;
 }
 
 } // namespace
@@ -125,82 +94,89 @@ AbilityRules AbilityRules::load(const json& ruleset)
         return rules;
     }
     const auto& doc = ruleset.at("abilities");
-    rules.enabled = doc.value("enabled", true);
-    if (const auto jett = doc.find("jett"); jett != doc.end()) {
+    rules.enabled = doc.at("enabled").get<bool>();
+    {
+        const auto& jett = doc.at("jett");
         auto& out = rules.jett;
-        out.unlimited = jett->value("unlimited", true);
-        out.bladestorm = jett->value("bladestorm", true);
-        out.bladestormWeapon = jett->value("bladestormWeapon", std::string("bladestorm"));
-        out.bladestormKnives = jett->value("bladestormKnives", 5);
-        if (const auto it = jett->find("tailwind"); it != jett->end()) {
-            auto& t = out.tailwind;
-            t.enabled = it->value("enabled", true);
-            t.primingTicks = ticks_for(it->value("primingSeconds", 1.0));
-            t.primedTicks = ticks_for(it->value("primedSeconds", 7.5));
-            t.bonusTicks = ticks_for(it->value("bonusSeconds", 0.2));
-            t.dashStateTicks = ticks_for(it->value("stateSeconds", 0.45));
-            t.forceTicks = ticks_for(it->value("forceSeconds", 0.45));
-            t.brakingStart = it->value("brakingStart", 0.85);
-            t.stopSeconds = it->value("stopSeconds", 0.15);
-            t.baseSpeed = it->value("baseSpeed", 45.0);
-            t.accel = it->value("accel", 1000.0);
-            t.stopAccel = it->value("stopAccel", 270.0);
-            t.stopLateralDecel = it->value("stopLateralDecel", 500.0);
-            t.minAngleToStopDeg = it->value("minAngleToStopDeg", 50.0);
-            t.maxCharges = it->value("maxCharges", 1);
-            t.killsToRecharge = it->value("killsToRecharge", 2);
-            t.gain = it->value("gain", 0.945);
-            for (const auto& point : it->value("speedCurve", json::array())) {
-                t.speedCurve.push_back({point.at(0).get<double>(), point.at(1).get<double>()});
-            }
+        out.unlimited = jett.at("unlimited").get<bool>();
+        out.bladestorm = jett.at("bladestorm").get<bool>();
+        out.bladestormWeapon = jett.at("bladestormWeapon").get<std::string>();
+        out.bladestormKnives = jett.at("bladestormKnives").get<int>();
+        const auto& it = jett.at("tailwind");
+        auto& t = out.tailwind;
+        t.enabled = it.at("enabled").get<bool>();
+        t.primingTicks = ticks_for(it.at("primingSeconds").get<double>());
+        t.primedTicks = ticks_for(it.at("primedSeconds").get<double>());
+        t.bonusTicks = ticks_for(it.at("bonusSeconds").get<double>());
+        t.dashStateTicks = ticks_for(it.at("stateSeconds").get<double>());
+        t.forceTicks = ticks_for(it.at("forceSeconds").get<double>());
+        t.brakingStart = it.at("brakingStart").get<double>();
+        t.stopSeconds = it.at("stopSeconds").get<double>();
+        t.baseSpeed = it.at("baseSpeed").get<double>();
+        t.accel = it.at("accel").get<double>();
+        t.stopAccel = it.at("stopAccel").get<double>();
+        t.stopLateralDecel = it.at("stopLateralDecel").get<double>();
+        t.minAngleToStopDeg = it.at("minAngleToStopDeg").get<double>();
+        t.maxCharges = it.at("maxCharges").get<int>();
+        t.killsToRecharge = it.at("killsToRecharge").get<int>();
+        t.gain = it.at("gain").get<double>();
+        for (const auto& point : it.at("speedCurve")) {
+            t.speedCurve.push_back({point.at(0).get<double>(), point.at(1).get<double>()});
         }
-        if (const auto it = jett->find("updraft"); it != jett->end()) {
-            auto& u = out.updraft;
-            u.enabled = it->value("enabled", true);
-            u.recoverySeconds = it->value("recoverySeconds", 0.6);
-            u.startSeconds = it->value("startSeconds", 0.1);
-            u.endSeconds = it->value("endSeconds", 0.35);
-            u.groundSpeed = it->value("groundSpeed", 11.5);
-            u.airSpeed = it->value("airSpeed", 7.0);
-            u.heightMeters = it->value("heightMeters", 2.0);
-            u.maxImpulse = it->value("maxImpulse", 20.0);
-            u.horizontalForce = it->value("horizontalForce", 10.0);
-            u.maxCharges = it->value("maxCharges", 1);
-        }
-        if (const auto it = jett->find("glide"); it != jett->end()) {
-            auto& g = out.glide;
-            g.enabled = it->value("enabled", true);
-            g.gravityScale = it->value("gravityScale", 0.06);
-            g.maxSpeedRatio = it->value("maxSpeedRatio", 0.8);
-            g.baseSpeed = it->value("baseSpeed", 5.2);
-            g.maxDownwardSpeed = it->value("maxDownwardSpeed", -2.1);
-            g.maxAcceleration = it->value("maxAcceleration", 5.5);
-            g.response = it->value("response", 30.0);
-            g.minimumFloorDistance = it->value("minimumFloorDistance", 0.35);
-            g.wallDisableSeconds = it->value("wallDisableSeconds", 0.1);
-        }
+        const auto& up = jett.at("updraft");
+        auto& u = out.updraft;
+        u.enabled = up.at("enabled").get<bool>();
+        u.recoverySeconds = up.at("recoverySeconds").get<double>();
+        u.startSeconds = up.at("startSeconds").get<double>();
+        u.endSeconds = up.at("endSeconds").get<double>();
+        u.groundSpeed = up.at("groundSpeed").get<double>();
+        u.airSpeed = up.at("airSpeed").get<double>();
+        u.heightMeters = up.at("heightMeters").get<double>();
+        u.maxImpulse = up.at("maxImpulse").get<double>();
+        u.horizontalForce = up.at("horizontalForce").get<double>();
+        u.maxCharges = up.at("maxCharges").get<int>();
+        const auto& curve = up.at("curve");
+        u.curveMidTime = curve.at("midTime").get<double>();
+        u.curveMidValue = curve.at("midValue").get<double>();
+        u.curveStartTangent = curve.at("startTangent").get<double>();
+        u.curveEndTangent = curve.at("endTangent").get<double>();
+        const auto& gl = jett.at("glide");
+        auto& g = out.glide;
+        g.enabled = gl.at("enabled").get<bool>();
+        g.gravityScale = gl.at("gravityScale").get<double>();
+        g.maxSpeedRatio = gl.at("maxSpeedRatio").get<double>();
+        g.baseSpeed = gl.at("baseSpeed").get<double>();
+        g.maxDownwardSpeed = gl.at("maxDownwardSpeed").get<double>();
+        g.maxAcceleration = gl.at("maxAcceleration").get<double>();
+        g.response = gl.at("response").get<double>();
+        g.minimumFloorDistance = gl.at("minimumFloorDistance").get<double>();
+        g.wallDisableSeconds = gl.at("wallDisableSeconds").get<double>();
+        g.floorRayMeters = gl.at("floorRayMeters").get<double>();
+        g.floorRayOffset = gl.at("floorRayOffset").get<double>();
     }
-    if (const auto neon = doc.find("neon"); neon != doc.end()) {
+    {
+        const auto& neon = doc.at("neon");
         auto& out = rules.neon;
-        out.sprint = neon->value("sprint", true);
-        out.slide = neon->value("slide", true);
-        out.unlimited = neon->value("unlimited", true);
-        out.sprintSpeed = neon->value("sprintSpeed", 1.35);
-        out.unarmedRunSpeed = neon->value("unarmedRunSpeed", 6.75);
-        out.equipSeconds = neon->value("equipSeconds", 0.6);
-        out.unequipSeconds = neon->value("unequipSeconds", 0.2);
-        out.slideSpeed = neon->value("slideSpeed", 12.0);
-        out.slideSeconds = neon->value("slideSeconds", 0.6);
-        out.slideMinSpeed = neon->value("slideMinSpeed", 3.0);
-        out.slideBufferSeconds = neon->value("slideBufferSeconds", 0.1);
+        out.sprint = neon.at("sprint").get<bool>();
+        out.slide = neon.at("slide").get<bool>();
+        out.unlimited = neon.at("unlimited").get<bool>();
+        out.sprintSpeed = neon.at("sprintSpeed").get<double>();
+        out.unarmedRunSpeed = neon.at("unarmedRunSpeed").get<double>();
+        out.equipSeconds = neon.at("equipSeconds").get<double>();
+        out.unequipSeconds = neon.at("unequipSeconds").get<double>();
+        out.slideSpeed = neon.at("slideSpeed").get<double>();
+        out.slideSeconds = neon.at("slideSeconds").get<double>();
+        out.slideMinSpeed = neon.at("slideMinSpeed").get<double>();
+        out.slideBufferSeconds = neon.at("slideBufferSeconds").get<double>();
     }
-    if (const auto chamber = doc.find("chamber"); chamber != doc.end()) {
+    {
+        const auto& chamber = doc.at("chamber");
         auto& out = rules.chamber;
-        out.headhunter = chamber->value("headhunter", true);
-        out.tourdeforce = chamber->value("tourdeforce", true);
-        out.unlimited = chamber->value("unlimited", true);
-        out.headhunterWeapon = chamber->value("headhunterWeapon", std::string("headhunter"));
-        out.tourdeforceWeapon = chamber->value("tourdeforceWeapon", std::string("tourdeforce"));
+        out.headhunter = chamber.at("headhunter").get<bool>();
+        out.tourdeforce = chamber.at("tourdeforce").get<bool>();
+        out.unlimited = chamber.at("unlimited").get<bool>();
+        out.headhunterWeapon = chamber.at("headhunterWeapon").get<std::string>();
+        out.tourdeforceWeapon = chamber.at("tourdeforceWeapon").get<std::string>();
     }
     return rules;
 }
@@ -215,6 +191,7 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
     if (!state.enabled || state.agent == AgentId::none) {
         return step;
     }
+    (void)weaponRunSpeed;
     const auto event = [&](AbilityEventType type, AbilitySlot slot, int amount,
                            std::string_view reason = {}) {
         step.events.push_back({type, slot, amount, reason});
@@ -223,6 +200,74 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
     if (state.agent == AgentId::jett) {
         const auto& jett = rules.jett;
         const auto& tailwind = jett.tailwind;
+        // Upstream order: weapon toggle, then Updraft and glide flags, then Tailwind.
+        if (input.xPressed && jett.bladestorm && state.tailwindPhase != 3) {
+            step.weapon = AbilityWeaponRequest::bladeStorm;
+        }
+        const auto& updraft = jett.updraft;
+        if (updraft.enabled && input.qPressed) {
+            const bool blocked = tailwind_blocking(state)
+                || (state.updraftAt >= 0
+                    && (tick - state.updraftAt) * tick_seconds < updraft.recoverySeconds);
+            if (blocked) {
+                event(AbilityEventType::rejected, AbilitySlot::q, 0, "blocked");
+            } else if (tick < state.updraftUntil) {
+                event(AbilityEventType::rejected, AbilitySlot::q, 0, "recovery");
+            } else if (!jett.unlimited && state.updraftCharges <= 0) {
+                event(AbilityEventType::rejected, AbilitySlot::q, 0, "charges");
+            } else {
+                if (!jett.unlimited) {
+                    --state.updraftCharges;
+                    event(AbilityEventType::charge, AbilitySlot::q, state.updraftCharges);
+                }
+                state.updraftAt = tick;
+                state.updraftUntil = tick + ticks_for(updraft.recoverySeconds);
+                const double height = previousGrounded ? 0
+                    : std::max(0.0, player.position.y - player.jumpStartY);
+                const double drop = (updraft.groundSpeed - updraft.airSpeed)
+                    * std::min(1.0, height / updraft.heightMeters);
+                state.updraftSpeed = updraft.groundSpeed - drop;
+                event(AbilityEventType::accepted, AbilitySlot::q, state.updraftCharges);
+            }
+        }
+        if (state.updraftAt >= 0) {
+            const double upTime = (tick - state.updraftAt) * tick_seconds;
+            if (upTime >= updraft.startSeconds && upTime < updraft.endSeconds) {
+                const double desired = updraft_curve(upTime / updraft.endSeconds, updraft)
+                    * state.updraftSpeed;
+                player.velocity.y += std::min(updraft.maxImpulse,
+                                              std::max(0.0, desired - player.velocity.y));
+                const double length = std::hypot(movement.strafe, movement.forward);
+                if (length > 0) {
+                    const double right = movement.strafe / length;
+                    const double forward = movement.forward / length;
+                    const double gain = updraft.horizontalForce * tick_seconds;
+                    player.velocity.x += (std::cos(movement.view.yaw) * right
+                                          - std::sin(movement.view.yaw) * forward) * gain;
+                    player.velocity.z += (-std::sin(movement.view.yaw) * right
+                                          - std::cos(movement.view.yaw) * forward) * gain;
+                }
+                player.grounded = false;
+                step.blockFire = true;
+            }
+        }
+        const auto& glide = jett.glide;
+        const bool dashPush = state.tailwindPhase == 3 && state.tailwindForce;
+        state.gliding = glide.enabled && !dashPush && input.glideHeld && !previousGrounded
+            && player.velocity.y <= 0 && tick >= state.glideBlockedUntil;
+        state.glideForce = state.gliding && floorDistance >= glide.minimumFloorDistance;
+        if (state.gliding) {
+            step.gravityScale *= glide.gravityScale;
+            step.glide.gliding = true;
+            if (state.glideForce) {
+                step.glide.active = true;
+                step.glide.baseSpeed = glide.baseSpeed;
+                step.glide.maxSpeedRatio = glide.maxSpeedRatio;
+                step.glide.maxDownwardSpeed = glide.maxDownwardSpeed;
+                step.glide.maxAcceleration = glide.maxAcceleration;
+                step.glide.response = glide.response;
+            }
+        }
         if (tailwind.enabled && input.ePressed) {
             if (state.tailwindPhase == 0) {
                 if (jett.unlimited || state.tailwindCharges > 0) {
@@ -278,64 +323,8 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
                 player.velocity.x = dirX * along - dirZ * lateral;
                 player.velocity.z = dirZ * along + dirX * lateral;
                 step.blockFire = true;
+                step.forceSlide = true;
             }
-        }
-        const auto& updraft = jett.updraft;
-        if (updraft.enabled && input.qPressed && state.agent == AgentId::jett) {
-            const bool blocked = tailwind_blocking(state)
-                || (state.updraftAt >= 0
-                    && (tick - state.updraftAt) * tick_seconds < updraft.recoverySeconds);
-            if (blocked) {
-                event(AbilityEventType::rejected, AbilitySlot::q, 0, "blocked");
-            } else if (tick < state.updraftUntil) {
-                event(AbilityEventType::rejected, AbilitySlot::q, 0, "recovery");
-            } else if (!jett.unlimited && state.updraftCharges <= 0) {
-                event(AbilityEventType::rejected, AbilitySlot::q, 0, "charges");
-            } else {
-                if (!jett.unlimited) {
-                    --state.updraftCharges;
-                    event(AbilityEventType::charge, AbilitySlot::q, state.updraftCharges);
-                }
-                state.updraftAt = tick;
-                state.updraftUntil = tick + ticks_for(updraft.recoverySeconds);
-                const double height = previousGrounded ? 0
-                    : std::max(0.0, player.position.y - player.jumpStartY);
-                const double drop = (updraft.groundSpeed - updraft.airSpeed)
-                    * std::min(1.0, height / updraft.heightMeters);
-                state.updraftSpeed = updraft.groundSpeed - drop;
-                event(AbilityEventType::accepted, AbilitySlot::q, state.updraftCharges);
-            }
-        }
-        if (state.updraftAt >= 0) {
-            const double upTime = (tick - state.updraftAt) * tick_seconds;
-            if (upTime >= updraft.startSeconds && upTime < updraft.endSeconds) {
-                const double desired = updraft_curve(upTime / updraft.endSeconds)
-                    * state.updraftSpeed;
-                player.velocity.y += std::min(updraft.maxImpulse,
-                                              std::max(0.0, desired - player.velocity.y));
-                const double length = std::hypot(movement.strafe, movement.forward);
-                if (length > 0) {
-                    const double right = movement.strafe / length;
-                    const double forward = movement.forward / length;
-                    const double gain = updraft.horizontalForce * tick_seconds;
-                    player.velocity.x += (std::cos(movement.view.yaw) * right
-                                          - std::sin(movement.view.yaw) * forward) * gain;
-                    player.velocity.z += (-std::sin(movement.view.yaw) * right
-                                          - std::cos(movement.view.yaw) * forward) * gain;
-                }
-                player.grounded = false;
-                step.blockFire = true;
-            }
-        }
-        const auto& glide = jett.glide;
-        const bool dashPush = state.tailwindPhase == 3 && state.tailwindForce;
-        state.gliding = glide.enabled && !dashPush && input.glideHeld && !previousGrounded
-            && player.velocity.y <= 0 && tick >= state.glideBlockedUntil;
-        state.glideForce = state.gliding && floorDistance >= glide.minimumFloorDistance;
-        if (state.gliding) {
-            step.gravityScale *= glide.gravityScale;
-            step.runSpeedMultiplier *= glide.maxSpeedRatio;
-            glide_velocity(state, glide, movement, player, weaponRunSpeed, tick_seconds);
         }
     } else if (state.agent == AgentId::neon) {
         const auto& neon = rules.neon;
@@ -423,10 +412,6 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
         }
     }
 
-    // Blade Storm is the Jett ultimate, toggled on the same slot.
-    if (state.agent == AgentId::jett && input.xPressed && rules.jett.bladestorm) {
-        step.weapon = AbilityWeaponRequest::bladeStorm;
-    }
     if (state.agent == AgentId::jett) {
         if (tailwind_blocking(state) || (state.updraftAt >= 0
             && (tick - state.updraftAt) * tick_seconds < rules.jett.updraft.recoverySeconds)) {
@@ -544,18 +529,6 @@ AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
     view.tourdeforceAmmo = state.tourdeforceAmmo;
     view.fireBlocked = state.tailwindPhase == 3 || view.updraftActive || view.holstered;
     return view;
-}
-
-double ability_run_speed(const AbilityState& state, const AbilityRules& rules,
-                         double weaponRunSpeed)
-{
-    if (state.enabled && state.agent == AgentId::neon && state.highGear
-        && state.slideAt < 0
-        && state.highGearAt >= 0
-        && state.highGearOff < 0) {
-        return rules.neon.unarmedRunSpeed * rules.neon.sprintSpeed;
-    }
-    return weaponRunSpeed;
 }
 
 AbilityInput ability_input_from_buttons(std::uint32_t buttons, std::uint32_t previousButtons)

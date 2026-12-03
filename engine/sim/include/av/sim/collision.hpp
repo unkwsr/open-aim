@@ -40,6 +40,11 @@ public:
 
     [[nodiscard]] CollisionResult move(Vec3 center, Vec3 displacement, const Capsule& capsule,
                                        bool snapToGround) const;
+    // Distance to the first walkable floor under origin, clamped to reach when nothing hits.
+    [[nodiscard]] double floor_distance(Vec3 origin, double reach, double minNormal) const
+    {
+        return floor_hit(origin, reach, minNormal);
+    }
     [[nodiscard]] bool in_kill_volume(Vec3 feet) const;
     [[nodiscard]] std::size_t triangle_count() const;
 

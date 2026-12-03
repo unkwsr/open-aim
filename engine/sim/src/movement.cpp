@@ -12,6 +12,41 @@ using movement_math::length;
 using movement_math::mix;
 using movement_math::pi;
 
+// port: app/site/local/jett-glide.mjs (stepGlideVelocity) @f74986c
+// Runs after gravity inside the movement step, then air acceleration is skipped.
+void glide_velocity(PlayerState& player, const MovementInput& input, double runSpeed,
+                    const GlideForce& glide)
+{
+    if (!glide.active) {
+        return;
+    }
+    const double speed = std::min(glide.baseSpeed, std::max(0.0, runSpeed) * glide.maxSpeedRatio);
+    const double length = std::hypot(input.strafe, input.forward);
+    double wishX = 0;
+    double wishZ = 0;
+    if (length > 0) {
+        const double right = input.strafe / length;
+        const double forward = input.forward / length;
+        wishX = (std::cos(input.view.yaw) * right - std::sin(input.view.yaw) * forward) * speed;
+        wishZ = (-std::sin(input.view.yaw) * right - std::cos(input.view.yaw) * forward) * speed;
+    }
+    const double wishY = std::max(player.velocity.y, glide.maxDownwardSpeed);
+    double fx = (wishX - player.velocity.x) * glide.response;
+    double fy = (wishY - player.velocity.y) * glide.response;
+    double fz = (wishZ - player.velocity.z) * glide.response;
+    const double magnitude = std::hypot(fx, fy, fz);
+    if (magnitude > glide.maxAcceleration) {
+        const double scale = glide.maxAcceleration / magnitude;
+        fx *= scale;
+        fy *= scale;
+        fz *= scale;
+    }
+    const double factor = std::min(tick_seconds, 1 / glide.response);
+    player.velocity.x += fx * factor;
+    player.velocity.y += fy * factor;
+    player.velocity.z += fz * factor;
+}
+
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 6240-6246) @f74986c
@@ -137,6 +172,12 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     if (airborne) {
         player.velocity.y -= gravity_ * modifiers.gravityScale * tick_seconds;
     }
+    // Glide force runs after gravity and air acceleration is skipped while gliding.
+    const bool gliding = airborne && modifiers.glide.gliding;
+    if (gliding && modifiers.glide.active) {
+        glide_velocity(player, input, modifiers.weaponRunSpeed * modifiers.zoomMoveRatio,
+                       modifiers.glide);
+    }
     const double rise = 0.5 * (lastVertical + player.velocity.y) * tick_seconds;
     const double magnitude = length(input.strafe, input.forward);
     const double right = magnitude > 0 ? input.strafe / magnitude : 0;
@@ -145,8 +186,8 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     const Vec3 wish(cosine * right - sine * forward, 0, -sine * right - cosine * forward);
 
     const double gunRatio = modifiers.weaponRunSpeed / base_.maxSpeed;
-    if (modifiers.forceVelocity) {
-        // A forced slide keeps its captured horizontal velocity.
+    if (modifiers.forceVelocity || gliding) {
+        // Forced movement keeps its captured velocity; glide force already ran.
     } else if (airborne) {
         const bool diagonal = std::abs(right) > diagonalAxisMin_
             && std::abs(forward) > diagonalAxisMin_;

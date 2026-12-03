@@ -401,6 +401,12 @@ json rules_json(const SceneRules& rules)
         }
         object["moment"] = std::move(moment);
     }
+    if (rules.agent) {
+        object["agent"] = *rules.agent;
+    }
+    if (rules.abilities) {
+        object["abilities"] = *rules.abilities;
+    }
     return merge_extras(std::move(object), rules.extras);
 }
 

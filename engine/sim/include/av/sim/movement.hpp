@@ -59,6 +59,18 @@ struct MovementPose {
     ViewAngles view{};
 };
 
+// port: app/site/local/jett-glide.mjs (glide-bp-v1) @f74986c
+// Glide force values, filled from data/rulesets/upstream.json by the ability tick.
+struct GlideForce {
+    bool gliding = false;
+    bool active = false;
+    double baseSpeed = 0;
+    double maxSpeedRatio = 0;
+    double maxDownwardSpeed = 0;
+    double maxAcceleration = 0;
+    double response = 0;
+};
+
 struct MovementModifiers {
     double weaponRunSpeed;
     double zoomMoveRatio = 1;
@@ -66,6 +78,7 @@ struct MovementModifiers {
     // (Neon slide). Both stay deterministic and are ignored by ordinary ticks.
     double gravityScale = 1;
     bool forceVelocity = false;
+    GlideForce glide;
 };
 
 class MovementRules {
