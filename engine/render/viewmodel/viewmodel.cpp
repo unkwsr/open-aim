@@ -659,14 +659,22 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 mat.surface.y = .45f;
             }
             const auto maps = settings.value("materialMaps", json::object());
+            const auto sigil = settings.find("sigilSurface");
+            if (sigil != settings.end()) {
+                mat.surface.w = 1.f;
+                const auto gain = sigil->at("emission").get<float>();
+                mat.emissive = {gain, gain, gain, mat.emissive.w};
+                mat.surface.y = settings.value("envMapIntensity", .45f);
+            }
             const auto color = maps.value("map", settings.value("colorMap",
                 settings.value("baseColorTexture", true) ? spec.value("texture", "") : ""));
             const auto normal = maps.value("normalMap", settings.value("normalMap",
                 settings.value("normalTexture", true) ? spec.value("normalTexture", "") : ""));
             const auto orm = maps.value("roughnessMap", settings.value("ormMap",
                 settings.value("ormTexture", true) ? spec.value("ormTexture", "") : ""));
-            const auto glow = maps.value("emissiveMap", settings.value("emissiveTexture", true)
-                ? spec.value("emissiveTexture", "") : "");
+            const auto glow = sigil != settings.end() ? maps.at("aoMap").get<std::string>()
+                : maps.value("emissiveMap", settings.value("emissiveTexture", true)
+                    ? spec.value("emissiveTexture", "") : "");
             if (settings.contains("iridescence")) {
                 const auto& iridescence = settings.at("iridescence");
                 if (iridescence.value("mode", 1) == 2) {
@@ -680,7 +688,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                                        intensity, intensity > 0 ? 1.f : 0.f};
                 }
             }
-            const bool linear_glow = glow.find("-orm.") != std::string::npos;
+            const bool linear_glow = sigil != settings.end() || glow.find("-orm.") != std::string::npos;
             mat.textures = {texture(color, true, {255, 255, 255, 255}),
                             texture(normal, false, {128, 128, 255, 255}),
                             texture(orm, false, {255, 255, 255, 255}),

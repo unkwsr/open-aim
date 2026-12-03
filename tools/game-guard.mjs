@@ -18,6 +18,7 @@ for (const line of out.split(/\r?\n/)) {
   if (!file) continue;
   const lower = file.toLowerCase();
   const exe = path.win32.basename(lower);
+  if (exe === "epicgameslauncher.exe") continue;
   const minecraft = exe === "javaw.exe" && /minecraft/i.test(title);
   if ((names.has(exe) && exe !== "javaw.exe") || minecraft || libraries.some((l) => lower.includes(l))) {
     found.push(`${path.win32.basename(file)} (pid ${pid})`);

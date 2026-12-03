@@ -83,6 +83,11 @@ float4 ps_main(Pixel i) : SV_Target {
     color.rgb = pow(max(color.rgb, 0), surface.x);
     float3 n = sample_normal(i);
     float3 orm = ormMap.Sample(materialSampler, i.uv).rgb;
+    float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
+    if (surface.w > .5) {
+        orm = float3(glow.r, orm.g, orm.r);
+        glow = color.rgb * glow.g;
+    }
     if (iridescence.w > 1.5) {
         color.rgb = saturate(color.rgb + iridescence.z * blend_iridescence_grad(n, i.p));
     } else if (iridescence.z > 0) {
@@ -118,7 +123,6 @@ float4 ps_main(Pixel i) : SV_Target {
     float3 environment = f0 * orm.r * surface.y * metalness;
     float3 lit = diffuse + spec * nl + environment;
     if (surface.z < .5) {
-        float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
         if (iridescence.w > 1.5) {
             glow *= blend_iridescence_grad(n, i.p);
         }
@@ -131,6 +135,9 @@ float4 ps_emissive(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
     float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
+    if (surface.w > .5) {
+        glow = color.rgb * glow.g;
+    }
     if (iridescence.w > 1.5) {
         float3 n = sample_normal(i);
         glow *= blend_iridescence_grad(n, i.p);
