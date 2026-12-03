@@ -102,9 +102,10 @@ Commands and results:
   rejection before mutation, restore rollback, SQLite snapshot while history is open, snappy,
   LevelDB log and table decode, migration preview and one-time apply, Updates URI and running
   version). `apps/tests/installer_tests.cpp` now checks the join and updates URI grammar.
-- `tools/release/test-install.ps1` was not run. The publisher refuses a dirty Git tree and
-  this checkout carries another agent's uncommitted viewmodel, release and patch note changes.
-  Rerun it on the merged tree.
+- `tools/release/test-install.ps1` was not completed. The publisher refuses a dirty tree,
+  and another agent was editing `PATCH_NOTES.md`, `engine/render/viewmodel/viewmodel.cpp` and
+  a new viewmodel test script during both attempts. Its Release configure still ran the full
+  23 of 23 tests green. Rerun the harness on a quiet merged tree.
 
 Reviewer checks:
 
