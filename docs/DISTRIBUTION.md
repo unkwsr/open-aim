@@ -9,7 +9,7 @@ Ryan's requirement (2026-12-02): ship AimVal like a published game. A small setu
 | `AimValSetup.exe` | Native C++ bootstrapper (Win32, WinHTTP, static CRT, no .NET or VC++ redist needed). Runs once | under 2 MB |
 | `AimValLauncher.exe` | Native launcher window: channel combo box (Live, Dev), version, patch notes, Play, Repair. Updates the game and itself | under 3 MB |
 | Game build | `aimval.exe`, `aimval_import.exe`, DLLs, `data/` for one version | measure at M6a |
-| Content | Upstream map, skin and sound files at the pinned upstream commit, imported into packs on the user's PC | about 1.1 GB download at 1.4.3 |
+| Content | Upstream map, agent, skin and sound files at the pinned upstream commit, imported into packs on the user's PC | about 1.1 GB download at 1.4.3 |
 
 Both small exes share one library (`apps/installer_common`: HTTP download with resume, SHA-256, manifest parsing, Ed25519 signature check with Monocypher, atomic file swap).
 

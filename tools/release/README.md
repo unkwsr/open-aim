@@ -47,7 +47,10 @@ to the destination for imported packs. Packs from importers that write to the
 version folder's `content/` are also collected into the shared destination.
 Exit code 0 marks import complete. Import output goes to `logs/content-import.log`.
 Both production and local releases include the importer, its runtime DLLs, and the
-expected viewmodel catalog in `data/viewmodels.json`.
+expected viewmodel catalog in `data/viewmodels.json`. The manifest also carries the pinned
+agent bundle (`CnrSARj_.js`, `CnrSARj_.models.bin`) and the agent mesh and texture files, so
+`aimval_import --all` writes `agents/rig.pack`, `agents/default.pack` and every agent and
+third-person weapon pack beside the map and viewmodel packs.
 
 Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/test-install.ps1`
 to publish two signed local revisions and run the install and update on a loopback

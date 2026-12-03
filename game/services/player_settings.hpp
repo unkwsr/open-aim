@@ -18,6 +18,8 @@ struct PlayerSettings {
     bool left_handed{false};
     float volume{1};
     int rank{};
+    // 0 = the game's default red, 1 = the colorblind yellow upstream ships.
+    int enemy_highlight{};
     std::vector<std::string> favorites;
     nlohmann::json crosshair = nlohmann::json::object();
     nlohmann::json binds = nlohmann::json::object();

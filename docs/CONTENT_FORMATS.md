@@ -83,7 +83,7 @@ Per weapon or skin id (60 at 1.4.3):
 
 ## Agents: `base/aim-agents/`
 
-Per agent: `<agent>.<hash>.bin` with `.albedo.jpg` and `.orm.jpg` textures, used for third person bots and agent selection.
+Per agent: `<agent>.<hash>.bin` with `.albedo.jpg` and `.orm.jpg` textures, used for third person bots and agent selection. The rig, bind pose, clips and the default/bot meshes come from `app/site/next/js/CnrSARj_.js` and its `.models.bin`. `aimval_import --agents` writes `rig.pack`, `default.pack`, one pack per agent look and `weapon-<id>.pack` for third person guns into `pack_root(content)/agents`, which is `<data root>/content/agents` from a checkout and `content/packs/agents` in an installed build.
 
 ## Audio
 

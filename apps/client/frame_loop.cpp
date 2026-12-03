@@ -888,6 +888,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             bot.body->weapon ? std::string_view(*bot.body->weapon)
                                              : std::string_view{},
                             bot.body->weaponPose == "ads"};
+                        agent.outline_color =
+                            static_cast<unsigned>(menus->settings().enemy_highlight);
                         unsigned head = 0;
                         for (const auto& shape : shapes) {
                             if (shape.zone == av::sim::HitZone::head && head < agent.head.size()) {

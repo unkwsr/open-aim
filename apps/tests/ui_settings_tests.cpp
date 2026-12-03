@@ -22,6 +22,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.threaded = false;
     settings.volume = 0;
     settings.rank = 8;
+    settings.enemy_highlight = 1;
     settings.favorites = {"drill-one"};
     settings.crosshair["centerDot"] = true;
     settings.binds = {{"jump", {70, 0}}};
@@ -40,14 +41,16 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.threaded);
     CHECK(loaded.volume == 0);
     CHECK(loaded.rank == 8);
+    CHECK(loaded.enemy_highlight == 1);
     CHECK(loaded.favorites == settings.favorites);
     CHECK(loaded.crosshair == settings.crosshair);
     CHECK(loaded.binds.at("jump") == settings.binds.at("jump"));
     CHECK(loaded.binds.at("exit") == defaults.binds.at("exit"));
-    std::ofstream(path) << R"({"sensitivity":"bad","cap":-1,"binds":{"jump":[-1]}})";
+    std::ofstream(path) << R"({"sensitivity":"bad","cap":-1,"enemy_highlight":5,"binds":{"jump":[-1]}})";
     const auto damaged = load_player_settings(path, defaults);
     CHECK(damaged.sensitivity == defaults.sensitivity);
     CHECK(damaged.cap == defaults.cap);
+    CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
 }
 

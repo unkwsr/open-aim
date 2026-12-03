@@ -528,6 +528,17 @@ void PlayerScreens::update_settings()
         }
         body += "</div></div>";
 
+        body += std::format(
+            "<div class='st-row es-panel es-line'>"
+            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-seg'>"
+            "<button action='vid-highlight' index='0' class='es-control {}'>{}</button>"
+            "<button action='vid-highlight' index='1' class='es-control {}'>{}</button>"
+            "</div></div>",
+            t("Enemy highlight color"),
+            menus_.settings_.enemy_highlight == 0 ? "es-red-wash" : "", t("Red"),
+            menus_.settings_.enemy_highlight == 1 ? "es-red-wash" : "", t("Yellow"));
+
         if (reflex_available_) {
             body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                     t("NVIDIA Reflex") + "</span><div class='st-seg'>";
@@ -836,6 +847,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-pipeline" && (index == 0 || index == 1)) {
         s.threaded = (index == 1);
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-highlight" && (index == 0 || index == 1)) {
+        s.enemy_highlight = index;
         menus_.save();
         return true;
     }

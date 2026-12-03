@@ -66,6 +66,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "cap", value.cap, 0, 10000);
     read_range(doc, "reflex", value.reflex, 0, 2);
     read_range(doc, "rank", value.rank, 0, 8);
+    read_range(doc, "enemy_highlight", value.enemy_highlight, 0, 1);
     read_range(doc, "volume", value.volume, 0.f, 1.f);
     read(doc, "borderless", value.borderless);
     read(doc, "threaded", value.threaded);
@@ -96,6 +97,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"threaded", value.threaded}, {"left_handed", value.left_handed},
         {"volume", value.volume}, {"rank", value.rank},
+        {"enemy_highlight", value.enemy_highlight},
         {"favorites", value.favorites}, {"crosshair", value.crosshair}, {"binds", value.binds},
     };
     save_player_json(path, doc);

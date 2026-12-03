@@ -17,6 +17,8 @@ struct Instance {
     float yaw{}, scale{1}, crouch{};
     std::string_view look, motion, weapon;
     bool ads{}, outline{true};
+    // 0 = the game's default red, 1 = the colorblind yellow upstream ships. Actor option z.
+    unsigned outline_color{};
     std::array<HeadCapsule, 3> head{};
 };
 

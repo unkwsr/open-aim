@@ -39,6 +39,7 @@
     { "id": "bot-replay", "area": "bots", "feature": "replay behavior (copycat bots from recorded runs)", "upstream": ["app/site/next/js", "app/studio/"], "milestone": "M5.3", "status": "todo" },
     { "id": "bot-creator-kinds", "area": "bots", "feature": "Creator bot kinds: holders, peekers, runners, rushers, waves, Dot targets, triggers, jump and crouch options, flashes, speed multiplier", "upstream": ["app/studio/drill.js", "app/site/next/js"], "milestone": "M5.3", "status": "todo" },
     { "id": "bot-visibility", "area": "bots", "feature": "Bot visibility and occlusion", "upstream": ["app/site/aim-ui/bot-visibility.mjs", "app/site/aim-occlusion/"], "milestone": "M5.2", "status": "todo" },
+    { "id": "bot-models", "area": "bots", "feature": "Third-person agent models with the enemy highlight outline", "upstream": ["app/site/next/js/CnrSARj_.js", "app/site/next/js/BiMsX6Xn.js", "base/aim-agents/"], "milestone": "M5.2", "status": "done" },
     { "id": "map-render", "area": "maps", "feature": "Map rendering from glb with meshopt, quantization and basisu", "upstream": ["app/site/aim-maps/*.glb"], "milestone": "M2.3", "status": "todo" },
     { "id": "map-lightmaps", "area": "maps", "feature": "Packed SH lightmap decode", "upstream": ["app/site/aim-maps/*.lightmaps.json", "app/site/next/js (shader patch)"], "milestone": "M2.3", "status": "todo" },
     { "id": "map-pvs", "area": "maps", "feature": "PVS and map culling", "upstream": ["app/site/aim-maps/*.pvs.json", "tools/map-import/"], "milestone": "M2.4", "status": "todo" },

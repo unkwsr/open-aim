@@ -4,6 +4,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
 
 #include <DirectXCollision.h>
 #include <d3dcompiler.h>
@@ -112,16 +113,21 @@ ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device, ID3D11DeviceConte
 
 fs::path find_packs(const fs::path& root)
 {
+    const auto with_rig = [](const fs::path& folder) {
+        return fs::is_regular_file(folder / "rig.pack") ? folder : fs::path{};
+    };
     if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
-        const auto folder = fs::path(configured) / "agents";
-        if (fs::is_regular_file(folder / "rig.pack")) {
+        if (auto folder = with_rig(fs::path(configured) / "agents"); !folder.empty()) {
             return folder;
         }
     }
     for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
-        const auto folder = pack_root(dir) / "agents";
-        if (fs::is_regular_file(folder / "rig.pack")) {
+        if (auto folder = with_rig(pack_root(dir) / "agents"); !folder.empty()) {
             return folder;
+        }
+        // Same asset layer map skins use: AIMVAL_ASSETS, else the repo's assets-local.
+        if (const auto rig = FileLayers::from_content(dir).resolve("content/agents/rig.pack")) {
+            return rig->parent_path();
         }
         if (dir == dir.root_path()) {
             break;
@@ -318,6 +324,15 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
     if (!folder.empty() && fs::is_regular_file(folder / "default.pack")) {
         data_ = std::make_unique<Data>(device, folder);
         data_->root = root;
+        return;
+    }
+    // Without the rig and default packs every humanoid bot falls back to hitbox shapes.
+    if (folder.empty()) {
+        av::log(av::LogLevel::warning, "Agent packs are missing from " +
+            (pack_root(root) / "agents").string() + "; run aimval_import --agents");
+    } else {
+        av::log(av::LogLevel::warning, "Agent default pack is missing: " +
+            (folder / "default.pack").string() + "; run aimval_import --agents");
     }
 }
 
@@ -427,7 +442,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         for (unsigned i = 0; i < model.inverse_bind.size(); ++i) {
             d.actor.bones[i] = joints[i] * model.inverse_bind[i];
         }
-        d.actor.options = {bot.outline ? 1.f : 0.f, 0, 0, 0};
+        d.actor.options = {bot.outline ? 1.f : 0.f, 0, float(bot.outline_color), 0};
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
