@@ -1,9 +1,15 @@
 #include "vfx/descriptor.hpp"
 
 #include "av/core/json.hpp"
+#include "av/assets/image.hpp"
+#include "av/assets/pack.hpp"
+#include "vfx/system.hpp"
 
 #include <doctest/doctest.h>
 #include <glm/gtc/epsilon.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <d3d11.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -252,4 +258,113 @@ TEST_CASE("packed effect meshes carry the vertex color alpha")
       "meshes": { "colored": { "verts": 1, "tris": 1, "color": true } },
       "offsets": { "colored.mesh": [0, 37] } })");
     CHECK_THROWS((void)av::vfx::read_mesh(truncated, bytes, "colored"));
+}
+
+TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
+{
+    using Microsoft::WRL::ComPtr;
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto textures = root / "assets-local/aim-viewmodel";
+    if (!std::filesystem::is_regular_file(textures / "prelude-chaos-vandal-vfx-ads-reticle-orm.png")) {
+        MESSAGE("Prelude pixel regression requires the local skin assets");
+        return;
+    }
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    std::map<std::string, ComPtr<ID3D11ShaderResourceView>> views;
+    const auto lookup = [&](const std::string& name, bool color) -> ID3D11ShaderResourceView* {
+        if (name.empty()) return nullptr;
+        const auto key = name + (color ? ":color" : ":linear");
+        auto& view = views[key];
+        if (!view) {
+            const auto image = av::assets::decode_image(av::assets::read_asset_bytes(textures / name),
+                name, av::assets::ImageUsage::linear);
+            const auto& mip = image.mips.front();
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = mip.width;
+            desc.Height = mip.height;
+            desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+            desc.Format = color ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            const D3D11_SUBRESOURCE_DATA data{mip.bytes.data(), mip.width * 4, 0};
+            ComPtr<ID3D11Texture2D> texture;
+            REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, &data, &texture)));
+            REQUIRE(SUCCEEDED(device->CreateShaderResourceView(texture.Get(), nullptr, &view)));
+        }
+        return view.Get();
+    };
+    const auto document = av::read_json(root / "data/skins/prelude-chaos-vandal.vfx.json");
+    for (const auto chroma : {"standard", "green", "white", "blue"}) {
+        CAPTURE(chroma);
+        auto descriptor = av::vfx::parse_descriptor(document, chroma);
+        std::erase_if(descriptor.effects, [](const auto& effect) { return effect.name != "ads-reticle"; });
+        REQUIRE(descriptor.effects.size() == 1);
+        // The square mask contains 84 by 114 px ovals, so the quad must compensate their aspect.
+        // Isolate it from gun geometry while exercising the real VFX shaders and chroma colors.
+        descriptor.effects.front().location = {0, 0, 0};
+        const auto extent = descriptor.effects.front().extent * .01f;
+        av::vfx::System system(device.Get(), std::move(descriptor), nlohmann::json::object(), {}, lookup);
+        for (const auto size : {glm::uvec2{960, 720}, glm::uvec2{1280, 720}, glm::uvec2{1680, 720}}) {
+            CAPTURE(size.x);
+            CAPTURE(size.y);
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = size.x;
+            desc.Height = size.y;
+            desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+            desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+            ComPtr<ID3D11Texture2D> target;
+            ComPtr<ID3D11RenderTargetView> rtv;
+            REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &target)));
+            REQUIRE(SUCCEEDED(device->CreateRenderTargetView(target.Get(), nullptr, &rtv)));
+            const float black[4]{};
+            context->ClearRenderTargetView(rtv.Get(), black);
+            const D3D11_VIEWPORT viewport{0, 0, float(size.x), float(size.y), 0, 1};
+            context->RSSetViewports(1, &viewport);
+            const auto vertical = 2 * std::atan(std::tan(glm::radians(70.f) / 2) / (16.f / 9));
+            const auto projection = glm::perspectiveRH_ZO(vertical, float(size.x) / size.y, .01f, 20.f);
+            const std::vector<std::string> bones{"Reflex"};
+            const std::vector<glm::mat4> transforms{glm::translate(glm::mat4{1}, {0, 0, -.2f})};
+            REQUIRE(system.begin_hdr(context.Get(), rtv.Get(), nullptr));
+            system.draw(context.Get(), {projection, glm::mat4{1}, bones, transforms, 0, -1, 1});
+            desc.BindFlags = 0;
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ComPtr<ID3D11Texture2D> staging;
+            REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+            context->OMSetRenderTargets(0, nullptr, nullptr);
+            context->CopyResource(staging.Get(), target.Get());
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+            const auto lit = [&](int x, int y) {
+                const auto* p = static_cast<const unsigned char*>(mapped.pData) + y * mapped.RowPitch + x * 4;
+                return (std::max)({p[0], p[1], p[2]}) > 30;
+            };
+            const float quad_width = projection[0][0] * extent.x / .2f * size.x / 2;
+            const float quad_height = projection[1][1] * extent.y / .2f * size.y / 2;
+            const auto pixel_x = [&](float u) { return int(size.x / 2.f + (u - .5f) * quad_width); };
+            const auto pixel_y = [&](float v) { return int(size.y / 2.f + (v - .5f) * quad_height); };
+            for (const float center_u : {.095f, .906f}) {
+                int left = int(size.x), right = 0, top = int(size.y);
+                const int middle = pixel_y(.198f);
+                for (int x = pixel_x(center_u - .09f); x <= pixel_x(center_u + .09f); ++x) {
+                    if (lit(x, middle)) { left = (std::min)(left, x); right = (std::max)(right, x); }
+                }
+                for (int y = pixel_y(.07f); y < pixel_y(.13f); ++y) {
+                    for (int x = pixel_x(center_u - .025f); x <= pixel_x(center_u + .025f); ++x) {
+                        if (lit(x, y)) top = (std::min)(top, y);
+                    }
+                }
+                const int diameter = right - left + 1;
+                const int height = 2 * (middle - top) + 1;
+                INFO("ring ", center_u, " rendered diameter ", diameter, " height ", height);
+                CHECK(diameter > 20);
+                CHECK(height > 20);
+                CHECK(std::abs(diameter - height) <= 3);
+            }
+            context->Unmap(staging.Get(), 0);
+        }
+    }
 }

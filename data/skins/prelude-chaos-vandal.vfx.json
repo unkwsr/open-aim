@@ -33,7 +33,7 @@
       "type": "sprite",
       "bone": "Reflex",
       "location": [-2.05, 0, 4.881],
-      "extent": [3.3, 5.1],
+      "extent": [6.92, 5.1],
       "alpha": 0.35,
       "layers": [{ "texture": "prelude-chaos-vandal-vfx-ads-reticle-orm.png", "clip": true }],
       "color": {
