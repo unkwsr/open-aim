@@ -59,6 +59,19 @@ FileLayers FileLayers::from_content(const std::filesystem::path& repo_root)
                        upstream / "app" / "site", upstream / "base"});
 }
 
+FileLayers FileLayers::upward(const std::filesystem::path& repo_root)
+{
+    std::vector<std::filesystem::path> roots;
+    for (auto dir = repo_root; !dir.empty(); dir = dir.parent_path()) {
+        auto layers = from_content(dir);
+        roots.insert(roots.end(), layers.roots_.begin(), layers.roots_.end());
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    return FileLayers(std::move(roots));
+}
+
 std::optional<std::filesystem::path> FileLayers::resolve(
     const std::filesystem::path& relative_path) const
 {

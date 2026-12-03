@@ -6,6 +6,7 @@
       "name": "Prelude to Chaos Vandal",
       "media": "prelude-chaos-vandal",
       "vfx": "data/skins/prelude-chaos-vandal.vfx.json",
+      "killBanner": "demonstone",
       "audio": {
         "fire": "fire", "fireVariants": 5, "fireGain": 0.8, "killExtension": ".mp3", "killGain": 0.65,
         "actions": {

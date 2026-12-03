@@ -1,5 +1,10 @@
 #include "drill_draw.hpp"
 
+#include "av/assets/image.hpp"
+#include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
+#include "av/core/json.hpp"
+
 #include <DirectXMath.h>
 #include <d3dcompiler.h>
 #include <glm/geometric.hpp>
@@ -62,6 +67,21 @@ constexpr char flash_shader[] = R"(
     }
 )";
 
+// Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (textured, camera facing).
+constexpr char burst_shader[] = R"(
+    cbuffer Camera : register(b0) { row_major float4x4 camera; float4 uv; };
+    Texture2D atlas : register(t0);
+    SamplerState spriteSampler : register(s0);
+    struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
+    Vertex vs(float3 position : POSITION, float2 texcoord : TEXCOORD0) {
+        Vertex output;
+        output.position = mul(float4(position, 1), camera);
+        output.uv = texcoord * uv.xy + uv.zw;
+        return output;
+    }
+    float4 ps(Vertex vertex) : SV_TARGET { return atlas.Sample(spriteSampler, vertex.uv); }
+)";
+
 void require(HRESULT result, const char* operation)
 {
     if (FAILED(result)) {
@@ -69,22 +89,36 @@ void require(HRESULT result, const char* operation)
     }
 }
 
-ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
+ComPtr<ID3DBlob> compile(const char* entry, const char* profile, const char* source = shader,
+                         std::size_t size = sizeof(shader) - 1, const char* label = "drill geometry")
 {
     ComPtr<ID3DBlob> code;
-    require(D3DCompile(shader, sizeof(shader) - 1, "Drill geometry", nullptr, nullptr,
+    require(D3DCompile(source, size, label, nullptr, nullptr,
                        entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, nullptr),
             "Cannot compile drill geometry shader");
     return code;
 }
 
-ComPtr<ID3DBlob> compile_flash(const char* entry, const char* profile)
+ComPtr<ID3D11ShaderResourceView> load_sprite(ID3D11Device* device, const std::filesystem::path& file)
 {
-    ComPtr<ID3DBlob> code;
-    require(D3DCompile(flash_shader, sizeof(flash_shader) - 1, "Drill flash", nullptr, nullptr,
-                       entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, nullptr),
-            "Cannot compile drill flash shader");
-    return code;
+    const auto bytes = av::assets::read_asset_bytes(file);
+    const auto decoded = av::assets::decode_image(bytes, file.filename().string(),
+                                                  av::assets::ImageUsage::color);
+    const auto& mip = decoded.mips.front();
+    D3D11_TEXTURE2D_DESC texture{};
+    texture.Width = mip.width;
+    texture.Height = mip.height;
+    texture.ArraySize = texture.MipLevels = texture.SampleDesc.Count = 1;
+    texture.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    texture.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    texture.Usage = D3D11_USAGE_IMMUTABLE;
+    const D3D11_SUBRESOURCE_DATA data{mip.bytes.data(), mip.width * 4, 0};
+    ComPtr<ID3D11Texture2D> image;
+    require(device->CreateTexture2D(&texture, &data, &image), "Upload drill sprite");
+    ComPtr<ID3D11ShaderResourceView> view;
+    require(device->CreateShaderResourceView(image.Get(), nullptr, &view),
+            "Create drill sprite view");
+    return view;
 }
 
 }
@@ -124,8 +158,10 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
                                       D3D11_BIND_CONSTANT_BUFFER};
     require(device->CreateBuffer(&constants, nullptr, &transform_), "Create drill transform");
 
-    const auto flash_vs = compile_flash("vs", "vs_5_0");
-    const auto flash_ps = compile_flash("ps", "ps_5_0");
+    const auto flash_vs = compile("vs", "vs_5_0", flash_shader, sizeof(flash_shader) - 1,
+                                  "Drill flash");
+    const auto flash_ps = compile("ps", "ps_5_0", flash_shader, sizeof(flash_shader) - 1,
+                                  "Drill flash");
     require(device->CreateVertexShader(flash_vs->GetBufferPointer(), flash_vs->GetBufferSize(),
                                        nullptr, &flash_vs_), "Create flash vertex shader");
     require(device->CreatePixelShader(flash_ps->GetBufferPointer(), flash_ps->GetBufferSize(),
@@ -142,6 +178,62 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     D3D11_DEPTH_STENCIL_DESC flash_depth{};
     flash_depth.DepthEnable = FALSE;
     require(device->CreateDepthStencilState(&flash_depth, &flash_depth_), "Create flash depth");
+
+    const auto burst_vs = compile("vs", "vs_5_0", burst_shader, sizeof(burst_shader) - 1,
+                                  "Drill impact sprite");
+    const auto burst_ps = compile("ps", "ps_5_0", burst_shader, sizeof(burst_shader) - 1,
+                                  "Drill impact sprite");
+    require(device->CreateVertexShader(burst_vs->GetBufferPointer(), burst_vs->GetBufferSize(),
+                                       nullptr, &burst_vs_), "Create sprite vertex shader");
+    require(device->CreatePixelShader(burst_ps->GetBufferPointer(), burst_ps->GetBufferSize(),
+                                      nullptr, &burst_ps_), "Create sprite pixel shader");
+    const D3D11_INPUT_ELEMENT_DESC sprite_layout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    require(device->CreateInputLayout(sprite_layout, static_cast<UINT>(std::size(sprite_layout)),
+        burst_vs->GetBufferPointer(), burst_vs->GetBufferSize(), &burst_layout_),
+        "Create sprite input layout");
+    const D3D11_BUFFER_DESC sprite_constants{sizeof(SpriteConstants), D3D11_USAGE_DEFAULT,
+                                             D3D11_BIND_CONSTANT_BUFFER};
+    require(device->CreateBuffer(&sprite_constants, nullptr, &burst_constants_),
+            "Create sprite constants");
+    D3D11_SAMPLER_DESC sampler{};
+    sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.MaxLOD = D3D11_FLOAT32_MAX;
+    require(device->CreateSamplerState(&sampler, &burst_sampler_), "Create sprite sampler");
+
+    const auto fx_path = root / "data/render/hit-fx.json";
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(fx_path, error)) {
+        return;
+    }
+    const auto fx = av::read_json(fx_path);
+    const auto it = fx.find("headshot");
+    if (it == fx.end()) {
+        return;
+    }
+    const auto& headshot = *it;
+    burst_frames_ = std::max(1u, headshot.value("frames", 18u));
+    burst_columns_ = std::max(1u, headshot.value("columns", 6u));
+    burst_rows_ = std::max(1u, headshot.value("rows", 3u));
+    burst_life_ = std::clamp(headshot.value("lifeSeconds", .18), .01, 2.);
+    burst_size_ = std::max(.01f, headshot.value("sizeMeters", 1.656f));
+    burst_contact_ = std::clamp(headshot.value("contactY", .84375f), 0.f, 1.f);
+    burst_lift_ = headshot.value("liftMeters", .025f);
+    const auto directory = headshot.value("directory", std::string("aim-impact/headshots"));
+    const auto layers = av::FileLayers::upward(root);
+    for (const auto& variant : headshot.value("variants", nlohmann::json::array())) {
+        if (!variant.is_string()) {
+            continue;
+        }
+        const auto file = layers.resolve(directory + "/" + variant.get<std::string>() + ".png");
+        if (!file) {
+            continue;
+        }
+        burst_atlases_.push_back(load_sprite(device, *file));
+    }
 }
 
 void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
@@ -151,7 +243,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      double seconds, std::span<const av::agents::Instance> agents,
                      std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
                      std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
-                     const DrillBlind& blind)
+                     const DrillBlind& blind, std::span<const DrillHitBurst> bursts)
 {
     const bool mapped = depth != nullptr;
     if (!depth) {
@@ -330,6 +422,107 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, true);
     }
+    draw_bursts(context, target, depth, width, height, camera, seconds, bursts);
+}
+
+void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                            ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                            const av::MapCamera& camera, double seconds,
+                            std::span<const DrillHitBurst> bursts)
+{
+    if (bursts.empty() || burst_atlases_.empty() || !width || !height) {
+        return;
+    }
+    const auto direction = av::map_forward(camera.yaw, camera.pitch);
+    const auto view = XMMatrixLookToRH(XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
+        XMVectorSet(direction[0], direction[1], direction[2], 0), XMVectorSet(0, 1, 0, 0));
+    const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
+    const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
+                                                     float(width) / height, .1f, 200);
+    XMFLOAT4X4 matrix;
+    XMStoreFloat4x4(&matrix, view * projection);
+
+    const Vec3 forward{direction[0], direction[1], direction[2]};
+    auto side = glm::cross(forward, Vec3{0, 1, 0});
+    if (glm::length(side) < 1e-6) {
+        side = glm::cross(forward, Vec3{0, 0, 1});
+    }
+    const auto right = glm::normalize(side);
+    const auto up = glm::cross(right, forward);
+    const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
+    const auto half = double(burst_size_) * .5;
+    const auto lift_offset = double(burst_size_) * (double(burst_contact_) - .5);
+
+    context->OMSetRenderTargets(1, &target, depth);
+    context->OMSetBlendState(effect_blend_.Get(), nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(effect_depth_.Get(), 0);
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->RSSetState(raster_.Get());
+    context->IASetInputLayout(burst_layout_.Get());
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(burst_vs_.Get(), nullptr, 0);
+    context->VSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
+    context->PSSetShader(burst_ps_.Get(), nullptr, 0);
+    context->PSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
+    context->PSSetSamplers(0, 1, burst_sampler_.GetAddressOf());
+
+    for (const auto& burst : bursts) {
+        const auto age = seconds - burst.seconds;
+        if (age < 0 || age >= burst_life_) {
+            continue;
+        }
+        const auto frame = std::min(burst_frames_ - 1,
+            static_cast<unsigned>(age / burst_life_ * burst_frames_));
+        const auto column = frame % burst_columns_, row = frame / burst_columns_;
+        SpriteConstants constants{};
+        std::memcpy(&constants.camera, &matrix, sizeof(matrix));
+        constants.uv = {1.f / burst_columns_, 1.f / burst_rows_,
+                        float(column) / burst_columns_, float(row) / burst_rows_};
+        auto away = eye - burst.point;
+        const auto length = glm::length(away);
+        const Vec3 toward = length > 1e-9 ? away / length * double(burst_lift_) : Vec3{};
+        const auto center = burst.point + toward + up * lift_offset;
+        const auto a = center - right * half - up * half;
+        const auto b = center + right * half - up * half;
+        const auto c = center + right * half + up * half;
+        const auto d = center - right * half + up * half;
+        const auto push = [&](const Vec3& p, float u, float v) {
+            burst_mesh_.push_back({{float(p.x), float(p.y), float(p.z)}, {u, v}});
+        };
+        burst_mesh_.clear();
+        push(a, 0, 1);
+        push(b, 1, 1);
+        push(c, 1, 0);
+        push(a, 0, 1);
+        push(c, 1, 0);
+        push(d, 0, 0);
+
+        if (burst_mesh_.size() > burst_capacity_) {
+            burst_capacity_ = static_cast<unsigned>(burst_mesh_.size() * 2);
+            const D3D11_BUFFER_DESC desc{burst_capacity_ * static_cast<UINT>(sizeof(SpriteVertex)),
+                D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE};
+            require(device_->CreateBuffer(&desc, nullptr, burst_vertices_.ReleaseAndGetAddressOf()),
+                    "Create sprite vertex buffer");
+        }
+        D3D11_MAPPED_SUBRESOURCE mapping{};
+        require(context->Map(burst_vertices_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapping),
+                "Map sprite vertices");
+        std::memcpy(mapping.pData, burst_mesh_.data(),
+                    burst_mesh_.size() * sizeof(SpriteVertex));
+        context->Unmap(burst_vertices_.Get(), 0);
+        context->UpdateSubresource(burst_constants_.Get(), 0, nullptr, &constants, 0, 0);
+        constexpr UINT stride = sizeof(SpriteVertex), offset = 0;
+        context->IASetVertexBuffers(0, 1, burst_vertices_.GetAddressOf(), &stride, &offset);
+        const auto& atlas = burst_atlases_[burst.variant % burst_atlases_.size()];
+        context->PSSetShaderResources(0, 1, atlas.GetAddressOf());
+        context->Draw(static_cast<UINT>(burst_mesh_.size()), 0);
+    }
+    ID3D11ShaderResourceView* none = nullptr;
+    context->PSSetShaderResources(0, 1, &none);
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(nullptr, 0);
+    context->RSSetState(nullptr);
 }
 
 void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,

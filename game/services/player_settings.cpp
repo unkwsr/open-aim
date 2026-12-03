@@ -71,6 +71,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "borderless", value.borderless);
     read(doc, "threaded", value.threaded);
     read(doc, "left_handed", value.left_handed);
+    read(doc, "killBanner", value.killBanner);
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
         value.crosshair = *it;
@@ -96,6 +97,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"threaded", value.threaded}, {"left_handed", value.left_handed},
+        {"killBanner", value.killBanner},
         {"volume", value.volume}, {"rank", value.rank},
         {"enemy_highlight", value.enemy_highlight},
         {"favorites", value.favorites}, {"crosshair", value.crosshair}, {"binds", value.binds},

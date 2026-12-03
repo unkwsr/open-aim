@@ -1,6 +1,7 @@
 #include "client.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
+#include "kill_banner.hpp"
 #include "map_session.hpp"
 #include "online_session.hpp"
 
@@ -59,6 +60,10 @@ struct Frame {
     std::vector<av::sim::DrillFlashThrow> flash_throws;
     av::sim::DrillBlind blind;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
+    std::vector<DrillHitBurst> bursts;
+    std::vector<DrillKillEvent> kills;
+    std::string kill_skin;
+    bool kill_banner{};
     double drill_seconds{};
     unsigned visible_bots{};
     bool script_target{};
@@ -364,6 +369,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const bool playback = options.capture && !options.smoke && !options.play_test &&
                           !options.menu_capture && !options.menu_flow && !options.latency_report;
     std::optional<DrillDraw> drill_draw;
+    std::optional<KillBanner> kill_banner;
     std::optional<av::Crosshair> crosshair;
     auto profile = options.crosshair ? av::read_json(*options.crosshair)
                                       : nlohmann::json::object();
@@ -402,7 +408,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
     };
     bool signaled_play = false, signaled_hit = false, signaled_impact = false;
-    bool signaled_flash = false;
+    bool signaled_flash = false, signaled_kill = false;
     unsigned peak_visible_bots = 0;
 
     const auto draw = [&](Frame& frame) {
@@ -424,7 +430,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                                     : std::span<const av::sim::Triangle>{}, frame.shapes,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
-                             frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind);
+                             frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
+                             frame.bursts);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), renderer.target(), renderer.width(),
@@ -460,6 +467,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    amount);
         }
         if (!frame.room_status.empty()) menus->draw_online_hud(renderer, frame.room_status);
+        if (kill_banner && frame.kill_banner) {
+            kill_banner->draw(renderer.context(), renderer.target(), renderer.width(),
+                              renderer.height(), frame.kills, frame.drill_seconds,
+                              frame.kill_skin);
+        }
 #ifdef AV_DEV_OVERLAY
         if (overlay) {
             overlay->draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy);
@@ -498,6 +510,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     signaled_hit = true;
                     test_signal("hit");
                     Sleep(250); // Hold the presented frame for the external window capture.
+                }
+                if (!signaled_kill && !frame.kills.empty() && frame.kill_banner) {
+                    signaled_kill = true;
+                    test_signal("kill");
+                    Sleep(250);
                 }
             }
         }
@@ -782,6 +799,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         flash_rules = std::make_shared<const av::sim::FlashRules>(
                             drill->flash_rules());
                         audio.emplace(root, playback, drill_skin.id);
+                        if (!kill_banner) {
+                            kill_banner.emplace(renderer.device(), root);
+                        }
                     } else {
                         drill->resume();
                     }
@@ -953,6 +973,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
+            frame.bursts.assign(effects.bursts().begin(), effects.bursts().end());
+            frame.kills.assign(drill->kill_events().begin(), drill->kill_events().end());
+            frame.kill_skin = drill_skin.id;
+            frame.kill_banner = menus->settings().killBanner;
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;

@@ -182,8 +182,8 @@ try {
         foreach ($case in $cases) {
             $name = $case.Name
             $reportPath = Join-Path $validation "$name.json"
-            $stages = @{ playing = $false; hit = $false; results = $false }
-            foreach ($stage in @('playing', 'hit', 'results', 'json')) {
+            $stages = @{ playing = $false; hit = $false; kill = $false; results = $false }
+            foreach ($stage in @('playing', 'hit', 'kill', 'results', 'json')) {
                 $old = Join-Path $validation "$name.$stage"
                 if (Test-Path -LiteralPath $old) {
                     Remove-Item -LiteralPath $old
@@ -204,7 +204,7 @@ try {
                 while (!$process.HasExited -and $timer.ElapsedMilliseconds -lt 90000) {
                     Assert-NoFocus $process.Id
                     $process.Refresh()
-                    foreach ($stage in @('playing', 'hit', 'results')) {
+                    foreach ($stage in @('playing', 'hit', 'kill', 'results')) {
                         if (!$stages[$stage] -and $process.MainWindowHandle -ne [IntPtr]::Zero -and
                             (Test-Path -LiteralPath (Join-Path $validation "$name.$stage"))) {
                             Save-Window $process.MainWindowHandle (
@@ -227,7 +227,8 @@ try {
                     !$report.marker_order_ok -or
                     $report.pipeline -ne $case.Pipeline -or $drill.map -ne $case.Map -or
                     $drill.rank -ne 'bronze' -or $drill.time -le 0 -or $drill.score -le 0 -or
-                    $drill.hits -le 0 -or $drill.volume -ne 0 -or !$drill.record_saved) {
+                    $drill.hits -le 0 -or $drill.volume -ne 0 -or !$drill.record_saved -or
+                    ($drill.kills -gt 0 -and !$stages.kill)) {
                     throw "$name play evidence failed its checks. See $reportPath."
                 }
                 Write-Host ("$name $($drill.rank) score $($drill.score), $($drill.hits) hits, " +

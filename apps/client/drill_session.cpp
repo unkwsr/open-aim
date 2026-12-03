@@ -228,10 +228,21 @@ std::optional<DrillLoadout::Selection> DrillLoadout::select(int slot,
                      rules_.ready_seconds(slot, definition)};
 }
 
+void DrillShotEffects::configure(const nlohmann::json& headshot)
+{
+    burst_life_ = std::clamp(headshot.value("lifeSeconds", .18), .01, 2.);
+    burst_variants_ = std::max(1u, static_cast<unsigned>(
+        headshot.value("variants", nlohmann::json::array()).size()));
+    max_bursts_ = std::max(1u, headshot.value("maxLive", 24u));
+}
+
 void DrillShotEffects::expire(double seconds)
 {
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
         return seconds - tracer.seconds >= tracer_lifetime;
+    });
+    std::erase_if(bursts_, [this, seconds](const DrillHitBurst& burst) {
+        return seconds - burst.seconds >= burst_life_;
     });
 }
 
@@ -255,6 +266,23 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             decals_.push_back({impact, seconds});
         }
     }
+    // Upstream spawns the impact sprite once per head hit and only for the head zone.
+    const auto head = std::ranges::find_if(pellets, [](const PelletResult& pellet) {
+        return pellet.first && pellet.first->actor && pellet.first->zone == HitZone::head;
+    });
+    if (head == pellets.end()) {
+        return;
+    }
+    // Random variant without an immediate repeat, as upstream does.
+    auto index = std::uniform_int_distribution<unsigned>(0, burst_variants_ - 1)(burst_random_);
+    if (burst_variants_ > 1 && static_cast<int>(index) == previous_burst_) {
+        index = (index + 1) % burst_variants_;
+    }
+    previous_burst_ = static_cast<int>(index);
+    if (bursts_.size() >= max_bursts_) {
+        bursts_.erase(bursts_.begin());
+    }
+    bursts_.push_back({head->first->point, index, seconds});
 }
 
 DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
@@ -282,6 +310,15 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
 {
     if (drill_.item.shareCode != drill.id || drill_.doc.environment.map.value_or("") != drill.map) {
         throw std::runtime_error("Scenario differs from the drill catalog");
+    }
+    if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
+        const auto fx = av::read_json(file);
+        if (const auto it = fx.find("headshot"); it != fx.end()) {
+            shot_effects_.configure(*it);
+        }
+        if (const auto it = fx.find("killBanner"); it != fx.end()) {
+            multikill_seconds_ = std::clamp(it->value("multikillSeconds", 3.), .1, 60.);
+        }
     }
     view_.yaw = previous_.view.yaw / radians;
     view_.pitch = previous_.view.pitch / radians;
@@ -374,6 +411,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
     aim_spring_.step(static_cast<float>(elapsed));
     land_shake_.advance(static_cast<float>(elapsed));
+    kill_events_.clear();
     tick_budget_ += elapsed;
     // Borrow at most one fixed tick so a fresh click can use this frame's eye and aim.
     const bool urgent = (click_ || alternate_) && tick_budget_ >= 0;
@@ -420,6 +458,19 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
         if (!round_.hits().empty() || result().kills != kills) {
             hit_feedback_ = .16;
+        }
+        if (result().kills > kills) {
+            const auto& log = result().killLog;
+            for (auto i = static_cast<std::size_t>(kills); i < log.size(); ++i) {
+                const auto& kill = log[i];
+                const bool headshot = std::ranges::any_of(round_.hits(), [&](const DrillHit& hit) {
+                    return hit.id == kill.id && hit.zone == HitZone::head;
+                });
+                kill_streak_ = result().time - last_kill_time_ <= multikill_seconds_
+                    ? std::min(kill_streak_ + 1, 5u) : 1u;
+                last_kill_time_ = result().time;
+                kill_events_.push_back({result().time, headshot, kill_streak_});
+            }
         }
         if (tick_budget_ < tick_seconds) {
             break;

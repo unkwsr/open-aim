@@ -561,6 +561,8 @@ void PlayerScreens::update_settings()
             t("Pipeline"),
             menus_.settings_.threaded ? "es-red-wash" : "", t("VALORANT"),
             !menus_.settings_.threaded ? "es-red-wash" : "", t("Lowest latency"));
+        body += toggle_row("vid-killbanner", "", "Kill banner",
+                           menus_.settings_.killBanner);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Video changes apply after restart."));
     } else if (active_tab == 4) {
@@ -852,6 +854,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-highlight" && (index == 0 || index == 1)) {
         s.enemy_highlight = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-killbanner") {
+        s.killBanner = !s.killBanner;
         menus_.save();
         return true;
     }

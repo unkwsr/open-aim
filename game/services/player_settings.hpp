@@ -16,6 +16,7 @@ struct PlayerSettings {
     bool borderless{true};
     bool threaded{true};
     bool left_handed{false};
+    bool killBanner{true};
     float volume{1};
     int rank{};
     // 0 = the game's default red, 1 = the colorblind yellow upstream ships.

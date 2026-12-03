@@ -284,15 +284,10 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     if (!width || !height) {
         return;
     }
+    // Upstream draws no crosshair hit marker: body and head feedback are the
+    // separate hit-feedback pools plus the impact sprite (app/site/aim-audio/hit-feedback.mjs
+    // and app/site/next/js/OkAdunfX.js:841 @ f74986c).
     auto rects = crosshair_rects(profile, input);
-    if (input.hit) {
-        constexpr Rgba ink{1.f, .42f, .30f, 1.f};
-        for (const float x : {-14.f, 8.f}) {
-            for (const float y : {-14.f, 8.f}) {
-                rect(rects, x, y, 6.f, 3.f, ink);
-            }
-        }
-    }
     const auto scope = std::clamp(input.scope, 0.f, 1.f);
     const float ring = input.shotgun && !input.ads && !profile.value("primaryOnShotguns", false)
         ? std::clamp(input.spread_px, 0.f, static_cast<float>(height)) : 0.f;

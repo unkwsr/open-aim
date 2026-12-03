@@ -19,7 +19,8 @@ public:
               std::span<const av::agents::Instance>,
               std::span<const DrillTracer>, std::span<const DrillDecal>,
               std::span<const av::sim::DrillFlashThrow>,
-              const av::sim::FlashRules&, const av::sim::DrillBlind&);
+              const av::sim::FlashRules&, const av::sim::DrillBlind&,
+              std::span<const DrillHitBurst>);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -28,9 +29,20 @@ public:
 private:
     void draw_geometry(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                        unsigned width, unsigned height, const av::MapCamera&, bool effects);
+    void draw_bursts(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+                     unsigned width, unsigned height, const av::MapCamera&, double seconds,
+                     std::span<const DrillHitBurst>);
     struct Vertex {
         std::array<float, 3> position;
         std::array<float, 4> color;
+    };
+    struct SpriteVertex {
+        std::array<float, 3> position;
+        std::array<float, 2> uv;
+    };
+    struct SpriteConstants {
+        std::array<std::array<float, 4>, 4> camera;
+        std::array<float, 4> uv;
     };
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::agents::Renderer agents_;
@@ -49,6 +61,17 @@ private:
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
+    // Headshot impact atlas: upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c.
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> burst_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> burst_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> burst_layout_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> burst_vertices_, burst_constants_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> burst_sampler_;
+    std::vector<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>> burst_atlases_;
+    std::vector<SpriteVertex> burst_mesh_;
+    unsigned burst_capacity_{};
+    unsigned burst_frames_{18}, burst_columns_{6}, burst_rows_{3};
+    float burst_life_{.18f}, burst_size_{1.656f}, burst_contact_{.84375f}, burst_lift_{.025f};
 };
 
 }

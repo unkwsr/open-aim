@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include <random>
+
 namespace aimval {
 
 struct DrillSkin {
@@ -88,20 +90,42 @@ struct DrillDecal {
     double seconds;
 };
 
+// Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
+struct DrillHitBurst {
+    av::sim::Vec3 point;
+    unsigned variant;
+    double seconds;
+};
+
+// One entry per kill the round recorded, for the bottom center kill banner.
+struct DrillKillEvent {
+    double seconds;
+    bool headshot;
+    unsigned tier;
+};
+
 class DrillShotEffects {
 public:
     static constexpr double tracer_lifetime = .10;
     static constexpr double impact_flash_lifetime = .075;
     static constexpr std::size_t max_decals = 64;
 
+    // The headshot atlas settings come from data/render/hit-fx.json.
+    void configure(const nlohmann::json& headshot);
     void expire(double seconds);
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds);
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
+    [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return bursts_; }
 
 private:
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
+    std::vector<DrillHitBurst> bursts_;
+    std::mt19937 burst_random_{1};
+    unsigned burst_variants_{1}, max_bursts_{24};
+    double burst_life_{.18};
+    int previous_burst_{-1};
 };
 
 class DrillSession {
@@ -131,6 +155,7 @@ public:
     [[nodiscard]] const av::sim::FlashRules& flash_rules() const { return round_.flash_rules(); }
     [[nodiscard]] std::span<const av::sim::Triangle> blocks() const { return blocks_; }
     [[nodiscard]] const DrillShotEffects& shot_effects() const { return shot_effects_; }
+    [[nodiscard]] std::span<const DrillKillEvent> kill_events() const { return kill_events_; }
     [[nodiscard]] av::InputSample scripted_input(const PlayerSettings&, const Settings&);
     [[nodiscard]] bool script_seeing_target() const { return script_target_since_.has_value(); }
 
@@ -160,6 +185,9 @@ private:
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};
     DrillShotEffects shot_effects_;
+    std::vector<DrillKillEvent> kill_events_;
+    double multikill_seconds_{3}, last_kill_time_{-1e9};
+    unsigned kill_streak_{};
     av::ViewAngles view_;
     av::sim::DrillInput intent_;
     std::bitset<257> held_;
