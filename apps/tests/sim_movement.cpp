@@ -69,6 +69,74 @@ TEST_CASE("Packed player input uses the movement step and camera interpolation")
     CHECK(pose.eye.y - pose.feet.y == doctest::Approx(1.75));
 }
 
+TEST_CASE("Releasing WASD follows the pinned run stopping curve")
+{
+    const auto rules = MovementRules::load(upstreamRules);
+    const auto world = flat_world();
+    // Pinned upstream knife curve, sampled after each released 128 Hz tick.
+    // Vandal scales speed and braking by 0.8, so both stop on tick 19 (148.4375 ms).
+    // These are simulation results, not measured Valorant calibration.
+    constexpr std::array knifeCurve{
+        6.26513671875, 5.798266410827637, 5.34872136823833,
+        4.915858661213861, 4.4990592187078775, 4.09772694301364,
+        3.7112878572377435, 3.3391892844105615, 2.9808990570593883,
+        2.635904756113825, 2.3037129780549135, 1.983848629259907,
+        1.675854246533465, 1.371166746533465, 1.066479246533465,
+        0.7617917465334649, 0.45710424653346493, 0.15241674653346493, 0.0};
+    for (const auto weapon : {"vandal", "melee"}) {
+        const double runSpeed = weapon == std::string_view("vandal") ? 5.4 : 6.75;
+        REQUIRE(rules.weapon_run_speed(weapon) == runSpeed);
+        const MovementModifiers modifiers{runSpeed};
+        for (const auto axes : {std::array<std::int8_t, 2>{127, 0},
+                                std::array<std::int8_t, 2>{-127, 0},
+                                std::array<std::int8_t, 2>{0, 127},
+                                std::array<std::int8_t, 2>{0, -127}}) {
+            for (const bool packed : {false, true}) {
+                INFO(weapon, " forward=", int(axes[0]), " strafe=", int(axes[1]),
+                     " packed=", packed);
+                PlayerState player;
+                const auto step = [&](std::array<std::int8_t, 2> move) {
+                    if (packed) {
+                        PlayerInput input;
+                        input.moveAxes = move;
+                        rules.step(player, input, world, modifiers);
+                    } else {
+                        MovementInput input;
+                        input.forward = move[0] / 127.0;
+                        input.strafe = move[1] / 127.0;
+                        rules.step(player, input, world, modifiers);
+                    }
+                };
+                for (int tick = 0; tick < 100; ++tick) {
+                    step(axes);
+                }
+                REQUIRE(std::hypot(player.velocity.x, player.velocity.z)
+                        == doctest::Approx(runSpeed));
+                const auto direction = player.velocity / runSpeed;
+                for (std::size_t tick = 0; tick < knifeCurve.size(); ++tick) {
+                    INFO("release tick=", tick + 1);
+                    const auto previous = player;
+                    step({0, 0});
+                    const double expected = knifeCurve[tick] * (runSpeed / 6.75);
+                    CHECK(player.velocity.x == doctest::Approx(direction.x * expected).epsilon(1e-12));
+                    CHECK(player.velocity.z == doctest::Approx(direction.z * expected).epsilon(1e-12));
+                    CHECK(player.grounded);
+                    CHECK(player.stationaryTicks == (expected == 0 ? 1 : 0));
+                    CHECK(player.position.x - previous.position.x
+                          == doctest::Approx(player.velocity.x * tick_seconds).epsilon(1e-12));
+                    CHECK(player.position.z - previous.position.z
+                          == doctest::Approx(player.velocity.z * tick_seconds).epsilon(1e-12));
+                }
+                CHECK(knifeCurve.size() * tick_seconds * 1000 == 148.4375);
+                const auto stopped = player.position;
+                step({0, 0});
+                CHECK(player.position == stopped);
+                CHECK(player.stationaryTicks == 2);
+            }
+        }
+    }
+}
+
 TEST_CASE("Replaying the same packed inputs gives bit-identical player state")
 {
     const auto rules = MovementRules::load(upstreamRules);
