@@ -1,5 +1,20 @@
 # Handoff
 
+## Valorant lighting and wall texture quality on 2026-12-03
+
+`PlayerSettings::valorant_lighting` (default `false`) adds a toggleable **Valorant lighting**
+setting under Settings > Video (RmlUi `vid-valorant-lighting`, ImGui checkbox, CLI
+`--valorant-lighting`), serialized as `"valorant_lighting"` in `settings.json`. When OFF,
+`StaticMap` and `map_shader.inc` preserve the legacy openVaim rendering unchanged. When ON,
+`StaticMap` generates thread-safe CPU mip chains for single-mip `rgba8` material textures
+(keeping lightmaps single-mip), upgrades material samplers to 16x anisotropy with `-0.5` LOD
+bias, and `map_shader.inc` enables normal-mapped `baked_diffuse`, micro-clarity and subtle
+luminance-gradient normals on opaque walls without authored normal maps, safe GGX direct
+specular (ignoring omitted glTF `metallicFactor` when no MR texture is present),
+lightmap-modulated SkyLight IBL with `EnvBRDFApprox`, and highlight-desaturated ACES.
+Built `dev` (`aimval` and `aimval_tests`) and verified `map_shader.inc` with `fxc`; runtime
+visual testing and captures left for Ryan.
+
 ## In-game HUD and minimap on 2026-12-03
 
 `apps/client/ingame_hud.hpp` and `ingame_hud.cpp` add the Valorant-style in-game HUD and
