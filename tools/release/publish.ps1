@@ -85,9 +85,9 @@ try {
     if ($status) { throw 'The build changed the Git tree.' }
     if ($commit) {
         $head = Invoke-Checked git @('rev-parse', 'HEAD')
-        $main = Invoke-Checked git @('rev-parse', 'refs/heads/main')
-        if ($commit -ne $head -or $commit -ne $main) {
-            throw 'Main changed during the build. Rebuild from the current main commit.'
+        & git merge-base --is-ancestor $commit refs/heads/main
+        if ($commit -ne $head -or $LASTEXITCODE -ne 0) {
+            throw 'The build checkout changed or its commit was removed from main.'
         }
     }
     $arguments = @($publish, $Channel, $promotion)

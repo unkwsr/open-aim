@@ -1,7 +1,7 @@
 # AimVal release
 
 Run from a clean checkout in PowerShell. The Release preset builds and tests the
-artifacts. Run `publish-dev.bat` to publish Dev from the current committed `main`.
+artifacts. Run `publish-dev.bat` to publish Dev from the committed tip of `main` at build start.
 A Dev version uses the vcpkg package version and commit ID. Promotion
 reuses the signed manifest and blobs from the current or previous Dev version.
 
