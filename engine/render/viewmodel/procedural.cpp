@@ -17,7 +17,7 @@ constexpr float kSpringSnapV = 0.01f;
 constexpr float kLandShakeIn = 0.05f;
 constexpr float kLandShakeOut = 0.125f;
 constexpr float kLandShakeTotal = kLandShakeIn + kLandShakeOut;
-constexpr float kLandShakeZm = -0.40f;
+constexpr float kLandShakeZm = -0.02f; // The impact scale tops out at 2, capping the dip at 4 cm.
 constexpr float kLandShakeRollDeg = 0.5f;
 
 constexpr float kMeleeAirTau = 0.045f;

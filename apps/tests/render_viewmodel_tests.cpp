@@ -6,6 +6,7 @@
 #include "av/core/json.hpp"
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
@@ -120,12 +121,12 @@ TEST_CASE("viewmodel landing camera shake envelope and melee airborne dip")
     REQUIRE(shake.active());
     shake.advance(0.05f);
     const auto peak = shake.sample();
-    CHECK(peak.eye_y_m == doctest::Approx(-0.40f));
+    CHECK(peak.eye_y_m == doctest::Approx(-0.02f));
     CHECK(peak.roll_rad == doctest::Approx(0.5f * std::numbers::pi_v<float> / 180.0f));
 
     shake.advance(0.0625f);
     const auto mid = shake.sample();
-    CHECK(mid.eye_y_m == doctest::Approx(-0.20f));
+    CHECK(mid.eye_y_m == doctest::Approx(-0.01f));
 
     shake.advance(0.07f);
     CHECK_FALSE(shake.active());
@@ -142,6 +143,66 @@ TEST_CASE("viewmodel landing camera shake envelope and melee airborne dip")
     }
     CHECK(melee.lift() == doctest::Approx(0.0f).epsilon(0.001));
     CHECK(melee.pitch() == doctest::Approx(0.0f).epsilon(0.001));
+}
+
+TEST_CASE("viewmodel landing camera dip stays within four centimetres for jumps and high falls")
+{
+    for (const float speed : {5.0f, 30.0f}) {
+        CAPTURE(speed);
+        av::vm::LandingCameraShake shake;
+        shake.trigger(speed);
+        REQUIRE(shake.active());
+        shake.advance(0.025f);
+        CHECK(shake.sample().eye_y_m == doctest::Approx(-0.02f));
+        shake.advance(0.025f);
+        CHECK(shake.sample().eye_y_m == doctest::Approx(-0.04f));
+        CHECK(shake.sample().roll_rad == doctest::Approx(std::numbers::pi_v<float> / 180.0f));
+        shake.advance(0.0625f);
+        CHECK(shake.sample().eye_y_m == doctest::Approx(-0.02f));
+        shake.advance(0.0625f);
+        CHECK_FALSE(shake.active());
+        CHECK(shake.sample().eye_y_m == 0.0f);
+        CHECK(shake.sample().roll_rad == 0.0f);
+    }
+}
+
+TEST_CASE("DrillSession full jump camera arc at 240 Hz has only a subtle landing dip")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const aimval::Drill arena{"aimval-arena", "Arena", "", "arena", "vandal", "arena.json"};
+    aimval::DrillSession session(source, arena, 0);
+    aimval::PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    aimval::Settings settings{};
+    settings.pitch_limit = 89;
+    constexpr double frame = 1.0 / 240.0;
+    for (int i = 0; i < 120; ++i) {
+        session.advance(frame, nullptr);
+    }
+    const float standing = session.camera(103).eye[1];
+    av::InputSample down, up;
+    const auto jump = player.binds.at("jump").at(0).get<unsigned>();
+    down.edges.push_back({jump, true, 0});
+    up.edges.push_back({jump, false, 0});
+    session.apply_input(down, player, settings);
+    session.apply_input(up, player, settings);
+    float previous = standing;
+    float highest = standing;
+    float lowest = standing;
+    float largest_step = 0.0f;
+    for (int i = 0; i < 480; ++i) {
+        session.advance(frame, nullptr);
+        const float eye = session.camera(103).eye[1];
+        highest = std::max(highest, eye);
+        lowest = std::min(lowest, eye);
+        largest_step = std::max(largest_step, std::abs(eye - previous));
+        previous = eye;
+    }
+    CHECK(highest > standing + 0.8f);
+    CHECK(lowest >= standing - 0.0401f);
+    CHECK(lowest < standing - 0.035f);
+    CHECK(largest_step < 0.06f);
+    CHECK(previous == doctest::Approx(standing));
 }
 
 TEST_CASE("viewmodel recoil kick-back decays over 0.25s")
