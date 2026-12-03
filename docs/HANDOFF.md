@@ -89,6 +89,8 @@ Commands and results:
 
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 -Fast`: 13 of 13
   tests passed, `AimVal checks passed`.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1` (full, after the
+  review fixes): 23 of 23 tests passed, `AimVal checks passed`.
 - `node --test services/workshop/test/workshop.test.js`: 11 passed. The same test runs as
   ctest `aimval_workshop_service`.
 - `aimval_data_tool migrate-preview` against this PC's `%APPDATA%\AimTrainer`: 41 keys, 6
