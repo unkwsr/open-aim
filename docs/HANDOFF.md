@@ -27,7 +27,16 @@ Done:
   and saves JSON and PNG evidence under `build/validation/m1/`.
 - Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1` from the repo root.
   It builds and runs `aimval_tests`, checks inventory stability when upstream is available,
-  and scans simulation includes and repo text.
+  and scans simulation includes and repo text. `tools\check.ps1 -Fast` skips bootstrap and the
+  tests labelled `slow` (map collision, movement and drill traces, network simulator), about
+  340 s of serialized map loading.
+- Parallel workers: each checkout is its own git worktree. Run `tools\worktree-setup.ps1` inside
+  it first: it links `.tools`, `.upstream`, `assets-local` and `content` from the main checkout and
+  configures the dev preset. Verify with `cmake --build --preset dev`, the test executables for the
+  touched code, and `tools\check.ps1 -Fast` once before committing. A change to `engine/sim`,
+  movement, collision, netcode or traces also runs `ctest --preset dev -L slow`. Run the full
+  `tools\check.ps1` once on the merged tree, not once per worktree. One inspected client capture
+  per fix; long matrices and release checks wait for the merged build.
 - Server hosting scaffold (F1.0, see `docs/SERVER_HOSTING.md`): headless `aimval_server`
   (128 Hz tick loop, UDP status query, console `status`, `stop`, `help`), ARM64 Linux build in
   Docker on `noodleserver` (manylinux glibc 2.28 to match the Pelican yolk, static libstdc++),

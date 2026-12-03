@@ -55,7 +55,12 @@
       "name": "dev",
       "configurePreset": "dev",
       "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error" }
+      "execution": { "noTestsAction": "error", "jobs": 4 }
+    },
+    {
+      "name": "dev-fast",
+      "inherits": "dev",
+      "filter": { "exclude": { "label": "slow" } }
     },
     {
       "name": "release",

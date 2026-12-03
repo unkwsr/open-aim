@@ -156,7 +156,7 @@ Every upstream feature has a row in [parity/parity.json](parity/parity.json) wit
 
 ## UI
 
-First pass (M6a): plain Dear ImGui menus with every function the lobby, settings and results need, so Ryan can test feel as early as possible. Second pass (M6b): screens become RmlUi documents ported from upstream's DOM and CSS. The esports look in `app/theme-esports.css` becomes `data/ui/theme.rcss` with named color, type and spacing tokens; screens never hardcode colors. Ryan's interface rules (ai-brain `preferences/ui-ux.md` and `communication-style.md`) apply to anything AimVal adds: no eyebrow labels, no subtitles under titles, sentence case, no em or en dashes in copy. Text upstream already ships is ported as is, then fixed only where it breaks those rules.
+First pass (M6a): plain Dear ImGui menus with every function the lobby, settings and results need, so Ryan can test feel as early as possible. Second pass (M6b): screens become RmlUi documents ported from upstream's DOM and CSS. The esports look in `app/theme-esports.css` becomes `data/ui/theme.rcss` with named color, type and spacing tokens; screens never hardcode colors. Ryan's interface rules apply to anything AimVal adds: no eyebrow labels, no subtitles under titles, sentence case, no em or en dashes in copy. Text upstream already ships is ported as is, then fixed only where it breaks those rules.
 
 In-round HUD (crosshair, ammo, score, wave counter, FPS meter, hit markers) is drawn by the renderer directly, not by RmlUi, so a round never pays for layout.
 

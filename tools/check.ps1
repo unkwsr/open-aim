@@ -1,15 +1,19 @@
+# -Fast skips bootstrap and the tests labelled slow (map terrain, traces, network).
+# Workers use it; run the full check once on the merged result.
+param([switch]$Fast)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
-    & "$PSScriptRoot/bootstrap.ps1"
+    if (-not $Fast) { & "$PSScriptRoot/bootstrap.ps1" }
     & "$PSScriptRoot/devshell.ps1"
 
     & cmake --preset dev
     if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)." }
     & cmake --build --preset dev
     if ($LASTEXITCODE -ne 0) { throw "CMake build failed (exit $LASTEXITCODE)." }
-    & ctest --preset dev
+    $testPreset = if ($Fast) { 'dev-fast' } else { 'dev' }
+    & ctest --preset $testPreset
     if ($LASTEXITCODE -ne 0) { throw "CTest failed (exit $LASTEXITCODE)." }
 
     $upstream = @($env:AIMVAL_UPSTREAM, (Join-Path $root '.upstream/open-aim')) |

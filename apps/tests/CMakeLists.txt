@@ -69,12 +69,13 @@ target_compile_definitions(aimval_tests PRIVATE
 )
 add_test(NAME aimval_tests COMMAND aimval_tests)
 add_test(NAME aimval_map_collision COMMAND aimval_tests --check-map-collision)
-set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain
+    LABELS slow)
 foreach(trace walk strafe jump crouch shift wall step)
     add_test(NAME aimval_trace_${trace}
         COMMAND aimval_tests --trace "${PROJECT_SOURCE_DIR}/traces/ascent-${trace}.jsonl")
     set_tests_properties(aimval_trace_${trace} PROPERTIES
-        SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+        SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain LABELS slow)
 endforeach()
 foreach(weapon vandal phantom sheriff operator)
     add_test(NAME aimval_shot_${weapon}
@@ -82,7 +83,8 @@ foreach(weapon vandal phantom sheriff operator)
 endforeach()
 
 add_test(NAME aimval_drill_traces COMMAND aimval_tests --trace)
-set_tests_properties(aimval_drill_traces PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+set_tests_properties(aimval_drill_traces PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain
+    LABELS slow)
 
 add_executable(aimval_drills sim_scene_doc_cli.cpp sim_drill_cli.cpp)
 set_property(SOURCE sim_scene_doc_cli.cpp APPEND PROPERTY
@@ -92,7 +94,7 @@ target_compile_definitions(aimval_drills PRIVATE AV_TEST_SOURCE_ROOT="${PROJECT_
 
 add_test(NAME aimval_net_simulator COMMAND aimval_netbot --simulate)
 set_tests_properties(aimval_net_simulator PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-    SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+    SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain LABELS slow)
 
 if(AIMVAL_HEADLESS)
     return()

@@ -8,11 +8,12 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools/skins/extract-killbanners.ps1
 param(
     [string]$Assets = $(if ($env:AIMVAL_ASSETS) { $env:AIMVAL_ASSETS } else { 'C:/Users/Ryan/source/repos/AimVal/assets-local' }),
-    [string]$GameGuard = 'C:/Users/Ryan/Documents/ai-brain/tools/game-guard.mjs',
+    [string]$GameGuard = '',
     [string]$Cue4ParseDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (-not $GameGuard) { $GameGuard = Join-Path $root 'tools/game-guard.mjs' }
 Push-Location -LiteralPath $root
 try {
     & node $GameGuard

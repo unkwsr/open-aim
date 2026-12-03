@@ -7,7 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$guard = 'C:/Users/Ryan/Documents/ai-brain/tools/game-guard.mjs'
+$guard = (Join-Path $root 'tools/game-guard.mjs')
 $gameState = & node $guard
 $guardExit = $LASTEXITCODE
 $gameState | Write-Host
