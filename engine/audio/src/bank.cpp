@@ -156,15 +156,25 @@ std::set<std::string> ambient_tokens(std::string value, std::string_view map)
         value.erase(0, first);
     }
     std::string lower;
-    for (const unsigned char c : value) {
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        const auto c = static_cast<unsigned char>(value[i]);
+        const auto previous = i ? static_cast<unsigned char>(value[i - 1]) : 0;
+        const auto next = i + 1 < value.size() ? static_cast<unsigned char>(value[i + 1]) : 0;
+        if (i && std::isupper(c) && (std::islower(previous) || std::isdigit(previous) ||
+            (std::isupper(previous) && std::islower(next)))) {
+            lower.push_back(' ');
+        }
         lower.push_back(std::isalnum(c) ? static_cast<char>(std::tolower(c)) : ' ');
     }
     std::set<std::string> result;
     std::istringstream words(lower);
     for (std::string word; words >> word;) {
-        if (word != "play" && word != "bg" && word != "bgfx" && word != "emitter" &&
+        if (word != "play" && word != "bg" && word != "bgfx" && word != "amb" && word != "emitter" &&
             word != map) result.insert(std::move(word));
     }
+    // Duality's portal bed is extracted under its Wwise event name, Ether Arc.
+    if (result.contains("portal")) result.insert("ether");
+    if (result.contains("ether")) result.insert("portal");
     return result;
 }
 

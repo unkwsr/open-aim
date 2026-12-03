@@ -9,6 +9,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <set>
 
 namespace {
 
@@ -272,6 +273,17 @@ TEST_CASE("Map ambience manifest starts extracted clips for every map")
     Mixer mixer;
     for (auto item = manifest.at("maps").begin(); item != manifest.at("maps").end(); ++item) {
         CAPTURE(item.key());
-        CHECK(bank.play_ambience(mixer, item.key()) > 0);
+        std::set<std::string> global_events;
+        std::set<std::string> spatial_emitters;
+        for (const auto& emitter : item.value().at("emitters")) {
+            const auto event = emitter.at("event").get<std::string>();
+            if (emitter.value("mode", std::string{}) == "3d") {
+                spatial_emitters.insert(event + emitter.at("position").dump());
+            } else {
+                global_events.insert(event);
+            }
+        }
+        CHECK(bank.play_ambience(mixer, item.key()) ==
+              spatial_emitters.size() + global_events.size());
     }
 }
