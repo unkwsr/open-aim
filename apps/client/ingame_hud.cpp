@@ -87,7 +87,7 @@ constexpr char minimap_shader[] = R"(
         if (r > 1.0) discard;
 
         const float edge_aa = smoothstep(1.0, 0.985, r);
-        float4 out_col = float4(0.050, 0.066, 0.088, 0.78);
+        float4 out_col = float4(0.095, 0.110, 0.105, 0.985);
 
         // Rotate screen offset (sy < 0 is forward) into world XZ then map UV.
         const float cos_y = player_uv.z;
@@ -97,20 +97,10 @@ constexpr char minimap_shader[] = R"(
         const float2 uv = player_uv.xy + float2(wx * scale_uv.x, wz * scale_uv.y);
         const float4 map_col = map_tex.Sample(map_samp, uv);
 
-        // Tint minimap geometry cool light grey-blue over the dark radar dish.
-        const float3 map_rgb = lerp(float3(0.45, 0.53, 0.63), float3(0.84, 0.90, 0.96), map_col.rgb);
-        out_col.rgb = lerp(out_col.rgb, map_rgb, map_col.a * 0.92);
-
-        // Subtle 90-degree forward FOV cone.
-        if (vertex.local.y < 0.0 && abs(vertex.local.x) < -vertex.local.y && r < 0.88) {
-            const float cone_fade = (1.0 - r / 0.88) * 0.11;
-            out_col.rgb = lerp(out_col.rgb, float3(0.85, 0.95, 1.0), cone_fade);
-        }
-
-        // Crisp outer rim.
-        const float rim = smoothstep(0.968, 0.982, r) * smoothstep(1.0, 0.988, r);
-        out_col.rgb = lerp(out_col.rgb, float3(0.78, 0.84, 0.90), rim * 0.65);
-        out_col.a = max(out_col.a, rim * 0.75) * edge_aa;
+        // Valorant minimap geometry: muted grey walls over a dark green-grey dish.
+        const float3 map_rgb = lerp(float3(0.24, 0.26, 0.25), float3(0.63, 0.65, 0.63), map_col.rgb);
+        out_col.rgb = lerp(out_col.rgb, map_rgb, map_col.a * 0.95);
+        out_col.a = max(out_col.a, map_col.a * 0.95) * edge_aa;
         return out_col;
     }
 )";
@@ -160,17 +150,20 @@ ImU32 rgba_u32(float r, float g, float b, float a)
         static_cast<int>(std::clamp(a, 0.f, 1.f) * 255.f));
 }
 
-void add_chamfered_quad(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImVec2 p2, ImVec2 p3, ImU32 fill)
-{
-    const ImVec2 pts[4] = {p0, p1, p2, p3};
-    dl->AddConvexPolyFilled(pts, 4, fill);
-}
-
 void draw_centered_text(ImDrawList* dl, ImFont* font, float size, ImVec2 center,
                         ImU32 color, const char* text)
 {
     const ImVec2 dim = font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
     const ImVec2 pos(center.x - dim.x * 0.5f, center.y - dim.y * 0.5f);
+    dl->AddText(font, size, {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 175), text);
+    dl->AddText(font, size, pos, color, text);
+}
+
+void draw_right_text(ImDrawList* dl, ImFont* font, float size, ImVec2 right_center,
+                     ImU32 color, const char* text)
+{
+    const ImVec2 dim = font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
+    const ImVec2 pos(right_center.x - dim.x, right_center.y - dim.y * 0.5f);
     dl->AddText(font, size, {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 175), text);
     dl->AddText(font, size, pos, color, text);
 }
@@ -239,9 +232,9 @@ IngameHud::IngameHud(ID3D11Device* device, const std::filesystem::path& root)
         const auto arial = std::filesystem::path(windows) / "Fonts/arialbd.ttf";
         const auto font_path = std::filesystem::exists(bahn) ? bahn : arial;
         if (std::filesystem::exists(font_path)) {
-            font_big_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 44.f);
-            font_med_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 26.f);
-            font_small_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 15.f);
+            font_big_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 48.f);
+            font_med_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 32.f);
+            font_small_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 18.f);
         }
     }
     ComPtr<ID3D11DeviceContext> ctx;
@@ -301,12 +294,16 @@ void IngameHud::load_sprites()
 {
     (void)load_sprite("ui/hud/ammo_icon.png", ammo_icon_);
     (void)load_sprite("ui/hud/minimap_player.png", player_arrow_);
-    (void)load_sprite("ui/hud/minimap_ring.png", minimap_ring_);
+    (void)load_sprite("ui/hud/minimap_backing.png", minimap_backing_);
     (void)load_sprite("ui/hud/frames/bottom_outline.png", bottom_outline_);
     (void)load_sprite("ui/hud/frames/bottom_separator.png", bottom_separator_);
     (void)load_sprite("ui/hud/frames/charge_ornament.png", charge_ornament_);
     (void)load_sprite("ui/hud/frames/top_ornament.png", top_ornament_);
     (void)load_sprite("ui/hud/frames/top_endpoint.png", top_endpoint_);
+    (void)load_sprite("ui/hud/frames/score_backing.png", score_backing_);
+    (void)load_sprite("ui/hud/frames/timer_center.png", timer_center_);
+    (void)load_sprite("ui/hud/frames/ability_backing.png", ability_backing_);
+    (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
     for (int n = 1; n <= 4; ++n) {
         for (int k = 1; k <= n; ++k) {
             (void)load_sprite(
@@ -427,21 +424,27 @@ void IngameHud::draw_minimap(ID3D11DeviceContext* ctx, unsigned width, unsigned 
     if (!has_map_ || !map_srv_) {
         return;
     }
-    const float radius_px = 108.f * scale;
-    const float cx_px = 18.f * scale + radius_px;
-    const float cy_px = 44.f * scale + radius_px;
+    const float backing_r = 140.f * scale;
+    const float map_r = 135.f * scale;
+    const float cx_px = 12.f * scale + backing_r;
+    const float cy_px = 12.f * scale + backing_r;
     const float w = static_cast<float>(width);
     const float h = static_cast<float>(height);
 
+    // FModel circular minimap backing: dark dish and crisp outer rim.
+    draw_sprite(ctx, minimap_backing_,
+                {cx_px - backing_r, cy_px - backing_r, backing_r * 2.f, backing_r * 2.f},
+                width, height, {0.86f, 0.89f, 0.88f, 0.96f});
+
     const float u0 = static_cast<float>(data.player_x * scale_u_ + offset_u_);
     const float v0 = static_cast<float>(data.player_z * scale_v_ + offset_v_);
-    constexpr float view_radius_meters = 52.f;
+    constexpr float view_radius_meters = 90.f;
 
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (SUCCEEDED(ctx->Map(minimap_cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
         MinimapConstants constants{};
         constants.rect = {cx_px / w * 2.f - 1.f, 1.f - cy_px / h * 2.f,
-                          radius_px * 2.f / w, radius_px * 2.f / h};
+                          map_r * 2.f / w, map_r * 2.f / h};
         constants.player_uv = {u0, v0, std::cos(data.player_yaw), std::sin(data.player_yaw)};
         constants.scale_uv = {static_cast<float>(view_radius_meters * scale_u_),
                               static_cast<float>(view_radius_meters * scale_v_), 0.f, 0.f};
@@ -459,16 +462,8 @@ void IngameHud::draw_minimap(ID3D11DeviceContext* ctx, unsigned width, unsigned 
     ctx->PSSetSamplers(0, 1, minimap_sampler_.GetAddressOf());
     ctx->Draw(4, 0);
 
-    // Draw actual FModel minimap ring around the dish.
-    if (minimap_ring_.view) {
-        const float ring_r = radius_px * 1.03f;
-        draw_sprite(ctx, minimap_ring_,
-                    {cx_px - ring_r, cy_px - ring_r, ring_r * 2.f, ring_r * 2.f},
-                    width, height, {0.82f, 0.88f, 0.94f, 0.72f});
-    }
-
     // Draw player arrow pointing UP (-90 deg from right-pointing texture).
-    const float arrow_sz = 16.f * scale;
+    const float arrow_sz = 18.f * scale;
     draw_sprite(ctx, player_arrow_,
                 {cx_px - arrow_sz * 0.5f, cy_px - arrow_sz * 0.5f, arrow_sz, arrow_sz},
                 width, height, {0.96f, 0.98f, 1.0f, 0.96f},
@@ -494,35 +489,67 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
     draw_minimap(ctx, width, height, data, scale);
 
-    // Bottom-center FModel HUD frames, separators, charge ornaments, charge segments, ability icons, ammo icon.
+    // Bottom HUD layout follows Widget_BottomHUD at 1920x1080: 844 px content row,
+    // 206 px side outlines, 432 px ability strip, and 5 px bottom offset.
     const float cx = static_cast<float>(width) * 0.5f;
-    const float slot_w = 66.f * scale;
-    const float slot_gap = 12.f * scale;
-    const float bar_w = slot_w * 4.f + slot_gap * 3.f;
-    const float bar_x0 = cx - bar_w * 0.5f;
-    const float hud_y = static_cast<float>(height) - 94.f * scale;
+    const float slot_w = 108.f * scale;
+    const float ability_w = 96.f * scale;
+    const float ability_h = 20.f * scale;
+    const float bar_bottom = static_cast<float>(height) - 30.f * scale;
+    const float bar_left = cx - 422.f * scale;
+    const float charge_top = static_cast<float>(height) - 86.f * scale;
+    const float icon_cy = static_cast<float>(height) - 105.f * scale;
 
-    // Left health outline (TX_bottomhud_outline) & right mirrored ammo outline.
-    const float out_w = 156.f * scale;
-    const float out_h = 48.f * scale;
-    draw_sprite(ctx, bottom_outline_,
-                {bar_x0 - out_w - 6.f * scale, hud_y + 18.f * scale, out_w, out_h},
-                width, height, {0.90f, 0.93f, 0.96f, 0.85f}, 0.f, false);
-    draw_sprite(ctx, bottom_outline_,
-                {bar_x0 + bar_w + 6.f * scale, hud_y + 18.f * scale, out_w, out_h},
-                width, height, {0.90f, 0.93f, 0.96f, 0.85f}, 0.f, true);
+    // Subtle ability-strip backing; the FModel frame texture is not used because
+    // its baked top line sits above the icons instead of on the charge row.
+    const float ability_bg_w = 256.f * scale;
+    const float ability_bg_h = 100.f * scale;
+    draw_sprite(ctx, ability_backing_,
+                {cx - ability_bg_w, bar_bottom - ability_bg_h, ability_bg_w, ability_bg_h},
+                width, height, {0.020f, 0.026f, 0.030f, 0.14f}, 0.f, false);
+    draw_sprite(ctx, ability_backing_,
+                {cx, bar_bottom - ability_bg_h, ability_bg_w, ability_bg_h},
+                width, height, {0.020f, 0.026f, 0.030f, 0.14f}, 0.f, true);
+    draw_sprite(ctx, bottom_separator_,
+                {cx - 256.f * scale, charge_top, 512.f * scale, 1.f * scale},
+                width, height, {0.90f, 0.93f, 0.95f, 0.44f});
 
-    // Top-center FModel ornaments flanking the timer.
-    const float top_y = 14.f * scale;
-    const float hex_hw = 50.f * scale;
-    const float orn_w = 56.f * scale;
-    const float orn_h = 46.f * scale;
-    draw_sprite(ctx, top_ornament_,
-                {cx - hex_hw - orn_w * 0.65f, top_y + 4.f * scale, orn_w, orn_h},
-                width, height, {0.90f, 0.93f, 0.96f, 0.78f}, 0.f, false);
-    draw_sprite(ctx, top_ornament_,
-                {cx + hex_hw - orn_w * 0.35f, top_y + 4.f * scale, orn_w, orn_h},
-                width, height, {0.90f, 0.93f, 0.96f, 0.78f}, 0.f, true);
+    // Left health outline (TX_bottomhud_outline) and right mirrored ammo outline.
+    const float out_w = 206.f * scale;
+    const float out_h = 56.f * scale;
+    draw_sprite(ctx, bottom_outline_, {bar_left, bar_bottom - out_h, out_w, out_h},
+                width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, false);
+    draw_sprite(ctx, bottom_outline_, {cx + 216.f * scale, bar_bottom - out_h, out_w, out_h},
+                width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, true);
+
+    // Top-center timer plate, score plates, ornaments, and the thin wing lines.
+    const float top_line_y = 17.f * scale;
+    const float wing_len = 441.f * scale;
+    draw_sprite(ctx, top_ornament_, {cx - 210.f * scale, -6.f * scale, 128.f * scale, 128.f * scale},
+                width, height, {0.92f, 0.94f, 0.96f, 0.34f}, 0.f, false);
+    draw_sprite(ctx, top_ornament_, {cx + 82.f * scale, -6.f * scale, 128.f * scale, 128.f * scale},
+                width, height, {0.92f, 0.94f, 0.96f, 0.34f}, 0.f, true);
+    draw_sprite(ctx, bottom_separator_,
+                {cx - 150.f * scale - wing_len, top_line_y, wing_len, 1.1f * scale},
+                width, height, {0.96f, 0.97f, 0.98f, 0.50f});
+    draw_sprite(ctx, bottom_separator_,
+                {cx + 150.f * scale, top_line_y, wing_len, 1.1f * scale},
+                width, height, {0.96f, 0.97f, 0.98f, 0.50f});
+    draw_sprite(ctx, bottom_separator_,
+                {cx - 591.f * scale - 6.f * scale, top_line_y, 6.f * scale, 2.4f * scale},
+                width, height, {0.96f, 0.97f, 0.98f, 0.72f});
+    draw_sprite(ctx, bottom_separator_,
+                {cx + 591.f * scale, top_line_y, 6.f * scale, 2.4f * scale},
+                width, height, {0.96f, 0.97f, 0.98f, 0.72f});
+
+    draw_sprite(ctx, timer_center_, {cx - 62.f * scale, 18.f * scale, 124.f * scale, 45.f * scale},
+                width, height, {0.55f, 0.57f, 0.58f, 0.55f});
+    if (data.show_scores) {
+        draw_sprite(ctx, score_backing_, {cx - 112.f * scale - 44.f * scale, 21.f * scale, 88.f * scale, 38.f * scale},
+                    width, height, {0.55f, 0.58f, 0.60f, 0.30f}, 0.f, false);
+        draw_sprite(ctx, score_backing_, {cx + 112.f * scale - 44.f * scale, 21.f * scale, 88.f * scale, 38.f * scale},
+                    width, height, {0.55f, 0.58f, 0.60f, 0.30f}, 0.f, true);
+    }
 
     int agent_idx = -1;
     if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
@@ -531,60 +558,59 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
     for (int i = 0; i < 4; ++i) {
         const auto& slot = data.abilities[i];
-        const float sx = bar_x0 + i * (slot_w + slot_gap);
-        const float slot_cx = sx + slot_w * 0.5f;
+        const float slot_cx = cx + (static_cast<float>(i) - 1.5f) * slot_w;
 
         if (i < 3) {
             draw_sprite(ctx, bottom_separator_,
-                        {sx + slot_w - 1.f * scale, hud_y + 18.f * scale, slot_gap + 2.f * scale, 2.5f * scale},
-                        width, height, {0.86f, 0.90f, 0.95f, 0.72f});
+                        {slot_cx + slot_w * 0.5f - 1.f * scale, charge_top,
+                         slot_w - ability_w + 2.f * scale, 1.f * scale},
+                        width, height, {0.90f, 0.93f, 0.95f, 0.64f});
         }
 
         if (agent_idx >= 0) {
-            const float icon_sz = 34.f * scale;
-            std::array<float, 4> tint{0.72f, 0.75f, 0.80f, 0.32f};
+            const float icon_sz = 45.f * scale;
+            std::array<float, 4> tint{0.62f, 0.66f, 0.70f, 0.38f};
             if (slot.active || slot.primed) {
                 tint = {0.34f, 0.94f, 0.72f, 1.0f};
             } else if (slot.available && slot.charges > 0) {
-                tint = {0.96f, 0.97f, 0.98f, 0.95f};
+                tint = {0.96f, 0.97f, 0.98f, 0.96f};
             }
             draw_sprite(ctx, ability_icons_[agent_idx][i],
-                        {sx + (slot_w - icon_sz) * 0.5f,
-                         hud_y + (i == 3 ? 0.f : 4.f) * scale, icon_sz, icon_sz},
+                        {slot_cx - icon_sz * 0.5f, icon_cy - icon_sz * 0.5f, icon_sz, icon_sz},
                         width, height, tint);
         }
 
-        // Actual FModel charge base ornament & charge segments.
-        const float cr_w = 56.f * scale;
-        const float cr_h = 12.f * scale;
-        const float cr_x = slot_cx - cr_w * 0.5f;
-        const float cr_y = hud_y + 45.f * scale;
-        draw_sprite(ctx, charge_ornament_, {cr_x, cr_y + 2.f * scale, cr_w, cr_h},
-                    width, height, {0.86f, 0.90f, 0.95f, slot.available ? 0.78f : 0.35f});
+        // Charge base ornament and 96x20 charge segments.
+        draw_sprite(ctx, charge_ornament_,
+                    {slot_cx - ability_w * 0.5f, charge_top, ability_w, ability_h},
+                    width, height, {0.88f, 0.91f, 0.94f, slot.available ? 0.60f : 0.30f});
 
         const int segs = std::clamp(i == 3 ? 1 : slot.max_charges, 1, 4);
-        const float seg_w = 50.f * scale;
-        const float seg_h = 8.f * scale;
         for (int s = 0; s < segs; ++s) {
             const bool filled = slot.available && (i == 3 ? slot.charges > 0 : s < slot.charges);
-            std::array<float, 4> scol{0.60f, 0.64f, 0.70f, 0.28f};
+            std::array<float, 4> scol{0.62f, 0.66f, 0.70f, 0.30f};
             if (slot.active || slot.primed) {
                 scol = {0.34f, 0.94f, 0.72f, 0.96f};
             } else if (filled) {
-                scol = {0.94f, 0.96f, 0.98f, 0.90f};
+                scol = {0.94f, 0.96f, 0.98f, 0.92f};
             }
             draw_sprite(ctx, charge_segs_[segs - 1][s],
-                        {slot_cx - seg_w * 0.5f, cr_y + 1.f * scale, seg_w, seg_h},
+                        {slot_cx - ability_w * 0.5f, charge_top, ability_w, ability_h},
                         width, height, scol);
         }
     }
 
     if (!data.is_melee) {
-        const float am_x_start = bar_x0 + bar_w + 22.f * scale;
-        const float icon_sz = 18.f * scale;
         draw_sprite(ctx, ammo_icon_,
-                    {am_x_start + 86.f * scale, hud_y + 27.f * scale, icon_sz, icon_sz},
+                    {cx + 406.f * scale, static_cast<float>(height) - 87.f * scale,
+                     24.f * scale, 24.f * scale},
                     width, height, {0.92f, 0.94f, 0.97f, 0.92f});
+    }
+    if (data.armor > 0) {
+        draw_sprite(ctx, armor_icon_,
+                    {cx - 438.f * scale, static_cast<float>(height) - 90.f * scale,
+                     34.f * scale, 34.f * scale},
+                    width, height, {0.94f, 0.96f, 0.98f, 0.88f});
     }
 
     // 2. ImGui DrawList pass: crisp chamfered frames, pips, markers, and Bahnschrift readouts.
@@ -603,10 +629,11 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
     // Minimap enemy dots.
     if (has_map_) {
-        const float radius_px = 108.f * scale;
-        const float mm_cx = 18.f * scale + radius_px;
-        const float mm_cy = 44.f * scale + radius_px;
-        constexpr float view_radius_meters = 52.f;
+        const float radius_px = 135.f * scale;
+        const float mm_cx = 12.f * scale + 140.f * scale;
+        const float mm_cy = 12.f * scale + 140.f * scale;
+        dl->AddCircle({mm_cx, mm_cy}, 140.f * scale, IM_COL32(224, 230, 234, 120), 96, 1.4f * scale);
+        constexpr float view_radius_meters = 90.f;
         const float cos_y = std::cos(data.player_yaw);
         const float sin_y = std::sin(data.player_yaw);
         for (const auto& m : data.markers) {
@@ -623,124 +650,84 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                 ny = ny / len * 0.92f;
             }
             const ImVec2 pt(mm_cx + nx * radius_px, mm_cy + ny * radius_px);
-            const float r_dot = (clamped ? 4.2f : 5.2f) * scale;
+            const float r_dot = (clamped ? 3.8f : 4.5f) * scale;
             const ImU32 col = m.enemy ? IM_COL32(255, 70, 85, 240) : IM_COL32(86, 232, 184, 240);
-            dl->AddCircleFilled(pt, r_dot + 1.5f * scale, IM_COL32(10, 12, 16, 220), 16);
+            dl->AddCircleFilled(pt, r_dot + 1.2f * scale, IM_COL32(10, 12, 16, 200), 16);
             dl->AddCircleFilled(pt, r_dot, col, 16);
         }
     }
 
-    // Top-center timer + score wings.
-    const float hex_hh = 20.f * scale;
-    const float hex_cy = top_y + hex_hh;
-    const ImVec2 hex[6] = {
-        {cx - hex_hw, hex_cy},
-        {cx - hex_hw * 0.72f, hex_cy - hex_hh},
-        {cx + hex_hw * 0.72f, hex_cy - hex_hh},
-        {cx + hex_hw, hex_cy},
-        {cx + hex_hw * 0.72f, hex_cy + hex_hh},
-        {cx - hex_hw * 0.72f, hex_cy + hex_hh},
-    };
-    dl->AddConvexPolyFilled(hex, 6, IM_COL32(18, 22, 28, 175));
-    dl->AddPolyline(hex, 6, IM_COL32(230, 236, 242, 140), ImDrawFlags_Closed, 1.4f * scale);
-
+    // Top-center timer and score readouts, 22/28 pt in the UMG reference.
     const int total_sec = std::max(0, static_cast<int>(std::floor(data.timer_seconds)));
     const auto timer_str = std::format("{}:{:02d}", total_sec / 60, total_sec % 60);
-    draw_centered_text(dl, f_med, 26.f * scale, {cx, hex_cy}, IM_COL32(246, 248, 250, 250),
+    draw_centered_text(dl, f_med, 28.f * scale, {cx, 40.5f * scale}, IM_COL32(250, 251, 252, 250),
                        timer_str.c_str());
 
     if (data.show_scores) {
-        const float wing_gap = 12.f * scale;
-        const float wing_w = 112.f * scale;
-        const float wing_hh = 16.f * scale;
-        const float bevel = 14.f * scale;
-
-        // Left teal wing.
-        const float lx1 = cx - hex_hw - wing_gap;
-        const float lx0 = lx1 - wing_w;
-        add_chamfered_quad(dl,
-            {lx0, hex_cy - wing_hh}, {lx1, hex_cy - wing_hh},
-            {lx1 - bevel, hex_cy + wing_hh}, {lx0 + bevel, hex_cy + wing_hh},
-            IM_COL32(42, 128, 118, 138));
-        dl->AddLine({lx0 - 18.f * scale, hex_cy - wing_hh}, {lx1 + 2.f * scale, hex_cy - wing_hh},
-                    IM_COL32(235, 240, 245, 165), 1.3f * scale);
-        dl->AddLine({lx0, hex_cy + wing_hh}, {lx1 - bevel, hex_cy + wing_hh},
-                    IM_COL32(235, 240, 245, 110), 1.1f * scale);
         const auto left_str = std::format("{}", data.left_score);
-        draw_centered_text(dl, f_med, 24.f * scale, {lx1 - 28.f * scale, hex_cy},
+        draw_centered_text(dl, f_med, 22.f * scale, {cx - 112.f * scale, 40.f * scale},
                            IM_COL32(246, 248, 250, 245), left_str.c_str());
-
-        // Right red wing.
-        const float rx0 = cx + hex_hw + wing_gap;
-        const float rx1 = rx0 + wing_w;
-        add_chamfered_quad(dl,
-            {rx0, hex_cy - wing_hh}, {rx1, hex_cy - wing_hh},
-            {rx1 - bevel, hex_cy + wing_hh}, {rx0 + bevel, hex_cy + wing_hh},
-            IM_COL32(175, 52, 58, 138));
-        dl->AddLine({rx0 - 2.f * scale, hex_cy - wing_hh}, {rx1 + 18.f * scale, hex_cy - wing_hh},
-                    IM_COL32(235, 240, 245, 165), 1.3f * scale);
-        dl->AddLine({rx0 + bevel, hex_cy + wing_hh}, {rx1, hex_cy + wing_hh},
-                    IM_COL32(235, 240, 245, 110), 1.1f * scale);
         const auto right_str = std::format("{}", data.right_score);
-        draw_centered_text(dl, f_med, 24.f * scale, {rx0 + 28.f * scale, hex_cy},
+        draw_centered_text(dl, f_med, 22.f * scale, {cx + 112.f * scale, 40.f * scale},
                            IM_COL32(246, 248, 250, 245), right_str.c_str());
     }
 
-    // Bottom-center framing & readouts (health left, keybinds/ult pips center, ammo right).
-    const float hp_x_end = bar_x0 - 22.f * scale;
-
+    // Bottom readouts: health right edge, armor shield left, ammo right edge.
     const auto hp_str = std::format("{}", std::max(0, data.health));
-    draw_centered_text(dl, f_big, 42.f * scale, {hp_x_end - 66.f * scale, hud_y + 38.f * scale},
-                       data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
-                       hp_str.c_str());
+    draw_right_text(dl, f_big, 36.f * scale,
+                    {cx - 315.f * scale, static_cast<float>(height) - 75.f * scale},
+                    data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
+                    hp_str.c_str());
     if (data.armor > 0) {
-        const auto ar_str = std::format("+{}", data.armor);
-        draw_centered_text(dl, f_small, 16.f * scale, {hp_x_end - 114.f * scale, hud_y + 44.f * scale},
-                           IM_COL32(190, 204, 220, 220), ar_str.c_str());
+        const auto ar_str = std::format("{}", data.armor);
+        draw_centered_text(dl, f_small, 14.f * scale,
+                           {cx - 421.f * scale, static_cast<float>(height) - 73.f * scale},
+                           IM_COL32(236, 240, 244, 240), ar_str.c_str());
     }
 
-    // Center ability ult diamond pips & key labels.
+    // Ability key labels and ult points.
     for (int i = 0; i < 4; ++i) {
         const auto& slot = data.abilities[i];
-        const float sx = bar_x0 + i * (slot_w + slot_gap);
-        const float slot_cx = sx + slot_w * 0.5f;
+        const float slot_cx = cx + (static_cast<float>(i) - 1.5f) * 108.f * scale;
 
         if (i == 3 && slot.max_charges > 1) {
             const int count = std::min(slot.max_charges, 8);
             const float pip_step = 8.5f * scale;
             const float pip_x0 = slot_cx - (count - 1) * pip_step * 0.5f;
-            const float pip_y = hud_y + 40.f * scale;
-            const float pr = 3.0f * scale;
+            const float pip_y = static_cast<float>(height) - 64.f * scale;
+            const float pr = 2.6f * scale;
             for (int p = 0; p < count; ++p) {
                 const float px = pip_x0 + p * pip_step;
                 const bool lit = slot.available && p < slot.charges;
                 const ImU32 pcol = slot.active ? IM_COL32(86, 232, 184, 245)
                                  : lit ? IM_COL32(236, 242, 246, 235)
-                                       : IM_COL32(140, 148, 158, 90);
+                                       : IM_COL32(120, 128, 138, 90);
                 const ImVec2 d[4] = {{px, pip_y - pr}, {px + pr, pip_y}, {px, pip_y + pr}, {px - pr, pip_y}};
                 dl->AddConvexPolyFilled(d, 4, pcol);
             }
         }
 
-        draw_centered_text(dl, f_small, 14.f * scale, {slot_cx, hud_y + 66.f * scale},
+        draw_centered_text(dl, f_small, 10.f * scale,
+                           {slot_cx, static_cast<float>(height) - 49.f * scale},
                            slot.available ? IM_COL32(230, 236, 242, 230) : IM_COL32(160, 168, 178, 120),
                            slot.key.c_str());
     }
 
     // Right ammo readout.
-    const float am_x_start = bar_x0 + bar_w + 22.f * scale;
-
     if (data.is_melee) {
-        draw_centered_text(dl, f_med, 28.f * scale, {am_x_start + 74.f * scale, hud_y + 38.f * scale},
+        draw_centered_text(dl, f_med, 28.f * scale,
+                           {cx + 432.f * scale, static_cast<float>(height) - 75.f * scale},
                            IM_COL32(220, 226, 232, 210), "--");
     } else {
         const auto mag_str = std::format("{}", std::max(0, data.magazine));
-        draw_centered_text(dl, f_big, 42.f * scale, {am_x_start + 54.f * scale, hud_y + 38.f * scale},
-                           data.magazine <= 5 ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
-                           mag_str.c_str());
+        draw_right_text(dl, f_big, 36.f * scale,
+                        {cx + 400.f * scale, static_cast<float>(height) - 75.f * scale},
+                        data.magazine <= 5 ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
+                        mag_str.c_str());
         const auto res_str = std::format("{}", std::max(0, data.reserve));
-        draw_centered_text(dl, f_small, 18.f * scale, {am_x_start + 124.f * scale, hud_y + 36.f * scale},
-                           IM_COL32(220, 226, 234, 220), res_str.c_str());
+        draw_right_text(dl, f_small, 16.f * scale,
+                        {cx + 462.f * scale, static_cast<float>(height) - 74.f * scale},
+                        IM_COL32(220, 226, 234, 220), res_str.c_str());
     }
 
     ImGui::Render();

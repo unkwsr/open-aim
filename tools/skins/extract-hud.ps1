@@ -41,10 +41,11 @@ try {
     $pattern = 'UI/InGame/HUD/Abilities/assets/ShippingIcons/Wushu/TX_Wushu_|' +
         'Characters/Sprinter/AbilityIcons/TX_.*Neon_|' +
         'Characters/Deadeye/UI/TX_Chamber_[1234]|' +
-        'UI/InGame/HUD/assets/TX_icon_ammo|' +
+        'UI/InGame/HUD/assets/(TX_icon_ammo|TX_MainHud_AbilityBar_)|' +
         'UI/InGame/HUD/Minimap/TX_Hud_Icons_Minimap_Player_New|' +
-        'UI/InGame/HUD/Minimap/TX_HUD_minimap_background_512x512|' +
-        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_endpoint_top|TX_top_ornamate_TRGA)'
+        'UI/Screens/InGame/HUD/Minimap/Assets/TX_Minimap_backing3|' +
+        'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight|' +
+        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_(endpoint_top|socrebg)|TX_ammo_health_container|TX_top_ornamate_TRGA)'
     Push-Location -LiteralPath $bin
     try {
         & $exe export $pattern $work ue
@@ -85,7 +86,7 @@ try {
 
     & $copy 'UI/InGame/HUD/assets/TX_icon_ammo.png' (Join-Path $dst 'ammo_icon.png')
     & $copy 'UI/InGame/HUD/Minimap/TX_Hud_Icons_Minimap_Player_New.png' (Join-Path $dst 'minimap_player.png')
-    & $copy 'UI/InGame/HUD/Minimap/TX_HUD_minimap_background_512x512.png' (Join-Path $dst 'minimap_ring.png')
+    & $copy 'UI/Screens/InGame/HUD/Minimap/Assets/TX_Minimap_backing3.png' (Join-Path $dst 'minimap_backing.png')
 
     $frames = Join-Path $dst 'frames'
     [void](New-Item -ItemType Directory -Path $frames -Force)
@@ -94,6 +95,12 @@ try {
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_hud_bottom_backing.png' (Join-Path $frames 'bottom_backing.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_top_ornamate_TRGA.png' (Join-Path $frames 'top_ornament.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_character_container_endpoint_top.png' (Join-Path $frames 'top_endpoint.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_character_container_socrebg.png' (Join-Path $frames 'score_backing.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_ammo_health_container.png' (Join-Path $frames 'timer_side.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_ammo_health_containerfull.png' (Join-Path $frames 'timer_center.png')
+    & $copy 'UI/InGame/HUD/assets/TX_MainHud_AbilityBar_Frame.png' (Join-Path $frames 'ability_frame.png')
+    & $copy 'UI/InGame/HUD/assets/TX_MainHud_AbilityBar_DarkBG.png' (Join-Path $frames 'ability_backing.png')
+    & $copy 'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight.png' (Join-Path $frames 'armor_icon.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/AbilityCharges/TX_UI_ChargeBaseOrnament.png' (Join-Path $frames 'charge_ornament.png')
     foreach ($n in 1..4) {
         foreach ($k in 1..$n) {

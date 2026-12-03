@@ -122,10 +122,17 @@ Reviewer checks:
 rotating circular minimap for both Drills and Online Duels, using the exported FModel HUD
 textures (`tools/skins/extract-hud.ps1` -> `assets-local/ui/hud/`) and the packed
 `<map>.minimap.png` / `<map>.minimap.json` transforms from `content/maps/<id>.pack`.
-Verified in a live Release capture on Ascent (`build/validation/hud/hud-vandal.png`) and
-with `ctest --preset dev -LE slow` (12/12 passed). Debug `aimval.exe` link was skipped
-because an existing `--menu-flow` process (PID 27748) held `build/dev/apps/client/aimval.exe`
-open.
+
+The layout is taken from the shipped UMG widgets at the 1920x1080 reference size instead of
+hand-tuned offsets: `Widget_BottomHUD` (844 px content row, 206x56 side outlines, 432 px
+ability strip), `HealthHUDElement_CharacterHUD` (36 pt health, 14 pt shield), the
+`AmmoHUDElement_CharacterHUD` readouts (36 pt loaded, 16 pt reserve, 24 px fire-mode glyph), the
+`GameInfoHUD_Content_v2` timer and score plates (124x45 timer, 88x38 score chevrons, 441 px
+wing lines) and the `AresMinimap_V2` backing (280 px circle at 12,12). Ability elements use
+45 px icons on a 108 px pitch with 96x20 charge bars and 10 pt key labels. Verified in a live
+Release capture on Ascent (`build/validation/hud/hud-vandal-5.png`) and with
+`ctest --preset dev -LE slow` (13/13 passed). Debug `aimval.exe` link was skipped because an
+existing `--menu-flow` process held `build/dev/apps/client/aimval.exe` open.
 
 ## M8 agents and abilities on 2026-12-03
 

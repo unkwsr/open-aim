@@ -114,12 +114,16 @@ private:
 
     Sprite ammo_icon_;
     Sprite player_arrow_;
-    Sprite minimap_ring_;
+    Sprite minimap_backing_;
     Sprite bottom_outline_;
     Sprite bottom_separator_;
     Sprite charge_ornament_;
     Sprite top_ornament_;
     Sprite top_endpoint_;
+    Sprite score_backing_;
+    Sprite timer_center_;
+    Sprite ability_backing_;
+    Sprite armor_icon_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
     // Indexed by [agent: 0=jett, 1=neon, 2=chamber][slot: 0=C, 1=Q, 2=E, 3=X].
