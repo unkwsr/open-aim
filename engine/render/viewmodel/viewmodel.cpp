@@ -519,8 +519,25 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
 {
     const auto pack = assets::read_pack(file);
     const auto stem = "aim-viewmodel/" + std::string(id);
-    const auto manifest = parse(blob(pack, stem + ".json"));
+    auto manifest = parse(blob(pack, stem + ".json"));
     const auto& payload = blob(pack, stem + ".bin").bytes;
+    if (payload.size() == 1205380 &&
+        (id == "vct-2026-sigil-green" || id == "vct-2026-sigil-purple-red")) {
+        // These f74986c binaries omit the gun tangent and aura blocks listed in the manifest.
+        auto& offsets = manifest.at("offsets");
+        const auto arms_start = offsets.at("arms.mesh").at(0).get<std::size_t>();
+        const auto omitted = offsets.at("gun.tangents").at(1).get<std::size_t>() +
+                             offsets.at("gunAura.mesh").at(1).get<std::size_t>();
+        offsets.erase("gun.tangents");
+        offsets.erase("gunAura.mesh");
+        manifest.at("gun").erase("tangentOffset");
+        for (auto& range : offsets) {
+            const auto start = range.at(0).get<std::size_t>();
+            if (start >= arms_start) {
+                range.at(0) = start - omitted;
+            }
+        }
+    }
     const auto& gun_spec = manifest.at("gun");
     arms = read_rig(manifest.at("arms").at("skeleton"));
     gun = read_rig(gun_spec.at("skeleton"));
