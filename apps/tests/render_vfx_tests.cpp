@@ -65,14 +65,17 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
       "levels": { "base": [], "vfx": ["disc"] },
       "effects": { "disc": {
         "type": "mesh", "mesh": "fakelight", "bone": "Root", "alpha": 1, "gradient": [1, 4],
-        "cull": "back",
-        "distort": { "texture": "clouds.png", "scale": [1, 1], "scroll": [0.5, 0.5], "strength": 0.03 },
+        "cull": "back", "fresnelSchlick": true,
+        "distort": { "texture": "clouds.png", "scale": [1, 1], "scroll": [0.5, 0.5], "strength": 0.06, "srgb": true },
         "layers": [ { "texture": "a.png", "clamp": true, "clip": true, "power": 3, "bias": 0.8,
-                      "center": false, "srgb": true,
+                      "center": false, "srgb": true, "polar": true,
                       "waveX": [1, 0.5, 0.2], "waveY": [2, 1, 0.1] } ],
         "radial": { "radius": 0.5, "density": 0.8, "noiseRadius": 0.3, "noiseDensity": 2.2,
                     "mult": 4, "power": 3 },
         "blades": { "inner": 0.1, "outer": 0.5, "count": 4, "depth": 0.35, "base": 0.65 },
+        "turbine": { "bladePower": 3, "bladeAdd": 0.1, "bladeMult": 2, "additivePower": 20,
+                     "additiveMult": 10, "gradientPower": 5, "gradientMult": 3, "add": 0.03,
+                     "subPower": 30, "subMult": 2, "square": true },
         "chroma": { "white": { "alpha": 0.7, "gradient": [1, 2],
                                "radial": { "radius": 0.35 } } },
         "on": ["idle"],
@@ -87,12 +90,15 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
     CHECK(base.alpha == doctest::Approx(1));
     CHECK(base.gradient.y == doctest::Approx(4));
     CHECK(base.cull == "back");
+    CHECK(base.fresnel_schlick);
     CHECK_FALSE(base.vertex_color);
     CHECK_FALSE(base.layers[0].center);
     CHECK(base.layers[0].srgb);
+    CHECK(base.layers[0].polar);
     CHECK(base.color.ramp_floor);
     CHECK(base.distort.texture == "clouds.png");
-    CHECK(base.distort.strength == doctest::Approx(0.03));
+    CHECK(base.distort.strength == doctest::Approx(0.06));
+    CHECK(base.distort.srgb);
     CHECK(base.layers[0].clamp);
     CHECK(base.layers[0].clip);
     CHECK(base.layers[0].bias == doctest::Approx(0.8));
@@ -103,6 +109,10 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
     CHECK(base.radial_shape.x == doctest::Approx(4));
     CHECK(base.blades.y == doctest::Approx(0.5));
     CHECK(base.blade_base == doctest::Approx(0.65));
+    CHECK(base.turbine.enabled);
+    CHECK(base.turbine.blade_power == doctest::Approx(3));
+    CHECK(base.turbine.sub_power == doctest::Approx(30));
+    CHECK(base.turbine.square);
 
     const auto white = av::vfx::parse_descriptor(document, "white").effects[0];
     CHECK(white.alpha == doctest::Approx(0.7));
@@ -208,15 +218,45 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
             CHECK(reticle->on_ads);
             CHECK_FALSE(reticle->on_idle);
             CHECK_FALSE(reticle->on_fire);
+            const auto fake =
+                std::ranges::find(descriptor.effects, "fake-light", &av::vfx::Effect::name);
+            REQUIRE(fake != descriptor.effects.end());
+            CHECK(fake->cull == "back");
+            CHECK(fake->vertex_color);
+            CHECK(fake->layers[0].srgb);
+            const auto turbine =
+                std::ranges::find(descriptor.effects, "turbine", &av::vfx::Effect::name);
+            REQUIRE(turbine != descriptor.effects.end());
+            CHECK(turbine->cull == "back");
+            CHECK(turbine->vertex_color);
+            CHECK(turbine->turbine.enabled);
+            CHECK(turbine->turbine.square == (chroma == "standard"));
+            const auto orb =
+                std::ranges::find(descriptor.effects, "orb", &av::vfx::Effect::name);
+            REQUIRE(orb != descriptor.effects.end());
+            CHECK(orb->cull == "back");
+            CHECK(orb->fresnel_schlick);
+            const auto dome =
+                std::ranges::find(descriptor.effects, "dome-front", &av::vfx::Effect::name);
+            REQUIRE(dome != descriptor.effects.end());
+            REQUIRE(dome->layers.size() == 3);
+            CHECK(dome->layers[1].polar);
+            CHECK_FALSE(dome->layers[1].multiply);
+            CHECK(dome->layers[2].polar);
+            CHECK_FALSE(dome->layers[2].srgb);
             const auto flash =
                 std::ranges::find(descriptor.effects, "muzzle-flash", &av::vfx::Effect::name);
             REQUIRE(flash != descriptor.effects.end());
             CHECK(flash->texture_emission);
             CHECK(flash->layers[0].clamp);
-            CHECK(glm::length(flash->location) == doctest::Approx(0));
-            CHECK(flash->extent.x == doctest::Approx(3.75));
-            CHECK(flash->pivot == doctest::Approx(0.4));
-            CHECK(flash->lifetime == doctest::Approx(0.1));
+            CHECK(flash->layers[0].srgb);
+            CHECK(flash->layers[0].rotate == doctest::Approx(0.5));
+            CHECK(flash->location.x == doctest::Approx(2));
+            CHECK(flash->location.z == doctest::Approx(-0.8));
+            CHECK(flash->rotation.y == doctest::Approx(-4));
+            CHECK(flash->extent.x == doctest::Approx(8));
+            CHECK(flash->pivot == doctest::Approx(0.45));
+            CHECK(flash->lifetime == doctest::Approx(0.14));
             if (chroma == "standard") {
                 CHECK(flash->color.low_rgb.x == doctest::Approx(2.5));
             }
@@ -264,6 +304,26 @@ TEST_CASE("packed effect meshes carry the vertex color alpha")
     REQUIRE(plain.vertices.size() == 1);
     CHECK(plain.vertices[0].color.a == doctest::Approx(1));
     CHECK(glm::all(glm::epsilonEqual(plain.vertices[0].uv, glm::vec2{0.25f, 1.f}, tolerance)));
+
+    // A mesh with both RGBA8 vertex color and float32 UV1 packs them in order before indices.
+    const auto uv1_table = nlohmann::json::parse(R"({
+      "meshes": { "both": { "verts": 1, "tris": 1, "color": true, "uv1": true } },
+      "offsets": { "both.mesh": [0, 50] } })");
+    std::vector<std::byte> uv1_bytes(50);
+    const auto put_uv1 = [&](std::size_t at, const void* data, std::size_t size) {
+        std::memcpy(uv1_bytes.data() + at, data, size);
+    };
+    const float uv1[2]{0.75f, 0.125f};
+    put_uv1(0, position, 12);
+    put_uv1(12, normal, 12);
+    put_uv1(24, uv, 8);
+    put_uv1(32, color, 4);
+    put_uv1(36, uv1, 8);
+    put_uv1(44, &index, 2);
+    const auto both = av::vfx::read_mesh(uv1_table, uv1_bytes, "both");
+    REQUIRE(both.vertices.size() == 1);
+    CHECK(both.vertices[0].color.a == doctest::Approx(0));
+    CHECK(glm::all(glm::epsilonEqual(both.vertices[0].uv1, glm::vec2{0.75f, 0.125f}, tolerance)));
 
     // A mesh range shorter than its vertex block is rejected instead of reading past the pack.
     const auto truncated = nlohmann::json::parse(R"({

@@ -35,7 +35,7 @@ function accessor(glb, id) {
 }
 
 const emptyMesh = () => ({
-  position: [], normal: [], uv: [], color: [], hasColor: false,
+  position: [], normal: [], uv: [], uv1: [], hasUv1: false, color: [], hasColor: false,
   joints: [], weights: [], indices: [], groups: []
 });
 
@@ -62,6 +62,7 @@ function addGlb(target, glb, bones, materials) {
     const position = accessor(glb, at.POSITION);
     const normal = accessor(glb, at.NORMAL);
     const uv = accessor(glb, at.TEXCOORD_0);
+    const uv1 = at.TEXCOORD_1 !== undefined ? accessor(glb, at.TEXCOORD_1) : null;
     const colorId = at._UE_COLOR_0 ?? at.COLOR_0;
     const color = colorId === undefined ? null : colorAttribute(glb, colorId);
     const index = accessor(glb, primitive.indices);
@@ -73,6 +74,8 @@ function addGlb(target, glb, bones, materials) {
       target.position.push([100 * position[i][0], -100 * position[i][2], 100 * position[i][1]]);
       target.normal.push([normal[i][0], -normal[i][2], normal[i][1]]);
       target.uv.push(uv[i]);
+      target.uv1.push(uv1 ? uv1[i] : uv[i]);
+      if (uv1) target.hasUv1 = true;
       target.color.push(color ? color[i] : [255, 255, 255, 255]);
       if (color) target.hasColor = true;
       if (!joints) {

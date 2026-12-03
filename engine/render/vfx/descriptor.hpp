@@ -58,6 +58,7 @@ struct Layer {
     bool clip{false};   // zero outside [0, 1], like Blender Image Texture CLIP addressing
     bool center{true};  // scale about (0.5, 0.5); false is VALORANT's Scale Center = false
     bool srgb{false};   // linearize the sample, like a Texture2D whose SRGB is true in Unreal
+    bool polar{false};  // convert UVs with Unreal's UVPolar before layer_uv
     glm::vec3 wave_x{0};  // period, speed, amplitude for UV.x sine distortion
     glm::vec3 wave_y{0};  // period, speed, amplitude for UV.y sine distortion
 };
@@ -67,6 +68,23 @@ struct DistortSpec {
     glm::vec2 scale{1};
     glm::vec2 scroll{0};
     float strength{0};
+    bool srgb{false};
+};
+
+// DStone_IdleTurbine_MAT parameters evaluated over mesh UV1 (TEXCOORD_1).
+struct TurbineSpec {
+    bool enabled{};
+    float blade_power{1};
+    float blade_add{0};
+    float blade_mult{1};
+    float additive_power{10};
+    float additive_mult{5};
+    float gradient_power{1};
+    float gradient_mult{2};
+    float add{0};
+    float sub_power{50};
+    float sub_mult{1};
+    bool square{false};
 };
 
 struct Effect {
@@ -83,6 +101,7 @@ struct Effect {
     std::vector<Layer> layers;
     DistortSpec distort;
     glm::vec2 fresnel{0};   // multiplier, power; zero multiplier is off
+    bool fresnel_schlick{false};
     glm::vec2 gradient{0};  // Gradient Mult, Gradient Power along the mesh V coordinate; zero is off
     // Multiply opacity by the mesh's baked vertex color alpha (Riot's mesh particle shaders do;
     // the .blend ports of the other Prelude effects do not).
@@ -99,6 +118,7 @@ struct Effect {
     // distance from the center) and is scaled by base + depth * sin(count * angle). Zero outer is off.
     glm::vec4 blades{0};    // inner, outer, count, depth
     float blade_base{1};
+    TurbineSpec turbine;
     ColorSpec color;
     bool on_idle{};
     bool on_fire{};
@@ -155,6 +175,7 @@ struct PackedVertex {
     glm::vec3 position{0};
     glm::vec3 normal{0, 0, 1};
     glm::vec2 uv{0};
+    glm::vec2 uv1{0};
     glm::vec4 color{1};
 };
 

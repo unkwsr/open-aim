@@ -39,6 +39,7 @@ const colors = {
   'lut-v3-beam': 'LUT_DStonev2_BlueSpectrum_TEX_02',
   'lut-v3-tips': 'LUT_DStonev2_BlueSpectrum_TEX_03',
   'lut-v3-main': 'LUT_DStonev2_BlueSpectrum_TEX',
+  'lut-v3-mflash': 'LUT_DStonev2_BlueSpectrum_TEX_04',
   'lut-v3-rays': 'LUT_DStonev2_BlueSpectrum_TEX_03',
   iridescence: 'DStone_VFX_Iridescence_Grad3'
 };
@@ -80,6 +81,12 @@ function packStatic(mesh) {
     }));
     parts.push(b);
     meta.color = true;
+  }
+  if (mesh.hasUv1) {
+    const b = Buffer.alloc(verts * 8);
+    mesh.uv1.forEach((row, i) => row.forEach((v, j) => b.writeFloatLE(v, (i * 2 + j) * 4)));
+    parts.push(b);
+    meta.uv1 = true;
   }
   const indices = Buffer.alloc(mesh.indices.length * 2);
   mesh.indices.forEach((v, i) => indices.writeUInt16LE(v, i * 2));

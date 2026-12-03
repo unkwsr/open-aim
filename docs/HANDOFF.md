@@ -1,5 +1,22 @@
 # Handoff
 
+## Prelude VFX DXBC parity pass and muzzle flash alignment on 2026-12-03
+
+- Backup branch pinned at `ac2247f` (`backup/prelude-vfx-20261203`), and worktree changes kept on
+  `t3/prelude-vfx-pass4` (while `main` has dirty changes from another session).
+- Audited all Prelude idle/fire FXCs, meshes (`_UE_COLOR_0`, `TEXCOORD_1`), and SM5 DXBC shaders
+  (`UniformPreshaders` + `fxc`), closing the shader/packer gaps in `engine/render/vfx/` and
+  `tools/skins/lib/`: `polar` (`4 * dist` + `SampleGrad`), `distort.srgb`, `fresnelSchlick`,
+  `radial` (`1 - dist / R` from `0x16` `Rcp` + `VertexColor.a`), `uv1` mesh packing + `turbine`,
+  `IridescenceVFX` `exponent`/`saturation`/`saturationMultiplier`, and `lut-v3-mflash`.
+- Updated `data/skins/prelude-chaos-vandal.vfx.json` across all 12 effects / 4 chromas and aligned
+  the Prelude muzzle flash (`rotate: 0.5` UV orientation, `rotation: [0, -4, 0]`, `location: [2, 0, -0.8]`,
+  `extent: [8, 26]`, `pivot: 0.45`, `lifetime: 0.14`) plus bore-centered `muzzle-light` and `muzzle-arc`
+  against `Prelude_to_Chaos_Finisher_EP_5_Showcase.mp4` frames 1-15.
+- Repacked all 4 viewmodels (`import-demonstone-vandal.cjs` + `aimval_import --viewmodel`) into
+  `assets-local` and `content`. Fast VFX unit/D3D11 tests passed (`aimval_tests --test-case="*vfx*,*Prelude*"`);
+  full `tools/check.ps1` and live `--shot` visual captures were left for Ryan.
+
 ## Valorant lighting and wall texture quality on 2026-12-03
 
 `PlayerSettings::valorant_lighting` (default `false`) adds a toggleable **Valorant lighting**
