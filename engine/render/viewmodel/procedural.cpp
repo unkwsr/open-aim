@@ -304,6 +304,75 @@ void AimLagSpring::step(float dt)
     }
 }
 
+GunMotionTuning gun_motion_tuning(std::string_view weapon)
+{
+    struct Entry {
+        std::string_view name;
+        GunMotionTuning tuning;
+    };
+    // port: app/site/aim-ads/graph-runtime.mjs (gn primarySpring, secondarySpring,
+    // fire.armsMontage blendIn/blendOut, kickDistance) @f74986c
+    static constexpr std::array<Entry, 11> table{{
+        {"viewmodel", {600, 0.75f, 220, 0.68f, 0, 0.25f, 1}},
+        {"phantom", {600, 0.75f, 220, 0.68f, 0, 0.1f, 0.5f}},
+        {"guardian", {600, 0.7f, 775, 0.6f, 0, 0.1f, 3}},
+        {"odin", {300, 0.75f, 220, 0.65f, 0.1f, 0.1f, 2}},
+        {"ares", {200, 0.95f, 400, 0.65f, 0, 0.2f, 1.2f}},
+        {"spectre", {600, 0.8f, 400, 0.68f, 0, 0.1f, 0.8f}},
+        {"stinger", {800, 0.75f, 500, 0.7f, 0, 0.05f, 0.9f}},
+        {"bulldog", {400, 0.75f, 700, 0.68f, 0, 0.1f, 1}},
+        {"marshal", {700, 0.65f, 600, 0.45f, 0, 0.1f, 0}},
+        {"outlaw", {700, 0.65f, 600, 0.45f, 0, 0, 0}},
+        {"operator", {270, 0.65f, 450, 0.5f, 0, 0.2f, 0}},
+    }};
+    if (weapon.find("vandal") != std::string_view::npos) {
+        return table[0].tuning;
+    }
+    for (const auto& entry : table) {
+        if (weapon.find(entry.name) != std::string_view::npos) {
+            return entry.tuning;
+        }
+    }
+    return {};
+}
+
+float movement_alpha(float speed_mps, float run_speed_mps, bool crouch, bool walk,
+                     float zoom_move_ratio)
+{
+    const float state = crouch ? 0.35f : walk ? 0.6f : 1.0f;
+    const float top = run_speed_mps * state * (zoom_move_ratio > 0.0f ? zoom_move_ratio : 1.0f);
+    return top > 1e-5f ? std::clamp(speed_mps / top, 0.0f, 1.0f) : 0.0f;
+}
+
+void AimSway::configure(std::string_view weapon)
+{
+    if (weapon == weapon_) {
+        return;
+    }
+    weapon_ = std::string(weapon);
+    const auto tuning = gun_motion_tuning(weapon);
+    primary_ = AimLagSpring{tuning.primary_stiffness, tuning.primary_damping};
+    secondary_ = AimLagSpring{tuning.secondary_stiffness, tuning.secondary_damping};
+}
+
+void AimSway::reset()
+{
+    primary_.reset();
+    secondary_.reset();
+}
+
+void AimSway::add_delta(float d_yaw_deg, float d_pitch_deg)
+{
+    primary_.add_delta(d_yaw_deg, d_pitch_deg);
+    secondary_.add_delta(d_yaw_deg, d_pitch_deg);
+}
+
+void AimSway::step(float dt)
+{
+    primary_.step(dt);
+    secondary_.step(dt);
+}
+
 float AimLagSpring::aim_yaw() const
 {
     return std::clamp(-(target_[0] - x_[0]), -89.0f, 89.0f);
@@ -442,7 +511,8 @@ ProceduralOffset procedural_lower(float speed_mps, float run_speed_mps, bool zoo
 
 RecoilKickResult procedural_recoil_kick(float fire_seconds, float recoil_pitch_deg,
                                         float recoil_yaw_deg, float firing_error_deg,
-                                        std::int64_t fire_tick, bool left_handed)
+                                        std::int64_t fire_tick, bool left_handed,
+                                        float kick_distance)
 {
     RecoilKickResult out;
     if (fire_seconds < 0.0f || fire_seconds >= 0.25f) {
@@ -453,7 +523,7 @@ RecoilKickResult procedural_recoil_kick(float fire_seconds, float recoil_pitch_d
     const float mirror = left_handed ? -1.0f : 1.0f;
     out.kick_alpha = kick;
     out.loco_scale = 1.0f - 0.6f * kick;
-    out.kick_back_cm = -4.0f;
+    out.kick_back_cm = -4.0f * kick_distance;
     out.pitch_deg = recoil_pitch_deg * 0.28f;
     out.yaw_deg = recoil_yaw_deg * mirror * 0.6f;
 

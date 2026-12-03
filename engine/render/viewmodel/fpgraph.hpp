@@ -2,6 +2,7 @@
 
 #include "rig.hpp"
 
+#include <optional>
 #include <unordered_map>
 
 namespace av::vm {
@@ -46,13 +47,21 @@ public:
             bool locomotion_only);
     [[nodiscard]] Pose clip(std::string_view name, float seconds) const;
     [[nodiscard]] Pose aim(std::string_view space, glm::vec2 input) const;
+    // Locomotion additives, then the primary and secondary aim spaces. `secondary_input` defaults
+    // to `aim_input` when absent; `secondary_alpha` weights the secondary space.
     void apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,
                glm::vec2 aim_input, const FpGraphState* state = nullptr,
-               float loco_scale = 1.0f) const;
+               float loco_scale = 1.0f, std::optional<glm::vec2> secondary_input = {},
+               float secondary_alpha = 1.0f) const;
+    [[nodiscard]] bool has_fire() const { return clips_.contains(fire_); }
+    // The graph's additive arms fire montage, weighted by its blend in and blend out.
+    void apply_fire(Pose& pose, const Rig& rig, float seconds, float blend_in,
+                    float blend_out) const;
 
 private:
     nlohmann::json spaces_;
     nlohmann::json slots_;
+    std::string fire_;
     std::unordered_map<std::string, PackedClip> clips_;
     std::size_t bones_{};
 };

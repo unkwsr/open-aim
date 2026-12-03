@@ -25,6 +25,9 @@ struct ViewmodelInput {
     float fov_horizontal{70};
     float aim_yaw{};
     float aim_pitch{};
+    // Secondary aim spring (softer than the primary in upstream's tuning table).
+    float aim_yaw2{};
+    float aim_pitch2{};
     float forward_speed{};
     float right_speed{};
     float vertical_speed{};

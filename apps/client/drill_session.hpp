@@ -207,7 +207,7 @@ private:
     double tick_budget_{}, hit_feedback_{}, previous_time_{};
     av::sim::PlayerState previous_;
     av::sim::WeaponState previous_weapon_;
-    av::vm::AimLagSpring aim_spring_;
+    av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     bool jump_{}, reload_{}, alternate_{}, click_{}, release_fire_{}, ads_held_{};

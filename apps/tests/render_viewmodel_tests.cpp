@@ -228,6 +228,77 @@ TEST_CASE("viewmodel recoil kick-back decays over 0.25s")
     CHECK(end.loco_scale == doctest::Approx(1.0f));
 }
 
+TEST_CASE("viewmodel motion tuning follows upstream's weapon table and movement states")
+{
+    const auto vandal = av::vm::gun_motion_tuning("prelude-chaos-vandal");
+    CHECK(vandal.fire_blend_out == doctest::Approx(0.25f));
+    CHECK(vandal.secondary_stiffness == doctest::Approx(220.0f));
+    const auto phantom = av::vm::gun_motion_tuning("phantom");
+    CHECK(phantom.fire_blend_out == doctest::Approx(0.1f));
+    CHECK(phantom.kick_distance == doctest::Approx(0.5f));
+    CHECK(av::vm::gun_motion_tuning("guardian").secondary_stiffness == doctest::Approx(775.0f));
+    CHECK(av::vm::gun_motion_tuning("classic").primary_stiffness == doctest::Approx(600.0f));
+
+    CHECK(av::vm::procedural_recoil_kick(0.0f, 2.0f, 1.0f, 5.0f, 10, false, 3.0f).kick_back_cm ==
+          doctest::Approx(-12.0f));
+
+    // Walking and crouching reach full movement weight at their own top speed.
+    CHECK(av::vm::movement_alpha(5.4f, 5.4f, false, false, 1.0f) == doctest::Approx(1.0f));
+    CHECK(av::vm::movement_alpha(5.4f * 0.6f, 5.4f, false, true, 1.0f) == doctest::Approx(1.0f));
+    CHECK(av::vm::movement_alpha(5.4f * 0.35f, 5.4f, true, false, 1.0f) == doctest::Approx(1.0f));
+    CHECK(av::vm::movement_alpha(5.4f * 0.76f, 5.4f, false, false, 0.76f) ==
+          doctest::Approx(1.0f));
+    CHECK(av::vm::movement_alpha(1.0f, 0.0f, false, false, 1.0f) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("viewmodel aim sway secondary spring trails the primary")
+{
+    av::vm::AimSway sway;
+    sway.configure("vandal");
+    // A right turn: upstream's last minus current yaw is negative, which drives the east pose.
+    sway.add_delta(-10.0f, 0.0f);
+    CHECK(sway.primary().aim_yaw() == doctest::Approx(7.5f));
+    CHECK(sway.secondary().aim_yaw() == doctest::Approx(7.5f));
+    for (int i = 0; i < 6; ++i) {
+        sway.step(1.0f / 60.0f);
+    }
+    CHECK(sway.secondary().aim_yaw() > sway.primary().aim_yaw() + 1.0f);
+
+    sway.configure("vandal");
+    CHECK(sway.secondary().active());
+    sway.configure("phantom");
+    CHECK_FALSE(sway.secondary().active());
+}
+
+TEST_CASE("fpgraph fire montage is additive and blends out")
+{
+    const std::filesystem::path root = AV_UPSTREAM_DIR;
+    const auto base = root / "app/site/aim-ads/viewmodel.fpgraph.f955f486d1";
+    const auto model_path = root / "app/site/aim-viewmodel/default-vandal.json";
+    if (!std::filesystem::exists(base.string() + ".json") || !std::filesystem::exists(model_path)) {
+        return;
+    }
+    const auto rig = av::vm::read_rig(av::read_json(model_path).at("arms").at("skeleton"));
+    const auto bytes = av::assets::read_asset_bytes(base.string() + ".bin");
+    const av::vm::FpGraph graph(av::read_json(base.string() + ".json"), bytes, rig, false);
+    REQUIRE(graph.has_fire());
+
+    const auto moved = [&](float seconds) {
+        auto pose = rig.bind;
+        graph.apply_fire(pose, rig, seconds, 0.0f, 0.25f);
+        float largest = 0.0f;
+        for (std::size_t i = 0; i < pose.size(); ++i) {
+            largest = std::max(largest, glm::length(pose[i].position - rig.bind[i].position));
+            largest = std::max(largest, 1.0f - std::abs(glm::dot(pose[i].rotation,
+                                                                 rig.bind[i].rotation)));
+        }
+        return largest;
+    };
+    CHECK(moved(0.05f) > 1e-4f);
+    CHECK(moved(0.4f) == doctest::Approx(0.0f));
+    CHECK(moved(-1.0f) == doctest::Approx(0.0f));
+}
+
 TEST_CASE("DrillSession interpolates sub-tick alpha between 0 and 1")
 {
     const std::filesystem::path source = AV_TEST_SOURCE_ROOT;

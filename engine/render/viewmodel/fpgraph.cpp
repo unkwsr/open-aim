@@ -223,6 +223,34 @@ FpGraph::FpGraph(const json& manifest, std::span<const std::byte> bytes, const R
             clips_.emplace(name, read_packed_clip(manifest, bytes, name, spec, rig, locomotion_only));
         }
     }
+    if (const auto fire = manifest.find("fire"); fire != manifest.end() && fire->is_string()) {
+        fire_ = fire->get<std::string>();
+    }
+}
+
+// port: app/site/aim-ads/graph-runtime.mjs (pn montage weight, _n.pose fireMontages) @f74986c
+void FpGraph::apply_fire(Pose& pose, const Rig& rig, float seconds, float blend_in,
+                         float blend_out) const
+{
+    const auto found = clips_.find(fire_);
+    if (found == clips_.end() || !(seconds >= 0.0f) || !(found->second.rate > 0.0f)) {
+        return;
+    }
+    const auto& clip = found->second;
+    const float length = clip.tracks.duration / clip.rate;
+    const auto ramp = [&](float t) {
+        return blend_in > 0.0f ? std::clamp(t / blend_in, 0.0f, 1.0f) : 1.0f;
+    };
+    const float hold = std::max(0.0f, length - blend_out);
+    const float weight = seconds < hold ? ramp(seconds)
+        : blend_out > 0.0f ? ramp(hold) * std::max(0.0f, 1.0f - (seconds - hold) / blend_out)
+                           : 0.0f;
+    if (weight <= 1e-5f) {
+        return;
+    }
+    Pose delta(bones_);
+    clip.sample(std::min(seconds, length) * clip.rate, delta);
+    apply_delta(pose, delta, rig, weight, clip.local);
 }
 
 Pose FpGraph::clip(std::string_view name, float seconds) const
@@ -321,7 +349,8 @@ void FpGraphState::update(float dt, float speed_mps, float run_speed_mps, bool g
 }
 
 void FpGraph::apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,
-                    glm::vec2 aim_input, const FpGraphState* state, float loco_scale) const
+                    glm::vec2 aim_input, const FpGraphState* state, float loco_scale,
+                    std::optional<glm::vec2> secondary_input, float secondary_alpha) const
 {
     const auto& slots = slots_.contains("hip") ? slots_.at(ads > .5f ? "alt" : "hip") : slots_;
     const auto has_slot = [&](const char* slot) -> const PackedClip* {
@@ -381,7 +410,9 @@ void FpGraph::apply(Pose& pose, const Rig& rig, float seconds, float moving, flo
         }
     }
     apply_delta(pose, aim(ads > .5f ? "aimPrimaryAlt" : "aimPrimary", aim_input), rig, 1);
-    apply_delta(pose, aim(ads > .5f ? "aimSecondaryAlt" : "aimSecondary", aim_input), rig, 1);
+    apply_delta(pose, aim(ads > .5f ? "aimSecondaryAlt" : "aimSecondary",
+                          secondary_input.value_or(aim_input)),
+                rig, secondary_alpha);
 }
 
 }
