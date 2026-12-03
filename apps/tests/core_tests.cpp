@@ -7,6 +7,7 @@
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
 #include "av/core/rng.hpp"
+#include "../client/overlay.hpp"
 
 #include <array>
 #include <chrono>
@@ -32,6 +33,22 @@ void write_fixture(const fs::path& path, std::string_view text)
     REQUIRE(file.good());
 }
 
+}
+
+TEST_CASE("Client FPS averages frame duration and holds its value between samples")
+{
+    aimval::FpsCounter fps;
+    CHECK(fps.update(0) == 0);
+    CHECK(fps.update(-1) == 0);
+    CHECK(fps.update(std::numeric_limits<double>::quiet_NaN()) == 0);
+    CHECK(fps.update(std::numeric_limits<double>::infinity()) == 0);
+    for (int i = 0; i < 24; ++i) CHECK(fps.update(10) == 0);
+    CHECK(fps.update(10) == 100);
+    CHECK(fps.update(0) == 100);
+    CHECK(fps.update(50) == 100);
+    for (int i = 0; i < 19; ++i) CHECK(fps.update(10) == 100);
+    CHECK(fps.update(10) == 84);
+    CHECK(fps.update(1000) == 1);
 }
 
 TEST_CASE("Clock is monotonic and advances")

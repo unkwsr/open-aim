@@ -2,6 +2,10 @@
 
 #include <cstdint>
 #include <vector>
+#include <cmath>
+
+struct ImGuiContext;
+struct ImFont;
 
 namespace av {
 class D3D11Renderer;
@@ -9,6 +13,28 @@ class Latency;
 }
 
 namespace aimval {
+
+// Average elapsed time, rather than instantaneous FPS, over a quarter second.
+class FpsCounter {
+public:
+    int update(double frame_ms)
+    {
+        if (!std::isfinite(frame_ms) || frame_ms <= 0) return value_;
+        elapsed_ms_ += frame_ms;
+        ++frames_;
+        if (elapsed_ms_ >= 250) {
+            value_ = static_cast<int>(std::lround(frames_ * 1000.0 / elapsed_ms_));
+            elapsed_ms_ = 0;
+            frames_ = 0;
+        }
+        return value_;
+    }
+
+private:
+    double elapsed_ms_{};
+    unsigned frames_{};
+    int value_{};
+};
 
 class Overlay {
 public:
@@ -21,6 +47,9 @@ public:
               double frame_ms, std::int64_t dx, std::int64_t dy);
 
 private:
+    ImGuiContext* context_{};
+    ImFont* fps_font_{};
+    FpsCounter fps_;
     std::vector<float> history_;
     unsigned next_{};
     unsigned count_{};
