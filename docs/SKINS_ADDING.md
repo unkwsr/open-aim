@@ -116,10 +116,6 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
 - `cull`: `back` or `front` for a single sided effect material. Omitted draws both faces.
 - `vertexColor: true` multiplies opacity by the packed mesh vertex color alpha (glTF `_UE_COLOR_0`).
   A mesh without the attribute reads as 1.
-- `radial`: Riot's `DonutLight` fake light material. `radius`, `density`, `noiseRadius`, `noiseDensity`
-  are its `Radius`, `Density`, `Noise_Radius`, `Noise_Density`; `mult` and `power` are `Fresnel Mult`
-  and `Fresnel Power`. The layer is sampled in polar UV. See the fake light section below for the
-  cooked equation.
 - `color` is one value or an object keyed by chroma (`default` allowed). A value is `[r, g, b]` (HDR peak),
   or an object with `rgb` and either `lut` and `exponent` (ramp read at the layer opacity) or `gradient`
   (iridescence ramp read at a coordinate that follows the camera heading). A LUT spec can add
@@ -200,41 +196,12 @@ AimVal gaps this closed (numbers are the shader mismatch list in `aimval-mapping
 Vertex color: `addGlb` packs glTF `_UE_COLOR_0` and `packStatic` appends it as RGBA8 after the uvs
 with `"color": true` in the mesh table. `read_mesh` reads it and a mesh without the flag reads alpha 1.
 On `Demonstone_Logo_Godrays_SM` both rims (`v = 0` and `v = 1`) are alpha 0 and the interior is 255,
-which is Riot's edge fade.
+which is Riot's edge fade. `cull` and `vertexColor` stay off for the other Prelude effects: their
+meshes also carry `_UE_COLOR_0` (fake light and turbine have painted alpha) but their ports come from
+the `.blend`, so multiplying it there would change them.
 
-### Fake light (`DonutLight`, `Demonstone_Logo_Fakelight_SM`)
-
-The fake light was still the `.blend` radial approximation in round 3. The cooked SM5 mesh particle
-shader (`5071F0A7...-10235`) shows the actual equation:
-
-```hlsl
-facing  = 1 - saturate(max(dot(N, V), 0));
-fresnel = min(pow(FresnelMult * (0.96 * pow(facing, 5) + 0.04), FresnelPower), 1) * VertexColor.a;
-t       = 1 - dist * Radius;                        // dist = length(uv - 0.5)
-radial  = t > 0 ? 1 - exp2(-pow(t * Density, 2)) : 0;
-tn      = 1 - dist * Noise_Radius;
-noise   = tn > 0 ? 1 - exp2(-pow(tn * Noise_Density, 2)) : 0;
-fire    = Z_FireShapeTile_TFX.Sample(polar_uv).r;   // SRGB true
-op      = saturate((fresnel + radial + saturate(fire * noise)) * VertexColor.a * ParticleColor.a);
-out.rgb = ParticleColor.rgb;
-```
-
-`polar_uv` uses `frac(atan2(uv.y - 0.5, uv.x - 0.5) / 2pi)` for U and the raw UV distance for V,
-then the material instance's `(Scale U, Scale V) = (1, 0.1)`, `Scale Center = true`, and
-`Scroll V = -0.3` in `Z_FireShapeTile_TFX`. The material is `BLEND_TranslucentGreyTransmittance`
-(UE's translucent, so one alpha in the blend), `MSM_Unlit`, and single sided (the parent MATERIAL has
-no `TwoSided`).
-
-The descriptor now mirrors those values under `radial`: `radius`, `density`, `noiseRadius`,
-`noiseDensity` are Riot's `Radius`, `Density`, `Noise_Radius`, `Noise_Density`, and `mult`, `power`
-are `Fresnel Mult`, `Fresnel Power`. The effect sets `cull: "back"`, `vertexColor: true`, and
-`layer.srgb: true`. `shader.inc` evaluates the equation above in its `radial` branch. The four chromas
-share the geometry and opacity; only the standard color `[5, 0.558915, 0.359904]` and the per-chroma
-LUT/iridescence colors differ.
-
-Validation: `build/validation/godray/round4/sheet.png` (rows standard, green, white, blue; columns with
-rune and without rune; FOV 85 so the whole well is inside the crop). Isolated effect captures are under
-`build/validation/godray/round4/iso/`.
+Validation: `build/validation/godray/round3/sheet.png` (rows standard, green, white, blue; columns
+round 1 pose before, round 3 pose, close crop with rune, close crop without rune).
 
 ## Gaps in this skin
 

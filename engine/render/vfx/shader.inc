@@ -148,6 +148,15 @@ float3 srgb(float3 color) {
     return lerp(12.92 * color, 1.055 * pow(max(color, 0), 1.0 / 2.4) - .055, step(.0031308, color));
 }
 
+// RadialGradientExponential: 1 at the center, 0 at the radius, shaped by the density.
+float radial_gradient(float dist, float radius, float density) {
+    float t = saturate(1 - dist / max(radius, 1e-4));
+    if (abs(density) < 1e-4) {
+        return t;
+    }
+    return (1 - exp(-t * density)) / (1 - exp(-density));
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     float2 uv = i.uv;
     if (distort_info.x > 0) {
@@ -156,7 +165,6 @@ float4 ps_main(Pixel i) : SV_Target {
         uv += offset * distort_info.x;
     }
     float a = 1;
-    const float vertex_alpha = lerp(1.0, i.color.a, color_extra.w);
     int count = (int)mode.z;
     if (blades.y > 0) {
         // Blender Texture Coordinate.Generated centered at (0.5, 0.5, 0.5): fades to zero at both
@@ -166,29 +174,17 @@ float4 ps_main(Pixel i) : SV_Target {
         float falloff = saturate((blades.y - length(d)) / max(blades.y - blades.x, 1e-4));
         a = falloff * (radial_shape.z + blades.w * sin(angle * blades.z));
     } else if (radial.x > 0) {
-        // Riot's DonutLight fake light material: a Fresnel ring plus an exponential radial falloff,
-        // multiplied by a fire mask sampled in polar coordinates.
-        //   t = 1 - dist * Radius
-        //   radial = 1 - exp2(-(t * Density)^2)
-        //   noise  = 1 - exp2(-(1 - dist * Noise_Radius)^2 * Noise_Density^2)
-        //   fresnel = min(pow(FresnelMult * (0.96 * facing^5 + 0.04), FresnelPower), 1)
-        //   a = fresnel * VertexColor.a + radial + saturate(fire * noise)
-        // The final particle alpha and VertexColor.a are applied once more below, as the cooked
-        // shader does at its last two multiply-saturates.
+        // Planar mesh UV centered on (.5, .5): a disc whose streaks come from layer 0 read at polar
+        // coordinates (angle, distance), kept inside the noise radius.
         float2 d = uv - .5;
         float dist = length(d);
-        float angle = frac(atan2(d.y, d.x) / 6.28318531);
-        float radial_t = 1 - dist * radial.x;
-        float radial_light = radial_t > 0
-            ? 1 - exp2(-(radial_t * radial.y) * (radial_t * radial.y)) : 0;
-        float noise_t = 1 - dist * radial.z;
-        float noise = noise_t > 0
-            ? 1 - exp2(-(noise_t * radial.w) * (noise_t * radial.w)) : 0;
-        float facing = 1 - saturate(max(dot(normalize(i.n), normalize(-i.p)), 0));
-        float fresnel_base = .96 * pow(facing, 5) + .04;
-        float fresnel = min(pow(max(radial_shape.x * fresnel_base, 0), radial_shape.y), 1);
-        float fire = count > 0 ? mask(0, float2(angle, dist)) : 0;
-        a = fresnel * vertex_alpha + radial_light + saturate(fire * noise);
+        float angle = atan2(d.y, d.x) / 6.28318531 + .5;
+        float disc = pow(max(radial_gradient(dist, radial.x, radial.y), 0), radial_shape.y) * radial_shape.x;
+        float streak = 1;
+        if (count > 0) {
+            streak = 1 + radial_gradient(dist, radial.z, radial.w) * (mask(0, float2(angle, dist)) - 1);
+        }
+        a = disc * streak;
     } else {
         for (int k = 0; k < 3; ++k) {
             if (k < count) {
@@ -217,6 +213,7 @@ float4 ps_main(Pixel i) : SV_Target {
     // Riot's opacity: fire * gradient * ParticleColor.a * VertexColor.a, saturated. Only effects
     // whose material reads the mesh vertex color multiply it in.
     float raw = a;
+    float vertex_alpha = lerp(1.0, i.color.a, color_extra.w);
     float opacity = saturate(raw * tint.a * vertex_alpha);
     float3 c = tint.rgb;
     if (mode.w > .5 && mode.w < 1.5) {
