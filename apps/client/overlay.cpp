@@ -7,6 +7,9 @@
 #include <imgui_impl_dx11.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
 #include <stdexcept>
 
 namespace aimval {
@@ -15,27 +18,42 @@ Overlay::Overlay(const av::D3D11Renderer& renderer, unsigned history_size)
     : history_(history_size)
 {
     IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
+    auto* previous = ImGui::GetCurrentContext();
+    context_ = ImGui::CreateContext();
     auto& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
     ImGui::StyleColorsDark();
+    io.Fonts->AddFontDefault();
+    if (const auto* windows = std::getenv("WINDIR")) {
+        const auto font = std::filesystem::path(windows) / "Fonts/arialbd.ttf";
+        if (std::filesystem::exists(font)) {
+            fps_font_ = io.Fonts->AddFontFromFileTTF(font.string().c_str(), 32.f);
+        }
+    }
     if (!ImGui_ImplDX11_Init(renderer.device(), renderer.context())) {
         ImGui::DestroyContext();
+        ImGui::SetCurrentContext(previous);
         throw std::runtime_error("Cannot initialize the D3D11 overlay");
     }
+    ImGui::SetCurrentContext(previous);
 }
 
 Overlay::~Overlay()
 {
+    auto* previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(context_);
     ImGui_ImplDX11_Shutdown();
-    ImGui::DestroyContext();
+    ImGui::DestroyContext(context_);
+    ImGui::SetCurrentContext(previous);
 }
 
 void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
                    double frame_ms, std::int64_t dx, std::int64_t dy)
 {
+    auto* previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(context_);
     if (next_ == 0) {
         pc_ms_ = latency.stats().pc_ms;
     }
@@ -51,7 +69,25 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     }
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
-    ImGui::SetNextWindowPos(ImVec2(12, 12));
+    const float scale = renderer.height() / 1080.f;
+    const float size = 24.f * scale;
+    auto* font = fps_font_ ? fps_font_ : ImGui::GetFont();
+    const char* label = "Client FPS: ";
+    const auto number = std::format("{}", fps_.update(frame_ms));
+    const float label_width = font->CalcTextSizeA(size, FLT_MAX, 0, label).x;
+    const float width = label_width + font->CalcTextSizeA(size, FLT_MAX, 0, number.c_str()).x;
+    const ImVec2 pos(8.f * scale, 3.f * scale);
+    auto* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled({4.f * scale, 0}, {pos.x + width + 4.f * scale, 32.f * scale},
+                        IM_COL32(15, 18, 18, 120));
+    const auto text = [&](ImVec2 at, ImU32 color, const char* value) {
+        draw->AddText(font, size, {at.x + scale, at.y + scale}, IM_COL32(0, 0, 0, 180), value);
+        draw->AddText(font, size, at, color, value);
+    };
+    text(pos, IM_COL32(255, 255, 255, 255), label);
+    text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
+#ifdef AV_DEV_OVERLAY
+    ImGui::SetNextWindowPos(ImVec2(12, 40.f * scale));
     constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
         ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav;
@@ -68,8 +104,10 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     }
     ImGui::Text("Mouse counts %lld / %lld", static_cast<long long>(dx), static_cast<long long>(dy));
     ImGui::End();
+#endif
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    ImGui::SetCurrentContext(previous);
 }
 
 }

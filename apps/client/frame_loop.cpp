@@ -11,9 +11,7 @@
 #include "av/render/d3d11_renderer.hpp"
 #include "crosshair.hpp"
 
-#ifdef AV_DEV_OVERLAY
 #include "overlay.hpp"
-#endif
 
 #include <algorithm>
 #include <array>
@@ -325,12 +323,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
     latency.configure(options.reflex, cap, settings.spin_us);
-#ifdef AV_DEV_OVERLAY
-    std::optional<Overlay> overlay;
-    if (!options.use_menus) {
-        overlay.emplace(renderer, settings.trace_frames);
-    }
-#endif
+    Overlay overlay(renderer, settings.trace_frames);
     std::optional<Menus> menus;
     if (options.use_menus) {
         menus.emplace(renderer, window.handle(), options.settings_file, *options.player,
@@ -472,11 +465,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
-#ifdef AV_DEV_OVERLAY
-        if (overlay) {
-            overlay->draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy);
-        }
-#endif
+        overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy);
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
         frame.trace.record(FrameStep::present);

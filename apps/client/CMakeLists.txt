@@ -12,7 +12,7 @@ target_link_libraries(aimval PRIVATE av_net winhttp)
 target_link_libraries(aimval PRIVATE windowscodecs ole32 d3dcompiler)
 
 find_package(imgui CONFIG REQUIRED)
-target_sources(aimval PRIVATE "$<$<CONFIG:Debug>:overlay.cpp>")
+target_sources(aimval PRIVATE overlay.cpp)
 target_compile_definitions(aimval PRIVATE "$<$<CONFIG:Debug>:AV_DEV_OVERLAY>")
 target_sources(aimval PRIVATE menus.cpp menu_settings.cpp)
 target_sources(aimval PRIVATE
