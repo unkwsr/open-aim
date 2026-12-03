@@ -5,6 +5,37 @@
 
 #include <doctest/doctest.h>
 #include <glm/geometric.hpp>
+#include <cstdlib>
+#include <fstream>
+
+TEST_CASE("agent packs fall back to repo content when the launcher pack root has no agents")
+{
+    namespace fs = std::filesystem;
+    struct Environment {
+        std::wstring content = _wgetenv(L"AIMVAL_CONTENT") ? _wgetenv(L"AIMVAL_CONTENT") : L"";
+        std::wstring packs = _wgetenv(L"AIMVAL_PACK_ROOT") ? _wgetenv(L"AIMVAL_PACK_ROOT") : L"";
+        ~Environment() {
+            _wputenv_s(L"AIMVAL_CONTENT", content.c_str());
+            _wputenv_s(L"AIMVAL_PACK_ROOT", packs.c_str());
+        }
+    } restore;
+    const auto root = fs::path(AV_TEST_SCRATCH) / "agent-pack-fallback";
+    fs::remove_all(root);
+    const auto fallback = root / "content/agents";
+    const auto configured = root / "assets-local/content";
+    fs::create_directories(fallback);
+    fs::create_directories(configured / "agents");
+    std::ofstream(fallback / "rig.pack").put('x');
+    _wputenv_s(L"AIMVAL_CONTENT", L"");
+    _wputenv_s(L"AIMVAL_PACK_ROOT", configured.c_str());
+
+    CHECK(av::agents::find_packs(root / "build/dev/apps/client") == fallback);
+    std::ofstream(configured / "agents/rig.pack").put('x');
+    CHECK(av::agents::find_packs(root / "build/dev/apps/client") == configured / "agents");
+    _wputenv_s(L"AIMVAL_PACK_ROOT", L"");
+    CHECK(av::agents::find_packs(root / "build/dev/apps/client") == fallback);
+    fs::remove_all(root);
+}
 
 TEST_CASE("agent clips follow template motion and actor-relative velocity")
 {
