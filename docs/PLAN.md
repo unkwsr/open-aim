@@ -1,6 +1,6 @@
 # Plan
 
-Milestones in build order. Each has tasks small enough for one agent session, the files it owns, and a gate that must pass before the next milestone starts. An agent picks the first unchecked task, reads the docs it names, builds, runs the gate, updates `docs/HANDOFF.md` and the matching `docs/parity/parity.json` rows, and commits.
+Milestones in build order. Each has tasks small enough for one agent session, the files it owns, and a gate that must pass before the next milestone starts. An agent picks the first unchecked task, reads the docs it names, builds, runs the gate, updates `docs/HANDOFF.md` and the matching `docs/parity/parity.json` rows, and commits. Implementation research for M8, M9, M10 and F4 is in `docs/research/`; read the matching report before starting those milestones.
 
 Rules for every task:
 
@@ -124,6 +124,8 @@ Gate: a drill built in AimVal's Creator plays in upstream openVaim and the rever
 
 ## M8 Agents and abilities
 
+Read `docs/research/04-m8-ability-architecture.md` first, then the kit report for the task: `01-m8-jett.md`, `02-m8-neon.md` or `03-m8-chamber.md`. Build the shared ability state and tick contract before any kit.
+
 - [ ] M8.1 Jett: dash, Updraft, Blade Storm (port upstream motion data).
 - [ ] M8.2 Neon kit as upstream ships it.
 - [ ] M8.3 Chamber: Headhunter, Tour de Force.
@@ -132,12 +134,16 @@ Gate: ability traces pass.
 
 ## M9 Services and migration
 
+Read `docs/research/05-m9-player-data.md`, `06-m9-migration.md`, `07-m9-workshop.md` and `08-m9-updates-and-integration.md` first. Land M9.1 before M9.2; M9.3 has a stop-and-ask gate on upstream access.
+
 - [ ] M9.1 Player data: backups at start (last 10), export and import.
 - [ ] M9.2 One-time import of upstream's `%APPDATA%\AimTrainer` (LevelDB localStorage and IndexedDB) into AimVal's data.
 - [ ] M9.3 Community Workshop, both ways (Ryan, 2026-12-02): browse and play upstream's Workshop drills through a read-only client (first check that upstream's API accepts outside clients, and stop and ask Ryan if it does not); publish, likes and leaderboards go to AimVal's own Workshop service on the VPS with Discord sign-in.
 - [ ] M9.4 Port upstream's in-game "Updates" button as a link to the launcher's patch notes (updates themselves are the launcher's job, MD.3).
 
 ## M10 Parity sweep
+
+Read `docs/research/09-m10-parity-sweep.md` first; it audits every row and lists which todos are already implemented.
 
 - [ ] M10.1 Every `parity.json` row is `done`, `removed-upstream` or explicitly deferred by Ryan.
 - [ ] M10.2 Run a full upstream sync against the newest upstream release using UPSTREAM_SYNC.md and fix what the playbook got wrong.
@@ -149,4 +155,4 @@ Gate: Ryan plays a week of his normal routine in AimVal without opening openVaim
 - F1 PvP server and join codes: NETCODE_DUELS.md.
 - F2 Duels mode with the rank-based duel bot: NETCODE_DUELS.md.
 - F3 VFX for upstream's 60 skins: SKINS_VFX.md.
-- F4 Valorant ruleset calibration: `data/rulesets/valorant.json` measured in the live game (Ryan's VALTRAIN spec section 10 method). When it passes, `valorant` becomes the default ruleset.
+- F4 Valorant ruleset calibration: `data/rulesets/valorant.json` measured in the live game (Ryan's VALTRAIN spec section 10 method). Read `docs/research/10-f4-valorant-calibration.md` first; its proposed tolerances need Ryan's approval. When it passes, `valorant` becomes the default ruleset.
