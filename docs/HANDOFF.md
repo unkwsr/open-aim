@@ -1,5 +1,16 @@
 # Handoff
 
+## In-game HUD and minimap on 2026-12-03
+
+`apps/client/ingame_hud.hpp` and `ingame_hud.cpp` add the Valorant-style in-game HUD and
+rotating circular minimap for both Drills and Online Duels, using the exported FModel HUD
+textures (`tools/skins/extract-hud.ps1` -> `assets-local/ui/hud/`) and the packed
+`<map>.minimap.png` / `<map>.minimap.json` transforms from `content/maps/<id>.pack`.
+Verified in a live Release capture on Ascent (`build/validation/hud/hud-vandal.png`) and
+with `ctest --preset dev -LE slow` (12/12 passed). Debug `aimval.exe` link was skipped
+because an existing `--menu-flow` process (PID 27748) held `build/dev/apps/client/aimval.exe`
+open.
+
 ## M8 agents and abilities on 2026-12-03
 
 M8.1 to M8.3 are implemented for the simulation. `engine/sim/abilities.hpp` and

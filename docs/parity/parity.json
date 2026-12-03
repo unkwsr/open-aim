@@ -46,7 +46,7 @@
     { "id": "map-collision", "area": "maps", "feature": "Collision sets: pawn, projectile, kill", "upstream": ["app/site/aim-maps/*.collision.json"], "milestone": "M3.2", "status": "todo" },
     { "id": "map-surfaces", "area": "maps", "feature": "Surface codes for penetration and footsteps", "upstream": ["app/site/aim-maps/*.surfaces.json"], "milestone": "M4.1", "status": "todo" },
     { "id": "map-ropes", "area": "maps", "feature": "Ropes", "upstream": ["app/site/aim-maps/*.ropes.json"], "milestone": "M2.3", "status": "todo" },
-    { "id": "minimap", "area": "maps", "feature": "Minimap and callouts", "upstream": ["app/site/aim-maps/*.minimap.json"], "milestone": "M6.2", "status": "todo" },
+    { "id": "minimap", "area": "maps", "feature": "Minimap and callouts", "upstream": ["app/site/aim-maps/*.minimap.json"], "milestone": "M6.2", "status": "done", "notes": "2026-12-03: IngameHud renders the rotating circular minimap from content/maps/<id>.pack with TX_HUD_minimap_background_512x512, TX_Hud_Icons_Minimap_Player_New, FOV cone and live bot/opponent markers." },
     { "id": "movement-core", "area": "movement", "feature": "Run, walk, crouch, jump, acceleration, friction, step up", "upstream": ["app/site/next/js"], "milestone": "M3.3", "status": "todo" },
     { "id": "weapon-stats", "area": "weapons", "feature": "Every gun: fire rate, magazine, reload, equip, spread, movement error, recoil, damage, falloff", "upstream": ["app/site/next/js"], "milestone": "M4.1", "status": "todo" },
     { "id": "hitscan", "area": "weapons", "feature": "Hitscan, hit zones, penetration, headshot effect", "upstream": ["app/site/next/js", "app/site/aim-impact/"], "milestone": "M4.2", "status": "todo" },

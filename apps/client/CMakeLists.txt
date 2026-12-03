@@ -4,6 +4,7 @@ target_sources(aimval PRIVATE map_session.cpp map_offscreen.cpp drill_session.cp
 target_link_libraries(aimval PRIVATE av_core av_platform av_input av_latency av_render av_sim av_assets shell32)
 target_sources(aimval PRIVATE drill_draw.cpp)
 target_sources(aimval PRIVATE kill_banner.cpp)
+target_sources(aimval PRIVATE ingame_hud.cpp)
 target_link_libraries(aimval PRIVATE av_assets)
 target_sources(aimval PRIVATE drill_audio.cpp)
 target_link_libraries(aimval PRIVATE av_audio)

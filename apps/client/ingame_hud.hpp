@@ -1,0 +1,134 @@
+#pragma once
+
+#include "av/core/file_layers.hpp"
+#include "av/sim/abilities.hpp"
+
+#include <array>
+#include <d3d11.h>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+#include <wrl/client.h>
+
+struct ImGuiContext;
+struct ImFont;
+
+namespace aimval {
+
+struct MinimapMarker {
+    float x{};
+    float z{};
+    bool enemy{true};
+};
+
+struct AbilitySlotHud {
+    int charges{};
+    int max_charges{1};
+    bool available{};
+    bool active{};
+    bool primed{};
+    std::string key{"C"};
+};
+
+struct IngameHudData {
+    bool active{};
+    std::string map_id;
+    float player_x{};
+    float player_z{};
+    float player_yaw{};
+    std::vector<MinimapMarker> markers;
+
+    int health{100};
+    int armor{};
+    int magazine{};
+    int reserve{};
+    bool is_melee{};
+
+    double timer_seconds{};
+    int left_score{};
+    int right_score{};
+    bool show_scores{true};
+
+    av::sim::AgentId agent{av::sim::AgentId::none};
+    bool abilities_enabled{};
+    std::array<AbilitySlotHud, 4> abilities;
+};
+
+// In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center
+// timer and score wings, and bottom-center health, ability bar and ammo readout.
+class IngameHud {
+public:
+    IngameHud(ID3D11Device*, const std::filesystem::path& root);
+    ~IngameHud();
+    IngameHud(const IngameHud&) = delete;
+    IngameHud& operator=(const IngameHud&) = delete;
+
+    void set_map(std::string_view map_id);
+    void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width, unsigned height,
+              const IngameHudData&);
+
+private:
+    struct Sprite {
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+        unsigned width{}, height{};
+    };
+    struct SpriteConstants {
+        std::array<float, 4> rect{};
+        std::array<float, 4> tint{};
+        std::array<float, 4> xform{}; // x = cos(angle), y = sin(angle)
+    };
+    struct MinimapConstants {
+        std::array<float, 4> rect{};      // center x, center y, half w, half h (NDC)
+        std::array<float, 4> player_uv{}; // u0, v0, cos(yaw), sin(yaw)
+        std::array<float, 4> scale_uv{};  // radius_m * scaleU, radius_m * scaleV, 0, 0
+    };
+
+    void load_sprites();
+    bool load_sprite(const std::filesystem::path& file, Sprite& out);
+    void draw_sprite(ID3D11DeviceContext*, const Sprite&, std::array<float, 4> rect_px,
+                     unsigned screen_w, unsigned screen_h, std::array<float, 4> tint,
+                     float angle_rad = 0.f, bool flip_x = false);
+    void draw_minimap(ID3D11DeviceContext*, unsigned width, unsigned height,
+                      const IngameHudData&, float scale);
+
+    Microsoft::WRL::ComPtr<ID3D11Device> device_;
+    std::filesystem::path root_;
+    av::FileLayers layers_;
+
+    ImGuiContext* imgui_{};
+    ImFont* font_big_{};
+    ImFont* font_med_{};
+    ImFont* font_small_{};
+
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> sprite_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sprite_ps_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> minimap_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> minimap_ps_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> sprite_cb_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> minimap_cb_;
+    Microsoft::WRL::ComPtr<ID3D11BlendState> blend_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> raster_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> minimap_sampler_;
+
+    Sprite ammo_icon_;
+    Sprite player_arrow_;
+    Sprite minimap_ring_;
+    Sprite bottom_outline_;
+    Sprite bottom_separator_;
+    Sprite charge_ornament_;
+    Sprite top_ornament_;
+    Sprite top_endpoint_;
+    // charge_segs_[count - 1][idx] for count in 1..4.
+    std::array<std::array<Sprite, 4>, 4> charge_segs_;
+    // Indexed by [agent: 0=jett, 1=neon, 2=chamber][slot: 0=C, 1=Q, 2=E, 3=X].
+    std::array<std::array<Sprite, 4>, 3> ability_icons_;
+
+    std::string loaded_map_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> map_srv_;
+    double scale_u_{1.0}, offset_u_{0.0}, scale_v_{1.0}, offset_v_{0.0};
+    bool has_map_{};
+};
+
+} // namespace aimval

@@ -42,8 +42,11 @@ public:
     [[nodiscard]] const av::net::Client& client() const { return client_; }
     [[nodiscard]] const av::sim::MovementRules& rules() const { return rules_; }
     [[nodiscard]] const std::string& mode() const { return connection_.mode; }
+    [[nodiscard]] const std::string& map() const { return connection_.map; }
     [[nodiscard]] const std::string& code() const { return connection_.code; }
     [[nodiscard]] const std::string& weapon() const { return connection_.weapon; }
+    [[nodiscard]] int magazine() const { return gun_.magazine; }
+    [[nodiscard]] int reserve() const { return weapon_.reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
 
 private:

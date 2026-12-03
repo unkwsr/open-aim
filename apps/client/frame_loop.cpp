@@ -2,6 +2,7 @@
 #include "av/render/scene_target.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
+#include "ingame_hud.hpp"
 #include "kill_banner.hpp"
 #include "map_session.hpp"
 #include "online_session.hpp"
@@ -64,6 +65,7 @@ struct Frame {
     std::vector<DrillKillEvent> kills;
     std::string kill_skin;
     bool kill_banner{};
+    IngameHudData ingame_hud;
     double drill_seconds{};
     unsigned visible_bots{};
     bool script_target{};
@@ -367,6 +369,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                           !options.menu_capture && !options.menu_flow && !options.latency_report;
     std::optional<DrillDraw> drill_draw;
     std::optional<KillBanner> kill_banner;
+    std::optional<IngameHud> ingame_hud;
     std::optional<av::Crosshair> crosshair;
     auto profile = options.crosshair ? av::read_json(*options.crosshair)
                                       : nlohmann::json::object();
@@ -475,6 +478,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             hud.firing_error_px *= renderer.height();
             crosshair->draw(renderer.context(), renderer.target(), renderer.width(),
                             renderer.height(), profile, hud);
+        }
+        if (ingame_hud && frame.ingame_hud.active) {
+            ingame_hud->draw(renderer.context(), renderer.target(), renderer.width(),
+                             renderer.height(), frame.ingame_hud);
         }
         // M5.6: the flash whiteout sits over the gun and crosshair, like the real flash.
         if (drill_draw && frame.flash_rules && frame.blind.active(frame.drill_seconds)) {
@@ -772,6 +779,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     }
                     online.emplace(std::move(connection), root);
+                    if (!ingame_hud) {
+                        ingame_hud.emplace(renderer.device(), root);
+                    }
                     displayed.reset();
                     if (options.threaded) render_thread.emplace(settings.lag, draw, id - 1);
                     menus->error({});
@@ -858,6 +868,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                         if (!kill_banner) {
                             kill_banner.emplace(renderer.device(), root);
+                        }
+                        if (!ingame_hud) {
+                            ingame_hud.emplace(renderer.device(), root);
                         }
                     } else {
                         drill->resume();
@@ -1039,6 +1052,66 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.kills.assign(drill->kill_events().begin(), drill->kill_events().end());
             frame.kill_skin = drill_skin.id;
             frame.kill_banner = menus->settings().killBanner;
+            {
+                auto& h = frame.ingame_hud;
+                const auto& r = drill->round();
+                const auto& p = r.player();
+                const auto& ws = r.weapon_state();
+                const auto& wd = r.weapon();
+                const auto& av = r.abilities();
+                const auto& as = r.ability_state();
+                const auto& df = drill->drill_file();
+                h.active = true;
+                h.map_id = df.doc.environment.map.value_or("");
+                h.player_x = static_cast<float>(p.position.x);
+                h.player_z = static_cast<float>(p.position.z);
+                h.player_yaw = static_cast<float>(p.view.yaw);
+                h.health = static_cast<int>(std::ceil(std::max(0.0, 100.0 - r.result().damageTaken)));
+                h.armor = 0;
+                h.is_melee = wd.id == "melee" || drill->active_slot() == 2;
+                h.magazine = ws.magazine;
+                h.reserve = wd.reserveAmmo;
+                const double dur = df.doc.rules.duration;
+                h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
+                h.left_score = static_cast<int>(r.result().kills);
+                h.right_score = r.result().targetsTotal
+                    ? static_cast<int>(*r.result().targetsTotal)
+                    : static_cast<int>(r.result().expired);
+                h.agent = av.agent;
+                h.abilities_enabled = av.enabled;
+                const std::array<std::string_view, 4> keys{"C", "Q", "E", "X"};
+                for (int i = 0; i < 4; ++i) {
+                    h.abilities[i].key = std::string(keys[i]);
+                }
+                if (av.agent == av::sim::AgentId::jett) {
+                    h.abilities[0] = {0, 1, false, false, false, "C"};
+                    h.abilities[1] = {as.updraftCharges, 1, av.enabled && as.updraftCharges > 0,
+                                      av.updraftActive, false, "Q"};
+                    h.abilities[2] = {as.tailwindCharges, 1, av.enabled && as.tailwindCharges > 0,
+                                      av.tailwindDashing, av.tailwindPrimed, "E"};
+                    h.abilities[3] = {av.blades, 5, av.enabled && av.blades > 0,
+                                      av.bladestormActive, false, "X"};
+                } else if (av.agent == av::sim::AgentId::neon) {
+                    h.abilities[0] = {0, 1, false, false, false, "C"};
+                    h.abilities[1] = {0, 1, false, false, false, "Q"};
+                    h.abilities[2] = {1, 1, av.enabled, av.highGear || av.sprinting, av.sliding, "E"};
+                    h.abilities[3] = {0, 1, false, false, false, "X"};
+                } else if (av.agent == av::sim::AgentId::chamber) {
+                    h.abilities[0] = {0, 1, false, false, false, "C"};
+                    h.abilities[1] = {as.headhunterAmmo, 8, av.enabled && as.headhunterAmmo > 0,
+                                      av.chamberWeapon == "headhunter", false, "Q"};
+                    h.abilities[2] = {0, 1, false, false, false, "E"};
+                    h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
+                                      av.chamberWeapon == "tourdeforce", false, "X"};
+                }
+                for (const auto& bot : drill->bots()) {
+                    if (bot.alive) {
+                        h.markers.push_back({static_cast<float>(bot.position.x + bot.offset.x),
+                                             static_cast<float>(bot.position.z + bot.offset.z),
+                                             true});
+                    }
+                }
+            }
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
@@ -1105,6 +1178,31 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.weapon.left_handed = left_handed;
             frame.hud.ads = frame.weapon.ads > 0;
             frame.hud.scope = online->scoped() ? 1.f : 0.f;
+            {
+                auto& h = frame.ingame_hud;
+                h.active = true;
+                h.map_id = online->map();
+                h.player_x = frame.map_camera.eye[0];
+                h.player_z = frame.map_camera.eye[2];
+                h.player_yaw = frame.map_camera.yaw;
+                h.health = 100;
+                h.is_melee = online->weapon() == "melee";
+                h.magazine = online->magazine();
+                h.reserve = online->reserve();
+                h.timer_seconds = static_cast<double>(snapshot.tick) / 128.0;
+                if (snapshot.duel) {
+                    h.left_score = snapshot.duel->score[0];
+                    h.right_score = snapshot.duel->score[1];
+                }
+                const std::array<std::string_view, 4> keys{"C", "Q", "E", "X"};
+                for (int i = 0; i < 4; ++i) {
+                    h.abilities[i].key = std::string(keys[i]);
+                }
+                if (const auto remote = online->remote_view(); ready && remote) {
+                    h.markers.push_back({static_cast<float>(remote->player.x),
+                                         static_cast<float>(remote->player.z), true});
+                }
+            }
             if (const auto remote = online->remote_view(); ready && remote) {
                 frame.remote_view = remote->time;
                 const auto& p = remote->player;

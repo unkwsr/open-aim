@@ -1,0 +1,107 @@
+# Exports VALORANT in-game HUD textures (ability icons, ammo glyph, minimap player arrow)
+# into the git-ignored assets layer: assets-local/ui/hud/.
+# Run only while VALORANT is closed:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools/skins/extract-hud.ps1
+param(
+    [string]$Assets = $(if ($env:AIMVAL_ASSETS) { $env:AIMVAL_ASSETS } else { 'C:/Users/Ryan/source/repos/AimVal/assets-local' }),
+    [string]$GameGuard = '',
+    [string]$Cue4ParseDir = ''
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (-not $GameGuard) { $GameGuard = Join-Path $root 'tools/game-guard.mjs' }
+Push-Location -LiteralPath $root
+try {
+    & node $GameGuard
+    if ($LASTEXITCODE -ne 0) { throw 'VALORANT is running. Stop here.' }
+
+    if (-not $Cue4ParseDir) {
+        $Cue4ParseDir = @(
+            'C:/Users/Ryan/source/repos/PreludeChaos-Work/tools/CUE4Parse',
+            (Join-Path (Split-Path -Parent $root) 'PreludeChaos-Work/tools/CUE4Parse')
+        ) | Where-Object { Test-Path (Join-Path $_ 'CUE4Parse/CUE4Parse.csproj') } | Select-Object -First 1
+        if (-not $Cue4ParseDir) { throw 'Set CUE4PARSE_DIR to a CUE4Parse checkout.' }
+    }
+    dotnet build tools/skins/extract/Extract.csproj -c Release -nodeReuse:false `
+        -p:UseSharedCompilation=false "-p:Cue4ParseDir=$Cue4ParseDir" -v q
+    if ($LASTEXITCODE -ne 0) { throw 'Extractor build failed.' }
+
+    $bin = Join-Path $root 'build/tmp/skin-extract/bin/Release/net10.0'
+    $exe = Join-Path $bin 'Extract.exe'
+    $cue = if ($env:CUE4PARSE_DIR) { $env:CUE4PARSE_DIR } else { Split-Path -Parent $Cue4ParseDir }
+    foreach ($dll in 'oodle-data-shared.dll', 'CUE4Parse-Natives.dll', 'zlib-ng2.dll') {
+        $found = Get-ChildItem -Path $cue -Recurse -Filter $dll -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if ($found -and -not (Test-Path (Join-Path $bin $dll))) { Copy-Item $found.FullName $bin }
+    }
+
+    $work = Join-Path $root 'build/tmp/hud-export'
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    $env:AIMVAL_FMODEL = Join-Path $root 'FModel'
+    $pattern = 'UI/InGame/HUD/Abilities/assets/ShippingIcons/Wushu/TX_Wushu_|' +
+        'Characters/Sprinter/AbilityIcons/TX_.*Neon_|' +
+        'Characters/Deadeye/UI/TX_Chamber_[1234]|' +
+        'UI/InGame/HUD/assets/TX_icon_ammo|' +
+        'UI/InGame/HUD/Minimap/TX_Hud_Icons_Minimap_Player_New|' +
+        'UI/InGame/HUD/Minimap/TX_HUD_minimap_background_512x512|' +
+        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_endpoint_top|TX_top_ornamate_TRGA)'
+    Push-Location -LiteralPath $bin
+    try {
+        & $exe export $pattern $work ue
+        if ($LASTEXITCODE -ne 0) { throw 'HUD icon export failed.' }
+    } finally {
+        Pop-Location
+    }
+
+    $src = Join-Path $work 'ShooterGame/Content'
+    $dst = Join-Path $Assets 'ui/hud'
+    $abilities = Join-Path $dst 'abilities'
+    [void](New-Item -ItemType Directory -Path $abilities -Force)
+
+    $copy = {
+        param($from, $to)
+        $full = Join-Path $src $from
+        if (!(Test-Path -LiteralPath $full -PathType Leaf)) {
+            throw "Missing exported HUD texture: $full"
+        }
+        Copy-Item -LiteralPath $full -Destination $to -Force
+        Write-Host "  $to"
+    }
+
+    & $copy 'UI/InGame/HUD/Abilities/Assets/ShippingIcons/Wushu/TX_Wushu_Smoke.png'   (Join-Path $abilities 'jett_c.png')
+    & $copy 'UI/InGame/HUD/Abilities/Assets/ShippingIcons/Wushu/TX_Wushu_Boost.png'   (Join-Path $abilities 'jett_q.png')
+    & $copy 'UI/InGame/HUD/Abilities/Assets/ShippingIcons/Wushu/TX_Wushu_Dash.png'    (Join-Path $abilities 'jett_e.png')
+    & $copy 'UI/InGame/HUD/Abilities/Assets/ShippingIcons/Wushu/TX_Wushu_Daggers.png' (Join-Path $abilities 'jett_x.png')
+
+    & $copy 'Characters/Sprinter/AbilityIcons/TX_Neon_Wall.png'   (Join-Path $abilities 'neon_c.png')
+    & $copy 'Characters/Sprinter/AbilityIcons/TX_Neon_Bomb.png'   (Join-Path $abilities 'neon_q.png')
+    & $copy 'Characters/Sprinter/AbilityIcons/TX__Neon_Sprint.png' (Join-Path $abilities 'neon_e.png')
+    & $copy 'Characters/Sprinter/AbilityIcons/TX_Neon_Ult.png'    (Join-Path $abilities 'neon_x.png')
+
+    & $copy 'Characters/Deadeye/UI/TX_Chamber_3.png'   (Join-Path $abilities 'chamber_c.png')
+    & $copy 'Characters/Deadeye/UI/TX_Chamber_1.png'   (Join-Path $abilities 'chamber_q.png')
+    & $copy 'Characters/Deadeye/UI/TX_Chamber_2.png'   (Join-Path $abilities 'chamber_e.png')
+    & $copy 'Characters/Deadeye/UI/TX_Chamber_4_2.png' (Join-Path $abilities 'chamber_x.png')
+
+    & $copy 'UI/InGame/HUD/assets/TX_icon_ammo.png' (Join-Path $dst 'ammo_icon.png')
+    & $copy 'UI/InGame/HUD/Minimap/TX_Hud_Icons_Minimap_Player_New.png' (Join-Path $dst 'minimap_player.png')
+    & $copy 'UI/InGame/HUD/Minimap/TX_HUD_minimap_background_512x512.png' (Join-Path $dst 'minimap_ring.png')
+
+    $frames = Join-Path $dst 'frames'
+    [void](New-Item -ItemType Directory -Path $frames -Force)
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_bottomhud_outline.png' (Join-Path $frames 'bottom_outline.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_bottomhud_seperator.png' (Join-Path $frames 'bottom_separator.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_hud_bottom_backing.png' (Join-Path $frames 'bottom_backing.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_top_ornamate_TRGA.png' (Join-Path $frames 'top_ornament.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_character_container_endpoint_top.png' (Join-Path $frames 'top_endpoint.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/AbilityCharges/TX_UI_ChargeBaseOrnament.png' (Join-Path $frames 'charge_ornament.png')
+    foreach ($n in 1..4) {
+        foreach ($k in 1..$n) {
+            & $copy "UI/InGame/HUD/Shared/Textures/AbilityCharges/TX_UI_AbilityCharge${n}_${k}.png" (Join-Path $frames "charge_${n}_${k}.png")
+        }
+    }
+
+    Remove-Item -LiteralPath $work -Recurse -Force
+} finally {
+    Pop-Location
+}
