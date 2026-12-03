@@ -137,10 +137,10 @@ self-recorded drift checks until `tools/trace` captures real upstream ability st
 
 Read `docs/research/05-m9-player-data.md`, `06-m9-migration.md`, `07-m9-workshop.md` and `08-m9-updates-and-integration.md` first. Land M9.1 before M9.2; M9.3 has a stop-and-ask gate on upstream access.
 
-- [ ] M9.1 Player data: backups at start (last 10), export and import.
-- [ ] M9.2 One-time import of upstream's `%APPDATA%\AimTrainer` (LevelDB localStorage and IndexedDB) into AimVal's data.
-- [ ] M9.3 Community Workshop, both ways (Ryan, 2026-12-02): browse and play upstream's Workshop drills through a read-only client (first check that upstream's API accepts outside clients, and stop and ask Ryan if it does not); publish, likes and leaderboards go to AimVal's own Workshop service on the VPS with Discord sign-in.
-- [ ] M9.4 Port upstream's in-game "Updates" button as a link to the launcher's patch notes (updates themselves are the launcher's job, MD.3).
+- [x] M9.1 Player data: backups at start (last 10), export and import. Done: `player_data` service, `aimval_data_tool`, startup backup, SQLite snapshot, bundle validation and rollback tests.
+- [x] M9.2 One-time import of upstream's `%APPDATA%\AimTrainer` (LevelDB localStorage and IndexedDB) into AimVal's data. Done for the stored data: LevelDB reader and mapping tests; IndexedDB is detected and reported, and openVaim has no IndexedDB database.
+- [ ] M9.3 Community Workshop, both ways (Ryan, 2026-12-02): browse and play upstream's Workshop drills through a read-only client (first check that upstream's API accepts outside clients, and stop and ask Ryan if it does not); publish, likes and leaderboards go to AimVal's own Workshop service on the VPS with Discord sign-in. Blocked upstream: every endpoint returned HTTP 429 on 2026-12-03. AimVal service and tests landed, deployment waits on a Discord application.
+- [ ] M9.4 Port upstream's in-game "Updates" button as a link to the launcher's patch notes (updates themselves are the launcher's job, MD.3). Code and parser tests landed; the live launcher foreground check on the secondary monitor remains.
 
 ## M10 Parity sweep
 

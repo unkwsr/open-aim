@@ -15,6 +15,90 @@ lightmap-modulated SkyLight IBL with `EnvBRDFApprox`, and highlight-desaturated 
 Built `dev` (`aimval` and `aimval_tests`) and verified `map_shader.inc` with `fxc`; runtime
 visual testing and captures left for Ryan.
 
+## M9 services and migration on 2026-12-03
+
+M9.1 is done. `game/services/player_data.{hpp,cpp}` owns one inventory of `settings.json`,
+`settings.ui.json`, `settings.import-backup.json`, `drills.sqlite3`, `creator/**/*.json` and
+`duels/*.json`. `create_player_backup` snapshots into
+`%APPDATA%/AimVal/backups/<reason>-<UTC>/` with a manifest written last, uses the SQLite
+backup API for history, and prunes only launch backups to the newest 10. Manual, pre-restore
+and pre-import copies are never pruned. The client calls the launch backup from `main.cpp`
+before settings and history open; a failure logs a warning and startup continues.
+`export_player_bundle` writes a versioned directory bundle (`manifest.json` plus the files,
+SHA-256 and byte sizes), `validate_player_bundle` rejects unsafe paths, duplicates, unknown
+versions, bad hashes, invalid JSON and a corrupt SQLite database, and `restore_player_bundle`
+takes a pre-restore backup, moves each live file aside, and reverses every completed move on
+failure. The launcher access key, install files and generated Creator PNGs are never included.
+`apps/data_tool` exposes backup, backups, export, import, migrate-preview and migrate-apply
+without a window. There is no in-game data panel yet.
+
+M9.2 is done for the data openVaim stores. `game/services/migration.{hpp,cpp}` reads the
+Chromium Local Storage LevelDB directory read-only: `.log` WriteBatches, `.ldb` tables with
+snappy blocks, newest sequence wins, deletes are honored, keys are split on the Chromium
+origin separator and values decode from UTF-16LE or Latin-1. It maps `al-sensitivity-v1`,
+`es-mouse-dpi`, `aim-ui-lang`, `aim-agent` and the `es-*-skin` keys into `settings.json` and
+`settings.ui.json`, takes a pre-import backup, and writes `migration.json` only after the
+writes succeed. A rerun with the same source hash is a no-op unless `--force` is passed. On
+this PC the preview found 41 keys and mapped 6: sensitivity 0.15, DPI 1600 and the vandal,
+phantom, sheriff and melee skins. Crosshair (a code string), keybinds (different action ids)
+and openVaim Workshop run history (Workshop ids AimVal does not store) are reported as
+skipped. IndexedDB is detected and reported; openVaim source has no IndexedDB use and this
+profile has no IndexedDB directory, so no mapping was invented. Detection is read-only and
+the source file hash was compared before and after in the test.
+
+M9.3 has an exact blocker on the upstream half. On 2026-12-03 at 22:16 UTC, plain GETs to
+`https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/health`,
+`https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/workshop?page=1` and the legacy
+`/prod-api/api/v1/public/val/aimlab/pw/items` catalog returned HTTP 429 with an empty
+text/plain body, no Retry-After and no CORS header. A second attempt with a Chrome user agent
+returned the same. This is a refusal to outside clients, so per the plan the read-only upstream
+client was stopped and Ryan needs to decide the next step. Do not add a scraper or mirror.
+The AimVal half is built in `services/workshop`: SQLite storage, Discord PKCE authorize URL
+and code exchange, opaque session tokens stored as SHA-256 hashes, pending publish with a
+100 KB schema 2 document limit, a map allowlist, ten uploads per account per day, a moderator
+token for approve, reject and hide, idempotent likes and top five plus own best leaderboards.
+Seven node tests pass. It is not deployed because no AimVal Workshop Discord application
+exists, so there is no client id, secret or redirect URI. Deploy files and runbook are in
+`services/workshop`. The C++ browse screen is not written.
+
+M9.4 code is landed. The lobby (RmlUi and ImGui) has an Updates button that reads the running
+version from `<install root>/current.json` when the executable sits in `versions/<slot>`, and
+opens `aimval://updates/<version>`. The launcher parses `aimval://join/<code>`,
+`aimval://updates` and `aimval://updates/<version>` with a bounded version token, saves signed
+notes per version under `<install root>/notes/<version>.json` at install time, shows that exact
+version's notes, and forwards a second launch to the open launcher window through a named
+mutex, a registered window message and `.request.txt`. A notes-only request changes no
+installed files and makes no network call. The live foreground handoff on the secondary
+monitor is not verified yet.
+
+Commands and results:
+
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 -Fast`: 13 of 13
+  tests passed, `AimVal checks passed`.
+- `node --test services/workshop/test/workshop.test.js`: 7 passed. The same test runs as
+  ctest `aimval_workshop_service`.
+- `aimval_data_tool migrate-preview` against this PC's `%APPDATA%\AimTrainer`: 41 keys, 6
+  mapped, 0 IndexedDB databases, three unsupported warnings.
+- `aimval_data_tool backup`, `export` and `import` on a scratch profile restored both files
+  byte for byte and left a `launch-<UTC>` backup in the source profile.
+- Added tests: `apps/tests/player_data_tests.cpp` (backup inventory and hashes, launch
+  retention with manual and pre-restore copies, export/import round trip, corrupt bundle
+  rejection before mutation, restore rollback, SQLite snapshot while history is open, snappy,
+  LevelDB log and table decode, migration preview and one-time apply, Updates URI and running
+  version). `apps/tests/installer_tests.cpp` now checks the join and updates URI grammar.
+
+Reviewer checks:
+
+- Run the full `ctest --preset dev` (slow traces included) on the merged tree.
+- Read `player_data.cpp` restore rollback and retention, then rerun the corrupt bundle cases.
+- Decide whether M9.1 needs an in-game panel; export and import are CLI only today.
+- Decide the M9.3 upstream question after the 429 record, and create the AimVal Workshop
+  Discord application before deploying `services/workshop`.
+- Verify M9.4 live with `node tools\game-guard.mjs` first: install two Dev versions, click
+  Updates from the lobby with the launcher open, closed and offline, and confirm the notes
+  match the running build. The currently installed launcher rejects `aimval://updates` until
+  the new launcher is published.
+
 ## In-game HUD and minimap on 2026-12-03
 
 `apps/client/ingame_hud.hpp` and `ingame_hud.cpp` add the Valorant-style in-game HUD and
@@ -283,6 +367,11 @@ Done:
 Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, launcher with Live and Dev channels; the first build Ryan plays is installed through it, plus the latency calibration), then PvP and Duels with the duel bot, then full parity (M6b to M10) and Valorant calibration, then skin VFX.
 
 ## Next action
+
+M9: Ryan decides the M9.3 upstream question after the HTTP 429 record, and creates an AimVal
+Workshop Discord application before `services/workshop` is deployed. A live M9.4 check needs
+`node tools\game-guard.mjs`, a published launcher with the new protocol parser, and two
+installed Dev versions so the Updates button can be compared against the running version.
 
 M8 follow-ups: capture upstream ability traces by extending `tools/trace` (ability state and
 normalized ability inputs) and then replace the self-check fixtures; wire the Jett, Neon and

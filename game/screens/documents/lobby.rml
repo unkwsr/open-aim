@@ -17,6 +17,7 @@
             <button id="nav-online" action="online" class="es-control">Online</button>
             <button id="nav-collection" action="collection" class="es-control">Collection</button>
             <button id="nav-settings" action="settings" class="es-control">Settings</button>
+            <button id="nav-updates" action="updates" class="es-control">Updates</button>
             <button id="nav-quit" action="quit" class="es-control">Quit</button>
         </div>
     </div>

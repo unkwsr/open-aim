@@ -7,6 +7,7 @@
 #include "av/render/d3d11_renderer.hpp"
 #include "av/sim/scene_doc.hpp"
 #include "creator_map.hpp"
+#include "updates.hpp"
 
 #include <commctrl.h>
 #include <imgui.h>
@@ -545,6 +546,12 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         if (button("Settings")) {
             return_to_ = Screen::drills;
             screen_ = Screen::settings;
+        }
+        ImGui::SameLine();
+        if (button("Updates")) {
+            if (!open_updates_notes(running_build_version(av::executable_folder()))) {
+                error("Could not open the AimVal launcher.");
+            }
         }
         ImGui::SameLine();
         if (button("Quit")) {

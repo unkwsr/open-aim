@@ -1,4 +1,5 @@
 #include "distribution.hpp"
+#include "protocol.hpp"
 #include <nlohmann/json.hpp>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -146,13 +147,16 @@ Options arguments(bool setup) {
         };
         if (flag == L"--uninstall" && setup) {
             options.uninstall = true;
-        } else if (!setup && flag.starts_with(L"aimval://join/")) {
-            const auto code = flag.substr(std::wstring_view(L"aimval://join/").size());
-            if (code.size() != 6 ||
-                code.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != code.npos) {
-                throw std::runtime_error("The AimVal invite code is invalid.");
+        } else if (!setup && flag.starts_with(L"aimval://")) {
+            const auto request = parse_aimval_uri(flag);
+            if (request.kind == ProtocolRequest::Kind::join) {
+                options.invite = std::wstring(L"aimval://join/") +
+                                 std::wstring(request.value.begin(), request.value.end());
+            } else if (request.kind == ProtocolRequest::Kind::updates) {
+                options.updates = request.value;
+            } else {
+                throw std::runtime_error("The AimVal link is invalid.");
             }
-            options.invite = flag;
 #ifdef AIMVAL_DISTRIBUTION_TEST
         } else if (flag == L"--install-root") {
             options.root = fs::absolute(next()).lexically_normal();
@@ -270,8 +274,26 @@ int distribution_main(bool setup) {
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     Options options;
     int result = 0;
+    HANDLE single = nullptr;
     try {
         options = arguments(setup);
+        if (!setup && !options.headless && !options.uninstall) {
+            std::uint64_t hash = 1469598103934665603ull;
+            for (const auto character : options.root.wstring()) {
+                hash ^= static_cast<std::uint64_t>(character);
+                hash *= 1099511628211ull;
+            }
+            const auto name = L"Local\\AimValLauncher-" + std::to_wstring(hash);
+            single = CreateMutexW(nullptr, TRUE, name.c_str());
+            if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
+                CloseHandle(single);
+                single = nullptr;
+                if (forward_launcher_request(options)) {
+                    if (SUCCEEDED(com)) CoUninitialize();
+                    return 0;
+                }
+            }
+        }
         if (options.uninstall) {
             uninstall(options);
         } else if (options.headless) {
@@ -294,6 +316,7 @@ int distribution_main(bool setup) {
         result = 1;
     }
     if (SUCCEEDED(com)) CoUninitialize();
+    if (single) CloseHandle(single);
     return result;
 }
 }

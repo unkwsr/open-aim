@@ -1,4 +1,5 @@
 #include "installer.hpp"
+#include "protocol.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -32,6 +33,30 @@ std::string read(const fs::path& path) {
 int wmain(int argc, wchar_t** argv) {
     if (argc != 3) return 2;
     try {
+        {
+            const auto join = parse_aimval_uri(L"aimval://join/ABC123");
+            require(join.kind == ProtocolRequest::Kind::join && join.value == "ABC123",
+                    "Protocol join");
+            require(parse_aimval_uri(L"aimval://join/abc123").kind ==
+                        ProtocolRequest::Kind::none, "Protocol join case");
+            require(parse_aimval_uri(L"aimval://join/ABC1234").kind ==
+                        ProtocolRequest::Kind::none, "Protocol join length");
+            const auto updates = parse_aimval_uri(L"aimval://updates/0.1.0-dev.abc123");
+            require(updates.kind == ProtocolRequest::Kind::updates &&
+                        updates.value == "0.1.0-dev.abc123", "Protocol updates");
+            require(parse_aimval_uri(L"AIMVAL://UPDATES").kind ==
+                        ProtocolRequest::Kind::updates, "Protocol updates scheme case");
+            require(parse_aimval_uri(L"aimval://updates").value.empty(),
+                    "Protocol updates without version");
+            for (const auto* bad : {L"aimval://updates/", L"aimval://updates/../x",
+                     L"aimval://updates/0.1.0?x=1", L"aimval://updates/a/b",
+                     L"aimval://other/1", L"https://updates/1", L"aimval://"}) {
+                require(parse_aimval_uri(bad).kind == ProtocolRequest::Kind::none,
+                        "Protocol rejected link");
+            }
+            require(valid_version_token("0.1.0+abc") && !valid_version_token("..") &&
+                        !valid_version_token("a b"), "Protocol version token");
+        }
         if (std::wstring_view(argv[1]) == L"--verify-release") {
             const fs::path site(argv[2]);
             const auto index = read_channels(read(site / "channels.json"));

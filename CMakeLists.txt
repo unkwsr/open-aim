@@ -138,6 +138,7 @@ if(NOT AIMVAL_HEADLESS)
     add_subdirectory(apps/setup)
     add_subdirectory(apps/client)
     add_subdirectory(apps/import)
+    add_subdirectory(apps/data_tool)
 endif()
 
 enable_testing()

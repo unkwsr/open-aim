@@ -4,6 +4,7 @@
 
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
+#include "player_data.hpp"
 
 #include <shellapi.h>
 
@@ -401,6 +402,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.player = defaults;
             } else {
                 options.settings_file = aimval::player_settings_path();
+                try {
+                    // Runs before settings, history and Creator state open for this process.
+                    aimval::create_player_backup(aimval::player_data_root(), "launch");
+                } catch (const std::exception& error) {
+                    av::log(av::LogLevel::warning,
+                            std::string("Player data backup skipped: ") + error.what());
+                }
                 options.player = aimval::load_player_settings(options.settings_file, defaults);
                 const auto& player = *options.player;
                 const int count = GetSystemMetrics(SM_CMONITORS);
