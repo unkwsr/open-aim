@@ -467,7 +467,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
                                   renderer.height(), weapon);
         }
-        }
         scene.finish(renderer.context(), renderer.target());
         if (crosshair) {
             auto hud = frame.hud;
