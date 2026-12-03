@@ -420,6 +420,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
+        std::optional<std::array<float, 3>> muzzle_view;
+        if (viewmodel && frame.hud.scope == 0) {
+            viewmodel->prepare(frame.weapon);
+            muzzle_view = viewmodel->muzzle_view_position();
+        }
+        if (drill_draw && !frame.tracers.empty()) {
+            drill_draw->resolve_tracers(frame.tracers, frame.map_camera,
+                                        frame.weapon.fov_horizontal, muzzle_view);
+        }
         const float background[] = {0.035f, 0.047f, 0.060f, 1.0f};
         const auto draw_shapes = [&](ID3D11RenderTargetView* target,
                                      ID3D11DepthStencilView* depth, unsigned w, unsigned h) {

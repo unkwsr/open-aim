@@ -15,6 +15,7 @@ struct PlayerSettings {
     int reflex{1};
     bool borderless{true};
     bool threaded{true};
+    bool ads_toggle{true};
     bool left_handed{false};
     bool killBanner{true};
     float volume{1};

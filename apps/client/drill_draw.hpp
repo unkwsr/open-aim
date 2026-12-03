@@ -5,13 +5,27 @@
 #include "agents/agent_renderer.hpp"
 #include "drill_session.hpp"
 
+#include <unordered_map>
+
 namespace aimval {
+
+[[nodiscard]] av::sim::Vec3 tracer_world_start(
+    const av::MapCamera& camera, float viewmodel_fov_degrees,
+    const std::array<float, 3>& muzzle_view, const av::sim::Vec3& end);
 
 class DrillDraw {
 public:
     DrillDraw(ID3D11Device*, const std::filesystem::path& root);
     [[nodiscard]] bool has_agents() const { return agents_.available(); }
-    void reset(std::string_view map) { agents_.reset(); agents_.set_map(map); }
+    void reset(std::string_view map)
+    {
+        agents_.reset();
+        agents_.set_map(map);
+        resolved_tracers_.clear();
+    }
+    void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
+                         float viewmodel_fov_degrees,
+                         const std::optional<std::array<float, 3>>& muzzle_view);
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const av::MapCamera&,
               const av::MapEnvironment&, std::span<const av::sim::Triangle>,
@@ -60,6 +74,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
+    std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
     // Headshot impact atlas: upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c.
     Microsoft::WRL::ComPtr<ID3D11VertexShader> burst_vs_;

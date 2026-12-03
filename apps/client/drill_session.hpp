@@ -81,6 +81,7 @@ private:
 };
 
 struct DrillTracer {
+    std::uint64_t id{};
     av::sim::Vec3 start, end;
     double seconds;
 };
@@ -122,6 +123,7 @@ private:
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
+    std::uint64_t next_tracer_id_{1};
     std::mt19937 burst_random_{1};
     unsigned burst_variants_{1}, max_bursts_{24};
     double burst_life_{.18};

@@ -73,6 +73,12 @@ void Menus::settings_page(double fov, bool reflex_available)
             changed |= slider("Sensitivity", settings_.sensitivity, .001, 10., "%.4f");
             changed |= slider("ADS multiplier", settings_.ads, .01, 10., "%.3f");
             changed |= slider("Scope multiplier", settings_.scope, .01, 10., "%.3f");
+            int ads_mode = settings_.ads_toggle ? 0 : 1;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("ADS mode", &ads_mode, "Toggle\0Hold\0")) {
+                settings_.ads_toggle = ads_mode == 0;
+                changed = true;
+            }
             changed |= slider("DPI note", settings_.dpi, 1, 100000, "%d");
             ImGui::Text("Horizontal FOV   %.1f° at 16:9", fov);
             if (split) {

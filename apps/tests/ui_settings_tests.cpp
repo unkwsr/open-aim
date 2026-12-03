@@ -11,6 +11,7 @@ TEST_CASE("Player settings persist independently of application defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "menu-settings/settings.json";
     PlayerSettings settings;
+    CHECK(settings.ads_toggle);
     settings.sensitivity = .32;
     settings.ads = .9;
     settings.scope = 1.2;
@@ -20,6 +21,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.reflex = 2;
     settings.borderless = false;
     settings.threaded = false;
+    settings.ads_toggle = false;
     settings.volume = 0;
     settings.rank = 8;
     settings.enemy_highlight = 1;
@@ -39,6 +41,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(loaded.reflex == 2);
     CHECK_FALSE(loaded.borderless);
     CHECK_FALSE(loaded.threaded);
+    CHECK_FALSE(loaded.ads_toggle);
     CHECK(loaded.volume == 0);
     CHECK(loaded.rank == 8);
     CHECK(loaded.enemy_highlight == 1);

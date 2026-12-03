@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 struct ID3D11Device;
@@ -46,6 +48,8 @@ public:
               const std::filesystem::path& root, std::string_view id);
     ~Viewmodel();
 
+    void prepare(const ViewmodelInput& input);
+    [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
 

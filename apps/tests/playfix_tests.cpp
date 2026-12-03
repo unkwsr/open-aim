@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 #include <algorithm>
 #include <fstream>
+#include <numbers>
 
 namespace {
 
@@ -332,5 +333,194 @@ TEST_CASE("Playfix presets produce distinct static crosses and a small dot")
         CHECK(rects.back().color == colors[i]);
         CHECK(rects.back().bounds == bounds[i]);
         CHECK_FALSE(profile.at("sniperCenterDot").get<bool>());
+    }
+}
+
+TEST_CASE("Playfix ADS defaults to toggle and supports switching to hold")
+{
+    PlayerSettings player;
+    CHECK(player.ads_toggle);
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+    const unsigned ads_key = player.binds.at("ads").at(0).get<unsigned>();
+
+    const auto click_ads = [&](DrillSession& session) {
+        av::InputSample down, up;
+        down.edges.push_back({ads_key, true, 0});
+        session.apply_input(down, player, settings);
+        session.advance(tick_seconds, nullptr);
+        up.edges.push_back({ads_key, false, 0});
+        session.apply_input(up, player, settings);
+        session.advance(tick_seconds, nullptr);
+    };
+
+    // Toggle mode on 1-level weapon (Vandal): click+release stays ADS'd until next click.
+    {
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+        CHECK_FALSE(session.crosshair(1).ads);
+        click_ads(session);
+        CHECK(session.crosshair(1).ads);
+        click_ads(session);
+        CHECK_FALSE(session.crosshair(1).ads);
+    }
+
+    // Toggle mode on 2-level weapon (Operator): cycles 1x -> 2x -> off via update_weapon_zoom.
+    {
+        const auto rules_dir = source / "data/rulesets";
+        const auto weapons = WeaponRules::load(rules_dir / "upstream-weapons.json",
+                                               rules_dir / "upstream.json");
+        const auto& op = weapons.weapon("operator");
+        REQUIRE(op.levels.size() == 2);
+        auto gun = equip_weapon(op);
+        const int levels = static_cast<int>(op.levels.size());
+        update_weapon_zoom(gun, op, (gun.zoomLevel + 1) % (levels + 1));
+        CHECK(gun.zoomLevel == 1);
+        update_weapon_zoom(gun, op, (gun.zoomLevel + 1) % (levels + 1));
+        CHECK(gun.zoomLevel == 2);
+        update_weapon_zoom(gun, op, (gun.zoomLevel + 1) % (levels + 1));
+        CHECK(gun.zoomLevel == 0);
+    }
+
+    // Hold mode: releasing ads exits zoom immediately.
+    {
+        player.ads_toggle = false;
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+        av::InputSample down, up;
+        down.edges.push_back({ads_key, true, 0});
+        session.apply_input(down, player, settings);
+        session.advance(tick_seconds, nullptr);
+        CHECK(session.crosshair(1).ads);
+        up.edges.push_back({ads_key, false, 0});
+        session.apply_input(up, player, settings);
+        session.advance(tick_seconds, nullptr);
+        CHECK_FALSE(session.crosshair(1).ads);
+    }
+}
+
+TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projection")
+{
+    av::MapCamera cam;
+    cam.eye = {1.f, 2.f, 3.f};
+    cam.yaw = 0.4f;
+    cam.pitch = -0.15f;
+    cam.fov_16_9 = 103.f;
+
+    const std::array<float, 3> muzzle_view{0.163f, -0.0922f, -1.1344f};
+    const float vm_fov = 70.f;
+    const Vec3 far_end{1.f - std::sin(0.4) * 20.0, 2.f - std::sin(0.15) * 20.0,
+                       3.f - std::cos(0.4) * 20.0};
+    const Vec3 world_start = tracer_world_start(cam, vm_fov, muzzle_view, far_end);
+
+    // Project world_start with world camera vs muzzle_view with viewmodel FOV; NDC must match.
+    const auto fwd = av::map_forward(cam.yaw, cam.pitch);
+    const glm::vec3 eye{cam.eye[0], cam.eye[1], cam.eye[2]};
+    const glm::vec3 f{fwd[0], fwd[1], fwd[2]};
+    const glm::vec3 r = glm::normalize(glm::cross(f, glm::vec3{0.f, 1.f, 0.f}));
+    const glm::vec3 u = glm::cross(r, f);
+    const glm::vec3 delta = glm::vec3(world_start) - eye;
+    const float cx = glm::dot(delta, r);
+    const float cy = glm::dot(delta, u);
+    const float cz = -glm::dot(delta, f);
+
+    const float tan_world = std::tan(cam.fov_16_9 * (std::numbers::pi_v<float> / 360.f));
+    const float tan_vm = std::tan(vm_fov * (std::numbers::pi_v<float> / 360.f));
+    CHECK(cx / (-cz * tan_world) == doctest::Approx(muzzle_view[0] / (-muzzle_view[2] * tan_vm)));
+    CHECK(cy / (-cz * tan_world) == doctest::Approx(muzzle_view[1] / (-muzzle_view[2] * tan_vm)));
+
+    // Point-blank hit pulls start back toward eye instead of spawning past the wall.
+    const Vec3 near_end = Vec3(eye) + Vec3(f) * 0.25;
+    const Vec3 near_start = tracer_world_start(cam, vm_fov, muzzle_view, near_end);
+    CHECK(glm::length(near_start - Vec3(eye)) < 0.25);
+
+    // If the Vandal viewmodel pack is present, verify prepare() exposes a barrel-front muzzle.
+    const auto vandal_pack = select_drill_skin(source, L"vandal", L"default-vandal");
+    if (!vandal_pack.pack.empty()) {
+        Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+        Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+        REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+            D3D11_SDK_VERSION, &gpu, nullptr, &context)));
+        av::Viewmodel vm(gpu.Get(), vandal_pack.pack, source, vandal_pack.id);
+        av::ViewmodelInput right_in;
+        right_in.seconds = 0.5f;
+        vm.prepare(right_in);
+        const auto m_right = vm.muzzle_view_position();
+        REQUIRE(m_right);
+        CHECK((*m_right)[2] < -0.5f);
+        CHECK((*m_right)[0] > 0.0f);
+
+        av::ViewmodelInput left_in = right_in;
+        left_in.left_handed = true;
+        vm.prepare(left_in);
+        const auto m_left = vm.muzzle_view_position();
+        REQUIRE(m_left);
+        CHECK((*m_left)[0] < 0.0f);
+
+        // End-to-end offscreen render: fire a shot in DrillSession, resolve tracer from
+        // Viewmodel barrel tip, draw arena + tracer + viewmodel + crosshair.
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+        PlayerSettings player;
+        player.binds = av::read_json(source / "data/input/default-binds.json");
+        Settings settings{};
+        settings.yaw_per_count = .07;
+        settings.pitch_limit = 89;
+        av::InputSample fire_in;
+        fire_in.edges.push_back({player.binds.at("fire").at(0).get<unsigned>(), true, 0});
+        session.apply_input(fire_in, player, settings);
+        session.advance(tick_seconds, nullptr);
+        REQUIRE(session.shot_effects().tracers().size() == 1);
+
+        constexpr unsigned width = 1280, height = 720;
+        D3D11_TEXTURE2D_DESC desc{width, height, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM,
+            {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> tex, stage;
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+        REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&desc, nullptr, &tex)));
+        REQUIRE(SUCCEEDED(gpu->CreateRenderTargetView(tex.Get(), nullptr, &rtv)));
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&desc, nullptr, &stage)));
+        constexpr float sky[]{.07f, .10f, .13f, 1};
+        context->ClearRenderTargetView(rtv.Get(), sky);
+
+        DrillDraw draw(gpu.Get(), source / "build/tmp");
+        const auto camera = session.camera(103);
+        auto vm_in = session.weapon_view();
+        vm.prepare(vm_in);
+        const auto muzzle = vm.muzzle_view_position();
+        REQUIRE(muzzle);
+        std::vector<DrillTracer> tracers(session.shot_effects().tracers().begin(),
+                                         session.shot_effects().tracers().end());
+        draw.resolve_tracers(tracers, camera, vm_in.fov_horizontal, muzzle);
+        CHECK(glm::length(tracers.front().start -
+                          tracer_world_start(camera, vm_in.fov_horizontal, *muzzle,
+                                             tracers.front().end)) < 1e-6);
+
+        draw.draw(context.Get(), rtv.Get(), nullptr, width, height, camera, {},
+                  session.blocks(), {}, session.result().time, {}, tracers,
+                  session.shot_effects().decals(), {}, av::sim::FlashRules{},
+                  av::sim::DrillBlind{}, {});
+        vm.draw(context.Get(), rtv.Get(), width, height, vm_in);
+
+        if (const auto* path = _wgetenv(L"AIMVAL_PLAYFIX_CAPTURE"); path && *path) {
+            context->CopyResource(stage.Get(), tex.Get());
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            REQUIRE(SUCCEEDED(context->Map(stage.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+            std::vector<unsigned char> pixels(width * height * 3);
+            const auto* data = static_cast<const unsigned char*>(mapped.pData);
+            for (unsigned y = 0; y < height; ++y) {
+                for (unsigned x = 0; x < width; ++x) {
+                    std::copy_n(data + y * mapped.RowPitch + x * 4, 3,
+                                pixels.data() + (y * width + x) * 3);
+                }
+            }
+            context->Unmap(stage.Get(), 0);
+            std::ofstream ppm(fs::path(path) / "barrel-tracer.ppm", std::ios::binary);
+            ppm << "P6\n" << width << ' ' << height << "\n255\n";
+            ppm.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());
+            REQUIRE(ppm.good());
+        }
     }
 }

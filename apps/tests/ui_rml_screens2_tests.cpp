@@ -275,4 +275,48 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     REQUIRE(cjk->GetElementById("cjk"));
     CHECK(cjk->GetElementById("cjk")->GetClientWidth() > 0);
     cjk->Close();
+
+    // Verify RmlUi input fires capture-phase blur when clicking empty space and
+    // change(linebreak=true) on Enter.
+    struct InputEvents final : Rml::EventListener {
+        void ProcessEvent(Rml::Event& event) override
+        {
+            if (event.GetId() == Rml::EventId::Blur &&
+                event.GetTargetElement() && event.GetTargetElement()->GetId() == "edit-box") {
+                ++blurs;
+            } else if (event.GetId() == Rml::EventId::Change &&
+                       event.GetTargetElement() &&
+                       event.GetTargetElement()->GetId() == "edit-box") {
+                if (event.GetParameter<bool>("linebreak", false)) {
+                    ++linebreaks;
+                }
+            }
+        }
+        int blurs{};
+        int linebreaks{};
+    } input_events;
+    auto* input_doc = ui.context().LoadDocumentFromMemory(R"(
+        <rml><head><link type="text/rcss" href="/ui/theme.rcss"/></head>
+        <body class="es-bg" style="display:block;width:100%;height:100%;">
+        <input id="edit-box" type="text" value="0.40" style="width:120px;height:32px;"/>
+        <div id="empty-space" style="width:400px;height:400px;"></div>
+        </body></rml>
+    )");
+    REQUIRE(input_doc);
+    input_doc->AddEventListener("blur", &input_events, true);
+    input_doc->AddEventListener("change", &input_events);
+    input_doc->Show();
+    ui.render(1280, 720);
+    auto* box = input_doc->GetElementById("edit-box");
+    REQUIRE(box);
+    box->Focus();
+    ui.process_message(nullptr, WM_KEYDOWN, VK_RETURN, 0);
+    ui.process_message(nullptr, WM_KEYUP, VK_RETURN, 0);
+    CHECK(input_events.linebreaks == 1);
+    const LPARAM empty_pt = MAKELPARAM(200, 200);
+    ui.process_message(nullptr, WM_MOUSEMOVE, 0, empty_pt);
+    ui.process_message(nullptr, WM_LBUTTONDOWN, MK_LBUTTON, empty_pt);
+    ui.process_message(nullptr, WM_LBUTTONUP, 0, empty_pt);
+    CHECK(input_events.blurs == 1);
+    input_doc->Close();
 }

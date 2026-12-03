@@ -309,14 +309,20 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     if (!active) {
         held_.reset();
         jump_ = click_ = reload_ = false;
+        if (connection_.mode != "duels") ads_toggled_ = false;
     }
     for (const auto& edge : sample.edges) {
         if (!active || edge.key >= held_.size()) continue;
+        const bool fresh_down = edge.down && !held_[edge.key];
         held_.set(edge.key, edge.down);
         if (edge.down) {
             jump_ |= bound("jump", edge.key);
             click_ |= bound("fire", edge.key);
             reload_ |= bound("reload", edge.key);
+            if (fresh_down && connection_.mode == "duels" && player.ads_toggle &&
+                !weapon_.levels.empty() && bound("ads", edge.key)) {
+                ads_toggled_ = !ads_toggled_;
+            }
         }
     }
     const auto pressed = [&](const char* action) {
@@ -347,6 +353,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             land_shake_.reset();
             last_spring_yaw_ = view_.yaw;
             last_spring_pitch_ = view_.pitch;
+            ads_toggled_ = false;
             round_ = round;
         }
     }
@@ -368,7 +375,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     input.pitch = static_cast<std::int16_t>(std::lround(view_.pitch * angle_units));
     if (pressed("crouch")) input.buttons |= static_cast<std::uint32_t>(MoveButton::crouch);
     if (pressed("walk")) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
-    if (duel && pressed("ads")) input.buttons |= av::net::aimButton;
+    if (!player.ads_toggle || reload_ || gun_.reloadEndTick != 0) ads_toggled_ = false;
+    if (duel && (player.ads_toggle ? ads_toggled_ : pressed("ads"))) {
+        input.buttons |= av::net::aimButton;
+    }
     bool fired = false;
     for (int n = ticks_.advance(elapsed); n > 0; --n) {
         if (std::exchange(jump_, false)) input.buttons |= static_cast<std::uint32_t>(MoveButton::jump);
@@ -394,6 +404,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             weapon_input.crouchHeld = (input.buttons & static_cast<std::uint32_t>(MoveButton::crouch)) != 0;
             fired |= av::sim::step_weapon(gun_, weapon_, weapon_input, state,
                 rules_.interpolate(state, state, 1).eye, spread_).has_value();
+            if (gun_.zoomLevel == 0) ads_toggled_ = false;
         }
         input.buttons &= ~(static_cast<std::uint32_t>(MoveButton::jump) | av::net::reloadButton);
         if (auto& local = connection_.local) {

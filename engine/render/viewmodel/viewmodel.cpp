@@ -383,11 +383,88 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
     return result;
 }
 
+glm::vec3 compute_silencer_muzzle_offset(const json& manifest, std::span<const std::byte> payload,
+                                         const Rig& arms, const Rig& gun, int gun_bone,
+                                         int muzzle_bone, const glm::mat4& camera,
+                                         const glm::mat4& attachment)
+{
+    if (muzzle_bone < 0 || gun_bone < 0 || !manifest.contains("silencer") ||
+        !manifest.at("silencer").is_object() ||
+        !manifest.at("offsets").contains("silencer.mesh")) {
+        return {0.f, 0.f, 0.f};
+    }
+    const auto& spec = manifest.at("silencer");
+    const auto count = spec.at("verts").get<std::size_t>();
+    if (!count || count > 65536) {
+        return {0.f, 0.f, 0.f};
+    }
+    auto data = section(manifest, payload, "silencer.mesh");
+    const auto positions = take<glm::vec3>(data, count);
+    (void)take<glm::vec3>(data, count); // normals
+    (void)take<glm::vec2>(data, count); // uv
+    const auto joints = take<std::array<std::uint8_t, 4>>(data, count);
+    const auto weights = take<std::array<std::uint8_t, 4>>(data, count);
+
+    const auto aw_bind = arms.world(arms.bind);
+    const auto gw_bind = gun.world(gun.bind);
+    const auto gun_mount_bind = camera * aw_bind[static_cast<std::size_t>(gun_bone)] * attachment;
+
+    std::vector<glm::vec3> view_points;
+    view_points.reserve(count);
+    float min_z = std::numeric_limits<float>::infinity();
+    for (std::size_t i = 0; i < count; ++i) {
+        glm::vec4 skinned{0.f};
+        float total_w = 0.f;
+        for (std::size_t j = 0; j < 4; ++j) {
+            const float w = static_cast<float>(weights[i][j]) / 255.f;
+            if (w > 0.f && joints[i][j] < gw_bind.size()) {
+                skinned += w * (gw_bind[joints[i][j]] * gun.inverse[joints[i][j]] *
+                                glm::vec4(positions[i], 1.f));
+                total_w += w;
+            }
+        }
+        if (total_w > 0.f) {
+            skinned /= total_w;
+        } else {
+            skinned = gw_bind[static_cast<std::size_t>(muzzle_bone)] * glm::vec4(positions[i], 1.f);
+        }
+        const auto view_pos = glm::vec3(gun_mount_bind * skinned);
+        min_z = std::min(min_z, view_pos.z);
+        view_points.push_back(view_pos);
+    }
+    if (!std::isfinite(min_z)) {
+        return {0.f, 0.f, 0.f};
+    }
+    glm::vec3 sum{0.f};
+    std::size_t hits = 0;
+    for (const auto& p : view_points) {
+        if (p.z <= min_z + 0.001f) {
+            sum += p;
+            ++hits;
+        }
+    }
+    if (!hits) {
+        return {0.f, 0.f, 0.f};
+    }
+    const glm::vec3 tip_view = sum / static_cast<float>(hits);
+    const auto muzzle_world = gun_mount_bind * gw_bind[static_cast<std::size_t>(muzzle_bone)];
+    return glm::vec3(glm::inverse(muzzle_world) * glm::vec4(tip_view, 1.f));
+}
+
 }
 
 struct Viewmodel::Impl {
+    struct EvaluatedPose {
+        std::vector<glm::mat4> aw;
+        std::vector<glm::mat4> gw;
+        glm::mat4 mount{1};
+        glm::mat4 gun_mount{1};
+        float ads{};
+    };
+
     Impl(ID3D11Device* device, const std::filesystem::path& file,
          const std::filesystem::path& root, std::string_view id);
+    void prepare(const ViewmodelInput& input);
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
     void resize(unsigned width, unsigned height);
@@ -412,6 +489,10 @@ struct Viewmodel::Impl {
     float hip_y{};
     float ads_y{};
     int attach_bone{};
+    int muzzle_bone_{-1};
+    glm::vec3 muzzle_local_offset_{0.f};
+    std::optional<EvaluatedPose> prepared_;
+    std::optional<std::array<float, 3>> muzzle_view_pos_;
     Rig arms;
     Rig gun;
     ArmIkRig ik;
@@ -445,12 +526,19 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     if (attach_bone < 0) {
         throw std::runtime_error("Missing viewmodel attachment bone");
     }
+    muzzle_bone_ = gun.index("Muzzle");
+    if (muzzle_bone_ < 0) {
+        muzzle_bone_ = gun.index("MuzzlePoint");
+    }
     // port: app/site/next/js/DXHU7cEs.js:17 (ro) @f74986c
     const auto point = manifest.at("camera").get<std::array<float, 3>>();
     camera = glm::mat4_cast(quaternion(vector4(manifest.at("toViewQuat")))) *
         glm::scale(glm::mat4{1}, glm::vec3{.01f}) *
         glm::translate(glm::mat4{1}, -glm::vec3{point[0], point[1], point[2]});
     attachment = glm::mat4_cast(quaternion(vector4(attach.at("q"))));
+    muzzle_local_offset_ = compute_silencer_muzzle_offset(
+        manifest, payload, arms, gun, ik.wgo >= 0 ? ik.wgo : attach_bone,
+        muzzle_bone_, camera, attachment);
     for (const auto& [key, spec] : manifest.at("anims").items()) {
         if (spec.at("bones").empty()) {
             continue;
@@ -691,10 +779,8 @@ void Viewmodel::Impl::resize(unsigned w, unsigned h)
     height = h;
 }
 
-void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
-                           unsigned w, unsigned h, const ViewmodelInput& input)
+void Viewmodel::Impl::prepare(const ViewmodelInput& input)
 {
-    resize(w, h);
     Pose a = arms.bind;
     Pose g = gun.bind;
     const auto sample = [&](const char* key, float time, bool loop, Pose& out) {
@@ -717,12 +803,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     const auto equipping = [&](const auto& clip) {
         return clip && input.equip_seconds * clip->rate < clip->tracks.duration;
     };
-    const auto playing = [&](const char* arms, const char* gun, float seconds) {
+    const auto playing = [&](const char* arms_key, const char* gun_key, float seconds) {
         const auto active = [&](const char* name) {
             const auto clip = clips.find(name);
             return clip != clips.end() && seconds < clip->second.duration;
         };
-        return seconds >= 0 && (active(arms) || active(gun));
+        return seconds >= 0 && (active(arms_key) || active(gun_key));
     };
     const float dt = (last_seconds >= 0.f && input.seconds >= last_seconds)
         ? std::min(0.1f, input.seconds - last_seconds) : 0.f;
@@ -803,17 +889,44 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const auto lower = procedural_lower(speed_mps, input.run_speed, input.zoomable, ads);
         apply_wgo_procedural(a, arms, ik, lean, lower, recoil, ads);
     }
-    const auto aw = arms.world(a);
-    const auto gw = gun.world(g);
+    EvaluatedPose pose;
+    pose.aw = arms.world(a);
+    pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1}, {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
     const auto melee_xform = is_melee
         ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
           glm::rotate(glm::mat4{1}, melee_airborne.pitch(), {1.f, 0.f, 0.f})
         : glm::mat4{1};
-    const auto mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
+    pose.mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
         melee_xform * offset * camera;
     const int gun_bone = ik.wgo >= 0 ? ik.wgo : attach_bone;
-    const auto gun_mount = mount * aw[static_cast<std::size_t>(gun_bone)] * attachment;
+    pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
+    pose.ads = ads;
+    if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
+        const auto p = glm::vec3(pose.gun_mount *
+            pose.gw[static_cast<std::size_t>(muzzle_bone_)] *
+            glm::vec4(muzzle_local_offset_, 1.f));
+        muzzle_view_pos_ = {p.x, p.y, p.z};
+    } else {
+        muzzle_view_pos_.reset();
+    }
+    prepared_ = std::move(pose);
+}
+
+void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                           unsigned w, unsigned h, const ViewmodelInput& input)
+{
+    resize(w, h);
+    if (!prepared_) {
+        prepare(input);
+    }
+    const auto pose = std::move(*prepared_);
+    prepared_.reset();
+    const auto& aw = pose.aw;
+    const auto& gw = pose.gw;
+    const auto& mount = pose.mount;
+    const auto& gun_mount = pose.gun_mount;
+    const float ads = pose.ads;
     constexpr float reference_aspect = 16.f / 9;
     const auto aspect = static_cast<float>(w) / static_cast<float>(h);
     const auto fov = glm::radians(std::clamp(input.fov_horizontal, 10.f, 170.f));
@@ -929,6 +1042,16 @@ Viewmodel::Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
 }
 
 Viewmodel::~Viewmodel() = default;
+
+void Viewmodel::prepare(const ViewmodelInput& input)
+{
+    impl_->prepare(input);
+}
+
+std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
+{
+    return impl_->muzzle_view_pos_;
+}
 
 void Viewmodel::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      unsigned width, unsigned height, const ViewmodelInput& input)

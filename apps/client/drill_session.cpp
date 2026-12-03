@@ -258,7 +258,7 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             : pellet.origin + pellet.direction * std::min(pellet.range, 100.0);
         // Keep the start on the player's side of surfaces hit at point-blank range.
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
-        tracers_.push_back({pellet.origin + offset * scale, end, seconds});
+        tracers_.push_back({next_tracer_id_++, pellet.origin + offset * scale, end, seconds});
         for (const auto& impact : pellet.holes) {
             if (decals_.size() == max_decals) {
                 decals_.erase(decals_.begin());
@@ -348,16 +348,21 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             return slot == key;
         });
     };
+    bool ads_down = false;
     for (const auto& edge : sample.edges) {
         if (edge.key >= held_.size()) {
             continue;
         }
+        const bool fresh_down = edge.down && !held_[edge.key];
         held_.set(edge.key, edge.down);
         if (edge.down) {
             click_ |= bound("fire", edge.key);
             jump_ |= bound("jump", edge.key);
             reload_ |= bound("reload", edge.key);
             alternate_ |= bound("ads", edge.key);
+            if (fresh_down && bound("ads", edge.key)) {
+                ads_down = true;
+            }
             // port: app/site/next/js/OkAdunfX.js (beautified 433, equip slot actions) @f74986c
             // An edge request, never a held-key repeat, keeps rebinding through player.binds.
             for (const auto slot : {DrillWeaponSlot::primary, DrillWeaponSlot::secondary,
@@ -374,19 +379,32 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             return key && key < held_.size() && held_[key];
         });
     };
-    const bool ads = pressed("ads");
-    if (ads != ads_held_) {
-        intent_.zoom = ads ? 1 : 0;
-        ads_held_ = ads;
-    }
     const auto& gun = round_.weapon_state();
     const auto& definition = weapon();
+    if (player.ads_toggle) {
+        ads_held_ = false;
+        if (ads_down && !definition.levels.empty()) {
+            const int levels = static_cast<int>(definition.levels.size());
+            const int current = intent_.zoom.value_or(gun.zoomLevel);
+            intent_.zoom = (current + 1) % (levels + 1);
+        }
+    } else {
+        const bool ads = pressed("ads");
+        if (ads != ads_held_) {
+            intent_.zoom = ads ? 1 : 0;
+            ads_held_ = ads;
+        }
+    }
     auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
-    if (intent_.zoom == 0) {
-        zoom = 1;
-    } else if (intent_.zoom == 1 && !definition.levels.empty()) {
-        const auto& level = definition.levels.front();
-        zoom = (level.scoped ? player.scope : player.ads) / level.magnification;
+    if (intent_.zoom) {
+        if (*intent_.zoom <= 0) {
+            zoom = 1;
+        } else if (gun.tick + 1 > gun.zoomUnlockTick && !definition.levels.empty()) {
+            const auto idx = static_cast<std::size_t>(
+                std::clamp(*intent_.zoom, 1, static_cast<int>(definition.levels.size())) - 1);
+            const auto& level = definition.levels[idx];
+            zoom = (level.scoped ? player.scope : player.ads) / level.magnification;
+        }
     }
     view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
                      settings.pitch_limit, zoom);

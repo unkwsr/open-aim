@@ -174,6 +174,16 @@ void PlayerScreens::update_settings()
         body += num_row("scope", "Scope multiplier",
                         std::format("{:.3f}", menus_.settings_.scope),
                         std::format("{:.3f}", menus_.settings_.scope), -0.05, 0.05);
+        body += std::format(
+            "<div class='st-row es-panel es-line'>"
+            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-seg'>"
+            "<button action='sens-ads-mode' index='1' class='es-control {}'>{}</button>"
+            "<button action='sens-ads-mode' index='0' class='es-control {}'>{}</button>"
+            "</div></div>",
+            t("ADS mode"),
+            menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Toggle"),
+            !menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Hold"));
         body += num_row("dpi", "Mouse DPI",
                         std::format("{}", menus_.settings_.dpi),
                         std::format("{}", menus_.settings_.dpi), -100, 100);
@@ -757,6 +767,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
+    if (action == "sens-ads-mode" && (index == 0 || index == 1)) {
+        s.ads_toggle = (index == 1);
+        menus_.save();
+        return true;
+    }
     if (action == "sens-game" && !field.empty()) {
         sens_other_game_ = field;
         return true;
@@ -953,7 +968,9 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
         return;
     }
     const std::string field = element->GetAttribute<Rml::String>("field", {});
-    const std::string raw = element->GetAttribute<Rml::String>("value", {});
+    auto* control = dynamic_cast<Rml::ElementFormControl*>(element);
+    const std::string raw = control ? control->GetValue()
+                                    : element->GetAttribute<Rml::String>("value", {});
     if (field.empty()) {
         return;
     }
@@ -974,18 +991,19 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
                 cfg["colorIndex"] = 8;
             }
             menus_.save();
-            if (!blur_only) {
-                update_ = true;
-            }
         }
+        if (!blur_only) {
+            update_ = true;
+        }
+        return;
+    }
+    if (blur_only) {
         return;
     }
     double val = 0.0;
     if (!parse_double(raw, val)) {
-        if (!blur_only) {
-            num_edit_field_.clear();
-            update_ = true;
-        }
+        num_edit_field_.clear();
+        update_ = true;
         return;
     }
     auto& s = menus_.settings_;
@@ -1033,10 +1051,8 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
         target[key] = std::clamp(val, 0.0, high);
     }
     menus_.save();
-    if (!blur_only) {
-        num_edit_field_.clear();
-        update_ = true;
-    }
+    num_edit_field_.clear();
+    update_ = true;
 }
 
 }

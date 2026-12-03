@@ -509,6 +509,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         document_->AddEventListener("click", this);
         document_->AddEventListener("keydown", this);
         document_->AddEventListener("change", this);
+        document_->AddEventListener("blur", this, true);
         document_->Show();
         if (screen == Screen::agent_picker) {
             agent_focus_ = 0;
@@ -521,6 +522,28 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         }
         update_ = true;
         error_.clear();
+    }
+    if (escape) {
+        auto* focused = context.GetFocusElement();
+        Rml::Element* active_input =
+            (focused && focused->GetTagName() == "input") ? focused : nullptr;
+        if (!active_input && !num_edit_field_.empty()) {
+            active_input = document_->GetElementById("active-num-input");
+        }
+        if (active_input || !num_edit_field_.empty()) {
+            if (active_input) {
+                handle_input_commit(active_input, false);
+                if (active_input->GetParentNode()) {
+                    suppress_blur_commit_ = true;
+                    active_input->Blur();
+                    suppress_blur_commit_ = false;
+                }
+            } else {
+                num_edit_field_.clear();
+                update_ = true;
+            }
+            escape = false;
+        }
     }
     if (std::exchange(update_, false)) {
         update_content();
@@ -557,7 +580,41 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
         return;
     }
     if (event.GetId() == Rml::EventId::Change) {
-        handle_input_commit(event.GetTargetElement(), true);
+        const bool linebreak = event.GetParameter<bool>("linebreak", false);
+        auto* target = event.GetTargetElement();
+        handle_input_commit(target, !linebreak);
+        if (linebreak && target && target->GetTagName() == "input") {
+            suppress_blur_commit_ = true;
+            target->Blur();
+            suppress_blur_commit_ = false;
+        }
+        return;
+    }
+    if (event.GetId() == Rml::EventId::Blur) {
+        if (suppress_blur_commit_) {
+            return;
+        }
+        auto* target = event.GetTargetElement();
+        if (!target || target->GetTagName() != "input") {
+            return;
+        }
+        for (auto* el = ui_.context().GetHoverElement(); el; el = el->GetParentNode()) {
+            if (el->GetAttribute<Rml::String>("action", {}) == "num-cancel") {
+                return;
+            }
+        }
+        const std::string field = target->GetAttribute<Rml::String>("field", {});
+        bool creator_to_creator = false;
+        if (field.starts_with("creator:")) {
+            for (auto* el = ui_.context().GetHoverElement(); el; el = el->GetParentNode()) {
+                if (el->GetTagName() == "input" &&
+                    el->GetAttribute<Rml::String>("field", {}).starts_with("creator:")) {
+                    creator_to_creator = true;
+                    break;
+                }
+            }
+        }
+        handle_input_commit(target, creator_to_creator);
         return;
     }
     auto* element = event.GetTargetElement();

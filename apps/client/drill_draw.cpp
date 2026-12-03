@@ -236,6 +236,63 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     }
 }
 
+av::sim::Vec3 tracer_world_start(const av::MapCamera& camera, float viewmodel_fov_degrees,
+                                 const std::array<float, 3>& muzzle_view, const av::sim::Vec3& end)
+{
+    const float world_fov = std::clamp(camera.fov_16_9, 10.f, 170.f);
+    const float vm_fov = std::clamp(viewmodel_fov_degrees, 10.f, 170.f);
+    const double scale = std::tan(world_fov * (std::numbers::pi / 360.0)) /
+                         std::tan(vm_fov * (std::numbers::pi / 360.0));
+    const auto direction = av::map_forward(camera.yaw, camera.pitch);
+    auto view = XMMatrixLookToRH(
+        XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1.f),
+        XMVectorSet(direction[0], direction[1], direction[2], 0.f),
+        XMVectorSet(0.f, 1.f, 0.f, 0.f));
+    if (camera.roll != 0) {
+        view = view * XMMatrixRotationZ(camera.roll);
+    }
+    const auto inv_view = XMMatrixInverse(nullptr, view);
+    const auto cam_pt = XMVectorSet(
+        static_cast<float>(muzzle_view[0] * scale),
+        static_cast<float>(muzzle_view[1] * scale),
+        muzzle_view[2], 1.f);
+    XMFLOAT3 world_pt{};
+    XMStoreFloat3(&world_pt, XMVector3TransformCoord(cam_pt, inv_view));
+    const Vec3 muzzle{world_pt.x, world_pt.y, world_pt.z};
+    const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
+    const double hit_dist = glm::length(end - eye);
+    const double muzzle_dist = glm::length(muzzle - eye);
+    if (muzzle_dist > 1e-4 && hit_dist < muzzle_dist * 1.05) {
+        const double t = std::clamp(hit_dist / (muzzle_dist * 1.15), 0.0, 1.0);
+        return glm::mix(eye, muzzle, t);
+    }
+    return muzzle;
+}
+
+void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
+                                float viewmodel_fov_degrees,
+                                const std::optional<std::array<float, 3>>& muzzle_view)
+{
+    for (auto& tracer : tracers) {
+        if (tracer.id == 0) {
+            continue;
+        }
+        if (const auto it = resolved_tracers_.find(tracer.id); it != resolved_tracers_.end()) {
+            tracer.start = it->second;
+        } else if (muzzle_view) {
+            const auto start = tracer_world_start(
+                camera, viewmodel_fov_degrees, *muzzle_view, tracer.end);
+            resolved_tracers_.emplace(tracer.id, start);
+            tracer.start = start;
+        }
+    }
+    std::erase_if(resolved_tracers_, [&](const auto& entry) {
+        return std::ranges::none_of(tracers, [&](const DrillTracer& tracer) {
+            return tracer.id == entry.first;
+        });
+    });
+}
+
 void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                      const av::MapCamera& camera, const av::MapEnvironment& environment,
