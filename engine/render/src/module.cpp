@@ -141,7 +141,8 @@ bool D3D11Renderer::tearing() const noexcept
     return (flags_ & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
 }
 
-void D3D11Renderer::draw_reference(double yaw, double pitch, double fov_16_9)
+void D3D11Renderer::draw_reference(double yaw, double pitch, double fov_16_9,
+                                  ID3D11RenderTargetView* target)
 {
     // A fixed world point makes mouse look visible before map rendering lands in M2.
     constexpr double radians = std::numbers::pi / 180;
@@ -168,7 +169,7 @@ void D3D11Renderer::draw_reference(double yaw, double pitch, double fov_16_9)
         {px - 1, py - 8, px + 2, py + 9},
     };
     const float color[] = {0.58f, 0.74f, 0.78f, 1.0f};
-    context_->ClearView(target_.Get(), color, lines, ARRAYSIZE(lines));
+    context_->ClearView(target ? target : target_.Get(), color, lines, ARRAYSIZE(lines));
 }
 
 bool D3D11Renderer::present(bool vsync)

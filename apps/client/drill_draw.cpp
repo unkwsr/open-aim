@@ -1,4 +1,5 @@
 #include "drill_draw.hpp"
+#include "av/render/scene_target.hpp"
 
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
@@ -243,13 +244,15 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      double seconds, std::span<const av::agents::Instance> agents,
                      std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
                      std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
-                     const DrillBlind& blind, std::span<const DrillHitBurst> bursts)
+                     const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy)
 {
     const bool mapped = depth != nullptr;
     if (!depth) {
-        if (!arena_depth_ || width != arena_width_ || height != arena_height_) {
+        const auto samples = av::target_samples(target);
+        if (!arena_depth_ || width != arena_width_ || height != arena_height_ || samples != arena_samples_) {
+            arena_samples_ = samples;
             const D3D11_TEXTURE2D_DESC desc{width, height, 1, 1, DXGI_FORMAT_D32_FLOAT,
-                {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
+                {samples, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
             ComPtr<ID3D11Texture2D> texture;
             require(device_->CreateTexture2D(&desc, nullptr, &texture), "Create arena depth");
             require(device_->CreateDepthStencilView(texture.Get(), nullptr,
@@ -313,7 +316,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         draw_geometry(context, target, depth, width, height, camera, false);
     }
     agents_.draw(context, target, depth, width, height, camera, environment, mapped, seconds,
-                 agents);
+                 agents, anisotropy);
 
     mesh_.clear();
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};

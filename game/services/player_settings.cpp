@@ -65,6 +65,12 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "monitor", value.monitor, 1, 64);
     read_range(doc, "cap", value.cap, 0, 10000);
     read_range(doc, "reflex", value.reflex, 0, 2);
+    read_range(doc, "anti_aliasing", value.anti_aliasing, 0, 3);
+    int filtering = value.anisotropic_filtering;
+    read_range(doc, "anisotropic_filtering", filtering, 1, 16);
+    if (filtering == 1 || filtering == 2 || filtering == 4 || filtering == 8 || filtering == 16) {
+        value.anisotropic_filtering = filtering;
+    }
     read_range(doc, "rank", value.rank, 0, 8);
     read_range(doc, "enemy_highlight", value.enemy_highlight, 0, 1);
     read_range(doc, "volume", value.volume, 0.f, 1.f);
@@ -96,6 +102,8 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
         {"reflex", value.reflex}, {"borderless", value.borderless},
+        {"anti_aliasing", value.anti_aliasing},
+        {"anisotropic_filtering", value.anisotropic_filtering},
         {"threaded", value.threaded}, {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
         {"volume", value.volume}, {"rank", value.rank},

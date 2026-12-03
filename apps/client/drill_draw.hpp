@@ -20,7 +20,7 @@ public:
               std::span<const DrillTracer>, std::span<const DrillDecal>,
               std::span<const av::sim::DrillFlashThrow>,
               const av::sim::FlashRules&, const av::sim::DrillBlind&,
-              std::span<const DrillHitBurst>);
+              std::span<const DrillHitBurst>, unsigned anisotropy = 1);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -46,6 +46,7 @@ private:
     };
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::agents::Renderer agents_;
+    unsigned arena_samples_{};
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> ps_;
     Microsoft::WRL::ComPtr<ID3D11VertexShader> flash_vs_;

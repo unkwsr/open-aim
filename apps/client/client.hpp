@@ -34,6 +34,7 @@ struct Options {
     std::optional<std::filesystem::path> agent_shot;
     std::optional<std::filesystem::path> output;
     av::MapVideo map_video;
+    std::optional<int> anti_aliasing;
     // Overrides for --shot, so a probe from a validation report can be looked at.
     std::optional<std::array<float, 3>> eye;
     std::optional<float> yaw_degrees;

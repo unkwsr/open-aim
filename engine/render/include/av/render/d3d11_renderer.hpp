@@ -29,7 +29,8 @@ public:
     [[nodiscard]] bool present(bool vsync);
     void wait_for_frame() const;
     void clear(const float (&color)[4]);
-    void draw_reference(double yaw, double pitch, double fov_16_9);
+    void draw_reference(double yaw, double pitch, double fov_16_9,
+                        ID3D11RenderTargetView* target = nullptr);
 
 private:
     void create_target();

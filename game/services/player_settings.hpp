@@ -13,6 +13,8 @@ struct PlayerSettings {
     int monitor{1};
     int cap{};
     int reflex{1};
+    int anti_aliasing{};
+    int anisotropic_filtering{1};
     bool borderless{true};
     bool threaded{true};
     bool left_handed{false};

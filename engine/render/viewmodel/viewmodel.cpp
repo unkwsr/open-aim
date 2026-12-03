@@ -1,4 +1,5 @@
 #include "viewmodel.hpp"
+#include "av/render/scene_target.hpp"
 #include "fpgraph.hpp"
 #include "procedural.hpp"
 #include "rig.hpp"
@@ -390,7 +391,7 @@ struct Viewmodel::Impl {
          const std::filesystem::path& root, std::string_view id);
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
-    void resize(unsigned width, unsigned height);
+    void resize(unsigned width, unsigned height, unsigned samples);
 
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> vs;
@@ -406,6 +407,8 @@ struct Viewmodel::Impl {
     ComPtr<ID3D11DepthStencilView> depth;
     unsigned width{};
     unsigned height{};
+    unsigned samples{};
+    unsigned anisotropy{};
     glm::mat4 camera;
     glm::mat4 attachment;
     float ads_x{};
@@ -655,6 +658,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     rasterizer.FillMode = D3D11_FILL_SOLID;
     rasterizer.CullMode = D3D11_CULL_NONE;
     rasterizer.DepthClipEnable = true;
+    rasterizer.MultisampleEnable = true;
     require(gpu->CreateRasterizerState(&rasterizer, &raster), "Create viewmodel rasterizer");
     D3D11_BLEND_DESC blending{};
     auto& target = blending.RenderTarget[0];
@@ -672,15 +676,16 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     require(gpu->CreateDepthStencilState(&alpha_depth, &blend_depth), "Create viewmodel glass depth");
 }
 
-void Viewmodel::Impl::resize(unsigned w, unsigned h)
+void Viewmodel::Impl::resize(unsigned w, unsigned h, unsigned aa)
 {
-    if (depth && w == width && h == height) {
+    if (depth && w == width && h == height && aa == samples) {
         return;
     }
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = w;
     desc.Height = h;
-    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.MipLevels = desc.ArraySize = 1;
+    desc.SampleDesc.Count = aa;
     desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
     desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
     ComPtr<ID3D11Texture2D> texture;
@@ -689,12 +694,18 @@ void Viewmodel::Impl::resize(unsigned w, unsigned h)
             "Create viewmodel depth view");
     width = w;
     height = h;
+    samples = aa;
 }
 
 void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                            unsigned w, unsigned h, const ViewmodelInput& input)
 {
-    resize(w, h);
+    resize(w, h, target_samples(target));
+    if (anisotropy != input.anisotropy) {
+        set_texture_filter(device.Get(), sampler, input.anisotropy);
+        set_texture_filter(device.Get(), clamped, input.anisotropy);
+        anisotropy = input.anisotropy;
+    }
     Pose a = arms.bind;
     Pose g = gun.bind;
     const auto sample = [&](const char* key, float time, bool loop, Pose& out) {

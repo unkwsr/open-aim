@@ -1,4 +1,5 @@
 #include "agent_renderer.hpp"
+#include "av/render/scene_target.hpp"
 #include "agent_data.hpp"
 #include "src/map_data.hpp"
 
@@ -234,6 +235,7 @@ struct Renderer::Data {
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11SamplerState> gun_sampler;
+    unsigned anisotropy{};
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11Buffer> scene_cb, actor_cb;
     std::map<std::string, Model, std::less<>> models;
@@ -374,12 +376,17 @@ void Renderer::set_map(std::string_view id)
 void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                     ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                     const MapCamera& camera, const MapEnvironment& environment, bool mapped,
-                    double seconds, std::span<const Instance> instances)
+                    double seconds, std::span<const Instance> instances, unsigned anisotropy)
 {
     if (!data_ || instances.empty()) {
         return;
     }
     auto& d = *data_;
+    if (d.anisotropy != anisotropy) {
+        set_texture_filter(d.device.Get(), d.sampler, anisotropy);
+        set_texture_filter(d.device.Get(), d.gun_sampler, anisotropy);
+        d.anisotropy = anisotropy;
+    }
     const auto fwd = map_forward(camera.yaw, camera.pitch);
     auto view = XMMatrixLookToRH(XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
         XMVectorSet(fwd[0], fwd[1], fwd[2], 0), XMVectorSet(0, 1, 0, 0));

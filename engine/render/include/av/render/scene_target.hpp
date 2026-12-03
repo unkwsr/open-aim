@@ -1,0 +1,45 @@
+#pragma once
+
+#include "av/render/d3d11_renderer.hpp"
+
+namespace av
+{
+
+// The scene is resolved after weapons and effects, before HUD and menus.
+class SceneTarget
+{
+  public:
+    void reset(ID3D11Device *, unsigned width, unsigned height, unsigned samples, bool fxaa);
+    ID3D11RenderTargetView *target() const
+    {
+        return target_.Get();
+    }
+    unsigned samples() const
+    {
+        return samples_;
+    }
+    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output);
+
+  private:
+    unsigned width_{}, height_{}, samples_{};
+    bool fxaa_{};
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> color_, resolved_;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> ps_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+};
+
+inline unsigned aa_samples(int mode)
+{
+    return mode == 2 ? 2u : mode == 3 ? 4u : 1u;
+}
+inline bool valid_anisotropy(int value)
+{
+    return value == 1 || value == 2 || value == 4 || value == 8 || value == 16;
+}
+void set_texture_filter(ID3D11Device *, Microsoft::WRL::ComPtr<ID3D11SamplerState> &, unsigned);
+unsigned target_samples(ID3D11RenderTargetView *);
+
+} // namespace av

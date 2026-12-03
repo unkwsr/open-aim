@@ -52,6 +52,7 @@ if(NOT AIMVAL_HEADLESS)
         render_viewmodel_tests.cpp
         render_viewmodel_crosshair_tests.cpp
         render_vfx_tests.cpp
+        render_video_tests.cpp
         ../client/map_session.cpp
     )
     target_link_libraries(aimval_tests PRIVATE av_assets av_input av_latency av_render

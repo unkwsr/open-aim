@@ -505,6 +505,22 @@ void PlayerScreens::update_settings()
             menus_.settings_.borderless ? "es-red-wash" : "", t("Borderless"),
             !menus_.settings_.borderless ? "es-red-wash" : "", t("Windowed"));
 
+        const auto video_choices = [&](const char* label, const char* action, int selected,
+                                       const auto& choices, const auto& values) {
+            body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
+                    t(label) + "</span><div class='st-seg'>";
+            for (size_t i = 0; i < choices.size(); ++i) {
+                body += std::format(
+                    "<button action='{}' index='{}' class='es-control {}'>{}</button>",
+                    action, values[i], selected == values[i] ? "es-red-wash" : "", t(choices[i]));
+            }
+            body += "</div></div>";
+        };
+        video_choices("Anti-Aliasing", "vid-aa", menus_.settings_.anti_aliasing,
+                      std::array{"None", "FXAA", "MSAA 2x", "MSAA 4x"}, std::array{0, 1, 2, 3});
+        video_choices("Anisotropic Filtering", "vid-af", menus_.settings_.anisotropic_filtering,
+                      std::array{"Off", "2x", "4x", "8x", "16x"}, std::array{1, 2, 4, 8, 16});
+
         const int monitor_count = std::max(1, GetSystemMetrics(SM_CMONITORS));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Monitor") + "</span><div class='st-seg'>";
@@ -564,7 +580,7 @@ void PlayerScreens::update_settings()
         body += toggle_row("vid-killbanner", "", "Kill banner",
                            menus_.settings_.killBanner);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
-                            t("Video changes apply after restart."));
+                            t("Display and pipeline changes require restart."));
     } else if (active_tab == 4) {
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Audio"));
         const int master_pct = int(std::lround(menus_.settings_.volume * 100.0f));
@@ -839,6 +855,16 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-cap" && index >= 0) {
         s.cap = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-aa" && index >= 0 && index <= 3) {
+        s.anti_aliasing = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-af" && (index == 1 || index == 2 || index == 4 || index == 8 || index == 16)) {
+        s.anisotropic_filtering = index;
         menus_.save();
         return true;
     }

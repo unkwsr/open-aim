@@ -112,6 +112,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/src/map_pvs.cpp
         engine/render/src/map_samples.cpp
         engine/render/src/static_map.cpp
+        engine/render/src/scene_target.cpp
         engine/render/viewmodel/rig.cpp
         engine/render/viewmodel/fpgraph.cpp
         engine/render/viewmodel/procedural.cpp
