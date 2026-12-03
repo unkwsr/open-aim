@@ -1,8 +1,10 @@
 # Exports VALORANT kill banner icon textures into the git-ignored assets layer:
-#   assets-local/ui/killbanner/default/    kill1.png, headshot.png, frame.png, ring.png
+#   assets-local/ui/killbanner/default/    kill1.png, headshot.png (skull), headshot_x.png,
+#                                         frame.png, ring.png, pip.png
 #   assets-local/ui/killbanner/demonstone/ kill1..4.png, frame.png, pip.png
 # The default set comes from UI/InGame/KillBanner/Base, the Prelude to Chaos set from the
-# DemonStone family. Run it only while VALORANT is closed:
+# DemonStone family, and the skull from the mature kill counter icons. Run it only while
+# VALORANT is closed:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools/skins/extract-killbanners.ps1
 param(
     [string]$Assets = $(if ($env:AIMVAL_ASSETS) { $env:AIMVAL_ASSETS } else { 'C:/Users/Ryan/source/repos/AimVal/assets-local' }),
@@ -38,8 +40,11 @@ try {
 
     $work = Join-Path $root 'build/tmp/killbanner-export'
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    # Base/DemonStone art plus the skull kill-confirmation icon. The banner uses the skull as its
+    # mature headshot badge; Base_headshot is the crossed-out (mature content off) variant.
     $pattern = 'UI/InGame/KillBanner/(Base|DemonStone)/' +
-        '(.*(Emblem|FrameBG|FrameDissolve|KillPip|RingBG|headshot))'
+        '(.*(Emblem|FrameBG|FrameDissolve|KillPip|RingBG|headshot))|' +
+        'UI/InGame/HUD/KillCallout/Kill_Counter_Icons/Icon_HUD_one_kill'
     # CUE4Parse drops zlib-ng2.dll into the working directory, so run from the build folder.
     Push-Location -LiteralPath $bin
     try {
@@ -50,6 +55,7 @@ try {
     }
 
     $export = Join-Path $work 'ShooterGame/Content/UI/InGame/KillBanner'
+    $icons = Join-Path $work 'ShooterGame/Content/L10N/Mature/UI/InGame/HUD/KillCallout/Kill_Counter_Icons'
     $default = Join-Path $Assets 'ui/killbanner/default'
     $demonstone = Join-Path $Assets 'ui/killbanner/demonstone'
     $copy = {
@@ -66,10 +72,14 @@ try {
     $ok = $true
     $ok = (& $copy (Join-Path $export 'Base/Assets/Base_Emblem.png') `
         (Join-Path $default 'kill1.png')) -and $ok
-    $ok = (& $copy (Join-Path $export 'Base/Assets/Base_headshot.png') `
+    # Keep the mature-content-off X variant and use the skull for the headshot badge.
+    [void](& $copy (Join-Path $export 'Base/Assets/Base_headshot.png') `
+        (Join-Path $default 'headshot_x.png'))
+    $ok = (& $copy (Join-Path $icons 'Icon_HUD_one_kill.png') `
         (Join-Path $default 'headshot.png')) -and $ok
     [void](& $copy (Join-Path $export 'Base/Assets/Base_FrameBG.png') (Join-Path $default 'frame.png'))
     [void](& $copy (Join-Path $export 'Base/Assets/Base_RingBG.png') (Join-Path $default 'ring.png'))
+    [void](& $copy (Join-Path $export 'Base/Assets/Base_KillPip_Up.png') (Join-Path $default 'pip.png'))
     $ok = (& $copy (Join-Path $export 'DemonStone/Demonstone_Emblem.png') `
         (Join-Path $demonstone 'kill1.png')) -and $ok
     foreach ($tier in 1..3) {

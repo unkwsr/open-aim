@@ -12,21 +12,6 @@
     "maxLive": 24
   },
   "killBanner": {
-    "directory": "ui/killbanner",
-    "defaultFamily": "default",
-    "multikillSeconds": 3,
-    "popSeconds": 0.12,
-    "holdSeconds": 0.55,
-    "fadeSeconds": 0.25,
-    "scaleFrom": 0.55,
-    "scaleOvershoot": 1.08,
-    "scaleRest": 1,
-    "heightFraction": 0.11,
-    "bottomFraction": 0.1,
-    "headshotScale": 0.42,
-    "headshotOffsetX": 0,
-    "headshotOffsetY": 1.02,
-    "maxLive": 1,
-    "tint": [1, 1, 1]
+    "multikillSeconds": 3
   }
 }

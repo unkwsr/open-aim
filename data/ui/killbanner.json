@@ -1,0 +1,65 @@
+{
+  "directory": "ui/killbanner",
+  "defaultFamily": "default",
+  "heightFraction": 0.2,
+  "bottomFraction": 0.1,
+  "maxLive": 1,
+  "layerOrder": ["frame", "ring", "pips", "emblem", "headshot"],
+  "layout": {
+    "frameFraction": 1.0,
+    "ringFraction": 0.703,
+    "emblemWidthFraction": 0.297,
+    "emblemHeightFraction": 0.391,
+    "pipFraction": 0.25,
+    "pipRadiusFraction": 0.539,
+    "pipCount": 5,
+    "headshotScale": 0.24,
+    "headshotOffsetX": 0,
+    "headshotOffsetY": 1.02
+  },
+  "timing": {
+    "introSeconds": 2.108,
+    "fadeStart": 1.9533,
+    "fadeSeconds": 0.1547,
+    "slideStart": 0.05,
+    "slideSeconds": 0.05,
+    "slideOffset": 30,
+    "wheelFadeStart": 0.05,
+    "wheelFadeSeconds": 0.1,
+    "wheelScaleFrom": 1.1,
+    "emblemSquashSeconds": 0.0175,
+    "emblemSquashMinAt": 0.0027,
+    "emblemSquashScale": 0.6,
+    "headshotFlickerSeconds": 0.55,
+    "headshotScaleSeconds": 0.25,
+    "headshotScaleFrom": 2.0,
+    "badgeBounce": [1.155, 1.0, 1.106, 1.0, 1.076, 1.0, 1.049, 1.0],
+    "badgeBounceInterval": 0.05,
+    "flickerInterval": 0.05,
+    "flickerSeconds": 0.35
+  },
+  "families": {
+    "default": {
+      "primaryColor": [0.06301, 1.0, 0.520996],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.539
+    },
+    "demonstone": {
+      "primaryColor": [1.0, 0.01096, 1.0],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664
+    }
+  }
+}

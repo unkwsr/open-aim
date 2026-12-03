@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 
 namespace aimval {
@@ -58,6 +59,11 @@ ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
     return code;
 }
 
+std::array<float, 4> rgba(const std::array<float, 3>& color, float alpha = 1.f)
+{
+    return {color[0], color[1], color[2], alpha};
+}
+
 } // namespace
 
 KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
@@ -71,26 +77,16 @@ KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
             const auto& banner = *it;
             directory_ = banner.value("directory", directory_);
             default_family_ = banner.value("defaultFamily", default_family_);
-            pop_seconds_ = std::clamp(banner.value("popSeconds", pop_seconds_), .01, 5.);
-            hold_seconds_ = std::clamp(banner.value("holdSeconds", hold_seconds_), 0., 10.);
-            fade_seconds_ = std::clamp(banner.value("fadeSeconds", fade_seconds_), .01, 10.);
-            scale_from_ = std::max(0.f, banner.value("scaleFrom", scale_from_));
-            scale_overshoot_ = std::max(0.f, banner.value("scaleOvershoot", scale_overshoot_));
-            scale_rest_ = std::max(0.f, banner.value("scaleRest", scale_rest_));
-            height_fraction_ = std::clamp(banner.value("heightFraction", height_fraction_), .01f, 1.f);
-            bottom_fraction_ = std::clamp(banner.value("bottomFraction", bottom_fraction_), 0.f, .9f);
-            headshot_scale_ = std::clamp(banner.value("headshotScale", headshot_scale_), .01f, 2.f);
-            headshot_offset_x_ = banner.value("headshotOffsetX", headshot_offset_x_);
-            headshot_offset_y_ = banner.value("headshotOffsetY", headshot_offset_y_);
+            height_fraction_ = std::clamp(banner.value("heightFraction", height_fraction_),
+                                          .01f, 1.f);
+            bottom_fraction_ = std::clamp(banner.value("bottomFraction", bottom_fraction_),
+                                          0.f, .9f);
             max_live_ = std::max(1u, banner.value("maxLive", max_live_));
-            if (const auto tint = banner.find("tint");
-                tint != banner.end() && tint->is_array() && tint->size() >= 3) {
-                tint_[0] = (*tint)[0].get<float>();
-                tint_[1] = (*tint)[1].get<float>();
-                tint_[2] = (*tint)[2].get<float>();
-            }
         }
     }
+    // Material colors, layer tinting and widget animation timing.
+    load_config(root);
+
     // registry.json names the banner family a skin family uses, e.g. Prelude to Chaos -> demonstone.
     const auto registry = root / "data/skins/registry.json";
     if (std::filesystem::is_regular_file(registry, error)) {
@@ -137,11 +133,133 @@ KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
     available_ = !families_.front().tiers.empty();
 }
 
-void KillBanner::add(const std::filesystem::path& file, Sprite& sprite)
+void KillBanner::load_config(const std::filesystem::path& root)
+{
+    const auto path = root / "data/ui/killbanner.json";
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) {
+        return;
+    }
+    const auto doc = av::read_json(path);
+    directory_ = doc.value("directory", directory_);
+    default_family_ = doc.value("defaultFamily", default_family_);
+    height_fraction_ = std::clamp(doc.value("heightFraction", height_fraction_), .01f, 1.f);
+    bottom_fraction_ = std::clamp(doc.value("bottomFraction", bottom_fraction_), 0.f, .9f);
+    max_live_ = std::max(1u, doc.value("maxLive", max_live_));
+
+    if (const auto it = doc.find("layerOrder");
+        it != doc.end() && it->is_array()) {
+        std::vector<std::string> order;
+        for (const auto& layer : *it) {
+            if (layer.is_string()) {
+                order.push_back(layer.get<std::string>());
+            }
+        }
+        if (!order.empty()) {
+            layer_order_ = std::move(order);
+        }
+    }
+
+    if (const auto it = doc.find("layout"); it != doc.end() && it->is_object()) {
+        const auto& layout = *it;
+        frame_fraction_ = std::max(.01f, layout.value("frameFraction", frame_fraction_));
+        ring_fraction_ = std::max(.01f, layout.value("ringFraction", ring_fraction_));
+        emblem_width_fraction_ = std::max(.01f,
+            layout.value("emblemWidthFraction", emblem_width_fraction_));
+        emblem_height_fraction_ = std::max(.01f,
+            layout.value("emblemHeightFraction", emblem_height_fraction_));
+        pip_fraction_ = std::max(.01f, layout.value("pipFraction", pip_fraction_));
+        pip_radius_fraction_ = std::max(0.f, layout.value("pipRadiusFraction", pip_radius_fraction_));
+        headshot_scale_ = std::clamp(layout.value("headshotScale", headshot_scale_), .01f, 2.f);
+        headshot_offset_x_ = layout.value("headshotOffsetX", headshot_offset_x_);
+        headshot_offset_y_ = layout.value("headshotOffsetY", headshot_offset_y_);
+        pip_count_ = std::clamp(layout.value("pipCount", pip_count_), 1u, 8u);
+    }
+
+    if (const auto it = doc.find("timing"); it != doc.end() && it->is_object()) {
+        const auto& timing = *it;
+        intro_seconds_ = std::clamp(timing.value("introSeconds", intro_seconds_), .05, 10.);
+        fade_start_ = std::clamp(timing.value("fadeStart", fade_start_), 0., intro_seconds_);
+        fade_seconds_ = std::clamp(timing.value("fadeSeconds", fade_seconds_), .01, 5.);
+        slide_start_ = std::clamp(timing.value("slideStart", slide_start_), 0., 2.);
+        slide_seconds_ = std::clamp(timing.value("slideSeconds", slide_seconds_), .001, 2.);
+        slide_offset_ = std::max(0.f, timing.value("slideOffset", slide_offset_));
+        wheel_fade_start_ = std::clamp(timing.value("wheelFadeStart", wheel_fade_start_), 0., 2.);
+        wheel_fade_seconds_ = std::clamp(timing.value("wheelFadeSeconds", wheel_fade_seconds_),
+                                         .001, 2.);
+        wheel_scale_from_ = std::max(0.f, timing.value("wheelScaleFrom", wheel_scale_from_));
+        emblem_squash_seconds_ = std::clamp(
+            timing.value("emblemSquashSeconds", emblem_squash_seconds_), .001, .5);
+        emblem_squash_min_at_ = std::clamp(
+            timing.value("emblemSquashMinAt", emblem_squash_min_at_), 0., emblem_squash_seconds_);
+        emblem_squash_scale_ = std::max(0.f,
+            timing.value("emblemSquashScale", emblem_squash_scale_));
+        headshot_flicker_seconds_ = std::clamp(
+            timing.value("headshotFlickerSeconds", headshot_flicker_seconds_), .01, 5.);
+        headshot_scale_seconds_ = std::clamp(
+            timing.value("headshotScaleSeconds", headshot_scale_seconds_), .001, 2.);
+        headshot_scale_from_ = std::max(0.f,
+            timing.value("headshotScaleFrom", headshot_scale_from_));
+        if (const auto bounce = timing.find("badgeBounce");
+            bounce != timing.end() && bounce->is_array()) {
+            std::vector<float> values;
+            for (const auto& value : *bounce) {
+                if (value.is_number()) {
+                    values.push_back(value.get<float>());
+                }
+            }
+            if (values.size() >= 2) {
+                badge_bounce_ = std::move(values);
+            }
+        }
+        badge_bounce_interval_ = std::clamp(
+            timing.value("badgeBounceInterval", badge_bounce_interval_), .01, 1.);
+        flicker_interval_ = std::clamp(timing.value("flickerInterval", flicker_interval_), .01, 2.);
+        flicker_seconds_ = std::clamp(timing.value("flickerSeconds", flicker_seconds_), .01, 5.);
+    }
+
+    if (const auto it = doc.find("families"); it != doc.end() && it->is_object()) {
+        for (const auto& [id, value] : it->items()) {
+            if (!value.is_object()) {
+                continue;
+            }
+            Config config;
+            if (const auto color = value.find("primaryColor");
+                color != value.end() && color->is_array() && color->size() >= 3) {
+                config.primary = {(*color)[0].get<float>(), (*color)[1].get<float>(),
+                                  (*color)[2].get<float>()};
+            }
+            if (const auto layers = value.find("layers");
+                layers != value.end() && layers->is_object()) {
+                config.frame_primary = layers->value("frame", "primary") == "primary";
+                config.ring_primary = layers->value("ring", "primary") == "primary";
+                config.pip_primary = layers->value("pip", "texture") == "primary";
+                config.emblem_primary = layers->value("emblem", "texture") == "primary";
+            }
+            config.headshot = value.value("headshot", config.headshot);
+            config.pip_radius_fraction = value.value("pipRadiusFraction",
+                                                     config.pip_radius_fraction);
+            configs_[id] = config;
+        }
+    }
+}
+
+KillBanner::Config KillBanner::config_for(std::string_view id) const
+{
+    if (const auto it = configs_.find(std::string(id)); it != configs_.end()) {
+        return it->second;
+    }
+    if (const auto it = configs_.find(default_family_); it != configs_.end()) {
+        return it->second;
+    }
+    return {};
+}
+
+bool KillBanner::add(const std::filesystem::path& file, Sprite& sprite)
 {
     const auto resolved = layers_.resolve(file);
     if (!resolved) {
-        return;
+        return false;
     }
     const auto bytes = av::assets::read_asset_bytes(*resolved);
     const auto decoded = av::assets::decode_image(bytes, resolved->filename().string(),
@@ -161,6 +279,13 @@ void KillBanner::add(const std::filesystem::path& file, Sprite& sprite)
             "Create kill banner view");
     sprite.width = mip.width;
     sprite.height = mip.height;
+    return true;
+}
+
+bool KillBanner::add_first(const std::filesystem::path& first,
+                           const std::filesystem::path& second, Sprite& sprite)
+{
+    return add(first, sprite) || add(second, sprite);
 }
 
 void KillBanner::load(Family& family)
@@ -169,7 +294,9 @@ void KillBanner::load(Family& family)
         return;
     }
     family.loaded = true;
+    family.config = config_for(family.id);
     const auto folder = std::filesystem::path(directory_).string() + "/" + family.id;
+    const auto fallback = std::filesystem::path(directory_).string() + "/" + default_family_;
     for (unsigned tier = 1; tier <= 5; ++tier) {
         Sprite sprite;
         add(folder + "/kill" + std::to_string(tier) + ".png", sprite);
@@ -181,7 +308,13 @@ void KillBanner::load(Family& family)
         }
         family.tiers.push_back(std::move(sprite));
     }
-    add(folder + "/headshot.png", family.headshot);
+    add_first(folder + "/frame.png", fallback + "/frame.png", family.frame);
+    add_first(folder + "/ring.png", fallback + "/ring.png", family.ring);
+    add_first(folder + "/pip.png", fallback + "/pip.png", family.pip);
+    if (!add(std::filesystem::path(directory_).string() + "/" + family.config.headshot,
+             family.headshot)) {
+        add_first(folder + "/headshot.png", fallback + "/headshot.png", family.headshot);
+    }
 }
 
 unsigned KillBanner::family_for(std::string_view skin)
@@ -225,15 +358,16 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             active_.push_back({family, kill.tier, kill.headshot, seconds});
         }
     }
-    const auto total = pop_seconds_ + hold_seconds_ + fade_seconds_;
     std::erase_if(active_, [&](const Entry& entry) {
-        return seconds - entry.born >= total;
+        return seconds - entry.born >= intro_seconds_;
     });
     if (active_.empty()) {
         return;
     }
+    const auto white = std::array<float, 4>{1, 1, 1, 1};
     for (const auto& entry : active_) {
         const auto& family = families_[entry.family];
+        const auto& config = family.config;
         const auto index = std::min<std::size_t>(entry.tier ? entry.tier - 1 : 0,
                                                  family.tiers.size() - 1);
         const auto& sprite = family.tiers[index];
@@ -241,31 +375,123 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             continue;
         }
         const auto age = seconds - entry.born;
-        const auto grow = std::clamp(age / pop_seconds_, 0., 1.);
-        const auto settle = std::clamp((age - pop_seconds_) / pop_seconds_, 0., 1.);
-        const auto scale = age < pop_seconds_
-            ? std::lerp(scale_from_, scale_overshoot_, static_cast<float>(grow))
-            : std::lerp(scale_overshoot_, scale_rest_, static_cast<float>(settle));
-        const auto fade_start = pop_seconds_ + hold_seconds_;
-        const float opacity = age < fade_start ? 1.f
-            : static_cast<float>(1 - std::clamp((age - fade_start) / fade_seconds_, 0., 1.));
-        const auto banner_height = height_fraction_ * height * scale;
-        const auto banner_width = banner_height * sprite.width / sprite.height;
-        const auto bottom = height * (1.f - bottom_fraction_);
-        std::array<float, 4> rect{width * .5f - banner_width * .5f, bottom - banner_height,
-                                  banner_width, banner_height};
-        draw_sprite(context, target, width, height, sprite, rect, tint_, opacity);
+        const float opacity = age < fade_start_ ? 1.f
+            : static_cast<float>(1 - std::clamp((age - fade_start_) / fade_seconds_, 0., 1.));
+
+        float slide = static_cast<float>(slide_offset_);
+        if (age >= slide_start_ + slide_seconds_) {
+            slide = 0.f;
+        } else if (age > slide_start_) {
+            slide *= static_cast<float>(1 - (age - slide_start_) / slide_seconds_);
+        }
+
+        float wheel_scale = 1.f;
+        float wheel_opacity = 1.f;
+        if (age < wheel_fade_start_) {
+            wheel_scale = wheel_scale_from_;
+            wheel_opacity = 0.f;
+        } else if (age < wheel_fade_start_ + wheel_fade_seconds_) {
+            const auto t = static_cast<float>((age - wheel_fade_start_) / wheel_fade_seconds_);
+            wheel_scale = std::lerp(wheel_scale_from_, 1.f, t);
+            wheel_opacity = t;
+        }
+
+        float emblem_scale = 1.f;
+        if (age < emblem_squash_seconds_) {
+            if (age < emblem_squash_min_at_) {
+                emblem_scale = std::lerp(1.f, emblem_squash_scale_,
+                    static_cast<float>(age / emblem_squash_min_at_));
+            } else {
+                emblem_scale = std::lerp(emblem_squash_scale_, 1.f,
+                    static_cast<float>((age - emblem_squash_min_at_) /
+                        (emblem_squash_seconds_ - emblem_squash_min_at_)));
+            }
+        }
+        // HeadshotFlicker also bounces the badge: 1.155, 1, 1.106, 1, 1.076, 1, 1.049, 1.
+        if (entry.headshot && badge_bounce_.size() >= 2 &&
+            age < badge_bounce_interval_ * static_cast<double>(badge_bounce_.size() - 1)) {
+            const auto position = age / badge_bounce_interval_;
+            const auto index = std::min<std::size_t>(static_cast<std::size_t>(position),
+                                                     badge_bounce_.size() - 2);
+            const auto t = static_cast<float>(position - static_cast<double>(index));
+            emblem_scale *= std::lerp(badge_bounce_[index], badge_bounce_[index + 1], t);
+        }
+
+        const auto base = height_fraction_ * height;
+        const auto bottom = height * (1.f - bottom_fraction_) - slide;
+        const auto center_x = width * .5f;
+        const auto center_y = bottom - base * .5f;
+
+        const auto draw_centered = [&](const Sprite& layer, float layer_width,
+                                       float layer_height, std::array<float, 4> tint,
+                                       float layer_opacity) {
+            if (!layer.view || !layer.width || !layer.height) {
+                return;
+            }
+            const std::array<float, 4> rect{center_x - layer_width * .5f,
+                                            center_y - layer_height * .5f,
+                                            layer_width, layer_height};
+            draw_sprite(context, target, width, height, layer, rect, tint,
+                        layer_opacity);
+        };
+
+        // UMG overlay order: FrameBG, KillWheel (RingBG plus pips), then the emblem badge.
+        const auto frame_height = base * frame_fraction_;
+        const auto ring_height = base * ring_fraction_ * wheel_scale;
+        const auto pip_height = base * pip_fraction_ * wheel_scale;
+        const auto pip_width = pip_height;
+        const auto pip_radius = base * config.pip_radius_fraction * wheel_scale;
+        const auto pips = std::clamp(entry.tier, 1u, pip_count_);
+        const auto emblem_height = base * emblem_height_fraction_ * emblem_scale;
+        const auto emblem_width = base * emblem_width_fraction_ * emblem_scale;
+
         const auto& mark = family.headshot.view ? family.headshot
                                                  : families_.front().headshot;
-        if (entry.headshot && mark.view) {
-            const auto size = banner_height * headshot_scale_;
-            const auto aspect = float(mark.width) / float(mark.height);
-            // headshotOffsetY counts up from the banner bottom, so 1 sits at the emblem top.
-            const auto anchor = bottom - banner_height * headshot_offset_y_;
-            std::array<float, 4> badge{width * .5f - size * aspect * .5f +
-                                           banner_height * headshot_offset_x_,
-                                       anchor - size, size * aspect, size};
-            draw_sprite(context, target, width, height, mark, badge, tint_, opacity);
+        float headshot_anim = 1.f;
+        if (entry.headshot && age < headshot_scale_seconds_) {
+            headshot_anim = std::lerp(headshot_scale_from_, 1.f,
+                static_cast<float>(age / headshot_scale_seconds_));
+        }
+        std::array<float, 4> skull_tint = white;
+        std::array<float, 4> emblem_tint = config.emblem_primary ? rgba(config.primary) : white;
+        if (entry.headshot && age < flicker_seconds_) {
+            const auto blink = static_cast<int>(age / flicker_interval_) % 2;
+            skull_tint = blink ? std::array<float, 4>{1, 0, 0, 1} : white;
+            emblem_tint = blink ? white : std::array<float, 4>{1, 0, 0, 1};
+        }
+        const auto mark_size = base * headshot_scale_ * headshot_anim;
+        // headshotOffsetY counts up from the banner bottom, so 1 sits at the emblem top.
+        const auto mark_anchor = bottom - base * headshot_offset_y_;
+
+        for (const auto& layer : layer_order_) {
+            if (layer == "frame") {
+                draw_centered(family.frame, frame_height, frame_height,
+                              config.frame_primary ? rgba(config.primary) : white, opacity);
+            } else if (layer == "ring") {
+                draw_centered(family.ring, ring_height, ring_height,
+                              config.ring_primary ? rgba(config.primary) : white,
+                              opacity * wheel_opacity);
+            } else if (layer == "pips") {
+                for (unsigned i = 0; i < pips; ++i) {
+                    const auto angle = -std::numbers::pi_v<float> * .5f +
+                        static_cast<float>(i) * 2.f * std::numbers::pi_v<float> / pip_count_;
+                    const std::array<float, 4> rect{
+                        center_x + std::cos(angle) * pip_radius - pip_width * .5f,
+                        center_y + std::sin(angle) * pip_radius - pip_height * .5f,
+                        pip_width, pip_height};
+                    draw_sprite(context, target, width, height, family.pip, rect,
+                                config.pip_primary ? rgba(config.primary) : white,
+                                opacity * wheel_opacity);
+                }
+            } else if (layer == "emblem") {
+                draw_centered(sprite, emblem_width, emblem_height, emblem_tint, opacity);
+            } else if (layer == "headshot" && entry.headshot && mark.view && mark.width &&
+                       mark.height) {
+                std::array<float, 4> badge{center_x - mark_size * .5f +
+                                               base * headshot_offset_x_,
+                                           mark_anchor - mark_size, mark_size, mark_size};
+                draw_sprite(context, target, width, height, mark, badge, skull_tint, opacity);
+            }
         }
     }
 }
@@ -309,4 +535,4 @@ void KillBanner::draw_sprite(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     context->RSSetState(nullptr);
 }
 
-}
+} // namespace aimval
