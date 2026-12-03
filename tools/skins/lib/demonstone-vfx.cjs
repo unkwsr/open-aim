@@ -4,7 +4,7 @@
 // (aim-viewmodel/prelude-chaos-vandal-vfx-*.png).
 //
 // Mask textures end in "-orm" because the importer decodes that suffix as linear data (not sRGB),
-// and keep their mask in the red channel (or R/G for UV distortion maps). LUT and gradient textures
+// and keep their mask in red (R/G for distortion, alpha/shading in R/G for muzzle). LUT and gradient textures
 // are color.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,7 +15,7 @@ const { readPng, encodePng } = require('./png.cjs');
 
 const prefix = 'prelude-chaos-vandal-vfx-';
 
-// pack name (without prefix and extension) -> source texture stem and channel ('r', 'a', or 'rg')
+// Pack name -> source texture stem and channels. 'ar' keeps alpha and emission in R/G.
 const masks = {
   'rune-orm': ['DStone_MainRune_TFX', 'r'],
   'rune-v1-orm': ['Z_FireShapeTile_TFX-1', 'r'],
@@ -25,7 +25,7 @@ const masks = {
   'elecbeam-orm': ['ElecBeamHardEdgeA_TEX', 'r'],
   'dissolve-orm': ['Wraith_Dissolve_Strip', 'r'],
   'gradient5-orm': ['Gradient5_VFX', 'r'],
-  'mflash-orm': ['DStone_MFlash_TFX', 'a'],
+  'mflash-orm': ['DStone_MFlash_TFX', 'ar'],
   'circle-orm': ['T_Mask_Circle_01', 'r'],
   'gradient42-orm': ['00_Gradient_4x2', 'r']
 };
@@ -134,7 +134,9 @@ function build({ work, out, ids, descriptor }) {
       const [stem, channel] = masks[key];
       const source = readPng(find(actorx, stem + '.png') ?? assert.fail('Missing texture ' + stem));
       const rgba = Buffer.alloc(source.rgba.length);
-      if (channel === 'rg') {
+      if (channel === 'ar') {
+        for (let i = 0; i < rgba.length; i += 4) rgba.set([source.rgba[i + 3], source.rgba[i], 0, 255], i);
+      } else if (channel === 'rg') {
         for (let i = 0; i < rgba.length; i += 4) rgba.set([source.rgba[i], source.rgba[i + 1], 0, 255], i);
       } else {
         const at = { r: 0, g: 1, b: 2, a: 3 }[channel];

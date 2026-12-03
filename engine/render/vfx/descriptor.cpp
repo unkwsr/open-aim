@@ -58,6 +58,7 @@ ColorSpec color(const json& spec, std::string_view chroma)
         return result;
     }
     result.rgb = vec3(value, "rgb", glm::vec3{1});
+    result.low_rgb = vec3(value, "lowRgb", glm::vec3{0});
     result.lut = read<std::string>(value, "lut", "");
     result.exponent = read(value, "exponent", 1.f);
     result.gradient = read<std::string>(value, "gradient", "");
@@ -169,6 +170,7 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         effect.rotation = vec3(spec, "rotation", {0, 0, 0});
         effect.size = vec3(spec, "size", {1, 1, 1});
         effect.alpha = read(spec, "alpha", 1.f);
+        effect.texture_emission = read(spec, "textureEmission", false);
         for (const auto& item : spec.value("layers", json::array())) {
             effect.layers.push_back(layer(item));
         }

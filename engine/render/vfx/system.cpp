@@ -56,6 +56,7 @@ struct Constants {
     glm::vec4 distort_info;
     glm::vec4 bounds_min;
     glm::vec4 bounds_span;
+    glm::vec4 emission;
 };
 
 struct PostConstants {
@@ -552,6 +553,7 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         cb.radial_shape.z = effect.blade_base;
         cb.bounds_min = {mesh.bounds_min, 0};
         cb.bounds_span = {mesh.bounds_span, 0};
+        cb.emission = {effect.color.low_rgb, effect.texture_emission ? 1.f : 0.f};
         if (effect.flipbook.x > 0 && effect.flipbook.y > 0 && !effect.layers.empty()) {
             // Flipbook: the first layer shows one cell, picked by how far the effect has aged.
             const int cells = static_cast<int>(effect.flipbook.x * effect.flipbook.y);

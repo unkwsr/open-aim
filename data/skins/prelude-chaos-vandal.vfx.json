@@ -493,17 +493,21 @@
     "muzzle-flash": {
       "type": "sprite",
       "bone": "Muzzle",
-      "location": [3, 0, 0],
+      "location": [0, 0, 0],
       "axis": "x",
-      "extent": [12, 22],
-      "pivot": 0.5,
-      "alpha": 1.4,
+      "extent": [3.75, 23.8],
+      "pivot": 0.4,
+      "alpha": 1.0,
+      "textureEmission": true,
       "flipbook": [5, 2],
       "layers": [
-        { "texture": "prelude-chaos-vandal-vfx-mflash-orm.png" }
+        { "texture": "prelude-chaos-vandal-vfx-mflash-orm.png", "clamp": true }
       ],
       "color": {
-        "standard": [7.5, 0.985, 0.375],
+        "standard": {
+          "rgb": [7.5, 0.984946, 0.375],
+          "lowRgb": [2.5, 0.05, 0.178419]
+        },
         "green": {
           "rgb": [1, 1, 1],
           "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
@@ -524,14 +528,14 @@
         }
       },
       "on": ["fire"],
-      "lifetime": 0.15
+      "lifetime": 0.1
     },
     "muzzle-light": {
       "type": "sprite",
       "bone": "Muzzle",
-      "location": [4, 0, 0],
-      "extent": [14, 14],
-      "alpha": 1.2,
+      "location": [0, 0, 0],
+      "extent": [6, 6],
+      "alpha": 0.35,
       "layers": [
         { "texture": "prelude-chaos-vandal-vfx-radial-orm.png" }
       ],

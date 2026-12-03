@@ -12,6 +12,10 @@ Scope (Ryan, 2026-12-02): VFX for the 60 skins upstream already ships. No new sk
 
 Extracted files stay on Ryan's PC under `AIMVAL_ASSETS` and never enter Git.
 
+Prelude muzzle masks pack source alpha into red and source grayscale RGB into green.
+`textureEmission` reads that green detail in linear space and blends `lowRgb` into the peak
+color. Reimport the Prelude VFX textures and rebuild the content pack after changing this layout.
+
 ## Importer: `aimval_import --skin <export folder> --id <skin id>`
 
 Inputs from an FModel export of one weapon skin:

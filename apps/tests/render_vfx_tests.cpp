@@ -202,6 +202,18 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
             CHECK(reticle->on_ads);
             CHECK_FALSE(reticle->on_idle);
             CHECK_FALSE(reticle->on_fire);
+            const auto flash =
+                std::ranges::find(descriptor.effects, "muzzle-flash", &av::vfx::Effect::name);
+            REQUIRE(flash != descriptor.effects.end());
+            CHECK(flash->texture_emission);
+            CHECK(flash->layers[0].clamp);
+            CHECK(glm::length(flash->location) == doctest::Approx(0));
+            CHECK(flash->extent.x == doctest::Approx(3.75));
+            CHECK(flash->pivot == doctest::Approx(0.4));
+            CHECK(flash->lifetime == doctest::Approx(0.1));
+            if (chroma == "standard") {
+                CHECK(flash->color.low_rgb.x == doctest::Approx(2.5));
+            }
         }
     }
 }

@@ -1,5 +1,17 @@
 # Handoff
 
+## Muzzle flash patch on 2026-12-03
+
+Branch `t3/fix-muzzle-flash-appearance-1`, baseline `c7e456d`. The importer previously discarded
+the flash atlas RGB shading and retained only alpha, producing a filled silhouette. It now keeps
+alpha in R and shading in G, and the shader uses the shading to blend the extracted low and peak
+colors. The main sprite uses the extracted size after SizeScale (3.75 by 23.8 cm), a 0.4 pivot,
+zero muzzle offset and a 0.1 second lifetime. The muzzle glow is smaller and less opaque.
+All Prelude chromas share this path. The default Vandal has no descriptor in this renderer.
+Builds, tests, captures and fast checks are intentionally skipped at Ryan's request. Regression
+assertions were added but not run. Rebuild content and the client, then compare firing, ADS and
+left handed firing in game. No claim of verified visual parity. Integration belongs to the lead.
+
 ## State on 2026-12-02
 
 M0 adds portable Windows tools, CMake module targets, core utilities and the test runner.
