@@ -317,7 +317,8 @@ TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
         // Isolate it from gun geometry while exercising the real VFX shaders and chroma colors.
         descriptor.effects.front().location = {0, 0, 0};
         const auto extent = descriptor.effects.front().extent * .01f;
-        av::vfx::System system(device.Get(), std::move(descriptor), nlohmann::json::object(), {}, lookup);
+        const nlohmann::json table = {{"textures", {"prelude-chaos-vandal-vfx-ads-reticle-orm.png"}}};
+        av::vfx::System system(device.Get(), std::move(descriptor), table, {}, lookup);
         for (const auto size : {glm::uvec2{960, 720}, glm::uvec2{1280, 720}, glm::uvec2{1680, 720}}) {
             CAPTURE(size.x);
             CAPTURE(size.y);
