@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 
 const bodyLimit = 128 * 1024;
@@ -123,6 +124,7 @@ export function createWorkshop({
         PRAGMA foreign_keys = ON;
         CREATE TABLE IF NOT EXISTS users (
             discord_id TEXT PRIMARY KEY,
+            public_id TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
             created_at TEXT NOT NULL,
             banned_at TEXT
@@ -176,12 +178,13 @@ export function createWorkshop({
     const addresses = new Map();
 
     const statements = {
-        user: database.prepare('SELECT discord_id, name, banned_at FROM users WHERE discord_id = ?'),
+        user: database.prepare(
+            'SELECT discord_id, public_id, name, banned_at FROM users WHERE discord_id = ?'),
         addUser: database.prepare(
-            'INSERT INTO users(discord_id, name, created_at) VALUES(?, ?, ?) ' +
+            'INSERT INTO users(discord_id, public_id, name, created_at) VALUES(?, ?, ?, ?) ' +
             'ON CONFLICT(discord_id) DO UPDATE SET name = excluded.name'),
         session: database.prepare(
-            'SELECT s.user_id, s.expires_at, u.name, u.banned_at FROM sessions s ' +
+            'SELECT s.user_id, s.expires_at, u.name, u.public_id, u.banned_at FROM sessions s ' +
             'JOIN users u ON u.discord_id = s.user_id WHERE s.token_hash = ?'),
         addSession: database.prepare(
             'INSERT INTO sessions(token_hash, user_id, created_at, expires_at) VALUES(?, ?, ?, ?)'),
@@ -194,7 +197,7 @@ export function createWorkshop({
             'INSERT INTO drills(share_code, owner_id, title, description, map_id, doc_json, ' +
             'doc_sha256, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
         drillByCode: database.prepare(
-            'SELECT d.*, u.name AS author FROM drills d ' +
+            'SELECT d.*, u.name AS author, u.public_id AS author_public FROM drills d ' +
             'JOIN users u ON u.discord_id = d.owner_id WHERE d.share_code = ?'),
         approvedCount: database.prepare("SELECT COUNT(*) AS count FROM drills WHERE status = 'approved'"),
         approvedPage: database.prepare(
@@ -232,7 +235,8 @@ export function createWorkshop({
         const row = statements.session.get(tokenHash(token));
         if (!row) return null;
         if (new Date(row.expires_at).getTime() <= now().getTime()) return null;
-        return { id: row.user_id, name: row.name, banned: Boolean(row.banned_at) };
+        return { id: row.user_id, name: row.name, publicId: row.public_id,
+            banned: Boolean(row.banned_at) };
     }
 
     function issue(userId, name) {
@@ -248,11 +252,33 @@ export function createWorkshop({
             sameSecret(request.headers['x-workshop-admin'], adminToken);
     }
 
+    function clientAddress(request) {
+        const socket = request.socket.remoteAddress;
+        const loopback = socket === '127.0.0.1' || socket === '::1' ||
+            socket === '::ffff:127.0.0.1';
+        if (loopback) {
+            const real = request.headers['x-real-ip'];
+            if (typeof real === 'string' && isIP(real)) return real;
+            const forwarded = request.headers['x-forwarded-for'];
+            if (typeof forwarded === 'string') {
+                const first = forwarded.split(',')[0].trim();
+                if (isIP(first)) return first;
+            }
+        }
+        return socket ?? 'local';
+    }
+
     function limited(request) {
-        const key = request.socket.remoteAddress ?? 'local';
+        const key = clientAddress(request);
         const stamp = now().getTime();
         const window = addresses.get(key);
         if (!window || stamp - window.start >= rateWindowMs) {
+            if (addresses.size > 4096) {
+                for (const [address, entry] of addresses) {
+                    if (stamp - entry.start >= rateWindowMs) addresses.delete(address);
+                }
+                if (addresses.size > 4096) addresses.clear();
+            }
             addresses.set(key, { start: stamp, count: 1 });
             return false;
         }
@@ -328,7 +354,8 @@ export function createWorkshop({
                 typeof account.name !== 'string' || !text(account.name, 1, 80)) {
                 throw new RequestError(502, 'Discord sign in failed');
             }
-            statements.addUser.run(account.id, String(account.name).slice(0, 80), iso(now));
+            statements.addUser.run(account.id, randomBytes(8).toString('hex'),
+                String(account.name).slice(0, 80), iso(now));
             const row = statements.user.get(account.id);
             if (row?.banned_at) throw new RequestError(403, 'This account is banned');
             return reply(response, 200, issue(account.id, row.name));
@@ -359,7 +386,7 @@ export function createWorkshop({
                 item: publicItem(row, countLikes(row.id)),
                 scene: {
                     authorNickname: row.author,
-                    authorUid: row.owner_id,
+                    authorUid: row.author_public,
                     blockCount: Array.isArray(JSON.parse(row.doc_json).blocks)
                         ? JSON.parse(row.doc_json).blocks.length : 0,
                     doc: JSON.parse(row.doc_json)
@@ -410,6 +437,7 @@ export function createWorkshop({
             }
             const account = user(request);
             if (!account) throw new RequestError(401, 'Sign in with Discord to like a drill');
+            if (account.banned) throw new RequestError(403, 'This account is banned');
             if (request.method === 'PUT') {
                 statements.addLike.run(account.id, row.id, iso(now));
             } else if (request.method === 'DELETE') {
@@ -437,6 +465,7 @@ export function createWorkshop({
             if (request.method !== 'POST') throw new RequestError(405, 'Use GET or POST');
             const account = user(request);
             if (!account) throw new RequestError(401, 'Sign in with Discord to submit a score');
+            if (account.banned) throw new RequestError(403, 'This account is banned');
             const body = await readJson(request);
             const score = body.score;
             const seconds = body.seconds;

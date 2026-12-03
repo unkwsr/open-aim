@@ -52,12 +52,17 @@ M9.3 has an exact blocker on the upstream half. On 2026-12-03 at 22:16 UTC, plai
 `/prod-api/api/v1/public/val/aimlab/pw/items` catalog returned HTTP 429 with an empty
 text/plain body, no Retry-After and no CORS header. A second attempt with a Chrome user agent
 returned the same. This is a refusal to outside clients, so per the plan the read-only upstream
-client was stopped and Ryan needs to decide the next step. Do not add a scraper or mirror.
+client was stopped and Ryan needs to decide the next step. A research pass over the upstream
+README and GitHub issues at f74986c found no documented or authorized third-party client
+access, so treat the upstream read path as not permitted until the maintainers say otherwise.
+Do not add a scraper or mirror.
 The AimVal half is built in `services/workshop`: SQLite storage, Discord PKCE authorize URL
 and code exchange, opaque session tokens stored as SHA-256 hashes, pending publish with a
 100 KB schema 2 document limit, a map allowlist, ten uploads per account per day, a moderator
 token for approve, reject and hide, idempotent likes and top five plus own best leaderboards.
-Seven node tests pass. It is not deployed because no AimVal Workshop Discord application
+Scene authors are shown by display name and a random public id, never the Discord id. Banned
+accounts cannot publish, like or score, and the rate limit keys on the nginx client address.
+Eleven node tests pass. It is not deployed because no AimVal Workshop Discord application
 exists, so there is no client id, secret or redirect URI. Deploy files and runbook are in
 `services/workshop`. The C++ browse screen is not written.
 
@@ -71,11 +76,20 @@ mutex, a registered window message and `.request.txt`. A notes-only request chan
 installed files and makes no network call. The live foreground handoff on the secondary
 monitor is not verified yet.
 
+Review fixes on the same day: a failed SQLite snapshot now fails the backup or export
+instead of copying a database with a live WAL; an incomplete restore rollback keeps its
+staging folder and names it in the error; protocol launches write unique
+`.request-<pid>-<n>.txt` files so concurrent requests cannot overwrite each other; each
+version slot keeps a `version.json` so a running older build reports its own version after
+`current.json` moves on; the launcher dispatch accepts any scheme case; the workshop service
+rejects banned accounts on likes and scores, shows scene authors by a random public id, and
+keys its rate limit on the nginx client address. The workshop tests grew to 11.
+
 Commands and results:
 
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 -Fast`: 13 of 13
   tests passed, `AimVal checks passed`.
-- `node --test services/workshop/test/workshop.test.js`: 7 passed. The same test runs as
+- `node --test services/workshop/test/workshop.test.js`: 11 passed. The same test runs as
   ctest `aimval_workshop_service`.
 - `aimval_data_tool migrate-preview` against this PC's `%APPDATA%\AimTrainer`: 41 keys, 6
   mapped, 0 IndexedDB databases, three unsupported warnings.
@@ -86,6 +100,9 @@ Commands and results:
   rejection before mutation, restore rollback, SQLite snapshot while history is open, snappy,
   LevelDB log and table decode, migration preview and one-time apply, Updates URI and running
   version). `apps/tests/installer_tests.cpp` now checks the join and updates URI grammar.
+- `tools/release/test-install.ps1` was not run. The publisher refuses a dirty Git tree and
+  this checkout carries another agent's uncommitted viewmodel, release and patch note changes.
+  Rerun it on the merged tree.
 
 Reviewer checks:
 

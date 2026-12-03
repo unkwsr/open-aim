@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <fstream>
@@ -342,12 +343,18 @@ bool apply_release(const Options& options, const Progress& progress) {
     else if (fs::exists(current)) {
         keep = Json::parse(read(current)).value("previous", std::string{});
     }
+    write(target / L"version.json", {{"version", manifest.version}});
     write(current, {{"version", manifest.version}, {"slot", slot}, {"previous", keep},
           {"content", manifest.upstream_commit}, {"notes", manifest.notes}});
-    const auto notes = options.root / L"notes";
-    fs::create_directories(notes);
-    write(notes / (manifest.version + ".json"),
-          {{"version", manifest.version}, {"notes", manifest.notes}});
+    try {
+        // Notes are auxiliary: a cache write failure must not fail a verified update.
+        const auto notes = options.root / L"notes";
+        fs::create_directories(notes);
+        write(notes / (manifest.version + ".json"),
+              {{"version", manifest.version}, {"notes", manifest.notes}});
+    } catch (const std::exception&) {
+        // The version match against current.json still serves notes for the active build.
+    }
     std::error_code scan;
     for (fs::directory_iterator it(versions, scan), end; !scan && it != end; it.increment(scan)) {
         const auto& entry = *it;
@@ -403,7 +410,11 @@ std::string saved_notes(const Options& options, std::string_view version) {
 
 bool forward_launcher_request(const Options& options) {
     try {
-        const auto request = options.root / L".request.txt";
+        static std::atomic<unsigned> sequence{0};
+        // A unique file per launch keeps two protocol requests from overwriting each other.
+        const auto request = options.root /
+            (L".request-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+             std::to_wstring(sequence.fetch_add(1)) + L".txt");
         std::ofstream output(request, std::ios::binary | std::ios::trunc);
         output << options.updates;
         output.close();

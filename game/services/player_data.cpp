@@ -141,7 +141,14 @@ bool snapshot_sqlite(const fs::path& source, const fs::path& target)
 void copy_player_file(const fs::path& source, const fs::path& target)
 {
     fs::create_directories(target.parent_path());
-    if (source.filename() == L"drills.sqlite3" && snapshot_sqlite(source, target)) return;
+    if (source.filename() == L"drills.sqlite3") {
+        // A raw copy can miss a live WAL. Fail loudly instead of exporting incomplete history.
+        if (!snapshot_sqlite(source, target)) {
+            throw std::runtime_error(
+                "Cannot snapshot drill history. Close AimVal and try again.");
+        }
+        return;
+    }
     std::error_code error;
     fs::copy_file(source, target, fs::copy_options::overwrite_existing, error);
     if (error) {
@@ -500,6 +507,7 @@ void restore_player_bundle(const std::filesystem::path& root, const PlayerBundle
     std::error_code ignored;
     fs::remove_all(stage, ignored);
     fs::create_directories(stage);
+    bool preserve_stage = false;
     std::vector<fs::path> staged;
     try {
         for (const auto& file : chosen) {
@@ -535,13 +543,22 @@ void restore_player_bundle(const std::filesystem::path& root, const PlayerBundle
                 }
             }
         } catch (...) {
+            bool rollback_failed = false;
             for (auto it = completed.rbegin(); it != completed.rend(); ++it) {
                 std::error_code move_error;
                 fs::remove(it->live, move_error);
+                if (move_error) rollback_failed = true;
                 if (!it->old.empty()) {
                     std::error_code restore_error;
                     fs::rename(it->old, it->live, restore_error);
+                    if (restore_error) rollback_failed = true;
                 }
+            }
+            if (rollback_failed) {
+                preserve_stage = true;
+                throw std::runtime_error(
+                    "Restore failed and rollback was incomplete. Recovery files remain in " +
+                    utf8_path(stage));
             }
             throw;
         }
@@ -549,7 +566,7 @@ void restore_player_bundle(const std::filesystem::path& root, const PlayerBundle
         std::error_code parent_error;
         fs::remove(stage.parent_path(), parent_error);
     } catch (...) {
-        fs::remove_all(stage, ignored);
+        if (!preserve_stage) fs::remove_all(stage, ignored);
         throw;
     }
 }

@@ -51,8 +51,18 @@ std::string running_build_version(const std::filesystem::path& executable)
     const auto slot = executable.parent_path();
     const auto versions = slot.parent_path();
     if (versions.filename() != L"versions" || slot.filename().empty()) return {};
-    const auto current = versions.parent_path() / L"current.json";
     std::error_code error;
+    // A slot keeps its own version after current.json moves on to a newer install.
+    const auto marker = slot / L"version.json";
+    if (fs::exists(marker, error)) {
+        try {
+            const auto version = av::read_json(marker).value("version", std::string{});
+            if (version_token(version)) return version;
+        } catch (const std::exception&) {
+            // Fall back to current.json for an unreadable slot marker.
+        }
+    }
+    const auto current = versions.parent_path() / L"current.json";
     if (!fs::exists(current, error)) return {};
     try {
         const auto document = av::read_json(current);

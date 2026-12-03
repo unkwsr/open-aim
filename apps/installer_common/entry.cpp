@@ -7,6 +7,8 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <algorithm>
+#include <cwctype>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
@@ -138,6 +140,14 @@ Options arguments(bool setup) {
         argv(CommandLineToArgvW(GetCommandLineW(), &argc), LocalFree);
     if (!argv) throw std::runtime_error("Cannot read command line.");
     const auto values = argv.get();
+    const auto is_uri = [](std::wstring_view value) {
+        if (value.size() <= 9) return false;
+        std::wstring head(value.substr(0, 9));
+        std::ranges::transform(head, head.begin(), [](wchar_t character) {
+            return static_cast<wchar_t>(std::towlower(character));
+        });
+        return head == L"aimval://";
+    };
     std::string channel;
     for (int i = 1; i < argc; ++i) {
         const std::wstring_view flag = values[i];
@@ -147,7 +157,7 @@ Options arguments(bool setup) {
         };
         if (flag == L"--uninstall" && setup) {
             options.uninstall = true;
-        } else if (!setup && flag.starts_with(L"aimval://")) {
+        } else if (!setup && is_uri(flag)) {
             const auto request = parse_aimval_uri(flag);
             if (request.kind == ProtocolRequest::Kind::join) {
                 options.invite = std::wstring(L"aimval://join/") +

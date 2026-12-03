@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -130,6 +131,8 @@ test('approved drills are public, pending ones are not', async t => {
     const scene = await request(base, '/v1/scenes/0123456789abcdef');
     assert.equal(scene.status, 200);
     assert.equal(scene.json.scene.authorNickname, 'Fixture Player');
+    assert.match(scene.json.scene.authorUid, /^[0-9a-f]{16}$/);
+    assert.notEqual(scene.json.scene.authorUid, 'discord-1');
     assert.equal(scene.json.scene.doc.schemaVersion, 2);
     assert.equal(scene.json.item.sceneKey, 'set-0123456789abcdef');
 });
@@ -220,4 +223,54 @@ test('the authorize URL uses PKCE and the configured redirect', async t => {
     assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
     assert.equal(url.searchParams.get('redirect_uri'), 'http://127.0.0.1:7420/callback');
     assert.equal(url.searchParams.get('scope'), 'identify');
+});
+
+test('the rate limit uses the nginx client address behind loopback', async t => {
+    const { base } = await start(t, { addressRate: 1 });
+    const call = address => fetch(`${base}/v1/health`, {
+        headers: { 'X-Real-IP': address }
+    });
+    assert.equal((await call('203.0.113.5')).status, 200);
+    assert.equal((await call('203.0.113.5')).status, 429);
+    assert.equal((await call('203.0.113.6')).status, 200);
+});
+
+test('sessions store only a hash and expire', async t => {
+    let clock = new Date('2026-01-01T00:00:00Z');
+    const { base, workshop } = await start(t, { now: () => clock });
+    const token = await login(base);
+    const row = workshop.database.prepare('SELECT token_hash FROM sessions').get();
+    assert.equal(row.token_hash, createHash('sha256').update(token).digest('hex'));
+    assert.notEqual(row.token_hash, token);
+    clock = new Date('2026-02-05T00:00:00Z');
+    assert.equal((await publish(base, token)).status, 401);
+});
+
+test('a banned account cannot publish, like or score', async t => {
+    const { base, workshop } = await start(t);
+    const token = await login(base);
+    await publish(base, token, { shareCode: 'cccccccccccccccc' });
+    await request(base, '/v1/moderation/cccccccccccccccc', {
+        method: 'POST', admin: 'fixture-admin', body: { status: 'approved' }
+    });
+    workshop.database.prepare('UPDATE users SET banned_at = ? WHERE discord_id = ?')
+        .run(new Date().toISOString(), 'discord-1');
+    assert.equal((await publish(base, token)).status, 403);
+    assert.equal((await request(base, '/v1/workshop/cccccccccccccccc/like', {
+        method: 'PUT', token
+    })).status, 403);
+    assert.equal((await request(base, '/v1/workshop/cccccccccccccccc/scores', {
+        method: 'POST', token,
+        body: { score: 1, seconds: 1, accuracy: 1, killed: 1, total: 1 }
+    })).status, 403);
+});
+
+test('the publish quota resets after a day', async t => {
+    let clock = new Date('2026-01-01T00:00:00Z');
+    const { base } = await start(t, { maxCodesPerDay: 1, now: () => clock });
+    const token = await login(base);
+    assert.equal((await publish(base, token)).status, 201);
+    assert.equal((await publish(base, token)).status, 429);
+    clock = new Date('2026-01-02T01:00:00Z');
+    assert.equal((await publish(base, token)).status, 201);
 });

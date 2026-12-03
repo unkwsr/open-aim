@@ -12,6 +12,7 @@
 #include <memory>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace av::installer {
 namespace {
@@ -144,15 +145,34 @@ struct Window {
 
     void receive_request() {
         if (setup) return;
-        try {
-            std::ifstream input(options.root / L".request.txt", std::ios::binary);
-            options.updates.assign(std::istreambuf_iterator<char>(input),
-                                   std::istreambuf_iterator<char>());
-        } catch (const std::exception&) {
-            options.updates.clear();
+        std::vector<std::filesystem::path> requests;
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(options.root, error), end;
+             !error && it != end; it.increment(error)) {
+            if (!it->is_regular_file()) continue;
+            const auto name = it->path().filename().wstring();
+            if (name.starts_with(L".request-") && it->path().extension() == L".txt") {
+                requests.push_back(it->path());
+            }
+        }
+        std::ranges::sort(requests);
+        bool found = false;
+        std::string latest;
+        for (const auto& path : requests) {
+            try {
+                std::ifstream input(path, std::ios::binary);
+                latest.assign(std::istreambuf_iterator<char>(input),
+                              std::istreambuf_iterator<char>());
+                found = true;
+            } catch (const std::exception&) {
+                // Discard an unreadable request rather than retrying it forever.
+            }
+            std::error_code ignored;
+            std::filesystem::remove(path, ignored);
         }
         std::error_code ignored;
         std::filesystem::remove(options.root / L".request.txt", ignored);
+        if (found) options.updates = latest;
         display();
         if (!options.test) {
             ShowWindow(hwnd, SW_RESTORE);

@@ -524,4 +524,8 @@ TEST_CASE("Updates link opens the launcher notes for this build")
     write_text(root / "current.json", R"({"version":"0.1.0+abc123","slot":"other"})");
     CHECK(aimval::running_build_version(root / "versions" / "0.1.0+abc123" / "aimval.exe")
               .empty());
+    write_text(root / "versions" / "0.1.0+abc123" / "version.json",
+               R"({"version":"0.1.0+abc123"})");
+    CHECK(aimval::running_build_version(root / "versions" / "0.1.0+abc123" / "aimval.exe") ==
+          "0.1.0+abc123");
 }
