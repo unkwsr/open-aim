@@ -11,6 +11,8 @@
 
 namespace av::agents {
 
+[[nodiscard]] std::filesystem::path find_packs(const std::filesystem::path& root);
+
 constexpr unsigned max_bones = 128;
 
 struct Vertex {

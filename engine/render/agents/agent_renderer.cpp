@@ -111,31 +111,6 @@ ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device, ID3D11DeviceConte
     return view;
 }
 
-fs::path find_packs(const fs::path& root)
-{
-    const auto with_rig = [](const fs::path& folder) {
-        return fs::is_regular_file(folder / "rig.pack") ? folder : fs::path{};
-    };
-    if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
-        if (auto folder = with_rig(fs::path(configured) / "agents"); !folder.empty()) {
-            return folder;
-        }
-    }
-    for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
-        if (auto folder = with_rig(pack_root(dir) / "agents"); !folder.empty()) {
-            return folder;
-        }
-        // Same asset layer map skins use: AIMVAL_ASSETS, else the repo's assets-local.
-        if (const auto rig = FileLayers::from_content(dir).resolve("content/agents/rig.pack")) {
-            return rig->parent_path();
-        }
-        if (dir == dir.root_path()) {
-            break;
-        }
-    }
-    return {};
-}
-
 // port: app/site/next/js/CnrSARj_.js (beautified 5706-5743) @f74986c
 // port: app/site/next/js/BiMsX6Xn.js (beautified 7011-7046, 8194-8195) @f74986c
 std::string advance(Animation& state, const Instance& actor, double seconds, const Rig& rig)

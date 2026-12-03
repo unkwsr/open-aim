@@ -1,15 +1,47 @@
 #include "agent_data.hpp"
+#include "av/core/file_layers.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
 
 namespace av::agents {
+
+std::filesystem::path find_packs(const std::filesystem::path& root)
+{
+    namespace fs = std::filesystem;
+    const auto with_rig = [](const fs::path& folder) {
+        return fs::is_regular_file(folder / "rig.pack") ? folder : fs::path{};
+    };
+    if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
+        if (auto folder = with_rig(fs::path(configured) / "agents"); !folder.empty()) {
+            return folder;
+        }
+    }
+    for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+        if (auto folder = with_rig(pack_root(dir) / "agents"); !folder.empty()) {
+            return folder;
+        }
+        if (auto folder = with_rig(dir / "content/agents"); !folder.empty()) {
+            return folder;
+        }
+        // Same asset layer map skins use: AIMVAL_ASSETS, else the repo's assets-local.
+        if (const auto rig = FileLayers::from_content(dir).resolve("content/agents/rig.pack")) {
+            return rig->parent_path();
+        }
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    return {};
+}
+
 namespace {
 
 using nlohmann::json;
