@@ -28,18 +28,30 @@ and maps the ability1/2/3/ultimate and held jump edges.
   across swaps. Any round with a non-melee gun enables Chamber, including static drills.
   Uses are unlimited as upstream ships them. No kill refill was added because the readable
   kit defines none.
-- A fall respawn now resets only position and velocity. It no longer puts away an ability
-  weapon or clears Tailwind, Updraft and glide state. A weapon-key cancel keeps its end
-  event for the next tick instead of losing it to the event clear.
+- Kit gating matches upstream again: Jett and Neon need a movable non-melee round or their
+  own `rules.jett` / `rules.neon` scene object, and Chamber needs a non-melee weapon. The
+  previous `playerMovable || staticChamber` check enabled every kit in a movable melee drill.
+- A fall respawn resets position, velocity, grounded false, stationaryTicks 0, the jump
+  start and peak to the spawn height, and clears the land slow, matching upstream b5. The
+  initial spawn still starts grounded, matching upstream v5. A respawn no longer puts away
+  an ability weapon or clears Tailwind, Updraft and glide state. A weapon-key cancel keeps
+  its end event for the next tick instead of losing it to the event clear.
+- The glide floor ray runs only while glide is held, the player is airborne and vertical
+  velocity is below zero, so the first tick after walking off a ledge stays unlimited. Its
+  0.5 minimum normal now lives in `data/rulesets/upstream.json` as `floorRayMinNormal`.
+- `AbilityRules::load` throws when the `abilities` object is missing instead of silently
+  disabling every kit. The unused `ability_reset` was removed; a fall respawn does not reset
+  ability state.
 
 Tick order is ability weapon toggle, Updraft and glide flags, Neon, the Tailwind push,
 movement and collision, ability post-movement timers and wall stops, weapon fire, damage and
 kill recharge. Damage and ammo reuse the existing weapon rules, so Blade Storm and both
 Chamber guns keep their extracted cadence, damage, ADS and penetration values.
 
-Verified: `apps/tests/sim_abilities.cpp` covers the data timings, Tailwind phases and forced
-movement flag, Updraft charge and height curve, glide force handoff and floor gate, Neon
-equip/slide/holster, Chamber requests and disabled state. `apps/tests/sim_scene_doc_tests.cpp`
+Verified: `apps/tests/sim_abilities.cpp` covers the data timings, the missing-`abilities`
+error, per-agent melee gating, Tailwind phases and forced movement flag, Updraft charge and
+height curve, glide force handoff and floor gate, Neon equip/slide/holster, Chamber requests
+and disabled state, and the fall respawn movement fields. `apps/tests/sim_scene_doc_tests.cpp`
 checks the agent and abilities scene round trip. All eight `traces/ability-*.jsonl` fixtures
 replay through `DrillRound` with exact ability state and event comparison, and ctest reports
 22/22. The dash fixture holds 25.515 m/s and the Blade Storm fixture stays at five knives.

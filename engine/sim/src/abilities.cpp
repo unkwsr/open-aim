@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 
 namespace av::sim {
 namespace {
@@ -88,11 +89,11 @@ std::string_view agent_name(AgentId id)
 
 AbilityRules AbilityRules::load(const json& ruleset)
 {
-    AbilityRules rules;
     if (!ruleset.contains("abilities")) {
-        rules.enabled = false;
-        return rules;
+        throw std::invalid_argument(
+            "abilities rules are required: the ruleset has no \"abilities\" object");
     }
+    AbilityRules rules{};
     const auto& doc = ruleset.at("abilities");
     rules.enabled = doc.at("enabled").get<bool>();
     {
@@ -153,6 +154,7 @@ AbilityRules AbilityRules::load(const json& ruleset)
         g.wallDisableSeconds = gl.at("wallDisableSeconds").get<double>();
         g.floorRayMeters = gl.at("floorRayMeters").get<double>();
         g.floorRayOffset = gl.at("floorRayOffset").get<double>();
+        g.floorRayMinNormal = gl.at("floorRayMinNormal").get<double>();
     }
     {
         const auto& neon = doc.at("neon");
@@ -481,29 +483,6 @@ void ability_on_kill(AbilityState& state, const AbilityRules& rules, int kills,
         events.push_back({AbilityEventType::refill, AbilitySlot::e, state.tailwindCharges,
                           "kills"});
     }
-}
-
-void ability_reset(AbilityState& state, const AbilityRules& rules)
-{
-    state.tailwindPhase = 0;
-    state.tailwindSince = 0;
-    state.tailwindStopAt = -1;
-    state.tailwindForce = false;
-    state.updraftAt = -1;
-    state.updraftUntil = 0;
-    state.gliding = false;
-    state.glideForce = false;
-    state.glideBlockedUntil = 0;
-    state.bladeBurst = false;
-    state.highGear = false;
-    state.highGearOff = -1;
-    state.slideAt = -1;
-    state.slideBuffer = -1;
-    state.crouchHeld = false;
-    state.groundLast = true;
-    state.tailwindCharges = rules.jett.tailwind.maxCharges;
-    state.tailwindKills = 0;
-    state.updraftCharges = rules.jett.updraft.maxCharges;
 }
 
 AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,

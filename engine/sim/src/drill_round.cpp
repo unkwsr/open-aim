@@ -153,11 +153,15 @@ struct DrillRound::State {
         const auto chosen = scene.agent ? agent_from_string(*scene.agent)
             : options.agent.value_or(AgentId::jett);
         ability.agent = chosen == AgentId::none ? AgentId::jett : chosen;
-        // port: app/site/local/chamber-kit.mjs (any round with a gun) @f74986c
-        const bool staticChamber = ability.agent == AgentId::chamber
-            && scene.weapon != "melee";
-        ability.enabled = abilityRules.enabled && scene.abilities.value_or(true)
-            && (scene.playerMovable || staticChamber);
+        // port: app/site/local/jett-kit.mjs, neon-kit.mjs, chamber-kit.mjs @f74986c
+        // Jett and Neon need a movable, non-melee round or their own scene rules. Chamber
+        // needs any non-melee weapon; upstream does not require a movable round for it.
+        const bool melee = scene.weapon == "melee";
+        const auto agentKey = agent_name(ability.agent);
+        const bool sceneOptIn = !melee && scene.playerMovable
+            || scene.extras.contains(agentKey) && !scene.extras.at(agentKey).is_null();
+        const bool kitEnabled = ability.agent == AgentId::chamber ? !melee : sceneOptIn;
+        ability.enabled = abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;
@@ -205,11 +209,25 @@ struct DrillRound::State {
         return options.seed.value_or(static_cast<std::uint32_t>(drill.doc.meta.seed));
     }
 
+    // port: app/site/next/js/BiMsX6Xn.js (v5 initial player) @f74986c
     void reset_player()
     {
         const auto& spawn = drill.doc.playerSpawn;
         player.position = point(spawn.position);
         player.velocity = {};
+        player.grounded = true;
+        player.stationaryTicks = 0;
+        player.jumpStartY = player.position.y;
+        player.jumpHighY = player.position.y;
+        player.landSlowElapsed = 0;
+        player.landSlowIntensity = 0;
+    }
+
+    // port: app/site/next/js/BiMsX6Xn.js (b5 fall respawn) @f74986c
+    void respawn_player()
+    {
+        reset_player();
+        player.grounded = false;
     }
 
     // Ability events emitted between ticks (weapon key, slot switch) survive the next clear.
@@ -325,7 +343,8 @@ struct DrillRound::State {
         const auto& glide = abilityRules.jett.glide;
         const double reach = glide.floorRayMeters;
         const double hit = collision.floor_distance(
-            player.position + Vec3{0, glide.floorRayOffset, 0}, reach, 0.5);
+            player.position + Vec3{0, glide.floorRayOffset, 0}, reach,
+            glide.floorRayMinNormal);
         return hit < reach ? std::max(0.0, hit - glide.floorRayOffset)
                            : std::numeric_limits<double>::infinity();
     }
@@ -615,8 +634,15 @@ struct DrillRound::State {
         actions.weaponKeyPressed = input.weaponSelect;
         actions.fireHeld = input.fire;
         const bool previousGrounded = player.grounded;
+        // port: app/site/next/js/CnrSARj_.js (__aimGlideFloor) @f74986c
+        // The ray runs only while glide is held, the player is airborne and falling. On the
+        // first tick after walking off a ledge the vertical velocity is exactly 0, so the
+        // distance is unlimited that tick.
+        const bool glideFloorRay = actions.glideHeld && !player.grounded
+            && player.velocity.y < 0;
         auto abilityStep = ability_before_movement(ability, abilityRules, tick, actions, move,
-            player, previousGrounded, player.hitWall, player.wallNormal, floor_distance(),
+            player, previousGrounded, player.hitWall, player.wallNormal,
+            glideFloorRay ? floor_distance() : std::numeric_limits<double>::infinity(),
             weapon->runSpeed);
         apply_ability_weapon(abilityStep.weapon);
         for (const auto& event : abilityStep.events) {
@@ -644,7 +670,7 @@ struct DrillRound::State {
             if (scene.playerDeath == "endRound") {
                 result.playerDied = result.complete = true;
             } else {
-                reset_player();
+                respawn_player();
             }
         }
         const auto eye = movement.interpolate(player, player, 1).eye;

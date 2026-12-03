@@ -2,9 +2,14 @@
 #include "av/sim/abilities.hpp"
 #include "sim_drill_fixture.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <doctest/doctest.h>
 #include <filesystem>
+#include <fstream>
+#include <numbers>
+#include <stdexcept>
+#include <string>
 
 using namespace av::sim;
 
@@ -52,6 +57,13 @@ TEST_CASE("Ability rules load the pinned upstream timings")
     CHECK(rules.neon.slideSpeed == doctest::Approx(12));
     CHECK(rules.chamber.headhunterWeapon == "headhunter");
     CHECK(rules.chamber.tourdeforceWeapon == "tourdeforce");
+    CHECK(rules.jett.glide.floorRayMinNormal == doctest::Approx(0.5));
+}
+
+TEST_CASE("Ability rules fail loudly when the abilities object is missing")
+{
+    const nlohmann::json ruleset = nlohmann::json::object();
+    CHECK_THROWS_AS(static_cast<void>(AbilityRules::load(ruleset)), std::invalid_argument);
 }
 
 TEST_CASE("Jett Tailwind primes for one second then dashes on the second press")
@@ -367,6 +379,124 @@ TEST_CASE("A weapon key cancel keeps its ability end event for the next tick")
         }
     }
     CHECK(ended);
+}
+
+TEST_CASE("Agent kits follow upstream melee gating")
+{
+    const test::DrillResources resources;
+    const auto enabled = [&](std::string weapon, bool movable, AgentId agent, bool optIn) {
+        DrillFile file;
+        file.doc.rules.duration = 1;
+        file.doc.rules.weapon = std::move(weapon);
+        file.doc.rules.fireMode = "hold";
+        file.doc.rules.scoring = "clicking";
+        file.doc.rules.playerMovable = movable;
+        if (optIn) {
+            file.doc.rules.extras[std::string(agent_name(agent))] = nlohmann::json::object();
+        }
+        const auto world = test::drill_world(
+            file.doc, resources.movement.capsule().walkableNormal);
+        const DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                               resources.weapons, world.collision, world.projectiles,
+                               {.agent = agent});
+        return round.ability_state().enabled;
+    };
+
+    // A movable melee round does not enable Jett or Neon unless the scene opts in.
+    CHECK_FALSE(enabled("melee", true, AgentId::jett, false));
+    CHECK(enabled("melee", true, AgentId::jett, true));
+    CHECK_FALSE(enabled("melee", true, AgentId::neon, false));
+    CHECK(enabled("melee", true, AgentId::neon, true));
+    CHECK_FALSE(enabled("melee", true, AgentId::chamber, false));
+    CHECK_FALSE(enabled("melee", true, AgentId::chamber, true));
+
+    // Jett and Neon stay off in static drills unless the scene opts in.
+    CHECK_FALSE(enabled("vandal", false, AgentId::jett, false));
+    CHECK(enabled("vandal", false, AgentId::jett, true));
+    CHECK(enabled("vandal", true, AgentId::jett, false));
+
+    // Chamber only needs a non-melee weapon, movable round or not.
+    CHECK(enabled("vandal", false, AgentId::chamber, false));
+}
+
+TEST_CASE("A fall respawn clears the movement jump and land state")
+{
+    const test::DrillResources resources;
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH)
+        / ("ability-respawn-" + std::to_string(suffix) + ".json");
+
+    const auto box = [](double x0, double y0, double z0, double x1, double y1, double z1) {
+        const std::array<std::array<double, 3>, 8> vertices{{
+            {x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
+            {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}}};
+        const std::array<int, 36> indices{
+            0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3,
+            1, 2, 6, 1, 6, 5, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2};
+        nlohmann::json prim;
+        prim["pos"] = nlohmann::json::array();
+        for (const auto& vertex : vertices) {
+            for (double value : vertex) {
+                prim["pos"].push_back(value);
+            }
+        }
+        prim["idx"] = indices;
+        prim["tris"] = 12;
+        return prim;
+    };
+
+    nlohmann::json map;
+    map["space"] = "studio-m";
+    map["prims"] = nlohmann::json::array(
+        {box(0, -1, -2, 2, 3, 2), box(-20, -1, -20, 20, 0, 20)});
+    const nlohmann::json identity = nlohmann::json::array(
+        {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});
+    map["sets"]["kill"] = {{"prim", nlohmann::json::array({0})}, {"m", identity},
+                           {"count", 1}, {"tris", 12}};
+    map["sets"]["pawn"] = {{"prim", nlohmann::json::array({1})}, {"m", identity},
+                           {"count", 1}, {"tris", 12}};
+    map["walkSets"] = nlohmann::json::array({"pawn"});
+    map["killSets"] = nlohmann::json::array({"kill"});
+    {
+        std::ofstream out(path);
+        out << map.dump();
+    }
+    const CollisionWorld collision = CollisionWorld::load(path);
+    const ProjectileWorld projectiles;
+
+    DrillFile file;
+    file.doc.rules.duration = 6;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    file.doc.playerSpawn.position = {10, 0, 0};
+    file.doc.playerSpawn.yaw = std::numbers::pi / 2;
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, collision, projectiles);
+
+    bool crossed = false;
+    bool respawned = false;
+    while (!respawned && round.tick() < 600) {
+        DrillInput input;
+        input.movement.forward = 1;
+        input.movement.view = {std::numbers::pi / 2, 0};
+        input.movement.jump = round.tick() == 0;
+        round.step(input);
+        const double x = round.player().position.x;
+        crossed = crossed || x < 5;
+        respawned = crossed && x > 9.5;
+    }
+    std::filesystem::remove(path);
+
+    REQUIRE(respawned);
+    CHECK(round.player().position.x == doctest::Approx(10));
+    CHECK_FALSE(round.player().grounded);
+    CHECK(round.player().stationaryTicks == 0);
+    CHECK(round.player().jumpStartY == doctest::Approx(0));
+    CHECK(round.player().jumpHighY == doctest::Approx(0));
+    CHECK(round.player().landSlowElapsed == doctest::Approx(0));
+    CHECK(round.player().landSlowIntensity == doctest::Approx(0));
 }
 
 TEST_CASE("Duel bot ability buttons expose press edges")

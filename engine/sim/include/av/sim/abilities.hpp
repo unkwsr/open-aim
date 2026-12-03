@@ -48,24 +48,25 @@ struct AbilityInput {
 };
 
 // port: app/site/next/js/CnrSARj_.js (SA, UA, CA) @f74986c
+// Every value comes from data/rulesets/upstream.json; no gameplay number is compiled in.
 struct TailwindRules {
-    int primingTicks = 128;
-    int primedTicks = 960;
-    int bonusTicks = 26;
-    int dashStateTicks = 58;
-    int forceTicks = 58;
-    double brakingStart = 0.85;
-    double stopSeconds = 0.15;
-    double baseSpeed = 45;
-    double accel = 1000;
-    double stopAccel = 270;
-    double stopLateralDecel = 500;
-    double minAngleToStopDeg = 50;
-    int maxCharges = 1;
-    int killsToRecharge = 2;
-    double gain = 0.945;
+    int primingTicks;
+    int primedTicks;
+    int bonusTicks;
+    int dashStateTicks;
+    int forceTicks;
+    double brakingStart;
+    double stopSeconds;
+    double baseSpeed;
+    double accel;
+    double stopAccel;
+    double stopLateralDecel;
+    double minAngleToStopDeg;
+    int maxCharges;
+    int killsToRecharge;
+    double gain;
     std::vector<std::array<double, 2>> speedCurve;
-    bool enabled = true;
+    bool enabled;
 };
 
 // port: app/site/local/jett-kit.mjs (stepJettMovement, updraft-bp-v1) @f74986c
@@ -99,6 +100,7 @@ struct GlideRules {
     double wallDisableSeconds;
     double floorRayMeters;
     double floorRayOffset;
+    double floorRayMinNormal;
     bool enabled;
 };
 
@@ -142,7 +144,8 @@ struct AbilityRules {
     NeonRules neon;
     ChamberRules chamber;
 
-    // Reads the "abilities" object. A missing object leaves every kit disabled.
+    // Reads the "abilities" object. A missing object is a data error, not a silent
+    // disable, because every ability rule value has to come from this file.
     [[nodiscard]] static AbilityRules load(const nlohmann::json& ruleset);
 };
 
@@ -264,9 +267,6 @@ void ability_after_movement(AbilityState& state, const AbilityRules& rules, std:
 // Applies kill-triggered recharge. `kills` is this tick's confirmed kill count.
 void ability_on_kill(AbilityState& state, const AbilityRules& rules, int kills,
                      std::vector<AbilityEvent>& events);
-
-// Resets transient round state while keeping the agent and enabled flag.
-void ability_reset(AbilityState& state, const AbilityRules& rules);
 
 [[nodiscard]] AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
                                        std::int64_t tick);

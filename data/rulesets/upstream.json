@@ -122,7 +122,8 @@
         "minimumFloorDistance": 0.35,
         "wallDisableSeconds": 0.1,
         "floorRayMeters": 0.36,
-        "floorRayOffset": 0.01
+        "floorRayOffset": 0.01,
+        "floorRayMinNormal": 0.5
       }
     },
     "neon": {
