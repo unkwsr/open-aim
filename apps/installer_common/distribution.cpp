@@ -5,10 +5,12 @@
 #include <windows.h>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 namespace av::installer {
 namespace fs = std::filesystem;
@@ -342,6 +344,10 @@ bool apply_release(const Options& options, const Progress& progress) {
     }
     write(current, {{"version", manifest.version}, {"slot", slot}, {"previous", keep},
           {"content", manifest.upstream_commit}, {"notes", manifest.notes}});
+    const auto notes = options.root / L"notes";
+    fs::create_directories(notes);
+    write(notes / (manifest.version + ".json"),
+          {{"version", manifest.version}, {"notes", manifest.notes}});
     std::error_code scan;
     for (fs::directory_iterator it(versions, scan), end; !scan && it != end; it.increment(scan)) {
         const auto& entry = *it;
@@ -377,5 +383,40 @@ void play(const Options& options) {
         write(options.root / L"played.json", {{"version", state.version}, {"slot", state.slot}});
     }
 #endif
+}
+
+std::string saved_notes(const Options& options, std::string_view version) {
+    const auto state = installed(options);
+    if (version.empty()) return state.notes;
+    if (!component(std::string(version))) return {};
+    const auto path = options.root / L"notes" / (std::string(version) + ".json");
+    if (fs::exists(path)) {
+        try {
+            return Json::parse(read(path)).at("notes").get<std::string>();
+        } catch (const std::exception&) {
+            // Treat an unreadable cached note as missing, never as current notes.
+        }
+    }
+    if (state.version == version) return state.notes;
+    return {};
+}
+
+bool forward_launcher_request(const Options& options) {
+    try {
+        const auto request = options.root / L".request.txt";
+        std::ofstream output(request, std::ios::binary | std::ios::trunc);
+        output << options.updates;
+        output.close();
+        if (!output) return false;
+        const auto message = RegisterWindowMessageW(L"AimValLauncherRequest");
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            const auto window = FindWindowW(L"AimValDistribution", nullptr);
+            if (window && PostMessageW(window, message, 0, 0)) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    } catch (const std::exception&) {
+        // Fall through to a normal window rather than losing the request.
+    }
+    return false;
 }
 }

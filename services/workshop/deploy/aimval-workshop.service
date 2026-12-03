@@ -1,0 +1,30 @@
+[Unit]
+Description=AimVal community workshop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/aimval
+EnvironmentFile=/etc/aimval/workshop.env
+ExecStart=/usr/bin/node /opt/aimval/services/workshop/main.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+CapabilityBoundingSet=
+ReadWritePaths=/srv/aimval-workshop
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,7 @@
 #include "player_screens.hpp"
 #include "av/core/json.hpp"
 #include "av/net/map_assets.hpp"
+#include "updates.hpp"
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 
@@ -769,6 +770,11 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
     } else if (action == "settings") {
         menus_.return_to_ = screen_;
         menus_.set_screen(Screen::settings);
+    } else if (action == "updates") {
+        // The launcher owns updates; the game only asks it to show this build's notes.
+        if (!open_updates_notes(running_build_version(av::executable_folder()))) {
+            menus_.error("Could not open the AimVal launcher.");
+        }
     } else if (action == "settings-back") {
         menus_.set_screen(menus_.return_to_);
     } else if (action == "resume") {

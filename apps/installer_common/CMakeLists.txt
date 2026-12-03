@@ -33,6 +33,7 @@ add_library(av_installer_common STATIC
     download.cpp
     files.cpp
     manifest.cpp
+    protocol.cpp
     "${monocypher_SOURCE_DIR}/src/monocypher.c"
     "${monocypher_SOURCE_DIR}/src/optional/monocypher-ed25519.c"
 )

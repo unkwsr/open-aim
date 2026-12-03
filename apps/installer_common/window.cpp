@@ -7,6 +7,8 @@
 #include "theme.hpp"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -120,15 +122,42 @@ struct Window {
     void display() {
         const auto state = installed(options);
         if (!setup) {
-            SetWindowTextW(control(version), state.version.empty() ? L"No installed version" :
-                           (L"Version " + wide(state.version)).c_str());
-            auto message = wide(state.notes);
+            auto shown = state.version;
+            auto message_text = state.notes;
+            if (!options.updates.empty()) {
+                shown = options.updates;
+                message_text = saved_notes(options, options.updates);
+                if (message_text.empty()) {
+                    message_text = "No patch notes are saved for version " + shown + ".";
+                }
+            }
+            SetWindowTextW(control(version), shown.empty() ? L"No installed version" :
+                           (L"Version " + wide(shown)).c_str());
+            auto message = wide(message_text);
             for (size_t next = 0; (next = message.find(L'\n', next)) != message.npos; next += 2) {
                 if (next == 0 || message[next - 1] != L'\r') message.insert(next, 1, L'\r');
             }
             SetWindowTextW(control(notes), message.c_str());
         }
         EnableWindow(control(primary), setup || !state.slot.empty());
+    }
+
+    void receive_request() {
+        if (setup) return;
+        try {
+            std::ifstream input(options.root / L".request.txt", std::ios::binary);
+            options.updates.assign(std::istreambuf_iterator<char>(input),
+                                   std::istreambuf_iterator<char>());
+        } catch (const std::exception&) {
+            options.updates.clear();
+        }
+        std::error_code ignored;
+        std::filesystem::remove(options.root / L".request.txt", ignored);
+        display();
+        if (!options.test) {
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
     }
 
     void init() {
@@ -407,6 +436,10 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     auto* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (!window) return DefWindowProcW(hwnd, msg, wp, lp);
+    if (msg == RegisterWindowMessageW(L"AimValLauncherRequest")) {
+        window->receive_request();
+        return 0;
+    }
     switch (msg) {
     case WM_PAINT: {
         PAINTSTRUCT paint{};
@@ -523,7 +556,7 @@ int run_window(Options options, bool setup) {
     const auto instance = GetModuleHandleW(nullptr);
     WNDCLASSW style{};
     style.hInstance = instance;
-    style.lpszClassName = L"AimValDistribution";
+    style.lpszClassName = setup ? L"AimValDistributionSetup" : L"AimValDistribution";
     style.lpfnWndProc = dispatch;
     style.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassW(&style);

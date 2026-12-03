@@ -9,6 +9,7 @@ struct Options {
     std::string channel = "live";
     std::wstring key;
     std::wstring invite;
+    std::string updates;
     std::wstring capture;
     bool test = false;
     bool headless = false;
@@ -32,6 +33,11 @@ std::filesystem::path executable();
 Options arguments(bool setup);
 void check_install_root(const std::filesystem::path& root);
 Installed installed(const Options& options);
+// Signed notes saved for an installed version, or the current notes when version is empty.
+// Returns an empty string when no notes were saved for that exact version.
+std::string saved_notes(const Options& options, std::string_view version);
+// Hands a notes request to the launcher window already open for this install folder.
+bool forward_launcher_request(const Options& options);
 bool apply_release(const Options& options, const Progress& progress);
 void play(const Options& options);
 void finish_setup(const Options& options);

@@ -61,7 +61,7 @@ if(NOT AIMVAL_HEADLESS)
         meshoptimizer::meshoptimizer zstd::libzstd d3d11)
     target_sources(aimval_tests PRIVATE playfix_tests.cpp ../client/drill_session.cpp
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
-        creator_map_tests.cpp)
+        creator_map_tests.cpp player_data_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32)
 endif()
 target_compile_definitions(aimval_tests PRIVATE
@@ -117,6 +117,10 @@ target_compile_definitions(aimval_audio_local_skin_tests PRIVATE
 add_test(NAME aimval_audio_local_skin_tests COMMAND aimval_audio_local_skin_tests)
 
 find_program(AIMVAL_NODE node REQUIRED)
+add_test(NAME aimval_workshop_service
+    COMMAND "${AIMVAL_NODE}" --test
+        "${PROJECT_SOURCE_DIR}/services/workshop/test/workshop.test.js")
+set_tests_properties(aimval_workshop_service PROPERTIES TIMEOUT 60)
 add_test(NAME aimval_studio_upstream
     COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/studio/verify-upstream.mjs"
         --fixtures "${PROJECT_SOURCE_DIR}/apps/tests/fixtures/studio"

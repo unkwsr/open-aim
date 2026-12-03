@@ -31,3 +31,4 @@ FModel/
 *.pfx
 *.p12
 *.sqlite
+services/workshop/*.db
