@@ -36,6 +36,20 @@ struct MapVideo {
     bool shadows{true};
     unsigned anisotropy{1};
     bool valorant_lighting{false};
+    bool skybox{true};
+};
+
+enum class SkyProjection {
+    equirectangular,
+    hemisphere,
+};
+
+struct MapSky {
+    std::filesystem::path path;
+    SkyProjection projection{SkyProjection::equirectangular};
+    float yaw_degrees{};
+    float v_horizon{1.0f};
+    std::array<float, 3> tint{1.0f, 1.0f, 1.0f};
 };
 
 struct MapDrawStats {
@@ -56,7 +70,9 @@ using MapOpaquePass = std::function<void(ID3D11RenderTargetView*, ID3D11DepthSte
 class StaticMap {
 public:
     StaticMap(ID3D11Device* device, const std::filesystem::path& pack,
-              const std::filesystem::path& sky = {});
+              const MapSky& sky = {});
+    StaticMap(ID3D11Device* device, const std::filesystem::path& pack,
+              const std::filesystem::path& sky);
     ~StaticMap();
 
     // Distinct baked PVS batch names, and how many of them found no draw group.

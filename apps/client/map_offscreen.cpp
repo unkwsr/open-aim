@@ -351,7 +351,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
     const auto poses = map_poses(root / "data", options.map, settings.fov_16_9);
     const auto path = map_pack(root, options.map);
     Offscreen output(options.d3d_debug);
-    av::StaticMap map(output.device.Get(), path, map_sky(root));
+    av::StaticMap map(output.device.Get(), path, map_sky(root, options.map));
     const auto label = path.stem().string();
     if (options.map_mode == MapMode::bench) {
         auto report = benchmark(output, map, poses, options.map_video, options.pvs);

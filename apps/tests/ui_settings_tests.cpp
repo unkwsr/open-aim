@@ -67,10 +67,14 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     for (bool enabled : {false, true}) {
         PlayerSettings settings;
         settings.valorant_lighting = enabled;
+        settings.skybox = enabled;
         save_player_settings(path, settings);
         PlayerSettings defaults;
         defaults.valorant_lighting = !enabled;
-        CHECK(load_player_settings(path, defaults).valorant_lighting == enabled);
+        defaults.skybox = !enabled;
+        const auto loaded = load_player_settings(path, defaults);
+        CHECK(loaded.valorant_lighting == enabled);
+        CHECK(loaded.skybox == enabled);
     }
     for (int aa : {0, 1, 2, 3}) {
         for (int af : {1, 2, 4, 8, 16}) {
@@ -97,6 +101,7 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     CHECK(old.anti_aliasing == 0);
     CHECK(old.anisotropic_filtering == 1);
     CHECK_FALSE(old.valorant_lighting);
+    CHECK(old.skybox);
 }
 
 TEST_CASE("VALORANT import reads copies from a single fixture account")

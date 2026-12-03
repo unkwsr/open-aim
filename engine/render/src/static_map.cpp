@@ -354,6 +354,8 @@ struct FrameConstants {
     Float4 shadow_params;
     std::array<LocalConstants, 14> locals{};
     Float4 lighting_params{};
+    Float4 sky_params{};
+    Float4 sky_tint{1, 1, 1, 0};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -475,8 +477,7 @@ void viewport(ID3D11DeviceContext* context, UINT w, UINT h)
 }
 
 struct StaticMap::Impl {
-    Impl(ID3D11Device* dev, const std::filesystem::path& path,
-         const std::filesystem::path& sky_path);
+    Impl(ID3D11Device* dev, const std::filesystem::path& path, const MapSky& sky);
     MaterialDraw material(const assets::Material& source, const Atlas* atlas,
                           const std::array<ID3D11ShaderResourceView*, 2>& baked, bool terrain);
     void create_pipeline();
@@ -516,6 +517,7 @@ struct StaticMap::Impl {
     std::vector<std::array<ComPtr<ID3D11ShaderResourceView>, 2>> baked_textures;
     std::array<MaterialTexture, 2> layers;
     ComPtr<ID3D11ShaderResourceView> sky_texture;
+    MapSky sky;
     Samplers samplers;
     unsigned anisotropy{};
     bool valorant_lighting{};
@@ -535,7 +537,7 @@ struct StaticMap::Impl {
 };
 
 StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
-                      const std::filesystem::path& sky_path) : device(dev)
+                      const MapSky& map_sky) : device(dev), sky(map_sky)
 {
     const auto id = path.stem().string();
     const auto pack = assets::read_pack(path);
@@ -573,9 +575,9 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
     if (grass && grass_normal) {
         layers = {upload_material(dev, *grass, true), upload_material(dev, *grass_normal, false)};
     }
-    if (!sky_path.empty()) {
-        const auto texture = assets::decode_image(assets::read_asset_bytes(sky_path),
-            "autumn-field-puresky-4k.jpg", assets::ImageUsage::color);
+    if (!sky.path.empty()) {
+        const auto texture = assets::decode_image(assets::read_asset_bytes(sky.path),
+            sky.path.filename().string(), assets::ImageUsage::color);
         sky_texture = upload(dev, texture, true);
     }
     std::map<std::pair<unsigned, int>, unsigned> lookup;
@@ -894,8 +896,14 @@ void StaticMap::Impl::fullscreen(ID3D11DeviceContext* context, ID3D11PixelShader
 }
 
 StaticMap::StaticMap(ID3D11Device* device, const std::filesystem::path& pack,
-                     const std::filesystem::path& sky)
+                     const MapSky& sky)
     : impl_(std::make_unique<Impl>(device, pack, sky))
+{
+}
+
+StaticMap::StaticMap(ID3D11Device* device, const std::filesystem::path& pack,
+                     const std::filesystem::path& sky)
+    : StaticMap(device, pack, MapSky{sky})
 {
 }
 
@@ -1017,6 +1025,14 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     constants.shadow_params = {shadow_bias, shadow_normal_bias, 1.0f / shadow_size,
                                video.shadows ? 1.0f : 0.0f};
     constants.lighting_params[0] = m.valorant_lighting ? 1.0f : 0.0f;
+    const float peak_tint = std::max({m.sky.tint[0], m.sky.tint[1], m.sky.tint[2]});
+    constants.sky_params = {
+        m.sky.projection == SkyProjection::hemisphere ? 1.0f : 0.0f,
+        m.sky.yaw_degrees * (std::numbers::pi_v<float> / 180.0f),
+        m.sky.v_horizon,
+        peak_tint > 1.0f ? 1.0f : 0.0f,
+    };
+    constants.sky_tint = extend(m.sky.tint, 0.0f);
     context->UpdateSubresource(m.frame.Get(), 0, nullptr, &constants, 0, 0);
 
     ID3D11Buffer* frame = m.frame.Get();
@@ -1027,7 +1043,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     ID3D11ShaderResourceView* shadow_view = m.shadow_view.Get();
     context->PSSetShaderResources(10, 1, &shadow_view);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    if (m.sky_texture) {
+    if (video.skybox && m.sky_texture) {
         m.fullscreen(context, m.sky_ps.Get(), m.sky_texture.Get());
     }
     if (m.valorant_lighting) {

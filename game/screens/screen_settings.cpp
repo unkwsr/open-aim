@@ -591,6 +591,8 @@ void PlayerScreens::update_settings()
                            menus_.settings_.killBanner);
         body += toggle_row("vid-valorant-lighting", "", "Valorant lighting",
                            menus_.settings_.valorant_lighting);
+        body += toggle_row("vid-skybox", "", "Skybox",
+                           menus_.settings_.skybox);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Display and pipeline changes require restart."));
     } else if (active_tab == 4) {
@@ -907,6 +909,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-valorant-lighting") {
         s.valorant_lighting = !s.valorant_lighting;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-skybox") {
+        s.skybox = !s.skybox;
         menus_.save();
         return true;
     }

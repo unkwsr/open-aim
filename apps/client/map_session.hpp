@@ -19,7 +19,8 @@ struct MapPose {
 
 [[nodiscard]] std::filesystem::path map_pack(const std::filesystem::path& root,
                                               const std::wstring& map);
-[[nodiscard]] std::filesystem::path map_sky(const std::filesystem::path& root);
+[[nodiscard]] av::MapSky map_sky(const std::filesystem::path& root,
+                                 std::wstring_view map = {});
 [[nodiscard]] std::filesystem::path map_collision_path(const std::filesystem::path& root,
                                                        std::string_view map);
 [[nodiscard]] std::filesystem::path viewmodel_pack(const std::filesystem::path& root,
