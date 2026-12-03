@@ -196,6 +196,26 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
             const auto expected = std::map<std::string, float>{
                 {"standard", 0.2f}, {"green", 2.f}, {"white", 0.7f}, {"blue", 1.f}};
             CHECK(rays->alpha == doctest::Approx(expected.at(chroma)));
+            // Riot's DonutLight fake light material: single sided, sRGB fire mask, and the cooked
+            // shader multiplies VertexColor.a into both the Fresnel term and final opacity.
+            const auto light =
+                std::ranges::find(descriptor.effects, "fake-light", &av::vfx::Effect::name);
+            REQUIRE(light != descriptor.effects.end());
+            CHECK(light->cull == "back");
+            CHECK(light->vertex_color);
+            CHECK(light->layers[0].srgb);
+            CHECK(light->alpha > 0);
+            if (chroma == "standard") {
+                // Keep the expected numbers in the descriptor so the test never rounds them.
+                const auto& radial = document.at("effects").at("fake-light").at("radial");
+                CHECK(light->alpha == doctest::Approx(1));
+                CHECK(light->radial.x == doctest::Approx(radial.at("radius").get<float>()));
+                CHECK(light->radial.y == doctest::Approx(radial.at("density").get<float>()));
+                CHECK(light->radial.z == doctest::Approx(radial.at("noiseRadius").get<float>()));
+                CHECK(light->radial.w == doctest::Approx(radial.at("noiseDensity").get<float>()));
+                CHECK(light->radial_shape.x == doctest::Approx(radial.at("mult").get<float>()));
+                CHECK(light->radial_shape.y == doctest::Approx(radial.at("power").get<float>()));
+            }
             const auto reticle =
                 std::ranges::find(descriptor.effects, "ads-reticle", &av::vfx::Effect::name);
             REQUIRE(reticle != descriptor.effects.end());

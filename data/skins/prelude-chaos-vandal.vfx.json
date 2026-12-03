@@ -346,12 +346,15 @@
       "mesh": "fakelight",
       "bone": "Root",
       "rotation": [-90, 0, 0],
+      "cull": "back",
+      "vertexColor": true,
       "alpha": 1.0,
       "layers": [
         {
           "texture": "prelude-chaos-vandal-vfx-fireshape-orm.png",
           "scale": [1, 0.1],
-          "scroll": [0, -0.3]
+          "scroll": [0, -0.3],
+          "srgb": true
         }
       ],
       "color": {
@@ -377,10 +380,10 @@
       },
       "on": ["idle"],
       "radial": {
-        "radius": 0.511,
-        "density": 0.807,
-        "noiseRadius": 0.286,
-        "noiseDensity": 2.257,
+        "radius": 0.51095,
+        "density": 0.807295,
+        "noiseRadius": 0.285716,
+        "noiseDensity": 2.257061,
         "mult": 4,
         "power": 3
       },
@@ -388,10 +391,10 @@
         "green": {
           "alpha": 0.3,
           "radial": {
-            "radius": 0.5181,
-            "density": -2.1671,
-            "noiseRadius": 0.8124,
-            "noiseDensity": 1.2143,
+            "radius": 0.518112,
+            "density": -2.167136,
+            "noiseRadius": 0.812409,
+            "noiseDensity": 1.214315,
             "mult": 2,
             "power": 2
           }
@@ -399,10 +402,10 @@
         "white": {
           "alpha": 1.0,
           "radial": {
-            "radius": 0.35,
-            "density": 1.179,
-            "noiseRadius": 0.71,
-            "noiseDensity": 1.223,
+            "radius": 0.349666,
+            "density": 1.179466,
+            "noiseRadius": 0.709525,
+            "noiseDensity": 1.22341,
             "mult": 4,
             "power": 3
           }
@@ -410,10 +413,10 @@
         "blue": {
           "alpha": 1.0,
           "radial": {
-            "radius": 0.381,
-            "density": 1.066,
-            "noiseRadius": 0.514,
-            "noiseDensity": 2.087,
+            "radius": 0.380636,
+            "density": 1.065964,
+            "noiseRadius": 0.514287,
+            "noiseDensity": 2.08696,
             "mult": 4,
             "power": 2
           }
