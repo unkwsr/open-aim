@@ -26,6 +26,7 @@ struct Vertex {
     glm::vec3 position;
     glm::vec3 normal;
     glm::vec2 uv;
+    glm::vec2 uv1;
     glm::vec4 color{1};
 };
 
@@ -45,10 +46,14 @@ struct Constants {
     glm::vec4 layer_op;
     glm::vec4 layer_flags;
     glm::vec4 layer_srgb;
+    glm::vec4 layer_polar;
     glm::vec4 radial;
     glm::vec4 radial_shape;
     glm::vec4 layer_clamp;
     glm::vec4 blades;
+    glm::vec4 turbine_a;
+    glm::vec4 turbine_b;
+    glm::vec4 turbine_c;
     glm::vec4 layer_bias;
     glm::vec4 wave_x;
     glm::vec4 wave_y;
@@ -176,8 +181,10 @@ constexpr int beam_segments = 32;
 Mesh quad(ID3D11Device* device)
 {
     return upload(device,
-        {{{0, 0, 0}, {0, 0, 1}, {0, 0}, {1, 1, 1, 1}}, {{0, 0, 0}, {0, 0, 1}, {1, 0}, {1, 1, 1, 1}},
-         {{0, 0, 0}, {0, 0, 1}, {0, 1}, {1, 1, 1, 1}}, {{0, 0, 0}, {0, 0, 1}, {1, 1}, {1, 1, 1, 1}}},
+        {{{0, 0, 0}, {0, 0, 1}, {0, 0}, {0, 0}, {1, 1, 1, 1}},
+         {{0, 0, 0}, {0, 0, 1}, {1, 0}, {1, 0}, {1, 1, 1, 1}},
+         {{0, 0, 0}, {0, 0, 1}, {0, 1}, {0, 1}, {1, 1, 1, 1}},
+         {{0, 0, 0}, {0, 0, 1}, {1, 1}, {1, 1}, {1, 1, 1, 1}}},
         {0, 1, 2, 2, 1, 3});
 }
 
@@ -187,8 +194,8 @@ Mesh strip(ID3D11Device* device)
     std::vector<std::uint16_t> indices;
     for (int i = 0; i <= beam_segments; ++i) {
         const float t = static_cast<float>(i) / beam_segments;
-        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 0}, {1, 1, 1, 1}});
-        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 1}, {1, 1, 1, 1}});
+        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 0}, {t, 0}, {1, 1, 1, 1}});
+        vertices.push_back({{0, 0, 0}, {0, 0, 1}, {t, 1}, {t, 1}, {1, 1, 1, 1}});
     }
     for (int i = 0; i < beam_segments; ++i) {
         const auto a = static_cast<std::uint16_t>(i * 2);
@@ -289,9 +296,10 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(Vertex, uv)},
+        {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(Vertex, uv1)},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(Vertex, color)},
     };
-    require(device->CreateInputLayout(elements, 4, vertex->GetBufferPointer(),
+    require(device->CreateInputLayout(elements, 5, vertex->GetBufferPointer(),
                                       vertex->GetBufferSize(), &s.layout), "Create VFX layout");
     s.constants = buffer(device, sizeof(Constants), D3D11_BIND_CONSTANT_BUFFER, nullptr);
     D3D11_SAMPLER_DESC sampling{};
@@ -378,7 +386,7 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
         std::vector<Vertex> vertices(count);
         for (std::size_t i = 0; i < count; ++i) {
             const auto& source = mesh.vertices[i];
-            vertices[i] = {source.position, source.normal, source.uv, source.color};
+            vertices[i] = {source.position, source.normal, source.uv, source.uv1, source.color};
         }
         s.meshes.emplace(effect.mesh,
                          upload(device, vertices, mesh.indices, mesh.bounds_min, mesh.bounds_span));
@@ -563,19 +571,27 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             cb.layer_op[static_cast<int>(i)] = layer.multiply ? 1.f : 0.f;
             cb.layer_flags[static_cast<int>(i)] = layer.center ? 1.f : 0.f;
             cb.layer_srgb[static_cast<int>(i)] = layer.srgb ? 1.f : 0.f;
+            cb.layer_polar[static_cast<int>(i)] = layer.polar ? 1.f : 0.f;
             cb.layer_clamp[static_cast<int>(i)] = layer.clip ? 2.f : layer.clamp ? 1.f : 0.f;
             cb.layer_bias[static_cast<int>(i)] = layer.bias;
         }
+        cb.layer_polar.w = effect.fresnel_schlick ? 1.f : 0.f;
         if (!effect.layers.empty()) {
             cb.wave_x = {effect.layers[0].wave_x, 0};
             cb.wave_y = {effect.layers[0].wave_y, 0};
         }
         cb.distort = {effect.distort.scale, effect.distort.scroll};
-        cb.distort_info = {effect.distort.strength, 0, 0, 0};
+        cb.distort_info = {effect.distort.strength, effect.distort.srgb ? 1.f : 0.f, 0, 0};
         cb.radial = effect.radial;
         cb.radial_shape = {effect.radial_shape, 0, 0};
         cb.blades = effect.blades;
         cb.radial_shape.z = effect.blade_base;
+        cb.turbine_a = {effect.turbine.blade_power, effect.turbine.blade_add,
+                        effect.turbine.blade_mult, effect.turbine.enabled ? 1.f : 0.f};
+        cb.turbine_b = {effect.turbine.additive_power, effect.turbine.additive_mult,
+                        effect.turbine.gradient_power, effect.turbine.gradient_mult};
+        cb.turbine_c = {effect.turbine.add, effect.turbine.sub_power,
+                        effect.turbine.sub_mult, effect.turbine.square ? 1.f : 0.f};
         cb.bounds_min = {mesh.bounds_min, 0};
         cb.bounds_span = {mesh.bounds_span, 0};
         cb.emission = {effect.color.low_rgb, effect.texture_emission ? 1.f : 0.f};

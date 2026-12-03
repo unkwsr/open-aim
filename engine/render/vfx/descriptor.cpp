@@ -87,6 +87,7 @@ Layer layer(const json& spec)
     result.clip = read(spec, "clip", false);
     result.center = read(spec, "center", true);
     result.srgb = read(spec, "srgb", false);
+    result.polar = read(spec, "polar", false);
     result.wave_x = vec3(spec, "waveX", {0, 0, 0});
     result.wave_y = vec3(spec, "waveY", {0, 0, 0});
     return result;
@@ -180,8 +181,10 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             effect.distort.scale = vec2(distort, "scale", {1, 1});
             effect.distort.scroll = vec2(distort, "scroll", {0, 0});
             effect.distort.strength = read(distort, "strength", 0.f);
+            effect.distort.srgb = read(distort, "srgb", false);
         }
         effect.fresnel = vec2(spec, "fresnel", {0, 1});
+        effect.fresnel_schlick = read(spec, "fresnelSchlick", false);
         effect.gradient = vec2(spec, "gradient", {0, 1});
         effect.cull = read<std::string>(spec, "cull", "");
         effect.vertex_color = read(spec, "vertexColor", false);
@@ -199,6 +202,21 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             effect.blades = {read(blades, "inner", 0.f), read(blades, "outer", 0.f),
                              read(blades, "count", 4.f), read(blades, "depth", 0.f)};
             effect.blade_base = read(blades, "base", 1.f);
+        }
+        if (spec.contains("turbine")) {
+            const auto& turbine = spec.at("turbine");
+            effect.turbine.enabled = true;
+            effect.turbine.blade_power = read(turbine, "bladePower", 1.f);
+            effect.turbine.blade_add = read(turbine, "bladeAdd", 0.f);
+            effect.turbine.blade_mult = read(turbine, "bladeMult", 1.f);
+            effect.turbine.additive_power = read(turbine, "additivePower", 10.f);
+            effect.turbine.additive_mult = read(turbine, "additiveMult", 5.f);
+            effect.turbine.gradient_power = read(turbine, "gradientPower", 1.f);
+            effect.turbine.gradient_mult = read(turbine, "gradientMult", 2.f);
+            effect.turbine.add = read(turbine, "add", 0.f);
+            effect.turbine.sub_power = read(turbine, "subPower", 50.f);
+            effect.turbine.sub_mult = read(turbine, "subMult", 1.f);
+            effect.turbine.square = read(turbine, "square", false);
         }
         effect.color = color(spec.at("color"), chroma);
         for (const auto& event : spec.at("on")) {
@@ -249,11 +267,13 @@ PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> byt
     const auto count = spec.at("verts").get<std::size_t>();
     const auto triangles = spec.at("tris").get<std::size_t>();
     const bool color = spec.value("color", false);
+    const bool has_uv1 = spec.value("uv1", false);
     const auto range = table.at("offsets").at(std::string(name) + ".mesh")
                            .get<std::array<std::size_t, 2>>();
-    // Positions, normals and uvs are float32; the optional vertex color is RGBA8; indices are
-    // 16 bit and follow the vertex block.
-    const std::size_t stride = color ? 36 : 32;
+    // Positions, normals and uvs are float32; optional RGBA8 vertex color and float32 UV1 follow,
+    // then 16 bit indices.
+    const std::size_t color_bytes = color ? 4 : 0;
+    const std::size_t stride = 32 + color_bytes + (has_uv1 ? 8 : 0);
     if (count > 65535 || range[0] > bytes.size() || range[1] > bytes.size() - range[0] ||
         range[1] < count * stride + triangles * 6) {
         throw std::runtime_error("Invalid VFX mesh data: " + std::string(name));
@@ -262,9 +282,13 @@ PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> byt
     std::vector<glm::vec3> positions(count);
     std::vector<glm::vec3> normals(count);
     std::vector<glm::vec2> uvs(count);
+    std::vector<glm::vec2> uv1s(has_uv1 ? count : 0);
     std::memcpy(positions.data(), base, count * 12);
     std::memcpy(normals.data(), base + count * 12, count * 12);
     std::memcpy(uvs.data(), base + count * 24, count * 8);
+    if (has_uv1) {
+        std::memcpy(uv1s.data(), base + count * (32 + color_bytes), count * 8);
+    }
     PackedMesh result;
     result.vertices.resize(count);
     result.indices.resize(triangles * 3);
@@ -276,6 +300,7 @@ PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> byt
         vertex.position = positions[i];
         vertex.normal = normals[i];
         vertex.uv = uvs[i];
+        vertex.uv1 = has_uv1 ? uv1s[i] : uvs[i];
         if (color) {
             const auto* rgba = reinterpret_cast<const unsigned char*>(base + count * 32 + i * 4);
             vertex.color = {rgba[0] / 255.f, rgba[1] / 255.f, rgba[2] / 255.f, rgba[3] / 255.f};

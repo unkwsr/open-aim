@@ -108,21 +108,43 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
   `"axis": "x"`, which the sprite keeps in the plane facing the camera.
 - `layers`: up to three alpha masks multiplied (or added) with scale, offset, scroll per second, rotate in
   turns and power, like the material parameters. `center: false` scales from the texture origin
-  (VALORANT's `UVScale Scale Center = false`); the default scales about `(0.5, 0.5)`. `srgb: true`
-  linearizes the sample for a `Texture2D` whose `SRGB` is true in Unreal, because AimVal `-orm` masks
-  keep the encoded bytes. `fresnel` is `[multiplier, power]` and `gradient` is Riot's
-  `[GradientMult, GradientPower]`, applied as `pow(max(0, uv.y * mult), power)`. `flipbook` is
-  `[columns, rows]`, advanced by effect age.
+  (VALORANT's `UVScale Scale Center = false`); the default scales about `(0.5, 0.5)`. `polar: true`
+  maps planar UVs with Riot's `UVPolar` (`4 * dist` radius, `ddx_coarse`/`ddy_coarse` derivatives for
+  mip-seam-free `atan2`). `srgb: true` linearizes the sample (and `distort.srgb: true` linearizes
+  the distort texture) for a `Texture2D` whose `SRGB` is true in Unreal, because AimVal `-orm` masks
+  keep the encoded bytes. `fresnel` is `[multiplier, power]` (`fresnelSchlick: true` uses Riot's
+  Schlick `0.96 * facing^5 + 0.04` form) and `gradient` is Riot's `[GradientMult, GradientPower]`,
+  applied as `pow(max(0, uv.y * mult), power)`. `flipbook` is `[columns, rows]`, advanced by effect
+  age. `turbine` evaluates `DStone_IdleTurbine_MAT`'s radial equation over packed secondary UVs
+  (`"uv1": true` from glTF `TEXCOORD_1`).
 - `cull`: `back` or `front` for a single sided effect material. Omitted draws both faces.
 - `vertexColor: true` multiplies opacity by the packed mesh vertex color alpha (glTF `_UE_COLOR_0`).
   A mesh without the attribute reads as 1.
 - `color` is one value or an object keyed by chroma (`default` allowed). A value is `[r, g, b]` (HDR peak),
   or an object with `rgb` and either `lut` and `exponent` (ramp read at the layer opacity) or `gradient`
-  (iridescence ramp read at a coordinate that follows the camera heading). A LUT spec can add
-  `saturation`, `saturationMultiplier` and `rampFloor: false` to match Riot's
-  `Desaturation(lut, Saturation) * SaturationMultiplier` sampled at the unpowered opacity.
+  (iridescence ramp read at a coordinate that follows the camera heading). Both LUT and iridescence
+  specs can set `exponent`, `saturation`, `saturationMultiplier` and (for LUTs) `rampFloor: false` to
+  match Riot's compiled pixel shaders.
 - `on`: `idle` effects always draw; `fire` effects draw for `lifetime` seconds after a shot and fade
   linearly. Idle bob and turbine spin come from the baked looping `gunIdle` clip.
+
+## Pass 4 DXBC parity notes (2026-12-03)
+
+- Audited all 4 idle FXCs (`FXC_AK_WhileEquipped_1P_DemonStone_Smoke*`), 4 fire FXCs
+  (`FXC_AK_DemonStone_Fire_Lv3*`), meshes (`_UE_COLOR_0` and `TEXCOORD_1`), and cooked SM5 DXBC
+  pixel shaders (`UniformPreshaders` + `fxc /dumpbin`).
+- Engine additions (`descriptor.hpp/.cpp`, `system.cpp`, `shader.inc`, `glb.cjs`, `demonstone-vfx.cjs`):
+  - `radial_gradient` now divides by `Radius` (`UniformPreshader` opcode `0x16` is `Rcp`, `t = 1 - dist / R`),
+    `polar_uv` scales `(uv - 0.5)` by `4.0` with `SampleGrad`, and `radial` multiplies both Fresnel
+    and final opacity by `VertexColor.a`.
+  - Optional `TEXCOORD_1` (`uv1`) packs into `<id>.vfx.bin` for `DStone_IdleTurbine_MAT` (`turbine` block,
+    squared on Standard vs `tint.a` on v1/v2/v3, multiplied by `VertexColor.a`).
+  - Added `layer.polar`, `distort.srgb`, `fresnelSchlick`, `mode.w == 2` (`IridescenceVFX`)
+    `exponent`/`saturation`/`saturationMultiplier` with `raw_op = raw * outer_alpha * outer_vc`, and
+    Wait-free `SampleGrad` derivative handling for `UVPolar`.
+  - `prelude-chaos-vandal.vfx.json` updates all 12 Prelude effects across all 4 chromas (including
+    `LUT_DStonev2_BlueSpectrum_TEX_04` for v3 muzzle flash, `cull: "back"` + vertex color on rear
+    dome/fakelight/orb/turbine effects, and muzzle flash barrel rotation/UV orientation + position).
 
 ## Pass 2 notes (VFX and body materials)
 
