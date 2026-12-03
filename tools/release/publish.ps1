@@ -35,6 +35,11 @@ try {
     if ($Promote) { $Channel = 'live' }
     $promotion = if ($Promote) { $Promote } else { '-' }
     $Channel = $Channel.ToLowerInvariant()
+    if ($Channel -eq 'dev' -and -not $LocalRoot) {
+        $commit = Invoke-Checked git @('rev-parse', 'HEAD')
+        $main = Invoke-Checked git @('rev-parse', 'refs/heads/main')
+        if ($commit -ne $main) { throw 'Dev publishes must build the current main commit.' }
+    }
     if ($LocalRoot) { $LocalRoot = [IO.Path]::GetFullPath($LocalRoot) }
     $destination = if ($LocalRoot) { $LocalRoot } else { '/var/www/aimval' }
     if ($DryRun) {
@@ -49,6 +54,18 @@ try {
         )) {
             $value = [Environment]::GetEnvironmentVariable($name, 'User')
             if ($value) { [Environment]::SetEnvironmentVariable($name, $value, 'Process') }
+        }
+        if (-not $env:AIMVAL_SIGNING_KEY) {
+            $env:AIMVAL_SIGNING_KEY = Join-Path $env:USERPROFILE '.secrets/aimval-release-ed25519.key'
+        }
+        if (-not (Get-Command ssh.exe -ErrorAction SilentlyContinue) -or
+            -not (Get-Command scp.exe -ErrorAction SilentlyContinue)) {
+            $gitSsh = Join-Path $env:ProgramFiles 'Git/usr/bin'
+            if ((Test-Path "$gitSsh/ssh.exe") -and (Test-Path "$gitSsh/scp.exe")) {
+                $env:PATH = "$gitSsh;$env:PATH"
+            } else {
+                throw 'OpenSSH or Git for Windows with SSH and SCP is required for publishing.'
+            }
         }
     }
     $null = New-Item -ItemType Directory -Force -Path 'build/tmp'
@@ -66,6 +83,13 @@ try {
 
     $status = Invoke-Checked git @('status', '--porcelain', '--untracked-files=all')
     if ($status) { throw 'The build changed the Git tree.' }
+    if ($commit) {
+        $head = Invoke-Checked git @('rev-parse', 'HEAD')
+        $main = Invoke-Checked git @('rev-parse', 'refs/heads/main')
+        if ($commit -ne $head -or $commit -ne $main) {
+            throw 'Main changed during the build. Rebuild from the current main commit.'
+        }
+    }
     $arguments = @($publish, $Channel, $promotion)
     if ($LocalRoot) { $arguments += $LocalRoot }
     if ($LocalRoot) { $arguments += $(if ($LocalRevision) { $LocalRevision } else { '-' }) }

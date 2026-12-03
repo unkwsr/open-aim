@@ -1,7 +1,8 @@
 # AimVal release
 
 Run from a clean checkout in PowerShell. The Release preset builds and tests the
-artifacts. A Dev version uses the vcpkg package version and commit ID. Promotion
+artifacts. Run `publish-dev.bat` to publish Dev from the current committed `main`.
+A Dev version uses the vcpkg package version and commit ID. Promotion
 reuses the signed manifest and blobs from the current or previous Dev version.
 
 ```powershell
@@ -18,8 +19,8 @@ launcher. Put their release targets under `apps/import`, `apps/tools`,
 `apps/setup`, `apps/launcher` or `apps/installer`, or at the build root.
 
 Generate the production key once with `node tools/release/keygen.mjs <path>`.
-Use a path outside the checkout, save it in the Windows user environment as
-`AIMVAL_SIGNING_KEY`, and paste the printed public constant into
+Use `%USERPROFILE%\.secrets\aimval-release-ed25519.key` or set
+`AIMVAL_SIGNING_KEY` to a path outside the checkout. Paste the printed public constant into
 `apps/installer_common/public_key.hpp`. The publisher checks that this matches
 before building. It uses the `BAMBOOZ_DEPLOY_HOST`, `BAMBOOZ_DEPLOY_USER` and
 `BAMBOOZ_DEPLOY_KEY` user environment variables for SSH. A dry run exits before
