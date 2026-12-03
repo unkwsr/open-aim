@@ -5,6 +5,26 @@ artifacts. Run `publish-dev.bat` to publish Dev from the committed tip of `main`
 A Dev version uses the vcpkg package version and commit ID. Promotion
 reuses the signed manifest and blobs from the current or previous Dev version.
 
+## Automatic Dev builds
+
+Dev's **Check for updates on Play** checkbox starts enabled. Play checks the signed
+feed, applies an available update, and opens the game. Turn it off to play the
+installed build. Opening the launcher or changing channels still checks for updates.
+
+Publish the checkbox launcher once with `publish.ps1 -Channel dev -KeepSetup`.
+Existing installations get that launcher from the normal Dev update. The public
+setup remains usable for new installations.
+
+On the Windows signing PC, run `sync-dev.ps1 -MinimumCommit <full-commit-sha>`
+with Task Scheduler every five minutes while the owner is signed in. Use the
+commit of the published checkbox build as the minimum so the task waits for that
+build to reach GitHub. Add `-CheckOnly` to check readiness without publishing.
+The task builds and tests GitHub `main` from a separate checkout, remembers the
+last successful publish, and skips builds while a game is running. Its log is
+`build/github-dev/sync.log`. Publishing waits for this PC to be available.
+Each automatic publish reuses the signed Dev launcher and the existing setup.
+Deliberate launcher changes still use the manual publisher.
+
 ```powershell
 .\tools\release\publish.ps1 -Channel dev -DryRun
 .\tools\release\publish.ps1 -Channel dev -LocalRoot "$PWD/build/tmp/release-site"

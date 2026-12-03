@@ -169,7 +169,7 @@ function Size([IntPtr] $hwnd, [switch] $client) {
     Require $measured 'Cannot measure window.'
     return @(($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
 }
-function Capture($exe, $kind, $state) {
+function Capture($exe, $kind, $state, [scriptblock] $exercise) {
     Guard
     $root = if ($kind -eq 'launcher') { $install } else { Join-Path $run "$kind-$state" }
     $params = @(Arguments $root dev) + @('--capture-state', $state)
@@ -222,6 +222,7 @@ function Capture($exe, $kind, $state) {
             $measure[$entry.Key] = Size ([InstallCapture]::GetDlgItem($handle, $entry.Value))
         }
         $report.captures[$name] = $measure
+        if ($exercise) { & $exercise $handle }
     } finally {
         if ($handle -ne [IntPtr]::Zero -and -not $process.HasExited) {
             $null = [InstallCapture]::PostMessage($handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -411,6 +412,50 @@ try {
         Capture $launcher launcher error
     } finally { [IO.File]::WriteAllBytes($manifestPath, $original) }
     $report.tamperRejected = $true
+    $setupHash = (Get-FileHash -LiteralPath $setup).Hash
+    & "$PSScriptRoot/publish.ps1" -Channel dev -LocalRoot $site -LocalRevision 3 -KeepLauncher @publishOptions
+    $third = Manifest dev
+    Require ($third.launcher.sha256 -eq $second.launcher.sha256) 'Game update changed the launcher.'
+    Require ((Get-FileHash -LiteralPath $setup).Hash -eq $setupHash) 'Game update replaced setup.'
+    $skipCheck = Join-Path $install '.skip-dev-play-check'
+    $active = Json (Join-Path $install 'current.json')
+    $smoke = Join-Path $install ("versions/" + $active.slot + '/smoke-report.json')
+    $thirdSmoke = Join-Path $install ("versions/" + $third.version + '/smoke-report.json')
+    Capture $launcher launcher idle {
+        param($window)
+        $check = [InstallCapture]::GetDlgItem($window, 110)
+        Require ($check -ne [IntPtr]::Zero) 'Dev checkbox is missing.'
+        $null = [InstallCapture]::PostMessage($check, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 100 -and !(Test-Path -LiteralPath $skipCheck); $i++) {
+            Start-Sleep -Milliseconds 25
+        }
+        Require (Test-Path -LiteralPath $skipCheck) 'Dev checkbox did not save the opt-out.'
+        if (Test-Path -LiteralPath $smoke) { Remove-Item -LiteralPath $smoke }
+        $null = [InstallCapture]::PostMessage($window, 0x0111, [IntPtr]102, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 300 -and !(Test-Path -LiteralPath $smoke); $i++) {
+            Start-Sleep -Milliseconds 50
+        }
+        Require ((Json $smoke).frames -eq 30 -and (Current) -eq $second.version) (
+            'Unchecked Play did not start the installed Dev build.')
+    }
+    Capture $launcher launcher idle {
+        param($window)
+        $check = [InstallCapture]::GetDlgItem($window, 110)
+        $null = [InstallCapture]::PostMessage($check, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 100 -and (Test-Path -LiteralPath $skipCheck); $i++) {
+            Start-Sleep -Milliseconds 25
+        }
+        Require (!(Test-Path -LiteralPath $skipCheck)) 'Dev checkbox did not retain the opt-out or save the opt-in.'
+        $null = [InstallCapture]::PostMessage($window, 0x0111, [IntPtr]102, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 600 -and !(Test-Path -LiteralPath $thirdSmoke); $i++) {
+            Start-Sleep -Milliseconds 50
+        }
+        Require ((Json $thirdSmoke).frames -eq 30 -and (Current) -eq $third.version) (
+            'Checked Play did not install and start the new Dev build.')
+    }
+    Require ((Get-FileHash -LiteralPath $launcher).Hash -eq $second.launcher.sha256) (
+        'Checked Play replaced the launcher during a game-only update.')
+    $report.playUpdated = $third.version
     $keep = Join-Path $install 'player-data-sentinel.txt'
     Set-Content -LiteralPath $keep -Value 'keep'
     Run-Installer $setup dev @('--uninstall')
@@ -425,7 +470,7 @@ try {
         $timer.Restart()
         Run-Installer $setup dev @('--headless')
         $timer.Stop()
-        Require ((Current) -eq $second.version) 'Clean setup did not select the full release.'
+        Require ((Current) -eq $third.version) 'Clean setup did not select the full release.'
         $cleanPacks = Join-Path $install ('content/' + $second.content.upstreamCommit + '/packs')
         foreach ($check in @(
             @{ Name = 'maps'; Count = $mapPacks.Count },

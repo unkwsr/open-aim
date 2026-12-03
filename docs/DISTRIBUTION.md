@@ -72,7 +72,10 @@ https://bambooz.dev/aimval/
 5. Read the live manifest back and check every hash.
 6. Patch notes come from a "Next release" section in `PATCH_NOTES.md`, as in Bambooz Utility.
 
-Dev builds can later come from a GitHub Actions Windows runner on every green push to `main`; start with the local script.
+The Windows signing PC can run `tools/release/sync-dev.ps1` periodically. It builds
+and tests the current GitHub `main` and publishes game updates through the signed
+Dev feed. Players can check for updates on Play. Automatic game updates reuse
+the installed launcher and the existing public setup.
 
 ## Acceptance
 
