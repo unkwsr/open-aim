@@ -121,6 +121,8 @@ Options parse(int argc, wchar_t** argv)
             result.map_video.anisotropy = value;
         } else if (flag == L"--valorant-lighting") {
             result.map_video.valorant_lighting = true;
+        } else if (flag == L"--no-skybox") {
+            result.map_video.skybox = false;
         } else if (flag == L"--msaa") {
             result.map_video.samples = number(arg());
             if (result.map_video.samples != 1 && result.map_video.samples != 2 &&

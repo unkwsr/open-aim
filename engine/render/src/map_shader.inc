@@ -21,6 +21,8 @@ cbuffer Frame : register(b0) {
     float4 shadowParams;
     LocalLight lights[14];
     float4 lightingParams;
+    float4 skyParams;
+    float4 skyTint;
 };
 
 struct Mapping {
@@ -423,11 +425,23 @@ float4 decode_ps(ScreenVertex input) : SV_Target {
 }
 
 // openVaim app/site/local/sky-background.mjs:1-44 (f74986c) and the equirectUv
-// shader in app/site/next/js/BiMsX6Xn.js. The panorama is display-only.
+// shader in app/site/next/js/BiMsX6Xn.js, plus VALORANT per-map skydome UVs.
 float4 sky_ps(ScreenVertex input) : SV_Target {
     float2 ndc = input.uv * float2(2, -2) + float2(-1, 1);
     float3 d = normalize(cameraForward.xyz + cameraRight.xyz * ndc.x + cameraUp.xyz * ndc.y);
-    float2 uv = float2(atan2(d.z, d.x) / 6.2831853 + .5, .5 - asin(d.y) / 3.14159265);
-    return float4(srgb(screenTexture.SampleLevel(linearWrap, uv, 0).rgb), 1);
+    float2 uv;
+    if (skyParams.x > 0) {
+        float yaw = atan2(d.x, -d.z) - skyParams.y;
+        float elev = asin(saturate(d.y));
+        uv = float2(.75 - yaw / (2 * pi), (1 - elev / (pi * .5)) * skyParams.z);
+    } else {
+        uv = float2(atan2(d.z, d.x) / (2 * pi) + .5 + skyParams.y / (2 * pi),
+                    .5 - asin(clamp(d.y, -1.0, 1.0)) / pi);
+    }
+    float3 rgb = screenTexture.SampleLevel(linearWrap, uv, 0).rgb * skyTint.rgb;
+    if (skyParams.w > 0) {
+        rgb = aces(rgb);
+    }
+    return float4(srgb(rgb), 1);
 }
 )"

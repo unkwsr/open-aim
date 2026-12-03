@@ -6,8 +6,10 @@
 #include "av/input/raw_input.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 
 namespace aimval {
@@ -32,6 +34,57 @@ std::array<float, 3> hex_color(const std::string& value)
     return {static_cast<float>((rgb >> 16) & 255) / 255,
             static_cast<float>((rgb >> 8) & 255) / 255,
             static_cast<float>(rgb & 255) / 255};
+}
+
+std::optional<fs::path> resolve_sky_file(const fs::path& root, const fs::path& relative)
+{
+    if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
+        const auto path = fs::path(configured) / relative;
+        if (fs::is_regular_file(path)) {
+            return path;
+        }
+    }
+    for (auto path = root; !path.empty(); path = path.parent_path()) {
+        const auto packaged = av::pack_root(path) / relative;
+        if (fs::is_regular_file(packaged)) {
+            return packaged;
+        }
+        if (auto sky = av::FileLayers::from_content(path).resolve(relative)) {
+            return *sky;
+        }
+        if (path == path.root_path()) {
+            break;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<fs::path> find_sky_manifest(const fs::path& root)
+{
+    for (auto path = root; !path.empty(); path = path.parent_path()) {
+        const auto candidate = path / "data" / "map-skyboxes.json";
+        if (fs::is_regular_file(candidate)) {
+            return candidate;
+        }
+        if (path == path.root_path()) {
+            break;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string ascii_lower(std::wstring_view text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (wchar_t ch : text) {
+        if (ch >= L'A' && ch <= L'Z') {
+            out.push_back(static_cast<char>(ch - L'A' + L'a'));
+        } else {
+            out.push_back(static_cast<char>(ch));
+        }
+    }
+    return out;
 }
 
 }
@@ -69,27 +122,38 @@ fs::path map_collision_path(const fs::path& root, std::string_view map)
     throw std::runtime_error("Missing map collision: " + name.string());
 }
 
-fs::path map_sky(const fs::path& root)
+av::MapSky map_sky(const fs::path& root, std::wstring_view map)
 {
-    const fs::path relative = "local/skies/autumn-field-puresky-4k.jpg";
-    if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
-        const auto path = fs::path(configured) / relative;
-        if (fs::is_regular_file(path)) {
-            return path;
+    if (!map.empty()) {
+        validate_id(map);
+        if (const auto manifest_path = find_sky_manifest(root)) {
+            const auto doc = av::read_json(*manifest_path);
+            if (const auto maps_it = doc.find("maps"); maps_it != doc.end() && maps_it->is_object()) {
+                const auto id = ascii_lower(map);
+                if (const auto entry_it = maps_it->find(id); entry_it != maps_it->end() && entry_it->is_object()) {
+                    const auto& entry = *entry_it;
+                    const auto rel = entry.value("texture", std::string{});
+                    if (!rel.empty()) {
+                        if (const auto resolved = resolve_sky_file(root, rel)) {
+                            av::MapSky sky;
+                            sky.path = *resolved;
+                            if (entry.value("projection", std::string{}) == "hemisphere") {
+                                sky.projection = av::SkyProjection::hemisphere;
+                            }
+                            sky.yaw_degrees = entry.value("yaw_degrees", 0.0f);
+                            sky.v_horizon = entry.value("v_horizon", 1.0f);
+                            sky.tint = entry.value("tint", std::array<float, 3>{1.0f, 1.0f, 1.0f});
+                            return sky;
+                        }
+                    }
+                }
+            }
         }
     }
-    for (auto path = root; ; path = path.parent_path()) {
-        const auto packaged = av::pack_root(path) / relative;
-        if (fs::is_regular_file(packaged)) {
-            return packaged;
-        }
-        if (auto sky = av::FileLayers::from_content(path).resolve(relative)) {
-            return *sky;
-        }
-        if (path == path.root_path() || path.empty()) {
-            return {};
-        }
+    if (const auto fallback = resolve_sky_file(root, "local/skies/autumn-field-puresky-4k.jpg")) {
+        return av::MapSky{*fallback};
     }
+    return {};
 }
 
 fs::path viewmodel_pack(const fs::path& root, const std::wstring& id)

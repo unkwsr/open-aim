@@ -383,7 +383,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto root = av::executable_folder();
         const auto data = root / "data";
         const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
-        map.emplace(renderer.device(), map_pack(root, options.map), map_sky(root));
+        map.emplace(renderer.device(), map_pack(root, options.map),
+                    map_sky(root, options.map));
         free_camera.emplace(data, binds, pose.camera);
         map_environment = pose.environment;
         constexpr double degrees = 180 / std::numbers::pi;
@@ -426,6 +427,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             video.samples = av::aa_samples(aa);
             video.anisotropy = menus->settings().anisotropic_filtering;
             video.valorant_lighting |= menus->settings().valorant_lighting;
+            video.skybox = video.skybox && menus->settings().skybox;
         }
         scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
         video.samples = 1;
@@ -755,7 +757,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto skin = menus->ui_prefs().equipped_skin(connection.weapon);
                         DrillSkin equipped;
                         load_off_window_thread([&] {
-                            map.emplace(renderer.device(), map_pack(root, map_id), map_sky(root));
+                            map.emplace(renderer.device(), map_pack(root, map_id),
+                                        map_sky(root, map_id));
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
                             drill_draw->reset(connection.map);
                             online_bodies.emplace(av::sim::DrillBodies::load(
@@ -828,7 +831,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 const auto pose = map_poses(root / "data", map_id,
                                                             settings.fov_16_9).front();
                                 map.emplace(renderer.device(), map_pack(root, map_id),
-                                            map_sky(root));
+                                            map_sky(root, map_id));
                                 map_environment = pose.environment;
                             }
                             drill_skin = select_drill_skin(root,
