@@ -127,6 +127,10 @@ function collect(stage, key) {
     for (const path of git(repo, ['ls-files', '-z', '--', 'data']).split('\0').filter(Boolean)) {
         files.push(add(path, join(repo, path)));
     }
+    const screens = 'game/screens/documents/';
+    for (const path of git(repo, ['ls-files', '-z', '--', screens]).split('\0').filter(Boolean)) {
+        files.push(add('data/ui/screens/' + path.slice(screens.length), join(repo, path)));
+    }
     const inventory = JSON.parse(readFileSync(join(repo, 'docs/parity/inventory.json')));
     const viewmodels = join(stage, 'viewmodels.json');
     writeFileSync(viewmodels, JSON.stringify(inventory.viewmodels.map(model => model.id)));

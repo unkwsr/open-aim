@@ -89,7 +89,7 @@ function Capture-Drill($clientRoot, $content) {
     $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $clientRoot 'aimval.exe'))
     $start.UseShellExecute = $false
     $start.Arguments = '--play-test ascent-a-main-attack-pre-aim-easy.json ' +
-        "--pipeline valorant --monitor secondary --no-capture --reflex off --fps-cap 120 --out `"$output`""
+        "--rml-ui --pipeline valorant --monitor secondary --no-capture --reflex off --fps-cap 120 --out `"$output`""
     $start.EnvironmentVariables['AIMVAL_UPSTREAM'] = Join-Path $content 'upstream'
     $start.EnvironmentVariables['AIMVAL_PACK_ROOT'] = Join-Path $content 'packs'
     $start.EnvironmentVariables.Remove('AIMVAL_ASSETS')
@@ -362,6 +362,11 @@ try {
     $played = Json (Join-Path $install 'played.json')
     Require ($played.version -eq $second.version) 'Play failed.'
     $clientRoot = Join-Path $install ("versions/" + $played.slot)
+    $documents = Join-Path $repo 'game/screens/documents'
+    foreach ($document in Get-ChildItem -LiteralPath $documents -File) {
+        $installed = Join-Path $clientRoot ('data/ui/screens/' + $document.Name)
+        Require (Test-Path -LiteralPath $installed -PathType Leaf) "Missing installed UI file $($document.Name)."
+    }
     if ($FullContent) { Capture-Drill $clientRoot $content }
     $smoke = Join-Path $clientRoot 'smoke-report.json'
     Require ((Json $smoke).frames -eq 30) 'The client did not finish its smoke run.'

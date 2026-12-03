@@ -8,3 +8,5 @@ First playable build.
 - Movement and weapons match openVaim traces.
 - Quick menus, settings and VALORANT settings import.
 - Bots are drawn as solid hit shapes for now.
+- Fixed missing RmlUi menus in installed builds.
+- Fixed loading weapon skins whose animation clips omit the rig field.

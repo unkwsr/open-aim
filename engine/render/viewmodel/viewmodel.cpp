@@ -546,8 +546,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         if (spec.at("bones").empty()) {
             continue;
         }
+        const auto skeleton = spec.value("rig", key.starts_with("arms") ? "arms" : "gun");
         clips.emplace(key, read_clip(spec, section(manifest, payload, key + ".anim"),
-                                     spec.at("rig") == "arms" ? arms : gun));
+                                     skeleton == "arms" ? arms : gun));
     }
     if (const auto clip = clips.find("armsAds"); clip != clips.end()) {
         auto pose = arms.bind;
