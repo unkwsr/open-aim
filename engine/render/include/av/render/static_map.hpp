@@ -35,6 +35,7 @@ struct MapVideo {
     float scale{1};
     bool shadows{true};
     unsigned anisotropy{1};
+    bool valorant_lighting{false};
 };
 
 struct MapDrawStats {

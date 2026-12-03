@@ -64,6 +64,14 @@ TEST_CASE("Player settings persist independently of application defaults")
 TEST_CASE("Video settings accept only supported modes and preserve older defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-settings/settings.json";
+    for (bool enabled : {false, true}) {
+        PlayerSettings settings;
+        settings.valorant_lighting = enabled;
+        save_player_settings(path, settings);
+        PlayerSettings defaults;
+        defaults.valorant_lighting = !enabled;
+        CHECK(load_player_settings(path, defaults).valorant_lighting == enabled);
+    }
     for (int aa : {0, 1, 2, 3}) {
         for (int af : {1, 2, 4, 8, 16}) {
             PlayerSettings settings;
@@ -88,6 +96,7 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     const auto old = load_player_settings(path, {});
     CHECK(old.anti_aliasing == 0);
     CHECK(old.anisotropic_filtering == 1);
+    CHECK_FALSE(old.valorant_lighting);
 }
 
 TEST_CASE("VALORANT import reads copies from a single fixture account")

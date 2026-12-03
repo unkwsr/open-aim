@@ -118,6 +118,8 @@ Options parse(int argc, wchar_t** argv)
             const auto value = number(arg());
             if (!av::valid_anisotropy(value)) throw std::runtime_error("--af must be 1, 2, 4, 8 or 16");
             result.map_video.anisotropy = value;
+        } else if (flag == L"--valorant-lighting") {
+            result.map_video.valorant_lighting = true;
         } else if (flag == L"--msaa") {
             result.map_video.samples = number(arg());
             if (result.map_video.samples != 1 && result.map_video.samples != 2 &&

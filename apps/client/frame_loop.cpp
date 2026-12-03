@@ -425,6 +425,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (menus) {
             video.samples = av::aa_samples(aa);
             video.anisotropy = menus->settings().anisotropic_filtering;
+            video.valorant_lighting |= menus->settings().valorant_lighting;
         }
         scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
         video.samples = 1;

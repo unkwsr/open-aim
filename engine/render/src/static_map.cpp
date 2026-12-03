@@ -196,6 +196,81 @@ ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Text
     return view;
 }
 
+struct MaterialTexture {
+    ComPtr<ID3D11ShaderResourceView> legacy;
+    ComPtr<ID3D11ShaderResourceView> mipped;
+
+    ID3D11ShaderResourceView* enhanced() const
+    {
+        return mipped ? mipped.Get() : legacy.Get();
+    }
+};
+
+MaterialTexture upload_material(ID3D11Device* device, const assets::Texture& texture,
+                                bool srgb, const SmallDecoder* decoder = nullptr)
+{
+    if (texture.format != assets::TextureFormat::rgba8 || texture.mips.size() != 1 ||
+        texture.mips.front().width <= 1 || texture.mips.front().height <= 1) {
+        return {upload(device, texture, srgb, decoder), {}};
+    }
+
+    static const auto linear = [] {
+        std::array<float, 256> values{};
+        for (unsigned i = 0; i < values.size(); ++i) {
+            values[i] = srgb_to_linear(i / 255.0f);
+        }
+        return values;
+    }();
+
+    assets::Texture chain = texture;
+    while (chain.mips.back().width > 1 || chain.mips.back().height > 1) {
+        const auto& src = chain.mips.back();
+        assets::TextureMip dst{std::max(1u, src.width / 2), std::max(1u, src.height / 2), {}};
+        dst.bytes.resize(std::size_t{dst.width} * dst.height * 4);
+        for (unsigned y = 0; y < dst.height; ++y) {
+            const unsigned y0 = y * src.height / dst.height;
+            const unsigned y1 = (y + 1) * src.height / dst.height;
+            for (unsigned x = 0; x < dst.width; ++x) {
+                const unsigned x0 = x * src.width / dst.width;
+                const unsigned x1 = (x + 1) * src.width / dst.width;
+                const float count = static_cast<float>((x1 - x0) * (y1 - y0));
+                Float4 sum{};
+                for (unsigned sy = y0; sy < y1; ++sy) {
+                    for (unsigned sx = x0; sx < x1; ++sx) {
+                        const auto offset = (std::size_t{sy} * src.width + sx) * 4;
+                        for (unsigned c = 0; c < 4; ++c) {
+                            const auto sample = src.bytes[offset + c];
+                            sum[c] += srgb && c < 3 ? linear[sample] : sample / 255.0f;
+                        }
+                    }
+                }
+                const auto offset = (std::size_t{y} * dst.width + x) * 4;
+                for (unsigned c = 0; c < 4; ++c) {
+                    float value = sum[c] / count;
+                    if (srgb && c < 3) {
+                        value = value <= .0031308f ? value * 12.92f :
+                            1.055f * std::pow(value, 1.0f / 2.4f) - .055f;
+                    }
+                    dst.bytes[offset + c] = static_cast<std::uint8_t>(std::lround(value * 255));
+                }
+            }
+        }
+        chain.mips.push_back(std::move(dst));
+    }
+
+    // Both views share the same immutable resource. Legacy sampling sees only mip zero.
+    MaterialTexture result;
+    result.mipped = upload(device, chain, srgb);
+    ComPtr<ID3D11Resource> resource;
+    result.mipped->GetResource(&resource);
+    D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
+    result.mipped->GetDesc(&desc);
+    desc.Texture2D.MipLevels = 1;
+    require(device->CreateShaderResourceView(resource.Get(), &desc, &result.legacy),
+            "Create legacy map texture view");
+    return result;
+}
+
 D3D11_TEXTURE_ADDRESS_MODE wrap(unsigned mode)
 {
     if (mode == 33071) {
@@ -248,7 +323,9 @@ struct MaterialConstants {
 struct MaterialDraw {
     ComPtr<ID3D11Buffer> constants;
     std::array<ID3D11ShaderResourceView*, 9> views{};
+    std::array<ID3D11ShaderResourceView*, 9> valorant_views{};
     std::array<ID3D11SamplerState*, 5> samplers{};
+    std::array<ID3D11SamplerState*, 5> valorant_samplers{};
     unsigned blend{};
     unsigned bias{};
     bool two_sided{};
@@ -276,6 +353,7 @@ struct FrameConstants {
     XMFLOAT4X4 shadow_matrix;
     Float4 shadow_params;
     std::array<LocalConstants, 14> locals{};
+    Float4 lighting_params{};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -433,15 +511,20 @@ struct StaticMap::Impl {
     ComPtr<ID3D11Buffer> vb;
     ComPtr<ID3D11Buffer> ib;
     ComPtr<ID3D11Buffer> frame;
-    std::vector<ComPtr<ID3D11ShaderResourceView>> textures;
+    std::vector<MaterialTexture> textures;
     std::vector<assets::TextureFormat> texture_formats;
     std::vector<std::array<ComPtr<ID3D11ShaderResourceView>, 2>> baked_textures;
-    std::array<ComPtr<ID3D11ShaderResourceView>, 2> layers;
+    std::array<MaterialTexture, 2> layers;
     ComPtr<ID3D11ShaderResourceView> sky_texture;
     Samplers samplers;
     unsigned anisotropy{};
+    bool valorant_lighting{};
     ID3D11SamplerState* linear_clamp{};
     ID3D11SamplerState* linear_wrap{};
+    ComPtr<ID3D11SamplerState> lightmap_sampler;
+    ID3D11SamplerState* valorant_wrap{};
+    std::map<std::pair<D3D11_TEXTURE_ADDRESS_MODE, D3D11_TEXTURE_ADDRESS_MODE>,
+             ComPtr<ID3D11SamplerState>> valorant_samplers;
     std::vector<Batch> batches;
     std::vector<unsigned> draw_materials;
     std::vector<MaterialDraw> materials;
@@ -477,7 +560,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
     create_shadow();
     const SmallDecoder decoder(dev, screen_vs.Get(), decode_ps.Get());
     for (const auto& texture : pack.scene.textures) {
-        textures.push_back(upload(dev, texture, texture.srgb, &decoder));
+        textures.push_back(upload_material(dev, texture, texture.srgb, &decoder));
         texture_formats.push_back(texture.format);
     }
     const auto atlases = read_atlases(pack, lightmap);
@@ -488,7 +571,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
     const auto grass = find_image(pack, id + ".layer-grass.png");
     const auto grass_normal = find_image(pack, id + ".layer-cnormal.png");
     if (grass && grass_normal) {
-        layers = {upload(dev, *grass, true), upload(dev, *grass_normal, false)};
+        layers = {upload_material(dev, *grass, true), upload_material(dev, *grass_normal, false)};
     }
     if (!sky_path.empty()) {
         const auto texture = assets::decode_image(assets::read_asset_bytes(sky_path),
@@ -508,7 +591,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
                 const auto& views = baked_textures.at(batch.atlas);
                 baked = {views[0].Get(), views[1].Get()};
             }
-            auto variant = material(source, atlas, baked, bool(layers[0]));
+            auto variant = material(source, atlas, baked, bool(layers[0].legacy));
             if (id != "rook") {
                 variant.two_sided = true;
             }
@@ -542,13 +625,17 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
         data.lightmap = {atlas->k, atlas->range, atlas->l0, atlas->packed ? 1.0f : 0.0f};
         draw.views[5] = baked[0];
         draw.views[6] = baked[1];
+        draw.valorant_views[5] = baked[0];
+        draw.valorant_views[6] = baked[1];
     }
     const std::array slots{&src.base_color_texture, &src.normal_texture,
         &src.metallic_roughness_texture, &src.occlusion_texture, &src.emissive_texture};
     for (unsigned i = 0; i < slots.size(); ++i) {
         const auto& slot = *slots[i];
         if (slot.texture != assets::no_index) {
-            draw.views[i] = textures.at(slot.texture).Get();
+            const auto& texture = textures.at(slot.texture);
+            draw.views[i] = texture.legacy.Get();
+            draw.valorant_views[i] = texture.enhanced();
             data.flags[0] |= 1u << i;
         }
         data.slots[i] = {{slot.scale[0], slot.scale[1], slot.offset[0], slot.offset[1]},
@@ -568,8 +655,10 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
     if (terrain && (src.name.find("GrassBlend") != std::string::npos ||
                     src.name.find("DirtGrass") != std::string::npos)) {
         data.flags[0] |= 64;
-        draw.views[7] = layers[0].Get();
-        draw.views[8] = layers[1].Get();
+        draw.views[7] = layers[0].legacy.Get();
+        draw.views[8] = layers[1].legacy.Get();
+        draw.valorant_views[7] = layers[0].enhanced();
+        draw.valorant_views[8] = layers[1].enhanced();
     }
 
     // openVaim app/site/next/js/BiMsX6Xn.js:4213,4221 (f74986c), aimTransmit, eU, nU.
@@ -665,6 +754,7 @@ void StaticMap::Impl::create_pipeline()
     assets::TextureSlot slot;
     slot.wrap_s = slot.wrap_t = 33071;
     linear_clamp = sampler(device.Get(), samplers, slot);
+    lightmap_sampler = linear_clamp;
     slot.wrap_s = 10497;
     linear_wrap = sampler(device.Get(), samplers, slot);
 }
@@ -847,6 +937,26 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
         m.anisotropy = video.anisotropy;
     }
+    if (video.valorant_lighting && !m.valorant_wrap) {
+        const auto enhanced = [&](ID3D11SamplerState* legacy) {
+            D3D11_SAMPLER_DESC desc{};
+            legacy->GetDesc(&desc);
+            auto& state = m.valorant_samplers[{desc.AddressU, desc.AddressV}];
+            if (!state) {
+                desc.Filter = D3D11_FILTER_ANISOTROPIC;
+                desc.MaxAnisotropy = D3D11_REQ_MAXANISOTROPY;
+                desc.MipLODBias = -.5f;
+                desc.MaxLOD = D3D11_FLOAT32_MAX;
+                require(m.device->CreateSamplerState(&desc, &state), "Create map detail sampler");
+            }
+            return state.Get();
+        };
+        for (auto& material : m.materials) {
+            std::ranges::transform(material.samplers, material.valorant_samplers.begin(), enhanced);
+        }
+        m.valorant_wrap = enhanced(m.linear_wrap);
+    }
+    m.valorant_lighting = video.valorant_lighting;
     if (video.shadows && !m.shadow_ready) {
         m.render_shadow(context);
     }
@@ -906,6 +1016,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     constants.shadow_matrix = m.shadow_matrix;
     constants.shadow_params = {shadow_bias, shadow_normal_bias, 1.0f / shadow_size,
                                video.shadows ? 1.0f : 0.0f};
+    constants.lighting_params[0] = m.valorant_lighting ? 1.0f : 0.0f;
     context->UpdateSubresource(m.frame.Get(), 0, nullptr, &constants, 0, 0);
 
     ID3D11Buffer* frame = m.frame.Get();
@@ -918,6 +1029,10 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     if (m.sky_texture) {
         m.fullscreen(context, m.sky_ps.Get(), m.sky_texture.Get());
+    }
+    if (m.valorant_lighting) {
+        ID3D11SamplerState* detail_samplers[]{m.lightmap_sampler.Get(), m.valorant_wrap};
+        context->PSSetSamplers(5, 2, detail_samplers);
     }
     context->IASetInputLayout(m.layout.Get());
     ID3D11Buffer* vertices = m.vb.Get();
@@ -938,10 +1053,10 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             previous = material;
             ID3D11Buffer* value = state.constants.Get();
             context->PSSetConstantBuffers(1, 1, &value);
-            context->PSSetShaderResources(0, static_cast<UINT>(state.views.size()),
-                                          state.views.data());
-            context->PSSetSamplers(0, static_cast<UINT>(state.samplers.size()),
-                                   state.samplers.data());
+            const auto& views = m.valorant_lighting ? state.valorant_views : state.views;
+            const auto& filters = m.valorant_lighting ? state.valorant_samplers : state.samplers;
+            context->PSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
+            context->PSSetSamplers(0, static_cast<UINT>(filters.size()), filters.data());
             context->RSSetState(m.raster[state.bias][state.two_sided].Get());
             context->PSSetShader(state.mask ? m.cutout_ps.Get() : m.ps.Get(), nullptr, 0);
             context->OMSetBlendState(m.blend[state.blend].Get(), nullptr, UINT_MAX);
@@ -980,6 +1095,9 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                                         color_format);
         }
         viewport(context, width, height);
+        if (m.valorant_lighting) {
+            context->PSSetSamplers(5, 1, samplers);
+        }
         m.fullscreen(context, m.copy_ps.Get(), m.target.color_view.Get());
     } else {
         context->OMSetRenderTargets(1, &output, nullptr);
