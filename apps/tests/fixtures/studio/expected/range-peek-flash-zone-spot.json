@@ -1,0 +1,1423 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-new",
+  "name": "Peek flash zone spot",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.161,
+       "y": 0,
+       "z": -2.855
+      },
+      {
+       "x": 2.197,
+       "y": 0,
+       "z": -2.273
+      },
+      {
+       "x": 1.219,
+       "y": 0,
+       "z": -2.482
+      },
+      {
+       "x": 2.895,
+       "y": 0,
+       "z": -2.124
+      },
+      {
+       "x": 1.359,
+       "y": 0,
+       "z": -2.452
+      },
+      {
+       "x": 3.175,
+       "y": 0,
+       "z": -2.064
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.15,
+        "y": 2.2,
+        "z": 6.57
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot2",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.541,
+       "y": 0,
+       "z": -2.808
+      },
+      {
+       "x": 0.293,
+       "y": 0,
+       "z": -2.042
+      },
+      {
+       "x": -0.707,
+       "y": 0,
+       "z": -2.071
+      },
+      {
+       "x": 1.007,
+       "y": 0,
+       "z": -2.021
+      },
+      {
+       "x": -0.564,
+       "y": 0,
+       "z": -2.067
+      },
+      {
+       "x": 1.293,
+       "y": 0,
+       "z": -2.013
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.2,
+        "y": 2.2,
+        "z": 6.57
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot3",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.421,
+       "y": 0,
+       "z": -3.165
+      },
+      {
+       "x": 0.895,
+       "y": 0,
+       "z": -3.823
+      },
+      {
+       "x": -0.102,
+       "y": 0,
+       "z": -3.898
+      },
+      {
+       "x": 1.607,
+       "y": 0,
+       "z": -3.769
+      },
+      {
+       "x": 0.04,
+       "y": 0,
+       "z": -3.888
+      },
+      {
+       "x": 1.892,
+       "y": 0,
+       "z": -3.748
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.22,
+        "y": 2.2,
+        "z": 6.23
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot4",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.684,
+       "y": 0,
+       "z": -3.054
+      },
+      {
+       "x": -0.419,
+       "y": 0,
+       "z": -3.27
+      },
+      {
+       "x": -1.418,
+       "y": 0,
+       "z": -3.233
+      },
+      {
+       "x": 0.295,
+       "y": 0,
+       "z": -3.297
+      },
+      {
+       "x": -1.276,
+       "y": 0,
+       "z": -3.238
+      },
+      {
+       "x": 0.58,
+       "y": 0,
+       "z": -3.307
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.26,
+        "y": 2.2,
+        "z": 6.31
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot5",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.107,
+       "y": 0,
+       "z": -3.022
+      },
+      {
+       "x": 2.463,
+       "y": 0,
+       "z": -3.112
+      },
+      {
+       "x": 1.487,
+       "y": 0,
+       "z": -3.328
+      },
+      {
+       "x": 3.16,
+       "y": 0,
+       "z": -2.957
+      },
+      {
+       "x": 1.626,
+       "y": 0,
+       "z": -3.297
+      },
+      {
+       "x": 3.439,
+       "y": 0,
+       "z": -2.896
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.16,
+        "y": 2.2,
+        "z": 6.4
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot6",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.948,
+       "y": 0,
+       "z": -2.889
+      },
+      {
+       "x": -1.738,
+       "y": 0,
+       "z": -2.443
+      },
+      {
+       "x": -2.724,
+       "y": 0,
+       "z": -2.279
+      },
+      {
+       "x": -1.033,
+       "y": 0,
+       "z": -2.56
+      },
+      {
+       "x": -2.584,
+       "y": 0,
+       "z": -2.302
+      },
+      {
+       "x": -0.752,
+       "y": 0,
+       "z": -2.607
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.28,
+        "y": 2.2,
+        "z": 6.44
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot7",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.386,
+       "y": 0,
+       "z": -2.845
+      },
+      {
+       "x": 1.069,
+       "y": 0,
+       "z": -2.226
+      },
+      {
+       "x": 0.074,
+       "y": 0,
+       "z": -2.33
+      },
+      {
+       "x": 1.779,
+       "y": 0,
+       "z": -2.152
+      },
+      {
+       "x": 0.217,
+       "y": 0,
+       "z": -2.315
+      },
+      {
+       "x": 2.064,
+       "y": 0,
+       "z": -2.122
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.19,
+        "y": 2.2,
+        "z": 6.55
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot8",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.834,
+       "y": 0,
+       "z": -3.059
+      },
+      {
+       "x": -1.169,
+       "y": 0,
+       "z": -3.296
+      },
+      {
+       "x": -2.164,
+       "y": 0,
+       "z": -3.193
+      },
+      {
+       "x": -0.459,
+       "y": 0,
+       "z": -3.37
+      },
+      {
+       "x": -2.022,
+       "y": 0,
+       "z": -3.208
+      },
+      {
+       "x": -0.174,
+       "y": 0,
+       "z": -3.399
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.28,
+        "y": 2.2,
+        "z": 6.29
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot9",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.228,
+       "y": 0,
+       "z": -3.039
+      },
+      {
+       "x": 1.858,
+       "y": 0,
+       "z": -3.194
+      },
+      {
+       "x": 0.871,
+       "y": 0,
+       "z": -3.358
+      },
+      {
+       "x": 2.563,
+       "y": 0,
+       "z": -3.077
+      },
+      {
+       "x": 1.012,
+       "y": 0,
+       "z": -3.334
+      },
+      {
+       "x": 2.845,
+       "y": 0,
+       "z": -3.03
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.18,
+        "y": 2.2,
+        "z": 6.38
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot10",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -2.066,
+       "y": 0,
+       "z": -2.948
+      },
+      {
+       "x": -2.331,
+       "y": 0,
+       "z": -2.741
+      },
+      {
+       "x": -3.308,
+       "y": 0,
+       "z": -2.529
+      },
+      {
+       "x": -1.633,
+       "y": 0,
+       "z": -2.892
+      },
+      {
+       "x": -3.169,
+       "y": 0,
+       "z": -2.559
+      },
+      {
+       "x": -1.354,
+       "y": 0,
+       "z": -2.953
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.31,
+        "y": 2.2,
+        "z": 6.36
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot11",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.046,
+       "y": 0,
+       "z": -2.913
+      },
+      {
+       "x": 2.769,
+       "y": 0,
+       "z": -2.567
+      },
+      {
+       "x": 1.802,
+       "y": 0,
+       "z": -2.82
+      },
+      {
+       "x": 3.46,
+       "y": 0,
+       "z": -2.386
+      },
+      {
+       "x": 1.94,
+       "y": 0,
+       "z": -2.784
+      },
+      {
+       "x": 3.736,
+       "y": 0,
+       "z": -2.314
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.14,
+        "y": 2.2,
+        "z": 6.52
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot12",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.608,
+       "y": 0,
+       "z": -3.2
+      },
+      {
+       "x": -0.04,
+       "y": 0,
+       "z": -3.998
+      },
+      {
+       "x": -1.04,
+       "y": 0,
+       "z": -3.995
+      },
+      {
+       "x": 0.674,
+       "y": 0,
+       "z": -4
+      },
+      {
+       "x": -0.897,
+       "y": 0,
+       "z": -3.995
+      },
+      {
+       "x": 0.96,
+       "y": 0,
+       "z": -4.001
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.26,
+        "y": 2.2,
+        "z": 6.18
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ },
+ "dispatchers": [
+  {
+   "id": "dispatcher-1",
+   "name": "Peeker 1",
+   "routes": [
+    {
+     "templateId": "actor-1",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot2",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot3",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot4",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot5",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot6",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot7",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot8",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot9",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot10",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot11",
+     "streak": [
+      1,
+      1
+     ]
+    },
+    {
+     "templateId": "actor-1-spot12",
+     "streak": [
+      1,
+      1
+     ]
+    }
+   ],
+   "order": "random",
+   "maxAlive": 1,
+   "interval": [
+    1.2,
+    1.2
+   ],
+   "faceTarget": true,
+   "killDelay": [
+    1.5,
+    1.8
+   ]
+  }
+ ]
+}

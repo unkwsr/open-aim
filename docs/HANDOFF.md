@@ -116,8 +116,11 @@ Done:
 - Flash drills (M5.6, 2026-12-03): cross flash stops throw the Phoenix curveball (0.6 s pop) and the blind matches upstream (`drill_flash.cpp`): 1.1 s max scaled by the 50/65 yaw and 34/54 pitch curves, a 0.0675 floor, the 120 degree turn-away check and wall/smoke occlusion. The client draws the curveball, its burst and the whiteout with a hole toward the pop (`drill_draw.cpp`, `frame_loop.cpp`); `tools/ui/capture-flash.ps1` captures it through `--play-test`. Results carry `flashesFaced`, `flashesBlinded` and `flashBlindSeconds`. The two shipped flash drills complete in the headless run.
 - Creator (M7, 2026-12-03): `engine/sim/src/studio_*.cpp` ports app/studio/drill.js and arena.js at `f74986c`
   (constructors, normalize, item names, compile, Dot cards, zones, trades, triggers, waves, copycat tracks,
-  export/import). `aimval_tests --test-case="*Creator*"` compares 22 compiled range fixtures with docs generated
-  by upstream `drill.js`: zones, random spots, start trades, trades with spots and wave trades are included. Zones are
+  export/import). `aimval_tests --test-case="*Creator*"` compares 24 compiled range fixtures with docs generated
+  by upstream `drill.js`: zones, random spots, start trades, trades with spots and wave trades are included, plus a
+  peeker with a Phoenix flash and one with a flash, a zone and a spot. The curveball reach uses upstream's speed keys
+  on normalized flight time f / 0.6, so the slowdown starts at 0.3 s and reaches x0.7 at the 0.6 s pop; the no-zone
+  star lands at x -0.24, z 6.38. Zones are
   covered for a zone plus extra spots (with and without turn, far from the wall) and for a dot on a wall. The
   comparison is exact, random picks included, because `tools/studio/verify-upstream.mjs` pins Math.random to the
   same mt19937_64 stream AimVal uses. ctest runs it as `aimval_studio_upstream` against `aimval_drills
@@ -129,14 +132,20 @@ Done:
   import without errors, and the checked counts match: the four Pearl peekers keep 4 dispatchers and 41 routes,
   and a 19-spawner pre-aim drill keeps 19 spawners plus its 3-route dispatcher. Wave dispatchers are rejected
   with an error instead of being merged.
-  Import and export are stable: ctest `aimval_studio_roundtrip` (`tools/studio/roundtrip.mjs`) re-imports and
-  re-exports all 35 shipped creator scenarios four times and requires the same spawners, dispatchers, routes and
-  actors as the shipped scene, with every Creator field unchanged (generated item ids and the fields pointing at
-  them are new on each import by design). Peek spots keep their spot instead of the end of the A-D strafe,
-  speedScale keeps the Creator default as null, note/shareCode no longer grow or rehash, and a peeker's random
-  strafe-or-hold stays random instead of doubling its spots; a Runner keeps the route on its extra spots.
+  Import and export are stable from the first import: ctest `aimval_studio_roundtrip`
+  (`tools/studio/roundtrip.mjs`) imports every shipped creator scenario, then exports and re-imports it four times,
+  and compares the first import with every re-import, not only the later passes. It requires the same spawners,
+  dispatchers, routes and actors as the shipped scene and every Creator field unchanged (generated item ids and the
+  fields pointing at them are new on each import by design). A regression there fails the check, and it caught the
+  first export moving data: peekers that do not respawn picked up route points and a back flag, a 49 point peek route
+  shrank to 4, copycat tracks rose 0.3 m, a note grew when the generated summary differed from the shipped text, and
+  an industrial block colour fell back from #48606d to #202024. Peek spots keep their spot instead of the end of the
+  A-D strafe, speedScale keeps the Creator default as null, note/shareCode no longer grow or rehash, and a peeker's
+  random strafe-or-hold stays random instead of doubling its spots; a Runner keeps the route on its extra spots.
   Zones sample hidden points at least 0.6 m apart (0.4 m on a wall, counting height) and follow the map floor
-  when a floor lookup is passed, dropping points off the floor.
+  when a floor lookup is passed, dropping points off the floor. The Creator screen and its export pass no floor
+  lookup (null), the same as upstream's `tools/export-studio-drills.mjs`, so zone points on a map are not floor
+  snapped until a caller passes a lookup.
   Wave drills now export too (actor names in wave dispatchers are "Holder 0" upstream, so the exporter matches
   them through the dispatcher id).
   RmlUi Creator screen (`game/screens/screen_creator.cpp`, `creator.rml`): packed minimap (a real PNG in
@@ -150,7 +159,7 @@ Done:
   Play evidence: exporting the `range-holder` fixture and running `--play-test` completed a 60 s round with
   30 kills and score 32412 (`build/validation/m7/creator-play.json`).
   Gate state: compile is automated and exact against upstream's compiler, export is accepted by upstream's
-  scenario checker, and import and export keep all 35 shipped scenarios identical over four passes. The M7 gate
+  scenario checker, and import and export keep all 35 shipped scenarios identical from the first import. The M7 gate
   is still not passed. The missing gate piece is the human play pass in upstream openVaim (and its reverse),
   which needs a real mouse. Wave playback, in-game copycat take capture and the textured Detailed view are still
   M7.2/M7.3 work; the minimap is also still stretched to the stage. Repro steps for the play pass are under

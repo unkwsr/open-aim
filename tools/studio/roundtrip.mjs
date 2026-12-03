@@ -5,10 +5,12 @@
 // Imports every creator-*.json scenario, exports it, and imports and exports it
 // four more times. The scene structure (spawners, dispatchers, routes, actors)
 // must match the shipped scene on every pass, and every Creator drill field must
-// stay the same from the second import on. Generated item ids and the fields that
-// point at them (tradeOf, wave bot refs) are the only exceptions: they are new on
-// every import by design. Exit 77 when the upstream scenarios are missing (ctest
-// skip). Needs build/dev/apps/tests/aimval_drills.exe by default.
+// match the FIRST import, not just the second one: a first export that moves a
+// peek route, a copycat track or a note is drift too. Generated item ids and the
+// fields that point at them (tradeOf, wave bot refs) are the only exceptions:
+// they are new on every import by design. Exit 77 when the upstream scenarios
+// are missing (ctest skip). Needs build/dev/apps/tests/aimval_drills.exe by
+// default.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -98,7 +100,9 @@ for (const file of files) {
     run(["--studio-import", path.join(scenarios, file), drill]);
     const original = structure(path.join(scenarios, file));
     const structures = [];
-    const drills = [];
+    // The first import is the baseline: the first export is already part of the
+    // loop, so a field that only moves on that first trip must fail here.
+    const drills = [flatten(readJson(drill))];
     for (let pass = 1; pass <= 4; pass += 1) {
       const exported = path.join(work, `${name}-${pass}.scenario.json`);
       run(["--studio-export", drill, exported]);
@@ -149,4 +153,6 @@ if (failures) {
   console.error(`FAIL ${failures} of ${files.length} Creator scenarios change on import and export`);
   process.exit(1);
 }
-console.log(`PASS all ${files.length} Creator scenarios keep their scene and fields over four passes`);
+console.log(
+  `PASS all ${files.length} Creator scenarios keep their scene and fields from the first import over four passes`,
+);

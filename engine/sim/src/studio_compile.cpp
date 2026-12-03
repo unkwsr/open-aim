@@ -449,40 +449,44 @@ json plan(const json& bot, const ScenePoint& start, bool once)
 double phoenix_reach()
 {
     // app/studio/drill.js PHOENIX_REACH @f74986c: the game's 0.6 s curveball path.
+    // PHX_SPEED is keyed on f / PHX.fuse, so the slowdown starts at 0.3 s and
+    // reaches x0.7 at the 0.6 s pop, not from 0.5 s on.
     constexpr double speed = 20.0;
     constexpr double dt = 0.042857;
     constexpr double bend_time = 0.6;
+    constexpr double fuse = 0.6;
     constexpr double up_arc = 6.0 * 3.14159265358979323846 / 180.0;
-    const auto key_at = [](const std::array<std::array<double, 2>, 2>& keys, double x) {
+    const auto key_at = [](const auto& keys, double x) {
         if (x <= keys[0][0]) {
             return keys[0][1];
         }
-        if (x <= keys[1][0]) {
-            const double a = keys[0][0];
-            const double va = keys[0][1];
-            const double b = keys[1][0];
-            const double vb = keys[1][1];
-            return b == a ? vb : va + (vb - va) * (x - a) / (b - a);
+        for (std::size_t i = 1; i < keys.size(); ++i) {
+            if (x <= keys[i][0]) {
+                const double a = keys[i - 1][0];
+                const double va = keys[i - 1][1];
+                const double b = keys[i][0];
+                const double vb = keys[i][1];
+                return b == a ? vb : va + (vb - va) * (x - a) / (b - a);
+            }
         }
-        return keys[1][1];
+        return keys[keys.size() - 1][1];
     };
     const std::array<std::array<double, 2>, 2> turn{{{0, -25}, {bend_time, 90}}};
-    const std::array<std::array<double, 2>, 2> speed_keys{{{0, 1}, {0.5, 1}}};
+    const std::array<std::array<double, 2>, 3> speed_keys{{{0, 1}, {0.5, 1}, {1, 0.7}}};
     double x = 0;
     double y = 0;
     double z = 0;
     double f = 0;
-    for (int i = 0; i < 256 && f < 0.6; ++i) {
-        const double h = std::min(dt, 0.6 - f);
+    for (int i = 0; i < 256 && f < fuse; ++i) {
+        const double h = std::min(dt, fuse - f);
         const double m = key_at(turn, std::min(f, bend_time)) * 3.14159265358979323846 / 180.0;
-        const double g = speed * 1.0 * (f < 0.5 ? 1.0 : 1.0 - 0.3 * ((f - 0.5) / 0.1));
+        const double g = speed * 1.0 * key_at(speed_keys, f / fuse);
         const double p = std::cos(up_arc) * g * h;
         x += std::cos(m) * p;
         z += std::sin(m) * p;
         y += std::sin(up_arc) * g * h;
         f += h;
     }
-    (void)speed_keys;
     return std::hypot(x, z);
 }
 

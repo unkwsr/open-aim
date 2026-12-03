@@ -103,7 +103,8 @@ TEST_CASE("Creator compile matches upstream for range fixtures")
              "range-onebyone", "range-dot", "range-clear", "range-zone", "range-spots",
              "range-trade-start", "range-spots-trade", "range-spots-trade-start",
              "range-waves-trade", "range-waves-trade-start", "zone-spot", "zone-turn-spot",
-             "zone-spot-far", "zone-dot-wall"}) {
+             "zone-spot-far", "zone-dot-wall", "range-peek-flash",
+             "range-peek-flash-zone-spot"}) {
         CAPTURE(name);
         const auto drill = load_fixture(name);
         const auto compiled = av::sim::compile(drill);

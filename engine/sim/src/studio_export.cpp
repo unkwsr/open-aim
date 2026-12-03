@@ -537,10 +537,14 @@ nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t see
     std::string description;
     const auto note = trim(collapse_space(text(source, "note")));
     if (!note.empty()) {
-        // An imported drill's note is the exported description, which already
-        // ends with this summary. Keep it instead of appending the summary again.
-        if (note.size() >= summary.size()
-            && note.compare(note.size() - summary.size(), summary.size(), summary) == 0) {
+        // An imported drill's note is the scene's description, already written
+        // by the exporter that shipped it. Keep it verbatim, even when the
+        // compiled bots now summarize differently (some shipped texts are
+        // stale, e.g. "4 bots" on a 27 bot drill), so import and export reach a
+        // fixed point on the first pass.
+        const bool generated = note.size() >= summary.size()
+            && note.compare(note.size() - summary.size(), summary.size(), summary) == 0;
+        if (imported_code || generated) {
             description = note;
         } else {
             description = note.substr(0, 160) + " " + summary;
@@ -677,6 +681,20 @@ StudioDrill import_drill_impl(const DrillFile& file)
         return file.doc.environment.map.has_value() == false
             && (block.id == "ground" || block.id.starts_with("arena-"));
     };
+    // A compiled block's color comes from its surface (drill.js surfaceFor), not
+    // from the item's color. Recover the surface so the palette and the
+    // industrial tile style survive a re-export; without this an industrial
+    // #48606d block came back as the default #202024 wall color.
+    const auto keep_surface = [](const SceneBlock& block, json& item) {
+        if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
+            item["surface"] = "industrial";
+        } else if (block.surface) {
+            item["surface"] = *block.surface == "plain" ? "plain" : "tile";
+        }
+        if (block.surfaceScale) {
+            item["surfaceScale"] = *block.surfaceScale;
+        }
+    };
     for (const auto& block : file.doc.blocks) {
         if (is_arena_block(block)) {
             continue;
@@ -689,6 +707,8 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 {"color", block.color}};
             if (block.bulletCollidable.value_or(true) == false) {
                 wall["invisible"] = true;
+            } else {
+                keep_surface(block, wall);
             }
             drill["items"].push_back(wall);
             continue;
@@ -718,6 +738,8 @@ StudioDrill import_drill_impl(const DrillFile& file)
         }
         if (block.bulletCollidable.value_or(true) == false) {
             item["invisible"] = true;
+        } else {
+            keep_surface(block, item);
         }
         drill["items"].push_back(item);
     }
@@ -853,7 +875,15 @@ StudioDrill import_drill_impl(const DrillFile& file)
         } else if (const auto* path = behavior_named(actor, "path")) {
             if (const auto* data = path->as<PathBehavior>()) {
                 json route = json::array();
-                for (const auto& point : data->waypoints) {
+                // A peeker's path is [cover, spot, A-D strafe steps...] (drill.js
+                // plan). The Creator keeps [cover, spot] and regenerates the
+                // strafe from peekWidth, so a shipped 49 point route must not
+                // shrink to the 4 points the export happens to write.
+                const std::size_t count = move == "peek"
+                    ? std::min<std::size_t>(2, data->waypoints.size())
+                    : data->waypoints.size();
+                for (std::size_t i = 0; i < count; ++i) {
+                    const auto& point = data->waypoints[i];
                     route.push_back(json{{"x", point.x}, {"y", point.y}, {"z", point.z},
                         {"wait", 0}});
                 }
@@ -867,6 +897,16 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;
                 if (std::abs(scale - fallback) > 1e-9) {
                     bot["speedScale"] = scale;
+                }
+                // A looping path carries its respawn in its own behavior, not in
+                // the cross one: mode never means the bot does not come back.
+                if (const auto* again = behavior_named(actor, "respawn")) {
+                    if (const auto* respawn = again->as<RespawnBehavior>()) {
+                        bot["back"] = respawn->respawns();
+                        if (respawn->respawns()) {
+                            bot["backAfter"] = respawn->delay.min;
+                        }
+                    }
                 }
             }
         }
@@ -900,8 +940,10 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 // The scene stores world positions rounded to 2 decimals and the
                 // track is relative to the bot, so the reverse can land on a
                 // rounding tie. Re-export the fixed point of that round trip, so a
-                // second import and export keeps the same numbers.
-                for (int pass = 0; pass < 16; ++pass) {
+                // second import and export keeps the same numbers. The walk can
+                // take more than a few steps when a coordinate sits just inside a
+                // 0.01 m boundary (icebox-hold-site needs 20), so allow plenty.
+                for (int pass = 0; pass < 128; ++pass) {
                     std::vector<double> rebuilt(points.size());
                     for (std::size_t i = 0; i + 6 <= points.size(); i += 6) {
                         rebuilt[i] = round2(bx + side.x * points[i] + toward.x * points[i + 2]);
@@ -1061,11 +1103,19 @@ StudioDrill import_drill_impl(const DrillFile& file)
             drill["items"].push_back(targets);
             continue;
         }
-        const json at = json{{"x", spawner.position.x},
-            {"y", spawner.position.y - 0.3}, {"z", spawner.position.z},
-            {"floor", spawner.position.y - 0.3}};
+        // A ground snapped spawner sits 0.3 m above the floor (the game drops
+        // the bot). A copycat's spawner keeps the recording's own height, so its
+        // position is the bot's y and subtracting 0.3 there moved every track up
+        // one 0.3 m step per pass.
+        const double feet = round2(spawner.position.y
+            - (spawner.groundSnap.value_or(true) ? 0.3 : 0.0));
+        const json at = json{{"x", spawner.position.x}, {"y", feet},
+            {"z", spawner.position.z}, {"floor", feet}};
         json bot = make_bot(*actor, at);
-        bot["delay"] = spawner.spawnDelay.min;
+        // The compiler clamps a spawner's delay to 0.05 s (drill.js 1358), so an
+        // imported 0.05 is the Creator default 0; keep it 0 on both passes.
+        const double delay = spawner.spawnDelay.min;
+        bot["delay"] = delay <= 0.05 + 1e-9 ? 0.0 : delay;
         if (spawner.trigger) {
             bot["trigger"] = json{{"a", point2_json(spawner.trigger->ax, spawner.trigger->az)},
                 {"b", point2_json(spawner.trigger->bx, spawner.trigger->bz)}};
@@ -1295,7 +1345,8 @@ StudioDrill import_drill_impl(const DrillFile& file)
                         number(trigger["b"], "z", 0.0))}};
                 if (dispatcher.contains("spawnDelay") && dispatcher["spawnDelay"].is_array()
                     && dispatcher["spawnDelay"].size() == 2) {
-                    bot["delay"] = dispatcher["spawnDelay"][0];
+                    const double delay = dispatcher["spawnDelay"][0].get<double>();
+                    bot["delay"] = delay <= 0.05 + 1e-9 ? 0.0 : delay;
                 }
             }
             const auto index = add_bot(std::move(bot), actors);
