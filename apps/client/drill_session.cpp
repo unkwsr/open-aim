@@ -293,7 +293,8 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
     bursts_.push_back({head->first->point, index, seconds});
 }
 
-DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
+DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
+                           std::string agent)
     : rules_(root / "data/rulesets"),
       drill_(load_client_drill(root, drill)),
       bodies_(DrillBodies::load(rules_ / "upstream-drills.json")),
@@ -307,9 +308,11 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
                                       : CollisionWorld::load_map(collision_path_, blocks_)),
       projectiles_(projectile_world(collision_path_, projectile_blocks_)),
       ground_(drill_ground(collision_path_, blocks_, movement_.capsule().walkableNormal)),
+      agent_(std::move(agent)),
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_, {.rank = std::string(rank_ids.at(rank)),
-                                        .botGround = &ground_}),
+                                        .botGround = &ground_,
+                                        .agent = av::sim::agent_from_string(agent_)}),
       loadout_(weapons_, DrillLoadoutRules::load(rules_ / "player-loadout.json"),
                drill_.doc.rules.weapon),
       previous_time_(round_.result().time),
@@ -339,6 +342,7 @@ void DrillSession::resume()
     held_.reset();
     click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
     ads_held_ = false;
+    ability_edge_.fill(false);
     pending_slot_.reset();
     intent_.zoom = 0;
     aim_spring_.reset();
@@ -370,6 +374,18 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             alternate_ |= bound("ads", edge.key);
             if (fresh_down && bound("ads", edge.key)) {
                 ads_down = true;
+            }
+            // Ability edges latch for the next simulation tick. A render frame can
+            // advance zero or several ticks, so a press must not be lost or repeated.
+            if (fresh_down) {
+                ability_edge_[0] = ability_edge_[0] || bound("ability1", edge.key);
+                ability_edge_[1] = ability_edge_[1] || bound("ability2", edge.key);
+                ability_edge_[2] = ability_edge_[2] || bound("ability3", edge.key);
+                ability_edge_[3] = ability_edge_[3] || bound("ultimate", edge.key);
+                for (const auto slot : {DrillWeaponSlot::primary, DrillWeaponSlot::secondary,
+                                        DrillWeaponSlot::melee}) {
+                    ability_edge_[4] = ability_edge_[4] || bound(equip_action(slot), edge.key);
+                }
             }
             // port: app/site/next/js/OkAdunfX.js (beautified 433, equip slot actions) @f74986c
             // An edge request, never a held-key repeat, keeps rebinding through player.binds.
@@ -429,6 +445,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.movement.walk = pressed("walk");
     intent_.movement.crouch = pressed("crouch");
     intent_.fire = pressed("fire");
+    intent_.glide = pressed("jump");
 }
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
@@ -445,6 +462,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // port: app/site/local/weapon-loadout.mjs (select) @f74986c
         // port: app/site/next/js/CnrSARj_.js (switch request at the tick boundary) @f74986c
         if (const auto requested = std::exchange(pending_slot_, std::nullopt)) {
+            round_.cancel_ability_weapon();
             if (auto selection = loadout_.select(*requested, round_.weapon_state())) {
                 round_.equip(selection->weapon, selection->state, selection->readySeconds);
                 equip_start_ = result().time;
@@ -452,6 +470,11 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         auto input = intent_;
+        input.ability1 = std::exchange(ability_edge_[0], false);
+        input.ability2 = std::exchange(ability_edge_[1], false);
+        input.ability3 = std::exchange(ability_edge_[2], false);
+        input.ultimate = std::exchange(ability_edge_[3], false);
+        input.weaponSelect = std::exchange(ability_edge_[4], false);
         input.fire = !release_fire_ && (click_ || intent_.fire);
         input.movement.jump = std::exchange(jump_, false);
         input.reload = std::exchange(reload_, false);

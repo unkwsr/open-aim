@@ -12,6 +12,8 @@ add_executable(aimval_tests
     sim_studio_tests.cpp
     sim_drill_tests.cpp
     sim_drill_trace.cpp
+    sim_abilities.cpp
+    sim_ability_trace.cpp
     net_moves.cpp
     duel_round.cpp
     net_duel.cpp
@@ -86,6 +88,9 @@ endforeach()
 add_test(NAME aimval_drill_traces COMMAND aimval_tests --trace)
 set_tests_properties(aimval_drill_traces PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain
     LABELS slow)
+
+# M8 ability traces replay the full drill sim and fail on any state or event drift.
+add_test(NAME aimval_ability_traces COMMAND aimval_tests --ability-trace)
 
 add_executable(aimval_drills sim_scene_doc_cli.cpp sim_drill_cli.cpp)
 set_property(SOURCE sim_scene_doc_cli.cpp APPEND PROPERTY

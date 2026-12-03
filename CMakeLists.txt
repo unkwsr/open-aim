@@ -46,6 +46,7 @@ target_sources(av_sim PRIVATE
     engine/sim/src/weapons.cpp engine/sim/src/weapon_rules.cpp engine/sim/src/weapon_spray.cpp)
 target_sources(av_sim PRIVATE engine/sim/src/hitscan.cpp engine/sim/src/projectile_world.cpp)
 target_sources(av_sim PRIVATE engine/sim/src/drill_body.cpp)
+target_sources(av_sim PRIVATE engine/sim/src/abilities.cpp)
 target_sources(av_sim PRIVATE
     engine/sim/src/drill_behavior.cpp
     engine/sim/src/drill_bot_effects.cpp

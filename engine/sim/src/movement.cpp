@@ -135,7 +135,7 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     const bool airborne = !player.grounded;
     const double lastVertical = player.velocity.y;
     if (airborne) {
-        player.velocity.y -= gravity_ * tick_seconds;
+        player.velocity.y -= gravity_ * modifiers.gravityScale * tick_seconds;
     }
     const double rise = 0.5 * (lastVertical + player.velocity.y) * tick_seconds;
     const double magnitude = length(input.strafe, input.forward);
@@ -145,7 +145,9 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     const Vec3 wish(cosine * right - sine * forward, 0, -sine * right - cosine * forward);
 
     const double gunRatio = modifiers.weaponRunSpeed / base_.maxSpeed;
-    if (airborne) {
+    if (modifiers.forceVelocity) {
+        // A forced slide keeps its captured horizontal velocity.
+    } else if (airborne) {
         const bool diagonal = std::abs(right) > diagonalAxisMin_
             && std::abs(forward) > diagonalAxisMin_;
         air_velocity(player, wish, magnitude > 0, diagonal, gunRatio);
@@ -166,6 +168,8 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     const auto collision = world.move(player.position + offset, displacement, capsule_,
                                       player.grounded);
     player.position = collision.center - offset;
+    player.hitWall = collision.hitWall;
+    player.wallNormal = collision.wallNormal;
     if (collision.hitWall) {
         const Vec3 normal = collision.wallNormal;
         const double toward = player.velocity.x * normal.x + player.velocity.z * normal.z;

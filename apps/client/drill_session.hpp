@@ -134,7 +134,8 @@ private:
 
 class DrillSession {
 public:
-    DrillSession(const std::filesystem::path& root, const Drill& drill, int rank);
+    DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
+                 std::string agent = "jett");
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
     void advance(double elapsed, DrillAudio* audio);
@@ -189,6 +190,7 @@ private:
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
+    std::string agent_;
     av::sim::DrillRound round_;
     DrillLoadout loadout_;
     std::optional<int> pending_slot_;
@@ -207,6 +209,7 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     bool jump_{}, reload_{}, alternate_{}, click_{}, release_fire_{}, ads_held_{};
+    std::array<bool, 5> ability_edge_{}; // C, Q, E, X, weapon select.
     std::uint64_t previous_shots_{};
     bool script_fire_{}, script_walk_{};
     std::optional<double> script_target_since_;

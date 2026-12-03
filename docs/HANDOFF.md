@@ -1,5 +1,48 @@
 # Handoff
 
+## M8 agents and abilities on 2026-12-03
+
+M8.1 to M8.3 are implemented for the simulation. `engine/sim/abilities.hpp` and
+`abilities.cpp` add the shared state, normalized input, ordered event list and view; each
+player owns `AbilityState` beside movement and weapon state. Values live under `abilities`
+in `data/rulesets/upstream.json`, and the scene keys `rules.agent` and `rules.abilities`
+select or disable a kit. `DrillOptions::agent` carries the Collection choice, and
+`DrillSession` now passes it and maps the ability1/2/3/ultimate and held jump edges.
+
+- Jett (M8.1): Tailwind prime, 7.5 s primed window, 0.45 s dash with the 45 m/s curve times
+  the 0.945 gain, acceleration, 0.85 braking start, 0.15 s stop and the 50 degree wall stop;
+  Updraft 11.5 m/s on the ground down to 7 m/s two metres up, 0.1 to 0.35 s force and 0.6 s
+  recovery; glide gravity 0.06, speed 0.8 and the 0.35 m floor gate; Blade Storm five knives,
+  single-throw kill refill and the remaining-knife burst. Cloudburst is outside M8.1.
+- Neon (M8.2): High Gear on E with the 0.6 s equip delay, 1.35x on 6.75 m/s unarmed speed,
+  0.2 s holster on toggle or fire, alt-fire slide after the 0.1 s buffer at 3 m/s minimum,
+  fixed 12 m/s for 0.6 s with forced crouch, no jump and sprint end. Fast Lane and Relay Bolt
+  do not exist in the pinned upstream kit and were not invented.
+- Chamber (M8.3): Headhunter on ability2 and Tour de Force on ultimate, temporary over the
+  held gun, same or other ability key or a weapon slot returns it, independent magazines
+  across swaps. Uses are unlimited as upstream ships them. No kill refill was added because
+  the readable kit defines none.
+
+Tick order is ability weapon toggle, ability movement/forces, movement and collision,
+ability post-movement timers and wall stops, weapon fire, damage and kill recharge. Damage
+and ammo reuse the existing weapon rules, so Blade Storm and both Chamber guns keep their
+extracted cadence, damage, ADS and penetration values.
+
+Tests: `apps/tests/sim_abilities.cpp` covers the data timings, Tailwind phases, Updraft
+charge and height curve, Neon equip/slide/holster, Chamber requests and disabled state.
+`traces/ability-*.jsonl` (seven fixtures) replay through `DrillRound` with exact ability
+state and event comparison; ctest runs them as `aimval_ability_traces`. The gate phrase
+"ability traces pass" is demonstrated by that test. Provenance is provisional: the fixtures
+are self-check drift traces generated with `aimval_tests --ability-record`, because the
+upstream recorder has no ability state or ability input capture. No upstream golden ability
+trace was recorded, and no client window was launched for M8.
+
+Not wired yet: ability HUD, ability audio, the Blade Storm and Chamber viewmodel swap in the
+client, and net snapshot or server authority for abilities in PvP. `ability_input_from_buttons`
+lets the Duel bot emit ability edges, but `PlayerInput`, snapshot encoding and the server have
+not been extended. Existing movement and drill traces still pass because a tick with no
+ability input changes no velocity or weapon state.
+
 ## Muzzle flash patch on 2026-12-03
 
 Branch `t3/fix-muzzle-flash-appearance-1`, baseline `c7e456d`. The importer previously discarded
@@ -189,6 +232,11 @@ Done:
 Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, launcher with Live and Dev channels; the first build Ryan plays is installed through it, plus the latency calibration), then PvP and Duels with the duel bot, then full parity (M6b to M10) and Valorant calibration, then skin VFX.
 
 ## Next action
+
+M8 follow-ups: capture upstream ability traces by extending `tools/trace` (ability state and
+normalized ability inputs) and then replace the self-check fixtures; wire the Jett, Neon and
+Chamber HUD, audio and ability viewmodels in the client; and extend PvP input, snapshot and
+server authority before abilities are usable in Duels.
 
 M7.2 and M7.3 still need the copied take recording in a recording round, the wave playback controller
 in `DrillRound`, the textured Detailed view, and the manual upstream play pass for the M7 gate.

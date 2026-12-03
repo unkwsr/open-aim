@@ -48,6 +48,9 @@ struct PlayerState {
     double landSlowElapsed = 0;
     double landSlowIntensity = 0;
     bool inKillVolume = false;
+    // Set by the last movement step for ability wall handling.
+    bool hitWall = false;
+    Vec3 wallNormal{};
 };
 
 struct MovementPose {
@@ -59,6 +62,10 @@ struct MovementPose {
 struct MovementModifiers {
     double weaponRunSpeed;
     double zoomMoveRatio = 1;
+    // Abilities may scale gravity (Jett glide) or hand movement a fixed velocity
+    // (Neon slide). Both stay deterministic and are ignored by ordinary ticks.
+    double gravityScale = 1;
+    bool forceVelocity = false;
 };
 
 class MovementRules {

@@ -809,7 +809,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto chosen = menus->selected();
                         const int rank = menus->settings().rank;
                         load_off_window_thread([&] {
-                            drill.emplace(root, chosen, rank);
+                            drill.emplace(root, chosen, rank, menus->ui_prefs().agent);
                             preload_viewmodels(*drill);
                             active_skin = drill_skin.id;
                             if (!drill_draw) {

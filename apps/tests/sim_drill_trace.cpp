@@ -10,6 +10,7 @@ using namespace av::sim::test;
 using nlohmann::json;
 
 int aimval_weapon_main(int argc, char** argv);
+int run_ability_trace(int argc, char** argv);
 
 namespace {
 
@@ -194,6 +195,10 @@ int replay_trace(const fs::path& path)
 
 int main(int argc, char** argv)
 {
+    if (argc >= 2 && (std::string_view(argv[1]) == "--ability-trace"
+                      || std::string_view(argv[1]) == "--ability-record")) {
+        return run_ability_trace(argc - 1, argv + 1);
+    }
     if (argc >= 2 && std::string_view(argv[1]) == "--trace"
         && (argc == 2 || (argc == 3 && fs::path(argv[2]).stem().string().starts_with("drill-")))) {
         if (!fs::is_directory(upstream() / "scenarios")) {

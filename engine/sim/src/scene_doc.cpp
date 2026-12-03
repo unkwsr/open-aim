@@ -961,9 +961,19 @@ SceneRules parse_rules(const json& value, std::string_view drill)
         }
         rules.moment = parsed;
     }
+    if (const auto* agent = optional_member(object, "agent")) {
+        const auto value = require_string(*agent, drill, path + ".agent");
+        if (value != "jett" && value != "neon" && value != "chamber") {
+            fail(drill, path + ".agent", "unknown agent (jett, neon or chamber)");
+        }
+        rules.agent = value;
+    }
+    if (const auto* abilities = optional_member(object, "abilities")) {
+        rules.abilities = require_bool(*abilities, drill, path + ".abilities");
+    }
     rules.extras = extras_of(object,
         {"duration", "scoring", "weapon", "playerMovable", "fireMode", "playerDeath",
-            "spawnerPick", "healOnKill", "limitedAmmo", "moment"});
+            "spawnerPick", "healOnKill", "limitedAmmo", "moment", "agent", "abilities"});
     return rules;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "av/sim/abilities.hpp"
 #include "av/sim/drill_body.hpp"
 
 #include <array>
@@ -183,6 +184,13 @@ struct DrillInput {
     bool reload = false;
     bool alternate = false;
     std::optional<int> zoom;
+    // M8 ability actions. Presses are edges; glide is the held jump button.
+    bool ability1 = false; // C
+    bool ability2 = false; // Q
+    bool ability3 = false; // E
+    bool ultimate = false; // X
+    bool glide = false;
+    bool weaponSelect = false; // 1, 2 or 3 pressed.
 };
 
 struct DrillOptions {
@@ -190,6 +198,7 @@ struct DrillOptions {
     std::optional<std::string> rank;
     bool ownDrill = false;
     const ProjectileWorld* botGround = nullptr; // Optional pawn-surface ray scene.
+    std::optional<AgentId> agent; // Player preference; a scene agent overrides it.
 };
 
 class DrillRound {
@@ -206,6 +215,8 @@ public:
     // port: app/site/next/js/CnrSARj_.js (switch request and equipTick) @f74986c
     // Apply a slot switch at a tick boundary. The caller owns the inactive slots.
     void equip(std::string_view weapon, WeaponState state, double readySeconds);
+    // Put a temporary ability weapon away and restore the saved loadout weapon.
+    void cancel_ability_weapon();
     [[nodiscard]] std::uint64_t tick() const;
     [[nodiscard]] const PlayerState& player() const;
     [[nodiscard]] const WeaponState& weapon_state() const;
@@ -222,6 +233,9 @@ public:
     [[nodiscard]] std::span<const DrillFlashThrow> flash_throws() const;
     [[nodiscard]] const DrillBlind& blind() const;
     [[nodiscard]] const FlashRules& flash_rules() const;
+    [[nodiscard]] const AbilityView& abilities() const;
+    [[nodiscard]] const AbilityState& ability_state() const;
+    [[nodiscard]] std::span<const AbilityEvent> ability_events() const;
 
 private:
     struct State;
