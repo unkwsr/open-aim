@@ -71,7 +71,7 @@ Gate: shot traces (direction, spread, hit zone, damage) pass for every gun; view
 - [x] M5.3 Behaviors: respawn, shooter, cross, strafe, replay (copycat), plus the Creator ones (waves, Dot targets, triggers) as they are listed in the parity file.
 - [x] M5.4 Rules and scoring: duration, scoring modes, fire mode, player death, spawner pick; enemy rank Iron to Radiant with records per rank.
 - [x] M5.5 Results: score, time, hit rate, shooting-error graph; round replay recorder and viewer; history in SQLite.
-- [ ] M5.6 Flash drills (flash effect and turn-away check).
+- [x] M5.6 Flash drills (flash effect and turn-away check).
 
 Gate: all 104 drills load and complete in a scripted headless run; drill traces pass.
 

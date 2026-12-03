@@ -129,10 +129,41 @@ void restart_cross(Bot& bot, const CrossBehavior& cross, const Frame& frame)
     bot.cross = {};
     bot.cross.index = 1;
     bot.crossAt = never;
+    bot.flashThrow = {};
     bot.view.health = bot.fullHealth;
     if (const double delay = pause_at(cross.pauses, 0); delay > 0) {
         bot.cross.pauseUntil = frame.elapsed + delay;
     }
+}
+
+const BehaviorFlashStop* flash_at(const CrossBehavior& cross, std::size_t index)
+{
+    for (const auto& flash : cross.flashStops) {
+        if (flash.at == static_cast<double>(index)) {
+            return &flash;
+        }
+    }
+    return nullptr;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 1066400-1066600) @f74986c
+// Phoenix curveball launch: the curve bends the throw, and `wait` holds the bot after
+// it leaves the hand. Other agents exist upstream (kayo, breach, skye, yoru, vyse), but
+// no shipped drill uses them, so every flash drill throws the Phoenix arc.
+void launch_flash(Bot& bot, const BehaviorFlashStop& flash, const Frame& frame)
+{
+    const auto& rules = frame.settings.flash;
+    auto& throw_ = bot.flashThrow;
+    throw_.active = true;
+    throw_.resolved = false;
+    throw_.thrownAt = frame.elapsed;
+    throw_.detonateAt = frame.elapsed + rules.pop;
+    throw_.origin = bot.view.position + bot.view.offset + Vec3{0, rules.throwHeight, 0};
+    throw_.target = point(flash.target);
+    throw_.right = flash.curve.value_or("right") != "left";
+    flash_throw_curve(rules, throw_.origin, throw_.target, throw_.right, throw_.yaw,
+                      throw_.scale);
+    bot.cross.pauseUntil = frame.elapsed + std::max(0.0, flash.wait);
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44679-44771) @f74986c
@@ -164,6 +195,14 @@ void cross_step(Bot& bot, const CrossBehavior& cross, const Frame& frame)
     if (frame.elapsed < state.pauseUntil) {
         return;
     }
+    if (state.pendingFlash >= 0) {
+        // The leg pause ran out: throw the held flash and pause for its own wait.
+        if (const auto* flash = flash_at(cross, static_cast<std::size_t>(state.pendingFlash))) {
+            launch_flash(bot, *flash, frame);
+        }
+        state.pendingFlash = -1;
+        return;
+    }
     if (state.index < cross.waypoints.size()) {
         auto stop = cross.waypoints.size();
         for (std::size_t i = state.index; i < cross.waypoints.size(); ++i) {
@@ -183,16 +222,20 @@ void cross_step(Bot& bot, const CrossBehavior& cross, const Frame& frame)
             return;
         }
         if (stop < cross.waypoints.size()) {
-            double delay = pause_at(cross.pauses, stop);
-            for (const auto& flash : cross.flashStops) {
-                if (flash.at == static_cast<double>(stop)) {
-                    delay += std::max(0.0, flash.wait);
-                    break;
-                }
-            }
-            state.pauseUntil = frame.elapsed + delay;
+            const double pause = pause_at(cross.pauses, stop);
+            const auto* flash = flash_at(cross, stop);
             state.finished = false;
             state.index = stop + 1;
+            if (pause > 0) {
+                // Upstream queues the flash behind the leg pause and throws it when the
+                // pause ends (BiMsX6Xn.js 1068200, pendingFlash).
+                state.pauseUntil = frame.elapsed + pause;
+                state.pendingFlash = flash ? static_cast<double>(stop) : -1;
+                return;
+            }
+            if (flash) {
+                launch_flash(bot, *flash, frame);
+            }
             return;
         }
     }

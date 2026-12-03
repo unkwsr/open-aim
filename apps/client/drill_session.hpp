@@ -62,6 +62,12 @@ public:
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
     [[nodiscard]] const av::sim::DrillBodies& bodies() const { return bodies_; }
     [[nodiscard]] std::span<const av::sim::DrillBot> bots() const { return round_.bots(); }
+    [[nodiscard]] std::span<const av::sim::DrillFlashThrow> flash_throws() const
+    {
+        return round_.flash_throws();
+    }
+    [[nodiscard]] const av::sim::DrillBlind& blind() const { return round_.blind(); }
+    [[nodiscard]] const av::sim::FlashRules& flash_rules() const { return round_.flash_rules(); }
     [[nodiscard]] std::span<const av::sim::Triangle> blocks() const { return blocks_; }
     [[nodiscard]] const DrillShotEffects& shot_effects() const { return shot_effects_; }
     [[nodiscard]] av::InputSample scripted_input(const PlayerSettings&, const Settings&);

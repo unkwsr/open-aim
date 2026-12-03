@@ -1,7 +1,10 @@
+#include "av/core/json.hpp"
 #include "av/sim/drill_history.hpp"
 #include "sim_drill_fixture.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <numbers>
 #include <set>
 #include <doctest/doctest.h>
 
@@ -233,6 +236,111 @@ TEST_CASE("Drill rounds accept every enemy rank and report it")
     CHECK_THROWS(DrillRound(file, test::rules, resources.bodies, resources.movement,
                             resources.weapons, world.collision, world.projectiles,
                             {.rank = "mythic"}));
+}
+
+TEST_CASE("Flash blind follows the upstream angle and turn-away checks")
+{
+    const auto rules = FlashRules::load(av::read_json(test::rules));
+    const Vec3 eye{0, 1.6, 0};
+    const Vec3 source{0, 2.2, -10};
+
+    const auto front = flash_blind(rules, {eye, 0, 0, source, false});
+    CHECK(front.blocked.empty());
+    CHECK(front.seconds == doctest::Approx(rules.maxBlind));
+    CHECK(front.yawDeg == doctest::Approx(0).epsilon(1e-9));
+    CHECK(front.fraction == doctest::Approx(1));
+
+    // A third of a radian off to the side: the yaw curve starts falling at 50 degrees.
+    const auto side = flash_blind(rules, {eye, 60 * std::numbers::pi / 180, 0, source, false});
+    CHECK(side.seconds > 0);
+    CHECK(side.seconds < rules.maxBlind);
+    CHECK(side.fraction < 1);
+
+    // Past 120 degrees the player turned away from the pop: no blind at all.
+    const auto away = flash_blind(rules, {eye, std::numbers::pi, 0, source, false});
+    CHECK(away.blocked == "turned-away");
+    CHECK(away.seconds == 0);
+
+    // Looking level while the flash sits about 50 degrees below the view: the pitch curve
+    // falls off after 34 degrees.
+    const Vec3 low{0, -5.5, -6};
+    const auto down = flash_blind(rules, {eye, 0, 0, low, false});
+    CHECK(down.blocked.empty());
+    CHECK(down.seconds > 0);
+    CHECK(down.seconds < rules.maxBlind);
+
+    CHECK(flash_blind(rules, {eye, 0, 0, source, true}).blocked == "occluded");
+    CHECK(flash_blind(rules, {eye, 0, 0, source, true}).seconds == 0);
+
+    DrillFlash flash{1, source, 1.0, 0, 0, 0, 1, {}};
+    CHECK(flash_counts_as_blind(rules, flash));
+    flash.yawDeg = 80;
+    CHECK_FALSE(flash_counts_as_blind(rules, flash));
+    flash.yawDeg = 0;
+    flash.seconds = rules.minAffectedSeconds;
+    CHECK_FALSE(flash_counts_as_blind(rules, flash));
+}
+
+TEST_CASE("Flash throw arc lands on its target")
+{
+    const auto rules = FlashRules::load(av::read_json(test::rules));
+    const Vec3 origin{1, 1.2, 2};
+    const Vec3 target{7, 1.2, -3};
+    double yaw = 0, scale = 1;
+    flash_throw_curve(rules, origin, target, true, yaw, scale);
+    const auto end = flash_arc_point(rules, origin, yaw, true, scale, rules.pop);
+    CHECK(end.x == doctest::Approx(target.x).epsilon(1e-6));
+    CHECK(end.z == doctest::Approx(target.z).epsilon(1e-6));
+    double leftYaw = 0;
+    flash_throw_curve(rules, origin, target, false, leftYaw, scale);
+    CHECK(leftYaw != doctest::Approx(yaw));
+}
+
+TEST_CASE("Flash drills pop a blind at the cross stop and turn-away skips it")
+{
+    const test::DrillResources resources;
+    const auto rules = FlashRules::load(av::read_json(test::rules));
+    const auto play = [&](double yaw, double& maxBlind) {
+        auto file = base_drill(4);
+        file.doc.playerSpawn.position = {0, 0, 0};
+        file.doc.playerSpawn.yaw = yaw;
+        auto actor = sphere_actor("flasher");
+        actor.body.shape = BodyShape::humanoid;
+        CrossBehavior cross;
+        cross.waypoints = {{0, 0, -4}, {0, 0, -6}};
+        cross.speed = 5;
+        cross.interval = {0.5, 0.5};
+        cross.respawn = true;
+        cross.flashStops.push_back({1, {0, 3, -6}, 1, std::nullopt, "left"});
+        actor.behaviors.push_back({BehaviorKind::cross, cross});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -4}));
+        const auto world = test::drill_world(file.doc,
+            resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 11});
+        DrillInput input;
+        input.movement.view = {yaw, 0};
+        while (!round.result().complete && round.tick() < 640) {
+            round.step(input);
+            maxBlind = std::max(maxBlind, round.blind().seconds);
+        }
+        return round.result();
+    };
+    double frontBlind = 0;
+    const auto front = play(0, frontBlind);
+    CHECK(front.flashesFaced > 0);
+    CHECK(front.flashesBlinded > 0);
+    CHECK(front.flashBlindSeconds > 0);
+    CHECK(frontBlind > 0.9);
+    CHECK(frontBlind <= rules.maxBlind + 1e-9);
+
+    double awayBlind = 0;
+    const auto away = play(std::numbers::pi, awayBlind);
+    CHECK(away.flashesFaced > 0);
+    CHECK(away.flashesBlinded == 0);
+    CHECK(away.flashBlindSeconds == 0);
+    CHECK(awayBlind == 0);
 }
 
 TEST_CASE("Drill history persists the best completed result per rank")

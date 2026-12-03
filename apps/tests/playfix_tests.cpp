@@ -142,7 +142,8 @@ TEST_CASE("Playfix offscreen arena renders the fresh shot and keeps the dark imp
         constexpr float sky[]{.07f, .10f, .13f, 1};
         context->ClearRenderTargetView(target.Get(), sky);
         draw.draw(context.Get(), target.Get(), nullptr, width, height, camera, {},
-                  session.blocks(), {}, seconds, {}, tracers, decals);
+                  session.blocks(), {}, seconds, {}, tracers, decals, {},
+                  av::sim::FlashRules{}, av::sim::DrillBlind{});
         context->CopyResource(staging.Get(), texture.Get());
         D3D11_MAPPED_SUBRESOURCE mapped{};
         REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));

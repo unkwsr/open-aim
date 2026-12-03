@@ -50,6 +50,7 @@ struct Settings {
     std::vector<std::array<double, 2>> growCurve, fadeCurve;
     double tagFarMeters;
     std::array<std::array<double, 4>, 3> tag;
+    FlashRules flash;
 };
 
 struct RouteState {
@@ -59,6 +60,8 @@ struct RouteState {
     bool finished = false;
     bool airborne = false;
     double vertical = 0;
+    // A cross stop whose flash waits for the leg pause to end.
+    double pendingFlash = -1;
 };
 
 struct Bot {
@@ -106,6 +109,16 @@ struct Bot {
     double speedScale = 1;
     int tagType = -1;
     double tagTime = 0;
+
+    // A flash thrown from a cross stop (M5.6). Pop is in the settings' flash rules.
+    struct FlashThrow {
+        bool active = false;
+        bool resolved = false;
+        double thrownAt = -1, detonateAt = -1;
+        Vec3 origin{}, target{};
+        double yaw = 0, scale = 1;
+        bool right = true;
+    } flashThrow;
 };
 
 struct SmokeSpec {

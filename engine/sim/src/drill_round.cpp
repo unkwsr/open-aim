@@ -36,7 +36,8 @@ Settings settings(const json& drill, const json& movement)
         movement.at("crouch").at("transitionSeconds"),
         movement.at("modes").at("crouch").at("maxSpeed"),
         smoke.at("radius"), smoke.at("expansion"), smoke.at("life"), smoke.at("fade"),
-        smoke.at("growCurve"), smoke.at("fadeCurve"), bots.at("tagFarMeters"), bots.at("tag")
+        smoke.at("growCurve"), smoke.at("fadeCurve"), bots.at("tagFarMeters"), bots.at("tag"),
+        FlashRules::load(drill)
     };
 }
 
@@ -107,6 +108,9 @@ struct DrillRound::State {
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
     std::vector<DrillHit> hits;
+    std::vector<DrillFlash> flashes;
+    std::vector<DrillFlashThrow> flashThrows;
+    DrillBlind blind;
     ResolvedShot resolved;
     std::vector<DrillBodies::Shapes> shapes;
     std::vector<ShotTarget> targets;
@@ -175,6 +179,7 @@ struct DrillRound::State {
     {
         const auto& spawn = drill.doc.playerSpawn;
         player = {};
+        blind = {};
         player.position = point(spawn.position);
         player.view.yaw = spawn.yaw;
     }
@@ -351,6 +356,52 @@ struct DrillRound::State {
         }
     }
 
+    // port: app/site/next/js/CnrSARj_.js (beautified 61100-61240) @f74986c
+    // A flash pops when its detonation tick arrives. The line from the eye to the boom is
+    // blocked by walls and smokes; the blind then depends on the player's view angles.
+    void resolve_flashes(const Frame& frame, Vec3 eye, const ProjectileWorld& walls)
+    {
+        for (auto& bot : actors) {
+            auto& throw_ = bot.flashThrow;
+            if (!throw_.active || throw_.resolved) {
+                continue;
+            }
+            if (throw_.detonateAt > frame.elapsed + 1e-9
+                || throw_.detonateAt <= frame.elapsed - tick_seconds - 1e-9) {
+                continue;
+            }
+            throw_.resolved = true;
+            const auto delta = throw_.target - eye;
+            const double distance = glm::length(delta);
+            bool blocked = false;
+            if (distance > 1e-4) {
+                for (const auto& hit : walls.crossings(eye, delta / distance, distance)) {
+                    if (hit.entering && hit.distance < distance - tuning.flash.occlusionMargin) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if (!blocked) {
+                blocked = smoke_blocks(eye, throw_.target, frame);
+            }
+            const auto blindness = flash_blind(tuning.flash,
+                {eye, player.view.yaw, player.view.pitch, throw_.target, blocked});
+            flashes.push_back({bot.view.id, throw_.target, blindness.seconds, blindness.yawDeg,
+                               blindness.pitchDeg, blindness.angleDeg, blindness.fraction,
+                               blindness.blocked});
+            ++this->result.flashesFaced;
+            if (blindness.seconds > 0) {
+                blind = {throw_.target, throw_.detonateAt, throw_.detonateAt + blindness.seconds,
+                         blindness.seconds};
+            }
+            if (flash_counts_as_blind(tuning.flash, flashes.back())) {
+                ++this->result.flashesBlinded;
+                this->result.flashBlindSeconds += flashes.back().seconds;
+            }
+        }
+    }
+
     void step(const DrillInput& input)
     {
         if (result.complete) {
@@ -382,12 +433,26 @@ struct DrillRound::State {
         spawns.clear();
         enemyShots.clear();
         hits.clear();
+        flashes.clear();
+        flashThrows.clear();
         resolved.pellets.clear();
         spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame);
         frame.actors = actors;
         for (auto& bot : actors) {
             update_bot(bot, frame);
             expired += bot.expiredTick == tick;
+        }
+        resolve_flashes(frame, eye, projectiles);
+        for (const auto& bot : actors) {
+            // Keep the throw visible for a moment past the pop so the client can draw the
+            // burst, even when the player turned away from it.
+            if (bot.flashThrow.active
+                && bot.flashThrow.detonateAt + 0.25 > frame.elapsed) {
+                const auto& throw_ = bot.flashThrow;
+                flashThrows.push_back({bot.view.id, throw_.origin, throw_.target,
+                                       throw_.thrownAt, throw_.detonateAt, throw_.yaw,
+                                       throw_.scale, throw_.right});
+            }
         }
 
         WeaponInput fire;
@@ -471,5 +536,9 @@ std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; 
 std::span<const DrillEnemyShot> DrillRound::enemy_shots() const { return state_->enemyShots; }
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
+std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }
+std::span<const DrillFlashThrow> DrillRound::flash_throws() const { return state_->flashThrows; }
+const DrillBlind& DrillRound::blind() const { return state_->blind; }
+const FlashRules& DrillRound::flash_rules() const { return state_->tuning.flash; }
 
 }

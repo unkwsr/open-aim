@@ -1710,6 +1710,73 @@
       }
     }
   },
+  "flash": {
+    "popSeconds": 0.6,
+    "maxBlindSeconds": 1.1,
+    "minFraction": 0.0675,
+    "minSeconds": 0.05,
+    "turnAwayDegrees": 120,
+    "throwHeight": 1.2,
+    "occlusionMargin": 0.05,
+    "blindedDegrees": 70,
+    "minAffectedSeconds": 0.07425,
+    "yawCurve": [
+      {
+        "t": 50,
+        "v": 1,
+        "cubic": true,
+        "arrive": -0.11685656,
+        "leave": -0.11685656
+      },
+      {
+        "t": 65,
+        "v": 0.0675
+      }
+    ],
+    "pitchCurve": [
+      {
+        "t": 34,
+        "v": 1,
+        "cubic": true,
+        "arrive": -0.09712256,
+        "leave": -0.09712256
+      },
+      {
+        "t": 54,
+        "v": 0.0675
+      }
+    ],
+    "arc": {
+      "speed": 14,
+      "timestep": 0.042857,
+      "bendTime": 0.6,
+      "upDegrees": 6,
+      "bend": [
+        [
+          0,
+          -25
+        ],
+        [
+          0.6,
+          90
+        ]
+      ],
+      "speedCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          1
+        ],
+        [
+          1,
+          0.7
+        ]
+      ]
+    }
+  },
   "scoring": {
     "killPoints": [
       1000,

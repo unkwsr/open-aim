@@ -173,6 +173,8 @@ json run_drill(const fs::path& path, const DrillResources& resources, WorldCache
         {"humanoidHits", result.humanoidHits}, {"headshots", result.headshots},
         {"expired", result.expired}, {"enemyShotsFaced", result.enemyShotsFaced},
         {"enemyShotsHit", result.enemyShotsHit}, {"damageTaken", result.damageTaken},
+        {"flashesFaced", result.flashesFaced}, {"flashesBlinded", result.flashesBlinded},
+        {"flashBlindSeconds", result.flashBlindSeconds},
         {"playerDied", result.playerDied}, {"fell", result.fell},
         {"complete", result.complete},
         {"loadMilliseconds", loadTime},

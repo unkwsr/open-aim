@@ -190,7 +190,7 @@ clone is present (env `AIMVAL_UPSTREAM`, else `<repo>/.upstream/open-aim`),
 prints a skip message when it is not, and covers the synthetic fixtures,
 including the malformed cases above.
 
-## Runtime (M5.2 to M5.5)
+## Runtime (M5.2 to M5.6)
 
 `DrillRound` (`av/sim/drill_round.hpp`, `engine/sim/src/drill_*.cpp`) plays one
 round at upstream's fixed 128 Hz. `step(DrillInput)` runs movement, bots,
@@ -207,6 +207,7 @@ from the pinned bundles; each ported function cites its bundle lines.
 | Round loop, scoring (clicking, tracking), fire mode, player health and armor, player death, kill volumes | `drill_round.cpp` | Cnr 2183-2208, 2653-2795, Ok 421-467, 9565-9627 |
 | Enemy rank Iron to Radiant | `drill_rank.cpp` | `app/enemy-rank.js` |
 | History per rank in SQLite (`%APPDATA%/AimVal/drills.sqlite3`) | `drill_history.cpp` | AimVal |
+| Flash drills: curveball throw, blind curves, turn-away check, occlusion, results counters | `drill_flash.cpp`, `drill_behavior.cpp`, `drill_round.cpp` | Bim 1063921-1065350, 245773-245800, 249570-249900, 249877 |
 
 Rules that came from the corpus rather than the milestone list:
 
@@ -227,8 +228,38 @@ Rules that came from the corpus rather than the milestone list:
   kills, shots, hits, death and the error samples; the extra counters are not persisted.
 
 Tests: `apps/tests/sim_drill_tests.cpp` (bodies, seeded picks, early end, spawn
-choice, smoke props, ranks, history) and `apps/tests/sim_drill_trace.cpp` replays
-the five drill traces (`aimval_tests --trace`, no tolerance changes).
+choice, smoke props, ranks, flash blind and turn-away, history) and
+`apps/tests/sim_drill_trace.cpp` replays the five drill traces
+(`aimval_tests --trace`, no tolerance changes).
+
+### Flash drills (M5.6)
+
+Both shipped flash drills (`ascent-dock-hold-vs-flashes-hard`,
+`haven-a-site-hold-vs-flashes-easy`) are ordinary clicking drills whose cross bots
+carry `flashStops`. The port in `drill_flash.cpp` and `drill_behavior.cpp` keeps
+upstream's numbers, all read from the `flash` block of
+`data/rulesets/upstream-drills.json`:
+
+- A cross bot that reaches a flash stop first waits out its `pauses` entry, then
+  throws a Phoenix curveball at `target` and waits `flash.wait`. The throw pops
+  `popSeconds` (0.6 s) after it leaves the hand.
+- At the pop, the eye-to-boom line is tested against walls (0.05 m margin) and
+  smokes. A blocked line is `occluded` and does not blind.
+- The blind angle is measured from the player's view at the pop. Past
+  `turnAwayDegrees` (120) the check reports `turned-away` and nothing is applied.
+- Otherwise the duration is `maxBlindSeconds` (1.1 s) times the product of the
+  yaw curve (full to 50 degrees, floor at 65) and the pitch curve (full to 34,
+  floor at 54), with a floor of 0.0675. A fraction under 0.05 is
+  `below-threshold`. Phoenix flashes ignore distance, as upstream does.
+- `DrillResult::flashesFaced`, `flashesBlinded` and `flashBlindSeconds` follow
+  upstream's stats rule: a flash counts as blinding the player when it lasts over
+  0.07425 s and the player looked within 70 degrees (`cos yaw * cos pitch`).
+- The client draws the whiteout with a hole toward the pop and fades it over the
+  last 0.35 s of the blind, plus the curveball and its burst in the scene.
+  `tools/ui/capture-flash.ps1` captures that frame through `--play-test`.
+
+Only the Phoenix curve is thrown: no shipped drill uses the other agents
+(`kayo`, `breach`, `skye`, `yoru`, `vyse`).
 
 ### Corpus run
 
@@ -247,13 +278,13 @@ settles to a stop before each tap, and otherwise alternates between an authored
 start sweep and walking straight toward the nearest live bot. It has no
 pathfinding and never takes cover.
 
-## Not done in M5.2 to M5.5
+## Not done in M5.2 to M5.6
 
 - Bot animation: hit shapes use the stationary upper and lower pose
   (`drill_body.cpp` shortcut), so bot limbs do not move during run or shoot.
   The client skeleton from `aim-agents` is a rendering task.
-- Creator waves, Dot targets and flash drills (M5.6) are not ported: no
-  shipped drill uses `waves` and the two flash drills need the flash effect.
+- Creator waves and Dot targets are not ported: no shipped drill uses `waves`.
   Non smoke props (`lockdown`) are ignored; no shipped drill uses them.
 - Mouse path and smoothness, tracking coverage graph and the round replay
-  recorder and viewer (M5.5 viewer) belong to the client.
+  recorder and viewer (M5.5 viewer) belong to the client. The results screen
+  does not show the flash counters yet; the headless report does.

@@ -29,6 +29,39 @@ constexpr char shader[] = R"(
     float4 ps(Vertex vertex) : SV_TARGET { return vertex.color; }
 )";
 
+// The blind overlay. Upstream's own whiteout shader is not in the pinned bundles (the
+// flash look setting only says "White screen when you're flashed"), so this adapts the
+// blindness overlay shape at app/site/next/js/OkAdunfX.js (beautified 154340-154560):
+// a full-screen amount, a soft edge falloff and a hole toward the effect.
+constexpr char flash_shader[] = R"(
+    cbuffer Flash : register(b0) {
+        float4 flash;  // x amount, y hole x, z hole y, w hole radius
+        float4 flash2; // x aspect, y has hole
+    };
+    struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
+    Vertex vs(uint id : SV_VERTEXID) {
+        const float2 corner[3] = {float2(-1, -1), float2(-1, 3), float2(3, -1)};
+        Vertex output;
+        output.position = float4(corner[id], 0, 1);
+        output.uv = corner[id] * 0.5 + 0.5;
+        return output;
+    }
+    float4 ps(Vertex vertex) : SV_TARGET {
+        const float2 delta = (vertex.uv - 0.5) * float2(flash2.x, 1.0);
+        const float radius = length(delta);
+        const float far = 0.5 * sqrt(flash2.x * flash2.x + 1.0);
+        const float edge = clamp((radius - 0.42) / max(far - 0.42, 1e-3), 0.0, 1.0);
+        const float shade = edge < 0.55 ? 0.45 * edge / 0.55 : lerp(0.45, 0.9, (edge - 0.55) / 0.45);
+        const float3 color = lerp(float3(1.0, 0.93, 0.86), float3(1.0, 0.98, 0.95), shade);
+        float alpha = clamp(flash.x, 0.0, 1.0);
+        if (flash2.y > 0.5) {
+            const float hole = length((vertex.uv - flash.yz) * float2(flash2.x, 1.0));
+            alpha *= smoothstep(flash.w * 0.75, flash.w * 1.15, hole);
+        }
+        return float4(color, alpha);
+    }
+)";
+
 void require(HRESULT result, const char* operation)
 {
     if (FAILED(result)) {
@@ -42,6 +75,15 @@ ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
     require(D3DCompile(shader, sizeof(shader) - 1, "Drill geometry", nullptr, nullptr,
                        entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, nullptr),
             "Cannot compile drill geometry shader");
+    return code;
+}
+
+ComPtr<ID3DBlob> compile_flash(const char* entry, const char* profile)
+{
+    ComPtr<ID3DBlob> code;
+    require(D3DCompile(flash_shader, sizeof(flash_shader) - 1, "Drill flash", nullptr, nullptr,
+                       entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, nullptr),
+            "Cannot compile drill flash shader");
     return code;
 }
 
@@ -81,6 +123,25 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     const D3D11_BUFFER_DESC constants{sizeof(XMFLOAT4X4), D3D11_USAGE_DEFAULT,
                                       D3D11_BIND_CONSTANT_BUFFER};
     require(device->CreateBuffer(&constants, nullptr, &transform_), "Create drill transform");
+
+    const auto flash_vs = compile_flash("vs", "vs_5_0");
+    const auto flash_ps = compile_flash("ps", "ps_5_0");
+    require(device->CreateVertexShader(flash_vs->GetBufferPointer(), flash_vs->GetBufferSize(),
+                                       nullptr, &flash_vs_), "Create flash vertex shader");
+    require(device->CreatePixelShader(flash_ps->GetBufferPointer(), flash_ps->GetBufferSize(),
+                                      nullptr, &flash_ps_), "Create flash pixel shader");
+    const D3D11_BUFFER_DESC flash_buffer_desc{32, D3D11_USAGE_DEFAULT,
+                                              D3D11_BIND_CONSTANT_BUFFER};
+    require(device->CreateBuffer(&flash_buffer_desc, nullptr, &flash_constants_),
+            "Create flash constants");
+    D3D11_BLEND_DESC flash_blend{};
+    flash_blend.RenderTarget[0] = {TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA,
+        D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
+        D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+    require(device->CreateBlendState(&flash_blend, &flash_blend_), "Create flash blend");
+    D3D11_DEPTH_STENCIL_DESC flash_depth{};
+    flash_depth.DepthEnable = FALSE;
+    require(device->CreateDepthStencilState(&flash_depth, &flash_depth_), "Create flash depth");
 }
 
 void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
@@ -88,7 +149,9 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      const av::MapCamera& camera, const av::MapEnvironment& environment,
                      std::span<const Triangle> blocks, std::span<const HitShape> shapes,
                      double seconds, std::span<const av::agents::Instance> agents,
-                     std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals)
+                     std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
+                     std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
+                     const DrillBlind& blind)
 {
     const bool mapped = depth != nullptr;
     if (!depth) {
@@ -211,6 +274,59 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         vertex(tracer.end + width, gold, opacity);
         vertex(tracer.end - width, gold, opacity);
     }
+    // Anti-flash drills (M5.6): the thrown curveball and its white burst.
+    // port: app/site/next/js/BiMsX6Xn.js (beautified 245773-245800, 1066400) @f74986c
+    const auto billboard = [&](Vec3 center, double size, Vec3 core, float coreAlpha,
+                               Vec3 rim, float rimAlpha) {
+        const auto toEye = eye - center;
+        const double length = glm::length(toEye);
+        if (length < .05) {
+            return;
+        }
+        const auto forward = toEye / length;
+        const auto right = glm::normalize(glm::cross(Vec3{0, 1, 0}, forward));
+        const auto up = glm::normalize(glm::cross(forward, right));
+        const auto corner = [&](int index, double scale) {
+            const double x = index == 0 || index == 3 ? scale : -scale;
+            const double y = index < 2 ? scale : -scale;
+            return center + right * x + up * y;
+        };
+        // Inner quad: the hot core. Outer quad: a soft rim that fades to nothing.
+        for (int i = 0; i < 4; ++i) {
+            vertex(corner(i, size * .35), core, coreAlpha);
+            vertex(corner((i + 1) % 4, size * .35), core, coreAlpha);
+            vertex(center, core, coreAlpha);
+        }
+        for (int i = 0; i < 4; ++i) {
+            vertex(corner(i, size), rim, 0.f);
+            vertex(corner((i + 1) % 4, size), rim, 0.f);
+            vertex(center, rim, rimAlpha);
+        }
+    };
+    for (const auto& flash : flash_throws) {
+        const double age = seconds - flash.thrownAt;
+        if (age < 0) {
+            continue;
+        }
+        const double pop = std::min(age, flashRules.pop);
+        const auto bomb = flash_arc_point(flashRules, flash.origin, flash.yaw, flash.right,
+                                          flash.scale, pop);
+        const float travel = float(std::clamp(1 - age / flashRules.pop, 0., 1.));
+        billboard(bomb, .16, Vec3{1, .96, .9}, .95f, Vec3{1, .55, .2}, .35f);
+        if (age >= flashRules.pop) {
+            const double burstAge = age - flashRules.pop;
+            if (burstAge <= .22) {
+                const double grow = .5 + burstAge * 4.5;
+                const float alpha = float(std::clamp(1 - burstAge / .22, 0., 1.));
+                billboard(flash.target, grow, Vec3{1, 1, 1}, alpha,
+                          Vec3{1, .86, .6}, alpha * .5f);
+            }
+        } else if (travel > .5) {
+            billboard(flash.origin, .22, Vec3{1, .8, .5}, float((travel - .5) * 1.6),
+                      Vec3{1, .5, .2}, .2f);
+        }
+    }
+    (void)blind;
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, true);
     }
@@ -259,6 +375,55 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     context->VSSetConstantBuffers(0, 1, transform_.GetAddressOf());
     context->PSSetShader(ps_.Get(), nullptr, 0);
     context->Draw(static_cast<UINT>(mesh_.size()), 0);
+}
+
+// Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c
+void DrillDraw::draw_blind(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                           unsigned width, unsigned height, const av::MapCamera& camera,
+                           Vec3 source, double amount)
+{
+    if (!target || width == 0 || height == 0 || amount <= .001) {
+        return;
+    }
+    const auto direction = av::map_forward(camera.yaw, camera.pitch);
+    const auto view = XMMatrixLookToRH(
+        XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
+        XMVectorSet(direction[0], direction[1], direction[2], 0), XMVectorSet(0, 1, 0, 0));
+    XMFLOAT3 local;
+    XMStoreFloat3(&local, XMVector3TransformCoord(
+        XMVectorSet(float(source.x), float(source.y), float(source.z), 1), view));
+    constexpr float degrees = 360.F;
+    const float tanX = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / degrees));
+    const float tanY = tanX * 9 / 16;
+    const float aspect = float(width) / float(height);
+    float holeX = .5F, holeY = .5F, holeRadius = 0;
+    bool hasHole = false;
+    if (local.z < -.1F) {
+        const float ndcX = local.x / -local.z / tanX;
+        const float ndcY = local.y / -local.z / tanY;
+        if (std::abs(ndcX) < 2 && std::abs(ndcY) < 2) {
+            holeX = ndcX * .5F + .5F;
+            holeY = .5F - ndcY * .5F;
+            holeRadius = std::clamp(.28F / (std::max(.1F, -local.z) * tanY), .02F, 1.5F);
+            hasHole = true;
+        }
+    }
+    const float constants[8]{float(amount), holeX, holeY, holeRadius, aspect,
+                             hasHole ? 1.F : 0.F, 0, 0};
+    context->UpdateSubresource(flash_constants_.Get(), 0, nullptr, constants, 0, 0);
+    context->OMSetRenderTargets(1, &target, nullptr);
+    context->OMSetBlendState(flash_blend_.Get(), nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(flash_depth_.Get(), 0);
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->RSSetState(raster_.Get());
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(flash_vs_.Get(), nullptr, 0);
+    context->VSSetConstantBuffers(0, 1, flash_constants_.GetAddressOf());
+    context->PSSetShader(flash_ps_.Get(), nullptr, 0);
+    context->PSSetConstantBuffers(0, 1, flash_constants_.GetAddressOf());
+    context->Draw(3, 0);
 }
 
 }

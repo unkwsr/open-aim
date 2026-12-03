@@ -55,6 +55,9 @@ struct Frame {
     std::vector<av::agents::Instance> agents;
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
+    std::vector<av::sim::DrillFlashThrow> flash_throws;
+    av::sim::DrillBlind blind;
+    std::shared_ptr<const av::sim::FlashRules> flash_rules;
     double drill_seconds{};
     unsigned visible_bots{};
     bool script_target{};
@@ -347,6 +350,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<av::Viewmodel> viewmodel;
     DrillSkin drill_skin;
     std::optional<DrillSession> drill;
+    std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::optional<OnlineSession> online;
     std::optional<av::sim::DrillBodies> online_bodies;
     std::optional<av::MapCamera> online_wait_camera;
@@ -395,6 +399,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
     };
     bool signaled_play = false, signaled_hit = false, signaled_impact = false;
+    bool signaled_flash = false;
     unsigned peak_visible_bots = 0;
 
     const auto draw = [&](Frame& frame) {
@@ -410,10 +415,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto draw_shapes = [&](ID3D11RenderTargetView* target,
                                      ID3D11DepthStencilView* depth, unsigned w, unsigned h) {
             scene_size = {w, h};
+            static const av::sim::FlashRules empty_flash;
             drill_draw->draw(renderer.context(), target, depth, w, h, frame.map_camera,
                              map_environment, drill ? std::span<const av::sim::Triangle>(drill->blocks())
                                                     : std::span<const av::sim::Triangle>{}, frame.shapes,
-                             frame.drill_seconds, frame.agents, frame.tracers, frame.decals);
+                             frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
+                             frame.flash_throws,
+                             frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), renderer.target(), renderer.width(),
@@ -439,6 +447,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
             crosshair->draw(renderer.context(), renderer.target(), renderer.width(),
                             renderer.height(), profile, hud);
         }
+        // M5.6: the flash whiteout sits over the gun and crosshair, like the real flash.
+        if (drill_draw && frame.flash_rules && frame.blind.active(frame.drill_seconds)) {
+            const double fade = std::min(.35, std::max(.05, frame.blind.seconds));
+            const double amount = std::clamp(
+                (frame.blind.until - frame.drill_seconds) / fade, 0., 1.);
+            drill_draw->draw_blind(renderer.context(), renderer.target(), renderer.width(),
+                                   renderer.height(), frame.map_camera, frame.blind.source,
+                                   amount);
+        }
         if (!frame.room_status.empty()) menus->draw_online_hud(renderer, frame.room_status);
 #ifdef AV_DEV_OVERLAY
         if (overlay) {
@@ -463,6 +480,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     signaled_impact = true;
                     test_signal("impact");
                     Sleep(250); // Keep the tracer visible for the external capture.
+                }
+                if (!signaled_flash && frame.flash_rules && frame.blind.seconds > .05
+                    && frame.blind.active(frame.drill_seconds)) {
+                    signaled_flash = true;
+                    test_signal("flash");
+                    Sleep(250); // Hold the whiteout for the external window capture.
                 }
                 if (!signaled_play && frame.script_target && frame.weapon.seconds >= .7f) {
                     signaled_play = true;
@@ -710,6 +733,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill_draw->reset(chosen.map);
                         });
                         if (quit_during_load) break;
+                        flash_rules = std::make_shared<const av::sim::FlashRules>(
+                            drill->flash_rules());
                         audio.emplace(root, playback, drill_skin.id);
                     } else {
                         drill->resume();
@@ -844,6 +869,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& effects = drill->shot_effects();
             frame.tracers.assign(effects.tracers().begin(), effects.tracers().end());
             frame.decals.assign(effects.decals().begin(), effects.decals().end());
+            frame.flash_rules = flash_rules;
+            frame.blind = drill->blind();
+            const auto throws = drill->flash_throws();
+            frame.flash_throws.assign(throws.begin(), throws.end());
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
@@ -974,6 +1003,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                            {"time", result.time}, {"shots", result.shots}, {"hits", result.hits},
                            {"kills", result.kills}, {"hit_rate", result.hit_rate()},
                            {"peak_visible_bots", peak_visible_bots},
+                           {"flashes_faced", result.flashesFaced},
+                           {"flashes_blinded", result.flashesBlinded},
+                           {"flash_blind_seconds", result.flashBlindSeconds},
                            {"complete", result.complete}, {"record_saved", record_saved},
                            {"volume", menus->settings().volume}, {"scene_size", scene_size},
                            {"viewmodel_skin", drill_skin.id},

@@ -2,6 +2,9 @@
 
 #include "av/sim/drill_body.hpp"
 
+#include <array>
+#include <string_view>
+
 namespace av::sim {
 
 struct DrillBot {
@@ -39,6 +42,101 @@ struct DrillHit {
     double damage;
 };
 
+// Anti-flash drills (M5.6). A cross bot throws a Phoenix curveball at a flash stop, and
+// the blind depends on where the player is looking when it pops. Port of
+// app/site/next/js/BiMsX6Xn.js (beautified 1063921-1065350, 249570-249900) @f74986c.
+//
+// A curve key matches upstream's `wa(n, e)` cubic sample: the incoming handle is the
+// previous key's `leave` and the outgoing handle is the next key's `arrive`, both
+// scaled by the span in seconds.
+struct FlashCurveKey {
+    double t = 0;
+    double v = 0;
+    double arrive = 0;
+    double leave = 0;
+    bool cubic = false;
+};
+
+struct FlashRules {
+    double pop = 0.6;
+    double maxBlind = 1.1;
+    double minFraction = 0.0675;
+    double minSeconds = 0.05;
+    double turnAwayDegrees = 120;
+    double throwHeight = 1.2;
+    double occlusionMargin = 0.05;
+    // A flash counts on the results screen when the player looks within this angle and
+    // the blind lasts longer than minAffectedSeconds (BiMsX6Xn.js 249877 Z5).
+    double blindedDegrees = 70;
+    double minAffectedSeconds = 0.07425;
+    std::vector<FlashCurveKey> yawCurve, pitchCurve;
+    // Phoenix throw arc, `lo` and the LS/PS curves (BiMsX6Xn.js 249620, 249700).
+    double arcSpeed = 14;
+    double arcTimestep = 0.042857;
+    double arcBendTime = 0.6;
+    double arcUpDegrees = 6;
+    std::array<std::array<double, 2>, 2> arcBend{{{0, -25}, {0.6, 90}}};
+    std::array<std::array<double, 2>, 3> arcSpeedCurve{{{0, 1}, {0.5, 1}, {1, 0.7}}};
+
+    [[nodiscard]] static FlashRules load(const nlohmann::json& drillRules);
+};
+
+struct DrillFlash {
+    std::uint32_t id = 0;
+    Vec3 source{};
+    double seconds = 0;
+    double yawDeg = 0, pitchDeg = 0, angleDeg = 0, fraction = 0;
+    // "" for a blind, otherwise "occluded", "turned-away" or "below-threshold".
+    std::string_view blocked;
+};
+
+struct DrillBlind {
+    Vec3 source{};
+    double from = -1;
+    double until = -1;
+    double seconds = 0;
+
+    [[nodiscard]] bool active(double seconds) const { return until > seconds; }
+    [[nodiscard]] double remaining(double seconds) const
+    {
+        return until > seconds ? until - seconds : 0;
+    }
+};
+
+// A flash in flight, from the bot's hand to the detonation point.
+struct DrillFlashThrow {
+    std::uint32_t id = 0;
+    Vec3 origin{};
+    Vec3 target{};
+    double thrownAt = 0;
+    double detonateAt = 0;
+    double yaw = 0;
+    double scale = 1;
+    bool right = true;
+};
+
+struct FlashBlindInput {
+    Vec3 eye{};
+    double yaw = 0;
+    double pitch = 0;
+    Vec3 source{};
+    bool blocked = false;
+};
+
+struct FlashBlind {
+    double seconds = 0;
+    double yawDeg = 0, pitchDeg = 0, angleDeg = 0, fraction = 0;
+    std::string_view blocked;
+};
+
+[[nodiscard]] FlashBlind flash_blind(const FlashRules& rules, const FlashBlindInput& input);
+[[nodiscard]] bool flash_counts_as_blind(const FlashRules& rules, const DrillFlash& flash);
+[[nodiscard]] Vec3 flash_arc_point(const FlashRules& rules, Vec3 origin, double yaw,
+                                   bool right, double scale, double seconds);
+// Solves the bend and distance scale that land the arc on `target` (kS, 249655).
+void flash_throw_curve(const FlashRules& rules, Vec3 origin, Vec3 target, bool right,
+                       double& yaw, double& scale);
+
 struct DrillKill {
     std::uint32_t id = 0;
     std::uint64_t missesBefore = 0;
@@ -62,6 +160,10 @@ struct DrillResult {
     double damageTaken = 0;
     std::vector<DrillKill> killLog;
     std::optional<int> stars; // Moment drills only, 0 to 3.
+
+    // Anti-flash drill counters, shown on the results screen when nonzero.
+    std::uint64_t flashesFaced = 0, flashesBlinded = 0;
+    double flashBlindSeconds = 0;
 
     struct ErrorSample {
         std::uint64_t tick;
@@ -111,6 +213,10 @@ public:
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;
     [[nodiscard]] std::span<const DrillHit> hits() const;
     [[nodiscard]] std::span<const PelletResult> pellets() const;
+    [[nodiscard]] std::span<const DrillFlash> flashes() const;
+    [[nodiscard]] std::span<const DrillFlashThrow> flash_throws() const;
+    [[nodiscard]] const DrillBlind& blind() const;
+    [[nodiscard]] const FlashRules& flash_rules() const;
 
 private:
     struct State;

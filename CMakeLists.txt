@@ -50,6 +50,7 @@ target_sources(av_sim PRIVATE
     engine/sim/src/drill_behavior.cpp
     engine/sim/src/drill_bot_effects.cpp
     engine/sim/src/drill_blocks.cpp
+    engine/sim/src/drill_flash.cpp
     engine/sim/src/drill_ground.cpp
     engine/sim/src/drill_history.cpp
     engine/sim/src/drill_rank.cpp
