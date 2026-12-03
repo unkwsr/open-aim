@@ -10,6 +10,7 @@ public:
     DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
     void step(const av::sim::DrillRound& round, bool alternate);
     void fire(std::string_view weapon);
+    void preload(std::string_view weapon, std::string skin);
     // The drill draws its one weapon on the first step. A weapon swap calls this so the next step
     // emits the equip cue for the new gun.
     void reset_equip() noexcept;
@@ -22,6 +23,7 @@ public:
 private:
     av::audio::Bank bank_;
     std::string skin_;
+    std::map<std::string, std::string, std::less<>> skins_;
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     bool equipped_{};

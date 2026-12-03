@@ -1053,6 +1053,12 @@ std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
     return impl_->muzzle_view_pos_;
 }
 
+void Viewmodel::prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height)
+{
+    impl_->resize(width, height);
+    if (impl_->effects) impl_->effects->prepare(target);
+}
+
 void Viewmodel::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      unsigned width, unsigned height, const ViewmodelInput& input)
 {

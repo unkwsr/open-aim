@@ -5,6 +5,7 @@
 #include "av/core/json.hpp"
 
 #include <random>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -44,12 +45,15 @@ public:
     [[nodiscard]] std::optional<std::filesystem::path> resolve(const std::string& path) const;
     // Registry skins whose declared sounds were found when the bank was built.
     [[nodiscard]] const std::vector<LocalSkin>& local_skins() const noexcept { return local_skins_; }
+    void preload(Mixer& mixer, std::string_view weapon, std::string_view skin);
     bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
-              unsigned stage = 1, std::optional<glm::vec3> position = {}, float distance = 0);
+              unsigned stage = 1, std::optional<glm::vec3> position = {}, float distance = 0,
+              bool preload = false);
 
 private:
     void add_local_skins(const nlohmann::json& registry);
     std::vector<FileLayers> layers_;
+    std::map<std::string, std::optional<std::filesystem::path>, std::less<>> resolved_;
     std::vector<LocalSkin> local_skins_;
     std::vector<Clip> arcane_fire_, arcane_equip_, arcane_reload_;
     std::vector<std::vector<Clip>> primordium_reload_;

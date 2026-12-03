@@ -377,18 +377,10 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
 
 System::~System() = default;
 
-ID3D11RenderTargetView* System::begin_hdr(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
-                                          ID3D11DepthStencilView* depth)
+void System::prepare(ID3D11RenderTargetView* target)
 {
     auto& s = *impl_;
-    s.final_view = target;
-    s.depth_view = depth;
-    if (!target) {
-        s.hdr_active = false;
-        return nullptr;
-    }
-    UINT viewport_count = 1;
-    context->RSGetViewports(&viewport_count, &s.viewport);
+    if (!target) return;
     ComPtr<ID3D11Resource> resource;
     target->GetResource(&resource);
     ComPtr<ID3D11Texture2D> texture;
@@ -406,6 +398,23 @@ ID3D11RenderTargetView* System::begin_hdr(ID3D11DeviceContext* context, ID3D11Re
         s.background = make_target(s.gpu.Get(), s.target_desc.Width, s.target_desc.Height,
                                    s.target_desc.Format, false);
     }
+}
+
+ID3D11RenderTargetView* System::begin_hdr(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                                          ID3D11DepthStencilView* depth)
+{
+    auto& s = *impl_;
+    s.final_view = target;
+    s.depth_view = depth;
+    if (!target) {
+        s.hdr_active = false;
+        return nullptr;
+    }
+    UINT viewport_count = 1;
+    context->RSGetViewports(&viewport_count, &s.viewport);
+    prepare(target);
+    ComPtr<ID3D11Resource> texture;
+    target->GetResource(&texture);
     context->OMSetRenderTargets(0, nullptr, nullptr);
     context->CopyResource(s.background.texture.Get(), texture.Get());
     const float clear[4]{0, 0, 0, 0};

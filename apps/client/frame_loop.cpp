@@ -50,6 +50,7 @@ struct Frame {
     std::int64_t dy{};
     av::MapCamera map_camera;
     av::ViewmodelInput weapon;
+    std::shared_ptr<av::Viewmodel> viewmodel;
     av::CrosshairInput hud;
     std::vector<av::sim::HitShape> shapes;
     std::vector<av::agents::Instance> agents;
@@ -346,9 +347,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::MapEnvironment map_environment;
     av::MapDrawStats map_stats;
     std::array<unsigned, 2> scene_size{};
-    std::optional<av::Viewmodel> viewmodel;
+    std::shared_ptr<av::Viewmodel> viewmodel;
+    std::array<std::shared_ptr<av::Viewmodel>, 3> slot_viewmodels;
+    std::array<DrillSkin, 3> slot_skins;
     DrillSkin drill_skin;
-    std::string viewmodel_weapon_id;
     std::string active_skin;
     std::optional<DrillSession> drill;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
@@ -370,7 +372,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (!options.viewmodel.empty()) {
         const auto root = av::executable_folder();
         const auto pack = viewmodel_pack(root, options.viewmodel);
-        viewmodel.emplace(renderer.device(), pack, root, pack.stem().string());
+        viewmodel = std::make_shared<av::Viewmodel>(renderer.device(), pack, root, pack.stem().string());
     }
     if (options.map_mode == MapMode::free_camera) {
         const auto root = av::executable_folder();
@@ -447,8 +449,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             renderer.clear(background);
             renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9);
         }
-        if (viewmodel && frame.hud.scope == 0) {
-            viewmodel->draw(renderer.context(), renderer.target(), renderer.width(),
+        if (frame.viewmodel && frame.hud.scope == 0) {
+            frame.viewmodel->draw(renderer.context(), renderer.target(), renderer.width(),
                             renderer.height(), frame.weapon);
         }
         if (crosshair) {
@@ -531,29 +533,34 @@ nlohmann::json run(const Options& options, const Settings& settings,
     };
     // port: app/collection.js (equipped skin per weapon) @f74986c
     // port: app/site/aim-viewmodel/knife.equip.json (melee draw) @f74986c
-    // Rebuild the pack for the active slot on the render-owning thread.
-    const auto refresh_viewmodel = [&](const DrillSession& session, std::uint64_t frame_id) {
-        const auto preference = session.skin_key();
-        auto selected = options.play_test
-            ? load_ui_preferences(ui_preferences_path(*options.output)).equipped_skin(preference)
-            : menus->ui_prefs().equipped_skin(preference);
-        if (preference == "melee" && selected == "default") {
-            // The Collection Tactical Knife has no pack; the generic knife pack stands in.
-            selected.clear();
+    const auto preload_viewmodels = [&](const DrillSession& session) {
+        slot_viewmodels = {};
+        slot_skins = {};
+        const auto preferences = options.play_test
+            ? load_ui_preferences(ui_preferences_path(*options.output)) : menus->ui_prefs();
+        for (int slot = 0; slot < 3; ++slot) {
+            if (session.slot_weapon(slot).empty()) continue;
+            if (slot == session.active_slot() && viewmodel) {
+                slot_skins[slot] = drill_skin;
+                slot_viewmodels[slot] = viewmodel;
+                viewmodel->prepare(renderer.target(), renderer.width(), renderer.height());
+                continue;
+            }
+            const auto preference = session.skin_key(slot);
+            auto selected = preferences.equipped_skin(preference);
+            if (preference == "melee" && selected == "default") {
+                // The Collection Tactical Knife has no pack; the generic knife pack stands in.
+                selected.clear();
+            }
+            const auto weapon = session.viewmodel_weapon(slot);
+            const auto skin = select_drill_skin(root, {weapon.begin(), weapon.end()},
+                                                {selected.begin(), selected.end()});
+            if (skin.pack.empty()) continue;
+            slot_skins[slot] = skin;
+            slot_viewmodels[slot] = std::make_shared<av::Viewmodel>(
+                renderer.device(), skin.pack, root, skin.id);
+            slot_viewmodels[slot]->prepare(renderer.target(), renderer.width(), renderer.height());
         }
-        const auto& weapon = session.viewmodel_weapon();
-        const auto skin = select_drill_skin(root, {weapon.begin(), weapon.end()},
-                                            {selected.begin(), selected.end()});
-        if (skin.pack.empty()) {
-            return;
-        }
-        if (render_thread) {
-            // The render thread may be drawing; rebuild only while it holds no frame.
-            render_thread->flush();
-            render_thread.emplace(settings.lag, draw, frame_id ? frame_id - 1 : 0);
-        }
-        viewmodel.emplace(renderer.device(), skin.pack, root, skin.id);
-        active_skin = skin.id;
     };
     bool record_saved = false;
     const auto show_results = [&] {
@@ -604,6 +611,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::size_t switch_stage{};
     bool switch_down{}, switch_up{};
     nlohmann::json switches = nlohmann::json::array();
+    nlohmann::json switch_timings = nlohmann::json::array();
     bool first_game_frame = false;
     std::uint64_t previous_frame_time{};
     std::uint64_t round_started{}, results_started{};
@@ -693,6 +701,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         audio.reset();
                         free_camera.reset();
                         viewmodel.reset();
+                        slot_viewmodels = {};
                         map_environment = pose.environment;
                         online_wait_camera = pose.camera;
                         const std::wstring weapon(connection.weapon.begin(), connection.weapon.end());
@@ -707,8 +716,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             equipped = select_drill_skin(root, weapon,
                                 std::wstring(skin.begin(), skin.end()));
                             if (!equipped.pack.empty()) {
-                                viewmodel.emplace(renderer.device(), equipped.pack, root,
-                                                  equipped.id);
+                                viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
+                                    equipped.pack, root, equipped.id);
                             }
                             crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
                         });
@@ -772,8 +781,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill_skin = select_drill_skin(root,
                                 options.viewmodel.empty() ? weapon : selected, selected);
                             if (!drill_skin.pack.empty()) {
-                                viewmodel.emplace(renderer.device(), drill_skin.pack, root,
-                                                  drill_skin.id);
+                                viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
+                                    drill_skin.pack, root, drill_skin.id);
                             }
                             crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
                         });
@@ -786,7 +795,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const int rank = menus->settings().rank;
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank);
-                            viewmodel_weapon_id = drill->viewmodel_weapon();
+                            preload_viewmodels(*drill);
                             active_skin = drill_skin.id;
                             if (!drill_draw) {
                                 drill_draw.emplace(renderer.device(), root);
@@ -797,6 +806,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         flash_rules = std::make_shared<const av::sim::FlashRules>(
                             drill->flash_rules());
                         audio.emplace(root, playback, drill_skin.id);
+                        load_off_window_thread([&] {
+                            for (int slot = 0; slot < 3; ++slot) {
+                                if (!drill->slot_weapon(slot).empty()) {
+                                    audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
+                                }
+                            }
+                        });
+                        if (quit_during_load) break;
                         if (!kill_banner) {
                             kill_banner.emplace(renderer.device(), root);
                         }
@@ -824,6 +841,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             continue;
         }
         Frame frame{id};
+        frame.viewmodel = viewmodel;
         if (render_thread) {
             render_thread->wait_for_slot(id);
         } else if (!IsIconic(window.handle())) {
@@ -940,6 +958,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             (menus ? menus->settings().left_handed
                    : options.player && options.player->left_handed);
         if (drill) {
+            const auto switch_start = av::monotonic_ns();
+            const int previous_slot = drill->active_slot();
             const auto now = av::monotonic_ns();
             const bool fast_test = options.play_test && !options.smoke &&
                                    now - round_started > 2'500'000'000;
@@ -953,9 +973,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             drill->advance(elapsed, audio ? &*audio : nullptr);
             const double alpha = drill->alpha();
-            if (drill->viewmodel_weapon() != viewmodel_weapon_id) {
-                viewmodel_weapon_id = drill->viewmodel_weapon();
-                refresh_viewmodel(*drill, id);
+            frame.viewmodel = slot_viewmodels[drill->active_slot()];
+            active_skin = slot_skins[drill->active_slot()].id;
+            if (options.switch_test && previous_slot != drill->active_slot()) {
+                switch_timings.push_back({{"slot", drill->active_slot()},
+                    {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
             frame.weapon = drill->weapon_view(alpha);
@@ -1143,6 +1165,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                {"equip_cues", audio ? audio->equip_cues : 0}}}};
         if (options.switch_test) {
             report["switch_test"] = switches;
+            report["switch_timings"] = switch_timings;
         }
     }
     return report;

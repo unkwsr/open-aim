@@ -134,6 +134,25 @@ TEST_CASE("Audio scripted drill renders an offline WAV")
     std::cout << report.dump() << '\n';
 }
 
+TEST_CASE("Audio preloaded PCM survives stopped voices and a removed source file")
+{
+    const auto path = test::root / "build/validation/preload.wav";
+    fs::create_directories(path.parent_path());
+    std::vector<float> tone(Mixer::sample_rate * Mixer::channels / 10, .25f);
+    REQUIRE(av::audio::write_wave(path, tone));
+    Mixer mixer;
+    REQUIRE(mixer.preload(path));
+    REQUIRE(mixer.preload(path));
+    fs::remove(path);
+    for (int i = 0; i < 3; ++i) {
+        REQUIRE(mixer.play(path));
+        std::array<float, 1024> samples{};
+        REQUIRE(mixer.render(samples));
+        CHECK(std::ranges::any_of(samples, [](float value) { return std::abs(value) > .01f; }));
+        mixer.stop();
+    }
+}
+
 TEST_CASE("Audio mixer pans positions and applies master volume offline")
 {
     if (!have_upstream()) {

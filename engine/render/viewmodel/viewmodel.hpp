@@ -47,6 +47,7 @@ public:
     Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
               const std::filesystem::path& root, std::string_view id);
     ~Viewmodel();
+    void prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height);
 
     void prepare(const ViewmodelInput& input);
     [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;

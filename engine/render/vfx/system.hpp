@@ -57,6 +57,7 @@ public:
     ~System();
     System(const System&) = delete;
     System& operator=(const System&) = delete;
+    void prepare(ID3D11RenderTargetView* target);
 
     // Prepares the HDR effect layer and copies `target` as the linear composite background so
     // the caller can draw gun emissives into the HDR target before `draw` adds VFX and blooms.

@@ -21,7 +21,15 @@ DrillAudio::DrillAudio(const std::filesystem::path& root, bool playback, std::st
 
 void DrillAudio::fire(std::string_view weapon)
 {
-    (void)bank_.play(mixer, av::audio::Cue::fire, weapon, skin_);
+    const auto skin = skins_.find(weapon);
+    (void)bank_.play(mixer, av::audio::Cue::fire, weapon,
+                     skin != skins_.end() ? skin->second : skin_);
+}
+
+void DrillAudio::preload(std::string_view weapon, std::string skin)
+{
+    bank_.preload(mixer, weapon, skin);
+    skins_.insert_or_assign(std::string(weapon), std::move(skin));
 }
 
 void DrillAudio::reset_equip() noexcept
@@ -42,8 +50,10 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     mixer.listener(position(pose.eye), {float(-std::sin(yaw) * horizontal),
                    float(std::sin(pitch)), float(-std::cos(yaw) * horizontal)});
     const auto weapon = std::string_view(round.weapon().id);
+    const auto selected = skins_.find(weapon);
+    const auto& skin = selected != skins_.end() ? selected->second : skin_;
     const auto emit = [&](Cue cue, unsigned stage = 1) {
-        played[static_cast<unsigned>(cue)] += bank_.play(mixer, cue, weapon, skin_, stage);
+        played[static_cast<unsigned>(cue)] += bank_.play(mixer, cue, weapon, skin, stage);
     };
     if (!std::exchange(equipped_, true)) {
         emit(Cue::equip);
