@@ -147,6 +147,7 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.anisotropic_filtering = filtering_values[filtering];
                 changed = true;
             }
+            changed |= ImGui::Checkbox("Valorant lighting", &settings_.valorant_lighting);
             const auto count = GetSystemMetrics(SM_CMONITORS);
             const auto current = std::to_string(settings_.monitor);
             ImGui::SetNextItemWidth(260);

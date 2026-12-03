@@ -20,6 +20,7 @@ cbuffer Frame : register(b0) {
     row_major float4x4 shadowMatrix;
     float4 shadowParams;
     LocalLight lights[14];
+    float4 lightingParams;
 };
 
 struct Mapping {
@@ -138,6 +139,39 @@ float3 mapped_normal(Pixel input, float3 normal, float2 uv, float3 bump) {
         : normal;
 }
 
+float3 surface_normal(Pixel input, float3 normal, float2 uv, float3 bump,
+                      float2 scale, float3 rotationUv) {
+    float3 tangent = input.tangent.xyz - normal * dot(normal, input.tangent.xyz);
+    if (rotationUv.z != 0 || any(abs(scale) < 1e-5) || dot(tangent, tangent) <= .01) {
+        return mapped_normal(input, normal, uv, bump);
+    }
+    tangent = normalize(tangent);
+    float3 bitangent = cross(normal, tangent) * input.tangent.w;
+    float c = rotationUv.x, s = rotationUv.y;
+    float3 u = normalize(tangent * (c / scale.x) - bitangent * (s / scale.y));
+    float3 v = normalize(tangent * (s / scale.x) + bitangent * (c / scale.y));
+    return normalize(u * bump.x + v * bump.y + normal * bump.z);
+}
+
+static const float pi = 3.14159265;
+static const float3 luminance = float3(.2126, .7152, .0722);
+
+float3 wall_detail(Pixel input, float3 geometric, inout float3 albedoColor) {
+    uint width, height;
+    albedo.GetDimensions(width, height);
+    float2 texel = 1.0 / float2(width, height);
+    float2 uv = uv_for(input, 0);
+    float3 west = albedo.Sample(colorSampler, uv - float2(texel.x, 0)).rgb;
+    float3 east = albedo.Sample(colorSampler, uv + float2(texel.x, 0)).rgb;
+    float3 north = albedo.Sample(colorSampler, uv - float2(0, texel.y)).rgb;
+    float3 south = albedo.Sample(colorSampler, uv + float2(0, texel.y)).rgb;
+    albedoColor = saturate(albedoColor + .25 *
+        clamp(albedoColor - .25 * (west + east + north + south), -.10, .10));
+    float2 gradient = float2(dot(east - west, luminance), dot(south - north, luminance));
+    gradient /= .20 + abs(gradient);
+    return mapped_normal(input, geometric, uv, float3(-.16 * gradient, 1));
+}
+
 // openVaim app/site/next/js/BiMsX6Xn.js:4164 (f74986c), UL and three.js PCF directional
 // shadows: bias, normal bias and a 3x3 compare filter. Outside the shadow frustum is lit.
 float sun_shadow(float3 world, float3 normal) {
@@ -181,10 +215,84 @@ float3 illuminate(Pixel input, float3 normal, float3 geometric) {
     return direct;
 }
 
+)"
+// Keep each embedded shader literal under the MSVC size limit.
+R"(float3 ggx_light(float3 normal, float3 view, float3 direction, float ndv,
+                 float roughness, float3 f0, float3 diffuseColor) {
+    float ndl = saturate(dot(normal, direction));
+    float3 halfAngle = view + direction;
+    halfAngle *= rsqrt(max(dot(halfAngle, halfAngle), 1e-8));
+    float ndh = saturate(dot(normal, halfAngle));
+    float vdh = saturate(dot(view, halfAngle));
+    float alpha = roughness * roughness;
+    float a2 = alpha * alpha;
+    float d = (ndh * a2 - ndh) * ndh + 1;
+    float distribution = a2 / (pi * d * d);
+    float k = (roughness + 1) * (roughness + 1) / 8;
+    float visibility = .25 / (lerp(k, 1, ndv) * lerp(k, 1, ndl));
+    float3 fresnel = lerp(f0, 1, pow(1 - vdh, 5));
+    return ndl * (diffuseColor * (1 - fresnel) / pi + distribution * visibility * fresnel);
+}
+
+float3 env_brdf_approx(float3 f0, float roughness, float ndv) {
+    float4 r = roughness * float4(-1, -.0275, -.572, .022) +
+               float4(1, .0425, 1.04, -.04);
+    float a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+    float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
+    return max(0, f0 * ab.x + ab.y);
+}
+
+float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color, float ao) {
+    float roughness = surface.x > .01 ? clamp(surface.x, .25, .96) : .82;
+    float metallic = 0;
+    if (flags.x & 4) {
+        float2 rm = properties.Sample(propertySampler, uv_for(input, 2)).gb * surface.xy;
+        roughness = clamp(rm.x, .08, 1);
+        metallic = saturate(rm.y);
+    }
+    float3 diffuseColor = color * (1 - metallic);
+    float3 f0 = lerp(.04, color, metallic);
+    float3 toEye = eye.xyz - input.world;
+    float3 view = toEye * rsqrt(max(dot(toEye, toEye), 1e-8));
+    float ndv = saturate(dot(normal, view));
+    float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, normal) :
+        skyLight.rgb * (.5 + .5 * normal.y);
+    float3 rgb = diffuseColor * (light * ao / pi);
+    rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
+           sunColor.rgb * sun_shadow(input.world, geometric);
+    [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
+        LocalLight local = lights[i];
+        float3 toLight = local.positionRadius.xyz - input.world;
+        float d2 = dot(toLight, toLight);
+        float3 direction = toLight * rsqrt(max(d2, 1e-8));
+        float ratio = d2 * local.positionRadius.w;
+        float attenuation = saturate(1 - ratio * ratio);
+        attenuation *= attenuation / max(d2, .01);
+        if (local.directionOuter.w >= 0) {
+            float cone = dot(direction, local.directionOuter.xyz);
+            attenuation *= smoothstep(local.directionOuter.w, local.inner.x, cone);
+        }
+        rgb += ggx_light(normal, view, direction, ndv, roughness, f0, diffuseColor) *
+               local.color.rgb * attenuation;
+    }
+    float3 reflection = reflect(-view, normal);
+    float sky = lerp(.55, 1, saturate(reflection.y));
+    float ground = lerp(.55, .24, saturate(-reflection.y));
+    float sun = pow(saturate(dot(reflection, sunDirection.xyz)), lerp(16, 2, roughness));
+    float3 environment = skyLight.rgb * (reflection.y >= 0 ? sky : ground) +
+                         sunColor.rgb * (.10 * sun);
+    float bounce = clamp(dot(light / pi, luminance), .18, 1);
+    return rgb + environment * bounce * ao * env_brdf_approx(f0, roughness, ndv);
+}
+
 float4 shade(Pixel input, bool front, bool masked) {
+    bool valorant = lightingParams.x != 0;
+    float3 sampledAlbedo = 1;
     float4 color = baseColor * input.color;
     if (flags.x & 1) {
-        color *= albedo.Sample(colorSampler, uv_for(input, 0));
+        float4 sampled = albedo.Sample(colorSampler, uv_for(input, 0));
+        color *= sampled;
+        sampledAlbedo = sampled.rgb;
     }
     if (masked) {
         clip(color.a - emissive.w);
@@ -205,34 +313,52 @@ float4 shade(Pixel input, bool front, bool masked) {
             bump.z = sqrt(saturate(1 - dot(bump.xy, bump.xy)));
         }
         bump.xy *= surface.z;
-        normal = mapped_normal(input, geometric, uv, bump);
+        normal = valorant
+            ? surface_normal(input, geometric, uv, bump, maps[1].scaleOffset.xy, maps[1].rotationUv.xyz)
+            : mapped_normal(input, geometric, uv, bump);
+    } else if (valorant && (flags.x & 1) && flags.y == 0 && !masked) {
+        normal = wall_detail(input, geometric, sampledAlbedo);
+        color.rgb = baseColor.rgb * input.color.rgb * sampledAlbedo;
     }
     if (flags.x & 64) {
         float2 uv = input.uv * 4;
         float blend = saturate(1 - input.color.r);
         color.rgb = lerp(color.rgb, layerColor.Sample(linearWrap, uv).rgb, blend);
         float3 bump = layerNormal.Sample(linearWrap, uv).xyz * 2 - 1;
-        normal = normalize(lerp(normal, mapped_normal(input, geometric, uv, bump), blend));
+        if (valorant) {
+            bump.xy *= surface.z;
+        }
+        float3 layer = valorant
+            ? surface_normal(input, geometric, uv, bump, float2(1, 1), float3(1, 0, 0))
+            : mapped_normal(input, geometric, uv, bump);
+        normal = normalize(lerp(normal, layer, blend));
     }
     float ao = (flags.x & 8)
         ? lerp(1, occlusion.Sample(occlusionSampler, uv_for(input, 3)).r, surface.w) : 1;
-    float3 diffuse = color.rgb;
-    if (flags.x & 4) {
-        float2 rm = properties.Sample(propertySampler, uv_for(input, 2)).gb * surface.xy;
-        // Upstream maps use Lambert shading. Keep the packed material properties
-        // available for authored PBR materials without changing that map lighting.
-        if (flags.z) {
-            diffuse *= (1 - rm.y);
-            float3 halfAngle = normalize(sunDirection.xyz + normalize(eye.xyz - input.world));
-            float spec = pow(saturate(dot(normal, halfAngle)), lerp(128, 2, saturate(rm.x)));
-            diffuse += lerp(.04, color.rgb, rm.y) * spec;
+    float3 rgb;
+    [branch] if (valorant) {
+        rgb = valorant_light(input, normal, geometric, color.rgb, ao);
+        if (lightmap.x > 0) {
+            rgb += color.rgb * emissive.rgb;
         }
+    } else {
+        float3 diffuse = color.rgb;
+        if (flags.x & 4) {
+            float2 rm = properties.Sample(propertySampler, uv_for(input, 2)).gb * surface.xy;
+            // Upstream maps use Lambert shading. Keep the packed material properties
+            // available for authored PBR materials without changing that map lighting.
+            if (flags.z) {
+                diffuse *= (1 - rm.y);
+                float3 halfAngle = normalize(sunDirection.xyz + normalize(eye.xyz - input.world));
+                float spec = pow(saturate(dot(normal, halfAngle)), lerp(128, 2, saturate(rm.x)));
+                diffuse += lerp(.04, color.rgb, rm.y) * spec;
+            }
+        }
+        float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
+        float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
+        float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
+        rgb = diffuse * (lit + (lightmap.x > 0 ? emissive.rgb : 0));
     }
-
-    float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
-    float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
-    float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
-    float3 rgb = diffuse * (lit + (lightmap.x > 0 ? emissive.rgb : 0));
     if (lightmap.x <= 0) {
         float3 glow = emissive.rgb;
         if (flags.x & 16) {
@@ -242,7 +368,12 @@ float4 shade(Pixel input, bool front, bool masked) {
         }
         rgb += glow;
     }
-    rgb = srgb(aces(rgb));
+    rgb = aces(rgb);
+    if (valorant) {
+        float gray = dot(rgb, luminance);
+        rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
+    }
+    rgb = srgb(rgb);
     if (fog.w > 0) {
         float factor = smoothstep(fogParams.x, fogParams.y, input.depth);
         if (fogParams.z > 0) {

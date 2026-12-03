@@ -15,6 +15,7 @@ struct PlayerSettings {
     int reflex{1};
     int anti_aliasing{};
     int anisotropic_filtering{1};
+    bool valorant_lighting{false};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};

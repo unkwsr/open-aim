@@ -79,6 +79,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "ads_toggle", value.ads_toggle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
+    read(doc, "valorant_lighting", value.valorant_lighting);
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
         value.crosshair = *it;
@@ -105,6 +106,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
+        {"valorant_lighting", value.valorant_lighting},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
