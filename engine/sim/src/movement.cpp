@@ -1,0 +1,250 @@
+#include "av/sim/movement.hpp"
+#include "movement_math.hpp"
+
+#include <algorithm>
+#include <limits>
+
+namespace av::sim {
+
+namespace {
+
+using movement_math::length;
+using movement_math::mix;
+using movement_math::pi;
+
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6240-6246) @f74986c
+double MovementRules::speed_cap(const Mode& mode, double multiplier) const
+{
+    const double friction = base_.friction * mode.friction;
+    const double terminal = friction > 0 ? (base_.accel * mode.accel) / friction
+                                         : std::numeric_limits<double>::infinity();
+    return multiplier * std::min(base_.maxSpeed * mode.maxSpeed, terminal);
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6247-6269) @f74986c
+void MovementRules::ground_velocity(PlayerState& player, Vec3 wish, bool moving,
+                                     const Mode& mode, double multiplier, bool crouch) const
+{
+    double accel = mode.accel;
+    if (!crouch && player.crouchAmount > 0) {
+        accel -= (accel - crouch_.accel) * player.crouchAmount;
+    }
+    accel = base_.accel * accel * multiplier;
+    const double friction = base_.friction * mode.friction;
+    const double minFriction = base_.frictionMin * mode.frictionMin * multiplier;
+    const double braking = moving ? 0 : base_.braking * mode.braking * multiplier;
+    const double speed = length(player.velocity.x, player.velocity.z);
+    const double drag = std::max(friction * speed, minFriction);
+    const double slowed = std::max(0.0, speed - (drag + braking) * tick_seconds);
+    double x = 0;
+    double z = 0;
+    if (speed * speed >= 1e-12) {
+        x = (player.velocity.x / speed) * slowed;
+        z = (player.velocity.z / speed) * slowed;
+    }
+    if (moving) {
+        x += wish.x * accel * tick_seconds;
+        z += wish.z * accel * tick_seconds;
+    }
+    const double nextSpeed = length(x, z);
+    const double excess = nextSpeed - speed_cap(mode, multiplier);
+    if (excess > 0) {
+        const double keep = std::max(0.0, nextSpeed - std::min(aboveMaxDecay_ * tick_seconds, excess));
+        x *= keep / nextSpeed;
+        z *= keep / nextSpeed;
+    }
+    player.velocity.x = x;
+    player.velocity.z = z;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6270-6306) @f74986c
+void MovementRules::air_velocity(PlayerState& player, Vec3 wish, bool moving, bool diagonal,
+                                  double multiplier) const
+{
+    const double accel = base_.accel * air_.accel * multiplier;
+    double x = player.velocity.x;
+    double z = player.velocity.z;
+    const double speed = length(x, z);
+    if (moving) {
+        const double control = speed < boostThreshold_
+            ? std::min(1.0, boostMultiplier_ * airControl_) : airControl_;
+        double gain = std::min(accel, accel * control) * tick_seconds;
+        double dirX = 0;
+        double dirZ = 0;
+        if (speed * speed >= 1e-12) {
+            dirX = x / speed;
+            dirZ = z / speed;
+        }
+        const double cosine = std::clamp(wish.x * dirX + wish.z * dirZ, -1.0, 1.0);
+        if (cosine <= counterSteerCos_) {
+            gain *= counterSteerMult_;
+        }
+        if (diagonal && speed > airSpeedLimit_ && cosine < diagonalAngleCos_ && cosine > 0) {
+            wish.x -= dirX * cosine;
+            wish.z -= dirZ * cosine;
+            const double perpendicular = length(wish.x, wish.z);
+            if (perpendicular * perpendicular > 1e-8) {
+                wish.x /= perpendicular;
+                wish.z /= perpendicular;
+            }
+        }
+        const double projected = x * wish.x + z * wish.z;
+        if (projected + gain > airSpeedLimit_) {
+            gain = std::max(airSpeedLimit_ - projected, 0.0);
+        }
+        x += wish.x * gain;
+        z += wish.z * gain;
+    }
+    const double nextSpeed = length(x, z);
+    const double excess = nextSpeed - speed_cap(air_, multiplier);
+    if (excess > 0) {
+        const double keep = std::max(0.0, nextSpeed - std::min(aboveMaxDecay_ * tick_seconds, excess));
+        x *= keep / nextSpeed;
+        z *= keep / nextSpeed;
+    }
+    player.velocity.x = x;
+    player.velocity.z = z;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6527-6573) @f74986c
+ViewAngles MovementRules::mouse_look(ViewAngles view, double dx, double dy,
+                                     double sensitivity) const
+{
+    const double scale = sensitivity * degreesPerCount_ * pi / 180;
+    return {view.yaw - dx * scale, std::clamp(view.pitch - dy * scale, -pitchLimit_, pitchLimit_)};
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6576-6604, 6703-6820) @f74986c
+void MovementRules::step(PlayerState& player, const MovementInput& input, const CollisionWorld& world,
+                          MovementModifiers modifiers) const
+{
+    player.view = input.view;
+    const double crouchDelta = tick_seconds / crouchTransition_;
+    player.crouchAmount = input.crouch ? std::min(1.0, player.crouchAmount + crouchDelta)
+                                       : std::max(0.0, player.crouchAmount - crouchDelta);
+    if (input.jump && player.grounded) {
+        player.grounded = false;
+        player.velocity.y = launch_ * (1 + (crouchHop_ - 1) * player.crouchAmount);
+        player.jumpStartY = player.position.y;
+        player.jumpHighY = player.position.y;
+        player.landSlowIntensity = 0;
+    }
+
+    const bool airborne = !player.grounded;
+    const double lastVertical = player.velocity.y;
+    if (airborne) {
+        player.velocity.y -= gravity_ * tick_seconds;
+    }
+    const double rise = 0.5 * (lastVertical + player.velocity.y) * tick_seconds;
+    const double magnitude = length(input.strafe, input.forward);
+    const double right = magnitude > 0 ? input.strafe / magnitude : 0;
+    const double forward = magnitude > 0 ? input.forward / magnitude : 0;
+    const auto [sine, cosine] = movement_math::sin_cos(player.view.yaw);
+    const Vec3 wish(cosine * right - sine * forward, 0, -sine * right - cosine * forward);
+
+    const double gunRatio = modifiers.weaponRunSpeed / base_.maxSpeed;
+    if (airborne) {
+        const bool diagonal = std::abs(right) > diagonalAxisMin_
+            && std::abs(forward) > diagonalAxisMin_;
+        air_velocity(player, wish, magnitude > 0, diagonal, gunRatio);
+    } else {
+        const auto& mode = input.crouch ? crouch_ : (input.walk ? walk_ : run_);
+        double landMultiplier = 1;
+        if (player.landSlowIntensity > 0) {
+            const double t = player.landSlowElapsed / landSlowDuration_;
+            landMultiplier = 1 + (curve(landCurve_, t) - 1) * player.landSlowIntensity;
+        }
+        ground_velocity(player, wish, magnitude > 0, mode,
+                        gunRatio * (modifiers.zoomMoveRatio * landMultiplier), input.crouch);
+    }
+
+    const Vec3 offset(0, capsule_.halfHeight, 0);
+    const Vec3 displacement(player.velocity.x * tick_seconds, rise,
+                            player.velocity.z * tick_seconds);
+    const auto collision = world.move(player.position + offset, displacement, capsule_,
+                                      player.grounded);
+    player.position = collision.center - offset;
+    if (collision.hitWall) {
+        const Vec3 normal = collision.wallNormal;
+        const double toward = player.velocity.x * normal.x + player.velocity.z * normal.z;
+        if (toward < 0) {
+            player.velocity.x -= normal.x * toward;
+            player.velocity.z -= normal.z * toward;
+        }
+    }
+
+    player.grounded = collision.grounded;
+    if (airborne && player.grounded) {
+        const double top = std::max(player.jumpHighY, player.position.y);
+        const double fall = top - player.position.y;
+        const double climb = top - player.jumpStartY;
+        const double strength = climb > 0 ? std::clamp(fall / climb, 0.0, 1.0) : 1;
+        player.landSlowIntensity = fall > minFallForSlow_ ? strength * curve(landIntensity_, fall) : 0;
+        player.landSlowElapsed = 0;
+    } else {
+        player.landSlowElapsed += tick_seconds;
+    }
+    if (!player.grounded) {
+        if (!airborne) {
+            player.jumpStartY = player.position.y;
+            player.jumpHighY = player.position.y;
+            player.landSlowIntensity = 0;
+        }
+        player.jumpHighY = std::max(player.jumpHighY, player.position.y);
+    } else {
+        player.velocity.y = 0;
+    }
+    if (player.landSlowElapsed >= landSlowDuration_) {
+        player.landSlowIntensity = 0;
+    }
+    const bool stationary = length(player.velocity.x, player.velocity.z) == 0
+        && player.velocity.y == 0;
+    player.stationaryTicks = stationary ? player.stationaryTicks + 1 : 0;
+    player.inKillVolume = world.in_kill_volume(player.position);
+}
+
+void MovementRules::step(PlayerState& player, const PlayerInput& input, const CollisionWorld& world,
+                          MovementModifiers modifiers) const
+{
+    constexpr double radiansPerUnit = 2 * pi / 65536;
+    const auto held = [&](MoveButton button) {
+        return (input.buttons & static_cast<std::uint32_t>(button)) != 0;
+    };
+    const double yaw = static_cast<double>(input.yaw) * radiansPerUnit;
+    const double pitch = std::clamp(static_cast<double>(input.pitch) * radiansPerUnit,
+                                    -pitchLimit_, pitchLimit_);
+    const MovementInput movement{static_cast<double>(input.moveAxes[0]) / 127,
+                                 static_cast<double>(input.moveAxes[1]) / 127, {yaw, pitch},
+                                 held(MoveButton::jump), held(MoveButton::crouch),
+                                 held(MoveButton::walk)};
+    step(player, movement, world, modifiers);
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6562-6569) @f74986c
+MovementPose MovementRules::interpolate(const PlayerState& previous, const PlayerState& current,
+                                        double alpha) const
+{
+    const auto feet = previous.position + (current.position - previous.position) * alpha;
+    const double crouch = mix(previous.crouchAmount, current.crouchAmount, alpha);
+    const auto eye = feet + Vec3(0, mix(eyeStand_, eyeCrouch_, crouch), 0);
+    const double deltaYaw = std::remainder(current.view.yaw - previous.view.yaw, 2 * pi);
+    return {feet, eye, {previous.view.yaw + deltaYaw * alpha,
+                       mix(previous.view.pitch, current.view.pitch, alpha)}};
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 2936-2954) @f74986c
+int TickAccumulator::advance(double seconds)
+{
+    if (!std::isfinite(seconds) || seconds < 0) {
+        return 0;
+    }
+    remainder_ += seconds;
+    const double ticks = std::floor(remainder_ / tick_seconds);
+    remainder_ = std::max(0.0, remainder_ - ticks * tick_seconds);
+    constexpr double maxTicks = 8;
+    return static_cast<int>(std::min(ticks, maxTicks));
+}
+
+}

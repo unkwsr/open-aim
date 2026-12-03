@@ -1,0 +1,2 @@
+*.sh text eol=lf
+Dockerfile.build text eol=lf

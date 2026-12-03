@@ -1,0 +1,89 @@
+# Distribution
+
+Ryan's requirement (2026-12-02): ship AimVal like a published game. A small setup exe runs once, installs to the user's PC and downloads what it needs during setup. A launcher has a Live and Dev channel combo box and keeps the chosen channel updated without reinstalling.
+
+## Pieces
+
+| Piece | What it is | Size target |
+|---|---|---|
+| `AimValSetup.exe` | Native C++ bootstrapper (Win32, WinHTTP, static CRT, no .NET or VC++ redist needed). Runs once | under 2 MB |
+| `AimValLauncher.exe` | Native launcher window: channel combo box (Live, Dev), version, patch notes, Play, Repair. Updates the game and itself | under 3 MB |
+| Game build | `aimval.exe`, `aimval_import.exe`, DLLs, `data/` for one version | measure at M6a |
+| Content | Upstream map, skin and sound files at the pinned upstream commit, imported into packs on the user's PC | about 1.1 GB download at 1.4.3 |
+
+Both small exes share one library (`apps/installer_common`: HTTP download with resume, SHA-256, manifest parsing, Ed25519 signature check with Monocypher, atomic file swap).
+
+## Install flow (`AimValSetup.exe`)
+
+1. One window: install folder (default `%LOCALAPPDATA%\Programs\AimVal`, per user, no admin prompt), channel combo box (Live default, Dev), access key field while AimVal is friends only, desktop shortcut checkbox, Install.
+2. Fetch and verify `channels.json` and the chosen channel's `manifest.json` (signature checked before anything else is read).
+3. Download the launcher and the game build files listed in the manifest, verifying each SHA-256.
+4. Download upstream content: for each file in the manifest's content list, fetch `https://raw.githubusercontent.com/unkwsr/open-aim/<commit>/<path>` and verify its Git blob hash (SHA-1 of `blob <size>\0<bytes>`, the same hash `git ls-tree` reports). Resume partial files. AimVal's servers never host Riot-derived files this way.
+5. Run `aimval_import --all` with a progress bar to build packs.
+6. Create Start menu and optional desktop shortcuts to the launcher, register the uninstaller under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\AimVal`, and register the `aimval://` URL protocol under `HKCU\Software\Classes` so a Duels invite link like `aimval://join/K7QX2M` opens the launcher and joins the room.
+7. Start the launcher.
+
+## Install layout
+
+```
+%LOCALAPPDATA%\Programs\AimVal\
+  AimValLauncher.exe
+  launcher.json            channel, access key, last manifest versions
+  versions\<version>\      one folder per installed game version (current plus one previous for rollback)
+  current.json             which version Play starts
+  content\packs\           imported packs, shared across versions, keyed by hash
+  content\upstream\        downloaded upstream files at the pinned commit
+  logs\
+%APPDATA%\AimVal\          player data (settings, history, replays): never touched by updates or uninstall
+```
+
+## Update flow (`AimValLauncher.exe`)
+
+- On start and when the channel combo box changes: fetch `channels.json` and the channel manifest, verify the signature, compare with the installed version.
+- Download only files whose hash changed into `versions\<new>\` (unchanged files are copied from the current version), verify everything, then switch `current.json` in one atomic rename. Keep the previous version for rollback; delete older ones.
+- Content: if the manifest pins a new upstream commit, download only changed upstream files (Git blob hashes differ) and re-run the importer for what changed.
+- Launcher self-update: download the new launcher next to itself, rename the running exe to `.old` (allowed on Windows), move the new one in place, restart, delete `.old` on the next start.
+- Play is disabled while an update is applying. A failed update leaves the current version untouched and shows the actionable error (which file, which step).
+- Switching Live to Dev or back is the same flow; both channels can stay installed side by side so switching back is instant.
+
+## Server layout (Ryan's VPS, served by the existing site)
+
+```
+https://bambooz.dev/aimval/
+  channels.json                  { "live": "0.3.0", "dev": "0.4.0-dev.17" } (signed)
+  live/manifest.json             version, launcher, files[{ path, size, sha256 }], content{ upstreamCommit, files[{ path, size, gitBlob }] }, notes (signed)
+  dev/manifest.json
+  blobs/<sha256>                 content-addressed build files, immutable, cache forever
+  setup/AimValSetup.exe
+```
+
+- Manifests are signed with an Ed25519 key that lives only on Ryan's PC; the public key is compiled into setup and launcher, so a compromised server cannot push code.
+- Friends-only gate: the access key from setup is sent as a header; the server checks it against a key list before serving manifests and blobs. Going public later means dropping the check.
+- Upload order: blobs first, manifest last, so a client never sees a manifest whose files are missing.
+
+## Publishing
+
+`tools/release/publish.ps1 -Channel dev` and `-Promote <version>` (dev to live), modeled on Bambooz Utility's `_Publish Release.ps1`:
+
+1. Refuse a dirty tree. Run `node tools/game-guard.mjs` first.
+2. Build the `release` preset, run the tests.
+3. Collect build files, hash them, write the manifest with the pinned upstream commit and the content list from `docs/parity/inventory.json`, sign it.
+4. Upload new blobs, then the manifest, with the existing `BAMBOOZ_DEPLOY_HOST`, `BAMBOOZ_DEPLOY_USER`, `BAMBOOZ_DEPLOY_KEY` user environment variables.
+5. Read the live manifest back and check every hash.
+6. Patch notes come from a "Next release" section in `PATCH_NOTES.md`, as in Bambooz Utility.
+
+Dev builds can later come from a GitHub Actions Windows runner on every green push to `main`; start with the local script.
+
+## Acceptance
+
+- `AimValSetup.exe` is under 2 MB and installs on a clean Windows user (Windows Sandbox) with no admin prompt and no prerequisites.
+- Publishing a new Dev build makes an installed launcher on the Dev channel update in place and launch the new version, with no reinstall.
+- Switching the combo box to Live installs or switches to the Live version; switching back is instant.
+- Pulling the network cable mid-update leaves a working install; the next start resumes.
+- A manifest edited on the server without re-signing is rejected.
+- `aimval://join/<code>` from a browser opens the launcher and joins the room (after F1).
+
+## Known costs
+
+- Unsigned exes trigger SmartScreen and some antivirus heuristics, which download-and-run bootstrappers are prone to. A code signing certificate removes most of this; Bambooz Utility also ships unsigned today.
+- Content depends on upstream's public GitHub repo staying up at the pinned commit. If it disappears, installs fail until Ryan decides whether to host a friends-only mirror.

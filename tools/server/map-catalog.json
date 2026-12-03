@@ -1,0 +1,439 @@
+{
+  "commit": "f74986c5b731826985c9a325efd165d404b0d5b8",
+  "maps": {
+    "ascent": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/ascent.collision.json",
+          "size": 1319545,
+          "sha256": "fb4614391313f3452458845eaa8f69b4c2970144aa2a25b1615b343055417f81"
+        },
+        {
+          "path": "app/site/aim-maps/ascent.glb",
+          "size": 75900940,
+          "sha256": "55838208b6159c5d14027cdb85341512200fbefcc1b3b014d17be3ad79426e7a"
+        },
+        {
+          "path": "app/site/aim-maps/ascent.surfaces.json",
+          "size": 4869,
+          "sha256": "012732fbf19f3cb6c2dcea04072f8c06a24f1c4b1c315cd7ab06030e32922115"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/ascent-a-main-attack-pre-aim-easy.json",
+          "size": 8140,
+          "sha256": "2ee508ed346731f83181aa46b8fc7d6235ab04b0226b1a0afe1abda33dba290d",
+          "windowsCheckout": {
+            "size": 8596,
+            "sha256": "64d3673ed93b7150b5ed4d2f538239f8c33d72b382b0622dfb2879cf22bb888b"
+          }
+        },
+        {
+          "path": "scenarios/ascent-a-retake-pre-aim-easy.json",
+          "size": 9611,
+          "sha256": "a6c991a46959340566f596d749fd46b16ea10f9cadb1934eb431251a17188b5b",
+          "windowsCheckout": {
+            "size": 10163,
+            "sha256": "baabbeac2580a5ea4631f2b4b41a36f1a7607870f556ffefa57129e40a53c729"
+          }
+        }
+      ]
+    },
+    "bonsai": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/bonsai.collision.json",
+          "size": 486491,
+          "sha256": "43cc08ec270190bed8a5eb85fdcf404c598f040dc0ee30365d40856693ad0b86"
+        },
+        {
+          "path": "app/site/aim-maps/bonsai.glb",
+          "size": 76481048,
+          "sha256": "369e63baf97fe83f951b3174a4780030bfe9981c7c881398bdb83678669f3b38"
+        },
+        {
+          "path": "app/site/aim-maps/bonsai.ropes.json",
+          "size": 4344,
+          "sha256": "6de2e7aa5740f426e4de2214e2c6afb227c3ca4f8a06dad119ffe391217fc683"
+        },
+        {
+          "path": "app/site/aim-maps/bonsai.surfaces.json",
+          "size": 5241,
+          "sha256": "295e8155c4e3177eda6c7af905abf8599f0b5a8c96076057520c5edd67b9d396"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/split-a-main-attack-pre-aim-easy.json",
+          "size": 8949,
+          "sha256": "8b231c9fc4e4e841acd1cd57184f6d270179b8c35d5c44a9a4753f7c59505290",
+          "windowsCheckout": {
+            "size": 9452,
+            "sha256": "0e76ea2860be43e04302e23e333b1d37c45bca4758efa52df93075b06aade09a"
+          }
+        },
+        {
+          "path": "scenarios/split-a-retake-from-ct-easy.json",
+          "size": 9361,
+          "sha256": "e6fe20bded67f0935dc8592fdb39b24a135b2f01c838599ebd6c31813ec13674",
+          "windowsCheckout": {
+            "size": 9884,
+            "sha256": "c22377132a114eff5f7c7c68b3d648a83219ed068f69b08881fececea323b933"
+          }
+        }
+      ]
+    },
+    "duality": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/duality.collision.json",
+          "size": 1215312,
+          "sha256": "bc563990fd8f29d36d8b8eca33b0d944915b5391b30fb561ff9955c0bc515fe8"
+        },
+        {
+          "path": "app/site/aim-maps/duality.glb",
+          "size": 59573136,
+          "sha256": "0dcaae74d1cd149b3af18cf8a79e971f064264e776f51679ec11b4da296a9ef7"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/bind-a-attack-through-a-short-easy.json",
+          "size": 10703,
+          "sha256": "8307f0cb0e479fdc8f8839d4adcdbed0ae3fdc098231f9f88363d84ae4317338",
+          "windowsCheckout": {
+            "size": 11292,
+            "sha256": "d6e706b25d42fd5b58a89746610be405541a3b9d02ba3aad6909087179caae80"
+          }
+        },
+        {
+          "path": "scenarios/bind-a-attack-through-showers-easy.json",
+          "size": 11465,
+          "sha256": "03a0da9051d34dc9bfaec1686167d90af869dac86813da942acdb3eed9109bf1",
+          "windowsCheckout": {
+            "size": 12101,
+            "sha256": "7232418ec846cc97a526ec276a6459fb1cd452690a189c9f9aa850f5fff0ff93"
+          }
+        }
+      ]
+    },
+    "infinity": {
+      "terrain": [
+        {
+          "path": "base/aim-maps/infinity.collision.json",
+          "size": 697316,
+          "sha256": "52b40e99fa39f7edf877d6e585512a8aa6d0b6738eb76671b7e1dfef9269b52d"
+        },
+        {
+          "path": "base/aim-maps/infinity.glb",
+          "size": 12382976,
+          "sha256": "d98e7b89a1abf0ed63348a025bcdd6c7096b372aeae8584264095a24524fcbd1"
+        },
+        {
+          "path": "base/aim-maps/infinity.ropes.json",
+          "size": 2516,
+          "sha256": "4748841a18f1542a94f35476d282b0b0a151f63b5b5982b7e8ff2f504f6f9ed4"
+        },
+        {
+          "path": "base/aim-maps/infinity.surfaces.json",
+          "size": 5168,
+          "sha256": "a4ee3c1656385a9112fccf28bcf3ec21d7b98ccc14b3ae6bc0a4fd28393c7b77"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/abyss-a-main-pre-aim-easy.json",
+          "size": 11315,
+          "sha256": "3fa746a1932cdb79b996f7a0cd88ce0069e0c85649c403fcdf96abc34f9d15ea",
+          "windowsCheckout": {
+            "size": 11953,
+            "sha256": "7e79037c15190cd4a03995bbbcc20b0697ed876af14d8061a458640652099a88"
+          }
+        },
+        {
+          "path": "scenarios/abyss-b-main-cliff-route-pre-aim-hard.json",
+          "size": 10708,
+          "sha256": "8035e01f8110069969f08fce46177f9da86b88451bc2d462da669f8679bb26d2",
+          "windowsCheckout": {
+            "size": 11310,
+            "sha256": "97258325addb2ae7b0ae7fcb7c5d4b928e8fb5ef73aab7b01abde8d9e57ed3ed"
+          }
+        }
+      ]
+    },
+    "jam": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/jam.collision.json",
+          "size": 678661,
+          "sha256": "8fef622f578bc3cc4e18a17de34cc85c3a837dbb9a467f27edba4704df8ff97d"
+        },
+        {
+          "path": "app/site/aim-maps/jam.glb",
+          "size": 45740236,
+          "sha256": "468e88c57eb87c174ff562b9bf5728bb46eba937df21dd6d2e356d3fb4704086"
+        },
+        {
+          "path": "app/site/aim-maps/jam.ropes.json",
+          "size": 837,
+          "sha256": "993631d925a64fac677057d6285efc8a707ffbdc0f997658ffffec44ef6edb67"
+        },
+        {
+          "path": "app/site/aim-maps/jam.surfaces.json",
+          "size": 2153,
+          "sha256": "ca4d8e0a815c8453b1436798cc0b9775dbffdbed62273310b5185ae53a1f20e9"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/creator-lotus-c-hold-long-againt-op.json",
+          "size": 14716,
+          "sha256": "ff2e617c7da5322d49a33c5860bc3c61726e8fb3d076042efcab85cea410ad1b",
+          "windowsCheckout": {
+            "size": 15526,
+            "sha256": "cef6522b110f15a2515caf23478f6369bbd67fc1c2eacc12ed7e305ac9564c3f"
+          }
+        },
+        {
+          "path": "scenarios/lotus-a-main-attack-easy.json",
+          "size": 11753,
+          "sha256": "7b4415b34e9709da341dcad4bb048260f48590a3bd7aeffafdda2de680e06c43",
+          "windowsCheckout": {
+            "size": 12416,
+            "sha256": "66b50d56dc9645658f26fe7c3ea33faf551da71eab18830ed4e3a094c8a0ec9a"
+          }
+        }
+      ]
+    },
+    "juliett": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/juliett.collision.json",
+          "size": 1029172,
+          "sha256": "93ad133904cf4bbcd5cb4b339e4c9d0098ab88a4d1056c41642ee25842691bfa"
+        },
+        {
+          "path": "app/site/aim-maps/juliett.glb",
+          "size": 67940696,
+          "sha256": "a1403637587e62a8fef1d473a84e77d805bd76e40e6ec6a1e94f58d84d30f327"
+        },
+        {
+          "path": "app/site/aim-maps/juliett.surfaces.json",
+          "size": 5184,
+          "sha256": "6985ba27e7ae68de2f7b2b9e25abfb501c78dd64b49d0e93884545d9b3282a9d"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/creator-sunset-a-pre-aim.json",
+          "size": 21237,
+          "sha256": "532df74dfb3075ccb6a2e66608931a108afbe1e42bd2d48ba121ba87a4b00f3e",
+          "windowsCheckout": {
+            "size": 22499,
+            "sha256": "8bf9e8a79249de3d6f7a70cc09e11d6e53ca43bf09c4d8089ccbc73025374089"
+          }
+        },
+        {
+          "path": "scenarios/creator-sunset-b-retake-from-def-flashes.json",
+          "size": 147689,
+          "sha256": "9cc52641966f7e2a4ad3283e172282d438d58500d3a4a2a9f089f0d2eb8632f0",
+          "windowsCheckout": {
+            "size": 157938,
+            "sha256": "af67539532eb89da91683947597fc75c9dba2d5adaafcb8019529acd2b78363c"
+          }
+        }
+      ]
+    },
+    "pitt": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/pitt.collision.json",
+          "size": 229508,
+          "sha256": "50035be05cb2dbfeda18dc1fa5baddb706cdd3c95a229f616d0f9e9d9842197d"
+        },
+        {
+          "path": "app/site/aim-maps/pitt.glb",
+          "size": 75137496,
+          "sha256": "e9b20009a48ef55c4211dca467a06573b522e51ffd254fc17db443e45ef06d3f"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/creator-pearl-drill-a.json",
+          "size": 32639,
+          "sha256": "3f1182b95f6176de0219a3745399b244238719145f913ba71c479f89ba7796bb",
+          "windowsCheckout": {
+            "size": 34550,
+            "sha256": "1d2b6a43b16eb320a532494ef49e333dea2b210cfc79616006f9bba2b864d3ca"
+          }
+        },
+        {
+          "path": "scenarios/creator-pearl-drill-b.json",
+          "size": 23556,
+          "sha256": "901e9ac31e3d94631c35860e467b23445607fe04cca424723daaad370a44249a",
+          "windowsCheckout": {
+            "size": 24962,
+            "sha256": "84dfbc0bd4ee017052dfd4ce62ba02b40aea96196f34fd56e5263c58db7e753f"
+          }
+        }
+      ]
+    },
+    "plummet": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/plummet.collision.json",
+          "size": 1047419,
+          "sha256": "9aabd74d46f98ed166283e9f2809099382d10ea558123826297ebd0edb3e535a"
+        },
+        {
+          "path": "app/site/aim-maps/plummet.glb",
+          "size": 91781872,
+          "sha256": "e6e99d28d886c39584509cdabbbf90ca0c26cb2178f64dce2d1d5b4ed4645b9b"
+        },
+        {
+          "path": "app/site/aim-maps/plummet.ropes.json",
+          "size": 872,
+          "sha256": "73178dcee18918d3a77ffd776b2e39d8ac00021273b13d49f7213c87e2e0c678"
+        },
+        {
+          "path": "app/site/aim-maps/plummet.surfaces.json",
+          "size": 227,
+          "sha256": "703ee3d25245459c040ab2f276b4751b5203fdc69e9b21a6a901be248ad68df3"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/summit-a-main-attack-pre-aim-easy.json",
+          "size": 11998,
+          "sha256": "f75f7ca482d13c9d3d39bf7b13ef4a9f39694f3650fa45dddf40813c6c76ac08",
+          "windowsCheckout": {
+            "size": 12673,
+            "sha256": "71723e5209ec98d8a2ca4d2ec2dba582ef87955b15d754dd10ce1ba855b94212"
+          }
+        },
+        {
+          "path": "scenarios/summit-b-main-attack-bots-shoot-hard.json",
+          "size": 12090,
+          "sha256": "e8c9e0cb2ab1e36f9e661a7f5c32566ab98532a22c0f415cce37c91400d113a9",
+          "windowsCheckout": {
+            "size": 12770,
+            "sha256": "121aa8f53613e3b26a893310abbf46fa86624e1db1fa2b44de36e865e7317a9b"
+          }
+        }
+      ]
+    },
+    "port": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/port.collision.json",
+          "size": 750823,
+          "sha256": "4b16322dceda3ff2bd1fcc332801969e6e21718369b5d503f72553788a1ba513"
+        },
+        {
+          "path": "app/site/aim-maps/port.glb",
+          "size": 55484148,
+          "sha256": "4fbfa2337639c292827955159b771cf4286c14e2b9c22a79d609ad643790fccb"
+        },
+        {
+          "path": "app/site/aim-maps/port.ropes.json",
+          "size": 4151,
+          "sha256": "c70c5a33957cf738d03cb0afd90b2d4220b74c394e4b7562c31303254d82a320"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/creator-icebox-drill-a-pre-aim.json",
+          "size": 30691,
+          "sha256": "2353797854642eaba8fe5a29afe309ba78be73c4017114ee36003b60af9f8540",
+          "windowsCheckout": {
+            "size": 32525,
+            "sha256": "57b5ac380b27e04e9ecac6c86fa795a077a2f2e0faf2636113db22f7f09eba6c"
+          }
+        },
+        {
+          "path": "scenarios/creator-icebox-drill-b-pre-aim-2.json",
+          "size": 25453,
+          "sha256": "440899afd8b6a829efb4275ae109ebcaf938578934477bc51af04c5e52d1a3b2",
+          "windowsCheckout": {
+            "size": 26968,
+            "sha256": "2a3755ce07fc8efbdc318f0c46b07283f597671a758a8c79e6a2d79e563369e5"
+          }
+        }
+      ]
+    },
+    "rook": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/rook.collision.json",
+          "size": 164046,
+          "sha256": "c0f3670555e78cbc6c3acf8b588faf40956bdb61a61cbccac7cd655433e29199"
+        },
+        {
+          "path": "app/site/aim-maps/rook.glb",
+          "size": 82645008,
+          "sha256": "cf3453d269460bb3289435425d36c016ba647888306dd1b30eb753c4388dabdb"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/corrode-a-main-attack-pre-aim-easy.json",
+          "size": 11407,
+          "sha256": "b3f6e13db96edab9897ee7c226ea656621a512c2b8aaf02be47d4a1f4374c21e",
+          "windowsCheckout": {
+            "size": 12040,
+            "sha256": "57818b2b72f59014388fffc590df25b3751bb716e1b906d7ac3b591fecf7af7a"
+          }
+        },
+        {
+          "path": "scenarios/corrode-a-split-through-mid-pre-aim-easy.json",
+          "size": 13336,
+          "sha256": "74d9af0a39af313775f35997e6051eaaf07c4e88d135580704ff36ebb5b8d6d3",
+          "windowsCheckout": {
+            "size": 14090,
+            "sha256": "5c06378c3efe2726b89303de4ec63d1dbfe840f1b9a4d1e0f05f4e6e464577fa"
+          }
+        }
+      ]
+    },
+    "triad": {
+      "terrain": [
+        {
+          "path": "app/site/aim-maps/triad.collision.json",
+          "size": 971078,
+          "sha256": "c4cd472f245e53c613818f0d3e1b5e9832fa67384f8dc539a7f88199d64b7fbe"
+        },
+        {
+          "path": "app/site/aim-maps/triad.glb",
+          "size": 61011080,
+          "sha256": "e45c317cf540e5daa6d9807b214d883dda0ab6dbd4322ffdfa658d8ad10dfb7b"
+        },
+        {
+          "path": "app/site/aim-maps/triad.surfaces.json",
+          "size": 4302,
+          "sha256": "99e8cabe2534d6d669c1334b6b1ad48ac6f94b7e58bf4518674403e7ae32fe1f"
+        }
+      ],
+      "spawns": [
+        {
+          "path": "scenarios/creator-haven-a-long-hold.json",
+          "size": 25505,
+          "sha256": "70ad30ca0e12feb57180014aec6e3d3b0999d83dd2ee1f0cf49ef323b502423a",
+          "windowsCheckout": {
+            "size": 26934,
+            "sha256": "d79a5d50c4d52c30c5a18380227363006f566de8b0fcd8799eaa2a2b413b747b"
+          }
+        },
+        {
+          "path": "scenarios/creator-haven-c-holding-immortal-op.json",
+          "size": 146716,
+          "sha256": "278757b5d52b14e43a94cea1be0f8a22237c68b2a8320390b6fe4cb9083841fd",
+          "windowsCheckout": {
+            "size": 157809,
+            "sha256": "ce68a580e030b7d96b7493c88d70fd79cbe0ff92e1f97273579eb10ec2374158"
+          }
+        }
+      ]
+    }
+  }
+}

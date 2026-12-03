@@ -1,0 +1,167 @@
+# Handoff
+
+## State on 2026-12-02
+
+M0 adds portable Windows tools, CMake module targets, core utilities and the test runner.
+M1 adds the Win32 client, buffered raw input, D3D11 flip-model presentation, native NVAPI
+Reflex, two frame pipelines and a Debug performance overlay.
+
+Done:
+
+- Specs: SPEC, PLAN, INPUT_LATENCY, UPSTREAM_SYNC, CONTENT_FORMATS, NETCODE_DUELS, SKINS_VFX, DECISIONS. Ryan's questionnaire answers are in DECISIONS.md and already applied to the other docs.
+- `tools/upstream/inventory.mjs`, `sync.mjs`, `rules.mjs`: ran against upstream 1.4.3; inventory written to `docs/parity/`; a real 1.4.0 to 1.4.3 sync report is kept as `docs/sync/example-1.4.0-to-1.4.3.md`. `sync.mjs` finds the upstream remote by URL and refuses a target older than the lock.
+- `docs/parity/parity.json`: 56 feature rows mapped to milestones.
+- `upstream.lock.json` pins `unkwsr/open-aim` `f74986c` (1.4.3).
+- `tools/bootstrap.ps1` installs CMake 3.31.10, Ninja 1.13.1 and the pinned vcpkg in `.tools/`.
+  `tools/devshell.ps1` loads MSVC and adds the tools to the current shell.
+- The 11 static library targets follow SPEC.md. `av_core` implements logging, assertions,
+  the monotonic clock, PCG32, JSON readers and file layers. M1 implements `av_platform`,
+  `av_input`, `av_render` and `av_latency`.
+- `aimval.exe` reads data beside the executable. `data/latency.json` sets the game-to-render
+  lag, cap and mouse-look parameters. The current render scene is one fixed world point.
+- CMake fetches NVIDIA NVAPI at `51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e`.
+  The headers and `nvapi64.lib` use MIT. The installed driver supplies the runtime.
+  Keep NVAPI loaded until the D3D11 device is released.
+- Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\smoke-client.ps1` after
+  the repository check. It runs both pipelines on the secondary monitor without activation,
+  and saves JSON and PNG evidence under `build/validation/m1/`.
+- Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1` from the repo root.
+  It builds and runs `aimval_tests`, checks inventory stability when upstream is available,
+  and scans simulation includes and repo text.
+- Server hosting scaffold (F1.0, see `docs/SERVER_HOSTING.md`): headless `aimval_server`
+  (128 Hz tick loop, UDP status query, console `status`, `stop`, `help`), ARM64 Linux build in
+  Docker on `noodleserver` (manylinux glibc 2.28 to match the Pelican yolk, static libstdc++),
+  custom Pelican egg, `create-server.php` and `deploy.ps1`. The `linux-server` preset is
+  verified through that build.
+- Live since 2026-12-02: Pelican server 38 "AimVal", UUID
+  `<server-uuid>`, node 5 (`noodleserver`, <server-ip>), UDP 7000,
+  512 MB RAM, one core. The deployed build is `723529c` (2026-12-03). `node tools/server/status.mjs
+  <server-ip>:7000` from Ryan's PC returns the status JSON, so UDP reaches it from outside.
+  Update it with `tools\server\build-linux.ps1` then
+  `tools\server\deploy.ps1 -ServerId 38 -Uuid <server-uuid> -Port 7000`.
+
+- Content import (M2.1, M2.2): `aimval_import --all` builds 11 map packs and 68 viewmodel packs
+  (about 5 GB) and `--verify` checks them against the sources. The client and server catalog include
+  Abyss from `base/aim-maps`; the server validates it against the pinned upstream digests.
+- Upstream traces (M3.1): 16 repeatable traces in `traces/`, recorder and movement map in
+  `docs/TRACES.md`. Upstream simulates at a fixed 128 Hz.
+- F1 PvP uses Online to host and join code rooms in the Windows client. The launcher forwards
+  invite links. Rooms use 128 Hz movement, client prediction, delta snapshots and rewind against
+  the rendered opponent. The client and server use AV2 authenticated UDP. The encrypted transport
+  and a two-human playtest remain open. See `tools/server/rooms.md`.
+- Lobby: systemd unit `aimval-lobby` on `minecraft-server` (`/opt/aimval`, port 7410), public at
+  `https://bambooz.dev/aimval/lobby/`. Its secret is in `/etc/aimval/lobby.env` and in
+  `lobby-secret.txt` in the Pelican server's folder. A Pelican reinstall rewrites
+  `aimval-server.json`, so add `adminOnGamePort` and `lobbySecretFile` again afterwards.
+- Distribution (MD): setup, launcher and `tools/release/publish.ps1`. The signing key is
+  `%USERPROFILE%.secretsaimval-release-ed25519.key` (set `AIMVAL_SIGNING_KEY` to that path to
+  publish) and the friends access key is `aimval-access-key.txt` beside it. Server files are in
+  `/var/www/aimval`, nginx in `snippets/bambooz-aimval.conf` and `conf.d/aimval-map.conf`.
+  Access keys must be at most 32 hex characters (nginx map bucket size).
+
+- Renderer (M2, gate passed 2026-12-03): Ascent SSIM against upstream at 10 poses mean 0.985, min
+  0.972 (`tools/render/compare-shots.mjs`, upstream references from `tools/trace/shots`). Offscreen
+  `--bench` at 2560x1440, Reflex off: 1386 (Abyss) to 2746 (Ascent) FPS. The D3D debug layer is not
+  installed (Windows optional feature Graphics Tools), so `--d3d-debug` is unverified.
+- Movement (M3, gate passed): all seven `traces/ascent-*.jsonl` replay with error at most 4e-11 m.
+  `MovementRules::step` is the per-player tick for the netcode. Collision loads from the upstream clone
+  in 1.6 to 3.1 s per map. sin and cos come from each platform's libm, so the server must stay
+  authoritative rather than assume bit-equal client results.
+- Weapons data (M4.1): `data/rulesets/upstream-weapons.json` from `tools/upstream/weapons/extract.mjs`,
+  checked against the shot traces. Drills (M5.1): `scene_doc.hpp` loads all 104 drills.
+- F2 has 143 draft setups in `data/duels/*.draft.json`, checked by
+  `tools/duels/validate-setups.mjs`. Creator > Duel setups edits and duplicates spawn areas,
+  runs one setup against the rank bot locally and saves Ryan's approvals to
+  `%APPDATA%/AimVal/duels/<map>.json`.
+
+- First playable (M4 to M6a, 2026-12-03): Play in the quick menus runs DrillRound with agents,
+  viewmodel, crosshair and audio. Dev build `0.1.0-dev.dd5179a08695` predates agents and audio.
+- F2 Duels includes human and solo rooms, seeded spawn swaps, live room loadout tiers, weapon controls,
+  score, damage, time and reaction HUD, ranked bots and server results history. The matching lobby
+  and server are deployed. The Windows changes are in the local Dev build. Live rooms need
+  approved `data/duels/<map>.json`; Pelican's `deploy.ps1` copies the binary only. KAY/O emissive
+  customization and the bot spectator debug view remain open.
+- F1/F2 validation on 2026-12-03 passed all 19 `tools/check.ps1` tests. The Windows
+  `smoke-duel.mjs --client-only` run joined PvP and solo Ghost rooms and ran a Creator preview.
+  The headless Duel smoke finished a scored two-peer match and a scored solo match.
+  The PvP smoke matched both scripted movement endpoints and shared one Ascent collision load.
+  The draft validator checked all 143 setups. The Abyss Creator preview reached a fight.
+  The production Abyss PvP join received 758 snapshots with valid marker order. The screenshots
+  and the live join report are under `build/validation/f1-f2/`. Production rejected an Abyss
+  Duel room because the map has no approved setup file.
+- Skins: `docs/SKINS_ADDING.md`, first local skin Prelude to Chaos Vandal in `assets-local` (pass 2 and pass 3 merged 2026-12-03: Blender node-graph shader port, red dot on rail, rear hologram godray cone edge faded cleanly across all 4 chromas, DemonStone holographic ADS sight ring, 4 chroma Collection thumbnails, AgX + EEVEE bloom, runtime fire/kill sound wiring, idle orb/turbine motion preserved during equip/reload/fire, Ascent SSIM unchanged at 0.9851). 2026-12-03 follow-up: the godray flame layer turns a quarter turn so its cells run up the cone as rays instead of stacked rings, and `FileLayers` falls back to `<repo>/assets-local` when `AIMVAL_ASSETS` is unset, so a directly started client still shows the Prelude Collection art.
+- Godrays (2026-12-03): the Prelude rear godray uses a wide facing fade plus a V=1 rim fade, and the LUT ramp's left edge is subtracted, so all four chromas fade out without the cone silhouette, side edges or bottom ring (`build/validation/godray/`).
+- Playtest fixes (2026-12-03): Collection equipped weapon skin/chroma wired into `DrillSession` (resolving `content/` and `AIMVAL_ASSETS/content/`), bullet tracers and surface-aligned persistent wall impact decals rendered in `drill_draw.cpp`, Pro Crosshair presets (TenZ, Demon1, Aspas, Yay, Classic) in RmlUi Settings, and multi-size AimVal `.ico` embedded in `aimval.exe`, `AimValLauncher.exe`, and `AimValSetup.exe`.
+- RmlUi player screens (M6b.1 to M6b.5, 2026-12-03): D3D11 RmlUi backend with upstream `theme-esports.css` tokens (`data/ui/theme.rcss`), Lobby, Loading, Pause, Results, Settings (Sens tools, live crosshair preview, VALORANT import with preview/backup/undo), Collection (skins, melee, agents), in-round `N` Agent Picker, and EN/KO/JA/ZH translations with CJK font fallback. ImGui fallback remains selectable in Settings > Video (`--imgui-ui` / `AIMVAL_RML_UI=0`).
+- Creator (M7, 2026-12-03): `engine/sim/src/studio_*.cpp` ports app/studio/drill.js and arena.js at `f74986c`
+  (constructors, normalize, item names, compile, Dot cards, zones, trades, triggers, waves, copycat tracks,
+  export/import). `aimval_tests --test-case="*Creator*"` compares 18 compiled range fixtures with docs generated
+  by upstream `drill.js`: zones, random spots, start trades, trades with spots and wave trades are included. The
+  comparison is exact, random picks included, because `tools/studio/verify-upstream.mjs` pins Math.random to the
+  same mt19937_64 stream AimVal uses. ctest runs it as `aimval_studio_upstream` against `aimval_drills
+  --studio-compile`. `--studio-export`, `--studio-draft` and `--studio-import` are the tool entry points.
+  Trades compile as an `afterKill` gate with `spawnDelay` and a top-level `afterKillFirst` (true or a window);
+  trades with spots and trades in waves use the dispatcher form, which the runtime reads.
+  Import accepts shipped `{item, scene}` scenarios and upstream's `{item, drill}` Creator drafts. It keeps one
+  bot per per-bot dispatcher (spots merged back) and keeps independent spawners. All 104 shipped scenarios
+  import without errors, and the checked counts match: the four Pearl peekers keep 4 dispatchers and 41 routes,
+  and a 19-spawner pre-aim drill keeps 19 spawners plus its 3-route dispatcher. Wave dispatchers are rejected
+  with an error instead of being merged.
+  Wave drills now export too (actor names in wave dispatchers are "Holder 0" upstream, so the exporter matches
+  them through the dispatcher id).
+  RmlUi Creator screen (`game/screens/screen_creator.cpp`, `creator.rml`): packed minimap (a real PNG in
+  `data/ui/creator/<map>.png`, regenerated when the map pack is newer or the file is not a PNG), start/item markers,
+  cursor placement, bots, walls, every block shape, targets, smokes, routes and trigger lines, round settings,
+  Runs library, save draft as `{item, drill}` in `%APPDATA%/AimVal/creator`, export and Play. `tools/ui/capture-menus.ps1
+  -Only creator` writes `build/validation/m7/creator.png` (range and map variants kept as `creator-range.png`,
+  `creator-map.png`). `drill_blocks` ports upstream `mt()`: openings default to half-size holes, rooms have six
+  walls with the upstream thickness clamp, pillars are 16-sided cylinders and arches are stepped boxes.
+  Play evidence: exporting the `range-holder` fixture and running `--play-test` completed a 60 s round with
+  30 kills and score 32412 (`build/validation/m7/creator-play.json`).
+  Gate state: compile is automated and exact against upstream's compiler; export is accepted by upstream's
+  scenario checker and import round-trips every shipped scenario. The M7 gate is still not passed. The missing
+  gate piece is the human play pass in upstream openVaim (and its reverse), which needs a real mouse. Wave
+  playback, in-game copycat take capture and the textured Detailed view are still M7.2/M7.3 work; the minimap is
+  also still stretched to the stage. Repro steps for the play pass are under Next action.
+- Online screen dropdowns and load hang (2026-12-03): RmlUi draws `selectbox` with no background unless the theme
+  styles it, so the list showed through the fields below. `data/ui/theme.rcss` now styles `select.es-control selectbox`
+  and its options (panel fill, red border, hover and checked rows). Map and drill loads used to run on the window
+  thread, which stopped message dispatch: a probe pinging the window (WM_NULL, 200 ms timeout) saw it unresponsive
+  for 6.5 s in Release and 58 s in Debug, and Windows logged an AppHangB1. `frame_loop.cpp` now runs the map,
+  viewmodel, crosshair, drill session and draw setup in `load_off_window_thread` (a worker while the window thread
+  pumps messages and drains input); audio stays on the window thread. Probe after the change: 0.26 s stall in Release
+  (startup only), both pipelines exit 0. Open issue, not from this change (same result with synchronous loading): the
+  Debug `--menu-flow --pipeline lowest` run exits with code -1 after a few seconds while Release passes.
+
+Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, launcher with Live and Dev channels; the first build Ryan plays is installed through it, plus the latency calibration), then PvP and Duels with the duel bot, then full parity (M6b to M10) and Valorant calibration, then skin VFX.
+
+## Next action
+
+M7.2 and M7.3 still need the copied take recording in a recording round, the wave playback controller
+in `DrillRound`, the textured Detailed view, and the manual upstream play pass for the M7 gate.
+Online rooms and the Duel setup editor are ready in the local Dev build. Ryan reviews and approves
+Duel drafts before they are copied to Pelican. M1 fullscreen independent flip and the Valorant
+latency and feel calibration remain open for Ryan. See INPUT_LATENCY.md.
+
+M7 gate play pass (manual, needs Ryan's real mouse and a window; run
+`node tools\game-guard.mjs` first):
+
+1. Build with `cmake --build --preset dev`, open Creator in `aimval.exe`, open one drill from
+   `apps/tests/fixtures/studio/drills` with Import drill, and click Export. The file lands at
+   `%APPDATA%\AimVal\creator\creator-range-<name>.json`.
+2. Copy that file into `.upstream\open-aim\scenarios\`. `node scripts/build-scenarios.mjs --check`
+   already accepts AimVal exports (2026-12-03: 4 scenarios OK, including a start trade and a wave trade),
+   but that is only the schema check, not a play.
+3. In `.upstream\open-aim\app` run `npm install` once, then `npm start` (prestart rebuilds the lobby
+   scenarios). Play the copied drill in upstream openVaim and confirm bot spots, the start trade, the
+   trade swings, respawns and score.
+4. Reverse: take an upstream Creator saved draft (`{item, drill}`), use Creator > Import drill in
+   AimVal, then Play. Confirm the same spots and trades.
+5. Record the result here with date, screenshots under `build/validation/m7/`, and then tick M7.1 and M7.4.
+
+Before building anything heavy or launching a window, run
+`node tools\game-guard.mjs`.
+
+## Upstream clone
+
+`.upstream/open-aim` (git-ignored, about 1.4 GB) is already cloned on Ryan's PC, `origin` = `unkwsr/open-aim`, shallow history checked out at the lock commit. The tools use it by default and create it on a fresh machine.

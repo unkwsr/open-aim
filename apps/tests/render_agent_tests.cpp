@@ -1,0 +1,126 @@
+#include "agents/agent_data.hpp"
+
+#include "av/core/file_layers.hpp"
+#include "av/sim/drill_body.hpp"
+
+#include <doctest/doctest.h>
+#include <glm/geometric.hpp>
+
+TEST_CASE("agent clips follow template motion and actor-relative velocity")
+{
+    using namespace av::agents;
+    CHECK(direction({0, 3}, 0, "left") == "forward");
+    CHECK(direction({-3, 0}, 0, "forward") == "right");
+    CHECK(direction({3, 0}, 0, "forward") == "left");
+    CHECK(direction({0, -3}, 0, "forward") == "back");
+    CHECK(direction({-3, 3}, 0, "right") == "right");
+    CHECK(motion("stand", true, true, "right") == "runE");
+    CHECK(motion("crouch", true, false, "back") == "crouchWalkS");
+    CHECK(motion("stand", false, false, "back") == "stand");
+    const auto root = stage({1, 2, 3}, 0, 2, .05f);
+    const auto tip = root * glm::vec4(0, 0, 100, 1);
+    CHECK(tip.x == doctest::Approx(1));
+    CHECK(tip.y == doctest::Approx(3.9f));
+    CHECK(tip.z == doctest::Approx(3));
+}
+
+TEST_CASE("local upstream agent packs decode and share animated poses")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack")) {
+        MESSAGE("Agent pack decode requires aimval_import --agents");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    unsigned models = 0;
+    for (const auto& file : fs::directory_iterator(content)) {
+        const auto id = file.path().stem().string();
+        if (file.path().extension() == ".pack" && id.starts_with("weapon-")) {
+            const auto meshes = rig.weapon(file.path());
+            CHECK_FALSE(meshes.empty());
+            for (const auto& mesh : meshes) {
+                CHECK_FALSE(mesh.vertices.empty());
+                CHECK_FALSE(mesh.indices.empty());
+            }
+        } else if (file.path().extension() == ".pack" && id != "rig") {
+            const auto mesh = rig.mesh(file.path());
+            CHECK(mesh.vertices.size() > 0);
+            CHECK(mesh.indices.size() > 0);
+            CHECK(mesh.albedo.srgb);
+            CHECK_FALSE(mesh.orm.srgb);
+            ++models;
+        }
+    }
+    REQUIRE(models > 0);
+    const auto stand = rig.pose(rig.clip("stand", false, false), 0, 0);
+    const auto crouch = rig.pose(rig.clip("stand", false, false), 0, 1);
+    const auto mix = rig.pose(rig.clip("stand", false, false), 0, .5f);
+    const auto run = rig.clip("runE", true, true);
+    CHECK(run == "runE:vandal:ads");
+    const auto first = rig.pose(run, 0, 0);
+    const auto later = rig.pose(run, .15, 0);
+    bool moved = false;
+    for (unsigned i = 0; i < max_bones; ++i) {
+        moved |= first.joints[i].translation != later.joints[i].translation;
+    }
+    CHECK(moved);
+    std::array<glm::mat4, max_bones> matrices{};
+    const auto head_y = [&](const Pose& pose) {
+        rig.matrices(pose, matrices);
+        return (stage({}, 0, 1, pose.ground) * matrices[rig.head()])[3].y;
+    };
+    CHECK(head_y(stand) > head_y(mix));
+    CHECK(head_y(mix) > head_y(crouch));
+}
+
+TEST_CASE("agent idle and crouch head roots match drill head volumes")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack")) {
+        MESSAGE("Agent head alignment requires aimval_import --agents");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    const auto rules = fs::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/upstream-drills.json";
+    const auto bodies = av::sim::DrillBodies::load(rules);
+    const auto body = av::sim::ActorBody{.weapon = "vandal"};
+    std::array<glm::mat4, max_bones> matrices{};
+    for (float crouch : {0.f, .5f, 1.f}) {
+        av::sim::DrillBodies::Shapes buffer;
+        const auto shapes = bodies.place(body, {{}, 0, 1, crouch}, buffer);
+        std::vector<HeadCapsule> caps;
+        for (const auto& shape : shapes) {
+            if (shape.zone == av::sim::HitZone::head) {
+                const auto axis = shape.orientation * av::sim::Vec3(0, 1, 0);
+                caps.push_back({glm::vec3(shape.center), glm::vec3(axis),
+                                float(shape.radius), float(shape.halfLength)});
+            }
+        }
+        for (const auto gait : {"stand", "walk", "run", "runE", "runW", "runS"}) {
+            float closest = 0;
+            for (unsigned frame = 0; frame < 20; ++frame) {
+                const auto pose = rig.pose(rig.clip(gait, true, false), frame / 40., crouch);
+                rig.matrices(pose, matrices);
+                const auto model = stage({}, 0, 1, pose.ground);
+                rig.align_head(model, matrices, caps);
+                const auto head = glm::vec3((model * matrices[rig.head()])[3]);
+                float error = 10;
+                for (const auto& shape : shapes) {
+                    if (shape.zone == av::sim::HitZone::head) {
+                        auto offset = glm::inverse(shape.orientation) *
+                            (glm::dvec3(head) - shape.center);
+                        offset.y -= std::clamp(offset.y, -shape.halfLength, shape.halfLength);
+                        error = std::min(error, float(glm::length(offset) - shape.radius));
+                    }
+                }
+                closest = std::max(closest, error);
+            }
+            INFO(std::string_view(gait), " crouch ", crouch);
+            CHECK(closest == doctest::Approx(0).epsilon(.005));
+        }
+    }
+}

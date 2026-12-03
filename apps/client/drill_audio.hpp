@@ -1,0 +1,26 @@
+#pragma once
+
+#include "av/audio/bank.hpp"
+#include "av/sim/drill_round.hpp"
+
+namespace aimval {
+
+class DrillAudio {
+public:
+    DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
+    void step(const av::sim::DrillRound& round, bool alternate);
+    void fire(std::string_view weapon);
+    av::audio::Mixer mixer;
+    std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> played{};
+
+private:
+    av::audio::Bank bank_;
+    std::string skin_;
+    std::uint64_t shots_{}, kills_{};
+    std::int64_t reload_{};
+    bool equipped_{};
+    bool airborne_{};
+    double airborne_height_{}, step_time_{};
+};
+
+}

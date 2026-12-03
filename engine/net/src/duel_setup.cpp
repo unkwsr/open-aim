@@ -1,0 +1,181 @@
+#include "av/net/duels.hpp"
+
+#include "av/core/json.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <set>
+#include <stdexcept>
+
+namespace av::net {
+namespace {
+
+using Json = nlohmann::json;
+
+double number(const Json& value, double min, double max)
+{
+    const auto n = value.get<double>();
+    if (!std::isfinite(n) || n < min || n > max) {
+        throw std::runtime_error("Duel value is outside its supported range");
+    }
+    return n;
+}
+
+Tick time_ticks(const Json& value, double minimum)
+{
+    return static_cast<Tick>(std::ceil(number(value, minimum, 500) * tickRate));
+}
+
+sim::Vec3 position(const Json& value)
+{
+    if (!value.is_array() || value.size() != 3) {
+        throw std::runtime_error("Expected a duel spawn coordinate");
+    }
+    return {number(value[0], -10000, 10000), number(value[1], -10000, 10000),
+            number(value[2], -10000, 10000)};
+}
+
+DuelSide read_side(const Json& value)
+{
+    const auto& spawn = value.at("spawn");
+    const auto& area = spawn.at("area");
+    const auto& yaw = spawn.at("yaw");
+    DuelSide side{position(area.at(0)), position(area.at(1)),
+                  number(yaw.at(0), -2 * std::numbers::pi, 2 * std::numbers::pi),
+                  number(yaw.at(1), -2 * std::numbers::pi, 2 * std::numbers::pi), {}};
+    if (side.low.x > side.high.x || side.low.y > side.high.y || side.low.z > side.high.z
+        || side.yawLow > side.yawHigh) {
+        throw std::runtime_error("Reversed duel spawn range");
+    }
+    side.peek = (side.low + side.high) * 0.5;
+    return side;
+}
+
+} // namespace
+
+DuelRules::DuelRules(const std::filesystem::path& root)
+    : weapons(sim::WeaponRules::load(root / "upstream-weapons.json", root / "upstream.json")),
+      bodies(sim::DrillBodies::load(root / "upstream-drills.json"))
+{
+    const auto combat = read_json(root / "upstream-drills.json").at("combat");
+    const auto armorData = combat.at("armor").at("heavy");
+    health = number(combat.at("playerHealth"), 1, 500);
+    armor = number(armorData.at(0), 0, 500);
+    absorption = number(armorData.at(1), 0, 1);
+    const auto duel = read_json(root / "duels.json");
+    if (duel.contains("loadouts")) {
+        for (const auto& tier : duel.at("loadouts")) {
+            const double points = number(tier.at("armor"), 0, 500);
+            for (const auto& weapon : tier.at("weapons")) {
+                const auto id = weapon.get<std::string>();
+                if (!loadoutArmor.emplace(id, points).second) {
+                    throw std::runtime_error("Duplicate duel loadout weapon");
+                }
+            }
+        }
+    }
+    loadoutArmor.try_emplace("vandal", armor);
+    resultTicks = time_ticks(duel.at("resultSeconds"), 1.0 / tickRate);
+    const auto& score = duel.at("targetScore");
+    if (!score.is_number_integer()) throw std::runtime_error("Duel score must be an integer");
+    targetScore = static_cast<std::uint16_t>(number(score, 1, 1000));
+}
+
+std::vector<DuelSetup> load_duel_setups(const std::filesystem::path& folder,
+                                        std::string_view map, bool drafts)
+{
+    if (map.empty() || !std::ranges::all_of(map, [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+        })) {
+        throw std::runtime_error("Invalid duel map name");
+    }
+    auto path = folder / (std::string(map) + ".json");
+    if (!std::filesystem::exists(path) && drafts) {
+        path = folder / (std::string(map) + ".draft.json");
+    }
+    if (!std::filesystem::exists(path)) return {};
+
+    return parse_duel_setups(read_json(path), map);
+}
+
+std::vector<DuelSetup> parse_duel_setups(const nlohmann::json& doc, std::string_view map)
+{
+    const auto& entries = doc.at("setups");
+    if (doc.at("map").get_ref<const std::string&>() != map
+        || !entries.is_array() || entries.size() > 65535) {
+        throw std::runtime_error("Invalid duel setup file");
+    }
+    std::vector<DuelSetup> setups;
+    std::set<std::string> ids;
+    for (const auto& entry : entries) {
+        const auto id = entry.at("id").get<std::string>();
+        if (id.empty() || !ids.insert(id).second) {
+            throw std::runtime_error("Empty or duplicate duel setup ID");
+        }
+        const auto& sides = entry.at("sides");
+        setups.push_back({id, {read_side(sides.at("attacker")), read_side(sides.at("defender"))},
+                          time_ticks(entry.at("freezeSeconds"), 0),
+                          time_ticks(entry.at("timeLimit"), 1.0 / tickRate),
+                          number(entry.at("weight"), 0.000001, 1e6)});
+    }
+    return setups;
+}
+
+bool duel_visible(const sim::ProjectileWorld& world, sim::Vec3 a, sim::Vec3 b)
+{
+    const auto delta = b - a;
+    const auto distance = glm::length(delta);
+    return distance == 0 || std::ranges::all_of(world.crossings(a, delta / distance, distance),
+        [](const auto& hit) {
+            return hit.surface <= sim::ShotSurface::glass;
+        });
+}
+
+void find_duel_peeks(std::span<DuelSetup> setups, const MovementMap& map,
+                     const sim::MovementRules& rules)
+{
+    const auto& capsule = rules.capsule();
+    const sim::Vec3 lift(0, capsule.halfHeight, 0);
+    const auto eye = [&](sim::Vec3 feet) {
+        sim::PlayerState p;
+        p.position = feet;
+        return rules.interpolate(p, p, 1).eye;
+    };
+    // Match the setup draft tool's 5 m straight-path search, using the real movement capsule.
+    constexpr double radius = 5;
+    constexpr int directions = 32;
+    for (auto& setup : setups) {
+        const std::array centers{setup.sides[0].peek, setup.sides[1].peek};
+        for (std::size_t slot = 0; slot < centers.size(); ++slot) {
+            const auto start = centers[slot];
+            const auto target = eye(centers[1 - slot]);
+            if (duel_visible(map.projectiles, eye(start), target)) continue;
+            double best = radius + capsule.radius;
+            double farthest = 0;
+            for (int i = 0; i < directions; ++i) {
+                const double yaw = i * 2 * std::numbers::pi / directions;
+                const sim::Vec3 step(std::cos(yaw) * capsule.radius, 0,
+                                     std::sin(yaw) * capsule.radius);
+                auto p = start;
+                for (double distance = capsule.radius; distance < best; distance += capsule.radius) {
+                    const auto moved = map.collision.move(p + lift, step, capsule, true);
+                    if (!moved.grounded || moved.hitWall
+                        || map.collision.in_kill_volume(moved.center - lift)) break;
+                    p = moved.center - lift;
+                    if (duel_visible(map.projectiles, eye(p), target)) {
+                        best = distance;
+                        setup.sides[slot].peek = p;
+                        break;
+                    }
+                    if (best > radius && distance > farthest) {
+                        farthest = distance;
+                        setup.sides[slot].peek = p;
+                    }
+                }
+            }
+        }
+    }
+}
+
+} // namespace av::net

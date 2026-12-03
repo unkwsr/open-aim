@@ -1,0 +1,30 @@
+<rml>
+<head>
+    <title>Settings</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="screens.rcss"/>
+</head>
+<body class="es-bg es-text es-head">
+    <div class="bar es-chrome es-red-bottom">
+        <div class="brand">
+            <img id="brand-logo" class="brand-logo"/>
+            <h1 id="settings-title">Settings</h1>
+        </div>
+        <div class="toolbar">
+            <button id="nav-back" action="settings-back" class="es-primary">Back</button>
+            <button id="nav-lobby" action="leave" class="es-control">Drills</button>
+            <button id="nav-collection" action="collection" class="es-control">Collection</button>
+        </div>
+    </div>
+    <div class="st-shell">
+        <div id="st-rail" class="st-rail es-panel es-line">
+            <div id="st-tabs"></div>
+            <div id="st-rail-note" class="st-rail-foot es-muted">Saved automatically</div>
+        </div>
+        <div class="st-main">
+            <div id="error" class="error-banner es-red-2"></div>
+            <div id="st-body" class="st-scroll"></div>
+        </div>
+    </div>
+</body>
+</rml>

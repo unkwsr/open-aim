@@ -1,0 +1,803 @@
+{
+  "map": "duality",
+  "setups": [
+    {
+      "id": "a-site-vs-a-tower",
+      "name": "A - Site vs A - Tower",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                29.75,
+                0.98,
+                -104.85
+              ],
+              [
+                30.65,
+                1.02,
+                -103.95
+              ]
+            ],
+            "yaw": [
+              -0.173,
+              0.027
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                31.37,
+                3.98,
+                -125.23
+              ],
+              [
+                32.03,
+                4.02,
+                -124.57
+              ]
+            ],
+            "yaw": [
+              2.9686,
+              3.1406
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-site",
+        "a-tower"
+      ],
+      "reason": "attacker area at A - Site callout (duality:a-site), spawner 'A Site 9' in scenarios/bind-a-attack-through-a-short-easy.json, authored pre-aim 2.85 rad; defender area at A - Tower callout (duality:a-tower), spawner 'A Site 3' in scenarios/bind-a-attack-through-showers-easy.json, authored pre-aim -3.03 rad; areas are 20.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "a-teleporter-vs-a-site",
+      "name": "A - Teleporter vs A - Site",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                8.12,
+                1.98,
+                -101.68
+              ],
+              [
+                8.48,
+                2.02,
+                -101.32
+              ]
+            ],
+            "yaw": [
+              -1.5391,
+              -1.3391
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                30.02,
+                0.98,
+                -104.58
+              ],
+              [
+                30.38,
+                1.02,
+                -104.22
+              ]
+            ],
+            "yaw": [
+              1.6025,
+              1.8025
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-teleporter",
+        "a-site"
+      ],
+      "reason": "attacker area at A - Teleporter callout (duality:a-teleporter), spawner 'Al 4' in scenarios/bind-a-attack-through-showers-easy.json, authored pre-aim -2.43 rad; defender area at A - Site callout (duality:a-site), spawner 'A Site 9' in scenarios/bind-a-attack-through-a-short-easy.json, authored pre-aim 2.85 rad; areas are 22.1 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "b-long-vs-b-garden",
+      "name": "B - Long vs B - Garden",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -64.9235,
+                1.4175,
+                -75.9624
+              ],
+              [
+                -64.0235,
+                1.5861,
+                -75.0624
+              ]
+            ],
+            "yaw": [
+              -0.3766,
+              -0.1766
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -58.93,
+                2.98,
+                -96.53
+              ],
+              [
+                -58.27,
+                3.02,
+                -95.87
+              ]
+            ],
+            "yaw": [
+              2.765,
+              2.965
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-long",
+        "b-garden"
+      ],
+      "reason": "attacker area at B - Long callout (duality:b-long), 1.3 m from the dot; defender area at B - Garden callout (duality:b-garden), spawner 'Holder 12' in scenarios/creator-bind-drill-mid-to-b.json; areas are 21.5 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "b-garden-vs-b-site",
+      "name": "B - Garden vs B - Site",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -54.6535,
+                2.98,
+                -93.1924
+              ],
+              [
+                -54.2935,
+                3.02,
+                -92.8324
+              ]
+            ],
+            "yaw": [
+              -0.4584,
+              -0.2584
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -46.68,
+                5.8801,
+                -114.48
+              ],
+              [
+                -46.32,
+                5.9201,
+                -114.12
+              ]
+            ],
+            "yaw": [
+              2.6832,
+              2.8832
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-garden",
+        "b-site"
+      ],
+      "reason": "attacker area at B - Garden callout (duality:b-garden), 2.2 m from the dot; defender area at B - Site callout (duality:b-site), spawner 'Holder 16' in scenarios/creator-bind-drill-b-pre-aim.json, authored pre-aim 2.94 rad; areas are 22.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "attacker-cave-vs-a-lobby",
+      "name": "Attacker cave vs A - Lobby",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                22.5765,
+                0.98,
+                -40.9624
+              ],
+              [
+                23.4765,
+                1.02,
+                -40.0624
+              ]
+            ],
+            "yaw": [
+              0.1185,
+              0.3185
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                17.45,
+                0.98,
+                -64.05
+              ],
+              [
+                18.35,
+                1.02,
+                -63.15
+              ]
+            ],
+            "yaw": [
+              -3.0231,
+              -2.8231
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "attacker-cave",
+        "a-lobby"
+      ],
+      "reason": "attacker area at Attacker cave callout (duality:attacker-cave), 20.5 m from the dot; defender area at A - Lobby callout (duality:a-lobby), player spawn in scenarios/bind-a-attack-through-a-short-easy.json; areas are 23.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-exit-vs-a-baths",
+      "name": "A - Exit vs A - Baths",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                47.5765,
+                0.98,
+                -73.4624
+              ],
+              [
+                48.4765,
+                1.02,
+                -72.5624
+              ]
+            ],
+            "yaw": [
+              0.0666,
+              0.2666
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                44.35,
+                0.98,
+                -92.65
+              ],
+              [
+                45.25,
+                1.02,
+                -91.75
+              ]
+            ],
+            "yaw": [
+              -3.075,
+              -2.875
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-exit",
+        "a-baths"
+      ],
+      "reason": "attacker area at A - Exit callout (duality:a-exit), 11 m from the dot; defender area at A - Baths callout (duality:a-baths), spawner 'Showers 1' in scenarios/bind-a-attack-through-showers-easy.json, authored pre-aim 2.88 rad; areas are 19.5 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-small-room-vs-a-teleporter",
+      "name": "A - Small room vs A - Teleporter",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                2.5765,
+                1.98,
+                -83.4624
+              ],
+              [
+                3.4765,
+                2.02,
+                -82.5624
+              ]
+            ],
+            "yaw": [
+              -0.2463,
+              -0.0463
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                5.05,
+                1.98,
+                -100.25
+              ],
+              [
+                5.95,
+                2.02,
+                -99.35
+              ]
+            ],
+            "yaw": [
+              2.8953,
+              3.0953
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-small-room",
+        "a-teleporter"
+      ],
+      "reason": "attacker area at A - Small room callout (duality:a-small-room), 3.3 m from the dot; defender area at A - Teleporter callout (duality:a-teleporter), spawner 'Al 4' in scenarios/bind-a-attack-through-a-short-easy.json, authored pre-aim -2.81 rad; areas are 17 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-lobby-vs-a-exit",
+      "name": "A - Lobby vs A - Exit",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                30.0765,
+                0.98,
+                -60.9624
+              ],
+              [
+                30.9765,
+                1.02,
+                -60.0624
+              ]
+            ],
+            "yaw": [
+              -0.8854,
+              -0.6854
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                45.0765,
+                0.98,
+                -75.9624
+              ],
+              [
+                45.9765,
+                1.02,
+                -75.0624
+              ]
+            ],
+            "yaw": [
+              2.2562,
+              2.4562
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-lobby",
+        "a-exit"
+      ],
+      "reason": "attacker area at A - Lobby callout (duality:a-lobby), 1.2 m from the dot; defender area at A - Exit callout (duality:a-exit), 13.2 m from the dot; areas are 21.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "a-side-path-vs-b-side-path",
+      "name": "A - Side path vs B - Side path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -9.6535,
+                1.98,
+                -65.6924
+              ],
+              [
+                -9.2935,
+                2.02,
+                -65.3324
+              ]
+            ],
+            "yaw": [
+              1.5889,
+              1.7889
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -24.08,
+                2.0651,
+                -63.98
+              ],
+              [
+                -23.72,
+                2.2447,
+                -63.62
+              ]
+            ],
+            "yaw": [
+              -1.5527,
+              -1.3527
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-side-path",
+        "b-side-path"
+      ],
+      "reason": "attacker area at A - Side path callout (duality:a-side-path), 1.9 m from the dot; defender area at B - Side path callout (duality:b-side-path), player spawn in scenarios/creator-bind-drill-mid-to-b.json; areas are 14.5 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "b-corner-vs-b-hall",
+      "name": "B - Corner vs B - Hall",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -69.9235,
+                2.98,
+                -115.9624
+              ],
+              [
+                -69.0235,
+                3.02,
+                -115.0624
+              ]
+            ],
+            "yaw": [
+              -0.7747,
+              -0.5747
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -59.9235,
+                2.98,
+                -128.4624
+              ],
+              [
+                -59.0235,
+                3.02,
+                -127.5624
+              ]
+            ],
+            "yaw": [
+              2.3669,
+              2.5669
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-corner",
+        "b-hall"
+      ],
+      "reason": "attacker area at B - Corner callout (duality:b-corner), 3.7 m from the dot; defender area at B - Hall callout (duality:b-hall), 10.2 m from the dot; areas are 16 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "a-side-path-vs-a-short",
+      "name": "A - Side path vs A - Short",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -9.9235,
+                1.98,
+                -70.9624
+              ],
+              [
+                -9.0235,
+                2.02,
+                -70.0624
+              ]
+            ],
+            "yaw": [
+              -1.349,
+              -1.149
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                5.0765,
+                1.98,
+                -75.9624
+              ],
+              [
+                5.9765,
+                2.02,
+                -75.0624
+              ]
+            ],
+            "yaw": [
+              1.7925,
+              1.9925
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-side-path",
+        "a-short"
+      ],
+      "reason": "attacker area at A - Side path callout (duality:a-side-path), 6.9 m from the dot; defender area at A - Short callout (duality:a-short), 5 m from the dot; areas are 15.8 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 4.9 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "b-exit-vs-b-window",
+      "name": "B - Exit vs B - Window",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -22.4235,
+                4.98,
+                -88.4624
+              ],
+              [
+                -21.5235,
+                5.02,
+                -87.5624
+              ]
+            ],
+            "yaw": [
+              1.5815,
+              1.7815
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -44.9235,
+                4.98,
+                -85.9624
+              ],
+              [
+                -44.0235,
+                5.02,
+                -85.0624
+              ]
+            ],
+            "yaw": [
+              -1.5601,
+              -1.3601
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-exit",
+        "b-window"
+      ],
+      "reason": "attacker area at B - Exit callout (duality:b-exit), 4.5 m from the dot; defender area at B - Window callout (duality:b-window), 3.1 m from the dot; areas are 22.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "a-lamps-vs-a-tower",
+      "name": "A - Lamps vs A - Tower",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                2.5765,
+                0.98,
+                -128.4624
+              ],
+              [
+                3.4765,
+                1.02,
+                -127.5624
+              ]
+            ],
+            "yaw": [
+              -1.7615,
+              -1.5615
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                30.0765,
+                3.98,
+                -125.9624
+              ],
+              [
+                30.9765,
+                4.02,
+                -125.0624
+              ]
+            ],
+            "yaw": [
+              1.3801,
+              1.5801
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-lamps",
+        "a-tower"
+      ],
+      "reason": "attacker area at A - Lamps callout (duality:a-lamps), 21.6 m from the dot; defender area at A - Tower callout (duality:a-tower), 5.9 m from the dot; areas are 27.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.9 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "b-side-path-vs-b-fountain",
+      "name": "B - Side path vs B - Fountain",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -27.4235,
+                11.4175,
+                -48.4624
+              ],
+              [
+                -26.5235,
+                11.52,
+                -47.5624
+              ]
+            ],
+            "yaw": [
+              1.9344,
+              2.1344
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -37.4235,
+                11.48,
+                -43.4624
+              ],
+              [
+                -36.5235,
+                11.52,
+                -42.5624
+              ]
+            ],
+            "yaw": [
+              -1.2071,
+              -1.0071
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-side-path",
+        "b-fountain"
+      ],
+      "reason": "attacker area at B - Side path callout (duality:b-side-path), 15.6 m from the dot; defender area at B - Fountain callout (duality:b-fountain), 22.2 m from the dot; areas are 11.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    }
+  ]
+}

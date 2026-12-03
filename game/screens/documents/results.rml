@@ -1,0 +1,31 @@
+<rml>
+<head>
+    <title>Results</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+</head>
+<body class="center es-bg es-text es-head">
+    <!-- openVaim app/theme-esports.css:931-951,1439-1802 @ f74986c5 -->
+    <div class="round-panel recap es-panel es-line es-red-top">
+        <div class="panel-head">
+            <h1 id="drill-name">Results</h1>
+            <span id="verdict" class="verdict es-primary">Results</span>
+        </div>
+        <div id="error" class="error-banner es-red-2"></div>
+        <div class="stats">
+            <div class="stat stat-lead es-raised es-line es-red-left"><strong id="score"></strong><span id="lbl-score" class="es-muted">Score</span></div>
+            <div class="stat es-raised es-line"><strong id="time"></strong><span id="lbl-time" class="es-muted">Time</span></div>
+            <div class="stat es-raised es-line"><strong id="hit-rate"></strong><span id="lbl-hit-rate" class="es-muted">Hit rate</span></div>
+            <div class="stat es-raised es-line"><strong id="kills"></strong><span id="lbl-kills" class="es-muted">Kills</span></div>
+        </div>
+        <div class="records-section">
+            <h2 id="lbl-records">Rank records</h2>
+            <div id="records" class="records-list es-muted"></div>
+        </div>
+        <div class="toolbar recap-actions">
+            <button id="btn-retry" action="retry" class="es-primary">Play again</button>
+            <button id="btn-leave" action="leave" class="es-control">Drills</button>
+        </div>
+    </div>
+</body>
+</rml>

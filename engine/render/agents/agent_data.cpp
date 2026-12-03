@@ -1,0 +1,466 @@
+#include "agent_data.hpp"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+
+namespace av::agents {
+namespace {
+
+using nlohmann::json;
+using Bytes = std::span<const std::byte>;
+
+void require(bool condition, const char* message)
+{
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+const assets::PackedBlob& blob(const assets::Pack& pack, std::string_view name)
+{
+    const auto entry = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+    require(entry != pack.blobs.end(), "Missing agent pack blob");
+    return *entry;
+}
+
+json parse(Bytes bytes)
+{
+    const auto* start = reinterpret_cast<const char*>(bytes.data());
+    return json::parse(start, start + bytes.size());
+}
+
+Bytes range(Bytes bytes, std::size_t offset, std::size_t length)
+{
+    require(offset <= bytes.size() && length <= bytes.size() - offset, "Invalid agent byte range");
+    return bytes.subspan(offset, length);
+}
+
+template<class T>
+T read(Bytes bytes, std::size_t index)
+{
+    T value;
+    const auto source = range(bytes, index * sizeof(T), sizeof(T));
+    std::memcpy(&value, source.data(), sizeof(T));
+    return value;
+}
+
+Bytes part(Bytes data, const json& desc)
+{
+    return range(data, desc.at(0).get<unsigned>(), desc.at(1).get<unsigned>());
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 3707-3725, 4529-4537) @f74986c
+std::vector<std::byte> base64(const std::string& encoded)
+{
+    constexpr std::string_view alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::vector<std::byte> bytes;
+    unsigned value = 0, available = 0;
+    for (const char c : encoded) {
+        if (c == '=') {
+            break;
+        }
+        const auto digit = alphabet.find(c);
+        require(digit != alphabet.npos, "Invalid agent base64");
+        value = value * 64 + static_cast<unsigned>(digit);
+        available += 6;
+        if (available >= 8) {
+            available -= 8;
+            bytes.push_back(std::byte((value >> available) & 0xff));
+        }
+    }
+    return bytes;
+}
+
+template<class T, unsigned N>
+glm::vec<N, float> vector(Bytes bytes, unsigned index, float divisor)
+{
+    glm::vec<N, float> result;
+    for (unsigned i = 0; i < N; ++i) {
+        result[i] = read<T>(bytes, index * N + i) / divisor;
+    }
+    return result;
+}
+
+std::vector<Joint> joints(Bytes pos, Bytes rot)
+{
+    require(pos.size() % 6 == 0 && rot.size() % 8 == 0 && pos.size() / 6 == rot.size() / 8,
+            "Invalid agent joint arrays");
+    std::vector<Joint> result;
+    for (unsigned i = 0; i < pos.size() / 6; ++i) {
+        const auto q = vector<std::int16_t, 4>(rot, i, 32767);
+        result.push_back({vector<std::int16_t, 3>(pos, i, 1), {q.w, q.x, q.y, q.z}});
+    }
+    return result;
+}
+
+glm::quat nlerp(glm::quat a, glm::quat b, float t)
+{
+    return glm::normalize(a + ((glm::dot(a, b) < 0 ? -b : b) - a) * t);
+}
+
+assets::Texture image(assets::Pack& pack, std::string_view name,
+                      std::array<unsigned, 3> fallback, bool srgb)
+{
+    const auto entry = std::ranges::find(pack.images, name, &assets::PackedImage::name);
+    if (entry != pack.images.end()) {
+        return entry->texture;
+    }
+    return {assets::TextureFormat::rgba8, srgb, {{1, 1, {
+        std::uint8_t(fallback[0]), std::uint8_t(fallback[1]), std::uint8_t(fallback[2]), 255}}}};
+}
+
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 4529-4549, 5463-5487) @f74986c
+Rig::Rig(const std::filesystem::path& file)
+{
+    auto pack = assets::read_pack(file);
+    const auto description = parse(blob(pack, "rig.json").bytes);
+    model_bytes_ = blob(pack, "models.bin").bytes;
+    const auto& bind = description.at("bind");
+    parents_ = bind.at("parents").get<std::vector<int>>();
+    animated_ = description.at("animated").get<std::vector<unsigned>>();
+    const auto names = description.at("names").get<std::vector<std::string>>();
+    const auto defaults = joints(base64(bind.at("t")), base64(bind.at("q")));
+    const auto head = std::ranges::find(names, "Head");
+    const auto weapon = std::ranges::find(names, "R_WeaponPoint");
+    require(parents_.size() == defaults.size() && parents_.size() == names.size() &&
+            head != names.end() && weapon != names.end() && parents_.size() <= max_bones,
+            "Invalid agent skeleton");
+    head_ = static_cast<unsigned>(head - names.begin());
+    weapon_bone_ = static_cast<unsigned>(weapon - names.begin());
+    for (std::size_t i = 0; i < parents_.size(); ++i) {
+        require(parents_[i] >= -1 && parents_[i] < static_cast<int>(i), "Invalid agent parent");
+    }
+    for (const auto bone : animated_) {
+        require(bone < parents_.size(), "Invalid animated agent bone");
+    }
+    const auto neck = parents_[head_];
+    require(neck >= 0 && parents_[neck] >= 0, "Invalid agent neck hierarchy");
+    const auto chest = parents_[neck];
+    for (unsigned i = 0; i < parents_.size(); ++i) {
+        head_correction_[i] = i == head_ ? 1.f : int(i) == neck ? 2.f / 3 : int(i) == chest
+            ? 1.f / 3 : parents_[i] >= 0 ? head_correction_[parents_[i]] : 0;
+    }
+    std::ranges::copy(defaults, bind_.joints.begin());
+    inverse_bind_.resize(parents_.size());
+    matrices(bind_, inverse_bind_);
+    for (auto& matrix : inverse_bind_) {
+        matrix = glm::inverse(matrix);
+    }
+    for (const auto& [name, base] : description.at("bases").items()) {
+        auto pose = joints(base64(base.at("t")), base64(base.at("q")));
+        require(pose.size() == animated_.size(), "Invalid agent base pose size");
+        bases_.emplace(name, std::move(pose));
+    }
+    for (const auto& [name, track] : description.at("tracks").items()) {
+        auto moving = track.at("moving").get<std::vector<unsigned>>();
+        for (const auto bone : moving) {
+            require(bone < animated_.size(), "Invalid agent track bone");
+        }
+        auto samples = joints(part(model_bytes_, track.at("t")), part(model_bytes_, track.at("q")));
+        tracks_.emplace(name, Track{std::move(moving), std::move(samples)});
+    }
+    for (const auto& [name, clip] : description.at("clips").items()) {
+        const auto track_name = clip.value("track", std::string{});
+        const auto* track = track_name.empty() ? nullptr : &tracks_.at(track_name);
+        const auto frames = clip.at("frames").get<unsigned>();
+        require(!track || track->frames.size() == std::size_t(frames) * track->moving.size(),
+                "Invalid agent track size");
+        clips_.emplace(name, Clip{frames, clip.at("duration"), clip.at("ground"),
+                                  &bases_.at(clip.at("base").get<std::string>()), track});
+    }
+    fallback_ = {{"phoenix", description.at("phoenix")}, {"bot", description.at("bot")}};
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 4514-4528, 5210-5228, 5036-5050) @f74986c
+Mesh Rig::mesh(const std::filesystem::path& file) const
+{
+    auto pack = assets::read_pack(file);
+    const auto agent = parse(blob(pack, "mesh.json").bytes);
+    Mesh result;
+    Bytes pos, nrm, uv, joints, weights, indices;
+    bool phoenix = false;
+    if (agent.contains("layout")) {
+        const auto data = Bytes(blob(pack, "mesh.bin").bytes);
+        const auto at = agent.at("layout").get<std::array<unsigned, 7>>();
+        const auto count = agent.at("verts").get<unsigned>();
+        const auto tris = agent.at("tris").get<unsigned>();
+        require(count <= 65536 && tris <= data.size() / 6 &&
+                data.size() == at[6] + inverse_bind_.size() * 64, "Invalid agent mesh size");
+        pos = range(data, at[0], count * 6);
+        nrm = range(data, at[1], count * 3);
+        uv = range(data, at[2], count * 4);
+        joints = range(data, at[3], count * 4);
+        weights = range(data, at[4], count * 4);
+        indices = range(data, at[5], tris * 6);
+        for (unsigned i = 0; i < inverse_bind_.size(); ++i) {
+            result.inverse_bind.push_back(read<glm::mat4>(data.subspan(at[6]), i));
+        }
+    } else {
+        const auto id = agent.at("mesh").get<std::string>();
+        phoenix = id == "phoenix";
+        const auto& desc = fallback_.at(id);
+        pos = part(model_bytes_, desc.at("pos"));
+        nrm = part(model_bytes_, desc.at("nrm"));
+        uv = part(model_bytes_, desc.at("uv"));
+        joints = part(model_bytes_, desc.at("skinIndex"));
+        weights = part(model_bytes_, desc.at("skinWeight"));
+        indices = part(model_bytes_, desc.at("idx"));
+        result.inverse_bind = inverse_bind_;
+    }
+    const auto count = pos.size() / 6;
+    require(count > 0 && indices.size() % 6 == 0, "Invalid agent vertex or index count");
+    result.vertices.reserve(count);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto bones = read<std::array<std::uint8_t, 4>>(joints, i);
+        for (const auto bone : bones) {
+            require(bone < inverse_bind_.size(), "Invalid agent skin joint");
+        }
+        result.vertices.push_back({vector<std::int16_t, 3>(pos, i, phoenix ? 1.f : 10.f),
+            phoenix ? vector<std::int16_t, 3>(nrm, i, 32767)
+                    : vector<std::int8_t, 3>(nrm, i, 127),
+            vector<std::uint16_t, 2>(uv, i, 65535), bones,
+            vector<std::uint8_t, 4>(weights, i, 255)});
+    }
+    result.indices.reserve(indices.size() / 2);
+    // port: app/site/next/js/CnrSARj_.js (beautified 5421-5427) @f74986c
+    for (unsigned i = 0; i < indices.size() / 2; i += 3) {
+        for (const unsigned corner : {0, 2, 1}) {
+            const auto index = read<std::uint16_t>(indices, i + corner);
+            require(index < count, "Invalid agent triangle index");
+            result.indices.push_back(index);
+        }
+    }
+    result.albedo = image(pack, "albedo", agent.value("mean", std::array{80u, 67u, 63u}), true);
+    result.orm = image(pack, "orm", {255, 204, 0}, false);
+    return result;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 5272-5350, 5848-5881) @f74986c
+std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
+{
+    auto pack = assets::read_pack(file);
+    const auto description = parse(blob(pack, "mesh.json").bytes);
+    const auto& attach = description.at("attach");
+    const auto q = attach.at("q").get<std::array<float, 4>>();
+    const auto t = attach.at("t").get<std::array<float, 3>>();
+    const glm::quat rotation{q[3], q[0], q[1], q[2]};
+    const glm::vec3 translation{t[0], t[1], t[2]};
+    const bool bundled = !description.contains("parts");
+    const auto parts = bundled ? json::array({description}) : description.at("parts");
+    const Bytes bytes = bundled ? Bytes(model_bytes_) : Bytes(blob(pack, "mesh.bin").bytes);
+    const auto pos_scale = description.value("posScale", 10.f);
+    const auto uv_max = description.value("uvMax", 1.f);
+    std::vector<Mesh> meshes;
+    for (const auto& desc : parts) {
+        const auto count = desc.at("verts").get<unsigned>();
+        const auto tris = desc.at("tris").get<unsigned>();
+        require(count <= 65536 && tris <= bytes.size() / 6 && count && tris,
+                "Invalid agent weapon mesh size");
+        const auto field = [&](const char* name, unsigned length) {
+            return bundled ? part(bytes, desc.at(name))
+                           : range(bytes, desc.at(name).get<unsigned>(), length);
+        };
+        const auto pos = field("pos", count * 6), nrm = field("nrm", count * 6);
+        const auto uv = field("uv", count * 4), idx = field("idx", tris * 6);
+        auto& mesh = meshes.emplace_back();
+        for (unsigned i = 0; i < count; ++i) {
+            const auto p = rotation * vector<std::int16_t, 3>(pos, i, pos_scale) + translation;
+            const auto n = rotation * vector<std::int16_t, 3>(nrm, i, 32767);
+            mesh.vertices.push_back({p, n, vector<std::uint16_t, 2>(uv, i, 65535) * uv_max,
+                                     {std::uint8_t(weapon_bone_), 0, 0, 0}, {1, 0, 0, 0}});
+        }
+        for (unsigned i = 0; i < tris * 3; i += 3) {
+            for (const unsigned corner : {0, 2, 1}) {
+                const auto index = read<std::uint16_t>(idx, i + corner);
+                require(index < count, "Invalid agent weapon index");
+                mesh.indices.push_back(index);
+            }
+        }
+        const auto name = bundled ? "albedo" :
+            desc.at("texture").is_string() ? desc.at("texture").get<std::string>() : "";
+        mesh.albedo = image(pack, name, name.empty() ? std::array{11u, 16u, 22u}
+                                                     : std::array{30u, 30u, 30u}, true);
+        mesh.orm = image(pack, "orm", {255, 255, 0}, false);
+    }
+    return meshes;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 4539-4579) @f74986c
+Pose Rig::sample(const Clip& clip, double seconds) const
+{
+    auto pose = bind_;
+    pose.ground = clip.ground;
+    for (unsigned i = 0; i < animated_.size(); ++i) {
+        pose.joints[animated_[i]] = (*clip.base)[i];
+    }
+    if (clip.track && clip.frames > 1 && clip.duration > 0) {
+        const double frame = (seconds / clip.duration - std::floor(seconds / clip.duration))
+                             * clip.frames;
+        const auto index = static_cast<unsigned>(frame) % clip.frames;
+        const auto next = (index + 1) % clip.frames;
+        const auto fraction = static_cast<float>(frame - std::floor(frame));
+        const auto& [moving, samples] = *clip.track;
+        for (unsigned i = 0; i < moving.size(); ++i) {
+            const auto& a = samples[index * moving.size() + i];
+            const auto& b = samples[next * moving.size() + i];
+            pose.joints[animated_[moving[i]]] = {glm::mix(a.translation, b.translation, fraction),
+                                                nlerp(a.rotation, b.rotation, fraction)};
+        }
+    }
+    return pose;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 7372-7380) @f74986c
+std::string Rig::clip(std::string_view base, bool armed, bool ads) const
+{
+    std::string name(base);
+    if (!clips_.contains(name)) {
+        name = "stand";
+    }
+    if (armed && ads && clips_.contains(name + ":vandal:ads")) {
+        return name + ":vandal:ads";
+    }
+    if (armed && clips_.contains(name + ":vandal")) {
+        return name + ":vandal";
+    }
+    return name;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 48529-48543) @f74986c
+// port: app/site/next/js/CnrSARj_.js (beautified 9683-9716) @f74986c
+Pose Rig::pose(std::string_view name, double seconds, float crouch) const
+{
+    const auto found = clips_.find(name);
+    require(found != clips_.end(), "Unknown agent clip");
+    const auto& standing = found->second;
+    if (crouch <= 0) {
+        return sample(standing, seconds);
+    }
+    const auto end = name.find(':');
+    const auto motion = name.substr(0, end);
+    std::string crouching = motion == "stand" || motion == "crouch" ? "crouch" : "crouchWalk";
+    if (motion.ends_with('E') || motion.ends_with('W') || motion.ends_with('S')) {
+        crouching += motion.back();
+    }
+    const auto key = clip(crouching, end != name.npos, name.ends_with(":ads"));
+    auto low = sample(clips_.at(key), seconds);
+    return crouch >= 1 ? low : blend(sample(standing, seconds), low, crouch);
+}
+
+Pose Rig::blend(const Pose& from, Pose to, float amount) const
+{
+    for (const auto bone : animated_) {
+        const auto& a = from.joints[bone];
+        auto& b = to.joints[bone];
+        b = {glm::mix(a.translation, b.translation, amount), nlerp(a.rotation, b.rotation, amount)};
+    }
+    to.ground = std::lerp(from.ground, to.ground, amount);
+    return to;
+}
+
+void Rig::matrices(const Pose& pose, std::span<glm::mat4> out) const
+{
+    for (unsigned i = 0; i < parents_.size(); ++i) {
+        const auto& joint = pose.joints[i];
+        const auto transform = glm::translate(glm::mat4(1), joint.translation) *
+                               glm::mat4_cast(joint.rotation);
+        out[i] = parents_[i] >= 0 ? out[parents_[i]] * transform : transform;
+    }
+}
+
+void Rig::align_head(const glm::mat4& model, std::span<glm::mat4> joints,
+                     std::span<const HeadCapsule> volumes) const
+{
+    const auto head = glm::vec3(model * joints[head_][3]);
+    float nearest = std::numeric_limits<float>::infinity();
+    glm::vec3 correction{};
+    for (const auto& shape : volumes) {
+        if (shape.radius <= 0) {
+            continue;
+        }
+        const auto axial = std::clamp(glm::dot(head - shape.center, shape.axis),
+                                      -shape.half_length, shape.half_length);
+        const auto offset = head - (shape.center + axial * shape.axis);
+        const auto distance = glm::length(offset);
+        if (distance <= shape.radius) {
+            return;
+        }
+        const float separation = distance - shape.radius;
+        if (separation < nearest) {
+            nearest = separation;
+            correction = offset * (-separation / distance);
+        }
+    }
+    if (std::isfinite(nearest) && glm::determinant(glm::mat3(model)) != 0) {
+        // The sim's upper-body collision pose is stationary. Keep the authored
+        // gait unless the head leaves its hit volumes, then move the upper chain.
+        const glm::vec4 offset(glm::inverse(glm::mat3(model)) * correction, 0);
+        for (unsigned i = 0; i < parents_.size(); ++i) {
+            joints[i][3] += offset * head_correction_[i];
+        }
+    }
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 5456-5460, 5817-5825, 6601-6636) @f74986c
+glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground)
+{
+    constexpr float half_pi = std::numbers::pi_v<float> / 2;
+    const auto origin = glm::translate(glm::mat4(1), position + glm::vec3(0, -ground * scale, 0));
+    const auto rotate = glm::rotate(origin, yaw - half_pi, {0, 1, 0});
+    return glm::scale(glm::rotate(rotate, -half_pi, {1, 0, 0}), scale * glm::vec3(.01, -.01, .01));
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 8172-8195) @f74986c
+std::string_view motion(std::string_view base, bool moving, bool running, std::string_view dir)
+{
+    constexpr std::string_view gaits[3][4] = {
+        {"walk", "walkE", "walkW", "walkS"},
+        {"run", "runE", "runW", "runS"},
+        {"crouchWalk", "crouchWalkE", "crouchWalkW", "crouchWalkS"},
+    };
+    if (moving) {
+        if (base == "stand") {
+            base = running ? "run" : "walk";
+        } else if (base == "crouch") {
+            base = "crouchWalk";
+        }
+        const unsigned index = dir == "right" ? 1 : dir == "left" ? 2 : dir == "back" ? 3 : 0;
+        for (const auto& gait : gaits) {
+            if (base == gait[0]) {
+                return gait[index];
+            }
+        }
+    }
+    return base;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 7033-7046) @f74986c
+std::string_view direction(glm::vec2 velocity, float yaw, std::string_view prior)
+{
+    const auto unit = glm::normalize(velocity);
+    const float fwd = glm::dot(unit, glm::vec2(std::sin(yaw), std::cos(yaw)));
+    const float right = glm::dot(unit, glm::vec2(-std::cos(yaw), std::sin(yaw)));
+    const std::pair<std::string_view, float> components[] = {
+        {"forward", fwd}, {"right", right}, {"left", -right}, {"back", -fwd}};
+    auto closest = components[0];
+    for (const auto& value : components) {
+        if (value.first == prior && value.second > .573576436351046f) {
+            return prior;
+        }
+        if (value.second > closest.second) {
+            closest = value;
+        }
+    }
+    return closest.first;
+}
+
+}

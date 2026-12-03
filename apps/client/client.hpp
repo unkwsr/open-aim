@@ -1,0 +1,73 @@
+#pragma once
+
+#include "menus.hpp"
+
+#include "av/latency/latency.hpp"
+#include "av/platform/window.hpp"
+#include "av/render/static_map.hpp"
+#include "viewmodel/viewmodel.hpp"
+
+#include <nlohmann/json.hpp>
+
+namespace aimval {
+
+enum class MapMode { none, free_camera, shot, bench, verify_pvs };
+
+struct Options {
+    av::WindowOptions window;
+    av::ReflexMode reflex{av::ReflexMode::on};
+    unsigned frames{};
+    std::optional<unsigned> cap_fps;
+    bool capture{true};
+    bool threaded{true};
+    bool stretched{};
+    bool vsync{};
+    bool smoke{};
+    bool latency_report{};
+    MapMode map_mode{};
+    std::wstring map;
+    unsigned pose{};
+    std::wstring viewmodel;
+    std::optional<std::wstring> viewmodel_state;
+    av::ViewmodelInput weapon_view;
+    std::optional<std::filesystem::path> crosshair;
+    std::optional<std::filesystem::path> agent_shot;
+    std::optional<std::filesystem::path> output;
+    av::MapVideo map_video;
+    // Overrides for --shot, so a probe from a validation report can be looked at.
+    std::optional<std::array<float, 3>> eye;
+    std::optional<float> yaw_degrees;
+    std::optional<float> pitch_degrees;
+    bool pvs{true};
+    bool d3d_debug{};
+    std::optional<Screen> menu_capture;
+    bool menu_flow{};
+    std::optional<std::string> play_test;
+    std::optional<std::string> join_code;
+    std::optional<std::filesystem::path> duel_preview;
+    bool play_test_fixed_step{};
+    int menu_tab{};
+    bool use_menus{};
+    bool rml_ui{true};
+    std::optional<PlayerSettings> player;
+    std::filesystem::path settings_file;
+    std::optional<std::string> language;
+};
+
+struct Settings {
+    unsigned lag;
+    unsigned cap_fps;
+    unsigned smoke_cap_fps;
+    unsigned smoke_frames;
+    unsigned spin_us;
+    unsigned trace_frames;
+    double yaw_per_count;
+    double sens;
+    double pitch_limit;
+    double fov_16_9;
+};
+
+nlohmann::json run(const Options& options, const Settings& settings,
+                   const nlohmann::json& binds);
+
+}

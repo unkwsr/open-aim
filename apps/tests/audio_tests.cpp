@@ -1,0 +1,166 @@
+#include "../client/drill_audio.hpp"
+#include "sim_drill_fixture.hpp"
+
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+
+namespace {
+
+using namespace av::sim;
+using av::audio::Mixer;
+namespace fs = std::filesystem;
+
+bool have_upstream()
+{
+    if (fs::is_directory(test::upstream() / "app/site/aim-audio")) {
+        return true;
+    }
+    std::cout << "Skipping audio asset checks: upstream audio clone unavailable\n";
+    return false;
+}
+
+}
+
+TEST_CASE("Audio bank references decode fully without a playback device")
+{
+    if (!have_upstream()) {
+        return;
+    }
+    const av::audio::Bank bank(test::root);
+    unsigned decoded = 0;
+    for (const auto& reference : bank.references()) {
+        CAPTURE(reference);
+        const auto path = bank.resolve(reference);
+        REQUIRE(path);
+        CHECK(av::audio::decodes(*path));
+        ++decoded;
+    }
+    CHECK(decoded >= 100);
+    std::cout << "Decoded " << decoded << " referenced samples offline\n";
+}
+
+TEST_CASE("Audio scripted drill renders an offline WAV")
+{
+    if (!have_upstream()) {
+        return;
+    }
+    const test::DrillResources resources;
+    DrillFile file;
+    file.doc.rules.duration = 7;
+    file.doc.rules.weapon = "sheriff";
+    file.doc.rules.fireMode = "single";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    SceneActor actor;
+    actor.id = "shooter";
+    actor.health = 250;
+    actor.body.weapon = "vandal";
+    ShooterBehavior shooter;
+    shooter.difficulty = "easy";
+    shooter.reaction = {.1, .1};
+    shooter.aimErrorDeg = 45;
+    shooter.maxRangeM = 60;
+    actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+    file.doc.actors.push_back(actor);
+    SceneSpawner spawn;
+    spawn.id = "spawn";
+    spawn.actorTemplateId = actor.id;
+    spawn.kind = SpawnerKind::fixed;
+    spawn.maxAlive = 1;
+    spawn.position = {0, 0, -8};
+    spawn.faceTarget = true;
+    file.doc.spawners.push_back(spawn);
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 7});
+    aimval::DrillAudio audio(test::root, false, "arcane-sheriff");
+    REQUIRE_FALSE(audio.mixer.playback_device_open());
+    audio.mixer.volume(.65f);
+    std::vector<float> mix;
+    constexpr auto samples_per_tick = Mixer::channels * Mixer::sample_rate / 128;
+    while (!round.result().complete && round.tick() < 128 * 8) {
+        DrillInput input;
+        const auto tick = round.tick();
+        input.fire = tick == 160 || tick == 545 || tick == 625 || tick == 705;
+        input.reload = tick == 256;
+        input.movement.strafe = tick > 730 ? 1 : 0;
+        round.step(input);
+        audio.step(round, false);
+        const auto start = mix.size();
+        mix.resize(start + samples_per_tick);
+        REQUIRE(audio.mixer.render(std::span(mix).subspan(start)));
+    }
+    REQUIRE(round.result().complete);
+    const auto out = test::root / "build/validation/m4-audio";
+    fs::create_directories(out);
+    REQUIRE(av::audio::write_wave(out / "round.wav", mix));
+    REQUIRE(av::audio::decodes(out / "round.wav"));
+    nlohmann::json report{{"playback_device_open", audio.mixer.playback_device_open()},
+                          {"device_peak", 0}, {"sim_hits", round.result().hits},
+                          {"sim_headshots", round.result().headshots}};
+    float peak = 0;
+    for (float sample : mix) {
+        peak = std::max(peak, std::abs(sample));
+    }
+    report["offline_peak"] = peak;
+    constexpr std::array names{"fire", "alternate", "enemy", "equip", "reload", "body",
+                               "head", "kill", "step", "land", "grid"};
+    for (unsigned i = 0; i < names.size(); ++i) {
+        report["events"][names[i]] = audio.played[i];
+    }
+    std::ofstream log(out / "round.json");
+    log << report.dump(2) << '\n';
+    REQUIRE(log.good());
+    CHECK(audio.played[0] > 0);
+    CHECK(audio.played[2] > 0);
+    CHECK(audio.played[3] > 0);
+    CHECK(audio.played[4] > 0);
+    CHECK(audio.played[5] > 0);
+    CHECK(audio.played[6] > 0);
+    CHECK(audio.played[7] > 0);
+    CHECK(audio.played[8] > 0);
+    CHECK(peak > 0);
+    std::cout << report.dump() << '\n';
+}
+
+TEST_CASE("Audio mixer pans positions and applies master volume offline")
+{
+    if (!have_upstream()) {
+        return;
+    }
+    const av::audio::Bank bank(test::root);
+    const auto sound = bank.resolve("aim-audio/default-weapons/vandal.ogg");
+    REQUIRE(sound);
+    const auto energy = [&](float position, float volume) {
+        Mixer mixer;
+        REQUIRE_FALSE(mixer.playback_device_open());
+        mixer.volume(volume);
+        mixer.listener({}, {0, 0, -1});
+        REQUIRE(mixer.play(*sound, 1, 1, glm::vec3(position, 0, 0)));
+        std::vector<float> samples(Mixer::sample_rate * Mixer::channels);
+        REQUIRE(mixer.render(samples));
+        std::array<double, 2> channels{};
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            channels[i % 2] += std::abs(samples[i]);
+        }
+        return channels;
+    };
+    const auto left = energy(-6, 1);
+    const auto right = energy(6, 1);
+    CHECK(left[0] > left[1]);
+    CHECK(right[1] > right[0]);
+    const auto muted = energy(6, 0);
+    CHECK(muted[0] == 0);
+    CHECK(muted[1] == 0);
+}

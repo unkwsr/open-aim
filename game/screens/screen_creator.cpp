@@ -1,0 +1,842 @@
+#include "player_screens.hpp"
+
+#include "av/core/json.hpp"
+#include "av/sim/studio.hpp"
+
+#include <RmlUi/Core.h>
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <commdlg.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cwchar>
+#include <fstream>
+#include <numbers>
+#include <string>
+#include <vector>
+
+// The Creator screen: a top down map with the packed minimap, item markers,
+// routes and trigger lines, plus the drill settings and the Runs library. The
+// drill object and the export are the av::sim::studio ports of
+// app/studio/drill.js and tools/export-studio-drills.mjs @f74986c.
+
+namespace aimval {
+namespace {
+
+using nlohmann::json;
+
+constexpr const char* range_size_names[] = {"small", "medium", "large"};
+
+bool parse_number(const std::string& text, double& value)
+{
+    if (text.empty()) {
+        return false;
+    }
+    std::size_t used = 0;
+    try {
+        const double parsed = std::stod(text, &used);
+        if (used != text.size() || !std::isfinite(parsed)) {
+            return false;
+        }
+        value = parsed;
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+std::string number_text(double value)
+{
+    return std::format("{:.2f}", value);
+}
+
+std::string letter_for(const json& item)
+{
+    const auto kind = item.value("kind", std::string());
+    if (kind == "bot") {
+        return item.value("form", std::string()) == "dot" ? "D" : "H";
+    }
+    if (kind == "targets") {
+        return "T";
+    }
+    if (kind == "smoke") {
+        return "S";
+    }
+    if (kind == "wall") {
+        return "W";
+    }
+    if (kind == "block") {
+        return "B";
+    }
+    return "?";
+}
+
+std::string class_for(const json& item)
+{
+    const auto kind = item.value("kind", std::string());
+    if (kind == "bot") {
+        return item.value("form", std::string()) == "dot" ? "creator-dot" : "creator-bot";
+    }
+    return "creator-" + kind;
+}
+
+std::string pick_file(bool save)
+{
+    wchar_t file[MAX_PATH]{};
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.lpstrFilter = L"AimVal JSON\0*.json\0All files\0*.*\0";
+    dialog.lpstrFile = file;
+    dialog.nMaxFile = MAX_PATH;
+    dialog.Flags = OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    if (save ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog)) {
+        return std::string(file, file + std::wcslen(file));
+    }
+    return {};
+}
+
+std::string read_text(const std::filesystem::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+void write_text(const std::filesystem::path& path, const std::string& text)
+{
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << text;
+}
+
+} // namespace
+
+double PlayerScreens::creator_x() const
+{
+    return creator_cursor_x_;
+}
+
+double PlayerScreens::creator_z() const
+{
+    return creator_cursor_z_;
+}
+
+void PlayerScreens::creator_new()
+{
+    creator_ = av::sim::new_drill("range");
+    creator_selected_ = -1;
+    creator_cursor_x_ = 0;
+    creator_cursor_z_ = -2;
+    creator_loaded_ = true;
+    creator_place_loaded_.clear();
+    creator_status_ = "New drill. Click the map, then use Add.";
+}
+
+void PlayerScreens::creator_load()
+{
+    const auto draft = creator_folder() / "draft.json";
+    std::error_code error;
+    if (std::filesystem::is_regular_file(draft, error)) {
+        try {
+            const auto saved = av::read_json(draft);
+            creator_ = av::sim::is_creator_draft(saved)
+                ? av::sim::import_creator_draft(saved)
+                : saved;
+            av::sim::normalize(creator_);
+        } catch (const std::exception&) {
+            creator_new();
+            creator_status_ = "The draft could not be read; started a new drill.";
+        }
+    } else {
+        creator_new();
+    }
+    creator_loaded_ = true;
+    creator_selected_ = creator_.contains("items") && !creator_["items"].empty() ? 0 : -1;
+    creator_map_ = {};
+    creator_place_loaded_.clear();
+}
+
+void PlayerScreens::creator_save_draft()
+{
+    try {
+        write_text(creator_folder() / "draft.json", av::sim::export_creator_draft(creator_).dump(1));
+    } catch (const std::exception& error) {
+        creator_status_ = std::string("Could not save the draft: ") + error.what();
+    }
+}
+
+void PlayerScreens::creator_export()
+{
+    try {
+        const auto exported = av::sim::export_scenario(creator_);
+        const auto name = av::sim::export_file_name(creator_);
+        const auto path = creator_folder() / name;
+        write_text(path, exported.dump(1));
+        menus_.refresh_creator_drills();
+        creator_status_ = "Exported " + name + " to the Creator folder.";
+    } catch (const std::exception& error) {
+        creator_status_ = std::string("Export failed: ") + error.what();
+    }
+}
+
+void PlayerScreens::creator_import()
+{
+    const auto file = pick_file(false);
+    if (file.empty()) {
+        return;
+    }
+    try {
+        const auto contents = av::read_json(file);
+        if (av::sim::is_creator_draft(contents)) {
+            creator_ = av::sim::import_creator_draft(contents);
+        } else {
+            const auto drill = av::sim::load_drill(std::filesystem::path(file));
+            creator_ = av::sim::import_drill(drill);
+        }
+        av::sim::normalize(creator_);
+        creator_selected_ = creator_["items"].empty() ? -1 : 0;
+        creator_place_loaded_.clear();
+        creator_status_ = "Imported " + std::filesystem::path(file).filename().string() + ".";
+    } catch (const std::exception& error) {
+        creator_status_ = std::string("Import failed: ") + error.what();
+    }
+}
+
+void PlayerScreens::creator_import_run()
+{
+    const auto file = pick_file(false);
+    if (file.empty()) {
+        return;
+    }
+    try {
+        const auto take = av::read_json(std::filesystem::path(file));
+        av::sim::StudioDrill bot = av::sim::new_bot("copycat", {0, 0, 0});
+        json track;
+        if (take.contains("take")) {
+            track = av::sim::track_from_take(take["take"], bot, {0, 0, 10});
+        } else if (take.contains("ticks")) {
+            track = av::sim::track_from_take(take, bot, {0, 0, 10});
+        } else if (take.contains("track")) {
+            track = take["track"];
+        }
+        if (track.is_null()) {
+            creator_status_ = "That file has no movement take.";
+            return;
+        }
+        const auto name = std::filesystem::path(file).stem().string();
+        const auto destination = creator_folder() / "runs" / (name + ".json");
+        write_text(destination, json{{"name", name}, {"track", track}}.dump(1));
+        creator_status_ = "Added run " + name + " to the Runs library.";
+    } catch (const std::exception& error) {
+        creator_status_ = std::string("Run import failed: ") + error.what();
+    }
+}
+
+void PlayerScreens::creator_add_bot(std::string_view move)
+{
+    const av::sim::ScenePoint at{creator_cursor_x_, 0, creator_cursor_z_};
+    const auto bot = av::sim::new_bot(move, at);
+    creator_["items"].push_back(bot);
+    creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+    creator_status_ = "Added " + av::sim::item_name(creator_, creator_["items"].back()) + ".";
+}
+
+void PlayerScreens::creator_ensure_wave()
+{
+    if (!creator_.contains("round") || !creator_["round"].is_object()) {
+        creator_["round"] = json::object();
+    }
+    auto& round = creator_["round"];
+    round["order"] = "waves";
+    if (!round.contains("waves") || !round["waves"].is_object()) {
+        round["waves"] = json{{"first", 1}, {"pause", 2}, {"groupPause", 0.5},
+            {"hp", true}, {"ammo", false}, {"repeat", false},
+            {"waves", json::array({json{{"id", "wave-a"}, {"name", "Wave A"},
+                {"groups", json::array({json{{"id", "group-a1"}, {"bots", json::array()}}})}}})}};
+    }
+}
+
+std::array<double, 4> PlayerScreens::creator_world_bounds() const
+{
+    if (creator_map_.image) {
+        return {creator_map_.x0, creator_map_.x1, creator_map_.z0, creator_map_.z1};
+    }
+    static const double sizes[]{24.0, 40.0, 70.0};
+    std::size_t preset = 1;
+    const auto range = creator_.value("rangeSize", std::string("medium"));
+    if (range == "small") {
+        preset = 0;
+    } else if (range == "large") {
+        preset = 2;
+    }
+    double half = sizes[preset] / 2.0;
+    if (creator_.contains("arenaSize") && creator_["arenaSize"].is_number()) {
+        half = creator_["arenaSize"].get<double>() / 2.0;
+    }
+    double x0 = -half;
+    double x1 = half;
+    double z0 = -half;
+    double z1 = half;
+    if (creator_.contains("arena") && creator_["arena"].is_object()) {
+        const auto& arena = creator_["arena"];
+        x0 = arena.value("x0", -half);
+        x1 = arena.value("x1", half);
+        z0 = arena.value("z0", -half);
+        z1 = arena.value("z1", half);
+    }
+    // A little margin so the arena edge is visible and items at the edge are not
+    // cut by the stage border.
+    const double pad_x = (x1 - x0) * 0.12;
+    const double pad_z = (z1 - z0) * 0.12;
+    return {x0 - pad_x, x1 + pad_x, z0 - pad_z, z1 + pad_z};
+}
+
+void PlayerScreens::creator_project(double x, double z, double& left, double& top) const
+{
+    const auto bounds = creator_world_bounds();
+    const double width = std::max(0.01, bounds[1] - bounds[0]);
+    const double depth = std::max(0.01, bounds[3] - bounds[2]);
+    const double u = (x - bounds[0]) / width;
+    const double v = (z - bounds[2]) / depth;
+    // The minimap fills the stage; markers use the same stretch.
+    left = u * 100.0;
+    top = v * 100.0;
+}
+
+void PlayerScreens::creator_unproject(double left, double top, double& x, double& z) const
+{
+    const auto bounds = creator_world_bounds();
+    const double u = std::clamp(left / 100.0, 0.0, 1.0);
+    const double v = std::clamp(top / 100.0, 0.0, 1.0);
+    x = bounds[0] + u * (bounds[1] - bounds[0]);
+    z = bounds[2] + v * (bounds[3] - bounds[2]);
+}
+
+std::string PlayerScreens::creator_view_markup()
+{
+    const auto& drill = creator_;
+    const auto at = [&](double x, double z) {
+        double left = 0;
+        double top = 0;
+        creator_project(x, z, left, top);
+        return std::format("left: {:.4f}%; top: {:.4f}%", left, top);
+    };
+    std::string markup;
+    if (!creator_map_.image) {
+        // The arena floor and its wall line. The view is padded around it.
+        const auto bounds = creator_world_bounds();
+        const double half = (bounds[1] - bounds[0]) / 2.24;
+        double left = 0, top = 0, right = 0, bottom = 0;
+        creator_project(-half, -half, left, top);
+        creator_project(half, half, right, bottom);
+        markup += std::format(
+            "<div class='creator-arena' style='left: {:.4f}%; top: {:.4f}%; "
+            "width: {:.4f}%; height: {:.4f}%'></div>",
+            left, top, right - left, bottom - top);
+    }
+    if (drill.contains("start") && drill["start"].is_object()) {
+        const auto x = drill["start"].value("x", 0.0);
+        const auto z = drill["start"].value("z", 0.0);
+        markup += std::format(
+            "<div class='creator-marker creator-start' style='{}' title='Your start'>S</div>",
+            at(x, z));
+    }
+    if (drill.contains("items") && drill["items"].is_array()) {
+        for (std::size_t i = 0; i < drill["items"].size(); ++i) {
+            const auto& item = drill["items"][i];
+            const double x = item.value("x", 0.0);
+            const double z = item.value("z", 0.0);
+            const bool selected = static_cast<int>(i) == creator_selected_;
+            markup += std::format(
+                "<div class='creator-marker {} {}' style='{}' action='creator-select' "
+                "index='{}' title='{}'>{}</div>",
+                class_for(item), selected ? "is-on" : "", at(x, z), i,
+                PlayerScreens::markup(av::sim::item_name(drill, item)), letter_for(item));
+            if (creator_detailed_ && item.contains("route") && item["route"].is_array()) {
+                for (const auto& point : item["route"]) {
+                    markup += std::format(
+                        "<div class='creator-dotpoint' style='{}'></div>",
+                        at(point.value("x", 0.0), point.value("z", 0.0)));
+                }
+            }
+            if (creator_detailed_ && item.contains("trigger") && item["trigger"].is_object()) {
+                const auto& trigger = item["trigger"];
+                if (trigger.contains("a") && trigger.contains("b")) {
+                    markup += std::format("<div class='creator-triggerpoint' style='{}'></div>",
+                        at(trigger["a"].value("x", 0.0), trigger["a"].value("z", 0.0)));
+                    markup += std::format("<div class='creator-triggerpoint' style='{}'></div>",
+                        at(trigger["b"].value("x", 0.0), trigger["b"].value("z", 0.0)));
+                }
+            }
+        }
+    }
+    markup += std::format("<div class='creator-cursor' style='{}'></div>",
+        at(creator_cursor_x_, creator_cursor_z_));
+    return markup;
+}
+
+std::string PlayerScreens::creator_items_markup()
+{
+    std::string markup;
+    if (!creator_.contains("items") || creator_["items"].empty()) {
+        return "<span class='es-muted'>No bots yet. Click the map, then Add a bot.</span>";
+    }
+    for (std::size_t i = 0; i < creator_["items"].size(); ++i) {
+        const auto& item = creator_["items"][i];
+        const bool selected = static_cast<int>(i) == creator_selected_;
+        markup += std::format(
+            "<div class='creator-item {}'>"
+            "<span class='creator-item-kind'>{}</span>"
+            "<button class='creator-item-name' action='creator-select' index='{}'>{}</button>"
+            "<button action='creator-delete' index='{}' class='es-control'>x</button>"
+            "</div>",
+            selected ? "is-on" : "", item.value("kind", std::string()), i,
+            PlayerScreens::markup(av::sim::item_name(creator_, item)), i);
+    }
+    return markup;
+}
+
+std::string PlayerScreens::creator_props_markup()
+{
+    std::string markup;
+    const auto& drill = creator_;
+    const auto& round = drill.contains("round") ? drill["round"] : json::object();
+    const auto goal = round.value("goal", std::string("score"));
+    const auto order = round.value("order", std::string("together"));
+    markup += std::format(
+        "<h2 class='creator-heading'>Round</h2>"
+        "<div class='creator-prop-actions'>"
+        "<button action='creator-goal-score' class='es-control {}'>Score</button>"
+        "<button action='creator-goal-track' class='es-control {}'>Track</button>"
+        "<button action='creator-goal-clear' class='es-control {}'>Clear</button>"
+        "</div>"
+        "<div class='creator-prop-actions'>"
+        "<button action='creator-order-together' class='es-control {}'>All at once</button>"
+        "<button action='creator-order-random' class='es-control {}'>One by one</button>"
+        "<button action='creator-order-waves' class='es-control {}'>Waves</button>"
+        "</div>",
+        goal == "score" ? "es-red-wash" : "", goal == "track" ? "es-red-wash" : "",
+        goal == "clear" ? "es-red-wash" : "", order == "together" ? "es-red-wash" : "",
+        order == "random" || order == "inOrder" ? "es-red-wash" : "",
+        order == "waves" ? "es-red-wash" : "");
+    markup += std::format(
+        "<div class='creator-field'><label>Time (s)</label>"
+        "<input class='text' type='text' field='creator:time' value='{}'/></div>"
+        "<div class='creator-field'><label>Weapon</label>"
+        "<input class='text' type='text' field='creator:weapon' value='{}'/></div>"
+        "<div class='creator-field'><label>Pause (s)</label>"
+        "<input class='text' type='text' field='creator:gap' value='{}'/></div>"
+        "<div class='creator-field'><label>At once</label>"
+        "<input class='text' type='text' field='creator:atOnce' value='{}'/></div>",
+        number_text(round.value("time", 60.0)), PlayerScreens::markup(round.value("weapon", std::string("vandal"))),
+        number_text(round.value("gap", 1.0)), static_cast<int>(round.value("atOnce", 1.0)));
+    if (order == "waves") {
+        markup += "<div class='creator-prop-actions'>"
+                  "<button action='creator-wave-add' class='es-control'>Add to wave A</button>"
+                  "<button action='creator-wave-new' class='es-control'>New wave</button>"
+                  "<button action='creator-wave-clear' class='es-control'>Clear waves</button>"
+                  "</div>";
+    }
+    if (!drill.contains("items") || creator_selected_ < 0
+        || static_cast<std::size_t>(creator_selected_) >= drill["items"].size()) {
+        markup += "<p class='es-muted'>Select an item to edit it.</p>";
+        return markup;
+    }
+    const auto& item = drill["items"][creator_selected_];
+    markup += std::format("<h2 class='creator-heading'>{}</h2>",
+        PlayerScreens::markup(av::sim::item_name(drill, item)));
+    const auto field = [&](const char* label, const char* key, double value) {
+        return std::format(
+            "<div class='creator-field'><label>{}</label>"
+            "<input class='text' type='text' field='creator:{}' value='{}'/></div>",
+            label, key, number_text(value));
+    };
+    markup += field("X", "x", item.value("x", 0.0));
+    markup += field("Z", "z", item.value("z", 0.0));
+    markup += field("Y", "y", item.value("y", 0.0));
+    if (item.contains("turn")) {
+        markup += field("Turn", "turn", item.value("turn", 0.0));
+    }
+    if (item.value("kind", std::string()) == "block") {
+        markup += field("Width", "w", item.value("w", 2.0));
+        markup += field("Depth", "d", item.value("d", 2.0));
+        markup += field("Height", "h", item.value("h", 1.2));
+    } else if (item.value("kind", std::string()) == "wall") {
+        markup += field("Length", "length", item.value("length", 4.0));
+        markup += field("Height", "height", item.value("height", 2.0));
+    } else if (item.value("kind", std::string()) == "targets") {
+        markup += field("Width", "width", item.value("width", 6.0));
+        markup += field("Height", "height", item.value("height", 2.5));
+        markup += field("Count", "count", item.value("count", 1.0));
+    } else if (item.value("kind", std::string()) == "bot") {
+        markup += field("HP", "hp", item.value("hp", 150.0));
+        markup += field("Comes back", "backAfter", item.value("backAfter", 1.5));
+        markup += field("Wait", "wait", item.value("wait", 1.2));
+        markup += field("Width", "width", item.value("width", 3.0));
+        markup += std::format(
+            "<div class='creator-prop-actions'>"
+            "<button action='creator-move-here' class='es-control'>Move to cursor</button>"
+            "<button action='creator-trigger' class='es-control'>Trigger line</button>"
+            "<button action='creator-run-import' class='es-control'>Import run</button>"
+            "</div>");
+    } else if (item.value("kind", std::string()) == "smoke") {
+        markup += field("Height", "height", item.value("height", 0.0));
+        markup += field("Life", "life", item.value("life", 0.0));
+    }
+    markup += std::format(
+        "<div class='creator-field'><label>Start X</label>"
+        "<input class='text' type='text' field='creator:start-x' value='{}'/></div>"
+        "<div class='creator-field'><label>Start Z</label>"
+        "<input class='text' type='text' field='creator:start-z' value='{}'/></div>",
+        number_text(drill["start"].value("x", 0.0)), number_text(drill["start"].value("z", 0.0)));
+    return markup;
+}
+
+void PlayerScreens::update_creator()
+{
+    if (!creator_loaded_) {
+        creator_load();
+    }
+    if (!document_) {
+        return;
+    }
+    const auto place = creator_.value("place", std::string("range"));
+    if (place != creator_place_loaded_) {
+        creator_map_ = load_creator_map(data_, place);
+        creator_place_loaded_ = place;
+    }
+    if (auto* image = document_->GetElementById("creator-map-img")) {
+        if (creator_map_.image) {
+            image->SetAttribute("src", creator_map_.source);
+            image->SetClass("is-hidden", false);
+        } else {
+            image->SetClass("is-hidden", true);
+        }
+    }
+    if (auto* map = document_->GetElementById("creator-map")) {
+        map->SetClass("is-detailed", creator_detailed_);
+    }
+    // Name and note inputs are only written when the document is first shown or
+    // the value changed, so typing is not interrupted.
+    if (auto* name = document_->GetElementById("creator-name")) {
+        if (name->GetAttribute<Rml::String>("value", {}) != creator_.value("name", std::string())) {
+            name->SetAttribute("value", creator_.value("name", std::string()));
+        }
+    }
+    if (auto* note = document_->GetElementById("creator-note")) {
+        if (note->GetAttribute<Rml::String>("value", {}) != creator_.value("note", std::string())) {
+            note->SetAttribute("value", creator_.value("note", std::string()));
+        }
+    }
+    std::string maps;
+    const auto place_now = creator_.value("place", std::string("range"));
+    maps += std::format("<button action='creator-place' map-id='range' class='es-control {}'>Range</button>",
+        place_now == "range" ? "es-red-wash" : "");
+    for (const auto map_id : av::sim::upstream_map_ids()) {
+        maps += std::format(
+            "<button action='creator-place' map-id='{}' class='es-control {}'>{}</button>",
+            map_id, place_now == map_id ? "es-red-wash" : "",
+            PlayerScreens::markup(menus_.map_name(std::string(map_id))));
+    }
+    set_text(document_, "creator-maps", maps);
+
+    std::string adds;
+    for (const auto& [action, label] : std::vector<std::pair<const char*, const char*>>{
+             {"holder", "Holder"}, {"strafe", "Strafer"}, {"peek", "Peeker"},
+             {"cross", "Runner"}, {"patrol", "Rusher"}, {"copycat", "Copycat"}}) {
+        adds += std::format("<button action='creator-add-bot' move='{}' class='es-control'>{}</button>",
+            action, label);
+    }
+    adds += "<button action='creator-add-dot' class='es-control'>Dot</button>";
+    adds += "<button action='creator-add-wall' class='es-control'>Wall</button>";
+    adds += "<button action='creator-add-targets' class='es-control'>Targets</button>";
+    adds += "<button action='creator-add-smoke' class='es-control'>Smoke</button>";
+    for (const auto& [shape, label] : std::vector<std::pair<const char*, const char*>>{
+             {"box", "Box"}, {"floor", "Floor"}, {"ramp", "Ramp"}, {"stairs", "Stairs"},
+             {"window", "Window"}, {"door", "Door"}, {"pillar", "Pillar"}, {"room", "Room"}}) {
+        adds += std::format(
+            "<button action='creator-add-block' shape='{}' class='es-control'>{}</button>", shape,
+            label);
+    }
+    set_text(document_, "creator-adds", adds);
+    set_text(document_, "creator-items", creator_items_markup());
+    set_text(document_, "creator-props", creator_props_markup());
+    set_text(document_, "creator-markers", creator_view_markup());
+
+    std::string runs;
+    std::error_code error;
+    const auto runs_dir = creator_folder() / "runs";
+    std::vector<std::filesystem::path> run_files;
+    for (const auto& entry : std::filesystem::directory_iterator(runs_dir, error)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".json") {
+            run_files.push_back(entry.path());
+        }
+    }
+    std::sort(run_files.begin(), run_files.end());
+    for (std::size_t i = 0; i < run_files.size(); ++i) {
+        runs += std::format(
+            "<button action='creator-run-apply' index='{}' class='creator-run es-control'>{}</button>",
+            i, PlayerScreens::markup(run_files[i].stem().string()));
+    }
+    if (runs.empty()) {
+        runs = "<span class='es-muted'>No runs yet. Import a take JSON.</span>";
+    }
+    set_text(document_, "creator-runs", runs);
+    set_text(document_, "creator-status", PlayerScreens::markup(creator_status_));
+}
+
+void PlayerScreens::handle_creator_map(Rml::Event& event)
+{
+    auto* map = document_ ? document_->GetElementById("creator-map") : nullptr;
+    if (!map) {
+        return;
+    }
+    const float width = map->GetClientWidth();
+    const float height = map->GetClientHeight();
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    const float mouse_x = event.GetParameter("mouse_x", 0.0f);
+    const float mouse_y = event.GetParameter("mouse_y", 0.0f);
+    const double u = std::clamp(static_cast<double>(mouse_x / width), 0.0, 1.0);
+    const double v = std::clamp(static_cast<double>(mouse_y / height), 0.0, 1.0);
+    creator_unproject(u * 100.0, v * 100.0, creator_cursor_x_, creator_cursor_z_);
+    update_ = true;
+}
+
+bool PlayerScreens::handle_creator_field(const std::string& field, const std::string& raw)
+{
+    const auto key = field.substr(std::string("creator:").size());
+    if (key == "name") {
+        creator_["name"] = raw;
+        return true;
+    }
+    if (key == "note") {
+        creator_["note"] = raw;
+        return true;
+    }
+    if (key == "weapon") {
+        creator_["round"]["weapon"] = raw;
+        return true;
+    }
+    double value = 0;
+    if (!parse_number(raw, value)) {
+        return false;
+    }
+    if (key == "time") {
+        creator_["round"]["time"] = value;
+        return true;
+    }
+    if (key == "gap") {
+        creator_["round"]["gap"] = value;
+        return true;
+    }
+    if (key == "atOnce") {
+        creator_["round"]["atOnce"] = std::max(1.0, std::round(value));
+        return true;
+    }
+    if (key == "start-x") {
+        creator_["start"]["x"] = value;
+        return true;
+    }
+    if (key == "start-z") {
+        creator_["start"]["z"] = value;
+        return true;
+    }
+    if (creator_selected_ < 0 || !creator_.contains("items")
+        || static_cast<std::size_t>(creator_selected_) >= creator_["items"].size()) {
+        return false;
+    }
+    auto& item = creator_["items"][creator_selected_];
+    item[key] = value;
+    return true;
+}
+
+bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Element* element)
+{
+    if (!action.starts_with("creator-")) {
+        return false;
+    }
+    if (action == "creator-new") {
+        creator_new();
+    } else if (action == "creator-save") {
+        creator_save_draft();
+    } else if (action == "creator-export") {
+        creator_export();
+    } else if (action == "creator-import") {
+        creator_import();
+    } else if (action == "creator-run-import") {
+        creator_import_run();
+    } else if (action == "creator-back") {
+        creator_save_draft();
+        menus_.set_screen(Screen::drills);
+    } else if (action == "creator-detailed") {
+        creator_detailed_ = !creator_detailed_;
+        creator_status_ = creator_detailed_
+            ? "Detailed shows route points and trigger lines."
+            : "Map shows item markers only.";
+    } else if (action == "creator-play") {
+        creator_save_draft();
+        creator_export();
+        if (!creator_status_.starts_with("Export failed")) {
+            try {
+                const auto name = av::sim::export_file_name(creator_);
+                menus_.select_drill(name);
+                action_ = MenuAction::start;
+            } catch (const std::exception& error) {
+                creator_status_ = std::string("Could not start the drill: ") + error.what();
+            }
+        }
+    } else if (action == "creator-place") {
+        creator_["place"] = element->GetAttribute<Rml::String>("map-id", "range");
+        creator_place_loaded_.clear();
+        creator_status_ = "Map: " + creator_["place"].get<std::string>();
+    } else if (action == "creator-add-bot") {
+        creator_add_bot(element->GetAttribute<Rml::String>("move", "still"));
+    } else if (action == "creator-add-dot") {
+        const av::sim::ScenePoint at{creator_cursor_x_, 0, creator_cursor_z_};
+        creator_["items"].push_back(av::sim::new_dot(at));
+        creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+        creator_status_ = "Added a Dot card.";
+    } else if (action == "creator-add-wall") {
+        creator_["items"].push_back(av::sim::new_wall({creator_cursor_x_, 0, creator_cursor_z_}));
+        creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+    } else if (action == "creator-add-block") {
+        creator_["items"].push_back(av::sim::new_block(
+            element->GetAttribute<Rml::String>("shape", "box"),
+            {creator_cursor_x_, 0, creator_cursor_z_}));
+        creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+    } else if (action == "creator-add-targets") {
+        creator_["items"].push_back(
+            av::sim::new_targets({creator_cursor_x_, 0, creator_cursor_z_}));
+        creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+    } else if (action == "creator-add-smoke") {
+        creator_["items"].push_back(
+            av::sim::new_smoke({creator_cursor_x_, 0, creator_cursor_z_}));
+        creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+    } else if (action == "creator-select") {
+        creator_selected_ = element->GetAttribute<int>("index", -1);
+    } else if (action == "creator-delete") {
+        const int index = element->GetAttribute<int>("index", -1);
+        if (index >= 0 && static_cast<std::size_t>(index) < creator_["items"].size()) {
+            creator_["items"].erase(creator_["items"].begin() + index);
+            creator_selected_ = std::min<int>(index, static_cast<int>(creator_["items"].size()) - 1);
+        }
+    } else if (action == "creator-move-here") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            const double old_x = item.value("x", 0.0);
+            const double old_z = item.value("z", 0.0);
+            item["x"] = creator_cursor_x_;
+            item["z"] = creator_cursor_z_;
+            if (item.contains("route") && item["route"].is_array()) {
+                const double dx = creator_cursor_x_ - old_x;
+                const double dz = creator_cursor_z_ - old_z;
+                for (auto& point : item["route"]) {
+                    point["x"] = point.value("x", 0.0) + dx;
+                    point["z"] = point.value("z", 0.0) + dz;
+                }
+            }
+        }
+    } else if (action == "creator-trigger") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            if (item.value("kind", std::string()) == "bot") {
+                const av::sim::ScenePoint start{creator_["start"].value("x", 0.0), 0,
+                    creator_["start"].value("z", 0.0)};
+                item["trigger"] = av::sim::new_trigger(item, start);
+                creator_status_ = "Trigger line added. It waits for you to cross it.";
+            }
+        }
+    } else if (action == "creator-goal-score") {
+        creator_["round"]["goal"] = "score";
+    } else if (action == "creator-goal-track") {
+        creator_["round"]["goal"] = "track";
+    } else if (action == "creator-goal-clear") {
+        creator_["round"]["goal"] = "clear";
+    } else if (action == "creator-order-together") {
+        creator_["round"]["order"] = "together";
+    } else if (action == "creator-order-random") {
+        creator_["round"]["order"] = "random";
+    } else if (action == "creator-order-waves") {
+        creator_ensure_wave();
+    } else if (action == "creator-wave-add") {
+        creator_ensure_wave();
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto& item = creator_["items"][creator_selected_];
+            if (item.value("kind", std::string()) == "bot") {
+                auto& waves = creator_["round"]["waves"]["waves"];
+                if (!waves.empty()) {
+                    auto& groups = waves[waves.size() - 1]["groups"];
+                    if (!groups.empty()) {
+                        groups[groups.size() - 1]["bots"].push_back(
+                            json{{"bot", item.value("id", std::string())}, {"at", 0}});
+                    }
+                }
+            }
+        }
+    } else if (action == "creator-wave-new") {
+        creator_ensure_wave();
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto& item = creator_["items"][creator_selected_];
+            if (item.value("kind", std::string()) == "bot") {
+                auto& waves = creator_["round"]["waves"]["waves"];
+                const auto index = waves.size() + 1;
+                waves.push_back(json{{"id", "wave-" + std::to_string(index)},
+                    {"name", "Wave " + std::string(1, static_cast<char>('A' + (index - 1) % 26))},
+                    {"groups", json::array({json{{"id", "group-" + std::to_string(index) + "1"},
+                        {"bots", json::array({json{{"bot", item.value("id", std::string())},
+                            {"at", 0}}})}}})}});
+            }
+        }
+    } else if (action == "creator-wave-clear") {
+        if (creator_.contains("round") && creator_["round"].contains("waves")) {
+            creator_["round"].erase("waves");
+        }
+        creator_["round"]["order"] = "together";
+    } else if (action == "creator-run-apply") {
+        const int index = element->GetAttribute<int>("index", -1);
+        std::vector<std::filesystem::path> runs;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(creator_folder() / "runs", error)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".json") {
+                runs.push_back(entry.path());
+            }
+        }
+        std::sort(runs.begin(), runs.end());
+        if (index >= 0 && static_cast<std::size_t>(index) < runs.size() && creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            try {
+                const auto run = av::read_json(runs[index]);
+                auto& item = creator_["items"][creator_selected_];
+                if (item.value("kind", std::string()) == "bot" && run.contains("track")) {
+                    item["track"] = run["track"];
+                    item["move"] = "copycat";
+                    item["shoots"] = item.value("shoots", std::string("gold"));
+                    creator_status_ = "Applied run " + runs[index].stem().string() + ".";
+                } else {
+                    creator_status_ = "Select a bot before applying a run.";
+                }
+            } catch (const std::exception& error) {
+                creator_status_ = std::string("Run could not be read: ") + error.what();
+            }
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
+
+} // namespace aimval

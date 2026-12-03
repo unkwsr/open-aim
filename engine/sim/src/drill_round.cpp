@@ -1,0 +1,475 @@
+#include "drill_runtime.hpp"
+
+#include <algorithm>
+#include <av/core/json.hpp>
+#include <glm/geometric.hpp>
+
+namespace av::sim {
+namespace {
+
+using namespace drill_detail;
+using nlohmann::json;
+
+Settings settings(const json& drill, const json& movement)
+{
+    const auto& combat = drill.at("combat");
+    const auto& bots = drill.at("bots");
+    const auto& base = movement.at("base");
+    const auto& jump = movement.at("jump");
+    const auto& capsule = movement.at("capsule");
+    const auto& eye = movement.at("eye");
+    const auto& smoke = drill.at("copycatSmoke");
+    const double halfJump = jump.at("duration").get<double>() / 2;
+    return {
+        combat.at("playerHealth"), combat.at("botHealth"), combat.at("regenDelay"),
+        combat.at("regenRate"), eye.at("stand"), eye.at("crouch"),
+        combat.at("minTargetDistance"), combat.at("headOrLegChance"), capsule.at("radius"),
+        capsule.at("halfHeight"), base.at("accel"), base.at("friction"), base.at("frictionMin"),
+        base.at("braking"), base.at("maxSpeed"), movement.at("aboveMaxDecay"),
+        2 * jump.at("height").get<double>() / (halfJump * halfJump), bots.at("jumpGravity"),
+        bots.at("spawnGroundUp"), bots.at("spawnGroundDown"), bots.at("groundFollow"),
+        bots.at("stopEpsilon"), bots.at("movingThreshold"), bots.at("turnJump"),
+        bots.at("turnEpsilon"), bots.at("engagedTurnRate"), bots.at("idleTurnRate"),
+        bots.at("engagedTurnEase"), bots.at("idleTurnEase"), combat.at("resumeRunRatio"),
+        combat.at("strafeFireRatio"), combat.at("rankRange"), combat.at("sightGraceTicks"),
+        range(combat.at("fireInterval")), range(combat.at("resumeDelay")),
+        movement.at("crouch").at("transitionSeconds"),
+        movement.at("modes").at("crouch").at("maxSpeed"),
+        smoke.at("radius"), smoke.at("expansion"), smoke.at("life"), smoke.at("fade"),
+        smoke.at("growCurve"), smoke.at("fadeCurve"), bots.at("tagFarMeters"), bots.at("tag")
+    };
+}
+
+// port: app/site/next/js/OkAdunfX.js (beautified 12893-12905) @f74986c
+// A Studio drill may list extra starts. The round seed picks one and the scene keeps only it.
+void pick_player_spawn(SceneDoc& doc, std::uint32_t seed)
+{
+    if (doc.playerSpawns.empty()) {
+        return;
+    }
+    std::vector<PlayerSpawn> starts{doc.playerSpawn};
+    starts.insert(starts.end(), doc.playerSpawns.begin(), doc.playerSpawns.end());
+    std::uint32_t hash = seed ^ 2654435769u;
+    hash = (hash ^ (hash >> 16)) * 73244475u;
+    hash = (hash ^ (hash >> 16)) * 73244475u;
+    hash ^= hash >> 16;
+    doc.playerSpawn = starts[hash % starts.size()];
+    doc.playerSpawns.clear();
+}
+
+// port: app/site/next/js/BPUvDycd.js (beautified 8-42) @f74986c
+int moment_stars(const std::optional<double>& parSeconds, const DrillResult& result)
+{
+    const auto round2 = [](double value) { return std::round(value * 100) / 100; };
+    if (result.endReason != "cleared") {
+        return 0;
+    }
+    const double seconds = round2(std::max(0.0, result.time));
+    const bool allDowned = result.targetsTotal && result.kills >= *result.targetsTotal;
+    const bool unhurt = result.damageTaken <= 0;
+    if (!parSeconds || *parSeconds <= 0) {
+        return allDowned ? (unhurt ? 3 : 2) : 1;
+    }
+    const double par = round2(*parSeconds);
+    if (seconds > round2(par * 1.5)) {
+        return 1;
+    }
+    return seconds <= par && unhurt && allDowned ? 3 : 2;
+}
+
+Vec3 direction(ViewAngles view)
+{
+    const double cosine = std::cos(view.pitch);
+    return {-std::sin(view.yaw) * cosine, std::sin(view.pitch), -std::cos(view.yaw) * cosine};
+}
+
+}
+
+struct DrillRound::State {
+    const DrillBodies& bodies;
+    const MovementRules& movement;
+    const WeaponRules& weapons;
+    const CollisionWorld& collision;
+    const ProjectileWorld& projectiles;
+    const ProjectileWorld& botGround;
+    DrillFile drill;
+    Settings tuning;
+    json rules;
+    const WeaponDefinition& weapon;
+    WeaponState gun;
+    ShotRandom random;
+    PlayerState player;
+    DrillResult result;
+    std::vector<Spawner> spawners;
+    std::vector<Dispatcher> dispatchers;
+    std::vector<Bot> actors;
+    std::vector<DrillBot> views;
+    std::vector<DrillSpawn> spawns;
+    std::vector<DrillEnemyShot> enemyShots;
+    std::vector<DrillHit> hits;
+    ResolvedShot resolved;
+    std::vector<DrillBodies::Shapes> shapes;
+    std::vector<ShotTarget> targets;
+    std::int64_t tick = 0, lastKill = -1, lastHurt = -1;
+    std::uint32_t lastId = 0;
+    std::size_t misses = 0, expired = 0;
+    double killScore = 0, reactionScore = 0, coverage = 0;
+    double health, armor, armorMax, armorAbsorb, armorPool, armorReserve;
+    bool tracking, trackingZones, botSmokes;
+    std::vector<PropSmoke> propSmokes;
+    std::array<double, 3> killPoints;
+    double reactionBonus, quickReaction, slowReaction, trackingPoints, trackingBody;
+    double expiredPenalty;
+
+    State(DrillFile file, const std::filesystem::path& drillRules,
+          const DrillBodies& bodyRules, const MovementRules& movementRules,
+          const WeaponRules& weaponRules, const CollisionWorld& pawn,
+          const ProjectileWorld& bullets, const DrillOptions& options)
+        : bodies(bodyRules), movement(movementRules), weapons(weaponRules), collision(pawn),
+          projectiles(bullets), botGround(options.botGround ? *options.botGround : bullets),
+          drill(std::move(file)),
+          rules(av::read_json(drillRules)), weapon(weapons.weapon(drill.doc.rules.weapon)),
+          gun(equip_weapon(weapon)), random(seed(options))
+    {
+        tuning = settings(rules, av::read_json(drillRules.parent_path() / "upstream.json"));
+        apply_rank(drill, rules, options, result);
+        pick_player_spawn(drill.doc, seed(options));
+        const Random round{seed(options)};
+        spawners = make_spawners(drill.doc, round);
+        dispatchers = make_dispatchers(drill.doc, round);
+        result.targetsTotal = targets_total(drill.doc, dispatchers);
+        propSmokes = make_prop_smokes(drill.doc, rules);
+        botSmokes = !propSmokes.empty()
+            || std::ranges::any_of(drill.doc.actors, [](const SceneActor& actor) {
+            return std::ranges::any_of(actor.behaviors, [](const Behavior& entry) {
+                const auto* replay = entry.as<ReplayBehavior>();
+                return replay && !replay->smokes.empty();
+            });
+        });
+        reset_player();
+        const auto& score = rules.at("scoring");
+        tracking = drill.doc.rules.scoring == "tracking";
+        trackingZones = drill.doc.rules.extras.value("trackingZones", false);
+        killPoints = score.at("killPoints");
+        reactionBonus = score.at("reactionBonus");
+        quickReaction = score.at("quickReaction");
+        slowReaction = score.at("slowReaction");
+        trackingPoints = score.at("trackingPoints");
+        trackingBody = score.at("trackingBody");
+        expiredPenalty = std::max(0.0, drill.doc.rules.extras.value("expiredPenalty", 0.0));
+        const auto kind = drill.doc.rules.extras.value("startArmor", std::string("heavy"));
+        const std::array<double, 3> armorSettings = kind == "none" ? std::array<double, 3>{}
+            : rules.at("combat").at("armor").at(kind).get<std::array<double, 3>>();
+        armor = armorMax = armorSettings[0];
+        armorAbsorb = armorSettings[1];
+        armorPool = armorReserve = armorSettings[2];
+        health = tuning.health;
+    }
+
+    std::uint32_t seed(const DrillOptions& options) const
+    {
+        return options.seed.value_or(static_cast<std::uint32_t>(drill.doc.meta.seed));
+    }
+
+    void reset_player()
+    {
+        const auto& spawn = drill.doc.playerSpawn;
+        player = {};
+        player.position = point(spawn.position);
+        player.view.yaw = spawn.yaw;
+    }
+
+    void make_targets()
+    {
+        shapes.resize(actors.size());
+        targets.clear();
+        for (std::size_t i = 0; i < actors.size(); ++i) {
+            const auto& bot = actors[i].view;
+            if (!bot.visible || !bot.alive) {
+                continue;
+            }
+            const DrillBodies::Pose pose{bot.position + bot.offset, bot.yaw, bot.scale,
+                                         bot.crouch};
+            const auto boxes = bodies.place(*bot.body, pose, shapes[i]);
+            targets.push_back({bot.id, boxes, bot.body->shape == BodyShape::humanoid});
+        }
+    }
+
+    // port: app/site/next/js/OkAdunfX.js (beautified 421-467, 9565-9627) @f74986c
+    void killed(Bot& bot)
+    {
+        bot.view.alive = false;
+        bot.tagType = -1;
+        bot.killedTick = tick;
+        ++result.kills;
+        std::optional<std::int64_t> reactionTicks;
+        killScore += killPoints[std::min<std::size_t>(misses, killPoints.size() - 1)];
+        const auto killMisses = static_cast<std::uint64_t>(misses);
+        misses = 0;
+        if (drill.doc.empty_arena()) {
+            auto reaction = tick - static_cast<std::int64_t>(bot.view.bornTick);
+            if (lastKill >= 0) {
+                reaction = std::min(reaction, tick - lastKill);
+            }
+            reactionTicks = reaction;
+            reactionScore += reactionBonus * std::clamp(
+                (slowReaction - reaction * tick_seconds) / (slowReaction - quickReaction),
+                0.0, 1.0);
+        }
+        result.killLog.push_back({bot.view.id, killMisses, reactionTicks});
+        lastKill = tick;
+        if (drill.doc.rules.healOnKill.value_or(false)) {
+            const auto amount = drill.doc.rules.extras.value("healAmount", tuning.health);
+            health = std::min(tuning.health, health + amount);
+            if (amount >= tuning.health) {
+                armor = armorMax;
+            }
+        }
+    }
+
+    // port: app/site/next/js/CnrSARj_.js (beautified 2653-2678) @f74986c
+    void player_shot(const WeaponShot& shot)
+    {
+        ++result.shots;
+        result.shootingErrors.push_back({static_cast<std::uint64_t>(tick),
+                                        gun.movementError, shot.firingDegrees});
+        resolved = resolve_weapon_shot(projectiles, weapons, weapon, shot, targets);
+        const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
+        for (const auto& pellet : resolved.pellets) {
+            const auto damage = [&](const ShotImpact& hit) {
+                if (!hit.actor || !hit.zone) {
+                    return;
+                }
+                const auto bot = std::ranges::find_if(actors, [&](const Bot& item) {
+                    return item.view.id == *hit.actor;
+                });
+                hits.push_back({*hit.actor, *hit.zone, hit.damage});
+                if (bot == actors.end() || !bot->view.alive || invincible) {
+                    return;
+                }
+                bot->view.health -= hit.damage;
+                if (bot->view.health <= 0) {
+                    killed(*bot);
+                    refill_weapon_on_kill(gun, weapon, shot);
+                } else if (bot->actor->hitSlow.value_or(false)) {
+                    const int type = hit.wallMultiplier < 1 ? 2
+                        : shot.pelletCount > 1 && hit.distance > tuning.tagFarMeters ? 1 : 0;
+                    if (tuning.tag[type][1] <= tag_scale(*bot, tuning)) {
+                        bot->tagType = type;
+                        bot->tagTime = 0;
+                    }
+                }
+            };
+            if (pellet.first) {
+                damage(*pellet.first);
+            }
+            for (const auto& impact : pellet.additional) {
+                damage(impact);
+            }
+        }
+        if (!hits.empty()) {
+            ++result.hits;
+            const ShotImpact* primary = resolved.primary < resolved.pellets.size()
+                && resolved.pellets[resolved.primary].first
+                ? &*resolved.pellets[resolved.primary].first : nullptr;
+            const auto first = primary && primary->actor ? std::ranges::find_if(
+                actors, [&](const Bot& item) { return item.view.id == *primary->actor; })
+                : actors.end();
+            if (first != actors.end() && first->view.body->shape == BodyShape::humanoid) {
+                ++result.humanoidHits;
+                result.headshots += primary->zone == HitZone::head;
+            }
+        } else if (!targets.empty()) {
+            ++misses;
+        }
+    }
+
+    // port: app/site/next/js/BiMsX6Xn.js (beautified 6821-6873) @f74986c
+    // port: app/site/next/js/CnrSARj_.js (beautified 2713-2795) @f74986c
+    void apply_enemy_shots(Vec3 eye)
+    {
+        for (auto& bot : actors) {
+            if (!bot.pendingShot) {
+                continue;
+            }
+            auto shot = *bot.pendingShot;
+            bot.pendingShot.reset();
+            if (!bot.view.alive) {
+                continue;
+            }
+            if (shot.hit) {
+                const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
+                auto target = eye;
+                if (shot.zone != HitZone::head) {
+                    const auto& combat = rules.at("combat");
+                    const double ratio = combat.at(
+                        shot.zone == HitZone::body ? "bodyAimHeight" : "legAimHeight");
+                    target.y = player.position.y + (eye.y - player.position.y) * ratio;
+                }
+                const auto origin = bot.view.position + bot.view.offset
+                    + Vec3{0, tuning.eyeStand, 0};
+                const auto delta = target - origin;
+                const double distance = glm::length(delta);
+                if (distance > 0) {
+                    const HitShape shape{HitShapeKind::sphere, shot.zone, target};
+                    const ShotTarget probe{0, std::span(&shape, 1), false};
+                    const auto wall = hitscan(projectiles, weapons, botWeapon, origin,
+                                              delta / distance, std::span(&probe, 1));
+                    if (wall.first && !wall.first->actor && wall.first->distance < distance) {
+                        shot.hit = false;
+                        shot.damage = 0;
+                    } else if (wall.first && wall.first->actor) {
+                        shot.damage *= wall.first->wallMultiplier;
+                    }
+                }
+                const double absorbed = std::min(armor, shot.damage * armorAbsorb);
+                const double lost = std::min(health, shot.damage - absorbed);
+                armor -= absorbed;
+                health -= lost;
+                shot.damage = absorbed + lost;
+                if (shot.damage > 0) {
+                    lastHurt = tick;
+                }
+            }
+            shot.healthAfter = health;
+            ++result.enemyShotsFaced;
+            if (shot.hit) {
+                ++result.enemyShotsHit;
+                result.damageTaken += shot.damage;
+            }
+            enemyShots.push_back(shot);
+            if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
+                result.playerDied = result.complete = true;
+            }
+        }
+        if (armorPool > 0 && lastHurt >= 0
+            && (tick - lastHurt) * tick_seconds >= tuning.regenDelay) {
+            const double restored = std::min({armorMax - armor, armorPool,
+                                              tuning.regenRate * tick_seconds});
+            armor += restored;
+            armorPool -= restored;
+        }
+    }
+
+    void step(const DrillInput& input)
+    {
+        if (result.complete) {
+            return;
+        }
+        ++tick;
+        const auto& scene = drill.doc.rules;
+        const bool movable = scene.playerMovable;
+        update_weapon_zoom(gun, weapon, input.zoom);
+        auto move = input.movement;
+        if (!movable) {
+            move = {};
+            move.view = input.movement.view;
+        }
+        movement.step(player, move, collision,
+                      {weapon.runSpeed, weapon_movement_ratio(gun, weapon)});
+        if (player.inKillVolume) {
+            result.fell = true;
+            if (scene.playerDeath == "endRound") {
+                result.playerDied = result.complete = true;
+            } else {
+                reset_player();
+            }
+        }
+        const auto eye = movement.interpolate(player, player, 1).eye;
+        Frame frame{tick, tick * tick_seconds, eye, tuning, collision,
+                    projectiles, botGround, weapons, {}, botSmokes, propSmokes};
+
+        spawns.clear();
+        enemyShots.clear();
+        hits.clear();
+        resolved.pellets.clear();
+        spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame);
+        frame.actors = actors;
+        for (auto& bot : actors) {
+            update_bot(bot, frame);
+            expired += bot.expiredTick == tick;
+        }
+
+        WeaponInput fire;
+        fire.fire = input.fire;
+        fire.reload = input.reload;
+        fire.alternate = input.alternate;
+        fire.holdFire = scene.fireMode == "hold";
+        fire.limitedAmmo = scene.limitedAmmo.value_or(false);
+        fire.movable = movable;
+        fire.crouchHeld = move.crouch;
+        const auto shot = step_weapon(gun, weapon, fire, player, eye, random);
+        if ((tracking && input.fire) || shot) {
+            make_targets();
+        }
+        if (tracking && input.fire) {
+            const ViewAngles aim{player.view.yaw + gun.shotRecoil.yaw,
+                                 player.view.pitch + gun.shotRecoil.pitch};
+            const auto ray = direction(aim);
+            double nearest = std::numeric_limits<double>::infinity();
+            double weight = 0;
+            for (const auto& target : targets) {
+                for (const auto& shape : target.shapes) {
+                    const auto distance = ray_hit_shape(eye, ray, shape);
+                    if (distance && *distance < nearest) {
+                        nearest = *distance;
+                        weight = trackingZones && shape.zone != HitZone::head ? trackingBody : 1;
+                    }
+                }
+            }
+            coverage += weight;
+        }
+        if (shot) {
+            player_shot(*shot);
+        }
+        apply_enemy_shots(eye);
+
+        views.clear();
+        for (const auto& bot : actors) {
+            views.push_back(bot.view);
+        }
+        result.time = frame.elapsed;
+        result.expired = expired;
+        result.healthLeft = health;
+        const bool cleared = targets_exhausted(actors, spawners, dispatchers);
+        result.complete |= frame.elapsed >= scene.duration || cleared;
+        if (result.complete) {
+            result.endReason = cleared ? "cleared" : result.playerDied ? "died" : "time";
+            if (drill.doc.rules.moment) {
+                result.stars = moment_stars(drill.doc.rules.moment->parSeconds, result);
+            }
+        }
+        result.score = tracking
+            ? std::round(std::clamp(coverage * tick_seconds / scene.duration, 0.0, 1.0)
+                       * trackingPoints)
+            : std::max(0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
+    }
+};
+
+DrillRound::DrillRound(DrillFile file, const std::filesystem::path& drillRules,
+                       const DrillBodies& bodies, const MovementRules& movement,
+                       const WeaponRules& weapons, const CollisionWorld& collision,
+                       const ProjectileWorld& projectiles, DrillOptions options)
+    : state_(std::make_unique<State>(std::move(file), drillRules, bodies, movement, weapons,
+                                     collision, projectiles, options))
+{
+}
+
+DrillRound::~DrillRound() = default;
+void DrillRound::step(const DrillInput& input) { state_->step(input); }
+std::uint64_t DrillRound::tick() const { return state_->tick; }
+const PlayerState& DrillRound::player() const { return state_->player; }
+const WeaponState& DrillRound::weapon_state() const { return state_->gun; }
+const WeaponDefinition& DrillRound::weapon() const { return state_->weapon; }
+MovementPose DrillRound::pose() const
+{
+    return state_->movement.interpolate(state_->player, state_->player, 1);
+}
+const DrillResult& DrillRound::result() const { return state_->result; }
+std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
+std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }
+std::span<const DrillEnemyShot> DrillRound::enemy_shots() const { return state_->enemyShots; }
+std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
+std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
+
+}

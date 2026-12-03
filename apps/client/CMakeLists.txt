@@ -1,0 +1,47 @@
+add_executable(aimval WIN32 main.cpp frame_loop.cpp)
+target_sources(aimval PRIVATE ../common/aimval.rc)
+target_sources(aimval PRIVATE map_session.cpp map_offscreen.cpp drill_session.cpp)
+target_link_libraries(aimval PRIVATE av_core av_platform av_input av_latency av_render av_sim av_assets shell32)
+target_sources(aimval PRIVATE drill_draw.cpp)
+target_sources(aimval PRIVATE drill_audio.cpp)
+target_link_libraries(aimval PRIVATE av_audio)
+target_sources(aimval PRIVATE online_session.cpp)
+target_link_libraries(aimval PRIVATE av_net winhttp)
+target_link_libraries(aimval PRIVATE windowscodecs ole32 d3dcompiler)
+
+find_package(imgui CONFIG REQUIRED)
+target_sources(aimval PRIVATE "$<$<CONFIG:Debug>:overlay.cpp>")
+target_compile_definitions(aimval PRIVATE "$<$<CONFIG:Debug>:AV_DEV_OVERLAY>")
+target_sources(aimval PRIVATE menus.cpp menu_settings.cpp)
+target_sources(aimval PRIVATE
+    ../../game/screens/player_screens.cpp
+    ../../game/screens/screen_settings.cpp
+    ../../game/screens/screen_collection.cpp
+    ../../game/screens/screen_creator.cpp
+    ../../game/screens/screen_duel_setups.cpp
+    ../../game/screens/creator_map.cpp
+    ../../game/screens/i18n.cpp
+    ../../game/screens/ui_preferences.cpp
+    ../../game/screens/sens_tools.cpp
+    ../../game/screens/valorant_preview.cpp
+    ../../game/screens/collection_catalog.cpp
+)
+target_include_directories(aimval PRIVATE ../../game/screens .)
+target_link_libraries(aimval PRIVATE av_ui)
+add_library(av_player_settings STATIC
+    ../../game/services/player_settings.cpp ../../game/services/valorant_import.cpp)
+target_include_directories(av_player_settings PUBLIC ../../game/services)
+target_link_libraries(av_player_settings PUBLIC av_core)
+target_link_libraries(aimval PRIVATE imgui::imgui av_player_settings comctl32 comdlg32)
+
+add_custom_target(aimval_data
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/data"
+        "$<TARGET_FILE_DIR:aimval>/data"
+    VERBATIM
+)
+add_custom_command(TARGET aimval_data POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/game/screens/documents"
+        "$<TARGET_FILE_DIR:aimval>/data/ui/screens"
+    VERBATIM
+)
+add_dependencies(aimval aimval_data)

@@ -1,0 +1,463 @@
+#include "map_offscreen.hpp"
+
+#include "client.hpp"
+#include "agents/agent_renderer.hpp"
+#include "map_session.hpp"
+#include "av/core/json.hpp"
+#include "crosshair.hpp"
+
+#include <d3d11sdklayers.h>
+#include <wincodec.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <stdexcept>
+#include <thread>
+
+namespace aimval {
+namespace {
+
+using Microsoft::WRL::ComPtr;
+using Clock = std::chrono::steady_clock;
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+constexpr unsigned width = 2560;
+constexpr unsigned height = 1440;
+constexpr auto format = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+void require(HRESULT status, const char* message)
+{
+    if (FAILED(status)) {
+        throw std::runtime_error(std::string(message) + " (" + std::to_string(status) + ")");
+    }
+}
+
+class Offscreen {
+public:
+    explicit Offscreen(bool debug);
+    std::vector<unsigned char> pixels() const;
+    void check_debug() const;
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<ID3D11RenderTargetView> target;
+
+private:
+    ComPtr<ID3D11Texture2D> color_;
+};
+
+Offscreen::Offscreen(bool debug)
+{
+    require(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+        debug ? D3D11_CREATE_DEVICE_DEBUG : 0, nullptr, 0, D3D11_SDK_VERSION,
+        &device, nullptr, &context), debug ? "Create D3D11 debug device" : "Create D3D11 device");
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = width;
+    desc.Height = height;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = format;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    require(device->CreateTexture2D(&desc, nullptr, &color_), "Create offscreen texture");
+    require(device->CreateRenderTargetView(color_.Get(), nullptr, &target), "Create offscreen RTV");
+}
+
+std::vector<unsigned char> Offscreen::pixels() const
+{
+    D3D11_TEXTURE2D_DESC desc;
+    color_->GetDesc(&desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Texture2D> staging;
+    require(device->CreateTexture2D(&desc, nullptr, &staging), "Create readback texture");
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(width) * height * 4);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->CopyResource(staging.Get(), color_.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    require(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read offscreen texture");
+    const auto* data = static_cast<const unsigned char*>(mapped.pData);
+    for (unsigned row = 0; row < height; ++row) {
+        std::copy_n(data + static_cast<std::size_t>(row) * mapped.RowPitch, width * 4,
+                    bytes.data() + static_cast<std::size_t>(row) * width * 4);
+    }
+    context->Unmap(staging.Get(), 0);
+    return bytes;
+}
+
+void Offscreen::check_debug() const
+{
+    ComPtr<ID3D11InfoQueue> queue;
+    if (FAILED(device.As(&queue))) {
+        return;
+    }
+    for (UINT64 i = 0; i < queue->GetNumStoredMessages(); ++i) {
+        SIZE_T size{};
+        require(queue->GetMessage(i, nullptr, &size), "Get D3D11 debug message size");
+        std::vector<unsigned char> memory(size);
+        auto* message = reinterpret_cast<D3D11_MESSAGE*>(memory.data());
+        require(queue->GetMessage(i, message, &size), "Read D3D11 debug message");
+        if (message->Severity == D3D11_MESSAGE_SEVERITY_ERROR ||
+            message->Severity == D3D11_MESSAGE_SEVERITY_CORRUPTION ||
+            message->Severity == D3D11_MESSAGE_SEVERITY_WARNING) {
+            throw std::runtime_error(std::string("D3D11 debug: ") + message->pDescription);
+        }
+    }
+}
+
+class ComApartment {
+public:
+    ComApartment()
+    {
+        require(CoInitializeEx(nullptr, COINIT_MULTITHREADED), "Initialize WIC COM apartment");
+    }
+    ~ComApartment() { CoUninitialize(); }
+};
+
+void save_png(const fs::path& file, std::vector<unsigned char> pixels)
+{
+    ComApartment apartment;
+    ComPtr<IWICImagingFactory> wic;
+    require(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&wic)), "Create WIC factory");
+    ComPtr<IWICStream> stream;
+    require(wic->CreateStream(&stream), "Create PNG stream");
+    require(stream->InitializeFromFilename(file.c_str(), GENERIC_WRITE), "Open PNG path");
+    ComPtr<IWICBitmapEncoder> encoder;
+    require(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder), "Create PNG encoder");
+    require(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache), "Initialize PNG encoder");
+    ComPtr<IWICBitmapFrameEncode> frame;
+    require(encoder->CreateNewFrame(&frame, nullptr), "Create PNG frame");
+    require(frame->Initialize(nullptr), "Initialize PNG frame");
+    require(frame->SetSize(width, height), "Set PNG size");
+    WICPixelFormatGUID pixel_format = GUID_WICPixelFormat32bppBGRA;
+    require(frame->SetPixelFormat(&pixel_format), "Set PNG format");
+    if (pixel_format != GUID_WICPixelFormat32bppBGRA) {
+        throw std::runtime_error("PNG encoder rejected BGRA output");
+    }
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        std::swap(pixels[i], pixels[i + 2]);
+    }
+    require(frame->WritePixels(height, width * 4, static_cast<UINT>(pixels.size()), pixels.data()),
+            "Write PNG pixels");
+    require(frame->Commit(), "Finish PNG frame");
+    require(encoder->Commit(), "Finish PNG");
+}
+
+void write_json(const fs::path& file, const json& report)
+{
+    std::ofstream output(file);
+    output << report.dump(2) << '\n';
+    output.close();
+    if (!output) {
+        throw std::runtime_error("Cannot write " + file.string());
+    }
+}
+
+json adapter_name(ID3D11Device* device)
+{
+    ComPtr<IDXGIDevice> dxgi;
+    require(device->QueryInterface(IID_PPV_ARGS(&dxgi)), "Query DXGI device");
+    ComPtr<IDXGIAdapter> adapter;
+    require(dxgi->GetAdapter(&adapter), "Get DXGI adapter");
+    DXGI_ADAPTER_DESC desc;
+    require(adapter->GetDesc(&desc), "Get DXGI adapter name");
+    const auto size = WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, nullptr, 0,
+                                          nullptr, nullptr);
+    if (size <= 1) {
+        throw std::runtime_error("Cannot convert GPU name to UTF-8");
+    }
+    std::string name(static_cast<std::size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name.data(), size, nullptr, nullptr);
+    name.pop_back();
+    return name;
+}
+
+ComPtr<ID3D11Query> query(ID3D11Device* device, D3D11_QUERY kind)
+{
+    const D3D11_QUERY_DESC desc{kind, 0};
+    ComPtr<ID3D11Query> result;
+    require(device->CreateQuery(&desc, &result), "Create timestamp query");
+    return result;
+}
+
+template <typename T>
+T get_query(ID3D11DeviceContext* context, ID3D11Query* query)
+{
+    T value{};
+    const auto end = Clock::now() + std::chrono::seconds(20);
+    HRESULT status;
+    while ((status = context->GetData(query, &value, sizeof(value),
+                                       D3D11_ASYNC_GETDATA_DONOTFLUSH)) == S_FALSE) {
+        if (Clock::now() >= end) {
+            throw std::runtime_error("Timed out waiting for GPU timestamp");
+        }
+        std::this_thread::yield();
+    }
+    require(status, "Read GPU timestamp");
+    return value;
+}
+
+double median(std::vector<double> samples)
+{
+    std::ranges::sort(samples);
+    const auto mid = samples.size() / 2;
+    return samples.size() % 2 ? samples[mid] : (samples[mid - 1] + samples[mid]) / 2;
+}
+
+json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<MapPose>& poses,
+               const av::MapVideo& video, bool pvs)
+{
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    constexpr unsigned frames = 240;
+    constexpr unsigned warmup = 80;
+    auto* device = output.device.Get();
+    auto* context = output.context.Get();
+    auto disjoint = query(device, D3D11_QUERY_TIMESTAMP_DISJOINT);
+    std::vector<std::array<ComPtr<ID3D11Query>, 2>> times(frames);
+    for (auto& pair : times) {
+        pair = {query(device, D3D11_QUERY_TIMESTAMP), query(device, D3D11_QUERY_TIMESTAMP)};
+    }
+    const auto draw = [&](unsigned i) {
+        const auto& pose = poses[i % poses.size()];
+        return map.draw(context, output.target.Get(), width, height, pose.camera,
+                        pose.environment, video, pvs);
+    };
+    for (unsigned i = 0; i < warmup; ++i) {
+        (void)draw(i);
+    }
+    auto ready = query(device, D3D11_QUERY_EVENT);
+    context->End(ready.Get());
+    context->Flush();
+    (void)get_query<BOOL>(context, ready.Get());
+
+    json runs = json::array();
+    std::vector<double> fps;
+    std::vector<double> cpu;
+    std::vector<double> gpu;
+    for (unsigned run = 0; run < 3; ++run) {
+        std::vector<double> cpu_frames;
+        cpu_frames.reserve(frames);
+        av::MapDrawStats counts;
+        const auto start = Clock::now();
+        context->Begin(disjoint.Get());
+        for (unsigned i = 0; i < frames; ++i) {
+            context->End(times[i][0].Get());
+            const auto before = Clock::now();
+            const auto frame = draw(i);
+            cpu_frames.push_back(Milliseconds(Clock::now() - before).count());
+            context->End(times[i][1].Get());
+            counts.drawn += frame.drawn;
+            counts.pvs_hidden += frame.pvs_hidden;
+            counts.frustum_hidden += frame.frustum_hidden;
+            counts.triangles += frame.triangles;
+        }
+        context->End(disjoint.Get());
+        context->Flush();
+        const auto clock = get_query<D3D11_QUERY_DATA_TIMESTAMP_DISJOINT>(context, disjoint.Get());
+        const double elapsed = Milliseconds(Clock::now() - start).count();
+        if (clock.Disjoint || clock.Frequency == 0) {
+            throw std::runtime_error("GPU timestamp frequency changed during benchmark run");
+        }
+        std::vector<double> gpu_frames;
+        gpu_frames.reserve(frames);
+        for (const auto& pair : times) {
+            const auto first = get_query<UINT64>(context, pair[0].Get());
+            const auto last = get_query<UINT64>(context, pair[1].Get());
+            gpu_frames.push_back(static_cast<double>(last - first) * 1000 / clock.Frequency);
+        }
+        fps.push_back(frames * 1000 / elapsed);
+        gpu.push_back(median(gpu_frames));
+        cpu.push_back(median(cpu_frames));
+        runs.push_back({{"fps", fps.back()}, {"gpu_frame_ms", gpu.back()},
+                        {"cpu_frame_ms", cpu.back()}, {"total_ms", elapsed},
+                        {"batches_per_frame", double(counts.drawn) / frames},
+                        {"pvs_hidden_per_frame", double(counts.pvs_hidden) / frames},
+                        {"frustum_hidden_per_frame", double(counts.frustum_hidden) / frames},
+                        {"triangles_per_frame", double(counts.triangles) / frames}});
+    }
+    return {{"width", width}, {"height", height}, {"samples", video.samples},
+            {"render_scale", video.scale}, {"pvs", pvs}, {"reflex", "off"},
+            {"frames_per_run", frames}, {"warmup_frames", warmup},
+            {"adapter", adapter_name(device)}, {"median_fps", median(fps)},
+            {"median_gpu_frame_ms", median(gpu)}, {"median_cpu_frame_ms", median(cpu)},
+            {"runs", std::move(runs)}};
+}
+
+// The authored poses plus standing eyes sampled from baked PVS cells, four headings each.
+std::vector<MapPose> pvs_probes(const std::filesystem::path& path,
+                                const std::vector<MapPose>& poses)
+{
+    constexpr unsigned eyes = 24;
+    constexpr float quarter = 1.5707964f;
+    auto probes = poses;
+    for (const auto& eye : av::sample_pvs_eyes(path, eyes)) {
+        for (unsigned heading = 0; heading < 4; ++heading) {
+            auto probe = poses.front();
+            probe.camera.eye = eye;
+            probe.camera.yaw = quarter * static_cast<float>(heading);
+            probe.camera.pitch = heading % 2 ? -.2f : .1f;
+            probes.push_back(probe);
+        }
+    }
+    return probes;
+}
+
+json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<MapPose>& poses,
+                const av::MapVideo& video)
+{
+    auto result = json::array();
+    for (const auto& pose : poses) {
+        const auto draw = [&](bool pvs) {
+            return map.draw(output.context.Get(), output.target.Get(), width, height,
+                            pose.camera, pose.environment, video, pvs);
+        };
+        const auto stats = draw(true);
+        const auto visible = output.pixels();
+        json culprits = json::array();
+        (void)draw(false);
+        const auto baseline = output.pixels();
+        unsigned changed_pixels = 0;
+        for (std::size_t i = 0; i < visible.size(); i += 4) {
+            changed_pixels += !std::equal(visible.begin() + i, visible.begin() + i + 4,
+                                          baseline.begin() + i);
+        }
+        if (changed_pixels) {
+            // Name the hidden batches whose forced drawing alone changes the picture.
+            for (const auto index : map.pvs_hidden_batches(pose.camera.eye)) {
+                (void)map.draw(output.context.Get(), output.target.Get(), width, height,
+                               pose.camera, pose.environment, video, true,
+                               static_cast<int>(index));
+                const auto forced = output.pixels();
+                if (forced != visible) {
+                    culprits.push_back(map.batch_label(index));
+                }
+            }
+        }
+        result.push_back({{"eye", pose.camera.eye}, {"yaw", pose.camera.yaw},
+                          {"counts", draw_counts(stats)}, {"changed_pixels", changed_pixels},
+                          {"culled_but_visible", std::move(culprits)}});
+    }
+    return result;
+}
+
+}
+
+void run_map_offscreen(const Options& options, const Settings& settings, const fs::path& root)
+{
+    const auto poses = map_poses(root / "data", options.map, settings.fov_16_9);
+    const auto path = map_pack(root, options.map);
+    Offscreen output(options.d3d_debug);
+    av::StaticMap map(output.device.Get(), path, map_sky(root));
+    const auto label = path.stem().string();
+    if (options.map_mode == MapMode::bench) {
+        auto report = benchmark(output, map, poses, options.map_video, options.pvs);
+        report["map"] = label;
+        output.check_debug();
+        write_json(options.output.value_or(fs::path(label + "-bench.json")), report);
+    } else if (options.map_mode == MapMode::verify_pvs) {
+        auto probes = verify_pvs(output, map, pvs_probes(path, poses), options.map_video);
+        output.check_debug();
+        const bool changed = std::ranges::any_of(probes, [](const auto& probe) {
+            return probe.at("changed_pixels") != 0;
+        });
+        write_json(options.output.value_or(fs::path(label + "-pvs.json")),
+                   {{"pvs_batch_names", map.pvs_batch_names()},
+                    {"unmatched_names", map.pvs_unmatched_names()},
+                    {"probes", std::move(probes)}});
+        if (changed) {
+            throw std::runtime_error("PVS changed visible pixels");
+        }
+    } else {
+        if (options.pose >= poses.size()) {
+            throw std::runtime_error("Map pose must be between 0 and " +
+                                     std::to_string(poses.size() - 1));
+        }
+        auto pose = poses[options.pose];
+        constexpr float radians = 3.14159265f / 180;
+        if (options.eye) {
+            pose.camera.eye = *options.eye;
+        }
+        if (options.yaw_degrees) {
+            pose.camera.yaw = *options.yaw_degrees * radians;
+        }
+        if (options.pitch_degrees) {
+            pose.camera.pitch = *options.pitch_degrees * radians;
+        }
+        auto weapon_view = options.weapon_view;
+        const bool scope = weapon_view.ads > 0 && av::sniper_scope(options.viewmodel);
+        if (weapon_view.ads > 0) {
+            const auto rules = av::read_json(root / "data/rulesets/upstream-weapons.json");
+            auto id = fs::path(options.viewmodel).string();
+            if (id == "viewmodel" || id.find("vandal") != std::string::npos) {
+                id = "vandal";
+            } else if (id == "rogue-operator") {
+                id = "operator";
+            } else if (id.find("phantom") != std::string::npos) {
+                id = "phantom";
+            }
+            const auto& weapons = rules.at("weapons");
+            const auto found = std::ranges::find_if(weapons,
+                [&](const auto& weapon) { return weapon.at("id") == id; });
+            if (found != weapons.end() && !found->at("ads").at("levels").empty()) {
+                const auto& level = found->at("ads").at("levels").front();
+                const auto zoom = level.at("zoomMultiplier").get<float>();
+                // port: app/site/aim-ads/ads-session.mjs (viewFov) @f74986c
+                weapon_view.fov_horizontal *= level.value("fov1PDegrees", 70.f) / 70.f;
+                pose.camera.fov_16_9 = 2 * std::atan(
+                    std::tan(pose.camera.fov_16_9 * radians / 2) / zoom) / radians;
+            }
+        }
+        std::optional<av::agents::Renderer> agents;
+        json agent;
+        av::MapOpaquePass draw_agent;
+        if (options.agent_shot) {
+            agent = av::read_json(*options.agent_shot);
+            agents.emplace(output.device.Get(), root);
+            if (!agents->available()) {
+                throw std::runtime_error("Import agent packs before rendering --agent-shot");
+            }
+            agents->set_map(fs::path(options.map).string());
+            draw_agent = [&](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
+                             unsigned w, unsigned h) {
+                const auto pos = agent.at("position").get<std::array<float, 3>>();
+                const auto look = agent.value("look", std::string{});
+                const auto motion = agent.value("motion", std::string("stand"));
+                const auto weapon = agent.value("weapon", std::string{});
+                const av::agents::Instance instance{1, 0, {pos[0], pos[1], pos[2]},
+                    agent.at("yaw"), agent.value("scale", 1.f), agent.value("crouch", 0.f),
+                    look, motion, weapon, agent.value("ads", false),
+                    agent.value("outline", true)};
+                agents->draw(output.context.Get(), target, depth, w, h, pose.camera,
+                             pose.environment, true, agent.value("seconds", 0.), {&instance, 1});
+            };
+        }
+        (void)map.draw(output.context.Get(), output.target.Get(), width, height, pose.camera,
+                       pose.environment, options.map_video, options.pvs, -1, draw_agent);
+        if (!options.viewmodel.empty()) {
+            const auto pack = viewmodel_pack(root, options.viewmodel);
+            av::Viewmodel viewmodel(output.device.Get(), pack, root, pack.stem().string());
+            if (!scope) {
+                viewmodel.draw(output.context.Get(), output.target.Get(), width, height,
+                               weapon_view);
+            }
+        }
+        if (scope || options.crosshair) {
+            const auto profile = options.crosshair ? av::read_json(*options.crosshair)
+                                                    : json::object();
+            av::Crosshair hud(output.device.Get(), root, scope);
+            av::CrosshairInput input;
+            input.scope = scope ? options.weapon_view.ads : 0;
+            input.ads = options.weapon_view.ads > 0;
+            hud.draw(output.context.Get(), output.target.Get(), width, height, profile, input);
+        }
+        auto pixels = output.pixels();
+        output.check_debug();
+        save_png(options.output.value_or(fs::path(label + "-" + std::to_string(options.pose) +
+                                                  ".png")), std::move(pixels));
+    }
+}
+
+}

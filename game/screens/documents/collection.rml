@@ -1,0 +1,29 @@
+<rml>
+<head>
+    <title>Collection</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="screens.rcss"/>
+</head>
+<body class="es-bg es-text es-head">
+    <div class="bar es-chrome es-red-bottom">
+        <div class="brand">
+            <img id="brand-logo" class="brand-logo"/>
+            <h1 id="col-title">Collection</h1>
+        </div>
+        <div class="toolbar">
+            <button id="nav-lobby" action="leave" class="es-control">Drills</button>
+            <button id="nav-settings" action="settings" class="es-control">Settings</button>
+            <button id="nav-quit" action="quit" class="es-control">Quit</button>
+        </div>
+    </div>
+    <div id="error" class="error-banner es-red-2"></div>
+    <div class="col-stage">
+        <div id="col-preview" class="col-preview es-panel es-line"></div>
+        <div id="col-info" class="col-info es-panel es-line"></div>
+    </div>
+    <div class="col-strip es-chrome es-line">
+        <div id="col-tabs" class="col-tabs"></div>
+        <div id="col-tiles" class="col-tiles"></div>
+    </div>
+</body>
+</rml>

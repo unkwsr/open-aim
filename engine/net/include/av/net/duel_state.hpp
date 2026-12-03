@@ -1,0 +1,31 @@
+#pragma once
+
+#include "av/net/transport.hpp"
+
+namespace av::net {
+
+enum class DuelPhase : std::uint8_t { waiting, freeze, fight, result, complete };
+
+struct DuelResult {
+    std::uint32_t round = 0;
+    std::uint16_t setup = 0;
+    std::uint8_t winner = 0; // 0 is a draw, 1 and 2 are room slots.
+    std::array<std::uint16_t, 2> damage{}; // Hundredths of a health point.
+    std::array<std::uint16_t, 2> reaction{}; // Ticks from sight to first shot.
+    std::uint16_t duration = 0; // Fight ticks, including time to kill on a win.
+    bool operator==(const DuelResult&) const = default;
+};
+
+struct DuelState {
+    DuelPhase phase = DuelPhase::waiting;
+    std::uint32_t round = 0;
+    Tick deadline = 0;
+    std::uint8_t slot = 0;
+    bool attacker = false;
+    std::array<std::int32_t, 2> peek{}; // Own waypoint x/z in millimeters.
+    std::array<std::uint16_t, 2> score{};
+    DuelResult result;
+    bool operator==(const DuelState&) const = default;
+};
+
+} // namespace av::net

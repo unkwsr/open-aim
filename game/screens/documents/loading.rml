@@ -1,0 +1,32 @@
+<rml>
+<head>
+    <title>Loading</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+</head>
+<body class="es-bg es-text es-head">
+    <!-- openVaim app/theme-esports.css:1803-1900 @ f74986c5 -->
+    <div class="loading-main">
+        <div class="loading-copy es-loading-bg es-line">
+            <div class="loading-top">
+                <h1 id="drill-name"></h1>
+                <div id="error" class="error-banner es-red-2"></div>
+            </div>
+            <div class="loading-foot">
+                <div id="loading-map" class="loading-map es-red"></div>
+                <div class="loading-row">
+                    <span id="loading-status" class="es-soft">Loading map and drill</span>
+                    <span id="loading-phase" class="es-muted">Preparing</span>
+                </div>
+                <div class="loading-track es-raised-2">
+                    <div class="loading-fill es-red-bg"></div>
+                </div>
+            </div>
+        </div>
+        <div class="loading-art es-panel">
+            <img id="cover"/>
+            <div id="cover-fallback" class="loading-fallback es-muted">Arena</div>
+        </div>
+    </div>
+</body>
+</rml>

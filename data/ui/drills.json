@@ -1,0 +1,834 @@
+[
+  {
+    "id": "36afa3da2e3134c5",
+    "file": "abyss-a-main-pre-aim-easy.json",
+    "name": "Easy-Abyss - A Main, pre-aim",
+    "map": "infinity",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "bcc026278b45c206",
+    "file": "abyss-a-main-pre-aim-hard.json",
+    "name": "Hard-Abyss - A Main, pre-aim",
+    "map": "infinity",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "becafa3cd2560b03",
+    "file": "abyss-b-main-cliff-route-pre-aim-hard.json",
+    "name": "Hard-Abyss - B Main cliff route, pre-aim",
+    "map": "infinity",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "10d043eea1794c53",
+    "file": "abyss-b-main-to-site-pre-aim-easy.json",
+    "name": "Easy-Abyss - B Main to site, pre-aim",
+    "map": "infinity",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "c0002648f8a2d1e4",
+    "file": "abyss-mid-to-b-pre-aim-easy.json",
+    "name": "Easy-Abyss - Mid to B, pre-aim",
+    "map": "infinity",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "5e7181a5a97d2a8e",
+    "file": "abyss-mid-to-b-pre-aim-hard.json",
+    "name": "Hard-Abyss - Mid to B, pre-aim",
+    "map": "infinity",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "8bc169307d5a99cd",
+    "file": "ascent-a-main-attack-pre-aim-easy.json",
+    "name": "Easy-Ascent - A Main attack, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "87a361b2c17e0042",
+    "file": "ascent-a-main-attack-pre-aim-hard.json",
+    "name": "Hard-Ascent - A Main attack, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1b597bb63a48bf26",
+    "file": "ascent-a-retake-pre-aim-easy.json",
+    "name": "Easy-Ascent - A retake, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1a1342d870923895",
+    "file": "ascent-b-main-attack-hard.json",
+    "name": "Hard-Ascent - B Main attack",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "e61b0a6469c91bd9",
+    "file": "ascent-b-main-attack-pre-aim-easy.json",
+    "name": "Easy-Ascent - B Main attack, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "391210d7bf192c0b",
+    "file": "ascent-b-main-attack-pre-aim-hard.json",
+    "name": "Hard-Ascent - B Main attack, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "49c858ec2fa5ae29",
+    "file": "ascent-b-retake-from-ct-pre-aim-easy.json",
+    "name": "Easy-Ascent - B retake from CT, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "19c5ea522465b282",
+    "file": "ascent-b-retake-from-ct-pre-aim-hard.json",
+    "name": "Hard-Ascent - B retake from CT, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "54145a349a983de4",
+    "file": "ascent-b-retake-from-mid-pre-aim-easy.json",
+    "name": "Easy-Ascent - B retake from Mid, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "c935a7a37b985842",
+    "file": "ascent-b-retake-from-mid-pre-aim-hard.json",
+    "name": "Hard-Ascent - B retake from Mid, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "d5a8557a5d9537e3",
+    "file": "ascent-dock-hold-vs-flashes-hard.json",
+    "name": "Hard-Ascent - Dock hold vs. flashes",
+    "map": "ascent",
+    "type": "flash",
+    "weapon": "vandal"
+  },
+  {
+    "id": "b840a9b06efea122",
+    "file": "ascent-mid-to-a-short-pre-aim-easy.json",
+    "name": "Easy-Ascent - Mid to A Short, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "24b56fc3bc3b6f89",
+    "file": "ascent-mid-to-a-short-pre-aim-hard.json",
+    "name": "Hard-Ascent - Mid to A Short, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "9da50a5d6e9f75a6",
+    "file": "bind-a-attack-through-a-short-easy.json",
+    "name": "Easy-Bind - A attack through A Short",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "a5f55fd4b78ff0f1",
+    "file": "bind-a-attack-through-a-short-hard.json",
+    "name": "Hard-Bind - A attack through A Short",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "34bc05fc77508a79",
+    "file": "bind-a-attack-through-showers-easy.json",
+    "name": "Easy-Bind - A attack through Showers",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "0663496eae588ad2",
+    "file": "bind-a-attack-through-showers-hard.json",
+    "name": "Hard-Bind - A attack through Showers",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "901ae2e9901e0828",
+    "file": "corrode-a-main-attack-pre-aim-easy.json",
+    "name": "Easy-Corrode - A Main attack, pre-aim",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "7cdde140321c07dd",
+    "file": "corrode-a-main-attack-pre-aim-hard.json",
+    "name": "Hard-Corrode - A Main attack, pre-aim",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "4813a4333b9e69c9",
+    "file": "corrode-a-split-through-mid-pre-aim-easy.json",
+    "name": "Easy-Corrode - A split through Mid, pre-aim",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "9a8227e19409af93",
+    "file": "corrode-a-split-through-mid-pre-aim-hard.json",
+    "name": "Hard-Corrode - A split through Mid, pre-aim",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1a8c351fd8b269c7",
+    "file": "corrode-b-attack-from-mid-easy.json",
+    "name": "Easy-Corrode - B attack from Mid",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "f9b26b6cc3b9ac7b",
+    "file": "corrode-b-attack-from-mid-hard.json",
+    "name": "Hard-Corrode - B attack from Mid",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "0e62efa6521a28b5",
+    "file": "corrode-b-main-attack-pre-aim-easy.json",
+    "name": "Easy-Corrode - B Main attack, pre-aim",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "74984ecaccc098f7",
+    "file": "corrode-b-main-attack-pre-aim-hard.json",
+    "name": "Hard-Corrode - B Main attack, pre-aim",
+    "map": "rook",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "a3739c3c564e4f59",
+    "file": "creator-ascent-drill-miss-and-its-gone.json",
+    "name": "Ascent drill miss and its gone",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "operator"
+  },
+  {
+    "id": "d91e59534def4218",
+    "file": "creator-ascent-drill.json",
+    "name": "Ascent drill",
+    "map": "ascent",
+    "type": "moment",
+    "weapon": "vandal"
+  },
+  {
+    "id": "9cf512171468e50f",
+    "file": "creator-ascent-mid-hold-snipers.json",
+    "name": "Ascent MID HOLD SNIPERS",
+    "map": "ascent",
+    "type": "hold",
+    "weapon": "operator"
+  },
+  {
+    "id": "36ecb7f9d49f052a",
+    "file": "creator-bind-drill-b-pre-aim.json",
+    "name": "Bind drill b pre aim",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "13db4b071c80c7c7",
+    "file": "creator-bind-drill-mid-to-b.json",
+    "name": "Bind drill MID TO B",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "7495fd101ae3bdf1",
+    "file": "creator-haven-a-long-hold.json",
+    "name": "Haven A long HOLD",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "a0eabce7d9360791",
+    "file": "creator-haven-c-holding-immortal-op.json",
+    "name": "Haven C HOLDING IMMORTAL OP",
+    "map": "triad",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "4197c50212e874f1",
+    "file": "creator-haven-mid-window-peekers.json",
+    "name": "Haven mid window peekers",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "fe3d754fd25c37d1",
+    "file": "creator-icebox-drill-a-pre-aim.json",
+    "name": "Icebox drill A PRE AIM",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "a2e2559855580291",
+    "file": "creator-icebox-drill-b-pre-aim-2.json",
+    "name": "Icebox drill B PRE AIM 2",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "f759aee0c2371d94",
+    "file": "creator-icebox-drill-b-pre-aim.json",
+    "name": "Icebox drill B PRE AIM",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "fe8b1eeba462f3bd",
+    "file": "creator-icebox-hold-site.json",
+    "name": "Icebox HOLD SITE",
+    "map": "port",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "89d81a46dc1e4352",
+    "file": "creator-icebox-mid-to-a.json",
+    "name": "Icebox mid to a",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "b52ce9f67b57be86",
+    "file": "creator-lotus-c-hold-long-againt-op.json",
+    "name": "Lotus C HOLD LONG AGAINT OP",
+    "map": "jam",
+    "type": "hold",
+    "weapon": "operator"
+  },
+  {
+    "id": "4d3463ed551be971",
+    "file": "creator-pearl-drill-a.json",
+    "name": "Pearl drill A",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "47ef9984f3c96e96",
+    "file": "creator-pearl-drill-b.json",
+    "name": "Pearl drill B",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "phantom"
+  },
+  {
+    "id": "891be5d04b309a89",
+    "file": "creator-pearl-drill-mid-to-a.json",
+    "name": "Pearl drill mid to a",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "376ddd3c727bef50",
+    "file": "creator-pearl-drill-mid-to-b.json",
+    "name": "Pearl drill MID TO B",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ba57eaef9806416c",
+    "file": "creator-pearl-hold-a.json",
+    "name": "Pearl hold a",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "65780d893975285c",
+    "file": "creator-pearl-hold-b.json",
+    "name": "pearl hold b",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1071e62347b16dcb",
+    "file": "creator-sunset-a-pre-aim.json",
+    "name": "Sunset A PRE AIM",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "99b1250865c04b3e",
+    "file": "creator-sunset-a-v2.json",
+    "name": "SUNSET A V2",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ba7444ba1ace1c6e",
+    "file": "creator-sunset-a.json",
+    "name": "Sunset A",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ecd82f5bf93ce11b",
+    "file": "creator-sunset-b-retake-from-def-flashes.json",
+    "name": "SUNSET B RETAKE FROM DEf flashes",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "084eab03089c6bfa",
+    "file": "creator-sunset-b-retake-from-defender.json",
+    "name": "SUNSET B RETAKE FROM DEFENDER",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "e2170ffc15b47deb",
+    "file": "creator-sunset-drill-b-site-easy-hard.json",
+    "name": "Sunset drill b site easy-hard",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "0831f3a05a93ade7",
+    "file": "creator-sunset-drill-mid-clear-from-a.json",
+    "name": "Sunset drill mid clear from a",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "810e008e5da7d1f7",
+    "file": "creator-sunset-drill-mid-to-garage-to-b.json",
+    "name": "Sunset drill MID TO GARAGE TO B",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "363d1273ad930ab9",
+    "file": "creator-sunset-drill-retake-2.json",
+    "name": "Sunset drill RETAKE 2",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "d0c1a179fe759965",
+    "file": "creator-sunset-drill-retake-a-from-short.json",
+    "name": "Sunset drill RETAKE A FROM SHORT",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "495941d35d9239d8",
+    "file": "creator-sunset-drill-top-mid-holding.json",
+    "name": "Sunset drill top mid holding",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "619b9be17396cd6e",
+    "file": "creator-sunset-hold-site-b.json",
+    "name": "Sunset hold site B",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "f39e3d384b4c914d",
+    "file": "creator-sunset-hold-site.json",
+    "name": "Sunset hold site",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "05b7da6c9f364aac",
+    "file": "creator-sunset-lower-mid-hold-against-peekers.json",
+    "name": "Sunset LOWER MID HOLD AGAINST PEEKERS",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "453dc8365b6c993c",
+    "file": "creator-sunset-peekers-strafer-easy.json",
+    "name": "SUNSET PEEKERS STRAFER EASY",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "46029355cfd99cf1",
+    "file": "haven-a-long-attack-pre-aim-easy.json",
+    "name": "Easy-Haven - A Long attack, pre-aim",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "afcbc73b0048afcc",
+    "file": "haven-a-long-attack-pre-aim-hard.json",
+    "name": "Hard-Haven - A Long attack, pre-aim",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "935efd2987c64ad4",
+    "file": "haven-a-long-attack-pre-aim-random-hard.json",
+    "name": "Hard-Haven - A Long attack, pre-aim (random)",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "17b1d2dfe79fd055",
+    "file": "haven-a-short-attack-pre-aim-easy.json",
+    "name": "Easy-Haven - A Short attack, pre-aim",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "f4dd449a25c0afdf",
+    "file": "haven-a-short-attack-pre-aim-hard.json",
+    "name": "Hard-Haven - A Short attack, pre-aim",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "95db7dec27f4fb1c",
+    "file": "haven-a-site-hold-vs-flashes-easy.json",
+    "name": "Easy-Haven - A site hold vs. flashes",
+    "map": "triad",
+    "type": "flash",
+    "weapon": "vandal"
+  },
+  {
+    "id": "6973bd707a594514",
+    "file": "haven-c-long-attack-easy.json",
+    "name": "Easy-Haven - C Long attack",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "03fb06bc6f0cfd56",
+    "file": "haven-c-long-attack-hard.json",
+    "name": "Hard-Haven - C Long attack",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "275f856ff0aadc98",
+    "file": "haven-mid-to-garage-attack-pre-aim-easy.json",
+    "name": "Easy-Haven - Mid to Garage attack, pre-aim",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "0d98806d4c5493c2",
+    "file": "haven-mid-to-garage-attack-pre-aim-hard.json",
+    "name": "Hard-Haven - Mid to Garage attack, pre-aim",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1ceb0b5173a1e0b1",
+    "file": "icebox-b-attack-pre-aim.json",
+    "name": "Icebox - B attack, pre-aim",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "789f9e6dc075e747",
+    "file": "lotus-a-main-attack-easy.json",
+    "name": "Easy-Lotus - A Main attack",
+    "map": "jam",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "e759f847c60c90e5",
+    "file": "lotus-a-main-attack-hard.json",
+    "name": "Hard-Lotus - A Main attack",
+    "map": "jam",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "8493fc74ca8b261b",
+    "file": "lotus-b-attack-pre-aim-easy.json",
+    "name": "Easy-Lotus - B attack, pre-aim",
+    "map": "jam",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "35e58d677b59c90e",
+    "file": "lotus-b-attack-pre-aim-hard.json",
+    "name": "Hard-Lotus - B attack, pre-aim",
+    "map": "jam",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "cea517f28f2a6503",
+    "file": "lotus-c-main-attack-pre-aim-easy.json",
+    "name": "Easy-Lotus - C Main attack, pre-aim",
+    "map": "jam",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "e141b0dd0d7c5a65",
+    "file": "lotus-c-main-attack-pre-aim-hard.json",
+    "name": "Hard-Lotus - C Main attack, pre-aim",
+    "map": "jam",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "42892b6f8794298d",
+    "file": "split-a-main-attack-pre-aim-easy.json",
+    "name": "Easy-Split - A Main attack, pre-aim",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "0a18b502eae99be7",
+    "file": "split-a-main-attack-pre-aim-hard.json",
+    "name": "Hard-Split - A Main attack, pre-aim",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "426e2f8fa5e244b7",
+    "file": "split-a-retake-from-ct-easy.json",
+    "name": "Easy-Split - A retake from CT",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "8439ab50a708a5b8",
+    "file": "split-a-retake-from-ct-hard.json",
+    "name": "Hard-Split - A retake from CT",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "bb7624010563ab6b",
+    "file": "split-a-site-hold-hard.json",
+    "name": "Hard-Split - A site hold",
+    "map": "bonsai",
+    "type": "hold",
+    "weapon": "vandal"
+  },
+  {
+    "id": "68251fbac9876edd",
+    "file": "split-b-main-attack-pre-aim-easy.json",
+    "name": "Easy-Split - B Main attack, pre-aim",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "a4ae10756361597b",
+    "file": "split-b-main-attack-pre-aim-hard.json",
+    "name": "Hard-Split - B Main attack, pre-aim",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "2bca4991b2ec434d",
+    "file": "split-b-retake-from-ct-easy.json",
+    "name": "Easy-Split - B retake from CT",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "334c7b11c93f400f",
+    "file": "split-b-retake-from-ct-hard.json",
+    "name": "Hard-Split - B retake from CT",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1260bffea8d85b5d",
+    "file": "split-b-retake-via-heaven-easy.json",
+    "name": "Easy-Split - B retake via Heaven",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "aa03a3989083b77f",
+    "file": "split-b-retake-via-heaven-hard.json",
+    "name": "Hard-Split - B retake via Heaven",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "1802435f5c7bd36c",
+    "file": "split-b-retake-via-the-ramp-easy.json",
+    "name": "Easy-Split - B retake via the ramp",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "80444d4551b0ebcc",
+    "file": "split-b-retake-via-the-ramp-hard.json",
+    "name": "Hard-Split - B retake via the ramp",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ec10162a4e006ddc",
+    "file": "split-mid-to-b-heaven-pre-aim-easy.json",
+    "name": "Easy-Split - Mid to B Heaven, pre-aim",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ea526db79d7c6ba9",
+    "file": "split-mid-to-b-heaven-pre-aim-hard.json",
+    "name": "Hard-Split - Mid to B Heaven, pre-aim",
+    "map": "bonsai",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "b212f6540b47679a",
+    "file": "summit-a-main-attack-pre-aim-easy.json",
+    "name": "Easy-Summit - A Main attack, pre-aim",
+    "map": "plummet",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ba9af09e219369fd",
+    "file": "summit-a-main-attack-pre-aim-hard.json",
+    "name": "Hard-Summit - A Main attack, pre-aim",
+    "map": "plummet",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "b69de2b10b5cfc06",
+    "file": "summit-b-main-attack-bots-shoot-hard.json",
+    "name": "Hard-Summit - B Main attack (bots shoot)",
+    "map": "plummet",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "75551c4e540ca4e8",
+    "file": "summit-b-main-attack-easy.json",
+    "name": "Easy-Summit - B Main attack",
+    "map": "plummet",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "fdb3a73e5a32b2d9",
+    "file": "summit-mid-to-b-pre-aim-easy.json",
+    "name": "Easy-Summit - Mid to B, pre-aim",
+    "map": "plummet",
+    "type": "aim",
+    "weapon": "vandal"
+  },
+  {
+    "id": "ff81533277dc43c8",
+    "file": "summit-mid-to-b-pre-aim-hard.json",
+    "name": "Hard-Summit - Mid to B, pre-aim",
+    "map": "plummet",
+    "type": "aim",
+    "weapon": "vandal"
+  }
+]

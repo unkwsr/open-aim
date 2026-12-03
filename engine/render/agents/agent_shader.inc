@@ -1,0 +1,128 @@
+R"(
+cbuffer Scene : register(b0) {
+    row_major float4x4 viewProjection;
+    float4 eye;
+    float4 sunDirection;
+    float4 sun;
+    float4 sky;
+    float4 groundLight;
+    float4 environmentSky;
+    float4 environmentSun;
+};
+cbuffer Actor : register(b1) {
+    column_major float4x4 model;
+    column_major float4x4 bones[128];
+    float4 actorOptions;
+};
+Texture2D albedo : register(t0);
+Texture2D orm : register(t1);
+SamplerState atlas : register(s0);
+
+struct Vtx {
+    float3 position : POSITION;
+    float3 normal : NORMAL;
+    float2 uv : TEXCOORD0;
+    uint4 joints : BLENDINDICES;
+    float4 weights : BLENDWEIGHT;
+};
+struct Pixel {
+    float4 position : SV_POSITION;
+    float3 world : TEXCOORD0;
+    float3 normal : NORMAL;
+    float2 uv : TEXCOORD1;
+    float height : TEXCOORD2;
+};
+Pixel vs(Vtx input) {
+    float3 p = 0;
+    float3 n = 0;
+    [unroll] for (uint i = 0; i < 4; ++i) {
+        p += mul(bones[input.joints[i]], float4(input.position, 1)).xyz * input.weights[i];
+        n += mul((float3x3)bones[input.joints[i]], input.normal) * input.weights[i];
+    }
+    Pixel output;
+    output.world = mul(model, float4(p, 1)).xyz;
+    output.position = mul(float4(output.world, 1), viewProjection);
+    output.normal = mul((float3x3)model, n);
+    output.uv = input.uv;
+    output.height = input.position.z / 180;
+    return output;
+}
+
+float3 aces(float3 color) {
+    color = mul(float3x3(.59719, .35458, .04823, .07600, .90834, .01566,
+                        .02840, .13383, .83777), color / .6);
+    float3 a = color * (color + .0245786) - .000090537;
+    float3 b = color * (color * .983729 + .4329510) + .238081;
+    return saturate(mul(float3x3(1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605,
+                                 -.00327, -.07276, 1.07602), a / b));
+}
+
+float3 srgb(float3 rgb) {
+    return lerp(rgb * 12.92, 1.055 * pow(max(rgb, 0), 1 / 2.4) - .055,
+                step(.0031308, rgb));
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 5982-6040, 6276-6290) @f74986c
+static const float lightRamp[32] = {
+    77, 77, 77, 77, 77, 77, 77, 77, 77, 88, 100, 112, 123, 135, 147, 159,
+    171, 183, 195, 207, 219, 231, 243, 255, 255, 255, 255, 255, 255, 255, 255, 255
+};
+// port: app/site/next/js/BiMsX6Xn.js (beautified 2212-2312) @f74986c
+static const float outlineRamp[32] = {
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    250, 223, 195, 168, 141, 114, 87, 60, 32, 5, 0, 0, 0, 0, 0, 0
+};
+
+float4 ps(Pixel input) : SV_TARGET {
+    float3 base = albedo.Sample(atlas, input.uv).rgb;
+    float3 packed = orm.Sample(atlas, input.uv).rgb;
+    float3 normal = normalize(input.normal);
+    float diffuseT = saturate(dot(normal, sunDirection.xyz) * .5 + .5) * 32 - .5;
+    int band = clamp((int)floor(diffuseT), 0, 30);
+    float direct = lerp(lightRamp[band], lightRamp[band + 1],
+                        saturate(diffuseT - band)) / 255;
+    float3 hemi = lerp(groundLight.rgb, sky.rgb, normal.y * .5 + .5);
+    if (actorOptions.y > 0) {
+        float3 lambert = base *
+            ((hemi + max(dot(normal, sunDirection.xyz), 0) * sun.rgb / sun.w) / 3.14159265
+             + .38 * sky.w);
+        return float4(srgb(environmentSky.w > 0 ? aces(lambert) : saturate(lambert)), 1);
+    }
+    float3 view = normalize(eye.xyz - input.world);
+    // port: app/site/next/js/BiMsX6Xn.js (beautified 36869-36914) @f74986c
+    // shortcut: analytic roughness filtering in place of Three.js PMREM convolution.
+    float3 horizon = lerp(environmentSky.rgb, 1, .55);
+    float3 indirect = lerp(horizon * .5, environmentSky.rgb, .5 + .5 * normal.y);
+    float3 reflected = reflect(-view, normal);
+    float roughness = max(.0525, packed.g);
+    float3 reflection = reflected.y >= 0
+        ? lerp(horizon, environmentSky.rgb, pow(reflected.y, .45))
+        : horizon * (1 - saturate(-reflected.y * 1.6));
+    float sunAngle = acos(clamp(dot(reflected, sunDirection.xyz), -1, 1));
+    float broad = saturate(1 - sunAngle / (.55 + roughness));
+    float tight = saturate(1 - sunAngle / (.12 + roughness));
+    reflection += environmentSun.rgb * (1.4 * broad * broad + 8 * tight * tight) *
+                  (1 - roughness);
+    float3 specular = lerp(.12 * (1 - roughness), base, packed.b);
+    float3 color = base * (1 - packed.b) * packed.r *
+                   (direct * sun.rgb + hemi * (.3 / 3.14159265));
+    // Three.js applies the stylized .3 gain to hemisphere diffuse and adds the IBL
+    // diffuse through RE_IndirectSpecular_Physical at its normal strength.
+    color += environmentSky.w * packed.r * (indirect * base * (1 - packed.b) *
+             (1 - .12 * (1 - roughness)) + reflection * specular * (1 - .5 * roughness));
+    color = environmentSky.w > 0 ? aces(color) : saturate(color);
+    if (actorOptions.x > 0) {
+        float dist = distance(eye.xyz, input.world);
+        float grazing = saturate(dot(normal, view) * 1.25);
+        float widen = smoothstep(5, 30, dist);
+        float u = saturate(.3 + .8 * grazing - .15 * widen - .05 * max(normal.y, 0));
+        float x = u * 32 - .5;
+        int k = clamp((int)floor(x), 0, 30);
+        float alpha = lerp(outlineRamp[k], outlineRamp[k + 1], saturate(x - k)) / 255;
+        alpha *= (1 + .6 * widen) * lerp(.25, 1, smoothstep(-.95, -.35, normal.y));
+        alpha *= lerp(.5, 1, smoothstep(.14, .56, input.height));
+        color = lerp(color, float3(1, .838799, .00091), saturate(alpha));
+    }
+    return float4(srgb(color), 1);
+}
+)"

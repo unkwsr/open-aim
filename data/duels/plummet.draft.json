@@ -1,0 +1,801 @@
+{
+  "map": "plummet",
+  "setups": [
+    {
+      "id": "mid-top-ramp-vs-mid-bottom-ramp",
+      "name": "Mid - Top ramp vs Mid - Bottom ramp",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                62.43,
+                1.98,
+                -46.47
+              ],
+              [
+                62.97,
+                2.02,
+                -45.93
+              ]
+            ],
+            "yaw": [
+              -0.0203,
+              0.1797
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                60.65,
+                0.98,
+                -70.15
+              ],
+              [
+                60.95,
+                1.02,
+                -69.85
+              ]
+            ],
+            "yaw": [
+              -3.1406,
+              -2.9619
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Top ramp callout (plummet:mid-top-ramp), spawner 'Mid 4' in scenarios/summit-mid-to-b-pre-aim-easy.json, authored pre-aim 1.62 rad; defender area at Mid - Bottom ramp callout (plummet:mid-bottom-ramp), spawner 'Mid 10' in scenarios/summit-mid-to-b-pre-aim-easy.json, authored pre-aim 2.19 rad; areas are 23.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "a-garden-vs-a-easel",
+      "name": "A - Garden vs A - Easel",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                104.85,
+                0.98,
+                -71.55
+              ],
+              [
+                105.75,
+                1.02,
+                -70.65
+              ]
+            ],
+            "yaw": [
+              -0.0728,
+              0.1272
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                104.21,
+                0.98,
+                -97.19
+              ],
+              [
+                104.99,
+                1.02,
+                -96.41
+              ]
+            ],
+            "yaw": [
+              -3.1406,
+              -3.0144
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-garden",
+        "a-easel"
+      ],
+      "reason": "attacker area at A - Garden callout (plummet:a-garden), spawner 'A Site 2' in scenarios/summit-a-main-attack-pre-aim-easy.json, authored pre-aim 2.51 rad; defender area at A - Easel callout (plummet:a-easel), spawner 'A Site 9' in scenarios/summit-a-main-attack-pre-aim-easy.json, authored pre-aim 2.73 rad; areas are 25.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "a-main-vs-a-garden",
+      "name": "A - Main vs A - Garden",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                99.92,
+                0.98,
+                -60.18
+              ],
+              [
+                100.28,
+                1.02,
+                -59.82
+              ]
+            ],
+            "yaw": [
+              0.0724,
+              0.2724
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                96.82,
+                0.98,
+                -77.98
+              ],
+              [
+                97.18,
+                1.02,
+                -77.62
+              ]
+            ],
+            "yaw": [
+              -3.0692,
+              -2.8692
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-main",
+        "a-garden"
+      ],
+      "reason": "attacker area at A - Main callout (plummet:a-main), spawner 'A Lobby 4' in scenarios/summit-a-main-attack-pre-aim-easy.json, authored pre-aim 2.45 rad; defender area at A - Garden callout (plummet:a-garden), spawner 'A Site 6' in scenarios/summit-a-main-attack-pre-aim-easy.json, authored pre-aim 2.72 rad; areas are 18.1 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "b-main-vs-b-down-ramp",
+      "name": "B - Main vs B - Down ramp",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                11.35,
+                0.98,
+                -67.55
+              ],
+              [
+                12.25,
+                1.02,
+                -66.65
+              ]
+            ],
+            "yaw": [
+              0.1255,
+              0.3255
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                4.83,
+                0.98,
+                -96.57
+              ],
+              [
+                5.37,
+                1.02,
+                -96.03
+              ]
+            ],
+            "yaw": [
+              -3.016,
+              -2.816
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-main",
+        "b-down-ramp"
+      ],
+      "reason": "attacker area at B - Main callout (plummet:b-main), spawner 'B Main 1' in scenarios/summit-b-main-attack-bots-shoot-hard.json, authored pre-aim -2.29 rad; defender area at B - Down ramp callout (plummet:b-down-ramp), spawner 'B Site 5 (moving)' in scenarios/summit-b-main-attack-bots-shoot-hard.json, authored pre-aim -2.65 rad; areas are 30 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.6 m, defender 5 m)."
+    },
+    {
+      "id": "b-platform-vs-b-gym",
+      "name": "B - Platform vs B - Gym",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                14.15,
+                5.48,
+                -100.95
+              ],
+              [
+                15.05,
+                5.52,
+                -100.05
+              ]
+            ],
+            "yaw": [
+              -1.4993,
+              -1.2993
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                26.85,
+                0.98,
+                -103.15
+              ],
+              [
+                27.75,
+                1.02,
+                -102.25
+              ]
+            ],
+            "yaw": [
+              1.6423,
+              1.8423
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-platform",
+        "b-gym"
+      ],
+      "reason": "attacker area at B - Platform callout (plummet:b-platform), spawner 'B Site 4' in scenarios/summit-b-main-attack-bots-shoot-hard.json, authored pre-aim -2.86 rad; defender area at B - Gym callout (plummet:b-gym), spawner 'B Site 12' in scenarios/summit-b-main-attack-bots-shoot-hard.json, authored pre-aim -3.12 rad; areas are 12.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "a-site-vs-a-cave",
+      "name": "A - Site vs A - Cave",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                115.7,
+                0.98,
+                -73.4
+              ],
+              [
+                116.3,
+                1.02,
+                -72.8
+              ]
+            ],
+            "yaw": [
+              -0.4015,
+              -0.2015
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                122.2,
+                0.98,
+                -94.3
+              ],
+              [
+                122.8,
+                1.02,
+                -93.7
+              ]
+            ],
+            "yaw": [
+              2.7401,
+              2.9401
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-site",
+        "a-cave"
+      ],
+      "reason": "attacker area at A - Site callout (plummet:a-site), spawner 'A Site 7' in scenarios/summit-a-main-attack-pre-aim-easy.json, authored pre-aim 2.38 rad; defender area at A - Cave callout (plummet:a-cave), 1.8 m from the dot; areas are 21.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "b-lobby-vs-mid-brick-path",
+      "name": "B - Lobby vs Mid - Brick path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                32.05,
+                1.98,
+                -36.95
+              ],
+              [
+                32.95,
+                2.02,
+                -36.05
+              ]
+            ],
+            "yaw": [
+              -0.8222,
+              -0.6222
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                47.03,
+                1.98,
+                -53.57
+              ],
+              [
+                47.57,
+                2.02,
+                -53.03
+              ]
+            ],
+            "yaw": [
+              2.3194,
+              2.5194
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-lobby",
+        "mid"
+      ],
+      "reason": "attacker area at B - Lobby callout (plummet:b-lobby), 14.8 m from the dot; defender area at Mid - Brick path callout (plummet:mid-brick-path), spawner 'Mid 1' in scenarios/summit-mid-to-b-pre-aim-easy.json, authored pre-aim 1.95 rad; areas are 22.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "mid-corner-vs-a-side-path",
+      "name": "Mid - Corner vs A - Side path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                80.13,
+                1.98,
+                -62.97
+              ],
+              [
+                80.67,
+                2.02,
+                -62.43
+              ]
+            ],
+            "yaw": [
+              -0.1983,
+              0.0017
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                82.05,
+                1.98,
+                -84.45
+              ],
+              [
+                82.95,
+                2.02,
+                -83.55
+              ]
+            ],
+            "yaw": [
+              2.9433,
+              3.1406
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid",
+        "a-side-path"
+      ],
+      "reason": "attacker area at Mid - Corner callout (plummet:mid-corner), spawner 'Mid 13' in scenarios/summit-mid-to-b-pre-aim-easy.json, authored pre-aim 1.89 rad; defender area at A - Side path callout (plummet:a-side-path), 2.5 m from the dot; areas are 21.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "b-side-path-vs-mid-bottom-ramp",
+      "name": "B - Side path vs Mid - Bottom ramp",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                39.25,
+                0.98,
+                -73.45
+              ],
+              [
+                39.55,
+                1.02,
+                -73.15
+              ]
+            ],
+            "yaw": [
+              -1.5167,
+              -1.3167
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                59.55,
+                0.98,
+                -76.95
+              ],
+              [
+                60.45,
+                1.02,
+                -76.05
+              ]
+            ],
+            "yaw": [
+              1.6249,
+              1.8249
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-side-path",
+        "mid"
+      ],
+      "reason": "attacker area at B - Side path callout (plummet:b-side-path), spawner 'B Short 1' in scenarios/summit-mid-to-b-pre-aim-easy.json, authored pre-aim 2.68 rad; defender area at Mid - Bottom ramp callout (plummet:mid-bottom-ramp), 2.3 m from the dot; areas are 20.8 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "a-lobby-vs-a-main",
+      "name": "A - Lobby vs A - Main",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                75.95,
+                1.98,
+                -32.05
+              ],
+              [
+                76.85,
+                2.02,
+                -31.15
+              ]
+            ],
+            "yaw": [
+              -0.6678,
+              -0.4678
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                87.05,
+                0.98,
+                -49.45
+              ],
+              [
+                87.95,
+                1.02,
+                -48.55
+              ]
+            ],
+            "yaw": [
+              2.4737,
+              2.6737
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-lobby",
+        "a-main"
+      ],
+      "reason": "attacker area at A - Lobby callout (plummet:a-lobby), player spawn in scenarios/summit-a-main-attack-pre-aim-easy.json; defender area at A - Main callout (plummet:a-main), 6.1 m from the dot; areas are 20.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 4.6 m); defender side has no drill source."
+    },
+    {
+      "id": "b-main-vs-b-side-path",
+      "name": "B - Main vs B - Side path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                22.32,
+                0.98,
+                -76.68
+              ],
+              [
+                22.68,
+                1.02,
+                -76.32
+              ]
+            ],
+            "yaw": [
+              -1.5243,
+              -1.3243
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                34.52,
+                0.98,
+                -78.48
+              ],
+              [
+                34.88,
+                1.02,
+                -78.12
+              ]
+            ],
+            "yaw": [
+              1.6173,
+              1.8173
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-main",
+        "b-side-path"
+      ],
+      "reason": "attacker area at B - Main callout (plummet:b-main), 12.2 m from the dot; defender area at B - Side path callout (plummet:b-side-path), spawner 'B Short 2' in scenarios/summit-b-main-attack-bots-shoot-hard.json, authored pre-aim 2.9 rad; areas are 12.3 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-hall-vs-a-easel",
+      "name": "A - Hall vs A - Easel",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                84.82,
+                0.98,
+                -91.68
+              ],
+              [
+                85.18,
+                1.02,
+                -91.32
+              ]
+            ],
+            "yaw": [
+              -1.4067,
+              -1.2067
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                104.42,
+                0.98,
+                -96.98
+              ],
+              [
+                104.78,
+                1.02,
+                -96.62
+              ]
+            ],
+            "yaw": [
+              1.7349,
+              1.9349
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-hall",
+        "a-easel"
+      ],
+      "reason": "attacker area at A - Hall callout (plummet:a-hall), 3.9 m from the dot; defender area at A - Easel callout (plummet:a-easel), spawner 'A Site 9' in scenarios/summit-a-main-attack-pre-aim-easy.json, authored pre-aim 2.73 rad; areas are 20.3 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "mid-top-ramp-vs-mid-brick-path",
+      "name": "Mid - Top ramp vs Mid - Brick path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                44.55,
+                1.98,
+                -19.45
+              ],
+              [
+                45.45,
+                2.02,
+                -18.55
+              ]
+            ],
+            "yaw": [
+              0.0419,
+              0.2419
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                42.05,
+                1.98,
+                -36.95
+              ],
+              [
+                42.95,
+                2.02,
+                -36.05
+              ]
+            ],
+            "yaw": [
+              -3.0997,
+              -2.8997
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Top ramp callout (plummet:mid-top-ramp), 29.4 m from the dot; defender area at Mid - Brick path callout (plummet:mid-brick-path), 13.1 m from the dot; areas are 17.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "a-hall-vs-mid-window",
+      "name": "A - Hall vs Mid - Window",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                72.05,
+                2.98,
+                -94.45
+              ],
+              [
+                72.95,
+                3.02,
+                -93.55
+              ]
+            ],
+            "yaw": [
+              0.488,
+              0.688
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                67.05,
+                2.98,
+                -101.95
+              ],
+              [
+                67.95,
+                3.02,
+                -101.05
+              ]
+            ],
+            "yaw": [
+              -2.6536,
+              -2.4536
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-hall",
+        "mid"
+      ],
+      "reason": "attacker area at A - Hall callout (plummet:a-hall), 13.6 m from the dot; defender area at Mid - Window callout (plummet:mid-window), 17.2 m from the dot; areas are 9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    }
+  ]
+}

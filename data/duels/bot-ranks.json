@@ -1,0 +1,158 @@
+{
+  "note": "Starting values to tune, not measured data. Ranks run loose to tight from Iron to Radiant. Times are seconds, angles are degrees, chances are probabilities in [0,1]. The duel bot reads these fields directly so Ryan can change them without a build.",
+  "ranks": {
+    "iron": {
+      "name": "Iron",
+      "reactionSeconds": { "mean": 0.62, "spread": 0.18 },
+      "flick": {
+        "baseSeconds": 0.09,
+        "secondsPerRadian": 0.5,
+        "overshootChance": 0.5,
+        "overshootDegrees": { "mean": 5.0, "spread": 2.5 }
+      },
+      "trackingErrorDegrees": 3.5,
+      "firstShotAccuracy": 0.3,
+      "counterStrafeSeconds": { "mean": 0.32, "spread": 0.12 },
+      "sprayControlShots": 4,
+      "crouchChance": 0.25,
+      "jigglePeekChance": 0.05,
+      "preAimErrorDegrees": 7.0
+    },
+    "bronze": {
+      "name": "Bronze",
+      "reactionSeconds": { "mean": 0.56, "spread": 0.16 },
+      "flick": {
+        "baseSeconds": 0.08,
+        "secondsPerRadian": 0.44,
+        "overshootChance": 0.44,
+        "overshootDegrees": { "mean": 4.4, "spread": 2.2 }
+      },
+      "trackingErrorDegrees": 3.0,
+      "firstShotAccuracy": 0.36,
+      "counterStrafeSeconds": { "mean": 0.29, "spread": 0.11 },
+      "sprayControlShots": 6,
+      "crouchChance": 0.21,
+      "jigglePeekChance": 0.1,
+      "preAimErrorDegrees": 6.1
+    },
+    "silver": {
+      "name": "Silver",
+      "reactionSeconds": { "mean": 0.5, "spread": 0.14 },
+      "flick": {
+        "baseSeconds": 0.07,
+        "secondsPerRadian": 0.38,
+        "overshootChance": 0.38,
+        "overshootDegrees": { "mean": 3.8, "spread": 1.9 }
+      },
+      "trackingErrorDegrees": 2.5,
+      "firstShotAccuracy": 0.42,
+      "counterStrafeSeconds": { "mean": 0.26, "spread": 0.095 },
+      "sprayControlShots": 8,
+      "crouchChance": 0.18,
+      "jigglePeekChance": 0.15,
+      "preAimErrorDegrees": 5.2
+    },
+    "gold": {
+      "name": "Gold",
+      "reactionSeconds": { "mean": 0.44, "spread": 0.12 },
+      "flick": {
+        "baseSeconds": 0.06,
+        "secondsPerRadian": 0.32,
+        "overshootChance": 0.32,
+        "overshootDegrees": { "mean": 3.2, "spread": 1.6 }
+      },
+      "trackingErrorDegrees": 2.1,
+      "firstShotAccuracy": 0.48,
+      "counterStrafeSeconds": { "mean": 0.23, "spread": 0.085 },
+      "sprayControlShots": 10,
+      "crouchChance": 0.15,
+      "jigglePeekChance": 0.21,
+      "preAimErrorDegrees": 4.4
+    },
+    "platinum": {
+      "name": "Platinum",
+      "reactionSeconds": { "mean": 0.38, "spread": 0.1 },
+      "flick": {
+        "baseSeconds": 0.052,
+        "secondsPerRadian": 0.27,
+        "overshootChance": 0.26,
+        "overshootDegrees": { "mean": 2.6, "spread": 1.3 }
+      },
+      "trackingErrorDegrees": 1.7,
+      "firstShotAccuracy": 0.55,
+      "counterStrafeSeconds": { "mean": 0.2, "spread": 0.07 },
+      "sprayControlShots": 12,
+      "crouchChance": 0.12,
+      "jigglePeekChance": 0.28,
+      "preAimErrorDegrees": 3.6
+    },
+    "diamond": {
+      "name": "Diamond",
+      "reactionSeconds": { "mean": 0.33, "spread": 0.085 },
+      "flick": {
+        "baseSeconds": 0.045,
+        "secondsPerRadian": 0.22,
+        "overshootChance": 0.2,
+        "overshootDegrees": { "mean": 2.0, "spread": 1.0 }
+      },
+      "trackingErrorDegrees": 1.35,
+      "firstShotAccuracy": 0.62,
+      "counterStrafeSeconds": { "mean": 0.17, "spread": 0.06 },
+      "sprayControlShots": 14,
+      "crouchChance": 0.09,
+      "jigglePeekChance": 0.35,
+      "preAimErrorDegrees": 2.9
+    },
+    "ascendant": {
+      "name": "Ascendant",
+      "reactionSeconds": { "mean": 0.28, "spread": 0.07 },
+      "flick": {
+        "baseSeconds": 0.038,
+        "secondsPerRadian": 0.17,
+        "overshootChance": 0.14,
+        "overshootDegrees": { "mean": 1.5, "spread": 0.75 }
+      },
+      "trackingErrorDegrees": 1.0,
+      "firstShotAccuracy": 0.7,
+      "counterStrafeSeconds": { "mean": 0.145, "spread": 0.05 },
+      "sprayControlShots": 17,
+      "crouchChance": 0.07,
+      "jigglePeekChance": 0.42,
+      "preAimErrorDegrees": 2.2
+    },
+    "immortal": {
+      "name": "Immortal",
+      "reactionSeconds": { "mean": 0.235, "spread": 0.055 },
+      "flick": {
+        "baseSeconds": 0.033,
+        "secondsPerRadian": 0.14,
+        "overshootChance": 0.09,
+        "overshootDegrees": { "mean": 1.1, "spread": 0.55 }
+      },
+      "trackingErrorDegrees": 0.6,
+      "firstShotAccuracy": 0.78,
+      "counterStrafeSeconds": { "mean": 0.115, "spread": 0.04 },
+      "sprayControlShots": 20,
+      "crouchChance": 0.05,
+      "jigglePeekChance": 0.48,
+      "preAimErrorDegrees": 1.6
+    },
+    "radiant": {
+      "name": "Radiant",
+      "reactionSeconds": { "mean": 0.2, "spread": 0.04 },
+      "flick": {
+        "baseSeconds": 0.03,
+        "secondsPerRadian": 0.12,
+        "overshootChance": 0.05,
+        "overshootDegrees": { "mean": 0.8, "spread": 0.4 }
+      },
+      "trackingErrorDegrees": 0.35,
+      "firstShotAccuracy": 0.85,
+      "counterStrafeSeconds": { "mean": 0.09, "spread": 0.03 },
+      "sprayControlShots": 22,
+      "crouchChance": 0.04,
+      "jigglePeekChance": 0.55,
+      "preAimErrorDegrees": 1.0
+    }
+  }
+}

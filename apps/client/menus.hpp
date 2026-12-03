@@ -1,0 +1,119 @@
+#pragma once
+
+#include "player_settings.hpp"
+#include "ui_preferences.hpp"
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
+
+struct ImGuiContext;
+namespace av { class D3D11Renderer; }
+
+namespace aimval {
+
+enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
+                    playing, loading, online, online_hud, duel_setups };
+enum class MenuAction { none, start, resume, finish, leave, quit, connect };
+
+struct RoomRequest {
+    std::string code, map, mode, bot, weapon;
+    nlohmann::json preview;
+};
+
+struct Drill {
+    std::string id, name, map, type, weapon, file;
+};
+
+inline constexpr std::array<std::string_view, 9> rank_ids{
+    "iron", "bronze", "silver", "gold", "platinum", "diamond", "ascendant", "immortal", "radiant"
+};
+
+struct DrillResult {
+    double seconds{};
+    std::optional<double> score;
+    std::optional<double> hit_rate;
+    std::array<std::optional<double>, rank_ids.size()> best_scores{};
+    std::optional<std::uint64_t> kills;
+    std::optional<std::uint64_t> shots;
+    std::optional<std::uint64_t> hits;
+    std::optional<std::uint64_t> headshots;
+    std::string end_reason;
+    int rank{-1};
+};
+
+class PlayerScreens;
+
+class Menus {
+public:
+    Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
+          PlayerSettings, Screen initial, int initial_tab, bool use_rml);
+    ~Menus();
+    Menus(const Menus&) = delete;
+    Menus& operator=(const Menus&) = delete;
+
+    MenuAction draw(const av::D3D11Renderer&, double fov, bool reflex_available);
+    void escape();
+    void open_agent_picker();
+    void set_screen(Screen next);
+    void set_language(std::string_view code);
+    void results(DrillResult value);
+    void select_drill(std::string_view file);
+    // Re-reads the player's Creator drills beside the lobby catalog.
+    void refresh_creator_drills();
+    bool message(unsigned, std::uintptr_t, std::intptr_t);
+    const Drill& selected() const { return drills_.at(selected_); }
+    const PlayerSettings& settings() const { return settings_; }
+    const UiPreferences& ui_prefs() const { return ui_prefs_; }
+    Screen screen() const { return screen_; }
+    bool open() const { return screen_ != Screen::playing; }
+    void draw_loading(av::D3D11Renderer&);
+    void draw_online_hud(const av::D3D11Renderer&, const std::string& status);
+    RoomRequest room_request;
+    bool connecting{};
+    bool using_rml() const { return use_rml_ && bool(player_screens_); }
+    void error(std::string value) { error_ = std::move(value); }
+
+private:
+    friend class PlayerScreens;
+    static bool button(const char* text, float width = 120, bool primary = false);
+    void save();
+    void save_ui_prefs();
+    void save_menu_backend();
+    MenuAction drill_list();
+    void settings_page(double fov, bool reflex_available);
+    void keybinds();
+    const char* map_name(const std::string&) const;
+
+    void* window_;
+    ImGuiContext* context_{};
+    std::filesystem::path path_;
+    std::filesystem::path ui_prefs_path_;
+    PlayerSettings settings_;
+    PlayerSettings default_settings_;
+    UiPreferences ui_prefs_;
+    Screen screen_;
+    Screen return_to_{Screen::drills};
+    std::vector<Drill> drills_;
+    std::vector<std::string> maps_;
+    std::vector<std::string> map_names_;
+    std::size_t selected_{};
+    std::size_t catalog_size_{};
+    int map_{}, type_{};
+    int settings_tab_{};
+    bool select_tab_{true};
+    bool only_favorites_{};
+    std::string binding_;
+    unsigned bind_slot_{};
+    bool changed_binding_{};
+    bool escape_{};
+    std::array<char, 7> room_code_{};
+    int room_rank_{};
+    std::string error_;
+    DrillResult result_;
+    std::unique_ptr<PlayerScreens> player_screens_;
+    bool use_rml_{};
+};
+
+}

@@ -1,0 +1,38 @@
+#pragma once
+
+#include <filesystem>
+#include <glm/vec3.hpp>
+#include <memory>
+#include <optional>
+#include <span>
+
+namespace av::audio {
+
+enum class VoiceGroup { general, feedback, kill, action };
+
+class Mixer {
+public:
+    static constexpr unsigned channels = 2;
+    static constexpr unsigned sample_rate = 48000;
+
+    explicit Mixer(bool playback = false);
+    ~Mixer();
+    void volume(float gain);
+    void listener(glm::vec3 position, glm::vec3 direction);
+    bool play(const std::filesystem::path& path, float gain = 1, float pitch = 1,
+              std::optional<glm::vec3> position = {}, VoiceGroup group = VoiceGroup::general,
+              unsigned delay_ms = 0);
+    void stop();
+    void stop(VoiceGroup group);
+    bool render(std::span<float> samples);
+    [[nodiscard]] bool playback_device_open() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+bool decodes(const std::filesystem::path& path);
+bool write_wave(const std::filesystem::path& path, std::span<const float> samples);
+
+}

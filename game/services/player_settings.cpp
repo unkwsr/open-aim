@@ -1,0 +1,126 @@
+#include "player_settings.hpp"
+
+#include "av/core/json.hpp"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <cmath>
+#include <algorithm>
+#include <fstream>
+#include <system_error>
+
+namespace aimval {
+namespace fs = std::filesystem;
+using nlohmann::json;
+namespace {
+
+template<class T>
+void read(const json& doc, const char* key, T& value)
+{
+    if (const auto it = doc.find(key); it != doc.end()) {
+        try {
+            value = it->get<T>();
+        } catch (const json::exception&) {
+            // Retain the default for a field written with a different type.
+        }
+    }
+}
+
+template<class T>
+void read_range(const json& doc, const char* key, T& value, T low, T high)
+{
+    const auto it = doc.find(key);
+    if (it != doc.end() && it->is_number() &&
+        (!std::is_integral_v<T> || it->is_number_integer())) {
+        const auto number = it->get<double>();
+        if (std::isfinite(number) && number >= low && number <= high) {
+            value = static_cast<T>(number);
+        }
+    }
+}
+
+}
+
+fs::path player_settings_path()
+{
+    const auto appdata = _wgetenv(L"APPDATA");
+    if (!appdata || !*appdata) {
+        throw std::runtime_error("APPDATA is unavailable");
+    }
+    return fs::path(appdata) / "AimVal" / "settings.json";
+}
+
+PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
+{
+    if (!fs::exists(path)) {
+        return value;
+    }
+    const auto doc = av::read_json(path);
+    read_range(doc, "sensitivity", value.sensitivity, .001, 10.);
+    read_range(doc, "ads", value.ads, .01, 10.);
+    read_range(doc, "scope", value.scope, .01, 10.);
+    read_range(doc, "dpi", value.dpi, 1, 100000);
+    read_range(doc, "monitor", value.monitor, 1, 64);
+    read_range(doc, "cap", value.cap, 0, 10000);
+    read_range(doc, "reflex", value.reflex, 0, 2);
+    read_range(doc, "rank", value.rank, 0, 8);
+    read_range(doc, "volume", value.volume, 0.f, 1.f);
+    read(doc, "borderless", value.borderless);
+    read(doc, "threaded", value.threaded);
+    read(doc, "favorites", value.favorites);
+    if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
+        value.crosshair = *it;
+    }
+    if (const auto it = doc.find("binds"); it != doc.end() && it->is_object()) {
+        for (auto& [action, keys] : value.binds.items()) {
+            const auto entry = it->find(action);
+            if (action != "exit" && entry != it->end() && entry->is_array() &&
+                entry->size() <= 2 && std::ranges::all_of(*entry, [](const json& key) {
+                    return key.is_number_integer() && key >= 0 && key <= 256;
+                })) {
+                keys = *entry;
+            }
+        }
+    }
+    return value;
+}
+
+void save_player_settings(const fs::path& path, const PlayerSettings& value)
+{
+    const json doc{
+        {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
+        {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
+        {"reflex", value.reflex}, {"borderless", value.borderless},
+        {"threaded", value.threaded}, {"volume", value.volume}, {"rank", value.rank},
+        {"favorites", value.favorites}, {"crosshair", value.crosshair}, {"binds", value.binds},
+    };
+    save_player_json(path, doc);
+}
+
+void save_player_json(const fs::path& path, const json& doc)
+{
+    fs::create_directories(path.parent_path());
+    auto temp = path;
+    temp += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    try {
+        std::ofstream stream(temp, std::ios::binary);
+        stream << doc.dump(2) << '\n';
+        stream.close();
+        if (!stream) {
+            throw std::runtime_error("Cannot write " + path.filename().string());
+        }
+        if (!MoveFileExW(temp.c_str(), path.c_str(),
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            throw std::system_error(GetLastError(), std::system_category(),
+                                    "Cannot replace " + path.filename().string());
+        }
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove(temp, ignored);
+        throw;
+    }
+}
+
+}

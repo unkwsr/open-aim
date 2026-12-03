@@ -1,0 +1,39 @@
+<rml>
+<head>
+    <title>Valorant Training</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+</head>
+<body class="es-bg es-text es-head">
+    <!-- openVaim app/theme-esports.css:267-866 and app/lobby-bar.js:275-305 @ f74986c5 -->
+    <div class="bar es-chrome es-red-bottom">
+        <div class="brand">
+            <img id="brand-logo" class="brand-logo"/>
+            <h1 id="brand-title">Valorant Training</h1>
+        </div>
+        <div class="toolbar">
+            <button id="quick-start" action="quick-start" class="es-primary">Quick start</button>
+            <button id="nav-creator" action="creator" class="es-control">Creator</button>
+            <button id="nav-online" action="online" class="es-control">Online</button>
+            <button id="nav-collection" action="collection" class="es-control">Collection</button>
+            <button id="nav-settings" action="settings" class="es-control">Settings</button>
+            <button id="nav-quit" action="quit" class="es-control">Quit</button>
+        </div>
+    </div>
+    <div class="content">
+        <div id="error" class="error-banner es-red-2"></div>
+        <div id="maps" class="maps"></div>
+        <div class="filters">
+            <div id="types" class="filter-group"></div>
+            <button id="favorites" action="favorites" class="es-control">Favorites</button>
+            <div class="rank-picker">
+                <span id="rank-label" class="rank-label es-muted">Enemy rank</span>
+                <button id="rank-prev" action="rank-prev" class="rank-step es-control">&lt;</button>
+                <button id="rank" action="rank" class="rank-pill es-control"></button>
+                <button id="rank-next" action="rank-next" class="rank-step es-control">&gt;</button>
+            </div>
+        </div>
+        <div id="drills" class="drills"></div>
+    </div>
+</body>
+</rml>

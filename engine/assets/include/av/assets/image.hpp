@@ -1,0 +1,21 @@
+#pragma once
+
+#include "av/assets/scene.hpp"
+
+#include <cstddef>
+#include <span>
+#include <string_view>
+
+namespace av::assets {
+
+enum class ImageUsage { color, linear, normal, red, packed_lightmap };
+
+// PNG, JPEG, WebP and AVIF return straight RGBA8. Packed lightmaps preserve
+// sample bytes and reject AVIF encodings that cannot represent exact RGBA8.
+[[nodiscard]] Texture decode_image(std::span<const std::byte> bytes, std::string_view name,
+                                   ImageUsage usage);
+
+// Keeps the authored mip chain for native BC7 and transcodes each Basis mip.
+[[nodiscard]] Texture decode_ktx2(std::span<const std::byte> bytes, ImageUsage usage);
+
+}

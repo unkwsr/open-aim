@@ -1,0 +1,140 @@
+cmake_minimum_required(VERSION 3.25)
+project(AimVal LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+    # /fp:precise is the MSVC default and does not contract a * b + c into FMA.
+    add_compile_options(/utf-8 /fp:precise)
+else()
+    # Replays must match bit for bit between the Windows client and the Linux server.
+    add_compile_options(-ffp-contract=off)
+endif()
+
+option(AIMVAL_HEADLESS "Build only core, simulation and networking" OFF)
+
+function(aimval_module name directory)
+    add_library(av_${name} STATIC "${directory}/src/module.cpp")
+    target_include_directories(av_${name} PUBLIC "${directory}/include")
+    if(ARGN)
+        target_link_libraries(av_${name} PRIVATE ${ARGN})
+    endif()
+endfunction()
+
+find_package(fastgltf CONFIG REQUIRED)
+find_package(meshoptimizer CONFIG REQUIRED)
+find_package(glm CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+find_package(simdjson CONFIG REQUIRED)
+find_package(unofficial-sqlite3 CONFIG REQUIRED)
+
+add_library(av_core STATIC
+    engine/core/src/assert.cpp
+    engine/core/src/clock.cpp
+    engine/core/src/file_layers.cpp
+    engine/core/src/json.cpp
+    engine/core/src/log.cpp
+    engine/core/src/rng.cpp
+)
+target_include_directories(av_core PUBLIC engine/core/include)
+target_link_libraries(av_core PUBLIC glm::glm nlohmann_json::nlohmann_json simdjson::simdjson)
+aimval_module(sim engine/sim av_core)
+target_sources(av_sim PRIVATE engine/sim/src/collision.cpp engine/sim/src/map_collision.cpp)
+target_sources(av_sim PRIVATE engine/sim/src/movement.cpp engine/sim/src/movement_rules.cpp)
+target_sources(av_sim PRIVATE
+    engine/sim/src/weapons.cpp engine/sim/src/weapon_rules.cpp engine/sim/src/weapon_spray.cpp)
+target_sources(av_sim PRIVATE engine/sim/src/hitscan.cpp engine/sim/src/projectile_world.cpp)
+target_sources(av_sim PRIVATE engine/sim/src/drill_body.cpp)
+target_sources(av_sim PRIVATE
+    engine/sim/src/drill_behavior.cpp
+    engine/sim/src/drill_bot_effects.cpp
+    engine/sim/src/drill_blocks.cpp
+    engine/sim/src/drill_ground.cpp
+    engine/sim/src/drill_history.cpp
+    engine/sim/src/drill_rank.cpp
+    engine/sim/src/drill_round.cpp
+    engine/sim/src/drill_shooter.cpp
+    engine/sim/src/drill_spawn.cpp
+)
+target_sources(av_sim PRIVATE engine/sim/src/terrain_art.cpp engine/sim/src/terrain_load.cpp)
+target_link_libraries(av_sim PUBLIC glm::glm PRIVATE fastgltf::fastgltf meshoptimizer::meshoptimizer)
+target_link_libraries(av_sim PRIVATE unofficial::sqlite3::sqlite3)
+target_sources(av_sim PRIVATE
+    engine/sim/src/scene_doc.cpp
+    engine/sim/src/scene_doc_json.cpp
+)
+target_sources(av_sim PRIVATE
+    engine/sim/src/studio_model.cpp
+    engine/sim/src/studio_compile.cpp
+    engine/sim/src/studio_copycat.cpp
+    engine/sim/src/studio_export.cpp
+)
+aimval_module(net engine/net av_core)
+add_subdirectory(apps/server)
+add_subdirectory(apps/netbot)
+add_subdirectory(apps/bot)
+
+if(NOT AIMVAL_HEADLESS)
+    aimval_module(platform engine/platform av_core)
+    aimval_module(input engine/input av_core)
+    target_link_libraries(av_input PUBLIC av_platform)
+    aimval_module(assets engine/assets av_core fastgltf::fastgltf meshoptimizer::meshoptimizer)
+    find_package(basisu CONFIG REQUIRED)
+    find_package(libavif CONFIG REQUIRED)
+    find_package(Stb REQUIRED)
+    find_path(MINIAUDIO_INCLUDE_DIR miniaudio.h REQUIRED)
+    aimval_module(audio engine/audio)
+    target_sources(av_audio PRIVATE engine/audio/src/mixer.cpp)
+    target_sources(av_audio PRIVATE engine/audio/src/bank.cpp)
+    target_include_directories(av_audio SYSTEM PRIVATE ${MINIAUDIO_INCLUDE_DIR} ${Stb_INCLUDE_DIR})
+    target_link_libraries(av_audio PUBLIC av_core)
+    find_package(WebP CONFIG REQUIRED)
+    find_package(xxHash CONFIG REQUIRED)
+    find_package(zstd CONFIG REQUIRED)
+    target_sources(av_assets PRIVATE
+        engine/assets/src/basis.cpp
+        engine/assets/src/gltf.cpp
+        engine/assets/src/image.cpp
+        engine/assets/src/pack.cpp
+        engine/assets/src/scene.cpp
+    )
+    target_include_directories(av_assets SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
+    target_link_libraries(av_assets PRIVATE basisu::basisu_encoder avif
+        WebP::webpdecoder xxHash::xxhash zstd::libzstd
+    )
+    aimval_module(render engine/render av_assets av_platform av_core)
+    target_sources(av_render PRIVATE
+        engine/render/agents/agent_data.cpp
+        engine/render/agents/agent_renderer.cpp
+        engine/render/src/map_data.cpp
+        engine/render/src/map_pvs.cpp
+        engine/render/src/map_samples.cpp
+        engine/render/src/static_map.cpp
+        engine/render/viewmodel/rig.cpp
+        engine/render/viewmodel/fpgraph.cpp
+        engine/render/viewmodel/viewmodel.cpp
+        engine/render/vfx/descriptor.cpp
+        engine/render/vfx/system.cpp
+        engine/render/crosshair.cpp
+    )
+    target_include_directories(av_render PUBLIC engine/render)
+    target_link_libraries(av_render PRIVATE d3d11 dxgi d3dcompiler)
+    aimval_module(latency engine/latency av_render av_core)
+    add_subdirectory(engine/latency)
+    aimval_module(ui engine/ui av_render av_input av_core)
+    find_package(RmlUi CONFIG REQUIRED)
+    target_sources(av_ui PRIVATE engine/ui/src/rml_context.cpp engine/ui/src/rml_d3d11.cpp)
+    target_compile_definitions(av_ui PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(av_ui PUBLIC RmlUi::RmlUi PRIVATE av_assets d3d11 d3dcompiler)
+    aimval_module(game game av_sim av_ui av_render av_audio av_input av_net av_assets av_core)
+
+    add_subdirectory(apps/installer_common)
+    add_subdirectory(apps/launcher)
+    add_subdirectory(apps/setup)
+    add_subdirectory(apps/client)
+    add_subdirectory(apps/import)
+endif()
+
+enable_testing()
+add_subdirectory(apps/tests)

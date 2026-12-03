@@ -1,0 +1,95 @@
+#pragma once
+
+#include "av/sim/scene_doc.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// The Creator (Studio) data model and its scene doc compiler. Upstream keeps the
+// Creator drill as a plain JavaScript object that app/studio/drill.js compiles
+// into the scene doc the game plays (schemaVersion 2). AimVal keeps the same
+// object shape as JSON, reads it the way drill.js does, and writes a typed
+// SceneDoc that the existing loader and sim already understand.
+//
+// The one deliberate difference from upstream: compile() is deterministic.
+// Upstream draws Math.random() for the round seed and for random spot and zone
+// picks, so a drill recompiles differently each time. AimVal draws those from a
+// seeded stream (the drill's own seed, default 1), so a Creator drill recompiles
+// to the same scene doc and round trips. The seed written to the doc becomes the
+// round seed the game uses.
+
+namespace av::sim {
+
+// The Creator's drill object. Shape (port: app/studio/drill.js newDrill @f74986c):
+// { v, name, note, place, rangeSize, arenaTheme, floorSurface, wallSurface,
+//   arena?, arenaSize, arenaWallHeight, arenaColors?, seed,
+//   start: { x, y, z, facing, spots? },
+//   round: { goal, time, par, weapon, auto, move, die, ammo, order, atOnce, gap,
+//            heal?, healHp?, dodge?, dodgeAdad?, adad*?, dash*?, dodgeDash?, waves? },
+//   items: [ bot | wall | block | targets | smoke ] }
+using StudioDrill = nlohmann::json;
+
+// Constructors ported from app/studio/drill.js @f74986c. `at` is a world point.
+[[nodiscard]] std::string studio_new_id(std::string_view prefix);
+[[nodiscard]] StudioDrill new_drill(std::string_view place = "range");
+[[nodiscard]] StudioDrill new_bot(std::string_view move, const ScenePoint& at);
+[[nodiscard]] StudioDrill new_dot(const ScenePoint& at);
+[[nodiscard]] StudioDrill new_wall(const ScenePoint& at);
+[[nodiscard]] StudioDrill new_block(std::string_view shape, const ScenePoint& at);
+[[nodiscard]] StudioDrill new_targets(const ScenePoint& at);
+[[nodiscard]] StudioDrill new_smoke(const ScenePoint& at);
+[[nodiscard]] StudioDrill new_trigger(const StudioDrill& bot, const ScenePoint& start);
+
+// Fills in options added after a drill was saved (port: normalize @f74986c).
+void normalize(StudioDrill& drill);
+
+// "Holder 2", "Box 1", "Dot 1", "Wall 1", "Targets 1", "Smoke 1" (port: itemName).
+[[nodiscard]] std::string item_name(const StudioDrill& drill, const StudioDrill& item);
+[[nodiscard]] bool is_dot(const StudioDrill& bot);
+
+// Result of compiling a Creator drill. `type` is upstream's lobby category
+// string ("basic", "aim", "hold", "moment"), not the shipped DrillType enum.
+struct StudioCompiled {
+    SceneDoc doc;
+    std::string type;
+};
+
+// Port: app/studio/drill.js compile @f74986c. `seed` seeds the random draws.
+[[nodiscard]] StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed = 1);
+
+// The full export { item, scene } for one Creator drill, matching
+// tools/export-studio-drills.mjs @f74986c, ready to drop into scenarios/*.json.
+[[nodiscard]] nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed = 1);
+
+// The scenarios/ file name the export uses (creator-<map>-<name>.json).
+[[nodiscard]] std::string export_file_name(const StudioDrill& drill);
+
+// Imports a shipped drill back into the Creator model (the reverse of compile).
+// `drill` is a parsed scenarios/*.json DrillFile; the scene doc is decompiled to
+// a best effort Creator drill so it can be edited and re-exported.
+[[nodiscard]] StudioDrill import_drill(const DrillFile& drill);
+
+// Upstream saves a Creator draft as { item, drill } (optionally with saved and
+// sel beside them). These accept that shape as well as a bare drill object.
+[[nodiscard]] bool is_creator_draft(const nlohmann::json& file);
+[[nodiscard]] StudioDrill import_creator_draft(const nlohmann::json& draft);
+// The saved draft shape { item, drill }, the reverse of import_creator_draft.
+[[nodiscard]] nlohmann::json export_creator_draft(const StudioDrill& drill);
+
+// Copycat runs (port: app/studio/drill.js trackFromTake/copycatFrames @f74986c).
+// take: { ticks: [[x,y,z,crouch,firing,in-air]...], dt, smokes?: {tick:[x,y,z]}, last }.
+[[nodiscard]] StudioDrill track_from_take(const nlohmann::json& take,
+                                          const StudioDrill& bot, const ScenePoint& start);
+[[nodiscard]] std::vector<double> copycat_frames(const StudioDrill& bot, const ScenePoint& start);
+[[nodiscard]] std::vector<double> copycat_smokes(const StudioDrill& bot, const ScenePoint& start);
+// The recording scene for one copycat bot, and its compiled doc with studioRecord.
+[[nodiscard]] StudioDrill recording_drill(const StudioDrill& drill, const StudioDrill& bot);
+[[nodiscard]] StudioCompiled compile_recording(const StudioDrill& drill, const StudioDrill& bot,
+                                               std::uint64_t seed = 1);
+
+} // namespace av::sim

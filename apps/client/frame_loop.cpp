@@ -1,0 +1,977 @@
+#include "client.hpp"
+#include "drill_session.hpp"
+#include "drill_draw.hpp"
+#include "map_session.hpp"
+#include "online_session.hpp"
+
+#include "av/core/clock.hpp"
+#include "av/core/json.hpp"
+#include "av/input/raw_input.hpp"
+#include "av/render/d3d11_renderer.hpp"
+#include "crosshair.hpp"
+
+#ifdef AV_DEV_OVERLAY
+#include "overlay.hpp"
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <deque>
+#include <exception>
+#include <fstream>
+#include <future>
+#include <memory>
+#include <mutex>
+#include <numbers>
+#include <stdexcept>
+#include <thread>
+
+namespace aimval {
+namespace {
+
+using av::FrameStep;
+using av::LatencyMarker;
+using av::ReflexMode;
+
+constexpr auto step_names = std::to_array({
+    "sleep", "simulation_start", "pump_messages", "drain", "input_sample", "apply_look",
+    "advance", "fire", "trigger_flash", "simulation_end", "render_submit_start", "render",
+    "render_submit_end", "present_start", "present", "present_end",
+});
+static_assert(step_names.size() == av::FrameTrace::step_count);
+
+struct Frame {
+    std::uint64_t id;
+    av::FrameTrace trace;
+    double yaw{};
+    double pitch{};
+    std::int64_t dx{};
+    std::int64_t dy{};
+    av::MapCamera map_camera;
+    av::ViewmodelInput weapon;
+    av::CrosshairInput hud;
+    std::vector<av::sim::HitShape> shapes;
+    std::vector<av::agents::Instance> agents;
+    std::vector<DrillTracer> tracers;
+    std::vector<DrillDecal> decals;
+    double drill_seconds{};
+    unsigned visible_bots{};
+    bool script_target{};
+    std::string room_status;
+    std::optional<av::net::ShotView> remote_view;
+};
+
+struct Results {
+    explicit Results(unsigned size) : ring(size) {}
+    std::vector<Frame> ring;
+    std::vector<double> times_ms;
+    std::uint64_t frames{};
+    std::uint64_t last_present_ns{};
+    std::uint64_t bad_order{};
+    double last_frame_ms{};
+
+    void add(const Frame& frame, bool threaded, bool collect)
+    {
+        if (!frame.trace.valid(threaded)) {
+            ++bad_order;
+        }
+        const auto now = av::monotonic_ns();
+        if (last_present_ns) {
+            last_frame_ms = static_cast<double>(now - last_present_ns) / 1'000'000.0;
+            if (collect) {
+                times_ms.push_back(last_frame_ms);
+            }
+        }
+        last_present_ns = now;
+        auto& recorded = ring[frames % ring.size()];
+        recorded.id = frame.id;
+        recorded.trace = frame.trace;
+        ++frames;
+    }
+};
+
+// The game waits for the oldest in-flight job before sampling another frame.
+// Dispatch sent messages while waiting because DXGI can call into the window thread.
+class RenderThread {
+public:
+    template<class Draw>
+    RenderThread(unsigned lag, Draw draw, std::uint64_t previous = 0)
+        : lag_(lag), progress_(CreateEventW(nullptr, FALSE, FALSE, nullptr), &CloseHandle),
+          submitted_(previous), completed_(previous)
+    {
+        if (!progress_) {
+            throw std::runtime_error("Cannot create the render completion event");
+        }
+        worker_ = std::thread([this, draw] {
+            try {
+                for (;;) {
+                    std::unique_lock lock(mutex_);
+                    ready_.wait(lock, [&] {
+                        return stopping_ || (!pending_.empty() &&
+                               started_ >= pending_.front().id + lag_);
+                    });
+                    if (pending_.empty()) {
+                        return;
+                    }
+                    auto frame = std::move(pending_.front());
+                    pending_.pop_front();
+                    lock.unlock();
+                    draw(frame);
+                    lock.lock();
+                    completed_ = frame.id;
+                    SetEvent(progress_.get());
+                }
+            } catch (...) {
+                std::scoped_lock lock(mutex_);
+                error_ = std::current_exception();
+                SetEvent(progress_.get());
+            }
+        });
+    }
+
+    ~RenderThread()
+    {
+        finish();
+    }
+
+    void wait_for_slot(std::uint64_t id)
+    {
+        wait_until(id > lag_ ? id - lag_ - 1 : 0);
+    }
+
+    void begin(std::uint64_t id)
+    {
+        {
+            std::scoped_lock lock(mutex_);
+            started_ = id;
+        }
+        ready_.notify_one();
+    }
+
+    void submit(Frame frame)
+    {
+        {
+            std::scoped_lock lock(mutex_);
+            pending_.push_back(std::move(frame));
+            submitted_ = pending_.back().id;
+        }
+        ready_.notify_one();
+    }
+
+    void flush()
+    {
+        stop();
+        wait_until(submitted_);
+        worker_.join();
+    }
+
+private:
+    void stop()
+    {
+        {
+            std::scoped_lock lock(mutex_);
+            stopping_ = true;
+        }
+        ready_.notify_one();
+    }
+
+    void finish() noexcept
+    {
+        if (worker_.joinable()) {
+            stop();
+            // Also dispatch sent messages if unwinding from a game-thread exception.
+            const HANDLE handle = worker_.native_handle();
+            while (MsgWaitForMultipleObjectsEx(1, &handle, INFINITE, QS_SENDMESSAGE,
+                                               MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1) {
+                dispatch_sent();
+            }
+            worker_.join();
+        }
+    }
+
+    static void dispatch_sent()
+    {
+        MSG message{};
+        PeekMessageW(&message, nullptr, WM_NULL, WM_NULL, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+    }
+
+    void wait_until(std::uint64_t frame)
+    {
+        for (;;) {
+            {
+                std::scoped_lock lock(mutex_);
+                if (error_) {
+                    std::rethrow_exception(error_);
+                }
+                if (completed_ >= frame) {
+                    return;
+                }
+            }
+            const HANDLE event = progress_.get();
+            const DWORD result = MsgWaitForMultipleObjectsEx(
+                1, &event, INFINITE, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE);
+            if (result == WAIT_OBJECT_0 + 1) {
+                dispatch_sent();
+            } else if (result != WAIT_OBJECT_0) {
+                throw std::runtime_error("Render completion wait failed");
+            }
+        }
+    }
+
+    unsigned lag_;
+    std::unique_ptr<void, decltype(&CloseHandle)> progress_;
+    std::thread worker_;
+    std::mutex mutex_;
+    std::condition_variable ready_;
+    std::deque<Frame> pending_;
+    std::exception_ptr error_;
+    std::uint64_t started_{};
+    std::uint64_t submitted_{};
+    std::uint64_t completed_{};
+    bool stopping_{};
+};
+
+const char* mode_name(ReflexMode mode)
+{
+    switch (mode) {
+    case ReflexMode::on: return "on";
+    case ReflexMode::boost: return "boost";
+    default: return "off";
+    }
+}
+
+nlohmann::json make_report(Results& results, const Options& options, const Settings& settings,
+                          const av::Latency& latency, const av::D3D11Renderer& renderer,
+                          unsigned cap)
+{
+    std::ranges::sort(results.times_ms);
+    const auto percentile = [&](double fraction) {
+        const auto& times = results.times_ms;
+        if (times.empty()) {
+            return 0.0;
+        }
+        const auto rank = static_cast<std::size_t>(std::ceil(fraction * times.size()));
+        return times[rank - 1];
+    };
+
+    const auto stats = latency.stats();
+    nlohmann::json report = {
+        {"pipeline", options.threaded ? "valorant" : "lowest"},
+        {"lag", options.threaded ? settings.lag : 0},
+        {"frames", results.frames},
+        {"frame_time_ms", {{"p50", percentile(0.5)}, {"p99", percentile(0.99)},
+                           {"p99_9", percentile(0.999)}}},
+        {"marker_order_ok", results.frames != 0 && results.bad_order == 0},
+        {"bad_order_frames", results.bad_order},
+        {"present", {{"tearing", renderer.tearing() && !options.vsync},
+                     {"sync_interval", options.vsync ? 1 : 0},
+                     {"buffer_width", renderer.width()}, {"buffer_height", renderer.height()},
+                     {"stretched", options.stretched}, {"borderless", options.window.borderless}}},
+        {"reflex", {
+            {"requested", mode_name(options.reflex)},
+            {"effective", mode_name(latency.effective_mode())},
+            {"available", latency.available()}, {"cap_fps", cap},
+            {"driver_interval_us", latency.driver_interval_us()},
+            {"set_mode_status", latency.mode_status()}, {"driver_reports", stats.frames},
+            {"get_latency_status", stats.report_status}, {"app_called_sleep", stats.driver_sleep},
+            {"marker_errors", latency.marker_errors()}, {"sleep_errors", latency.sleep_errors()},
+            {"last_marker_error", latency.last_marker_error()},
+            {"pc_latency_ms", stats.pc_ms}, {"simulation_ms", stats.simulation_ms},
+            {"render_submit_ms", stats.render_submit_ms}, {"present_ms", stats.present_ms},
+            {"gpu_render_ms", stats.gpu_ms},
+        }},
+    };
+    if (options.smoke || options.latency_report) {
+        auto history = nlohmann::json::array();
+        const auto keep = std::min<std::uint64_t>(results.ring.size(), results.frames);
+        for (auto i = results.frames - keep; i < results.frames; ++i) {
+            const auto& frame = results.ring[i % results.ring.size()];
+            auto trace = nlohmann::json::array();
+            for (unsigned j = 0; j < frame.trace.size; ++j) {
+                const auto& entry = frame.trace.entries[j];
+                trace.push_back({step_names[static_cast<unsigned>(entry.step)],
+                                 entry.thread, entry.time_ns});
+            }
+            history.push_back({{"id", frame.id}, {"steps", std::move(trace)}});
+        }
+        report["trace"] = std::move(history);
+    }
+    return report;
+}
+
+}
+
+nlohmann::json run(const Options& options, const Settings& settings,
+                   const nlohmann::json& binds)
+{
+    const auto exit_keys = binds.at("exit").get<std::vector<unsigned>>();
+    const auto cap = options.cap_fps.value_or(options.smoke ? settings.smoke_cap_fps
+                                                           : settings.cap_fps);
+    av::Window window(options.window);
+    av::RawInput input(&window);
+    // Keep NVAPI loaded until D3D11 has released the Reflex device.
+    std::optional<av::Latency> latency_owner;
+    const SIZE fixed_size = options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
+    av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
+    auto& latency = latency_owner.emplace(renderer.device());
+    latency.configure(options.reflex, cap, settings.spin_us);
+#ifdef AV_DEV_OVERLAY
+    std::optional<Overlay> overlay;
+    if (!options.use_menus) {
+        overlay.emplace(renderer, settings.trace_frames);
+    }
+#endif
+    std::optional<Menus> menus;
+    if (options.use_menus) {
+        menus.emplace(renderer, window.handle(), options.settings_file, *options.player,
+                      options.menu_capture.value_or(options.duel_preview ? Screen::duel_setups
+                          : options.join_code ? Screen::online : Screen::drills),
+                      options.menu_tab,
+                      options.rml_ui);
+        if (options.language) {
+            menus->set_language(*options.language);
+        }
+    }
+    if (options.play_test) {
+        menus->select_drill(*options.play_test);
+    }
+    av::RoundPriority priority(options.capture);
+    av::ViewAngles view;
+    Results results(settings.trace_frames);
+    std::optional<av::StaticMap> map;
+    std::optional<FreeCamera> free_camera;
+    av::MapEnvironment map_environment;
+    av::MapDrawStats map_stats;
+    std::array<unsigned, 2> scene_size{};
+    std::optional<av::Viewmodel> viewmodel;
+    DrillSkin drill_skin;
+    std::optional<DrillSession> drill;
+    std::optional<OnlineSession> online;
+    std::optional<av::sim::DrillBodies> online_bodies;
+    std::optional<av::MapCamera> online_wait_camera;
+    std::future<RoomConnection> connecting;
+    std::mutex displayed_mutex;
+    std::optional<av::net::ShotView> displayed;
+    std::optional<DrillAudio> audio;
+    const bool playback = options.capture && !options.smoke && !options.play_test &&
+                          !options.menu_capture && !options.menu_flow && !options.latency_report;
+    std::optional<DrillDraw> drill_draw;
+    std::optional<av::Crosshair> crosshair;
+    auto profile = options.crosshair ? av::read_json(*options.crosshair)
+                                      : nlohmann::json::object();
+    const auto session_start = av::monotonic_ns();
+    if (!options.viewmodel.empty()) {
+        const auto root = av::executable_folder();
+        const auto pack = viewmodel_pack(root, options.viewmodel);
+        viewmodel.emplace(renderer.device(), pack, root, pack.stem().string());
+    }
+    if (options.map_mode == MapMode::free_camera) {
+        const auto root = av::executable_folder();
+        const auto data = root / "data";
+        const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
+        map.emplace(renderer.device(), map_pack(root, options.map), map_sky(root));
+        free_camera.emplace(data, binds, pose.camera);
+        map_environment = pose.environment;
+        constexpr double degrees = 180 / std::numbers::pi;
+        view.yaw = pose.camera.yaw * degrees;
+        view.pitch = pose.camera.pitch * degrees;
+    }
+    if (options.crosshair || map || viewmodel) {
+        crosshair.emplace(renderer.device(), av::executable_folder(), false);
+    }
+
+    const auto marker = [&](Frame& frame, FrameStep step, LatencyMarker name) {
+        frame.trace.record(step);
+        latency.mark(frame.id, name);
+    };
+    const auto test_signal = [&](const char* stage) {
+        auto path = *options.output;
+        path.replace_extension(stage);
+        std::ofstream signal(path);
+        signal << stage << '\n';
+        if (!signal) {
+            throw std::runtime_error("Cannot write play test stage");
+        }
+    };
+    bool signaled_play = false, signaled_hit = false, signaled_impact = false;
+    unsigned peak_visible_bots = 0;
+
+    const auto draw = [&](Frame& frame) {
+        if (options.threaded) {
+            renderer.wait_for_frame();
+        }
+        if (!renderer.resize()) {
+            return;
+        }
+        marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
+        frame.trace.record(FrameStep::render);
+        const float background[] = {0.035f, 0.047f, 0.060f, 1.0f};
+        const auto draw_shapes = [&](ID3D11RenderTargetView* target,
+                                     ID3D11DepthStencilView* depth, unsigned w, unsigned h) {
+            scene_size = {w, h};
+            drill_draw->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+                             map_environment, drill ? std::span<const av::sim::Triangle>(drill->blocks())
+                                                    : std::span<const av::sim::Triangle>{}, frame.shapes,
+                             frame.drill_seconds, frame.agents, frame.tracers, frame.decals);
+        };
+        if (map) {
+            map_stats = map->draw(renderer.context(), renderer.target(), renderer.width(),
+                                   renderer.height(), frame.map_camera, map_environment,
+                                   options.map_video, options.pvs, -1,
+                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{});
+        } else if (drill_draw) {
+            renderer.clear(background);
+            draw_shapes(renderer.target(), nullptr, renderer.width(), renderer.height());
+        } else {
+            renderer.clear(background);
+            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9);
+        }
+        if (viewmodel && frame.hud.scope == 0) {
+            viewmodel->draw(renderer.context(), renderer.target(), renderer.width(),
+                            renderer.height(), frame.weapon);
+        }
+        if (crosshair) {
+            auto hud = frame.hud;
+            hud.stretch = options.stretched ? .75f : 1.f;
+            hud.movement_error_px *= renderer.height();
+            hud.firing_error_px *= renderer.height();
+            crosshair->draw(renderer.context(), renderer.target(), renderer.width(),
+                            renderer.height(), profile, hud);
+        }
+        if (!frame.room_status.empty()) menus->draw_online_hud(renderer, frame.room_status);
+#ifdef AV_DEV_OVERLAY
+        if (overlay) {
+            overlay->draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy);
+        }
+#endif
+        marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
+        marker(frame, FrameStep::present_start, LatencyMarker::present_start);
+        frame.trace.record(FrameStep::present);
+        const bool visible = renderer.present(options.vsync);
+        marker(frame, FrameStep::present_end, LatencyMarker::present_end);
+        if (visible && !frame.room_status.empty()) {
+            std::scoped_lock lock(displayed_mutex);
+            displayed = frame.remote_view;
+        }
+        if (visible) {
+            peak_visible_bots = std::max(peak_visible_bots, frame.visible_bots);
+            results.add(frame, options.threaded,
+                        options.smoke || options.latency_report || options.play_test);
+            if (options.play_test && !options.smoke) {
+                if (!signaled_impact && !frame.decals.empty() && !frame.tracers.empty()) {
+                    signaled_impact = true;
+                    test_signal("impact");
+                    Sleep(250); // Keep the tracer visible for the external capture.
+                }
+                if (!signaled_play && frame.script_target && frame.weapon.seconds >= .7f) {
+                    signaled_play = true;
+                    test_signal("playing");
+                }
+                if (!signaled_hit && frame.hud.hit) {
+                    signaled_hit = true;
+                    test_signal("hit");
+                    Sleep(250); // Hold the presented frame for the external window capture.
+                }
+            }
+        }
+    };
+
+    std::optional<RenderThread> render_thread;
+    if (options.threaded && !menus) {
+        render_thread.emplace(settings.lag, draw);
+    }
+    const auto root = av::executable_folder();
+    const auto stop_render_thread = [&] {
+        if (render_thread) {
+            render_thread->flush();
+            render_thread.reset();
+        }
+    };
+    bool record_saved = false;
+    const auto show_results = [&] {
+        const auto& result = drill->result();
+        const auto fallback_summary = [&] {
+            DrillResult summary{result.time, result.score, result.hit_rate()};
+            summary.kills = result.kills;
+            summary.shots = result.shots;
+            summary.hits = result.hits;
+            summary.headshots = result.headshots;
+            summary.end_reason = result.endReason;
+            summary.rank = menus->settings().rank;
+            return summary;
+        };
+        try {
+            if (options.menu_flow) {
+                menus->results(fallback_summary());
+            } else {
+                const auto history = options.play_test
+                    ? options.output->parent_path() / "history" : std::filesystem::path();
+                menus->results(save_drill_result(menus->selected(), result, history));
+                if (options.play_test) {
+                    av::sim::DrillHistory reopened(history);
+                    record_saved = reopened.record(menus->selected().id, result.rank).has_value();
+                }
+            }
+        } catch (const std::exception& error) {
+            menus->results(fallback_summary());
+            menus->error(error.what());
+        }
+    };
+    bool awaiting_escape_release = false;
+    bool awaiting_agent_release = false;
+    unsigned menu_frames = 0;
+    unsigned flow_step = 0;
+    bool first_game_frame = false;
+    std::uint64_t previous_frame_time{};
+    std::uint64_t round_started{}, results_started{};
+    bool join_pending = options.join_code || options.duel_preview;
+    // Map, viewmodel and collision loads take seconds. On the window thread they stop message
+    // dispatch, so Windows marks the window "Not responding" after 5 s and tabbing out or
+    // clicking freezes it. The work runs on a worker while this thread keeps dispatching messages.
+    // The worker owns the D3D device and the loaded state until it returns; this thread does not
+    // draw or touch them meanwhile. Audio stays on the window thread (COM and device ownership).
+    bool quit_during_load = false;
+    const auto load_off_window_thread = [&](auto work) {
+        auto done = std::async(std::launch::async, std::move(work));
+        while (done.wait_for(std::chrono::milliseconds(15)) != std::future_status::ready) {
+            if (!window.pump_messages()) {
+                quit_during_load = true;
+            }
+            input.drain(false);
+        }
+        done.get();
+    };
+    for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
+        if (menus && menus->open()) {
+            if (!window.pump_messages()) {
+                break;
+            }
+            input.drain(false);
+            if (!renderer.resize()) {
+                Sleep(25);
+                continue;
+            }
+            if (!drill) {
+                const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
+                renderer.clear(bg);
+            }
+            auto action = menus->draw(renderer, settings.fov_16_9, latency.available());
+            if (std::exchange(join_pending, false)) {
+                if (options.duel_preview) {
+                    auto setup = av::read_json(*options.duel_preview);
+                    menus->room_request = {{}, setup.at("map").get<std::string>(),
+                        "duels", "iron", "vandal", std::move(setup)};
+                } else {
+                    menus->room_request = {*options.join_code};
+                }
+                action = MenuAction::connect;
+            }
+            if (options.rml_ui && (options.menu_flow || options.play_test) &&
+                !menus->using_rml()) {
+                throw std::runtime_error("RmlUi menu harness fell back to ImGui");
+            }
+            if (options.play_test && !drill) {
+                action = MenuAction::start;
+            }
+            if (options.menu_flow) {
+                constexpr MenuAction sequence[]{MenuAction::start, MenuAction::resume,
+                    MenuAction::finish, MenuAction::leave, MenuAction::quit};
+                if (flow_step < std::size(sequence)) {
+                    action = sequence[flow_step++];
+                }
+            }
+            (void)renderer.present(false);
+            if (options.play_test && drill && drill->result().complete && !options.smoke) {
+                if (!results_started) {
+                    results_started = av::monotonic_ns();
+                    test_signal("results");
+                } else if (av::monotonic_ns() - results_started > 2'000'000'000) {
+                    break;
+                }
+            }
+            Sleep(12);
+            if (action == MenuAction::quit ||
+                (options.menu_capture && ++menu_frames >= options.frames)) {
+                break;
+            }
+            if (action == MenuAction::connect && !connecting.valid()) {
+                menus->connecting = true;
+                menus->error("Connecting to room...");
+                connecting = std::async(std::launch::async, connect_room, root, menus->room_request);
+            }
+            if (connecting.valid() && connecting.wait_for(std::chrono::seconds(0)) ==
+                                      std::future_status::ready) {
+                try {
+                    auto connection = connecting.get();
+                    if (!connection.token.expires || connection.local) {
+                        const std::wstring map_id(connection.map.begin(), connection.map.end());
+                        const auto pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
+                        drill.reset();
+                        audio.reset();
+                        free_camera.reset();
+                        viewmodel.reset();
+                        map_environment = pose.environment;
+                        online_wait_camera = pose.camera;
+                        const std::wstring weapon(connection.weapon.begin(), connection.weapon.end());
+                        const auto skin = menus->ui_prefs().equipped_skin(connection.weapon);
+                        DrillSkin equipped;
+                        load_off_window_thread([&] {
+                            map.emplace(renderer.device(), map_pack(root, map_id), map_sky(root));
+                            if (!drill_draw) drill_draw.emplace(renderer.device(), root);
+                            drill_draw->reset(connection.map);
+                            online_bodies.emplace(av::sim::DrillBodies::load(
+                                root / "data/rulesets/upstream-drills.json"));
+                            equipped = select_drill_skin(root, weapon,
+                                std::wstring(skin.begin(), skin.end()));
+                            if (!equipped.pack.empty()) {
+                                viewmodel.emplace(renderer.device(), equipped.pack, root,
+                                                  equipped.id);
+                            }
+                            crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
+                        });
+                        if (quit_during_load) break;
+                        profile = menus->settings().crosshair;
+                        audio.emplace(root, playback, equipped.id);
+                        // A cold map can outlast the short join token.
+                        if (!connection.local) {
+                            connecting = std::async(std::launch::async, renew_room_token, root,
+                                                    std::move(connection));
+                            continue;
+                        }
+                    }
+                    online.emplace(std::move(connection), root);
+                    displayed.reset();
+                    if (options.threaded) render_thread.emplace(settings.lag, draw, id - 1);
+                    menus->error({});
+                    menus->set_screen(Screen::playing);
+                    previous_frame_time = av::monotonic_ns();
+                    first_game_frame = true;
+                } catch (const std::exception& error) {
+                    if (options.smoke) throw;
+                    online.reset();
+                    menus->error(error.what());
+                }
+                menus->connecting = false;
+                continue;
+            }
+            if (action == MenuAction::finish) {
+                if (drill) {
+                    show_results();
+                }
+            } else if (action == MenuAction::leave) {
+                menus->set_screen(Screen::drills);
+            } else if (action == MenuAction::start || action == MenuAction::resume) {
+                try {
+                    if (action == MenuAction::start) {
+                        menus->draw_loading(renderer);
+                        const auto chosen = menus->selected();
+                        const auto map_id = std::wstring(chosen.map.begin(), chosen.map.end());
+                        const auto weapon = std::wstring(chosen.weapon.begin(), chosen.weapon.end());
+                        map.reset();
+                        map_environment = {};
+                        free_camera.reset();
+                        viewmodel.reset();
+                        // A play test can read an isolated Collection selection beside its report.
+                        const auto equipped = options.play_test
+                            ? load_ui_preferences(ui_preferences_path(*options.output))
+                                  .equipped_skin(chosen.weapon)
+                            : menus->ui_prefs().equipped_skin(chosen.weapon);
+                        const auto selected = options.viewmodel.empty()
+                            ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
+                        load_off_window_thread([&] {
+                            if (!map_id.empty()) {
+                                const auto pose = map_poses(root / "data", map_id,
+                                                            settings.fov_16_9).front();
+                                map.emplace(renderer.device(), map_pack(root, map_id),
+                                            map_sky(root));
+                                map_environment = pose.environment;
+                            }
+                            drill_skin = select_drill_skin(root,
+                                options.viewmodel.empty() ? weapon : selected, selected);
+                            if (!drill_skin.pack.empty()) {
+                                viewmodel.emplace(renderer.device(), drill_skin.pack, root,
+                                                  drill_skin.id);
+                            }
+                            crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
+                        });
+                        if (quit_during_load) break;
+                    } else if (!drill) {
+                        continue;
+                    }
+                    if (action == MenuAction::start) {
+                        const auto chosen = menus->selected();
+                        const int rank = menus->settings().rank;
+                        load_off_window_thread([&] {
+                            drill.emplace(root, chosen, rank);
+                            if (!drill_draw) {
+                                drill_draw.emplace(renderer.device(), root);
+                            }
+                            drill_draw->reset(chosen.map);
+                        });
+                        if (quit_during_load) break;
+                        audio.emplace(root, playback, drill_skin.id);
+                    } else {
+                        drill->resume();
+                    }
+                    profile = menus->settings().crosshair;
+                    if (options.threaded) {
+                        render_thread.emplace(settings.lag, draw, id - 1);
+                    }
+                    menus->error({});
+                    menus->set_screen(Screen::playing);
+                    awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+                    awaiting_agent_release = (GetAsyncKeyState('N') & 0x8000) != 0;
+                    first_game_frame = true;
+                    previous_frame_time = av::monotonic_ns();
+                    round_started = previous_frame_time;
+                } catch (const std::exception& error) {
+                    if (options.menu_flow || options.play_test) {
+                        throw;
+                    }
+                    menus->error(error.what());
+                }
+            }
+            continue;
+        }
+        Frame frame{id};
+        if (render_thread) {
+            render_thread->wait_for_slot(id);
+        } else if (!IsIconic(window.handle())) {
+            renderer.wait_for_frame();
+        }
+        frame.trace.record(FrameStep::sleep);
+        latency.sleep();
+        if (render_thread) {
+            render_thread->begin(id);
+        }
+        marker(frame, FrameStep::simulation_start, LatencyMarker::simulation_start);
+        frame.trace.record(FrameStep::pump_messages);
+        if (!window.pump_messages()) {
+            break;
+        }
+        frame.trace.record(FrameStep::drain);
+        const auto& raw = input.drain(options.capture);
+        const auto scripted = options.play_test && !options.play_test_fixed_step
+            ? drill->scripted_input(menus->settings(), settings) : av::InputSample{};
+        const auto& sample = options.play_test ? scripted : raw;
+        marker(frame, FrameStep::input_sample, LatencyMarker::input_sample);
+        if (awaiting_escape_release && !(GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
+            awaiting_escape_release = false;
+        }
+        if (awaiting_agent_release && !(GetAsyncKeyState('N') & 0x8000)) {
+            awaiting_agent_release = false;
+        }
+        const bool flow_pause = options.menu_flow &&
+            ((flow_step == 1 && id == 7) || (flow_step == 2 && id == 13));
+        if (flow_pause || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+            return !awaiting_escape_release && edge.down &&
+                std::ranges::find(exit_keys, edge.key) != exit_keys.end();
+        })) {
+            if (!menus) {
+                break;
+            }
+            stop_render_thread();
+            if (audio) {
+                audio->mixer.stop();
+            }
+            if (online) {
+                const auto screen = online->preview() ? Screen::duel_setups : Screen::online;
+                online.reset();
+                menus->set_screen(screen);
+            } else {
+                menus->escape();
+            }
+            input.drain(false);
+            continue;
+        }
+        if (menus && !online && !options.menu_flow && !options.play_test && !awaiting_agent_release &&
+            std::ranges::any_of(sample.edges, [](const av::KeyEdge& edge) {
+                return edge.down && edge.key == 'N';
+            })) {
+            stop_render_thread();
+            if (audio) {
+                audio->mixer.stop();
+            }
+            menus->open_agent_picker();
+            input.drain(false);
+            awaiting_agent_release = true;
+            continue;
+        }
+        frame.trace.record(FrameStep::apply_look);
+        const av::InputSample empty;
+        const auto& game_input = std::exchange(first_game_frame, false) && !options.play_test
+            ? empty : sample;
+        if (drill) {
+            drill->apply_input(game_input, menus->settings(), settings);
+        } else if (!online) {
+            view.apply_look(game_input, settings.yaw_per_count * settings.sens,
+                            settings.pitch_limit);
+            frame.yaw = view.yaw;
+            frame.pitch = view.pitch;
+        }
+        if (free_camera) {
+            free_camera->step(game_input, frame.yaw, frame.pitch);
+            frame.map_camera = free_camera->camera();
+        }
+        frame.dx = sample.dx;
+        frame.dy = sample.dy;
+        frame.trace.record(FrameStep::advance);
+        bool online_fired = false;
+        if (drill) {
+            const auto now = av::monotonic_ns();
+            const bool fast_test = options.play_test && !options.smoke &&
+                                   now - round_started > 2'500'000'000;
+            const auto elapsed = options.play_test_fixed_step ? av::sim::tick_seconds
+                : fast_test ? .1
+                : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
+            previous_frame_time = now;
+            if (audio) {
+                audio->mixer.volume(menus->settings().volume * menus->ui_prefs().sfx_volume);
+            }
+            drill->advance(elapsed, audio ? &*audio : nullptr);
+            frame.map_camera = drill->camera(settings.fov_16_9);
+            frame.weapon = drill->weapon_view();
+            frame.hud = drill->crosshair(1);
+            frame.hud.hit = drill->hit_feedback();
+            frame.script_target = drill->script_seeing_target();
+            frame.drill_seconds = drill->result().time;
+            const auto& effects = drill->shot_effects();
+            frame.tracers.assign(effects.tracers().begin(), effects.tracers().end());
+            frame.decals.assign(effects.decals().begin(), effects.decals().end());
+            for (const auto& bot : drill->bots()) {
+                if (bot.alive && bot.visible) {
+                    ++frame.visible_bots;
+                    av::sim::DrillBodies::Shapes buffer;
+                    const auto shapes = drill->bodies().place(*bot.body,
+                        {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+                    if (drill_draw->has_agents() && bot.body->shape != av::sim::BodyShape::sphere) {
+                        av::agents::Instance agent{bot.id, bot.bornTick,
+                            glm::vec3(bot.position + bot.offset), float(bot.yaw),
+                            float(bot.scale * bot.body->hitbox_scale()), float(bot.crouch),
+                            bot.body->look ? std::string_view(*bot.body->look) : std::string_view{},
+                            bot.body->animation_motion(),
+                            bot.body->weapon ? std::string_view(*bot.body->weapon)
+                                             : std::string_view{},
+                            bot.body->weaponPose == "ads"};
+                        unsigned head = 0;
+                        for (const auto& shape : shapes) {
+                            if (shape.zone == av::sim::HitZone::head && head < agent.head.size()) {
+                                const auto axis = shape.orientation * av::sim::Vec3(0, 1, 0);
+                                agent.head[head++] = {glm::vec3(shape.center), glm::vec3(axis),
+                                                      float(shape.radius), float(shape.halfLength)};
+                            }
+                        }
+                        frame.agents.push_back(agent);
+                        continue;
+                    }
+                    frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
+                }
+            }
+        } else if (online) {
+            const auto now = av::monotonic_ns();
+            std::optional<av::net::ShotView> seen;
+            {
+                std::scoped_lock lock(displayed_mutex);
+                seen = displayed;
+            }
+            online_fired = online->step(game_input, menus->settings(), settings,
+                static_cast<double>(now - previous_frame_time) / 1e9,
+                seen, options.capture && window.focused());
+            previous_frame_time = now;
+            const auto& client = online->client();
+            if (online_fired) {
+                audio->mixer.volume(menus->settings().volume * menus->ui_prefs().sfx_volume);
+                audio->fire(online->weapon());
+            }
+            if (client.status() == av::net::Client::Status::timedOut) {
+                stop_render_thread();
+                online.reset();
+                menus->set_screen(Screen::online);
+                menus->error("Game server connection timed out");
+                if (options.smoke) throw std::runtime_error("Game server connection timed out");
+                continue;
+            }
+            const auto& snapshot = client.latest();
+            const auto ready = client.snapshot_count() &&
+                (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::waiting);
+            frame.map_camera = ready ? online->camera(settings.fov_16_9) : *online_wait_camera;
+            frame.room_status = online->status();
+            frame.weapon = online->weapon_view();
+            frame.hud.ads = frame.weapon.ads > 0;
+            frame.hud.scope = online->scoped() ? 1.f : 0.f;
+            if (const auto remote = online->remote_view(); ready && remote) {
+                frame.remote_view = remote->time;
+                const auto& p = remote->player;
+                const auto state = std::ranges::find(snapshot.players, p.id, &av::net::PlayerState::id);
+                const auto yaw = state == snapshot.players.end() ? 0 : state->movement.view.yaw;
+                av::sim::DrillBodies::Shapes storage;
+                const auto shapes = online_bodies->place(av::sim::ActorBody{},
+                    {{p.x, p.y, p.z}, yaw, 1, remote->crouch}, storage);
+                frame.shapes.assign(shapes.begin(), shapes.end());
+            }
+        } else {
+            frame.weapon = options.weapon_view;
+            frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
+        }
+        frame.trace.record(FrameStep::fire);
+        if ((drill && drill->fired()) || online_fired) {
+            marker(frame, FrameStep::trigger_flash, LatencyMarker::trigger_flash);
+        }
+        marker(frame, FrameStep::simulation_end, LatencyMarker::simulation_end);
+        if (IsIconic(window.handle())) {
+            Sleep(50);
+        }
+        if (render_thread) {
+            render_thread->submit(std::move(frame));
+        } else {
+            draw(frame);
+        }
+        ++id;
+        if (drill && drill->result().complete) {
+            stop_render_thread();
+            (void)input.drain(false);
+            show_results();
+            if (options.smoke) {
+                break;
+            }
+        }
+    }
+
+    if (render_thread) {
+        render_thread->flush();
+    }
+    auto report = make_report(results, options, settings, latency, renderer, cap);
+    const bool device_open = audio && audio->mixer.playback_device_open();
+    report["audio"]["playback_device_open"] = device_open;
+    if (!device_open) {
+        report["audio"]["device_peak"] = 0;
+    }
+    if (map) {
+        report["map_batches"] = draw_counts(map_stats);
+    }
+    if (online) {
+        const auto& client = online->client();
+        report["online"] = {{"code", online->code()}, {"mode", online->mode()},
+                            {"weapon", online->weapon()},
+                            {"preview", online->preview()},
+                            {"snapshots", client.snapshot_count()}, {"status", online->status()},
+                            {"round", client.latest().duel ? client.latest().duel->round : 0}};
+    }
+    if (drill) {
+        const auto& result = drill->result();
+        report["drill"] = {{"id", menus->selected().id}, {"map", menus->selected().map},
+                           {"rank", result.rank}, {"score", result.score},
+                           {"time", result.time}, {"shots", result.shots}, {"hits", result.hits},
+                           {"kills", result.kills}, {"hit_rate", result.hit_rate()},
+                           {"peak_visible_bots", peak_visible_bots},
+                           {"complete", result.complete}, {"record_saved", record_saved},
+                           {"volume", menus->settings().volume}, {"scene_size", scene_size},
+                           {"viewmodel_skin", drill_skin.id},
+                           {"viewmodel_pack", drill_skin.pack.generic_string()},
+                           {"impact_decals", drill->shot_effects().decals().size()}};
+    }
+    return report;
+}
+
+}

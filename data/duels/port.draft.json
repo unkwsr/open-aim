@@ -1,0 +1,803 @@
+{
+  "map": "port",
+  "setups": [
+    {
+      "id": "screen-vs-rafters",
+      "name": "Screen vs Rafters",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                33.14,
+                6.98,
+                54.94
+              ],
+              [
+                34.04,
+                7.02,
+                55.84
+              ]
+            ],
+            "yaw": [
+              -2.2471,
+              -2.0471
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                45.15,
+                4.98,
+                62.85
+              ],
+              [
+                45.45,
+                5.02,
+                63.15
+              ]
+            ],
+            "yaw": [
+              0.8945,
+              1.0945
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "screen",
+        "rafters"
+      ],
+      "reason": "attacker area at Screen callout (port:screen), spawner 'Holder 18' in scenarios/creator-icebox-mid-to-a.json, authored pre-aim 1.23 rad; defender area at Rafters callout (port:rafters), spawner 'Holder 11' in scenarios/creator-icebox-drill-a-pre-aim.json, authored pre-aim 1.34 rad; areas are 14 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.7 m, defender 5 m)."
+    },
+    {
+      "id": "garage-vs-green",
+      "name": "Garage vs Green",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -12.35,
+                0.98,
+                12.15
+              ],
+              [
+                -11.45,
+                1.02,
+                13.05
+              ]
+            ],
+            "yaw": [
+              -0.533,
+              -0.333
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -7.45,
+                0.98,
+                1.55
+              ],
+              [
+                -6.55,
+                1.02,
+                2.45
+              ]
+            ],
+            "yaw": [
+              2.6086,
+              2.8086
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "garage",
+        "green"
+      ],
+      "reason": "attacker area at Garage callout (port:garage), player spawn in scenarios/creator-icebox-drill-b-pre-aim.json; defender area at Green callout (port:green), player spawn in scenarios/icebox-b-attack-pre-aim.json; areas are 11.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "blue-vs-snow-pile",
+      "name": "Blue vs Snow Pile",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                2.59,
+                0.9972,
+                24
+              ],
+              [
+                2.89,
+                1.0412,
+                24.3
+              ]
+            ],
+            "yaw": [
+              -1.5951,
+              -1.3951
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                24.17,
+                4.6675,
+                22.17
+              ],
+              [
+                24.83,
+                4.7075,
+                22.83
+              ]
+            ],
+            "yaw": [
+              1.5465,
+              1.7465
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "blue",
+        "snow-pile"
+      ],
+      "reason": "attacker area at Blue callout (port:blue), spawner 'Holder 3' in scenarios/creator-icebox-mid-to-a.json, authored pre-aim 2.32 rad; defender area at Snow Pile callout (port:snow-pile), 4.8 m from the dot; areas are 21.8 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.9 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "blue-vs-garage",
+      "name": "Blue vs Garage",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -13.4,
+                0.98,
+                38.6
+              ],
+              [
+                -12.8,
+                1.02,
+                39.2
+              ]
+            ],
+            "yaw": [
+              0.4806,
+              0.6806
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -25.8,
+                0.98,
+                19.7
+              ],
+              [
+                -25.2,
+                1.02,
+                20.3
+              ]
+            ],
+            "yaw": [
+              -2.661,
+              -2.461
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "blue",
+        "garage"
+      ],
+      "reason": "attacker area at Blue callout (port:blue), player spawn in scenarios/creator-icebox-mid-to-a.json; defender area at Garage callout (port:garage), 13.5 m from the dot; areas are 22.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "pipes-vs-nest",
+      "name": "Pipes vs Nest",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -9.05,
+                0.98,
+                50.15
+              ],
+              [
+                -8.15,
+                1.02,
+                51.05
+              ]
+            ],
+            "yaw": [
+              -2.0989,
+              -1.8989
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                11.55,
+                0.98,
+                59.55
+              ],
+              [
+                12.45,
+                1.02,
+                60.45
+              ]
+            ],
+            "yaw": [
+              1.0427,
+              1.2427
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "pipes",
+        "nest"
+      ],
+      "reason": "attacker area at Pipes callout (port:pipes), player spawn in scenarios/creator-icebox-drill-a-pre-aim.json; defender area at Nest callout (port:nest), 7.2 m from the dot; areas are 22.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 4.9 m); defender side has no drill source."
+    },
+    {
+      "id": "kitchen-vs-hall",
+      "name": "Kitchen vs Hall",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                34.05,
+                4.6844,
+                19.55
+              ],
+              [
+                34.95,
+                4.7244,
+                20.45
+              ]
+            ],
+            "yaw": [
+              0.0717,
+              0.2717
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                30.3,
+                4.6844,
+                -2.08
+              ],
+              [
+                31.2,
+                4.7244,
+                -1.18
+              ]
+            ],
+            "yaw": [
+              -3.0699,
+              -2.8699
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "kitchen",
+        "hall"
+      ],
+      "reason": "attacker area at Kitchen callout (port:kitchen), 2.3 m from the dot; defender area at Hall callout (port:hall), spawner 'Hall (high)' in scenarios/icebox-b-attack-pre-aim.json, authored pre-aim 1.67 rad; areas are 22 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 4.6 m); attacker side has no drill source."
+    },
+    {
+      "id": "nest-vs-site",
+      "name": "Nest vs Site",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                14.45,
+                0.98,
+                68.95
+              ],
+              [
+                14.75,
+                1.02,
+                69.25
+              ]
+            ],
+            "yaw": [
+              -1.959,
+              -1.759
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                34.05,
+                1.98,
+                74.55
+              ],
+              [
+                34.95,
+                2.02,
+                75.45
+              ]
+            ],
+            "yaw": [
+              1.1826,
+              1.3826
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "nest",
+        "s-site"
+      ],
+      "reason": "attacker area at Nest callout (port:nest), spawner 'Holder 1' in scenarios/creator-icebox-drill-a-pre-aim.json, authored pre-aim 0.9 rad; defender area at Site callout (port:site), 11.3 m from the dot; areas are 20.8 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "pipes-vs-belt",
+      "name": "Pipes vs Belt",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -8.9,
+                0.98,
+                50.3
+              ],
+              [
+                -8.3,
+                1.02,
+                50.9
+              ]
+            ],
+            "yaw": [
+              2.6739,
+              2.8739
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -18.3,
+                0.98,
+                74.7
+              ],
+              [
+                -17.7,
+                1.02,
+                75.3
+              ]
+            ],
+            "yaw": [
+              -0.4677,
+              -0.2677
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "pipes",
+        "belt"
+      ],
+      "reason": "attacker area at Pipes callout (port:pipes), player spawn in scenarios/creator-icebox-drill-a-pre-aim.json; defender area at Belt callout (port:belt), 10 m from the dot; areas are 26.1 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "green-vs-yellow",
+      "name": "Green vs Yellow",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -7.45,
+                0.98,
+                1.55
+              ],
+              [
+                -6.55,
+                1.02,
+                2.45
+              ]
+            ],
+            "yaw": [
+              -0.5389,
+              -0.3389
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                4.05,
+                6.0016,
+                -22.95
+              ],
+              [
+                4.95,
+                6.0416,
+                -22.05
+              ]
+            ],
+            "yaw": [
+              2.6027,
+              2.8027
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "green",
+        "yellow"
+      ],
+      "reason": "attacker area at Green callout (port:green), player spawn in scenarios/icebox-b-attack-pre-aim.json; defender area at Yellow callout (port:yellow), 5.2 m from the dot; areas are 27.1 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "site-2-vs-snowman",
+      "name": "Site 2 vs Snowman",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                20.24,
+                5.2022,
+                -16.49
+              ],
+              [
+                20.54,
+                5.2422,
+                -16.19
+              ]
+            ],
+            "yaw": [
+              -1.4207,
+              -1.2207
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                44.29,
+                0.9883,
+                -22.71
+              ],
+              [
+                44.71,
+                1.1167,
+                -22.29
+              ]
+            ],
+            "yaw": [
+              1.7209,
+              1.9209
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "s-site",
+        "snowman"
+      ],
+      "reason": "attacker area at Site 2 callout (port:site-2), spawner 'Holder 10' in scenarios/creator-icebox-drill-b-pre-aim-2.json, authored pre-aim 2.4 rad; defender area at Snowman callout (port:snowman), 4.9 m from the dot; areas are 24.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 2.2 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "pallet-vs-boiler",
+      "name": "Pallet vs Boiler",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                19.32,
+                0.98,
+                37.32
+              ],
+              [
+                19.68,
+                1.02,
+                37.68
+              ]
+            ],
+            "yaw": [
+              -1.2998,
+              -1.0998
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                33.51,
+                3.6077,
+                31.8
+              ],
+              [
+                33.87,
+                3.8768,
+                32.16
+              ]
+            ],
+            "yaw": [
+              1.8418,
+              2.0418
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "pallet",
+        "boiler"
+      ],
+      "reason": "attacker area at Pallet callout (port:pallet), 7.2 m from the dot; defender area at Boiler callout (port:boiler), spawner 'Holder 8' in scenarios/creator-icebox-mid-to-a.json, authored pre-aim 1.72 rad; areas are 15.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 2.5 m); attacker side has no drill source."
+    },
+    {
+      "id": "hall-vs-site-2",
+      "name": "Hall vs Site 2",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                30.3,
+                4.6844,
+                -2.08
+              ],
+              [
+                31.2,
+                4.7244,
+                -1.18
+              ]
+            ],
+            "yaw": [
+              0.3212,
+              0.5212
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                26.55,
+                4.8651,
+                -10.45
+              ],
+              [
+                27.45,
+                4.983,
+                -9.55
+              ]
+            ],
+            "yaw": [
+              -2.8204,
+              -2.6204
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "hall",
+        "s-site"
+      ],
+      "reason": "attacker area at Hall callout (port:hall), spawner 'Hall (high)' in scenarios/icebox-b-attack-pre-aim.json, authored pre-aim 1.67 rad; defender area at Site 2 callout (port:site-2), 7.4 m from the dot; areas are 9.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.7 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "hut-vs-back",
+      "name": "Hut vs Back",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                46.7,
+                0.98,
+                9.7
+              ],
+              [
+                47.3,
+                1.02,
+                10.3
+              ]
+            ],
+            "yaw": [
+              0.1187,
+              0.3187
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                41.7,
+                0.98,
+                -12.8
+              ],
+              [
+                42.3,
+                1.02,
+                -12.2
+              ]
+            ],
+            "yaw": [
+              -3.0229,
+              -2.8229
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "hut",
+        "back"
+      ],
+      "reason": "attacker area at Hut callout (port:hut), 5.2 m from the dot; defender area at Back callout (port:back), 10 m from the dot; areas are 23 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "hut-vs-spawn-2",
+      "name": "Hut vs Spawn 2",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                44.32,
+                1.23,
+                14.82
+              ],
+              [
+                44.68,
+                1.27,
+                15.18
+              ]
+            ],
+            "yaw": [
+              -2.4775,
+              -2.2775
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                62.21,
+                3.48,
+                33.49
+              ],
+              [
+                62.57,
+                3.52,
+                33.85
+              ]
+            ],
+            "yaw": [
+              0.6641,
+              0.8641
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "hut",
+        "spawn"
+      ],
+      "reason": "attacker area at Hut callout (port:hut), 0.9 m from the dot; defender area at Spawn 2 callout (port:spawn-2), spawner 'Holder 14' in scenarios/creator-icebox-mid-to-a.json, authored pre-aim 1.64 rad; areas are 25.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.6 m, defender 5 m); attacker side has no drill source."
+    }
+  ]
+}

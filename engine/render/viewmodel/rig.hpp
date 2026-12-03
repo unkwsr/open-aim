@@ -1,0 +1,73 @@
+#pragma once
+
+#include <glm/gtc/quaternion.hpp>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace av::vm {
+
+struct Bone {
+    glm::vec3 position{0};
+    glm::quat rotation{1, 0, 0, 0};
+    glm::vec3 scale{1};
+};
+
+using Pose = std::vector<Bone>;
+
+struct Rig {
+    std::vector<std::string> names;
+    std::vector<int> parents;
+    Pose bind;
+    std::vector<glm::mat4> inverse;
+
+    [[nodiscard]] int index(std::string_view name) const;
+    [[nodiscard]] std::vector<glm::mat4> world(const Pose& pose) const;
+};
+
+struct Frames {
+    std::size_t a{};
+    std::size_t b{};
+    float alpha{};
+};
+
+[[nodiscard]] Frames frames(float seconds, float duration, std::size_t count, bool loop);
+[[nodiscard]] glm::quat quaternion(const glm::vec4& xyzw);
+[[nodiscard]] std::span<const std::byte> section(const nlohmann::json& manifest,
+    std::span<const std::byte> bytes, const std::string& key);
+
+template <typename T>
+std::vector<T> take(std::span<const std::byte>& bytes, std::size_t count)
+{
+    if (count > bytes.size() / sizeof(T)) {
+        throw std::runtime_error("Truncated viewmodel data");
+    }
+    std::vector<T> values(count);
+    if (count) {
+        std::memcpy(values.data(), bytes.data(), count * sizeof(T));
+        bytes = bytes.subspan(count * sizeof(T));
+    }
+    return values;
+}
+
+struct Clip {
+    std::vector<int> bones;
+    std::vector<float> values;
+    float duration{};
+    std::size_t count{};
+    std::size_t stride{7};
+
+    void sample(float time, bool loop, Pose& pose) const;
+};
+
+[[nodiscard]] Rig read_rig(const nlohmann::json& spec);
+[[nodiscard]] Clip read_clip(const nlohmann::json& spec, std::span<const std::byte> data,
+                             const Rig& rig);
+
+}

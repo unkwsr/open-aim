@@ -1,0 +1,801 @@
+{
+  "map": "infinity",
+  "setups": [
+    {
+      "id": "a-main-vs-a-narrow-bridge",
+      "name": "A - Main vs A - Narrow bridge",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                13.02,
+                11.98,
+                -43.28
+              ],
+              [
+                13.38,
+                12.02,
+                -42.92
+              ]
+            ],
+            "yaw": [
+              0.999,
+              1.199
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -11.28,
+                7.98,
+                -55.68
+              ],
+              [
+                -10.92,
+                8.02,
+                -55.32
+              ]
+            ],
+            "yaw": [
+              -2.1426,
+              -1.9426
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-main",
+        "a-narrow-bridge"
+      ],
+      "reason": "attacker area at A - Main callout (infinity:a-main), spawner 'A Main 7' in scenarios/abyss-a-main-pre-aim-easy.json, authored pre-aim -2.3 rad; defender area at A - Narrow bridge callout (infinity:a-narrow-bridge), spawner 'A Site 4' in scenarios/abyss-a-main-pre-aim-easy.json, authored pre-aim -2.18 rad; areas are 27.3 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 0.7 m, defender 5 m)."
+    },
+    {
+      "id": "b-site-vs-b-side-path",
+      "name": "B - Site vs B - Side path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -6.2544,
+                6.98,
+                26.1852
+              ],
+              [
+                -5.3544,
+                7.02,
+                27.0852
+              ]
+            ],
+            "yaw": [
+              1.455,
+              1.655
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -27.33,
+                7.98,
+                25.97
+              ],
+              [
+                -26.67,
+                8.2298,
+                26.63
+              ]
+            ],
+            "yaw": [
+              -1.6866,
+              -1.4866
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-site",
+        "b-side-path"
+      ],
+      "reason": "attacker area at B - Site callout (infinity:b-site), 18.6 m from the dot; defender area at B - Side path callout (infinity:b-side-path), spawner 'Mid 9' in scenarios/abyss-mid-to-b-pre-aim-easy.json, authored pre-aim -0.98 rad; areas are 21.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-site-vs-a-security",
+      "name": "A - Site vs A - Security",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -8.7,
+                11.98,
+                -45.8
+              ],
+              [
+                -8.1,
+                12.02,
+                -45.2
+              ]
+            ],
+            "yaw": [
+              1.0945,
+              1.2945
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -28.6044,
+                7.98,
+                -53.6648
+              ],
+              [
+                -28.0044,
+                8.02,
+                -53.0648
+              ]
+            ],
+            "yaw": [
+              -2.0471,
+              -1.8471
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-site",
+        "a-security"
+      ],
+      "reason": "attacker area at A - Site callout (infinity:a-site), spawner 'A Site 2' in scenarios/abyss-a-main-pre-aim-easy.json, authored pre-aim -2.05 rad; defender area at A - Security callout (infinity:a-security), 4.6 m from the dot; areas are 21.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.6 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "b-main-vs-b-dangerous-path",
+      "name": "B - Main vs B - Dangerous path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                17,
+                3.98,
+                42
+              ],
+              [
+                17.6,
+                4.02,
+                42.6
+              ]
+            ],
+            "yaw": [
+              1.9922,
+              2.1922
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -3.6044,
+                9.98,
+                53.8352
+              ],
+              [
+                -3.0044,
+                10.02,
+                54.4352
+              ]
+            ],
+            "yaw": [
+              -1.1494,
+              -0.9494
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-main",
+        "b-dangerous-path"
+      ],
+      "reason": "attacker area at B - Main callout (infinity:b-main), spawner 'A Main 1' in scenarios/abyss-b-main-cliff-route-pre-aim-hard.json, authored pre-aim -0.83 rad; defender area at B - Dangerous path callout (infinity:b-dangerous-path), 11.2 m from the dot; areas are 23.8 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "b-dangerous-path-vs-b-lookout",
+      "name": "B - Dangerous path vs B - Lookout",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -1.2544,
+                5.98,
+                51.1852
+              ],
+              [
+                -0.3544,
+                6.02,
+                52.0852
+              ]
+            ],
+            "yaw": [
+              1.2097,
+              1.4097
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -20.55,
+                5.98,
+                46.25
+              ],
+              [
+                -20.25,
+                6.02,
+                46.55
+              ]
+            ],
+            "yaw": [
+              -1.9319,
+              -1.7319
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-dangerous-path",
+        "b-lookout"
+      ],
+      "reason": "attacker area at B - Dangerous path callout (infinity:b-dangerous-path), 10.4 m from the dot; defender area at B - Lookout callout (infinity:b-lookout), spawner 'A Site 12' in scenarios/abyss-b-main-cliff-route-pre-aim-hard.json, authored pre-aim -1.28 rad; areas are 20.3 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 4.9 m); attacker side has no drill source."
+    },
+    {
+      "id": "mid-library-vs-mid-top-ramp",
+      "name": "Mid - Library vs Mid - Top ramp",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -2.75,
+                7.98,
+                3.95
+              ],
+              [
+                -2.45,
+                8.02,
+                4.25
+              ]
+            ],
+            "yaw": [
+              0.9289,
+              1.1289
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -23.7544,
+                9.98,
+                -8.8148
+              ],
+              [
+                -22.8544,
+                10.02,
+                -7.9148
+              ]
+            ],
+            "yaw": [
+              -2.2127,
+              -2.0127
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Library callout (infinity:mid-library), spawner 'Mid 2' in scenarios/abyss-mid-to-b-pre-aim-easy.json, authored pre-aim -1.09 rad; defender area at Mid - Top ramp callout (infinity:mid-top-ramp), 0.8 m from the dot; areas are 24.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "mid-corner-vs-mid-skybridge",
+      "name": "Mid - Corner vs Mid - Skybridge",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                21.2456,
+                7.98,
+                6.1852
+              ],
+              [
+                22.1456,
+                8.02,
+                7.0852
+              ]
+            ],
+            "yaw": [
+              0.9548,
+              1.1548
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -0.85,
+                11.98,
+                -6.35
+              ],
+              [
+                0.05,
+                12.02,
+                -5.45
+              ]
+            ],
+            "yaw": [
+              -2.1868,
+              -1.9868
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Corner callout (infinity:mid-corner), 15.1 m from the dot; defender area at Mid - Skybridge callout (infinity:mid-skybridge), spawner 'Mid 1' in scenarios/abyss-mid-to-b-pre-aim-easy.json, authored pre-aim -1.31 rad; areas are 25.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-lookout-vs-a-side-path",
+      "name": "A - Lookout vs A - Side path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -3.58,
+                11.98,
+                -34.48
+              ],
+              [
+                -3.22,
+                12.02,
+                -34.12
+              ]
+            ],
+            "yaw": [
+              1.7606,
+              1.9606
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -23.4844,
+                9.98,
+                -28.5448
+              ],
+              [
+                -23.1244,
+                10.02,
+                -28.1848
+              ]
+            ],
+            "yaw": [
+              -1.381,
+              -1.181
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-lookout",
+        "a-side-path"
+      ],
+      "reason": "attacker area at A - Lookout callout (infinity:a-lookout), spawner 'A Site 10' in scenarios/abyss-a-main-pre-aim-easy.json, authored pre-aim -1.86 rad; defender area at A - Side path callout (infinity:a-side-path), 1.3 m from the dot; areas are 20.8 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 3.5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "b-lobby-vs-b-main",
+      "name": "B - Lobby vs B - Main",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                26.2456,
+                3.98,
+                31.1852
+              ],
+              [
+                27.1456,
+                4.02,
+                32.0852
+              ]
+            ],
+            "yaw": [
+              2.1477,
+              2.3477
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                13.03,
+                3.98,
+                42.13
+              ],
+              [
+                13.57,
+                4.02,
+                42.67
+              ]
+            ],
+            "yaw": [
+              -0.9939,
+              -0.7939
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-lobby",
+        "b-main"
+      ],
+      "reason": "attacker area at B - Lobby callout (infinity:b-lobby), 14.4 m from the dot; defender area at B - Main callout (infinity:b-main), spawner 'A Main 2' in scenarios/abyss-b-main-cliff-route-pre-aim-hard.json, authored pre-aim -0.97 rad; areas are 17.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.9 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-lobby-vs-a-main",
+      "name": "A - Lobby vs A - Main",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                36.05,
+                7.98,
+                -22.85
+              ],
+              [
+                36.95,
+                8.02,
+                -21.95
+              ]
+            ],
+            "yaw": [
+              0.7429,
+              0.9429
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                23.7456,
+                7.98,
+                -33.8148
+              ],
+              [
+                24.6456,
+                8.02,
+                -32.9148
+              ]
+            ],
+            "yaw": [
+              -2.3987,
+              -2.1987
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-lobby",
+        "a-main"
+      ],
+      "reason": "attacker area at A - Lobby callout (infinity:a-lobby), player spawn in scenarios/abyss-a-main-pre-aim-easy.json; defender area at A - Main callout (infinity:a-main), 9 m from the dot; areas are 16.5 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "a-side-path-vs-a-secret-passage",
+      "name": "A - Side path vs A - Secret passage",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -21.0144,
+                9.98,
+                -33.5748
+              ],
+              [
+                -20.5944,
+                10.02,
+                -33.1548
+              ]
+            ],
+            "yaw": [
+              1.9899,
+              2.1899
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -38.7544,
+                9.98,
+                -23.8148
+              ],
+              [
+                -37.8544,
+                10.02,
+                -22.9148
+              ]
+            ],
+            "yaw": [
+              -1.1517,
+              -0.9517
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-side-path",
+        "a-secret-passage"
+      ],
+      "reason": "attacker area at A - Side path callout (infinity:a-side-path), 6.5 m from the dot; defender area at A - Secret passage callout (infinity:a-secret-passage), 14.4 m from the dot; areas are 20.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 4.6 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "attacker-spawn-vs-a-lobby",
+      "name": "Attacker spawn vs A - Lobby",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                56.5156,
+                7.651,
+                -1.0448
+              ],
+              [
+                56.8756,
+                7.781,
+                -0.6848
+              ]
+            ],
+            "yaw": [
+              0.6533,
+              0.8533
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                36.32,
+                7.98,
+                -22.58
+              ],
+              [
+                36.68,
+                8.02,
+                -22.22
+              ]
+            ],
+            "yaw": [
+              -2.4883,
+              -2.2883
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "attacker-spawn",
+        "a-lobby"
+      ],
+      "reason": "attacker area at Attacker spawn callout (infinity:attacker-spawn), 11.2 m from the dot; defender area at A - Lobby callout (infinity:a-lobby), player spawn in scenarios/abyss-a-main-pre-aim-easy.json; areas are 29.5 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.9 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "attacker-spawn-vs-mid-skybridge",
+      "name": "Attacker spawn vs Mid - Skybridge",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                34.75,
+                7.98,
+                -15.95
+              ],
+              [
+                35.65,
+                8.02,
+                -15.05
+              ]
+            ],
+            "yaw": [
+              1.9698,
+              2.1698
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                26.2456,
+                7.98,
+                -11.3148
+              ],
+              [
+                27.1456,
+                8.02,
+                -10.4148
+              ]
+            ],
+            "yaw": [
+              -1.1718,
+              -0.9718
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "attacker-spawn",
+        "mid"
+      ],
+      "reason": "attacker area at Attacker spawn callout (infinity:attacker-spawn), player spawn in scenarios/abyss-mid-to-b-pre-aim-easy.json; defender area at Mid - Skybridge callout (infinity:mid-skybridge), 22 m from the dot; areas are 9.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "a-secret-passage-vs-defender-spawn",
+      "name": "A - Secret passage vs Defender spawn",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -43.6044,
+                9.98,
+                -28.6648
+              ],
+              [
+                -43.0044,
+                10.02,
+                -28.0648
+              ]
+            ],
+            "yaw": [
+              2.5779,
+              2.7779
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -53.6044,
+                9.98,
+                -8.6648
+              ],
+              [
+                -53.0044,
+                10.02,
+                -8.0648
+              ]
+            ],
+            "yaw": [
+              -0.5636,
+              -0.3636
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-secret-passage",
+        "defender-spawn"
+      ],
+      "reason": "attacker area at A - Secret passage callout (infinity:a-secret-passage), 10.5 m from the dot; defender area at Defender spawn callout (infinity:defender-spawn), 1.3 m from the dot; areas are 22.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "skins": [
+    {
+      "family": "prelude-chaos-vandal",
+      "weapon": "vandal",
+      "name": "Prelude to Chaos Vandal",
+      "media": "prelude-chaos-vandal",
+      "vfx": "data/skins/prelude-chaos-vandal.vfx.json",
+      "audio": { "fire": "fire", "fireVariants": 5, "fireGain": 0.8, "killExtension": ".mp3", "killGain": 0.65 },
+      "variants": [
+        { "id": "prelude-chaos-vandal-standard", "label": "Standard", "swatch": "#fb2d1f", "chroma": "standard" },
+        { "id": "prelude-chaos-vandal-green", "label": "Variant 1 Green", "swatch": "#36e07a", "chroma": "green" },
+        { "id": "prelude-chaos-vandal-white", "label": "Variant 2 White", "swatch": "#e6f2c8", "chroma": "white" },
+        { "id": "prelude-chaos-vandal-blue", "label": "Variant 3 Blue", "swatch": "#4a5cf0", "chroma": "blue" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+#pragma once
+
+#include "av/net/rewind.hpp"
+#include "av/sim/hitscan.hpp"
+
+#include <memory>
+#include <functional>
+
+namespace av::net {
+
+struct PlayerMove {
+    std::uint64_t id = 0;
+    sim::PlayerInput input;
+};
+
+using PredictMove = std::function<PlayerState(PlayerState, const sim::PlayerInput&)>;
+
+[[nodiscard]] PlayerState predict_placeholder_move(PlayerState state, const sim::PlayerInput& input);
+
+class RoomSimulation {
+public:
+    virtual ~RoomSimulation() = default;
+    virtual PlayerStates step(Tick tick, const std::array<PlayerMove, roomCapacity>& moves) = 0;
+    virtual Hitboxes hitboxes(const PlayerStates& state) const = 0;
+    virtual std::uint64_t fire(const PlayerMove& shooter, sim::ShotInput shot,
+                               const Hitboxes& targets) = 0;
+    virtual void finish_tick() {}
+    virtual void personalize(Snapshot&, std::size_t) const {}
+    [[nodiscard]] virtual std::uint32_t round() const { return 0; }
+    [[nodiscard]] virtual bool finished() const { return false; }
+    [[nodiscard]] virtual std::size_t duel_storage_bytes() const { return 0; }
+    [[nodiscard]] virtual std::string_view setup_id() const { return {}; }
+};
+
+using SimulationFactory = std::function<std::unique_ptr<RoomSimulation>(
+    std::string_view map, std::string_view mode)>;
+
+// The admin client retries with the same nonce while collision loads.
+struct MapLoading {};
+
+struct MovementMap {
+    sim::CollisionWorld collision;
+    std::array<sim::PlayerState, roomCapacity> spawns;
+    sim::ProjectileWorld projectiles{};
+};
+
+[[nodiscard]] PlayerState predict_movement(PlayerState state, const sim::PlayerInput& input,
+                                            const sim::MovementRules& rules,
+                                            const sim::CollisionWorld& world,
+                                            std::string_view weapon = "vandal",
+                                            double zoomMoveRatio = 1);
+[[nodiscard]] std::unique_ptr<RoomSimulation> make_movement_simulation(
+    std::shared_ptr<const MovementMap> map, const sim::MovementRules& rules);
+
+[[nodiscard]] std::unique_ptr<RoomSimulation> make_placeholder_simulation(std::string_view map,
+                                                                         std::string_view mode);
+
+} // namespace av::net

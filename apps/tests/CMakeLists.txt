@@ -1,0 +1,129 @@
+find_package(doctest CONFIG REQUIRED)
+
+add_executable(aimval_tests
+    core_tests.cpp
+    sim_collision.cpp
+    sim_movement.cpp
+    sim_trace.cpp
+    sim_weapons.cpp
+    sim_weapon_trace.cpp
+    sim_weapon_benchmark.cpp
+    sim_scene_doc_tests.cpp
+    sim_studio_tests.cpp
+    sim_drill_tests.cpp
+    sim_drill_trace.cpp
+    net_moves.cpp
+    duel_round.cpp
+    net_duel.cpp
+    net_movement_snapshot.cpp
+    net_rewind.cpp
+    net_rooms.cpp
+    net_transport.cpp
+)
+# Allow the trace entry point to dispatch normal doctest invocations.
+set_property(SOURCE core_tests.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimval_doctest_main)
+set_property(SOURCE sim_trace.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimval_movement_main)
+set_property(SOURCE sim_weapon_trace.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimval_weapon_main)
+target_link_libraries(aimval_tests PRIVATE doctest::doctest av_sim av_core av_net)
+if(NOT AIMVAL_HEADLESS)
+    target_sources(aimval_tests PRIVATE ui_rml_tests.cpp)
+    target_link_libraries(aimval_tests PRIVATE av_ui)
+    target_sources(aimval_tests PRIVATE
+        ui_rml_screens2_tests.cpp
+        ../../game/screens/i18n.cpp
+        ../../game/screens/ui_preferences.cpp
+        ../../game/screens/sens_tools.cpp
+        ../../game/screens/valorant_preview.cpp
+        ../../game/screens/collection_catalog.cpp
+    )
+    target_include_directories(aimval_tests PRIVATE ../../game/screens)
+    target_sources(aimval_tests PRIVATE ui_settings_tests.cpp)
+    target_link_libraries(aimval_tests PRIVATE av_player_settings)
+    target_sources(aimval_tests PRIVATE
+        assets_image_tests.cpp
+        assets_pack_tests.cpp
+        assets_scene_tests.cpp
+        input_tests.cpp
+        latency_tests.cpp
+        server_tests.cpp
+        render_free_camera_tests.cpp
+        render_pvs_tests.cpp
+        render_agent_tests.cpp
+        render_viewmodel_tests.cpp
+        render_viewmodel_crosshair_tests.cpp
+        render_vfx_tests.cpp
+        ../client/map_session.cpp
+    )
+    target_link_libraries(aimval_tests PRIVATE av_assets av_input av_latency av_render
+        meshoptimizer::meshoptimizer zstd::libzstd d3d11)
+    target_sources(aimval_tests PRIVATE playfix_tests.cpp ../client/drill_session.cpp
+        ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
+        creator_map_tests.cpp)
+    target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32)
+endif()
+target_compile_definitions(aimval_tests PRIVATE
+    AV_TEST_SOURCE_ROOT="${PROJECT_SOURCE_DIR}"
+    AV_TEST_SCRATCH="${PROJECT_SOURCE_DIR}/build/tmp/aimval-tests-${CMAKE_BUILD_TYPE}"
+    AV_TEST_SOURCE="${PROJECT_SOURCE_DIR}"
+    AV_UPSTREAM_DIR="${PROJECT_SOURCE_DIR}/.upstream/open-aim"
+)
+add_test(NAME aimval_tests COMMAND aimval_tests)
+add_test(NAME aimval_map_collision COMMAND aimval_tests --check-map-collision)
+set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+foreach(trace walk strafe jump crouch shift wall step)
+    add_test(NAME aimval_trace_${trace}
+        COMMAND aimval_tests --trace "${PROJECT_SOURCE_DIR}/traces/ascent-${trace}.jsonl")
+    set_tests_properties(aimval_trace_${trace} PROPERTIES
+        SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+endforeach()
+foreach(weapon vandal phantom sheriff operator)
+    add_test(NAME aimval_shot_${weapon}
+        COMMAND aimval_tests --trace "${PROJECT_SOURCE_DIR}/traces/shot-${weapon}.jsonl")
+endforeach()
+
+add_test(NAME aimval_drill_traces COMMAND aimval_tests --trace)
+set_tests_properties(aimval_drill_traces PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+
+add_executable(aimval_drills sim_scene_doc_cli.cpp sim_drill_cli.cpp)
+set_property(SOURCE sim_scene_doc_cli.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS main=aimval_scene_doc_main)
+target_link_libraries(aimval_drills PRIVATE av_sim av_core)
+target_compile_definitions(aimval_drills PRIVATE AV_TEST_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
+
+add_test(NAME aimval_net_simulator COMMAND aimval_netbot --simulate)
+set_tests_properties(aimval_net_simulator PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+    SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain)
+
+if(AIMVAL_HEADLESS)
+    return()
+endif()
+
+add_executable(aimval_audio_tests audio_tests.cpp ../client/drill_audio.cpp)
+target_link_libraries(aimval_audio_tests PRIVATE doctest::doctest av_sim av_audio)
+target_compile_definitions(aimval_audio_tests PRIVATE AV_TEST_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
+add_test(NAME aimval_audio_tests COMMAND aimval_audio_tests)
+add_executable(aimval_audio_local_skin_tests audio_local_skin_tests.cpp)
+target_link_libraries(aimval_audio_local_skin_tests PRIVATE doctest::doctest av_audio)
+target_compile_definitions(aimval_audio_local_skin_tests PRIVATE
+    AV_TEST_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
+add_test(NAME aimval_audio_local_skin_tests COMMAND aimval_audio_local_skin_tests)
+
+find_program(AIMVAL_NODE node REQUIRED)
+add_test(NAME aimval_studio_upstream
+    COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/studio/verify-upstream.mjs"
+        --fixtures "${PROJECT_SOURCE_DIR}/apps/tests/fixtures/studio"
+        --aimval-drills $<TARGET_FILE:aimval_drills>)
+set_tests_properties(aimval_studio_upstream PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+add_test(NAME aimval_fpgraph_reference
+    COMMAND "${AIMVAL_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/render_viewmodel_reference.mjs"
+        "$<TARGET_FILE:aimval_tests>"
+        "${PROJECT_BINARY_DIR}/../tmp/fpgraph-reference.json" "${PROJECT_SOURCE_DIR}")
+set_tests_properties(aimval_fpgraph_reference PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+add_executable(aimval_installer_tests installer_tests.cpp)
+set_property(TARGET aimval_installer_tests PROPERTY MSVC_RUNTIME_LIBRARY
+    "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_link_libraries(aimval_installer_tests PRIVATE av_installer_common)
+add_test(NAME aimval_installer_tests
+    COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/release/test-installer.mjs"
+        "$<TARGET_FILE:aimval_installer_tests>" "${PROJECT_SOURCE_DIR}/build/tmp")
+set_tests_properties(aimval_installer_tests PROPERTIES TIMEOUT 60)

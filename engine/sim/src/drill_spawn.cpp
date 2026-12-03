@@ -1,0 +1,542 @@
+#include "drill_runtime.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <glm/geometric.hpp>
+
+namespace av::sim::drill_detail {
+
+Vec3 point(const nlohmann::json& object)
+{
+    return {object.at("x"), object.at("y"), object.at("z")};
+}
+
+SceneRange range(const nlohmann::json& array)
+{
+    return {array.at(0), array.at(1)};
+}
+
+namespace {
+
+const SceneActor& actor(const SceneDoc& doc, std::string_view id)
+{
+    const auto it = std::ranges::find(doc.actors, id, &SceneActor::id);
+    if (it == doc.actors.end()) {
+        throw std::runtime_error("Unknown drill actor: " + std::string(id));
+    }
+    return *it;
+}
+
+template<class Behavior>
+const Behavior* behavior_of(const SceneActor& actor)
+{
+    for (const auto& entry : actor.behaviors) {
+        if (const auto* behavior = entry.as<Behavior>()) {
+            return behavior;
+        }
+    }
+    return nullptr;
+}
+
+bool is_latched(const SceneActor& actor)
+{
+    return behavior_of<RespawnBehavior>(actor) || behavior_of<CrossBehavior>(actor);
+}
+
+double orient(Vec3 a, Vec3 b, Vec3 c)
+{
+    return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47882-47936) @f74986c
+bool gate_open(SpawnGate& gate, std::span<const Bot> bots, std::string_view id,
+               Random& rng, SceneRange delay, double& nextAt, const Frame& frame)
+{
+    if (gate.trigger && !gate.crossed) {
+        const auto line = *gate.trigger;
+        const Vec3 a{line.ax, 0, line.az};
+        const Vec3 b{line.bx, 0, line.bz};
+        const Vec3 current{frame.eye.x, 0, frame.eye.z};
+        const auto previous = gate.lastEye;
+        gate.lastEye = current;
+        if (!previous || *previous == current
+            || orient(a, b, *previous) * orient(a, b, current) > 0
+            || orient(*previous, current, a) * orient(*previous, current, b) > 0) {
+            return false;
+        }
+        gate.crossed = true;
+        nextAt = frame.elapsed + rng.range(delay);
+    }
+    if (gate.afterKill.empty()) {
+        return true;
+    }
+    if (!gate.initialized) {
+        gate.initialized = true;
+        if (gate.firstKillDelay) {
+            gate.killWait = frame.elapsed + rng.range(*gate.firstKillDelay);
+        }
+    }
+    if (std::ranges::any_of(bots, [&](const Bot& b) {
+            return b.view.spawnerId == id && b.view.alive;
+        })) {
+        return false;
+    }
+    if (!gate.killWait) {
+        auto seen = gate.killSeen;
+        for (const auto& bot : bots) {
+            if (bot.killedTick > seen
+                && std::ranges::find(gate.afterKill, bot.view.templateId) != gate.afterKill.end()) {
+                seen = bot.killedTick;
+            }
+        }
+        if (seen == gate.killSeen) {
+            return false;
+        }
+        gate.killSeen = seen;
+        gate.killWait = frame.elapsed + rng.range(delay);
+    }
+    if (frame.elapsed < *gate.killWait) {
+        return false;
+    }
+    gate.killWait.reset();
+    nextAt = frame.elapsed;
+    return true;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6992-7011, 47656-47666, 47761-47790) @f74986c
+Vec3 spawn_position(Spawner& spawner, const Frame& frame)
+{
+    const auto& node = *spawner.node;
+    Vec3 position = point(node.position);
+    if (node.kind == SpawnerKind::area) {
+        const Vec3 offset{spawner.rng.range({-0.5, 0.5}) * node.size.x,
+                          spawner.rng.range({-0.5, 0.5}) * node.size.y,
+                          spawner.rng.range({-0.5, 0.5}) * node.size.z};
+        const double yaw = node.rotationY.value_or(0);
+        const double sine = std::sin(yaw);
+        const double cosine = std::cos(yaw);
+        position += Vec3{offset.x * cosine + offset.z * sine, offset.y,
+                         offset.z * cosine - offset.x * sine};
+    }
+    if (node.groundSnap.value_or(false)) {
+        const auto& s = frame.settings;
+        position.y = ground(frame, position, s.groundUp, s.groundDown).value_or(position.y);
+    }
+    return position;
+}
+
+Bot make_bot(const SceneActor& actor, std::string_view spawner, std::uint32_t id,
+             Vec3 position, double yaw, Random rng, const Frame& frame)
+{
+    Bot bot;
+    bot.actor = &actor;
+    bot.rng = rng;
+    bot.fullHealth = actor.health.value_or(actor.body.shape == BodyShape::sphere
+                                         ? 0 : frame.settings.botHealth);
+    bot.homeYaw = yaw;
+    bot.view = {id, actor.id, spawner, &actor.body, position, position, {},
+                yaw, 1, 0, bot.fullHealth, true, true, static_cast<std::uint64_t>(frame.tick)};
+    return bot;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47841-47990) @f74986c
+void step_spawner(Spawner& spawner, std::vector<Bot>& bots, std::uint32_t& lastId,
+                  std::vector<DrillSpawn>& events, const Frame& frame)
+{
+    const auto& node = *spawner.node;
+    const auto can_show = [&] {
+        return spawner.lastShow < 0
+            || frame.elapsed - spawner.lastShow >= node.minShowGap.value_or(0);
+    };
+    for (auto& bot : bots) {
+        if (bot.view.spawnerId == node.id && bot.relocate && can_show()) {
+            bot.view.position = spawn_position(spawner, frame);
+            bot.view.home = bot.view.position;
+            bot.relocate = false;
+            bot.view.visible = bot.view.alive;
+            spawner.lastShow = frame.elapsed;
+            initialize(bot, frame);
+        }
+    }
+    if (!gate_open(spawner.gate, bots, node.id, spawner.rng, node.spawnDelay,
+                   spawner.nextAt, frame)) {
+        return;
+    }
+
+    const bool latched = is_latched(*spawner.actor);
+    const auto belongs = [&](const Bot& bot) { return bot.view.spawnerId == node.id; };
+    if (latched && !spawner.gate.afterKill.empty()) {
+        // The previous dead actor is released when a trade gate opens.
+        for (auto& bot : bots) {
+            if (belongs(bot) && !bot.view.alive) {
+                bot.view.spawnerId = {};
+            }
+        }
+    }
+    const auto count = std::ranges::count_if(bots, [&](const Bot& bot) {
+        return belongs(bot) && (bot.view.alive || latched);
+    });
+    if (count >= node.maxAlive) {
+        spawner.nextAt = -1;
+        return;
+    }
+    if (spawner.nextAt < 0) {
+        spawner.nextAt = frame.elapsed + spawner.rng.range(node.spawnDelay);
+        return;
+    }
+    if (frame.elapsed < spawner.nextAt || !can_show()) {
+        return;
+    }
+    const auto capacity = node.maxAlive - count;
+    const auto batch = node.pacing == "one" || node.minShowGap.value_or(0) > 0 ? 1 : capacity;
+    for (std::int64_t index = 0; index < batch; ++index) {
+        const auto position = spawn_position(spawner, frame);
+        auto bot = make_bot(*spawner.actor, node.id, ++lastId, position,
+            node.rotationY.value_or(0),
+            spawner.rng.fork(static_cast<std::uint32_t>(frame.tick * 1000 + index)), frame);
+        bot.face = node.faceTarget.value_or(false);
+        bot.snap = node.groundSnap.value_or(false);
+        initialize(bot, frame);
+        events.push_back({bot.view.id, bot.view.templateId, bot.view.position});
+        bots.push_back(std::move(bot));
+        spawner.lastShow = frame.elapsed;
+    }
+    const double delay = spawner.rng.range(node.spawnDelay);
+    spawner.nextAt = batch == capacity ? -1 : frame.elapsed + delay;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47465-47493) @f74986c
+int choose_route(Dispatcher& node, std::vector<int> choices)
+{
+    if (node.remaining > 0 && std::ranges::find(choices, node.current) != choices.end()) {
+        --node.remaining;
+        return node.current;
+    }
+    int choice;
+    if (node.order == "sequence") {
+        const auto next = std::ranges::upper_bound(choices, node.current);
+        choice = next == choices.end() ? choices.front() : *next;
+    } else if (node.repeat) {
+        choice = choices[node.pick.index(choices.size())];
+    } else if (node.order == "shuffle") {
+        std::erase_if(node.bag, [&](int item) {
+            return std::ranges::find(choices, item) == choices.end();
+        });
+        if (node.bag.empty()) {
+            node.bag = choices;
+            for (auto i = node.bag.size() - 1; i > 0; --i) {
+                std::swap(node.bag[i], node.bag[node.pick.index(i + 1)]);
+            }
+            if (node.bag.size() > 1 && node.bag.front() == node.current) {
+                std::swap(node.bag.front(), node.bag[1 + node.pick.index(node.bag.size() - 1)]);
+            }
+        }
+        choice = node.bag.front();
+        node.bag.erase(node.bag.begin());
+    } else {
+        if (choices.size() > 1) {
+            std::erase(choices, node.current);
+        }
+        choice = choices[node.pick.index(choices.size())];
+    }
+    node.current = choice;
+    const auto streak = node.routes[choice].streak;
+    node.remaining = static_cast<int>(streak.min + node.pick.index(
+        static_cast<std::size_t>(streak.max - streak.min + 1))) - 1;
+    return choice;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47512-47650) @f74986c
+void step_dispatcher(Dispatcher& node, std::vector<Bot>& bots, std::uint32_t& lastId,
+                     std::vector<DrillSpawn>& events, const Frame& frame)
+{
+    Bot* dead = nullptr;
+    int alive = 0;
+    for (auto& bot : bots) {
+        if (bot.view.spawnerId != node.id) {
+            continue;
+        }
+        if (bot.view.alive && bot.leaveAt >= 0 && frame.elapsed >= bot.leaveAt) {
+            bot.view.alive = bot.view.visible = false;
+            bot.expiredTick = frame.tick;
+        }
+        if (bot.view.alive) {
+            ++alive;
+        } else if (!dead) {
+            dead = &bot;
+        }
+    }
+    if (!gate_open(node.gate, bots, node.id, node.time, node.spawnDelay, node.nextAt, frame)) {
+        return;
+    }
+    if (alive >= node.maxAlive || node.emitted >= node.total || node.routes.empty()) {
+        node.nextAt = -1;
+        return;
+    }
+    if (node.nextAt < 0) {
+        const bool killed = dead && dead->killedTick >= static_cast<std::int64_t>(
+            dead->view.bornTick);
+        node.nextAt = frame.elapsed + node.time.range(
+            killed ? node.killDelay.value_or(node.interval) : node.interval);
+        return;
+    }
+    if (frame.elapsed < node.nextAt) {
+        return;
+    }
+    std::vector<int> choices;
+    for (std::size_t i = 0; i < node.routes.size(); ++i) {
+        const auto& route = node.routes[i];
+        if (!route.point || !std::ranges::any_of(bots, [&](const Bot& b) {
+            return b.view.alive && b.view.spawnerId == node.id && b.view.home == route.position;
+        })) {
+            choices.push_back(static_cast<int>(i));
+        }
+    }
+    if (choices.empty()) {
+        node.nextAt = -1;
+        return;
+    }
+    node.nextAt = -1;
+    const auto& route = node.routes[choose_route(node, std::move(choices))];
+    auto bot = make_bot(*route.actor, node.id, dead ? dead->view.id : ++lastId, route.position,
+                        route.yaw, node.time.fork(++node.emitted), frame);
+    bot.dispatch = true;
+    bot.face = node.face;
+    if (route.stay) {
+        bot.leaveAt = frame.elapsed + bot.rng.range(*route.stay);
+    }
+    initialize(bot, frame);
+    events.push_back({bot.view.id, bot.view.templateId, bot.view.position});
+    if (dead) {
+        *dead = std::move(bot);
+    } else {
+        bots.push_back(std::move(bot));
+    }
+}
+
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 580-600, 1950-1959) @f74986c
+std::vector<Spawner> make_spawners(const SceneDoc& doc, Random random)
+{
+    std::vector<bool> selected(doc.spawners.size(), true);
+    if (const auto& pick = doc.rules.spawnerPick) {
+        std::vector<std::size_t> pool;
+        for (std::size_t i = 0; i < doc.spawners.size(); ++i) {
+            if (std::ranges::find(pick->pool, doc.spawners[i].id) != pick->pool.end()) {
+                pool.push_back(i);
+                selected[i] = false;
+            }
+        }
+        auto rng = random.fork(24301);
+        const auto count = std::min(pool.size(), static_cast<std::size_t>(pick->count));
+        for (std::size_t i = 0; i < count; ++i) {
+            std::swap(pool[i], pool[i + rng.index(pool.size() - i)]);
+            selected[pool[i]] = true;
+        }
+    }
+    std::vector<Spawner> spawners;
+    for (std::size_t i = 0; i < doc.spawners.size(); ++i) {
+        if (selected[i]) {
+            const auto& node = doc.spawners[i];
+            auto rng = random.fork(static_cast<std::uint32_t>(i + 1));
+            const double start = rng.range(node.spawnDelay);
+            SpawnGate gate;
+            gate.trigger = node.trigger;
+            gate.afterKill = node.afterKill;
+            gate.firstKillDelay = node.afterKillFirst;
+            spawners.push_back({&node, &actor(doc, node.actorTemplateId), rng,
+                                std::move(gate), start});
+        }
+    }
+    return spawners;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47341-47426, 47512-47521) @f74986c
+std::vector<Dispatcher> make_dispatchers(const SceneDoc& doc, Random random)
+{
+    std::vector<Dispatcher> result;
+    if (!doc.extras.contains("dispatchers")) {
+        return result;
+    }
+    for (const auto& node : doc.extras.at("dispatchers")) {
+        const auto salt = 1024786432u + static_cast<std::uint32_t>(result.size() * 2);
+        Dispatcher state;
+        state.id = node.at("id");
+        state.order = node.value("order", "random");
+        state.pick = random.fork(salt);
+        state.time = random.fork(salt + 1);
+        state.interval = range(node.at("interval"));
+        state.spawnDelay = node.contains("spawnDelay") ? range(node.at("spawnDelay"))
+                                                       : state.interval;
+        state.maxAlive = std::clamp(node.value("maxAlive", 1), 1, 8);
+        state.total = node.value("total", std::numeric_limits<int>::max());
+        state.face = node.value("faceTarget", false);
+        state.repeat = node.value("repeat", false);
+        if (node.contains("killDelay")) {
+            state.killDelay = range(node.at("killDelay"));
+        }
+        if (node.contains("trigger")) {
+            const auto& a = node.at("trigger").at("a");
+            const auto& b = node.at("trigger").at("b");
+            state.gate.trigger = SpawnerTrigger{a.at("x"), a.at("z"), b.at("x"), b.at("z")};
+        }
+        if (node.contains("afterKill")) {
+            state.gate.afterKill = node.at("afterKill").get<std::vector<std::string>>();
+        }
+        if (node.contains("afterKillFirst")) {
+            const auto& delay = node.at("afterKillFirst");
+            if (delay.is_array()) {
+                state.gate.firstKillDelay = range(delay);
+            } else if (delay == true) {
+                state.gate.firstKillDelay = SceneRange{};
+            }
+        }
+        for (const auto& route : node.at("routes")) {
+            const auto& model = actor(doc, route.at("templateId").get<std::string>());
+            const auto* cross = behavior_of<CrossBehavior>(model);
+            if ((!cross || cross->waypoints.size() < 2) && !route.contains("at")) {
+                continue;
+            }
+            const auto pos = cross && cross->waypoints.size() >= 2
+                ? point(cross->waypoints.front()) : point(route.at("at"));
+            const auto stay = route.contains("stay") ? std::optional(range(route.at("stay")))
+                                                    : std::nullopt;
+            auto streak = route.contains("streak") ? range(route.at("streak")) : SceneRange{1, 1};
+            streak.min = std::clamp(std::floor(streak.min), 1.0, 20.0);
+            streak.max = std::clamp(std::floor(streak.max), 1.0, 20.0);
+            if (streak.min > streak.max) {
+                std::swap(streak.min, streak.max);
+            }
+            state.routes.push_back({&model, pos, route.value("rotationY", 0.0), streak,
+                                    stay, route.value("point", false)});
+        }
+        result.push_back(std::move(state));
+    }
+    return result;
+}
+
+namespace {
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47826-47840) @f74986c
+bool respawns_after_kill(const SceneActor& template_)
+{
+    return std::ranges::any_of(template_.behaviors, [](const Behavior& entry) {
+        const auto* respawn = entry.as<RespawnBehavior>();
+        const auto* cross = entry.as<CrossBehavior>();
+        return (respawn && respawn->respawns()) || (cross && cross->respawn);
+    });
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47826-47840) @f74986c
+bool counts_when_dead(const SceneActor& template_)
+{
+    return std::ranges::any_of(template_.behaviors, [](const Behavior& entry) {
+        return entry.as<RespawnBehavior>() || entry.as<CrossBehavior>();
+    });
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 2820-2831) @f74986c
+bool trade_pending(const SpawnGate& gate, const std::vector<Bot>& bots)
+{
+    if (gate.afterKill.empty()) {
+        return false;
+    }
+    if (gate.killSeen < 0 || gate.killWait) {
+        return true;
+    }
+    return std::ranges::any_of(bots, [&](const Bot& bot) {
+        return std::ranges::find(gate.afterKill, bot.view.templateId) != gate.afterKill.end()
+            && (bot.view.alive || bot.killedTick > gate.killSeen);
+    });
+}
+
+}
+
+// port: app/site/next/js/OkAdunfX.js (beautified 10190-10207) @f74986c
+std::optional<std::uint64_t> targets_total(const SceneDoc& doc,
+                                           const std::vector<Dispatcher>& dispatchers)
+{
+    std::uint64_t total = 0;
+    for (const auto& node : doc.spawners) {
+        const auto found = std::ranges::find(doc.actors, node.actorTemplateId, &SceneActor::id);
+        if (found == doc.actors.end()) {
+            continue;
+        }
+        if (!counts_when_dead(*found) || respawns_after_kill(*found)) {
+            return {};
+        }
+        total += static_cast<std::uint64_t>(std::max<std::int64_t>(0, node.maxAlive));
+    }
+    for (const auto& dispatcher : dispatchers) {
+        if (dispatcher.routes.empty()) {
+            continue;
+        }
+        if (dispatcher.total == std::numeric_limits<int>::max()) {
+            return {};
+        }
+        total += static_cast<std::uint64_t>(std::max(0, dispatcher.total));
+    }
+    return total > 0 ? std::optional(total) : std::nullopt;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 2812-2846), BiMsX6Xn.js (beautified
+// 47651-47655, 47826-47840) @f74986c
+bool targets_exhausted(const std::vector<Bot>& bots, const std::vector<Spawner>& spawners,
+                       const std::vector<Dispatcher>& dispatchers)
+{
+    if (spawners.empty() && dispatchers.empty()) {
+        return false;
+    }
+    for (const auto& spawner : spawners) {
+        if (trade_pending(spawner.gate, bots)) {
+            return false;
+        }
+        const auto& id = spawner.node->id;
+        const bool counts = counts_when_dead(*spawner.actor);
+        std::int64_t held = 0;
+        bool any = false, alive = false;
+        for (const auto& bot : bots) {
+            if (bot.view.spawnerId != id) {
+                continue;
+            }
+            any = true;
+            alive |= bot.view.alive;
+            held += bot.view.alive || counts;
+        }
+        if (held < spawner.node->maxAlive || alive
+            || (respawns_after_kill(*spawner.actor) && any)) {
+            return false;
+        }
+    }
+    for (const auto& dispatcher : dispatchers) {
+        if (trade_pending(dispatcher.gate, bots)) {
+            return false;
+        }
+        const bool alive = std::ranges::any_of(bots, [&](const Bot& bot) {
+            return bot.view.spawnerId == dispatcher.id && bot.view.alive;
+        });
+        if ((!dispatcher.routes.empty() && dispatcher.emitted < dispatcher.total) || alive) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 3298-3459) @f74986c
+void spawn_bots(std::vector<Bot>& bots, std::vector<Spawner>& spawners,
+                std::vector<Dispatcher>& dispatchers, std::uint32_t& lastId,
+                std::vector<DrillSpawn>& events, const Frame& frame)
+{
+    for (auto& bot : bots) {
+        update_facing(bot, frame);
+    }
+    for (auto& spawner : spawners) {
+        step_spawner(spawner, bots, lastId, events, frame);
+    }
+    for (auto& dispatcher : dispatchers) {
+        step_dispatcher(dispatcher, bots, lastId, events, frame);
+    }
+}
+
+}

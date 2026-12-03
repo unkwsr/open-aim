@@ -1,0 +1,3587 @@
+{
+  "upstream": "https://github.com/unkwsr/open-aim.git",
+  "commit": "f74986c5b731826985c9a325efd165d404b0d5b8",
+  "version": "1.4.3",
+  "totals": {
+    "files": 2284,
+    "bytes": 1505791315,
+    "drills": 104,
+    "maps": 11,
+    "viewmodels": 60
+  },
+  "maps": [
+    {
+      "id": "ascent",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 86530100,
+      "displayName": "Ascent",
+      "drills": 16
+    },
+    {
+      "id": "bonsai",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "ropes.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 92007326,
+      "displayName": "Split",
+      "drills": 15
+    },
+    {
+      "id": "duality",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp"
+      ],
+      "bytes": 71969320,
+      "displayName": "Bind",
+      "drills": 6
+    },
+    {
+      "id": "jam",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "ropes.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 60688981,
+      "displayName": "Lotus",
+      "drills": 7
+    },
+    {
+      "id": "juliett",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "surfaces.json"
+      ],
+      "bytes": 80263073,
+      "displayName": "Sunset",
+      "drills": 15
+    },
+    {
+      "id": "pearl-batching",
+      "files": [
+        "mjs"
+      ],
+      "bytes": 2634,
+      "displayName": null,
+      "drills": 0
+    },
+    {
+      "id": "pitt",
+      "files": [
+        "collision.json",
+        "cover.png",
+        "cover.webp",
+        "glb",
+        "lightmap.0.irr.png",
+        "lightmap.0.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp"
+      ],
+      "bytes": 80953794,
+      "displayName": "Pearl",
+      "drills": 6
+    },
+    {
+      "id": "plummet",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "ropes.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 106602872,
+      "displayName": "Summit",
+      "drills": 6
+    },
+    {
+      "id": "port",
+      "files": [
+        "collision.json",
+        "cover.png",
+        "cover.webp",
+        "glb",
+        "lightmap.0.irr.png",
+        "lightmap.0.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "ropes.json",
+        "settings-preview.png",
+        "slice.webp"
+      ],
+      "bytes": 62280724,
+      "displayName": "Icebox",
+      "drills": 6
+    },
+    {
+      "id": "rook",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp"
+      ],
+      "bytes": 97725591,
+      "displayName": "Corrode",
+      "drills": 8
+    },
+    {
+      "id": "triad",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "layer-cnormal.png",
+        "layer-grass.png",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 76793044,
+      "displayName": "Haven",
+      "drills": 13
+    }
+  ],
+  "drills": [
+    {
+      "file": "scenarios/abyss-a-main-pre-aim-easy.json",
+      "name": "Easy-Abyss - A Main, pre-aim",
+      "type": "aim",
+      "mapId": "infinity",
+      "shareCode": "36afa3da2e3134c5",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 3,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/abyss-a-main-pre-aim-hard.json",
+      "name": "Hard-Abyss - A Main, pre-aim",
+      "type": "aim",
+      "mapId": "infinity",
+      "shareCode": "bcc026278b45c206",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/abyss-b-main-cliff-route-pre-aim-hard.json",
+      "name": "Hard-Abyss - B Main cliff route, pre-aim",
+      "type": "aim",
+      "mapId": "infinity",
+      "shareCode": "becafa3cd2560b03",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/abyss-b-main-to-site-pre-aim-easy.json",
+      "name": "Easy-Abyss - B Main to site, pre-aim",
+      "type": "aim",
+      "mapId": "infinity",
+      "shareCode": "10d043eea1794c53",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/abyss-mid-to-b-pre-aim-easy.json",
+      "name": "Easy-Abyss - Mid to B, pre-aim",
+      "type": "aim",
+      "mapId": "infinity",
+      "shareCode": "c0002648f8a2d1e4",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/abyss-mid-to-b-pre-aim-hard.json",
+      "name": "Hard-Abyss - Mid to B, pre-aim",
+      "type": "aim",
+      "mapId": "infinity",
+      "shareCode": "5e7181a5a97d2a8e",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-a-main-attack-pre-aim-easy.json",
+      "name": "Easy-Ascent - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "8bc169307d5a99cd",
+      "schemaVersion": 2,
+      "spawners": 14,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-a-main-attack-pre-aim-hard.json",
+      "name": "Hard-Ascent - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "87a361b2c17e0042",
+      "schemaVersion": 2,
+      "spawners": 14,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-a-retake-pre-aim-easy.json",
+      "name": "Easy-Ascent - A retake, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "1b597bb63a48bf26",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-main-attack-hard.json",
+      "name": "Hard-Ascent - B Main attack",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "1a1342d870923895",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "healOnKill",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-main-attack-pre-aim-easy.json",
+      "name": "Easy-Ascent - B Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "e61b0a6469c91bd9",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 17,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-main-attack-pre-aim-hard.json",
+      "name": "Hard-Ascent - B Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "391210d7bf192c0b",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 17,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-retake-from-ct-pre-aim-easy.json",
+      "name": "Easy-Ascent - B retake from CT, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "49c858ec2fa5ae29",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-retake-from-ct-pre-aim-hard.json",
+      "name": "Hard-Ascent - B retake from CT, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "19c5ea522465b282",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "shooter",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-retake-from-mid-pre-aim-easy.json",
+      "name": "Easy-Ascent - B retake from Mid, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "54145a349a983de4",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-b-retake-from-mid-pre-aim-hard.json",
+      "name": "Hard-Ascent - B retake from Mid, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "c935a7a37b985842",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-dock-hold-vs-flashes-hard.json",
+      "name": "Hard-Ascent - Dock hold vs. flashes",
+      "type": "flash",
+      "mapId": "ascent",
+      "shareCode": "d5a8557a5d9537e3",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 4,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-mid-to-a-short-pre-aim-easy.json",
+      "name": "Easy-Ascent - Mid to A Short, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "b840a9b06efea122",
+      "schemaVersion": 2,
+      "spawners": 15,
+      "actors": 9,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/ascent-mid-to-a-short-pre-aim-hard.json",
+      "name": "Hard-Ascent - Mid to A Short, pre-aim",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "24b56fc3bc3b6f89",
+      "schemaVersion": 2,
+      "spawners": 15,
+      "actors": 9,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/bind-a-attack-through-a-short-easy.json",
+      "name": "Easy-Bind - A attack through A Short",
+      "type": "aim",
+      "mapId": "duality",
+      "shareCode": "9da50a5d6e9f75a6",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/bind-a-attack-through-a-short-hard.json",
+      "name": "Hard-Bind - A attack through A Short",
+      "type": "aim",
+      "mapId": "duality",
+      "shareCode": "a5f55fd4b78ff0f1",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/bind-a-attack-through-showers-easy.json",
+      "name": "Easy-Bind - A attack through Showers",
+      "type": "aim",
+      "mapId": "duality",
+      "shareCode": "34bc05fc77508a79",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/bind-a-attack-through-showers-hard.json",
+      "name": "Hard-Bind - A attack through Showers",
+      "type": "aim",
+      "mapId": "duality",
+      "shareCode": "0663496eae588ad2",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-a-main-attack-pre-aim-easy.json",
+      "name": "Easy-Corrode - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "901ae2e9901e0828",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-a-main-attack-pre-aim-hard.json",
+      "name": "Hard-Corrode - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "7cdde140321c07dd",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-a-split-through-mid-pre-aim-easy.json",
+      "name": "Easy-Corrode - A split through Mid, pre-aim",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "4813a4333b9e69c9",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "limitedAmmo",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-a-split-through-mid-pre-aim-hard.json",
+      "name": "Hard-Corrode - A split through Mid, pre-aim",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "9a8227e19409af93",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-b-attack-from-mid-easy.json",
+      "name": "Easy-Corrode - B attack from Mid",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "1a8c351fd8b269c7",
+      "schemaVersion": 2,
+      "spawners": 22,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-b-attack-from-mid-hard.json",
+      "name": "Hard-Corrode - B attack from Mid",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "f9b26b6cc3b9ac7b",
+      "schemaVersion": 2,
+      "spawners": 22,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-b-main-attack-pre-aim-easy.json",
+      "name": "Easy-Corrode - B Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "0e62efa6521a28b5",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/corrode-b-main-attack-pre-aim-hard.json",
+      "name": "Hard-Corrode - B Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "rook",
+      "shareCode": "74984ecaccc098f7",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-ascent-drill-miss-and-its-gone.json",
+      "name": "Ascent drill miss and its gone",
+      "type": "aim",
+      "mapId": "ascent",
+      "shareCode": "a3739c3c564e4f59",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 27,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-ascent-drill.json",
+      "name": "Ascent drill",
+      "type": "moment",
+      "mapId": "ascent",
+      "shareCode": "d91e59534def4218",
+      "schemaVersion": 2,
+      "spawners": 2,
+      "actors": 5,
+      "behaviors": [
+        "path",
+        "respawn",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "moment"
+      ]
+    },
+    {
+      "file": "scenarios/creator-ascent-mid-hold-snipers.json",
+      "name": "Ascent MID HOLD SNIPERS",
+      "type": "hold",
+      "mapId": "ascent",
+      "shareCode": "9cf512171468e50f",
+      "schemaVersion": 2,
+      "spawners": 2,
+      "actors": 4,
+      "behaviors": [
+        "replay",
+        "shooter",
+        "respawn",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-bind-drill-b-pre-aim.json",
+      "name": "Bind drill b pre aim",
+      "type": "aim",
+      "mapId": "duality",
+      "shareCode": "36ecb7f9d49f052a",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 23,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-bind-drill-mid-to-b.json",
+      "name": "Bind drill MID TO B",
+      "type": "aim",
+      "mapId": "duality",
+      "shareCode": "13db4b071c80c7c7",
+      "schemaVersion": 2,
+      "spawners": 28,
+      "actors": 28,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-haven-a-long-hold.json",
+      "name": "Haven A long HOLD",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "7495fd101ae3bdf1",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 11,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-haven-c-holding-immortal-op.json",
+      "name": "Haven C HOLDING IMMORTAL OP",
+      "type": "hold",
+      "mapId": "triad",
+      "shareCode": "a0eabce7d9360791",
+      "schemaVersion": 2,
+      "spawners": 2,
+      "actors": 2,
+      "behaviors": [
+        "replay",
+        "shooter",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/creator-haven-mid-window-peekers.json",
+      "name": "Haven mid window peekers",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "4197c50212e874f1",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 11,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-icebox-drill-a-pre-aim.json",
+      "name": "Icebox drill A PRE AIM",
+      "type": "aim",
+      "mapId": "port",
+      "shareCode": "fe3d754fd25c37d1",
+      "schemaVersion": 2,
+      "spawners": 33,
+      "actors": 33,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-icebox-drill-b-pre-aim-2.json",
+      "name": "Icebox drill B PRE AIM 2",
+      "type": "aim",
+      "mapId": "port",
+      "shareCode": "a2e2559855580291",
+      "schemaVersion": 2,
+      "spawners": 27,
+      "actors": 27,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-icebox-drill-b-pre-aim.json",
+      "name": "Icebox drill B PRE AIM",
+      "type": "aim",
+      "mapId": "port",
+      "shareCode": "f759aee0c2371d94",
+      "schemaVersion": 2,
+      "spawners": 25,
+      "actors": 25,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-icebox-hold-site.json",
+      "name": "Icebox HOLD SITE",
+      "type": "hold",
+      "mapId": "port",
+      "shareCode": "fe8b1eeba462f3bd",
+      "schemaVersion": 2,
+      "spawners": 1,
+      "actors": 34,
+      "behaviors": [
+        "replay",
+        "shooter",
+        "respawn",
+        "cross",
+        "jump"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "healOnKill"
+      ]
+    },
+    {
+      "file": "scenarios/creator-icebox-mid-to-a.json",
+      "name": "Icebox mid to a",
+      "type": "aim",
+      "mapId": "port",
+      "shareCode": "89d81a46dc1e4352",
+      "schemaVersion": 2,
+      "spawners": 25,
+      "actors": 25,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-lotus-c-hold-long-againt-op.json",
+      "name": "Lotus C HOLD LONG AGAINT OP",
+      "type": "hold",
+      "mapId": "jam",
+      "shareCode": "b52ce9f67b57be86",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 13,
+      "behaviors": [
+        "shooter",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "healOnKill"
+      ]
+    },
+    {
+      "file": "scenarios/creator-pearl-drill-a.json",
+      "name": "Pearl drill A",
+      "type": "aim",
+      "mapId": "pitt",
+      "shareCode": "4d3463ed551be971",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 27,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-pearl-drill-b.json",
+      "name": "Pearl drill B",
+      "type": "aim",
+      "mapId": "pitt",
+      "shareCode": "47ef9984f3c96e96",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 25,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-pearl-drill-mid-to-a.json",
+      "name": "Pearl drill mid to a",
+      "type": "aim",
+      "mapId": "pitt",
+      "shareCode": "891be5d04b309a89",
+      "schemaVersion": 2,
+      "spawners": 37,
+      "actors": 37,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-pearl-drill-mid-to-b.json",
+      "name": "Pearl drill MID TO B",
+      "type": "aim",
+      "mapId": "pitt",
+      "shareCode": "376ddd3c727bef50",
+      "schemaVersion": 2,
+      "spawners": 30,
+      "actors": 30,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-pearl-hold-a.json",
+      "name": "Pearl hold a",
+      "type": "aim",
+      "mapId": "pitt",
+      "shareCode": "ba57eaef9806416c",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 41,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-pearl-hold-b.json",
+      "name": "pearl hold b",
+      "type": "aim",
+      "mapId": "pitt",
+      "shareCode": "65780d893975285c",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 36,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-a-pre-aim.json",
+      "name": "Sunset A PRE AIM",
+      "type": "aim",
+      "mapId": "juliett",
+      "shareCode": "1071e62347b16dcb",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 22,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-a-v2.json",
+      "name": "SUNSET A V2",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "99b1250865c04b3e",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 20,
+      "behaviors": [
+        "shooter",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-a.json",
+      "name": "Sunset A",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "ba7444ba1ace1c6e",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 19,
+      "behaviors": [
+        "respawn",
+        "replay",
+        "shooter",
+        "strafe",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-b-retake-from-def-flashes.json",
+      "name": "SUNSET B RETAKE FROM DEf flashes",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "ecd82f5bf93ce11b",
+      "schemaVersion": 2,
+      "spawners": 24,
+      "actors": 27,
+      "behaviors": [
+        "respawn",
+        "strafe",
+        "replay",
+        "shooter",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-b-retake-from-defender.json",
+      "name": "SUNSET B RETAKE FROM DEFENDER",
+      "type": "aim",
+      "mapId": "juliett",
+      "shareCode": "084eab03089c6bfa",
+      "schemaVersion": 2,
+      "spawners": 29,
+      "actors": 29,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-drill-b-site-easy-hard.json",
+      "name": "Sunset drill b site easy-hard",
+      "type": "aim",
+      "mapId": "juliett",
+      "shareCode": "e2170ffc15b47deb",
+      "schemaVersion": 2,
+      "spawners": 26,
+      "actors": 26,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-drill-mid-clear-from-a.json",
+      "name": "Sunset drill mid clear from a",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "0831f3a05a93ade7",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 23,
+      "behaviors": [
+        "shooter",
+        "respawn",
+        "path"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-drill-mid-to-garage-to-b.json",
+      "name": "Sunset drill MID TO GARAGE TO B",
+      "type": "aim",
+      "mapId": "juliett",
+      "shareCode": "810e008e5da7d1f7",
+      "schemaVersion": 2,
+      "spawners": 24,
+      "actors": 29,
+      "behaviors": [
+        "respawn",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-drill-retake-2.json",
+      "name": "Sunset drill RETAKE 2",
+      "type": "aim",
+      "mapId": "juliett",
+      "shareCode": "363d1273ad930ab9",
+      "schemaVersion": 2,
+      "spawners": 13,
+      "actors": 13,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-drill-retake-a-from-short.json",
+      "name": "Sunset drill RETAKE A FROM SHORT",
+      "type": "aim",
+      "mapId": "juliett",
+      "shareCode": "d0c1a179fe759965",
+      "schemaVersion": 2,
+      "spawners": 16,
+      "actors": 16,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-drill-top-mid-holding.json",
+      "name": "Sunset drill top mid holding",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "495941d35d9239d8",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 10,
+      "behaviors": [
+        "cross",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-hold-site-b.json",
+      "name": "Sunset hold site B",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "619b9be17396cd6e",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 19,
+      "behaviors": [
+        "cross",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-hold-site.json",
+      "name": "Sunset hold site",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "f39e3d384b4c914d",
+      "schemaVersion": 2,
+      "spawners": 2,
+      "actors": 5,
+      "behaviors": [
+        "strafe",
+        "shooter",
+        "respawn",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-lower-mid-hold-against-peekers.json",
+      "name": "Sunset LOWER MID HOLD AGAINST PEEKERS",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "05b7da6c9f364aac",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 9,
+      "behaviors": [
+        "cross",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/creator-sunset-peekers-strafer-easy.json",
+      "name": "SUNSET PEEKERS STRAFER EASY",
+      "type": "hold",
+      "mapId": "juliett",
+      "shareCode": "453dc8365b6c993c",
+      "schemaVersion": 2,
+      "spawners": 14,
+      "actors": 14,
+      "behaviors": [
+        "respawn",
+        "cross",
+        "shooter",
+        "replay",
+        "strafe",
+        "path"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/haven-a-long-attack-pre-aim-easy.json",
+      "name": "Easy-Haven - A Long attack, pre-aim",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "46029355cfd99cf1",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 1,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/haven-a-long-attack-pre-aim-hard.json",
+      "name": "Hard-Haven - A Long attack, pre-aim",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "afcbc73b0048afcc",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/haven-a-long-attack-pre-aim-random-hard.json",
+      "name": "Hard-Haven - A Long attack, pre-aim (random)",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "935efd2987c64ad4",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/haven-a-short-attack-pre-aim-easy.json",
+      "name": "Easy-Haven - A Short attack, pre-aim",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "17b1d2dfe79fd055",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 1,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/haven-a-short-attack-pre-aim-hard.json",
+      "name": "Hard-Haven - A Short attack, pre-aim",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "f4dd449a25c0afdf",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/haven-a-site-hold-vs-flashes-easy.json",
+      "name": "Easy-Haven - A site hold vs. flashes",
+      "type": "flash",
+      "mapId": "triad",
+      "shareCode": "95db7dec27f4fb1c",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 4,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/haven-c-long-attack-easy.json",
+      "name": "Easy-Haven - C Long attack",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "6973bd707a594514",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 1,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/haven-c-long-attack-hard.json",
+      "name": "Hard-Haven - C Long attack",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "03fb06bc6f0cfd56",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/haven-mid-to-garage-attack-pre-aim-easy.json",
+      "name": "Easy-Haven - Mid to Garage attack, pre-aim",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "275f856ff0aadc98",
+      "schemaVersion": 2,
+      "spawners": 25,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/haven-mid-to-garage-attack-pre-aim-hard.json",
+      "name": "Hard-Haven - Mid to Garage attack, pre-aim",
+      "type": "aim",
+      "mapId": "triad",
+      "shareCode": "0d98806d4c5493c2",
+      "schemaVersion": 2,
+      "spawners": 25,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/icebox-b-attack-pre-aim.json",
+      "name": "Icebox - B attack, pre-aim",
+      "type": "aim",
+      "mapId": "port",
+      "shareCode": "1ceb0b5173a1e0b1",
+      "schemaVersion": 2,
+      "spawners": 10,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/lotus-a-main-attack-easy.json",
+      "name": "Easy-Lotus - A Main attack",
+      "type": "aim",
+      "mapId": "jam",
+      "shareCode": "789f9e6dc075e747",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "jump"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/lotus-a-main-attack-hard.json",
+      "name": "Hard-Lotus - A Main attack",
+      "type": "aim",
+      "mapId": "jam",
+      "shareCode": "e759f847c60c90e5",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "shooter",
+        "jump"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/lotus-b-attack-pre-aim-easy.json",
+      "name": "Easy-Lotus - B attack, pre-aim",
+      "type": "aim",
+      "mapId": "jam",
+      "shareCode": "8493fc74ca8b261b",
+      "schemaVersion": 2,
+      "spawners": 16,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/lotus-b-attack-pre-aim-hard.json",
+      "name": "Hard-Lotus - B attack, pre-aim",
+      "type": "aim",
+      "mapId": "jam",
+      "shareCode": "35e58d677b59c90e",
+      "schemaVersion": 2,
+      "spawners": 16,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/lotus-c-main-attack-pre-aim-easy.json",
+      "name": "Easy-Lotus - C Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "jam",
+      "shareCode": "cea517f28f2a6503",
+      "schemaVersion": 2,
+      "spawners": 16,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/lotus-c-main-attack-pre-aim-hard.json",
+      "name": "Hard-Lotus - C Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "jam",
+      "shareCode": "e141b0dd0d7c5a65",
+      "schemaVersion": 2,
+      "spawners": 16,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/split-a-main-attack-pre-aim-easy.json",
+      "name": "Easy-Split - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "42892b6f8794298d",
+      "schemaVersion": 2,
+      "spawners": 15,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/split-a-main-attack-pre-aim-hard.json",
+      "name": "Hard-Split - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "0a18b502eae99be7",
+      "schemaVersion": 2,
+      "spawners": 15,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/split-a-retake-from-ct-easy.json",
+      "name": "Easy-Split - A retake from CT",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "426e2f8fa5e244b7",
+      "schemaVersion": 2,
+      "spawners": 15,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-a-retake-from-ct-hard.json",
+      "name": "Hard-Split - A retake from CT",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "8439ab50a708a5b8",
+      "schemaVersion": 2,
+      "spawners": 15,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-a-site-hold-hard.json",
+      "name": "Hard-Split - A site hold",
+      "type": "hold",
+      "mapId": "bonsai",
+      "shareCode": "bb7624010563ab6b",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 4,
+      "behaviors": [
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-main-attack-pre-aim-easy.json",
+      "name": "Easy-Split - B Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "68251fbac9876edd",
+      "schemaVersion": 2,
+      "spawners": 14,
+      "actors": 1,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-main-attack-pre-aim-hard.json",
+      "name": "Hard-Split - B Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "a4ae10756361597b",
+      "schemaVersion": 2,
+      "spawners": 14,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-retake-from-ct-easy.json",
+      "name": "Easy-Split - B retake from CT",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "2bca4991b2ec434d",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-retake-from-ct-hard.json",
+      "name": "Hard-Split - B retake from CT",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "334c7b11c93f400f",
+      "schemaVersion": 2,
+      "spawners": 18,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-retake-via-heaven-easy.json",
+      "name": "Easy-Split - B retake via Heaven",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "1260bffea8d85b5d",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-retake-via-heaven-hard.json",
+      "name": "Hard-Split - B retake via Heaven",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "aa03a3989083b77f",
+      "schemaVersion": 2,
+      "spawners": 17,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-retake-via-the-ramp-easy.json",
+      "name": "Easy-Split - B retake via the ramp",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "1802435f5c7bd36c",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 2,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-b-retake-via-the-ramp-hard.json",
+      "name": "Hard-Split - B retake via the ramp",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "80444d4551b0ebcc",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 2,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/split-mid-to-b-heaven-pre-aim-easy.json",
+      "name": "Easy-Split - Mid to B Heaven, pre-aim",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "ec10162a4e006ddc",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 1,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/split-mid-to-b-heaven-pre-aim-hard.json",
+      "name": "Hard-Split - Mid to B Heaven, pre-aim",
+      "type": "aim",
+      "mapId": "bonsai",
+      "shareCode": "ea526db79d7c6ba9",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 1,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/summit-a-main-attack-pre-aim-easy.json",
+      "name": "Easy-Summit - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "plummet",
+      "shareCode": "b212f6540b47679a",
+      "schemaVersion": 2,
+      "spawners": 20,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/summit-a-main-attack-pre-aim-hard.json",
+      "name": "Hard-Summit - A Main attack, pre-aim",
+      "type": "aim",
+      "mapId": "plummet",
+      "shareCode": "ba9af09e219369fd",
+      "schemaVersion": 2,
+      "spawners": 21,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "shooter",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/summit-b-main-attack-bots-shoot-hard.json",
+      "name": "Hard-Summit - B Main attack (bots shoot)",
+      "type": "aim",
+      "mapId": "plummet",
+      "shareCode": "b69de2b10b5cfc06",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "shooter",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/summit-b-main-attack-easy.json",
+      "name": "Easy-Summit - B Main attack",
+      "type": "aim",
+      "mapId": "plummet",
+      "shareCode": "75551c4e540ca4e8",
+      "schemaVersion": 2,
+      "spawners": 19,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/summit-mid-to-b-pre-aim-easy.json",
+      "name": "Easy-Summit - Mid to B, pre-aim",
+      "type": "aim",
+      "mapId": "plummet",
+      "shareCode": "fdb3a73e5a32b2d9",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/summit-mid-to-b-pre-aim-hard.json",
+      "name": "Hard-Summit - Mid to B, pre-aim",
+      "type": "aim",
+      "mapId": "plummet",
+      "shareCode": "ff81533277dc43c8",
+      "schemaVersion": 2,
+      "spawners": 23,
+      "actors": 3,
+      "behaviors": [
+        "respawn",
+        "shooter",
+        "strafe"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath",
+        "spawnerPick"
+      ]
+    }
+  ],
+  "viewmodels": [
+    {
+      "id": "arcane-sheriff",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "ares",
+      "equip": true,
+      "adsGraph": true,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "blackmarket-butterfly",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "blackmarket-butterfly-jett",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "blackmarket-butterfly-jett-kit",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "blackmarket-butterfly-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "bladestorm",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "blastx-phantom",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "bucky",
+      "equip": true,
+      "adsGraph": false,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "bulldog",
+      "equip": true,
+      "adsGraph": true,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "chamber-player-arms",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "champions-2021-karambit",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "champions-2024-blade",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "champions-2024-blade-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "champions-vandal",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "damascus-karambit",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "default-vandal",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "gaia-vandal-orange",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "gaia-vandal-white",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "headhunter",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "helix-phantom-purple",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "jett-kit",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "jett-player-arms",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "judge",
+      "equip": true,
+      "adsGraph": false,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "kuronami",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "kuronami-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "kuronami-vandal-black-red",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "kuronami-vandal-white",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "neon-kit",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "neon-player-arms",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "odin",
+      "equip": true,
+      "adsGraph": true,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "orange-butterfly",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "orange-butterfly-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "outlaw",
+      "equip": true,
+      "adsGraph": false,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "phantom",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prime-axe",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prime-axe-crowbar",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prime-axe-crowbar-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prime-axe-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prime-guardian",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "primordium-vandal",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "primordium-vandal-cobalt",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "recon-phantom",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "recon-phantom-red",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "rgx-vandal-blue",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "rgx-vandal-yellow",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "rogue-operator",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "shorty",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "silkleaf-fan",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "singularity-sheriff",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "smite-ghost",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "soulstrife",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "soulstrife-jettview",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "spectre",
+      "equip": true,
+      "adsGraph": true,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "stinger",
+      "equip": true,
+      "adsGraph": true,
+      "loco": true,
+      "emissive": false
+    },
+    {
+      "id": "tourdeforce",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "vct-2026-sigil-green",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "vct-2026-sigil-purple-red",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "viewmodel",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "xenohunter-knife",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    }
+  ],
+  "modules": [
+    {
+      "path": "app/advanced-tracers.js",
+      "bytes": 12928,
+      "area": "ui",
+      "note": "Mounted beside the native tracer toggle; settings and renderer share one ES module."
+    },
+    {
+      "path": "app/agent-picker.js",
+      "bytes": 15190,
+      "area": "ui",
+      "note": "In-game agent picker (10 Nov 2026): press N in a round (or on the pause screen) to choose Jett,"
+    },
+    {
+      "path": "app/angle-aids.js",
+      "bytes": 3821,
+      "area": "ui",
+      "note": "Pre-aim aids, our own HUD parts (2026-11-11, third version):"
+    },
+    {
+      "path": "app/backups.js",
+      "bytes": 7672,
+      "area": "player-data",
+      "note": "Backups of the player's data: training history, personal bests, settings and"
+    },
+    {
+      "path": "app/brand-name.js",
+      "bytes": 928,
+      "area": "ui",
+      "note": "Lobby branding and window title."
+    },
+    {
+      "path": "app/collection.js",
+      "bytes": 13460,
+      "area": "ui",
+      "note": "Collection: a lobby tab for weapon skins (option B, full-screen picker)."
+    },
+    {
+      "path": "app/community-feed.js",
+      "bytes": 5063,
+      "area": "workshop",
+      "note": "Translate approved uploads into the player-workshop catalog used by the lobby."
+    },
+    {
+      "path": "app/community-workshop.js",
+      "bytes": 73944,
+      "area": "workshop",
+      "note": "Small controls on the game's existing Community Workshop tab. The page's"
+    },
+    {
+      "path": "app/drill-shuffle.js",
+      "bytes": 3726,
+      "area": "ui",
+      "note": "Per-start shuffle for lobby drills made from Creator drills (creator-to-lobby-v1, tools/export-studio-drills.mjs)."
+    },
+    {
+      "path": "app/enemy-rank-cards.js",
+      "bytes": 25596,
+      "area": "ui",
+      "note": "Enemy rank on the lobby drill cards (enemy-rank-v1, design C \"big badge on the picture\")."
+    },
+    {
+      "path": "app/enemy-rank.js",
+      "bytes": 7487,
+      "area": "ui",
+      "note": "Enemy rank per drill (marker enemy-rank-v1). The lobby's drill cards let you pick how well the bots shoot"
+    },
+    {
+      "path": "app/exit-button.js",
+      "bytes": 5018,
+      "area": "ui",
+      "note": "Exit button (exit-button-v2, 18 Nov 2026): \"Exit\" at the right end of the lobby's top bar, closes the app."
+    },
+    {
+      "path": "app/fan-audio.js",
+      "bytes": 5497,
+      "area": "audio",
+      "note": "Custom melee audio follows simulation events, not render frames. Decode each asset once."
+    },
+    {
+      "path": "app/flyable-route.cjs",
+      "bytes": 9006,
+      "area": "shell",
+      "note": "Flyable FModel drafts inside the normal game window. Their engine and map assets"
+    },
+    {
+      "path": "app/frame-log.js",
+      "bytes": 19941,
+      "area": "ui",
+      "note": "Slow-frame recorder (test copy). Every round writes test-data/frame-logs/<time>.json:"
+    },
+    {
+      "path": "app/frame-meter.js",
+      "bytes": 4116,
+      "area": "ui",
+      "note": "One counter for game-render throughput. Never label rAF/refresh as game FPS."
+    },
+    {
+      "path": "app/hit-sound.js",
+      "bytes": 9001,
+      "area": "audio",
+      "note": "Hit sound (2026-11-11): Porphyr is the only built-in hit sound, or the player's own file."
+    },
+    {
+      "path": "app/interface-mode.js",
+      "bytes": 3636,
+      "area": "ui",
+      "note": "Interface mode: \"Enhanced\" (default, the full theme) or \"Performance\", set in"
+    },
+    {
+      "path": "app/language.js",
+      "bytes": 21648,
+      "area": "ui",
+      "note": "Settings > Language: a tab after Visuals with English, Korean, Japanese and Chinese,"
+    },
+    {
+      "path": "app/lobby-bar.js",
+      "bytes": 19140,
+      "area": "ui",
+      "note": "flyable-option-removed-v1"
+    },
+    {
+      "path": "app/local-customization.js",
+      "bytes": 33130,
+      "area": "ui",
+      "note": "Weapon skin choices, and the sounds that come with a skin (RGX, Gaia and Champions Vandal, BlastX"
+    },
+    {
+      "path": "app/main.js",
+      "bytes": 75550,
+      "area": "shell",
+      "note": "flyable-option-removed-v1"
+    },
+    {
+      "path": "app/offline.css",
+      "bytes": 2282,
+      "area": "ui",
+      "note": "Offline only: hides everything that needs the website's server, injected by"
+    },
+    {
+      "path": "app/page-watch.js",
+      "bytes": 1085,
+      "area": "ui",
+      "note": "Page watchers for the injected UI scripts. Each script watches the page for the menus"
+    },
+    {
+      "path": "app/performance-recorder.cjs",
+      "bytes": 10774,
+      "area": "shell",
+      "note": "Local, bounded, asynchronous diagnostic writes. Never accepts a file path."
+    },
+    {
+      "path": "app/player-tools.js",
+      "bytes": 12576,
+      "area": "ui",
+      "note": "Player tools opened from the top bar (buttons added by lobby-bar.js):"
+    },
+    {
+      "path": "app/preload.js",
+      "bytes": 8492,
+      "area": "shell",
+      "note": "The game asks for browser (HTML) fullscreen whenever a map starts, and Chromium"
+    },
+    {
+      "path": "app/preparation-error-log.cjs",
+      "bytes": 1197,
+      "area": "shell",
+      "note": "Test-copy diagnostics only. The renderer cannot choose an output path."
+    },
+    {
+      "path": "app/release-updates-ui.js",
+      "bytes": 9438,
+      "area": "shell",
+      "note": "Minimal, safe Markdown: everything is escaped first, then only known tags are added."
+    },
+    {
+      "path": "app/release-updates.css",
+      "bytes": 6212,
+      "area": "shell",
+      "note": "Update panel and notice (release-updates-ui.js), in the esports look of the"
+    },
+    {
+      "path": "app/release-updates.js",
+      "bytes": 13986,
+      "area": "shell",
+      "note": "GitHub releases only. No renderer-supplied URLs, commands or install paths."
+    },
+    {
+      "path": "app/scope-zoom-setting.js",
+      "bytes": 3830,
+      "area": "settings",
+      "note": "Settings › General › Mouse: \"2x zoom (toggle scope)\" row under Scope mode (13 Nov 2026, marker"
+    },
+    {
+      "path": "app/shooting-error.js",
+      "bytes": 8717,
+      "area": "ui",
+      "note": "Shooting error graph, like VALORANT's: a thin bar per shot showing how far off the bullet"
+    },
+    {
+      "path": "app/smooth-scroll.js",
+      "bytes": 2695,
+      "area": "ui",
+      "note": "Smooth mouse-wheel scrolling for the lobby and menus. Each wheel notch eases the list"
+    },
+    {
+      "path": "app/sniper-scopes.js",
+      "bytes": 10487,
+      "area": "ui",
+      "note": "Presentation only: all progress and durations are read from the native ADS state."
+    },
+    {
+      "path": "app/startup-profiler.cjs",
+      "bytes": 5291,
+      "area": "shell",
+      "note": "Brief V8 sampling only. Never enables Debugger or precise coverage, which can"
+    },
+    {
+      "path": "app/startup-screen.js",
+      "bytes": 19807,
+      "area": "ui",
+      "note": "Startup screen: covers the lobby while it is still half loaded (\"Loading…\", 0 tasks)"
+    },
+    {
+      "path": "app/studio-launch.js",
+      "bytes": 5049,
+      "area": "creator",
+      "note": "Lobby side of the Studio (studio/). Play in the Studio opens /aim#studio-play=<code>:"
+    },
+    {
+      "path": "app/studio-store.js",
+      "bytes": 11710,
+      "area": "creator",
+      "note": "Drills made in the Studio (studio/). Each one is a JSON file in \"<userData>/studio-drills\""
+    },
+    {
+      "path": "app/studio/agent-models.js",
+      "bytes": 3319,
+      "area": "creator",
+      "note": "Character models for the Studio's Detailed view: the same mesh and picture the game uses for a"
+    },
+    {
+      "path": "app/studio/arena.js",
+      "bytes": 5544,
+      "area": "creator",
+      "note": "Studio options mapped to the game's existing procedural surface materials."
+    },
+    {
+      "path": "app/studio/detailed-map.js",
+      "bytes": 5440,
+      "area": "creator",
+      "note": "The real game map (textures and baked lighting) for the Studio's Detailed view."
+    },
+    {
+      "path": "app/studio/drill.js",
+      "bytes": 106839,
+      "area": "creator",
+      "note": "The Studio's drill format and how it becomes a game scene."
+    },
+    {
+      "path": "app/studio/index.html",
+      "bytes": 501,
+      "area": "creator",
+      "note": ""
+    },
+    {
+      "path": "app/studio/map-data.js",
+      "bytes": 27418,
+      "area": "creator",
+      "note": "Map data for the Studio: the top-down picture of each map, how world positions line up"
+    },
+    {
+      "path": "app/studio/strafe.js",
+      "bytes": 5407,
+      "area": "creator",
+      "note": "The native strafe behavior samples a new distance, speed and pause each leg."
+    },
+    {
+      "path": "app/studio/studio.css",
+      "bytes": 40372,
+      "area": "creator",
+      "note": "Same look as the lobby (theme-esports.css): near-black surfaces, one broadcast red,"
+    },
+    {
+      "path": "app/studio/studio.js",
+      "bytes": 262668,
+      "area": "creator",
+      "note": "The Studio: make your own drills."
+    },
+    {
+      "path": "app/studio/transform.js",
+      "bytes": 7225,
+      "area": "creator",
+      "note": "Building transforms shared by the inspector and direct 3D handles."
+    },
+    {
+      "path": "app/studio/view3d.js",
+      "bytes": 53465,
+      "area": "creator",
+      "note": "The Studio's 3D view: the same drill as the 2D map, seen in 3D with an orbit camera."
+    },
+    {
+      "path": "app/target-workshop.js",
+      "bytes": 42098,
+      "area": "ui",
+      "note": "Target Workshop (lobby tab), rebuilt: design B \"Gallery\" (2-column cards) + full-page Tune screen."
+    },
+    {
+      "path": "app/test-maps.mjs",
+      "bytes": 6108,
+      "area": "tooling",
+      "note": "Smoke test: drives a running AimTrainer (started with --remote-debugging-port)"
+    },
+    {
+      "path": "app/theme-esports.css",
+      "bytes": 256591,
+      "area": "ui",
+      "note": "Esports broadcast theme, injected on every page by main.js (after ui.css)."
+    },
+    {
+      "path": "app/ui.css",
+      "bytes": 6894,
+      "area": "ui",
+      "note": "Compact, modern pause menus (Tab menu and \"Paused\" menu), injected by main.js."
+    },
+    {
+      "path": "app/valorant-import-ipc.js",
+      "bytes": 1999,
+      "area": "settings",
+      "note": "File picker for the renderer importer; only selected settings files are read."
+    },
+    {
+      "path": "app/valorant-import-ui.js",
+      "bytes": 14086,
+      "area": "settings",
+      "note": "Desktop importer UI. Parsing and preview stay local to the renderer."
+    },
+    {
+      "path": "app/valorant-import.css",
+      "bytes": 3733,
+      "area": "settings",
+      "note": "Import VALORANT settings (valorant-import-ui.js). The panel is an .es-tool dialog"
+    },
+    {
+      "path": "app/valorant-import.js",
+      "bytes": 11783,
+      "area": "settings",
+      "note": "Read-only conversion of VALORANT's local settings. No game files are modified."
+    },
+    {
+      "path": "app/video-settings.js",
+      "bytes": 19803,
+      "area": "settings",
+      "note": "potato-mode-v1 (from max-optimization-vaim, 15 Nov) + compat-potato-v1 (18 Nov 2026): Potato graphics for weak"
+    },
+    {
+      "path": "app/worker-test-main.cjs",
+      "bytes": 10824,
+      "area": "shell",
+      "note": "Experimental launcher only. Normal main.js and production bundles stay intact."
+    }
+  ],
+  "bundles": [
+    {
+      "path": "app/site/next/js/index.uPZ7wDgX.js",
+      "bytes": 1455404
+    },
+    {
+      "path": "app/site/next/js/BiMsX6Xn.js",
+      "bytes": 1138370
+    },
+    {
+      "path": "app/site/next/js/OkAdunfX.js",
+      "bytes": 383613
+    },
+    {
+      "path": "app/site/next/js/ChJ6FlD4.js",
+      "bytes": 297123
+    },
+    {
+      "path": "app/site/next/js/Dc2Dm9E6.js",
+      "bytes": 220744
+    },
+    {
+      "path": "app/site/next/js/CnrSARj_.js",
+      "bytes": 216563
+    },
+    {
+      "path": "app/site/next/js/Hwnlm6zD.js",
+      "bytes": 113013
+    },
+    {
+      "path": "app/site/next/js/DXHU7cEs.js",
+      "bytes": 103947
+    },
+    {
+      "path": "app/site/next/js/BLcEqh__.js",
+      "bytes": 15675
+    },
+    {
+      "path": "app/site/next/js/D_iGclxB.js",
+      "bytes": 15382
+    },
+    {
+      "path": "app/site/next/js/BPUvDycd.js",
+      "bytes": 9767
+    }
+  ],
+  "buckets": {
+    "review:meta": {
+      "files": 5,
+      "bytes": 10231,
+      "area": "meta"
+    },
+    "ignore:ci": {
+      "files": 7,
+      "bytes": 4711,
+      "area": "meta"
+    },
+    "review:changelog": {
+      "files": 1,
+      "bytes": 18253,
+      "area": "meta"
+    },
+    "port:ui-script": {
+      "files": 22,
+      "bytes": 287230,
+      "area": "ui"
+    },
+    "port:player-data": {
+      "files": 1,
+      "bytes": 7672,
+      "area": "player-data"
+    },
+    "ignore:packaging": {
+      "files": 3,
+      "bytes": 183791,
+      "area": "shell"
+    },
+    "port:workshop": {
+      "files": 2,
+      "bytes": 79007,
+      "area": "workshop"
+    },
+    "port:audio-logic": {
+      "files": 8,
+      "bytes": 40314,
+      "area": "audio"
+    },
+    "review:shell": {
+      "files": 8,
+      "bytes": 175067,
+      "area": "shell"
+    },
+    "import:i18n": {
+      "files": 5,
+      "bytes": 817728,
+      "area": "i18n"
+    },
+    "port:shell": {
+      "files": 1,
+      "bytes": 75550,
+      "area": "shell"
+    },
+    "port:ui-style": {
+      "files": 3,
+      "bytes": 265767,
+      "area": "ui"
+    },
+    "review:updater": {
+      "files": 3,
+      "bytes": 29636,
+      "area": "shell"
+    },
+    "port:settings": {
+      "files": 2,
+      "bytes": 23633,
+      "area": "settings"
+    },
+    "review:game-bundle-copy": {
+      "files": 15,
+      "bytes": 4654620,
+      "area": "game-core"
+    },
+    "port:ads-runtime": {
+      "files": 10,
+      "bytes": 142088,
+      "area": "weapons"
+    },
+    "import:ads-graph": {
+      "files": 23,
+      "bytes": 5519317,
+      "area": "weapons"
+    },
+    "import:audio": {
+      "files": 292,
+      "bytes": 60815736,
+      "area": "audio"
+    },
+    "import:fx": {
+      "files": 19,
+      "bytes": 863657,
+      "area": "fx"
+    },
+    "review:game-local": {
+      "files": 1,
+      "bytes": 23229,
+      "area": "game-core"
+    },
+    "import:map": {
+      "files": 152,
+      "bytes": 834733233,
+      "area": "maps"
+    },
+    "import:ui-asset": {
+      "files": 61,
+      "bytes": 6336038,
+      "area": "ui"
+    },
+    "import:skin": {
+      "files": 709,
+      "bytes": 529589737,
+      "area": "weapons"
+    },
+    "port:game-bundle": {
+      "files": 12,
+      "bytes": 3980469,
+      "area": "game-core"
+    },
+    "port:local-api": {
+      "files": 1,
+      "bytes": 3364,
+      "area": "services"
+    },
+    "port:game-local": {
+      "files": 163,
+      "bytes": 11518017,
+      "area": "game-core"
+    },
+    "review:game-bundle-meta": {
+      "files": 3,
+      "bytes": 679132,
+      "area": "game-core"
+    },
+    "port:creator": {
+      "files": 53,
+      "bytes": 1710151,
+      "area": "creator"
+    },
+    "ignore:vendor": {
+      "files": 5,
+      "bytes": 2707189,
+      "area": "creator"
+    },
+    "review:test": {
+      "files": 1,
+      "bytes": 6108,
+      "area": "tooling"
+    },
+    "port:settings-import": {
+      "files": 4,
+      "bytes": 31601,
+      "area": "settings"
+    },
+    "review:game-bundle-base": {
+      "files": 101,
+      "bytes": 2770511,
+      "area": "game-core"
+    },
+    "import:agent": {
+      "files": 84,
+      "bytes": 10436825,
+      "area": "agents"
+    },
+    "review:base-asset": {
+      "files": 299,
+      "bytes": 10667969,
+      "area": "assets"
+    },
+    "review:docs": {
+      "files": 10,
+      "bytes": 22028,
+      "area": "meta"
+    },
+    "ignore:docs": {
+      "files": 18,
+      "bytes": 13363016,
+      "area": "meta"
+    },
+    "import:drill": {
+      "files": 106,
+      "bytes": 2799978,
+      "area": "drills"
+    },
+    "port:drill-tooling": {
+      "files": 2,
+      "bytes": 14448,
+      "area": "drills"
+    },
+    "review:tooling": {
+      "files": 20,
+      "bytes": 86239,
+      "area": "tooling"
+    },
+    "ignore:server-meta": {
+      "files": 1,
+      "bytes": 115327,
+      "area": "services"
+    },
+    "port:fx-tooling": {
+      "files": 4,
+      "bytes": 20284,
+      "area": "fx"
+    },
+    "port:agent-tooling": {
+      "files": 1,
+      "bytes": 6136,
+      "area": "agents"
+    },
+    "review:asset-tooling": {
+      "files": 8,
+      "bytes": 50112,
+      "area": "assets"
+    },
+    "port:map-tooling": {
+      "files": 3,
+      "bytes": 4978,
+      "area": "maps"
+    },
+    "port:agent-logic": {
+      "files": 1,
+      "bytes": 6612,
+      "area": "agents"
+    },
+    "port:bundle-patch": {
+      "files": 30,
+      "bytes": 92012,
+      "area": "game-core"
+    },
+    "review:bundle-patch": {
+      "files": 1,
+      "bytes": 2564,
+      "area": "render"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace av::installer {
+struct File {
+    std::string path;
+    std::uint64_t size;
+    std::string hash;
+};
+
+struct Manifest {
+    std::string version;
+    std::optional<File> launcher;
+    std::vector<File> files;
+    std::string upstream_commit;
+    std::vector<File> content;
+    std::string notes;
+};
+
+std::string_view public_key();
+// Wire format: one lowercase hex signature line, then the exact UTF-8 JSON bytes.
+Manifest read_manifest(std::string_view signed_bytes, std::string_view key = public_key());
+std::map<std::string, std::string> read_channels(
+    std::string_view signed_bytes, std::string_view key = public_key());
+
+std::string sha256(const std::filesystem::path& path);
+std::string git_blob_sha1(const std::filesystem::path& path);
+void verify_file(const std::filesystem::path& path, const File& file, bool git_blob = false);
+
+// Returns only when the response has finished. Transport failures retain the partial file.
+// Always verify the expected digest before moving the partial file into the install.
+void download(std::wstring_view url, std::wstring_view access_key,
+              const std::filesystem::path& partial,
+              const std::function<void(std::uint64_t)>& progress = {});
+
+// Both paths must be siblings on the same volume.
+void replace_file(const std::filesystem::path& staged, const std::filesystem::path& target);
+void install_directory(const std::filesystem::path& staged,
+                       const std::filesystem::path& target);
+}

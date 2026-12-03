@@ -1,0 +1,459 @@
+#include "online_session.hpp"
+#include "map_session.hpp"
+
+#include "av/core/json.hpp"
+#include "av/net/map_assets.hpp"
+#include "av/net/duel_bot.hpp"
+#include "av/net/duels.hpp"
+
+#include <winhttp.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <format>
+#include <fstream>
+#include <numbers>
+
+namespace aimval {
+
+struct LocalDuel {
+    av::sim::MovementRules rules = av::net::network_movement_rules();
+    std::unique_ptr<av::net::Rooms> rooms;
+};
+
+namespace {
+
+constexpr auto radians = std::numbers::pi / 180;
+constexpr auto angle_units = 65536.0 / 360;
+constexpr std::string_view code_chars =
+    "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz";
+constexpr av::net::UdpEndpoint local_endpoint{0, 1};
+constexpr std::uint64_t local_time = 1;
+
+struct HttpClose {
+    void operator()(HINTERNET handle) const { WinHttpCloseHandle(handle); }
+};
+using Http = std::unique_ptr<void, HttpClose>;
+
+std::wstring lobby_key(const std::filesystem::path& root)
+{
+    std::string key;
+    if (const auto* key_file = _wgetenv(L"AIMVAL_LOBBY_KEY_FILE")) {
+        std::ifstream source{std::filesystem::path(key_file)};
+        if (!std::getline(source, key)) throw std::runtime_error("Could not read AimVal access key");
+    } else {
+        auto launch_settings = root.parent_path().parent_path() / "launcher.json";
+        if (root.parent_path().filename() != "versions") {
+            const auto* local = _wgetenv(L"LOCALAPPDATA");
+            if (!local) return {};
+            launch_settings = std::filesystem::path(local) / "Programs/AimVal/launcher.json";
+        }
+        if (!std::filesystem::is_regular_file(launch_settings)) return {};
+        key = av::read_json(launch_settings).at("key").get<std::string>();
+    }
+    if (key.empty() || key.size() > 32 || key.find_first_not_of(
+        "0123456789abcdefABCDEF") != key.npos) {
+        throw std::runtime_error("Invalid AimVal access key");
+    }
+    return {key.begin(), key.end()};
+}
+
+class Lobby {
+public:
+    explicit Lobby(const std::filesystem::path& root)
+    {
+        const auto* configured = _wgetenv(L"AIMVAL_LOBBY_URL");
+        const std::wstring url = configured ? configured : L"https://bambooz.dev/aimval/lobby";
+        URL_COMPONENTS parts{sizeof(parts)};
+        parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = DWORD(-1);
+        if (!WinHttpCrackUrl(url.c_str(), 0, ICU_REJECT_USERPWD, &parts) ||
+            !parts.dwHostNameLength || parts.dwExtraInfoLength) {
+            throw std::runtime_error("Invalid lobby URL");
+        }
+        const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
+        secure_ = parts.nScheme == INTERNET_SCHEME_HTTPS;
+        if (!secure_ && (parts.nScheme != INTERNET_SCHEME_HTTP || host != L"127.0.0.1")) {
+            throw std::runtime_error("Lobby requires HTTPS");
+        }
+        if (parts.dwUrlPathLength) path_.assign(parts.lpszUrlPath, parts.dwUrlPathLength);
+        if (path_.ends_with(L'/')) path_.pop_back();
+        session_.reset(WinHttpOpen(L"AimVal", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                   WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+        if (!session_ || !WinHttpSetTimeouts(session_.get(), 5000, 5000, 5000, 30000)) {
+            throw std::runtime_error("Could not initialize the lobby connection");
+        }
+        connection_.reset(WinHttpConnect(session_.get(), host.c_str(), parts.nPort, 0));
+        if (!connection_) throw std::runtime_error("Could not connect to the lobby");
+        headers_ = L"Content-Type: application/json\r\n";
+        if (host == L"bambooz.dev" && secure_) {
+            const auto key = lobby_key(root);
+            if (!key.empty()) headers_ += L"X-AimVal-Key: " + key + L"\r\n";
+        }
+    }
+
+    nlohmann::json post(std::wstring_view route, const nlohmann::json& payload)
+    {
+        const auto path = path_ + std::wstring(route);
+        Http request(WinHttpOpenRequest(connection_.get(), L"POST", path.c_str(),
+            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+            secure_ ? WINHTTP_FLAG_SECURE : 0));
+        DWORD disable = WINHTTP_DISABLE_REDIRECTS;
+        auto body = payload.dump();
+        const auto size = static_cast<DWORD>(body.size());
+        if (!request || !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE,
+                                          &disable, sizeof(disable)) ||
+            !WinHttpSendRequest(request.get(), headers_.c_str(), DWORD(-1), body.data(), size, size, 0)
+            || !WinHttpReceiveResponse(request.get(), nullptr)) {
+            throw std::runtime_error("Lobby connection failed");
+        }
+        DWORD status = 0, length = sizeof(status);
+        if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &length,
+                                 WINHTTP_NO_HEADER_INDEX)) {
+            throw std::runtime_error("Invalid lobby response");
+        }
+        std::array<char, 4097> response;
+        DWORD used = 0;
+        while (used < response.size()) {
+            DWORD count = 0;
+            if (!WinHttpReadData(request.get(), response.data() + used,
+                                 static_cast<DWORD>(response.size() - used), &count)) {
+                throw std::runtime_error("Could not read lobby response");
+            }
+            if (!count) break;
+            used += count;
+        }
+        if (used == response.size()) throw std::runtime_error("Lobby response is too large");
+        auto json = nlohmann::json::parse(response.data(), response.data() + used, nullptr, false);
+        if (status >= 300) {
+            if (status == 401 || status == 403) throw std::runtime_error("Lobby access denied");
+            if (json.is_object() && json.contains("error") && json["error"].is_string()) {
+                throw std::runtime_error(json["error"].get<std::string>());
+            }
+            throw std::runtime_error(std::format("Lobby request failed ({})", status));
+        }
+        if (!json.is_object()) throw std::runtime_error("Invalid lobby response");
+        return json;
+    }
+
+private:
+    Http session_, connection_;
+    std::wstring path_, headers_;
+    bool secure_{};
+};
+
+av::net::RoomToken parse_token(std::string_view hex)
+{
+    std::array<char, 56> bytes;
+    if (hex.size() != bytes.size() * 2) throw std::runtime_error("Invalid room token size");
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        unsigned byte{};
+        const auto* start = hex.data() + i * 2;
+        const auto parsed = std::from_chars(start, start + 2, byte, 16);
+        if (parsed.ec != std::errc{} || parsed.ptr != start + 2) {
+            throw std::runtime_error("Invalid room token encoding");
+        }
+        bytes[i] = static_cast<char>(byte);
+    }
+    av::net::Reader reader({bytes.data(), bytes.size()});
+    const auto token = av::net::read_token(reader);
+    if (!token) throw std::runtime_error("Invalid room token");
+    return *token;
+}
+
+RoomConnection preview_room(const std::filesystem::path& root, RoomRequest request)
+{
+    using namespace av::net;
+    if (!map_assets(request.map)) throw std::runtime_error("Unsupported Duel map");
+    const auto data = root / "data";
+    const auto path = map_collision_path(root, request.map);
+    auto terrain = std::make_shared<MovementMap>(MovementMap{
+        av::sim::CollisionWorld::load_map(path), {}, av::sim::ProjectileWorld::load_map(path)});
+    auto stages = parse_duel_setups(request.preview, request.map);
+    auto setups = std::make_shared<std::vector<DuelSetup>>(std::move(stages));
+    auto duel_rules = std::make_shared<DuelRules>(data / "rulesets");
+    auto local = std::make_shared<LocalDuel>();
+    find_duel_peeks(*setups, *terrain, local->rules);
+    const auto* movement = &local->rules;
+    const auto profile = BotProfile::load(data / "duels/bot-ranks.json", request.bot);
+    const auto secret = random_secret();
+    const auto weapon = request.weapon.empty() ? std::string("vandal") : request.weapon;
+    const auto factory = [terrain, movement, duel_rules, setups, weapon](std::string_view, std::string_view) {
+        return make_duel_simulation(terrain, *movement, duel_rules, setups, std::random_device{}(), weapon);
+    };
+    const auto bot = [profile](std::string_view) {
+        return std::make_unique<DuelBot>(profile, std::random_device{}());
+    };
+    local->rooms = std::make_unique<Rooms>(1, secret, factory, RewindMode::enabled, bot);
+    std::string reply;
+    const SendPacket receive = [&](UdpEndpoint, std::string_view bytes) { reply = bytes; };
+    const auto nonce = random_tag();
+    local->rooms->admin(local_endpoint, hello(Kind::adminHello, nonce), 0, receive);
+    Reader reader(reply);
+    if (read_kind(reader) != Kind::adminChallenge) {
+        throw std::runtime_error("Duel preview handshake failed");
+    }
+    const auto proof = read_challenge(reader);
+    if (!proof) throw std::runtime_error("Duel preview handshake failed");
+    local->rooms->admin(local_endpoint, create_room_request(
+        *proof, secret, request.map, "duels", request.bot), 0, receive);
+    reader = Reader(reply);
+    Tag reply_nonce{}, id{};
+    if (read_kind(reader) != Kind::roomCreated || !reader.get(reply_nonce) ||
+        reply_nonce != nonce || !reader.get(id) || id == Tag{}) {
+        throw std::runtime_error("Could not start Duel preview");
+    }
+    return {{}, std::move(request.map), "duels", weapon, issue_token(secret, id, local_time + 30),
+            {}, std::move(terrain), std::move(local)};
+}
+
+}
+
+RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request)
+{
+    if (!request.preview.is_null()) return preview_room(root, std::move(request));
+    auto terrain = std::make_shared<av::net::MovementMap>();
+    Lobby lobby(root);
+    if (request.code.empty()) {
+        if (!av::net::map_assets(request.map)) throw std::runtime_error("Unsupported room map");
+        terrain->collision = av::sim::CollisionWorld::load_map(map_collision_path(root, request.map));
+        nlohmann::json payload{{"map", request.map}, {"mode", request.mode}};
+        if (!request.bot.empty()) payload["bot"] = request.bot;
+        if (!request.weapon.empty()) payload["weapon"] = request.weapon;
+        request.code = lobby.post(L"/rooms", payload).at("code").get<std::string>();
+    }
+    if (request.code.size() != 6 || request.code.find_first_not_of(code_chars) != request.code.npos) {
+        throw std::runtime_error("Invalid room code");
+    }
+    const auto join = lobby.post(L"/join", {{"code", request.code}, {"describe", true}});
+    const auto map = join.value("map", request.map);
+    const auto mode = join.value("mode", request.mode);
+    const auto weapon = join.value("weapon", std::string("vandal"));
+    if (!av::net::map_assets(map) || mode.empty()) {
+        throw std::runtime_error("Lobby did not provide a supported map and mode");
+    }
+    if (weapon.empty() || weapon.size() > 24 ||
+        weapon.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789") != weapon.npos) {
+        throw std::runtime_error("Invalid room loadout");
+    }
+    if (!request.map.empty() && map != request.map) {
+        throw std::runtime_error("Room map changed while loading");
+    }
+    if (request.map.empty()) {
+        terrain->collision = av::sim::CollisionWorld::load_map(map_collision_path(root, map));
+    }
+    return {std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain), {}};
+}
+
+RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection)
+{
+    Lobby lobby(root);
+    const auto join = lobby.post(L"/join", {{"code", connection.code}});
+    if (join.value("map", connection.map) != connection.map ||
+        join.value("mode", connection.mode) != connection.mode ||
+        join.value("weapon", connection.weapon) != connection.weapon) {
+        throw std::runtime_error("Room changed while loading");
+    }
+    const auto address = join.at("address").get<std::string>();
+    const auto port = join.at("port").get<int>();
+    if (address.empty() || address.size() > 253 || address.find('\0') != address.npos ||
+        port < 1 || port > 65535) {
+        throw std::runtime_error("Invalid lobby game endpoint");
+    }
+    connection.token = parse_token(join.at("token").get<std::string>());
+    av::net::UdpSocket sockets;
+    connection.server = av::net::UdpSocket::resolve(address.c_str(), static_cast<std::uint16_t>(port));
+    return connection;
+}
+
+OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::path& root)
+    : connection_(std::move(connection)), rules_(av::net::network_movement_rules()),
+      weapons_(av::sim::WeaponRules::load(root / "data/rulesets/upstream-weapons.json",
+                                          root / "data/rulesets/upstream.json")),
+      weapon_(weapons_.weapon(connection_.weapon)), gun_(av::sim::equip_weapon(weapon_)),
+      client_(connection_.token, [this](auto state, const auto& input) {
+          const bool aiming = connection_.mode == "duels" && !weapon_.levels.empty() &&
+                              (input.buttons & av::net::aimButton) != 0;
+          return av::net::predict_movement(state, input, rules_, connection_.terrain->collision,
+                                           connection_.weapon, aiming ? weapon_.zoomMoveRatio : 1);
+      })
+{
+    if (!connection_.local) socket_.emplace().bind(0);
+}
+
+OnlineSession::~OnlineSession()
+{
+    try {
+        if (const auto packet = client_.leave(); socket_ && !packet.empty()) {
+            (void)socket_->send(connection_.server, packet);
+        }
+    } catch (...) {
+        // The server expires the session if a final datagram cannot be sent.
+    }
+}
+
+bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& player,
+                         const Settings& settings, double elapsed,
+                         const std::optional<av::net::ShotView>& displayed, bool active)
+{
+    using av::sim::MoveButton;
+    const auto bound = [&](const char* action, unsigned key) {
+        return key && std::ranges::any_of(player.binds.at(action), [key](const auto& slot) {
+            return slot == key;
+        });
+    };
+    if (!active) {
+        held_.reset();
+        jump_ = click_ = reload_ = false;
+    }
+    for (const auto& edge : sample.edges) {
+        if (!active || edge.key >= held_.size()) continue;
+        held_.set(edge.key, edge.down);
+        if (edge.down) {
+            jump_ |= bound("jump", edge.key);
+            click_ |= bound("fire", edge.key);
+            reload_ |= bound("reload", edge.key);
+        }
+    }
+    const auto pressed = [&](const char* action) {
+        return std::ranges::any_of(player.binds.at(action), [&](const auto& slot) {
+            const auto key = slot.template get<unsigned>();
+            return key && key < held_.size() && held_[key];
+        });
+    };
+    std::array<char, av::net::maxDatagram> buffer;
+    av::net::UdpEndpoint sender{};
+    for (int i = 0; socket_ && i < av::net::tickRate; ++i) {
+        const auto packet = socket_->receive(buffer, sender);
+        if (!packet) break;
+        if (sender == connection_.server) client_.receive(*packet, tick_);
+    }
+    const auto& snapshot = client_.latest();
+    const auto& duel = snapshot.duel;
+    const auto round = duel ? duel->round : 0;
+    if (round_ != round && client_.id() && (!duel || round)) {
+        const auto self = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
+        if (self != snapshot.players.end()) {
+            view_.yaw = self->movement.view.yaw / radians;
+            view_.pitch = self->movement.view.pitch / radians;
+            gun_ = av::sim::equip_weapon(weapon_);
+            round_ = round;
+        }
+    }
+    if (active) view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
+        settings.pitch_limit, av::sim::weapon_sensitivity(gun_, weapon_, player.ads, player.scope));
+    av::sim::PlayerInput input;
+    input.moveAxes = {static_cast<std::int8_t>(127 * (int(pressed("moveForward")) - int(pressed("moveBack")))),
+                      static_cast<std::int8_t>(127 * (int(pressed("moveRight")) - int(pressed("moveLeft"))))};
+    input.yaw = static_cast<std::uint16_t>(std::lround(view_.yaw * angle_units));
+    input.pitch = static_cast<std::int16_t>(std::lround(view_.pitch * angle_units));
+    if (pressed("crouch")) input.buttons |= static_cast<std::uint32_t>(MoveButton::crouch);
+    if (pressed("walk")) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
+    if (duel && pressed("ads")) input.buttons |= av::net::aimButton;
+    bool fired = false;
+    for (int n = ticks_.advance(elapsed); n > 0; --n) {
+        if (std::exchange(jump_, false)) input.buttons |= static_cast<std::uint32_t>(MoveButton::jump);
+        if (std::exchange(reload_, false)) input.buttons |= av::net::reloadButton;
+        const bool trigger = std::exchange(click_, false) || pressed("fire");
+        input.shotCount = trigger && round_ &&
+            (!duel || duel->phase == av::net::DuelPhase::fight) ? 1 : 0;
+        av::net::ShotViews shot_views{displayed};
+        const auto packet = client_.step(++tick_, input, &shot_views);
+        if (round_ && (!duel || duel->phase == av::net::DuelPhase::fight)) {
+            auto state = client_.predicted().movement;
+            state.view = {view_.yaw * radians, view_.pitch * radians};
+            av::sim::WeaponInput weapon_input;
+            av::sim::update_weapon_zoom(gun_, weapon_, (input.buttons & av::net::aimButton) != 0 ? 1 : 0);
+            weapon_input.fire = input.shotCount != 0;
+            weapon_input.reload = (input.buttons & av::net::reloadButton) != 0;
+            weapon_input.limitedAmmo = duel.has_value();
+            weapon_input.crouchHeld = (input.buttons & static_cast<std::uint32_t>(MoveButton::crouch)) != 0;
+            fired |= av::sim::step_weapon(gun_, weapon_, weapon_input, state,
+                rules_.interpolate(state, state, 1).eye, spread_).has_value();
+        }
+        input.buttons &= ~(static_cast<std::uint32_t>(MoveButton::jump) | av::net::reloadButton);
+        if (auto& local = connection_.local) {
+            const av::net::SendPacket receive = [&](auto, std::string_view reply) {
+                client_.receive(reply, tick_);
+            };
+            if (!packet.empty()) local->rooms->receive(local_endpoint, packet, tick_, local_time, receive);
+            (void)local->rooms->step(tick_, receive);
+        } else if (!packet.empty()) {
+            (void)socket_->send(connection_.server, packet);
+        }
+    }
+    return fired;
+}
+
+av::MapCamera OnlineSession::camera(double fov) const
+{
+    auto state = client_.predicted().movement;
+    const auto feet = client_.local_pose();
+    state.position = {feet.x, feet.y, feet.z};
+    const auto eye = rules_.interpolate(state, state, 1).eye;
+    const auto zoom_fov = 2 * std::atan(std::tan(fov * radians / 2) / gun_.zoomMagnification) / radians;
+    return {{float(eye.x), float(eye.y), float(eye.z)}, float(view_.yaw * radians + gun_.cameraRecoil.yaw),
+            float(view_.pitch * radians + gun_.cameraRecoil.pitch), float(zoom_fov)};
+}
+
+av::ViewmodelInput OnlineSession::weapon_view() const
+{
+    const auto& velocity = client_.predicted().movement.velocity;
+    av::ViewmodelInput model;
+    model.seconds = model.equip_seconds = float(gun_.tick * av::sim::tick_seconds);
+    model.ads = float(gun_.adsAmount);
+    model.moving = float(std::min(1.0, std::hypot(velocity.x, velocity.z) / weapon_.runSpeed));
+    if (gun_.lastFireTick >= 0) {
+        model.fire_seconds = float((gun_.tick - gun_.lastFireTick) * av::sim::tick_seconds);
+    }
+    if (gun_.reloadEndTick) {
+        model.reload_seconds = float(std::max(0.0, weapon_.reloadSeconds -
+            (gun_.reloadEndTick - gun_.tick) * av::sim::tick_seconds));
+    }
+    return model;
+}
+
+bool OnlineSession::scoped() const
+{
+    return gun_.zoomLevel > 0 && weapon_.levels[gun_.zoomLevel - 1].scoped;
+}
+
+std::optional<av::net::RemoteView> OnlineSession::remote_view() const
+{
+    const auto fraction = static_cast<std::uint16_t>(std::clamp(ticks_.alpha() * 65536, 0.0, 65535.0));
+    return client_.remote_view(fraction);
+}
+
+std::string OnlineSession::status() const
+{
+    using av::net::DuelPhase;
+    const auto& snapshot = client_.latest();
+    const auto room = preview() ? std::string("Duel preview") : "Room " + connection_.code;
+    if (!client_.snapshot_count()) return room + " | Connecting";
+    if (!snapshot.duel) return room + " | PvP";
+    const auto& duel = *snapshot.duel;
+    if (duel.phase == DuelPhase::waiting) {
+        return room + " | Waiting for opponent";
+    }
+    const auto you = duel.slot;
+    const auto other = 1 - you;
+    const auto score = std::format("{} | {} : {}", room, duel.score[you], duel.score[other]);
+    if (duel.phase == DuelPhase::complete) return score + " | Match complete";
+    if (duel.phase == DuelPhase::result) {
+        const auto& result = duel.result;
+        const auto outcome = !result.winner ? "Draw" : result.winner == you + 1 ? "Win" : "Loss";
+        auto text = std::format("{} | {} | {:.0f} damage | {:.2f} s", score, outcome,
+                                result.damage[you] / 100.0, result.duration * av::sim::tick_seconds);
+        if (result.reaction[you] != UINT16_MAX) {
+            text += std::format(" | {:.0f} ms reaction",
+                                result.reaction[you] * av::sim::tick_seconds * 1000);
+        }
+        return text;
+    }
+    const auto seconds = (duel.deadline > snapshot.tick ? duel.deadline - snapshot.tick : 0) *
+                         av::sim::tick_seconds;
+    return std::format("{} | {} {:.1f}", score, duel.phase == DuelPhase::freeze ? "Ready" : "Fight", seconds);
+}
+
+}

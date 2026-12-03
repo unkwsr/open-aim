@@ -1,0 +1,20 @@
+{
+  "resultSeconds": 2,
+  "targetScore": 7,
+  "loadouts": [
+    {"name": "Early", "armor": 25, "weapons": ["classic", "ghost", "sheriff"]},
+    {"name": "Mid", "armor": 25, "weapons": ["stinger", "spectre", "bulldog", "guardian"]},
+    {"name": "End", "armor": 50, "weapons": ["vandal", "phantom", "operator"]}
+  ],
+  "bot": {
+    "headBelowEyeMeters": 0.07,
+    "waypointToleranceMeters": 0.3,
+    "defenderHoldSeconds": 1.0,
+    "jiggleSeconds": 0.75,
+    "jiggleOutSeconds": 0.35,
+    "jiggleOutFraction": 0.55,
+    "jiggleBackFraction": 0.15,
+    "shotIntervalSeconds": 0.11,
+    "burstRecoverySeconds": 0.4
+  }
+}

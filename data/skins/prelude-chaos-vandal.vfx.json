@@ -1,0 +1,613 @@
+{
+  "skin": "prelude-chaos-vandal",
+  "idleBones": [
+    "DS_Orb",
+    "DS_Turbine_Inner"
+  ],
+  "bloom": {
+    "threshold": 1.0,
+    "strength": 0.4,
+    "smoothness": 0.1,
+    "size": 0.4
+  },
+  "levels": {
+    "base": [],
+    "vfx": [
+      "idle-arc",
+      "dome-back",
+      "dome-front",
+      "fake-light",
+      "rune",
+      "godrays",
+      "orb",
+      "turbine",
+      "ads-reticle",
+      "muzzle-flash",
+      "muzzle-light",
+      "muzzle-arc"
+    ],
+    "finisher": []
+  },
+  "effects": {
+    "ads-reticle": {
+      "type": "sprite",
+      "bone": "Reflex",
+      "location": [-2.05, 0, 4.881],
+      "extent": [3.3, 5.1],
+      "alpha": 0.35,
+      "layers": [{ "texture": "prelude-chaos-vandal-vfx-ads-reticle-orm.png", "clip": true }],
+      "color": {
+        "standard": [8, 0.894264, 0.575847],
+        "green": {
+          "rgb": [4, 4, 4],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientV": 0.8
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-ads.png",
+          "exponent": 1.2
+        },
+        "blue": {
+          "rgb": [4, 4, 4],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png"
+        }
+      },
+      "chroma": {
+        "white": { "alpha": 0.6 }
+      },
+      "on": ["ads"]
+    },
+    "idle-arc": {
+      "type": "beam",
+      "bone": "Root",
+      "location": [0, -10, 22],
+      "axis": "z",
+      "extent": [4, 55],
+      "pivot": 0,
+      "alpha": 0.5,
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-dissolve-orm.png",
+          "scale": [0.5, 1],
+          "offset": [0, 0.05],
+          "scroll": [-0.3, 0],
+          "power": 3,
+          "bias": 0.8,
+          "waveX": [1, 0.5, 0.2],
+          "waveY": [2, 1, 0.1]
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-elecbeam-orm.png",
+          "scale": [0.5, 1],
+          "offset": [0, 0.095238],
+          "scroll": [-0.5, 0],
+          "power": 1
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-gradient5-orm.png",
+          "rotate": 0.75,
+          "power": 1,
+          "clamp": true
+        }
+      ],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-beam.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-beam.png",
+          "exponent": 0.5
+        }
+      },
+      "chroma": {
+        "green": { "alpha": 1.25 },
+        "white": { "alpha": 1.0 },
+        "blue": { "alpha": 1.0 }
+      },
+      "on": ["idle"]
+    },
+    "dome-back": {
+      "type": "mesh",
+      "mesh": "dome",
+      "bone": "Root",
+      "location": [0, -9.8, 27.8],
+      "size": [0.8, 0.8, 15],
+      "alpha": 0.75,
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-circle-orm.png",
+          "power": 3,
+          "clamp": true
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-fireshape-orm.png",
+          "scale": [1, 0.1],
+          "scroll": [0, -0.4],
+          "power": 4
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-gradient42-orm.png",
+          "offset": [0, 0.790476],
+          "power": 2,
+          "clamp": true
+        }
+      ],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-dome.png",
+          "exponent": 3
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-tips.png",
+          "exponent": 3
+        }
+      },
+      "on": ["idle"]
+    },
+    "dome-front": {
+      "type": "mesh",
+      "mesh": "dome",
+      "bone": "Root",
+      "location": [0, -10, 71],
+      "rotation": [0, 180, 0],
+      "size": [0.9, 0.9, 15],
+      "alpha": 0.75,
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-circle-orm.png",
+          "power": 3,
+          "clamp": true
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-fireshape-orm.png",
+          "scale": [1, 0.1],
+          "scroll": [0, -0.4],
+          "power": 4
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-gradient42-orm.png",
+          "offset": [0, 0.790476],
+          "power": 2,
+          "clamp": true
+        }
+      ],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-dome.png",
+          "exponent": 3
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-tips.png",
+          "exponent": 3
+        }
+      },
+      "on": ["idle"]
+    },
+    "rune": {
+      "type": "mesh",
+      "mesh": "geosprite",
+      "bone": "Root",
+      "location": [0, -13, -1.3],
+      "rotation": [75.6688, 0, 0],
+      "size": [3.5, 3.5, 3.5],
+      "alpha": 1.5,
+      "distort": {
+        "texture": "prelude-chaos-vandal-vfx-xclouds-orm.png",
+        "scale": [1, 1],
+        "scroll": [0.5, 0.5],
+        "strength": 0.03
+      },
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-rune-orm.png",
+          "clip": true
+        }
+      ],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 1.6,
+          "glowIntensity": 6
+        },
+        "white": [1, 1, 1],
+        "blue": {
+          "rgb": [4, 4, 4],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1
+        }
+      },
+      "chroma": {
+        "green": {
+          "alpha": 1.7,
+          "layers": [
+            {
+              "texture": "prelude-chaos-vandal-vfx-rune-v1-orm.png",
+              "clip": true
+            }
+          ]
+        },
+        "white": {
+          "layers": [
+            {
+              "texture": "prelude-chaos-vandal-vfx-rune-v2-orm.png",
+              "clip": true
+            }
+          ]
+        },
+        "blue": {
+          "alpha": 1.0
+        }
+      },
+      "on": ["idle"]
+    },
+    "godrays": {
+      "type": "mesh",
+      "mesh": "godrays",
+      "bone": "Root",
+      "rotation": [-90, 0, 0],
+      "grazingFade": 0.9,
+      "rimFade": 0.1,
+      "alpha": 0.2,
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-fireshape-orm.png",
+          "rotate": 0.25,
+          "scale": [0.15, 1],
+          "scroll": [-0.25, 0.1]
+        }
+      ],
+      "gradient": [1, 4],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 2.0,
+          "glowIntensity": 0
+        },
+        "white": {
+          "rgb": [1.5, 1.5, 1.5],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-rays.png",
+          "exponent": 1
+        }
+      },
+      "chroma": {
+        "green": {
+          "alpha": 2.0,
+          "gradient": [0.75, 3]
+        },
+        "white": {
+          "alpha": 0.7,
+          "gradient": [1, 2]
+        },
+        "blue": {
+          "alpha": 1.0,
+          "gradient": [0.683901, 1.5]
+        }
+      },
+      "on": ["idle"]
+    },
+    "fake-light": {
+      "type": "mesh",
+      "mesh": "fakelight",
+      "bone": "Root",
+      "rotation": [-90, 0, 0],
+      "alpha": 1.0,
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-fireshape-orm.png",
+          "scale": [1, 0.1],
+          "scroll": [0, -0.3]
+        }
+      ],
+      "color": {
+        "standard": [5, 0.559, 0.360],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 2
+        },
+        "white": {
+          "rgb": [1, 1, 1],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [1, 1, 1],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1
+        }
+      },
+      "on": ["idle"],
+      "radial": {
+        "radius": 0.511,
+        "density": 0.807,
+        "noiseRadius": 0.286,
+        "noiseDensity": 2.257,
+        "mult": 4,
+        "power": 3
+      },
+      "chroma": {
+        "green": {
+          "alpha": 0.3,
+          "radial": {
+            "radius": 0.5181,
+            "density": -2.1671,
+            "noiseRadius": 0.8124,
+            "noiseDensity": 1.2143,
+            "mult": 2,
+            "power": 2
+          }
+        },
+        "white": {
+          "alpha": 1.0,
+          "radial": {
+            "radius": 0.35,
+            "density": 1.179,
+            "noiseRadius": 0.71,
+            "noiseDensity": 1.223,
+            "mult": 4,
+            "power": 3
+          }
+        },
+        "blue": {
+          "alpha": 1.0,
+          "radial": {
+            "radius": 0.381,
+            "density": 1.066,
+            "noiseRadius": 0.514,
+            "noiseDensity": 2.087,
+            "mult": 4,
+            "power": 2
+          }
+        }
+      }
+    },
+    "orb": {
+      "type": "mesh",
+      "mesh": "orb",
+      "bone": "DS_Orb",
+      "alpha": 1,
+      "fresnel": [3, 3.5],
+      "color": {
+        "standard": [50, 5.5, 3.5],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [3, 3, 3],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [5, 5, 5],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1
+        }
+      },
+      "on": ["idle"],
+      "chroma": {
+        "green": { "fresnel": [4, 1.5] },
+        "white": { "fresnel": [3, 1.7] },
+        "blue": { "fresnel": [3, 1.5] }
+      }
+    },
+    "turbine": {
+      "type": "mesh",
+      "mesh": "turbine",
+      "bone": "DS_Turbine_Inner",
+      "rotation": [-90, 0, 0],
+      "alpha": 1,
+      "color": {
+        "standard": [8, 0.8896, 0.5696],
+        "green": {
+          "rgb": [8, 8, 8],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0,
+          "glowIntensity": 0
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-rays.png",
+          "exponent": 1
+        }
+      },
+      "on": ["idle"],
+      "blades": {
+        "inner": 0.1,
+        "outer": 0.5,
+        "count": 4,
+        "depth": 0.35,
+        "base": 0.65
+      }
+    },
+    "muzzle-flash": {
+      "type": "sprite",
+      "bone": "Root",
+      "location": [0, -8.9, 96.2],
+      "axis": "z",
+      "extent": [100, 250],
+      "pivot": 0.5,
+      "alpha": 2,
+      "flipbook": [5, 2],
+      "layers": [
+        { "texture": "prelude-chaos-vandal-vfx-mflash-orm.png" }
+      ],
+      "color": {
+        "standard": [7.5, 0.985, 0.375],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [7.5, 7.5, 7.5],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-beam.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [7.5, 7.5, 7.5],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-beam.png",
+          "exponent": 1
+        }
+      },
+      "on": ["fire"],
+      "lifetime": 0.15
+    },
+    "muzzle-light": {
+      "type": "sprite",
+      "bone": "Root",
+      "location": [0, -8.9, 92],
+      "extent": [20, 20],
+      "alpha": 1.5,
+      "layers": [
+        { "texture": "prelude-chaos-vandal-vfx-radial-orm.png" }
+      ],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1
+        }
+      },
+      "on": ["fire"],
+      "lifetime": 0.07
+    },
+    "muzzle-arc": {
+      "type": "beam",
+      "bone": "Root",
+      "location": [0, -10, 22],
+      "axis": "z",
+      "extent": [5, 62],
+      "pivot": 0,
+      "jitter": 0.8,
+      "alpha": 1.2,
+      "layers": [
+        {
+          "texture": "prelude-chaos-vandal-vfx-dissolve-orm.png",
+          "scale": [0.5, 1],
+          "offset": [0, 0.05],
+          "scroll": [-0.3, 0],
+          "power": 3,
+          "bias": 0.8,
+          "waveX": [1, 0.5, 0.2],
+          "waveY": [2, 1, 0.1]
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-elecbeam-orm.png",
+          "scale": [0.5, 1],
+          "offset": [0, 0.095238],
+          "scroll": [-0.5, 0],
+          "power": 1
+        },
+        {
+          "texture": "prelude-chaos-vandal-vfx-gradient5-orm.png",
+          "rotate": 0.75,
+          "power": 1,
+          "clamp": true
+        }
+      ],
+      "color": {
+        "standard": [8, 0.8944, 0.576],
+        "green": {
+          "rgb": [1, 1, 1],
+          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
+          "gradientScale": 0.65,
+          "gradientOffset": 0,
+          "gradientV": 0.8,
+          "glowIntensity": 3
+        },
+        "white": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v2-beam.png",
+          "exponent": 1
+        },
+        "blue": {
+          "rgb": [8, 8, 8],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-beam.png",
+          "exponent": 0.5
+        }
+      },
+      "on": ["fire"],
+      "lifetime": 0.12
+    }
+  }
+}

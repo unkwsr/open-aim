@@ -1,0 +1,148 @@
+{
+  "upstream": "unkwsr/open-aim@f74986c",
+  "maps": {
+    "infinity": {
+      "name": "Abyss",
+      "defaultSpawn": {
+        "position": {
+          "x": 36.5,
+          "y": 8.004491806030273,
+          "z": -22.4
+        },
+        "yaw": 0
+      },
+      "spawnSource": "scenarios/abyss-a-main-pre-aim-easy.json",
+      "packVersion": 1
+    },
+    "ascent": {
+      "name": "Ascent",
+      "defaultSpawn": {
+        "position": {
+          "x": -31,
+          "y": 4.00000033841821,
+          "z": -44.7
+        },
+        "yaw": 1.5707963267948966
+      },
+      "spawnSource": "scenarios/ascent-a-main-attack-pre-aim-easy.json",
+      "packVersion": 1
+    },
+    "duality": {
+      "name": "Bind",
+      "defaultSpawn": {
+        "position": {
+          "x": 17.9,
+          "y": 1.0234233140945435,
+          "z": -63.6
+        },
+        "yaw": 0
+      },
+      "spawnSource": "scenarios/bind-a-attack-through-a-short-easy.json",
+      "packVersion": 1
+    },
+    "rook": {
+      "name": "Corrode",
+      "defaultSpawn": {
+        "position": {
+          "x": 19.1,
+          "y": 3.9994890689849854,
+          "z": -29.4
+        },
+        "yaw": 1.5707963267948966
+      },
+      "spawnSource": "scenarios/corrode-a-main-attack-pre-aim-easy.json",
+      "packVersion": 1
+    },
+    "triad": {
+      "name": "Haven",
+      "defaultSpawn": {
+        "position": {
+          "x": -73.8,
+          "y": 1.03,
+          "z": -67.9
+        },
+        "yaw": 3.7
+      },
+      "spawnSource": "scenarios/creator-haven-a-long-hold.json",
+      "packVersion": 1
+    },
+    "port": {
+      "name": "Icebox",
+      "defaultSpawn": {
+        "position": {
+          "x": -8.6,
+          "y": 0.94,
+          "z": 50.6
+        },
+        "yaw": 4.66
+      },
+      "spawnSource": "scenarios/creator-icebox-drill-a-pre-aim.json",
+      "packVersion": 1
+    },
+    "jam": {
+      "name": "Lotus",
+      "defaultSpawn": {
+        "position": {
+          "x": -37,
+          "y": 1,
+          "z": -52.26
+        },
+        "yaw": 3.491
+      },
+      "spawnSource": "scenarios/creator-lotus-c-hold-long-againt-op.json",
+      "packVersion": 1
+    },
+    "pitt": {
+      "name": "Pearl",
+      "defaultSpawn": {
+        "position": {
+          "x": 52.2,
+          "y": 6.073,
+          "z": -44.1
+        },
+        "yaw": 6.266
+      },
+      "spawnSource": "scenarios/creator-pearl-drill-a.json",
+      "packVersion": 1
+    },
+    "juliett": {
+      "name": "Sunset",
+      "defaultSpawn": {
+        "position": {
+          "x": 29,
+          "y": 0,
+          "z": 14.4
+        },
+        "yaw": 4.712
+      },
+      "spawnSource": "scenarios/creator-sunset-a-pre-aim.json",
+      "packVersion": 1
+    },
+    "bonsai": {
+      "name": "Split",
+      "defaultSpawn": {
+        "position": {
+          "x": -29.7,
+          "y": 3.0000003215245714,
+          "z": -70.2
+        },
+        "yaw": 1.5707963267948966
+      },
+      "spawnSource": "scenarios/split-a-main-attack-pre-aim-easy.json",
+      "packVersion": 1
+    },
+    "plummet": {
+      "name": "Summit",
+      "defaultSpawn": {
+        "position": {
+          "x": 76.4,
+          "y": 1.9999999670743558,
+          "z": -31.6
+        },
+        "yaw": 4.71238898038469
+      },
+      "spawnSource": "scenarios/summit-a-main-attack-pre-aim-easy.json",
+      "packVersion": 1
+    }
+  }
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless CUE4Parse extractor for skin imports. Reads VALORANT's paks, never writes them.
+       CUE4Parse is a local checkout (Cue4ParseDir, default: ../PreludeChaos-Work/tools/CUE4Parse). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <Cue4ParseDir Condition="'$(Cue4ParseDir)' == ''">$(MSBuildThisFileDirectory)../../../../../PreludeChaos-Work/tools/CUE4Parse</Cue4ParseDir>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../../build/tmp/skin-extract/bin/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../../build/tmp/skin-extract/obj/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Cue4ParseDir)/CUE4Parse-Conversion/CUE4Parse-Conversion.csproj" />
+    <ProjectReference Include="$(Cue4ParseDir)/CUE4Parse/CUE4Parse.csproj" />
+  </ItemGroup>
+</Project>

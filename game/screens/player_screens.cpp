@@ -1,0 +1,748 @@
+#include "player_screens.hpp"
+#include "av/core/json.hpp"
+#include "av/net/map_assets.hpp"
+
+#include <RmlUi/Core/Elements/ElementFormControl.h>
+
+#include "av/platform/window.hpp"
+#include "av/render/d3d11_renderer.hpp"
+
+#include <RmlUi/Core.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <format>
+#include <fstream>
+#include <stdexcept>
+#include <utility>
+
+namespace aimval {
+namespace {
+
+constexpr std::array<const char*, 5> type_names{"All types", "Aim", "Hold", "Flash", "Moment"};
+constexpr std::array<std::string_view, 5> type_ids{"", "aim", "hold", "flash", "moment"};
+constexpr std::array<const char*, 9> ranks{
+    "Iron", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Ascendant", "Immortal", "Radiant"
+};
+constexpr std::array<const char*, 9> rank_classes{
+    "es-rank-iron", "es-rank-bronze", "es-rank-silver", "es-rank-gold", "es-rank-platinum",
+    "es-rank-diamond", "es-rank-ascendant", "es-rank-immortal", "es-rank-radiant"
+};
+
+std::filesystem::path preference_file(std::filesystem::path settings)
+{
+    return settings.replace_extension(".imgui-ui");
+}
+
+std::string title_case(std::string_view text)
+{
+    std::string result(text);
+    bool cap = true;
+    for (char& ch : result) {
+        const unsigned char uch = static_cast<unsigned char>(ch);
+        if (ch == '-' || ch == '_' || ch == ' ') {
+            ch = ' ';
+            cap = true;
+        } else if (cap) {
+            ch = static_cast<char>(std::toupper(uch));
+            cap = false;
+        } else {
+            ch = static_cast<char>(std::tolower(uch));
+        }
+    }
+    return result;
+}
+
+std::string type_label(std::string_view id)
+{
+    for (size_t i = 1; i < type_ids.size(); ++i) {
+        if (type_ids[i] == id) {
+            return type_names[i];
+        }
+    }
+    return title_case(id);
+}
+
+std::string verdict_label(std::string_view end_reason)
+{
+    if (end_reason == "cleared") {
+        return "Cleared";
+    }
+    if (end_reason == "died") {
+        return "Eliminated";
+    }
+    if (end_reason == "time") {
+        return "Time's up";
+    }
+    return "Results";
+}
+
+const char* document_name(Screen screen)
+{
+    switch (screen) {
+    case Screen::drills: return "ui/screens/lobby.rml";
+    case Screen::settings: return "ui/screens/settings.rml";
+    case Screen::collection: return "ui/screens/collection.rml";
+    case Screen::agent_picker: return "ui/screens/agent_picker.rml";
+    case Screen::creator: return "ui/screens/creator.rml";
+    case Screen::pause: return "ui/screens/pause.rml";
+    case Screen::results: return "ui/screens/results.rml";
+    case Screen::loading: return "ui/screens/loading.rml";
+    case Screen::online: return "ui/screens/online.rml";
+    case Screen::online_hud: return "ui/screens/online_hud.rml";
+    case Screen::duel_setups: return "ui/screens/duel_setups.rml";
+    default: throw std::logic_error("No RmlUi document for this screen");
+    }
+}
+
+}
+
+std::string PlayerScreens::markup(std::string_view plain)
+{
+    return Rml::StringUtilities::EncodeRml(Rml::String(plain));
+}
+
+void PlayerScreens::set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml)
+{
+    if (!doc) {
+        return;
+    }
+    if (auto* element = doc->GetElementById(id)) {
+        element->SetInnerRML(rml);
+    }
+}
+
+bool has_imgui_preference(const std::filesystem::path& settings)
+{
+    std::error_code error;
+    return !settings.empty() && std::filesystem::is_regular_file(preference_file(settings), error);
+}
+
+void Menus::save_menu_backend()
+{
+    if (path_.empty()) {
+        return;
+    }
+    try {
+        auto preference = preference_file(path_);
+        if (!use_rml_) {
+            std::filesystem::create_directories(preference.parent_path());
+            std::ofstream file(preference, std::ios::app);
+            if (!file) {
+                throw std::runtime_error("Could not open menu preference");
+            }
+        } else {
+            std::filesystem::remove(preference);
+        }
+    } catch (const std::exception&) {
+        use_rml_ = !has_imgui_preference(path_);
+        error_ = "Could not save menu preference.";
+    }
+}
+
+PlayerScreens::PlayerScreens(Menus& menus, const av::D3D11Renderer& renderer)
+    : menus_(menus), ui_(renderer.device(), renderer.context(), av::executable_folder() / "data"),
+      data_(av::executable_folder() / "data"),
+      i18n_(I18nCatalog::load(data_, menus.ui_prefs_.language)),
+      catalog_(CollectionCatalog::load(data_))
+{
+}
+
+void PlayerScreens::reload_locale()
+{
+    i18n_ = I18nCatalog::load(data_, menus_.ui_prefs_.language);
+    update_ = true;
+}
+
+std::string PlayerScreens::tr(std::string_view text) const
+{
+    return i18n_.translate(text);
+}
+
+std::string PlayerScreens::t(std::string_view text) const
+{
+    return markup(tr(text));
+}
+
+std::string PlayerScreens::cover(const std::string& id) const
+{
+    if (id.empty()) {
+        return {};
+    }
+    const auto key = "aim-maps/" + id + ".cover.webp";
+    return ui_.has_asset(key) ? "/" + key : std::string{};
+}
+
+bool PlayerScreens::matches(const Drill& drill) const
+{
+    return (menus_.map_ == 0 || drill.map == menus_.maps_[menus_.map_]) &&
+           (menus_.type_ == 0 || drill.type == type_ids[menus_.type_]) &&
+           (!menus_.only_favorites_ ||
+            std::ranges::find(menus_.settings_.favorites, drill.id) !=
+                menus_.settings_.favorites.end());
+}
+
+void PlayerScreens::ensure_selection_matches()
+{
+    if (menus_.drills_.empty()) {
+        return;
+    }
+    if (menus_.selected_ < menus_.drills_.size() && matches(menus_.selected())) {
+        return;
+    }
+    if (const auto first = std::ranges::find_if(menus_.drills_,
+            [this](const Drill& drill) { return matches(drill); });
+        first != menus_.drills_.end()) {
+        menus_.selected_ = size_t(first - menus_.drills_.begin());
+    }
+}
+
+void PlayerScreens::apply_translations()
+{
+    if (!document_) {
+        return;
+    }
+    const auto translate_id = [&](const char* id, std::string_view fallback) {
+        set_text(document_, id, t(fallback));
+    };
+    if (screen_ == Screen::drills) {
+        translate_id("brand-title", "VALORANT Training");
+        translate_id("quick-start", "Quick start");
+        translate_id("nav-creator", "Creator");
+        translate_id("nav-collection", "Collection");
+        translate_id("nav-settings", "Settings");
+        translate_id("nav-quit", "Quit");
+        translate_id("favorites", "Favorites");
+        translate_id("rank-label", "Enemy rank");
+    } else if (screen_ == Screen::loading) {
+        translate_id("loading-status", "Loading map and drill");
+        translate_id("loading-phase", "Preparing");
+    } else if (screen_ == Screen::pause) {
+        translate_id("pause-title", "Paused");
+        translate_id("btn-resume", "Resume");
+        translate_id("btn-retry", "Restart");
+        translate_id("btn-agent", "Pick your agent");
+        translate_id("btn-settings", "Settings");
+        translate_id("btn-finish", "End round");
+        translate_id("btn-leave", "Back to lobby");
+    } else if (screen_ == Screen::results) {
+        translate_id("lbl-score", "Score");
+        translate_id("lbl-time", "Time");
+        translate_id("lbl-hit-rate", "Hit rate");
+        translate_id("lbl-kills", "Kills");
+        translate_id("lbl-records", "Rank records");
+        translate_id("btn-retry", "Play again");
+        translate_id("btn-leave", "Drills");
+    } else if (screen_ == Screen::settings) {
+        translate_id("settings-title", "Settings");
+        translate_id("nav-back", "Back");
+        translate_id("nav-lobby", "Drills");
+        translate_id("nav-collection", "Collection");
+        translate_id("st-rail-note", "Saved on this PC");
+    } else if (screen_ == Screen::collection) {
+        translate_id("col-title", "Collection");
+        translate_id("nav-lobby", "Drills");
+        translate_id("nav-settings", "Settings");
+        translate_id("nav-quit", "Quit");
+    } else if (screen_ == Screen::agent_picker) {
+        translate_id("ap-title", "Pick your agent");
+        translate_id("ap-close", "Close");
+        translate_id("ap-hint", "1 / 2 / 3 or click to pick, N or Esc to close");
+    }
+}
+
+void PlayerScreens::update_lobby()
+{
+    if (auto* logo = document_->GetElementById("brand-logo")) {
+        if (ui_.has_asset("local/aimval-logo.png")) {
+            logo->SetAttribute("src", "/local/aimval-logo.png");
+            logo->SetProperty("display", "inline-block");
+        } else {
+            logo->SetProperty("display", "none");
+        }
+    }
+
+    std::string maps;
+    for (size_t i = 0; i < menus_.maps_.size(); ++i) {
+        const auto image = cover(menus_.maps_[i]);
+        const bool selected = i == size_t(menus_.map_);
+        maps += std::format("<button action='map' index='{}' class='map-card es-control {} {}'>",
+                            i, image.empty() ? "is-text" : "",
+                            selected ? "is-on es-red-line es-red-wash" : "");
+        if (!image.empty()) {
+            maps += "<img src='" + markup(image) + "'/>";
+        }
+        maps += "<span class='map-label es-scrim es-text'>" +
+                t(menus_.map_names_[i]) + "</span></button>";
+    }
+    set_text(document_, "maps", maps);
+
+    std::string filters;
+    for (size_t i = 0; i < type_names.size(); ++i) {
+        filters += std::format("<button action='type' index='{}' class='es-control {}'>{}</button>",
+                               i, i == size_t(menus_.type_) ? "es-red-wash" : "", t(type_names[i]));
+    }
+    set_text(document_, "types", filters);
+    if (auto* fav = document_->GetElementById("favorites")) {
+        fav->SetClass("es-red-wash", menus_.only_favorites_);
+    }
+
+    const int rank = std::clamp(menus_.settings_.rank, 0, int(ranks.size()) - 1);
+    if (auto* pill = document_->GetElementById("rank")) {
+        for (const auto* cls : rank_classes) {
+            pill->SetClass(cls, false);
+        }
+        pill->SetClass(rank_classes[rank], true);
+        pill->SetInnerRML(t(ranks[rank]));
+    }
+
+    std::string cards;
+    const auto& favorites = menus_.settings_.favorites;
+    for (size_t i = 0; i < menus_.drills_.size(); ++i) {
+        const auto& drill = menus_.drills_[i];
+        if (!matches(drill)) {
+            continue;
+        }
+        const bool saved = std::ranges::find(favorites, drill.id) != favorites.end();
+        const bool selected = i == menus_.selected_;
+        const auto image = cover(drill.map);
+        const auto map_label = t(menus_.map_name(drill.map));
+        const auto type_text = t(type_label(drill.type));
+        const auto weapon_text = t(title_case(drill.weapon));
+
+        cards += std::format(
+            "<div class='drill es-panel {} {}'>"
+            "<div class='drill-art es-raised'>",
+            selected ? "es-red-line es-red-wash" : "es-line",
+            selected ? "is-selected" : "");
+        if (!image.empty()) {
+            cards += "<img src='" + markup(image) + "'/>";
+        } else {
+            cards += "<span class='drill-art-fallback es-muted'>" + map_label + "</span>";
+        }
+        cards += std::format(
+            "<span class='drill-type es-scrim es-soft'>{}</span>"
+            "<span class='drill-weapon es-scrim es-muted'>{}</span>"
+            "</div>"
+            "<div class='drill-body'>"
+            "<button action='select' index='{}' class='drill-name es-text'>{}</button>"
+            "<div class='drill-meta es-muted'><span>{}</span><span>{}</span></div>"
+            "<div class='drill-foot'>"
+            "<button action='play' index='{}' class='{}'>{}</button>"
+            "<button action='favorite' index='{}' class='es-control {}'>{}</button>"
+            "</div></div></div>",
+            type_text, weapon_text, i, markup(drill.name), map_label, weapon_text,
+            i, selected ? "es-primary" : "es-control", t("Play"),
+            i, saved ? "es-red-wash" : "", t(saved ? "Saved" : "Favorite"));
+    }
+    set_text(document_, "drills",
+             cards.empty() ? std::format("<div class='empty-drills es-muted'>{}</div>",
+                                         t("No drills match these filters."))
+                           : cards);
+    if (auto* quick = document_->GetElementById("quick-start")) {
+        if (cards.empty()) {
+            quick->SetAttribute("disabled", true);
+        } else {
+            quick->RemoveAttribute("disabled");
+        }
+    }
+}
+
+void PlayerScreens::update_online()
+{
+    std::string maps, ranks, weapons;
+    for (const auto& map : menus_.maps_) {
+        if (av::net::map_assets(map)) {
+            maps += std::format("<option value='{}'>{}</option>", markup(map),
+                                markup(menus_.map_name(map)));
+        }
+    }
+    for (const auto rank : rank_ids) {
+        ranks += std::format("<option value='{}'>{}</option>", rank, title_case(rank));
+    }
+    set_text(document_, "room-map", maps);
+    set_text(document_, "room-rank", ranks);
+    const auto rules = av::read_json(data_ / "rulesets/duels.json");
+    for (const auto& tier : rules.at("loadouts")) {
+        const auto label = tier.at("name").get<std::string>();
+        for (const auto& entry : tier.at("weapons")) {
+            const auto weapon = entry.get<std::string>();
+            weapons += std::format("<option value='{}' {}>{} / {}</option>",
+                markup(weapon), weapon == "vandal" ? "selected='selected'" : "",
+                markup(label), markup(title_case(weapon)));
+        }
+    }
+    set_text(document_, "room-weapon", weapons);
+}
+
+void PlayerScreens::draw_online_hud(const av::D3D11Renderer& renderer, const std::string& status)
+{
+    if (room_status_ != status) {
+        room_status_ = status;
+        update_ = true;
+    }
+    (void)draw(renderer, Screen::online_hud, false, fov_, reflex_available_);
+}
+
+void PlayerScreens::update_content()
+{
+    if (i18n_.code() != menus_.ui_prefs_.language) {
+        i18n_ = I18nCatalog::load(data_, menus_.ui_prefs_.language);
+    }
+    if (auto* logo = document_->GetElementById("brand-logo")) {
+        if (ui_.has_asset("local/aimval-logo.png")) {
+            logo->SetAttribute("src", "/local/aimval-logo.png");
+            logo->SetProperty("display", "inline-block");
+        } else {
+            logo->SetProperty("display", "none");
+        }
+    }
+    apply_translations();
+    if (screen_ == Screen::drills) {
+        update_lobby();
+        return;
+    }
+    if (screen_ == Screen::online) {
+        update_online();
+        return;
+    }
+    if (screen_ == Screen::online_hud) {
+        set_text(document_, "room-status", markup(room_status_));
+        return;
+    }
+    if (screen_ == Screen::settings) {
+        update_settings();
+        return;
+    }
+    if (screen_ == Screen::collection) {
+        update_collection();
+        return;
+    }
+    if (screen_ == Screen::agent_picker) {
+        update_agent_picker();
+        return;
+    }
+    if (screen_ == Screen::creator) {
+        update_creator();
+        return;
+    }
+    if (screen_ == Screen::duel_setups) {
+        update_duel_setups();
+        return;
+    }
+
+    const auto& drill = menus_.selected();
+    set_text(document_, "drill-name", markup(drill.name));
+
+    if (screen_ == Screen::loading) {
+        const int rank = std::clamp(menus_.settings_.rank, 0, int(ranks.size()) - 1);
+        set_text(document_, "loading-map",
+                 std::format("{} | {} | {}", t(menus_.map_name(drill.map)),
+                             t(title_case(drill.weapon)), t(ranks[rank])));
+        const auto image = cover(drill.map);
+        auto* art = document_->GetElementById("cover");
+        auto* fallback = document_->GetElementById("cover-fallback");
+        if (!image.empty()) {
+            if (art) {
+                art->SetAttribute("src", image);
+                art->SetProperty("display", "block");
+            }
+            if (fallback) {
+                fallback->SetProperty("display", "none");
+            }
+        } else {
+            if (art) {
+                art->SetProperty("display", "none");
+            }
+            if (fallback) {
+                fallback->SetInnerRML(t(menus_.map_name(drill.map)));
+                fallback->SetProperty("display", "block");
+            }
+        }
+    } else if (screen_ == Screen::results) {
+        const auto& result = menus_.result_;
+        set_text(document_, "verdict", t(verdict_label(result.end_reason)));
+        set_text(document_, "time", std::format("{:.1f} s", result.seconds));
+        set_text(document_, "score", result.score ? std::format("{:.0f}", *result.score) : "-");
+        set_text(document_, "hit-rate",
+                 result.hit_rate ? std::format("{:.1f}%", *result.hit_rate * 100) : "-");
+        set_text(document_, "kills", result.kills ? std::format("{}", *result.kills) : "-");
+
+        std::string records;
+        for (size_t i = 0; i < ranks.size(); ++i) {
+            if (result.best_scores[i]) {
+                const bool current = int(i) == result.rank;
+                records += std::format(
+                    "<span class='record-pill es-raised es-line {} {}'>{}: {:.0f}</span>",
+                    rank_classes[i], current ? "es-red-wash" : "",
+                    t(ranks[i]), *result.best_scores[i]);
+            }
+        }
+        set_text(document_, "records",
+                 records.empty() ? std::format("<span class='es-muted'>{}</span>",
+                                               t("No rank records yet"))
+                                 : records);
+    }
+}
+
+MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen, bool escape,
+                               double fov, bool reflex_available)
+{
+    if (std::abs(fov_ - fov) > 1e-6 || reflex_available_ != reflex_available) {
+        fov_ = fov;
+        reflex_available_ = reflex_available;
+        if (screen == Screen::settings) {
+            update_ = true;
+        }
+    }
+    auto& context = ui_.context();
+    if (!document_ || screen != screen_) {
+        if (document_) {
+            document_->Close();
+        }
+        screen_ = screen;
+        document_ = context.LoadDocument(document_name(screen));
+        if (!document_) {
+            throw std::runtime_error("Could not load AimVal's RmlUi screen");
+        }
+        document_->AddEventListener("click", this);
+        document_->AddEventListener("keydown", this);
+        document_->AddEventListener("change", this);
+        document_->Show();
+        if (screen == Screen::agent_picker) {
+            agent_focus_ = 0;
+            for (size_t i = 0; i < catalog_.agents.size(); ++i) {
+                if (catalog_.agents[i].id == menus_.ui_prefs_.agent) {
+                    agent_focus_ = int(i);
+                    break;
+                }
+            }
+        }
+        update_ = true;
+        error_.clear();
+    }
+    if (std::exchange(update_, false)) {
+        update_content();
+    }
+    if (error_ != menus_.error_) {
+        error_ = menus_.error_;
+        set_text(document_, "error", markup(error_));
+    }
+    if (escape) {
+        if (screen == Screen::pause || screen == Screen::agent_picker) {
+            action_ = MenuAction::resume;
+        } else if (screen == Screen::results) {
+            action_ = MenuAction::leave;
+        } else if (screen == Screen::collection) {
+            menus_.set_screen(Screen::drills);
+        } else if (screen == Screen::creator || screen == Screen::online) {
+            if (!menus_.connecting) menus_.set_screen(Screen::drills);
+        } else if (screen == Screen::duel_setups) {
+            if (!menus_.connecting) menus_.set_screen(Screen::creator);
+        } else if (screen == Screen::settings) {
+            menus_.set_screen(menus_.return_to_);
+        }
+    }
+    auto* target = renderer.target();
+    renderer.context()->OMSetRenderTargets(1, &target, nullptr);
+    ui_.render(int(renderer.width()), int(renderer.height()));
+    return std::exchange(action_, MenuAction::none);
+}
+
+void PlayerScreens::ProcessEvent(Rml::Event& event)
+{
+    if (event.GetId() == Rml::EventId::Keydown) {
+        handle_keydown(event);
+        return;
+    }
+    if (event.GetId() == Rml::EventId::Change) {
+        handle_input_commit(event.GetTargetElement(), true);
+        return;
+    }
+    auto* element = event.GetTargetElement();
+    while (element && !element->HasAttribute("action")) {
+        element = element->GetParentNode();
+    }
+    if (!element) {
+        return;
+    }
+    handle_click(element, &event);
+}
+
+void PlayerScreens::handle_keydown(Rml::Event& event)
+{
+    const auto key = static_cast<Rml::Input::KeyIdentifier>(
+        event.GetParameter("key_identifier", 0));
+    auto* target = event.GetTargetElement();
+    if (target && target->GetTagName() == "input") {
+        if (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER) {
+            handle_input_commit(target, false);
+            event.StopPropagation();
+        }
+        return;
+    }
+    if (screen_ == Screen::agent_picker) {
+        const int n = int(catalog_.agents.size());
+        if (n <= 0) {
+            return;
+        }
+        if (key == Rml::Input::KI_N) {
+            action_ = MenuAction::resume;
+            event.StopPropagation();
+        } else if (key == Rml::Input::KI_1 || key == Rml::Input::KI_NUMPAD1) {
+            menus_.ui_prefs_.agent = catalog_.agents[0].id;
+            menus_.save_ui_prefs();
+            action_ = MenuAction::start;
+            event.StopPropagation();
+        } else if ((key == Rml::Input::KI_2 || key == Rml::Input::KI_NUMPAD2) && n > 1) {
+            menus_.ui_prefs_.agent = catalog_.agents[1].id;
+            menus_.save_ui_prefs();
+            action_ = MenuAction::start;
+            event.StopPropagation();
+        } else if ((key == Rml::Input::KI_3 || key == Rml::Input::KI_NUMPAD3) && n > 2) {
+            menus_.ui_prefs_.agent = catalog_.agents[2].id;
+            menus_.save_ui_prefs();
+            action_ = MenuAction::start;
+            event.StopPropagation();
+        } else if (key == Rml::Input::KI_LEFT || key == Rml::Input::KI_UP) {
+            agent_focus_ = (agent_focus_ + n - 1) % n;
+            update_ = true;
+            event.StopPropagation();
+        } else if (key == Rml::Input::KI_RIGHT || key == Rml::Input::KI_DOWN) {
+            agent_focus_ = (agent_focus_ + 1) % n;
+            update_ = true;
+            event.StopPropagation();
+        } else if (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER) {
+            menus_.ui_prefs_.agent = catalog_.agents[std::clamp(agent_focus_, 0, n - 1)].id;
+            menus_.save_ui_prefs();
+            action_ = MenuAction::start;
+            event.StopPropagation();
+        }
+    }
+}
+
+void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
+{
+    const auto action = element->GetAttribute<Rml::String>("action", {});
+    const int index = element->GetAttribute<int>("index", -1);
+    if (action == "creator-map" && event) {
+        handle_creator_map(*event);
+        return;
+    }
+    if (action == "map" && index >= 0 && size_t(index) < menus_.maps_.size()) {
+        menus_.map_ = index;
+        ensure_selection_matches();
+        update_ = true;
+    } else if (action == "type" && index >= 0 && size_t(index) < type_names.size()) {
+        menus_.type_ = index;
+        ensure_selection_matches();
+        update_ = true;
+    } else if (action == "favorites") {
+        menus_.only_favorites_ = !menus_.only_favorites_;
+        ensure_selection_matches();
+        update_ = true;
+    } else if (action == "rank" || action == "rank-next" || action == "rank-prev") {
+        const int count = int(ranks.size());
+        const int delta = action == "rank-prev" ? count - 1 : 1;
+        menus_.settings_.rank = (menus_.settings_.rank + delta) % count;
+        menus_.save();
+        update_ = true;
+    } else if ((action == "select" || action == "play" || action == "favorite") && index >= 0 &&
+               size_t(index) < menus_.drills_.size()) {
+        if (action == "select") {
+            menus_.selected_ = size_t(index);
+        } else if (action == "play") {
+            menus_.selected_ = size_t(index);
+            action_ = MenuAction::start;
+        } else {
+            auto& list = menus_.settings_.favorites;
+            const auto& id = menus_.drills_[index].id;
+            if (!std::erase(list, id)) {
+                list.push_back(id);
+            }
+            menus_.save();
+        }
+        update_ = true;
+    } else if (action == "quick-start") {
+        ensure_selection_matches();
+        if (!menus_.drills_.empty() && matches(menus_.selected())) {
+            action_ = MenuAction::start;
+        }
+    } else if (action == "collection") {
+        menus_.return_to_ = screen_;
+        menus_.set_screen(Screen::collection);
+    } else if (action == "online") {
+        menus_.error({});
+        menus_.set_screen(Screen::online);
+    } else if (action == "host-pvp" || action == "host-duels" ||
+               action == "host-solo" || action == "join-room") {
+        if (menus_.connecting) return;
+        const auto value = [&](const char* id) {
+            auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById(id));
+            return field ? field->GetValue() : std::string{};
+        };
+        if (action == "join-room") {
+            const auto code = value("room-code");
+            if (code.empty()) {
+                menus_.error("Enter a room code");
+                return;
+            }
+            menus_.room_request = {code};
+        } else {
+            menus_.room_request = {{}, value("room-map"), action == "host-pvp" ? "pvp" : "duels",
+                                   action == "host-solo" ? value("room-rank") : std::string{},
+                                   action != "host-pvp" ? value("room-weapon") : std::string{}};
+        }
+        action_ = MenuAction::connect;
+    } else if (action == "duel-setups") {
+        menus_.error({});
+        menus_.set_screen(Screen::duel_setups);
+    } else if (action == "creator") {
+        menus_.return_to_ = screen_;
+        menus_.set_screen(Screen::creator);
+    } else if (action == "agent-picker") {
+        menus_.return_to_ = screen_;
+        menus_.set_screen(Screen::agent_picker);
+    } else if (action == "settings") {
+        menus_.return_to_ = screen_;
+        menus_.set_screen(Screen::settings);
+    } else if (action == "settings-back") {
+        menus_.set_screen(menus_.return_to_);
+    } else if (action == "resume") {
+        action_ = MenuAction::resume;
+    } else if (action == "finish") {
+        action_ = MenuAction::finish;
+    } else if (action == "retry") {
+        action_ = MenuAction::start;
+    } else if (action == "leave") {
+        if (menus_.connecting) return;
+        if (screen_ == Screen::settings || screen_ == Screen::collection) {
+            menus_.set_screen(Screen::drills);
+        } else {
+            action_ = MenuAction::leave;
+        }
+    } else if (action == "quit") {
+        action_ = MenuAction::quit;
+    } else if (handle_settings_action(action, element)) {
+        update_ = true;
+    } else if (handle_collection_action(action, element)) {
+        update_ = true;
+    } else if (handle_agent_action(action, element)) {
+        update_ = true;
+    } else if (handle_duel_setup_action(action, element, event)) {
+        update_ = true;
+    } else if (handle_creator_action(action, element)) {
+        update_ = true;
+    }
+}
+
+bool PlayerScreens::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
+{
+    if (!document_ || screen_ != menus_.screen_) {
+        return false;
+    }
+    return ui_.process_message(menus_.window_, msg, wp, lp);
+}
+
+}

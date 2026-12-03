@@ -1,0 +1,503 @@
+#include "map_data.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <stdexcept>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace av {
+
+std::array<float, 3> map_forward(float yaw, float pitch)
+{
+    return {-std::sin(yaw) * std::cos(pitch), std::sin(pitch),
+            -std::cos(yaw) * std::cos(pitch)};
+}
+
+namespace map_detail {
+namespace {
+
+using Float2 = std::array<float, 2>;
+using Float3 = std::array<float, 3>;
+using Float4 = std::array<float, 4>;
+
+template<std::size_t N, typename Transform>
+void transform_vector(std::array<float, N>& value, Transform transform)
+{
+    XMFLOAT3 result;
+    XMStoreFloat3(&result, transform(XMVectorSet(value[0], value[1], value[2], 0)));
+    std::copy_n(&result.x, 3, value.begin());
+}
+
+struct Placement {
+    int atlas{-1};
+    Float2 scale{1, 1};
+    Float2 offset{};
+};
+
+// openVaim app/site/next/js/BiMsX6Xn.js:4178-4190,4213 (f74986c), XP, jP and iA.
+Placement placement(const assets::Scene& scene, unsigned node, const json& metadata)
+{
+    const auto& table = metadata.at("inst");
+    for (int depth = 0; node < scene.nodes.size() && depth < 8; ++depth) {
+        const auto& source = scene.nodes[node];
+        const auto hash = source.name.rfind('#');
+        if (hash != std::string::npos && hash + 1 < source.name.size()) {
+            const auto id = source.name.substr(hash + 1);
+            if (id.find_first_not_of("0123456789") == std::string::npos) {
+                const auto it = table.find(id);
+                if (it != table.end()) {
+                    return {it->at("a").get<int>(), it->at("cs").get<Float2>(),
+                            it->at("cb").get<Float2>()};
+                }
+                break;
+            }
+        }
+        node = source.parent;
+    }
+    return {};
+}
+
+std::string batch_name(const assets::Scene& scene, unsigned node)
+{
+    const auto& name = scene.nodes[node].name;
+    while (node < scene.nodes.size()) {
+        const auto& current = scene.nodes[node];
+        if (current.name.find('#') != std::string::npos) {
+            return current.name;
+        }
+        node = current.parent;
+    }
+    return name;
+}
+
+std::string lower(std::string text)
+{
+    std::ranges::transform(text, text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return text;
+}
+
+// openVaim app/site/local/map-performance-detail.mjs:3-4,8-11 (f74986c), DECORATION, KEEP
+// and isDisposableMapDetail. The default load removes small decoration meshes.
+bool disposable_name(const std::string& name)
+{
+    constexpr std::array decoration{"grass_", "papers_", "trashground_", "clothes_", "clothing_",
+        "vegetation_", "plant_", "plants_", "foliage_", "plushie_", "book_", "books_",
+        "bottle_", "bottles_", "scrolls_"};
+    constexpr std::array keep{"wall", "hedge", "trunk", "tree", "collision", "barrier", "cover",
+        "platform", "groundchunk", "climb", "rope", "clothesrack", "coatrack", "shelf",
+        "shelves", "planter", "pot_", "potted_", "container"};
+    const auto text = lower(name);
+    return std::ranges::any_of(decoration, [&](const char* prefix) {
+               return text.starts_with(prefix);
+           }) &&
+           !std::ranges::any_of(keep, [&](const char* part) {
+               return text.find(part) != std::string::npos;
+           });
+}
+
+// Three.js Sphere.applyMatrix4 on a geometry bounding sphere: box centre, farthest vertex,
+// scaled by the largest column length of the world matrix.
+float world_sphere_radius(const assets::Primitive& primitive, const XMFLOAT4X4& world)
+{
+    Float3 low{1e30f, 1e30f, 1e30f};
+    Float3 high{-1e30f, -1e30f, -1e30f};
+    for (const auto& vertex : primitive.vertices) {
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            low[axis] = std::min(low[axis], vertex.position[axis]);
+            high[axis] = std::max(high[axis], vertex.position[axis]);
+        }
+    }
+    const Float3 center{(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2};
+    float radius2 = 0;
+    for (const auto& vertex : primitive.vertices) {
+        float d2 = 0;
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            const float d = vertex.position[axis] - center[axis];
+            d2 += d * d;
+        }
+        radius2 = std::max(radius2, d2);
+    }
+    const float scale2 = std::max({
+        world._11 * world._11 + world._12 * world._12 + world._13 * world._13,
+        world._21 * world._21 + world._22 * world._22 + world._23 * world._23,
+        world._31 * world._31 + world._32 * world._32 + world._33 * world._33});
+    return std::sqrt(radius2 * scale2);
+}
+
+// The Three.js object name used by the detail filter: the nearest named lightmap instance
+// (a name with #), else the node name for one primitive or the mesh name for several.
+std::string detail_name(const assets::Scene& scene, const assets::Mesh& mesh, unsigned node,
+                        bool several)
+{
+    for (auto id = node; id < scene.nodes.size(); id = scene.nodes[id].parent) {
+        if (scene.nodes[id].name.find('#') != std::string::npos) {
+            return scene.nodes[id].name;
+        }
+    }
+    return several || scene.nodes[node].name.empty() ? mesh.name : scene.nodes[node].name;
+}
+
+struct Instance {
+    const assets::Primitive* primitive;
+    XMFLOAT4X4 world;
+    Placement lightmap;
+    std::string name;
+    float determinant;
+    // Depth first scene order of the node and primitive, like Three.js traversal.
+    std::uint64_t order;
+};
+
+// Depth first order of every node, roots in listed order, children by node index.
+std::vector<unsigned> scene_order(const assets::Scene& scene)
+{
+    std::vector<std::vector<unsigned>> kids(scene.nodes.size());
+    std::vector<unsigned> roots = scene.roots;
+    for (unsigned id = 0; id < scene.nodes.size(); ++id) {
+        const auto parent = scene.nodes[id].parent;
+        if (parent < kids.size()) {
+            kids[parent].push_back(id);
+        } else if (scene.roots.empty()) {
+            roots.push_back(id);
+        }
+    }
+    std::vector<unsigned> order(scene.nodes.size());
+    unsigned next = 0;
+    std::vector<unsigned> stack(roots.rbegin(), roots.rend());
+    while (!stack.empty()) {
+        const auto id = stack.back();
+        stack.pop_back();
+        if (id >= order.size()) {
+            continue;
+        }
+        order[id] = next++;
+        stack.insert(stack.end(), kids[id].rbegin(), kids[id].rend());
+    }
+    return order;
+}
+
+std::string batch_key(const std::string& name, const std::string& material,
+                      std::size_t instances, std::size_t triangles)
+{
+    return (instances > 1 ? "al-batch:" : "") + name + '|' + material + '|' +
+           std::to_string(instances) + '|' + std::to_string(triangles);
+}
+
+void append_geometry(Geometry& output, Batch& batch, const Instance& instance)
+{
+    const auto& primitive = *instance.primitive;
+    const auto matrix = XMLoadFloat4x4(&instance.world);
+    const auto normals = XMMatrixTranspose(XMMatrixInverse(nullptr, matrix));
+    const bool mirrored = instance.determinant < 0;
+    const auto base = static_cast<unsigned>(output.vertices.size());
+    for (auto vertex : primitive.vertices) {
+        transform_vector(vertex.position, [&](FXMVECTOR value) {
+            return XMVector3TransformCoord(value, matrix);
+        });
+        transform_vector(vertex.normal, [&](FXMVECTOR value) {
+            return XMVector3Normalize(XMVector3TransformNormal(value, normals));
+        });
+        transform_vector(vertex.tangent, [&](FXMVECTOR value) {
+            return XMVector3Normalize(XMVector3TransformNormal(value, matrix));
+        });
+        if (mirrored) {
+            vertex.tangent[3] = -vertex.tangent[3];
+        }
+        const auto& lm = instance.lightmap;
+        output.vertices.push_back({vertex, {vertex.uv1[0] * lm.scale[0] + lm.offset[0],
+                                            vertex.uv1[1] * lm.scale[1] + lm.offset[1]}});
+    }
+    const auto old_end = output.indices.size();
+    for (const auto index : primitive.indices) {
+        output.indices.push_back(base + index);
+    }
+    if (mirrored) {
+        for (auto i = old_end; i + 2 < output.indices.size(); i += 3) {
+            std::swap(output.indices[i + 1], output.indices[i + 2]);
+        }
+    }
+    BoundingBox bounds;
+    const auto& pos = output.vertices[base].surface.position;
+    XMFLOAT3 first{pos[0], pos[1], pos[2]};
+    auto low = XMLoadFloat3(&first);
+    auto high = low;
+    for (auto i = static_cast<std::size_t>(base) + 1; i < output.vertices.size(); ++i) {
+        const auto& v = output.vertices[i].surface.position;
+        const auto point = XMVectorSet(v[0], v[1], v[2], 0);
+        low = XMVectorMin(low, point);
+        high = XMVectorMax(high, point);
+    }
+    BoundingBox::CreateFromPoints(bounds, low, high);
+    if (batch.count == 0) {
+        batch.box = bounds;
+    } else {
+        BoundingBox::CreateMerged(batch.box, batch.box, bounds);
+    }
+    batch.count += static_cast<unsigned>(output.indices.size() - old_end);
+}
+
+Float3 color(const json& value)
+{
+    const auto rgb = value.get<Float3>();
+    return {srgb_to_linear(rgb[0] / 255), srgb_to_linear(rgb[1] / 255),
+            srgb_to_linear(rgb[2] / 255)};
+}
+
+}
+
+json map_json(const assets::Pack& pack, const std::string& name)
+{
+    const auto it = std::ranges::find(pack.blobs, "aim-maps/" + name, &assets::PackedBlob::name);
+    if (it == pack.blobs.end()) {
+        throw std::runtime_error("Map pack is missing " + name);
+    }
+    const auto* bytes = reinterpret_cast<const char*>(it->bytes.data());
+    return json::parse(bytes, bytes + it->bytes.size());
+}
+
+const assets::Texture* find_image(const assets::Pack& pack, const std::string& name)
+{
+    const auto it = std::ranges::find(pack.images, "aim-maps/" + name, &assets::PackedImage::name);
+    return it == pack.images.end() ? nullptr : &it->texture;
+}
+
+std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
+{
+    const auto& atlases = metadata.at("atlases");
+    std::vector<Atlas> result(atlases.size());
+    for (const auto& [id, atlas] : atlases.items()) {
+        auto& dest = result.at(std::stoul(id));
+        dest = {find_image(pack, atlas.at("irr").get<std::string>()),
+                find_image(pack, atlas.at("sh").get<std::string>()),
+                atlas.value("K", metadata.at("K").get<float>()),
+                metadata.at("shRange").get<float>(), metadata.at("shL0").get<float>(),
+                metadata.value("encoding", "") == "packed-exponent-alpha-v1"};
+        if (!dest.irradiance || !dest.sh) {
+            throw std::runtime_error("Incomplete lightmap atlas " + id);
+        }
+    }
+    return result;
+}
+
+Geometry build_geometry(const assets::Scene& scene, const json& metadata, const json& pvs,
+                        bool remove_details)
+{
+    // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), uF and pU.
+    using SourceKey = std::tuple<unsigned, unsigned, int, bool>;
+    std::map<SourceKey, std::vector<Instance>> source_batches;
+    std::vector<unsigned> children(scene.nodes.size());
+    for (const auto& node : scene.nodes) {
+        if (node.parent < children.size()) {
+            ++children[node.parent];
+        }
+    }
+    const auto dfs = scene_order(scene);
+    for (unsigned id = 0; id < scene.nodes.size(); ++id) {
+        const auto& node = scene.nodes[id];
+        if (node.mesh >= scene.meshes.size()) {
+            continue;
+        }
+        const auto lm = placement(scene, id, metadata);
+        XMFLOAT4X4 matrix(node.world.data());
+        const float determinant = XMVectorGetX(XMMatrixDeterminant(XMLoadFloat4x4(&matrix)));
+        if (determinant == 0) {
+            continue;
+        }
+        const auto& mesh = scene.meshes[node.mesh];
+        for (unsigned i = 0; i < mesh.primitives.size(); ++i) {
+            const auto& primitive = mesh.primitives[i];
+            if (primitive.mode != 4 || primitive.indices.empty() || primitive.vertices.empty()) {
+                continue;
+            }
+            if (remove_details && !(mesh.primitives.size() == 1 && children[id]) &&
+                disposable_name(detail_name(scene, mesh, id, mesh.primitives.size() > 1)) &&
+                world_sphere_radius(primitive, matrix) <= 2.5f) {
+                continue;
+            }
+            source_batches[{node.mesh, i, lm.atlas, determinant < 0}].push_back(
+                {&primitive, matrix, lm, batch_name(scene, id), determinant,
+                 static_cast<std::uint64_t>(dfs[id]) * 4096 + i});
+        }
+    }
+
+    // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), mU: a group takes every baked index
+    // that shares its name, material, instance count and triangle count.
+    std::unordered_map<std::string, std::vector<unsigned>> pvs_indices;
+    const auto& pvs_batches = pvs.at("batches");
+    for (unsigned i = 0; i < pvs_batches.size(); ++i) {
+        pvs_indices[pvs_batches[i].get<std::string>()].push_back(i);
+    }
+    std::unordered_set<std::string> matched;
+
+    // Keep material draws local enough that frustum culling can reject offscreen geometry.
+    constexpr float batch_cell = 18;
+    // The last element is the first baked index of the group, which identifies its index list.
+    using DrawKey = std::tuple<unsigned, int, int, int, int, unsigned>;
+    std::map<DrawKey, std::vector<const Instance*>> draws;
+    constexpr unsigned untracked = assets::no_index;
+    std::map<unsigned, const std::vector<unsigned>*> index_lists;
+
+    // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), fF and uF: groups are keyed by
+    // geometry, material, mirroring and atlas in scene order. Two or more instances keep their
+    // own name. Single instances that share a material and atlas merge under one name.
+    struct Group {
+        const std::vector<Instance>* instances;
+        const Instance* first;
+    };
+    std::vector<Group> groups;
+    for (const auto& entry : source_batches) {
+        const auto& instances = entry.second;
+        groups.push_back({&instances, &*std::ranges::min_element(instances, {},
+                                                                 &Instance::order)});
+    }
+    std::ranges::sort(groups, {}, [](const Group& group) { return group.first->order; });
+    const auto material_of = [&](const Group& group) {
+        const auto index = group.first->primitive->material;
+        return index < scene.materials.size() ? scene.materials[index] : assets::Material{};
+    };
+    std::map<const Group*, std::string> pvs_names;
+    std::map<std::pair<unsigned, int>, std::vector<const Group*>> singles;
+    for (const auto& group : groups) {
+        const auto& primitive = *group.first->primitive;
+        if (group.instances->size() > 1) {
+            pvs_names[&group] = batch_key(group.first->name, material_of(group).name,
+                                          group.instances->size(), primitive.indices.size() / 3);
+        } else {
+            singles[{primitive.material, group.first->lightmap.atlas}].push_back(&group);
+        }
+    }
+    for (const auto& [bucket, members] : singles) {
+        const auto& lead = *members.front();
+        std::size_t triangles = 0;
+        for (const auto* member : members) {
+            triangles += member->first->primitive->indices.size() / 3;
+        }
+        const auto name = material_of(lead).name;
+        const auto text = members.size() > 1
+            ? "al-merged:" + lead.first->name + '|' + name + "|1|" + std::to_string(triangles)
+            : lead.first->name + '|' + name + "|1|" + std::to_string(triangles);
+        for (const auto* member : members) {
+            pvs_names[member] = text;
+        }
+    }
+    for (const auto& group : groups) {
+        const auto& instances = *group.instances;
+        const auto& primitive = *group.first->primitive;
+        const auto material = primitive.material;
+        const auto match = pvs_indices.find(pvs_names.at(&group));
+        unsigned bit = untracked;
+        if (match != pvs_indices.end()) {
+            matched.insert(match->first);
+            bit = match->second.front();
+            index_lists[bit] = &match->second;
+        }
+        for (const auto& instance : instances) {
+            const auto& world = instance.world;
+            const auto cell = [](float value) { return static_cast<int>(std::floor(value /
+                                                                                   batch_cell)); };
+            const DrawKey draw{material, instance.lightmap.atlas, cell(world._41),
+                               cell(world._42), cell(world._43), bit};
+            draws[draw].push_back(&instance);
+        }
+    }
+
+    Geometry result;
+    for (const auto& [key, instances] : draws) {
+        const auto [material, atlas, x, y, z, bits] = key;
+        Batch batch;
+        batch.material = material;
+        batch.atlas = atlas;
+        batch.start = static_cast<unsigned>(result.indices.size());
+        if (bits != untracked) {
+            batch.pvs_bits = *index_lists.at(bits);
+        }
+        {
+            const auto& first = *instances.front();
+            const auto id = first.primitive->material;
+            batch.label = first.name + " | " +
+                (id < scene.materials.size() ? scene.materials[id].name : std::string{"none"});
+        }
+        for (const auto* instance : instances) {
+            append_geometry(result, batch, *instance);
+        }
+        result.batches.push_back(std::move(batch));
+    }
+    result.pvs_total = static_cast<unsigned>(pvs_indices.size());
+    result.pvs_unmatched = result.pvs_total - static_cast<unsigned>(matched.size());
+    return result;
+}
+
+float srgb_to_linear(float value)
+{
+    return value < 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+}
+
+// openVaim app/site/next/js/BiMsX6Xn.js:4164,4221 (f74986c), dL, HF, zF and VF.
+Lighting read_lighting(const json& metadata)
+{
+    constexpr float radians = std::numbers::pi_v<float> / 180;
+    Lighting result;
+    result.sun.direction = {0.25f, 0.8660254f, 0.4330127f};
+    result.sun.color = color({255, 227, 198});
+    result.sun.intensity = 2.24f;
+    result.sky.color = color({249, 252, 255});
+    result.sky.intensity = .93f;
+    bool found_sun = false;
+    bool found_sky = false;
+    for (const auto& src : metadata.at("lights")) {
+        if (!src.at("affectsWorld").get<bool>() || !src.at("visible").get<bool>()) {
+            continue;
+        }
+        const auto kind = src.at("kind").get<std::string>();
+        const auto loc = src.at("loc").get<Float3>();
+        const auto rot = src.at("rot").get<Float3>();
+        const float pitch = rot[0] * radians;
+        const float yaw = rot[1] * radians;
+        Light light;
+        light.position = {loc[1] * .01f, loc[2] * .01f, -loc[0] * .01f};
+        light.direction = {-std::cos(pitch) * std::sin(yaw), -std::sin(pitch),
+                           std::cos(pitch) * std::cos(yaw)};
+        light.color = color(src.at("color"));
+        light.intensity = src.at("intensity").get<float>();
+        if (kind == "directional" && !found_sun && light.intensity > 0) {
+            light.intensity *= .45f;
+            result.sun = light;
+            found_sun = true;
+        } else if (kind == "sky" && !found_sky) {
+            light.intensity *= .5f * .45f;
+            result.sky = light;
+            found_sky = true;
+        } else if ((kind == "point" || kind == "spot" || kind == "rect") && light.intensity > 0) {
+            light.radius = src.at("radius").get<float>() * .01f;
+            if (light.radius <= 0) {
+                light.radius = 20;
+            }
+            light.spot = kind == "spot";
+            if (light.spot) {
+                const float cone = std::clamp(src.at("outerCone").get<float>() * radians, .05f,
+                                              std::numbers::pi_v<float> / 2 - .01f);
+                light.outer = std::cos(cone);
+                light.inner = std::cos(std::clamp(src.at("innerCone").get<float>() * radians,
+                                                  0.0f, cone));
+            }
+            result.locals.push_back(light);
+        }
+    }
+    const auto& fogs = metadata.at("fogs");
+    if (!fogs.empty()) {
+        const auto& fog = fogs.front();
+        result.fog_color = fog.at("color").get<Float3>();
+        result.fog_density = fog.at("density").get<float>();
+        result.fog_start = fog.at("startDistance").get<float>() * .01f;
+        result.fog_opacity = fog.at("maxOpacity").get<float>();
+    }
+    return result;
+}
+
+}
+}

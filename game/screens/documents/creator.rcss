@@ -1,0 +1,220 @@
+/* Creator. Same theme tokens as the other screens; the map is the packed
+   minimap picture with item markers drawn over it. */
+.creator-shell {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    height: calc(100% - 60px);
+    overflow: hidden;
+}
+.creator-left {
+    display: flex;
+    flex-direction: column;
+    width: 262px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    border-right-width: 1px;
+    border-right-color: #272d39;
+    padding: 14px 12px;
+    overflow-y: auto;
+}
+.creator-right {
+    display: flex;
+    flex-direction: column;
+    width: 292px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    border-left-width: 1px;
+    border-left-color: #272d39;
+    padding: 14px 12px;
+    overflow-y: auto;
+}
+.creator-stage {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    box-sizing: border-box;
+    padding: 14px 16px;
+    overflow: hidden;
+}
+.creator-heading {
+    font-size: 12px;
+    color: #9aa1ae;
+    margin: 12px 0 6px 0;
+    letter-spacing: 1px;
+}
+.creator-maps, .creator-adds, .creator-items, .creator-runs {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.creator-maps button, .creator-adds button {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 12px;
+}
+.creator-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 8px;
+    margin-bottom: 4px;
+    font-size: 12px;
+    border-width: 1px;
+    border-color: #272d39;
+    background-color: #171b23;
+}
+.creator-item.is-on {
+    border-color: #ff4655;
+    background-color: rgba(255, 70, 85, 0.14);
+}
+.creator-item-name {
+    flex-grow: 1;
+    text-align: left;
+    color: #f4f5f7;
+    font-weight: bold;
+}
+.creator-item-kind {
+    color: #9aa1ae;
+    margin-right: 8px;
+}
+.creator-stage-head {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: 8px;
+    border-width: 1px;
+    border-color: #272d39;
+    margin-bottom: 10px;
+}
+.creator-name { width: 260px; height: 30px; }
+.creator-note { flex-grow: 1; height: 30px; }
+.creator-map {
+    position: relative;
+    flex-grow: 1;
+    box-sizing: border-box;
+    border-width: 1px;
+    background-color: #0b0d12;
+    overflow: hidden;
+}
+.creator-map-img {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+.creator-map-img.is-hidden { display: none; }
+.creator-markers {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+.creator-arena {
+    position: absolute;
+    box-sizing: border-box;
+    border-width: 2px;
+    border-color: #343b4a;
+    background-color: #12151b;
+}
+.creator-marker {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    margin-top: -9px;
+    box-sizing: border-box;
+    border-width: 1px;
+    border-color: #0b0d12;
+    font-size: 10px;
+    font-weight: bold;
+    text-align: center;
+    line-height: 16px;
+    color: #090b0f;
+    background-color: #d6d9df;
+    cursor: pointer;
+}
+.creator-marker.creator-bot { background-color: #ff4655; color: #ffffff; }
+.creator-marker.creator-dot { background-color: #ffd23f; color: #090b0f; }
+.creator-marker.creator-block { background-color: #8a7356; color: #ffffff; }
+.creator-marker.creator-wall { background-color: #59606b; color: #ffffff; }
+.creator-marker.creator-targets { background-color: #2fe0c8; }
+.creator-marker.creator-smoke { background-color: #9aa1ae; }
+.creator-marker.creator-start { background-color: #4ade80; }
+.creator-marker.is-on {
+    border-width: 3px;
+    border-color: #ffffff;
+    z-index: 3;
+}
+.creator-dotpoint {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    margin-top: -3px;
+    background-color: rgba(244, 245, 247, 0.55);
+}
+.creator-triggerpoint {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    margin-left: -3px;
+    margin-top: -3px;
+    background-color: #ffd23f;
+}
+.creator-cursor {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    margin-top: -6px;
+    border-width: 1px;
+    border-color: #ffffff;
+}
+.creator-status {
+    margin-top: 8px;
+    font-size: 12px;
+    min-height: 18px;
+}
+.creator-props { display: block; }
+.creator-field {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+.creator-field label {
+    width: 92px;
+    font-size: 12px;
+    color: #9aa1ae;
+}
+.creator-field input.text {
+    flex-grow: 1;
+    height: 28px;
+}
+.creator-prop-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+.creator-prop-actions button {
+    height: 28px;
+    font-size: 12px;
+    padding: 0 9px;
+}
+.creator-run {
+    width: 100%;
+    height: 30px;
+    margin-bottom: 4px;
+    font-size: 12px;
+}

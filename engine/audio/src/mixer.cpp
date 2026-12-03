@@ -1,0 +1,201 @@
+#include "av/audio/mixer.hpp"
+
+#define STB_VORBIS_HEADER_ONLY
+#include <stb_vorbis.c>
+#define MINIAUDIO_IMPLEMENTATION
+#include <miniaudio.h>
+#undef STB_VORBIS_HEADER_ONLY
+#include <stb_vorbis.c>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+
+namespace av::audio {
+namespace {
+
+struct Voice {
+    ma_sound sound{};
+    std::uint64_t serial{};
+    VoiceGroup group{};
+
+    void reset()
+    {
+        if (serial) {
+            ma_sound_uninit(&sound);
+            serial = 0;
+        }
+    }
+};
+
+}
+
+struct Mixer::State {
+    ma_engine engine{};
+    bool ready{};
+    std::uint64_t serial{};
+    std::array<Voice, 64> voices;
+
+    ~State()
+    {
+        for (auto& voice : voices) {
+            voice.reset();
+        }
+        if (ready) {
+            ma_engine_uninit(&engine);
+        }
+    }
+};
+
+Mixer::Mixer(bool playback) : state_(std::make_unique<State>())
+{
+    auto config = ma_engine_config_init();
+    config.channels = channels;
+    config.sampleRate = sample_rate;
+    config.noDevice = !playback;
+    state_->ready = ma_engine_init(&config, &state_->engine) == MA_SUCCESS;
+}
+
+Mixer::~Mixer() = default;
+
+bool Mixer::playback_device_open() const
+{
+    return state_->ready && ma_engine_get_device(&state_->engine) != nullptr;
+}
+
+void Mixer::volume(float gain)
+{
+    if (state_->ready) {
+        ma_engine_set_volume(&state_->engine, std::clamp(gain, 0.f, 1.f));
+    }
+}
+
+void Mixer::listener(glm::vec3 position, glm::vec3 direction)
+{
+    if (state_->ready) {
+        auto* engine = &state_->engine;
+        ma_engine_listener_set_position(engine, 0, position.x, position.y, position.z);
+        ma_engine_listener_set_direction(engine, 0, direction.x, direction.y, direction.z);
+    }
+}
+
+bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
+                 std::optional<glm::vec3> position, VoiceGroup group, unsigned delay_ms)
+{
+    if (!state_->ready) {
+        return false;
+    }
+    if (group == VoiceGroup::kill) {
+        stop(group);
+    }
+    Voice* free = nullptr;
+    Voice* oldest = &state_->voices.front();
+    Voice* oldest_feedback = nullptr;
+    unsigned active_feedback = 0;
+    for (auto& voice : state_->voices) {
+        if (voice.serial && ma_sound_at_end(&voice.sound)) {
+            voice.reset();
+        }
+        if (!voice.serial) {
+            free = &voice;
+        } else if (voice.group == VoiceGroup::feedback) {
+            ++active_feedback;
+            if (!oldest_feedback || voice.serial < oldest_feedback->serial) {
+                oldest_feedback = &voice;
+            }
+        }
+        if (voice.serial < oldest->serial) {
+            oldest = &voice;
+        }
+    }
+    // Upstream app/site/aim-audio/hit-feedback.mjs:41-66 @ f74986c.
+    auto& voice = *(group == VoiceGroup::feedback && active_feedback >= 16 ? oldest_feedback :
+                    free ? free : oldest);
+    voice.reset();
+    auto* engine = &state_->engine;
+    auto* sound = &voice.sound;
+    const auto flags = MA_SOUND_FLAG_DECODE |
+                       (position ? 0 : MA_SOUND_FLAG_NO_SPATIALIZATION);
+    if (ma_sound_init_from_file_w(engine, path.c_str(), flags, nullptr, nullptr, sound)
+        != MA_SUCCESS) {
+        return false;
+    }
+    voice.serial = ++state_->serial;
+    voice.group = group;
+    ma_sound_set_volume(sound, gain);
+    ma_sound_set_pitch(sound, pitch);
+    if (position) {
+        ma_sound_set_position(sound, position->x, position->y, position->z);
+        // The bank applies distance gain. Zero rolloff leaves miniaudio panning active.
+        ma_sound_set_rolloff(sound, 0);
+    }
+    if (delay_ms) {
+        ma_sound_set_start_time_in_milliseconds(sound,
+            ma_engine_get_time_in_milliseconds(engine) + delay_ms);
+    }
+    return ma_sound_start(sound) == MA_SUCCESS;
+}
+
+void Mixer::stop()
+{
+    for (auto& voice : state_->voices) {
+        voice.reset();
+    }
+}
+
+void Mixer::stop(VoiceGroup group)
+{
+    for (auto& voice : state_->voices) {
+        if (voice.group == group) {
+            voice.reset();
+        }
+    }
+}
+
+bool Mixer::render(std::span<float> samples)
+{
+    if (!state_->ready || playback_device_open() || samples.size() % channels) {
+        return false;
+    }
+    const auto frames = samples.size() / channels;
+    ma_uint64 read{};
+    return ma_engine_read_pcm_frames(&state_->engine, samples.data(), frames, &read)
+        == MA_SUCCESS && read == frames;
+}
+
+bool decodes(const std::filesystem::path& path)
+{
+    ma_decoder decoder{};
+    auto config = ma_decoder_config_init(ma_format_f32, Mixer::channels, Mixer::sample_rate);
+    if (ma_decoder_init_file_w(path.c_str(), &config, &decoder) != MA_SUCCESS) {
+        return false;
+    }
+    std::array<float, 4096> samples;
+    ma_uint64 read{}, total{};
+    ma_result result;
+    do {
+        result = ma_decoder_read_pcm_frames(&decoder, samples.data(),
+                                            samples.size() / Mixer::channels, &read);
+        total += read;
+    } while (result == MA_SUCCESS && read);
+    ma_decoder_uninit(&decoder);
+    return total && (result == MA_AT_END || result == MA_SUCCESS);
+}
+
+bool write_wave(const std::filesystem::path& path, std::span<const float> samples)
+{
+    ma_encoder encoder{};
+    const auto config = ma_encoder_config_init(ma_encoding_format_wav, ma_format_f32,
+                                               Mixer::channels, Mixer::sample_rate);
+    if (samples.size() % Mixer::channels ||
+        ma_encoder_init_file_w(path.c_str(), &config, &encoder) != MA_SUCCESS) {
+        return false;
+    }
+    const auto frames = samples.size() / Mixer::channels;
+    ma_uint64 written{};
+    const auto result = ma_encoder_write_pcm_frames(&encoder, samples.data(), frames, &written);
+    ma_encoder_uninit(&encoder);
+    return result == MA_SUCCESS && written == frames;
+}
+
+}

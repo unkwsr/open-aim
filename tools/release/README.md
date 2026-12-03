@@ -1,0 +1,77 @@
+# AimVal release
+
+Run from a clean checkout in PowerShell. The Release preset builds and tests the
+artifacts. A Dev version uses the vcpkg package version and commit ID. Promotion
+reuses the signed manifest and blobs from the current or previous Dev version.
+
+```powershell
+.\tools\release\publish.ps1 -Channel dev -DryRun
+.\tools\release\publish.ps1 -Channel dev -LocalRoot "$PWD/build/tmp/release-site"
+.\tools\release\publish.ps1 -Promote <printed-dev-version> -LocalRoot "$PWD/build/tmp/release-site"
+node tools/release/deploy.mjs verify build/tmp/release-site <printed-public-key>
+```
+
+Local publishing generates and reuses a test key in `build/tmp` and configures
+the Release build to trust it. The local flow supports testing from a checkout
+that only builds the client. Production requires the importer, setup and
+launcher. Put their release targets under `apps/import`, `apps/tools`,
+`apps/setup`, `apps/launcher` or `apps/installer`, or at the build root.
+
+Generate the production key once with `node tools/release/keygen.mjs <path>`.
+Use a path outside the checkout, save it in the Windows user environment as
+`AIMVAL_SIGNING_KEY`, and paste the printed public constant into
+`apps/installer_common/public_key.hpp`. The publisher checks that this matches
+before building. It uses the `BAMBOOZ_DEPLOY_HOST`, `BAMBOOZ_DEPLOY_USER` and
+`BAMBOOZ_DEPLOY_KEY` user environment variables for SSH. A dry run exits before
+key handling, building or connecting.
+
+The served `.json` files are signed envelopes. Each starts with 128 lowercase
+hex characters and a line feed. The remainder is the exact signed UTF-8 JSON.
+Clients send `X-AimVal-Key` for manifest and blob requests. Fetch a fresh
+manifest on each check, and retry reading both files if the channel index and
+manifest versions differ during a publish. A verified channel manifest is
+sufficient to specify all of that version's blobs. The previous manifest is
+kept server-side for retention and promotion.
+
+The setup and launcher link `av_installer_common` and include `installer.hpp`.
+Set their `MSVC_RUNTIME_LIBRARY` to `MultiThreaded$<$<CONFIG:Debug>:Debug>`
+to match the library. Use a fresh partial file for each manifest check.
+Resume game and upstream files by keeping partials keyed by their expected hash.
+Publish a completed version directory under a new name, then switch the active
+version by atomically replacing `current.json`.
+
+Setup and the launcher run the version's adjacent importer as
+`aimval_import.exe --all`, with that version folder as its working directory.
+`AIMVAL_UPSTREAM` points to the verified raw tree and `AIMVAL_PACK_ROOT` points
+to the destination for imported packs. Packs from importers that write to the
+version folder's `content/` are also collected into the shared destination.
+Exit code 0 marks import complete. Import output goes to `logs/content-import.log`.
+Both production and local releases include the importer, its runtime DLLs, and the
+expected viewmodel catalog in `data/viewmodels.json`.
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/test-install.ps1`
+to publish two signed local revisions and run the install and update on a loopback
+server. The default run skips downloading and importing content. It writes
+`build/validation/md-install.json` and six captures under `build/validation/md/`.
+Add `-FullContent` and point `AIMVAL_UPSTREAM` to the pinned Git checkout to
+exercise the real importer, verify the pack counts, and record install time and size
+in `build/validation/md-install-full.json`. Both modes use a per-run folder under
+`build/tmp/install-test` and skip shell registration.
+
+## Server install
+
+Create `/var/www/aimval` writable by the deploy user and readable by nginx.
+The deploy user needs Node on the SSH path. Split the provided nginx snippet
+at its context comments, placing the map at HTTP scope and the location in the
+existing bambooz.dev HTTPS server. Create `/etc/nginx/aimval-access-keys.conf`
+outside Git, root-owned, readable by the nginx master. Add one
+`"<random-hex-access-key>" 1;` line per key. Run `nginx -t` and reload nginx.
+
+Set a Cloudflare Cache Rule to bypass cache for paths starting with
+`/aimval/` and purge any cached AimVal URLs before enabling access. Even
+authorized blob requests send CDN no-store headers. Private clients may cache
+the immutable blobs locally. Check that a request without a key returns 403
+after fetching the same URL with a valid key.
+
+If an interrupted publisher leaves `/var/www/aimval/.publish-lock`, confirm
+that the publisher has exited before removing that directory and retrying.

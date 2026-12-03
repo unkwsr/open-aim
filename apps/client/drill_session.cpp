@@ -1,0 +1,414 @@
+#include "drill_session.hpp"
+#include "map_session.hpp"
+
+#include "av/core/file_layers.hpp"
+#include "av/core/json.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include <glm/geometric.hpp>
+
+namespace aimval {
+namespace {
+
+namespace fs = std::filesystem;
+using namespace av::sim;
+constexpr double radians = std::numbers::pi / 180;
+
+fs::path scenario_path(const fs::path& root, const fs::path& name)
+{
+    if (name.has_parent_path() || name.extension() != ".json") {
+        throw std::runtime_error("Invalid scenario filename");
+    }
+    // Creator exports are saved beside the player's settings and play through
+    // the same drill loader as the shipped scenarios.
+    if (const auto* appdata = _wgetenv(L"APPDATA"); appdata && *appdata) {
+        const auto creator = fs::path(appdata) / "AimVal" / "creator" / name;
+        std::error_code error;
+        if (fs::is_regular_file(creator, error)) {
+            return creator;
+        }
+    }
+    for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+        const auto upstream = _wgetenv(L"AIMVAL_UPSTREAM");
+        const auto folder = upstream && *upstream ? fs::path(upstream)
+                                                   : dir / ".upstream/open-aim";
+        const auto candidate = folder / "scenarios" / name;
+        if (fs::is_regular_file(candidate)) {
+            return candidate;
+        }
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    throw std::runtime_error("Missing scenario: " + name.string());
+}
+
+DrillFile load_client_drill(const fs::path& root, const Drill& drill)
+{
+    if (drill.id != "aimval-arena") {
+        return load_drill(scenario_path(root, drill.file));
+    }
+    DrillFile local;
+    local.item.shareCode = drill.id;
+    local.doc = parse_scene_doc(av::read_json(root / "data/drills/arena.json"), drill.file);
+    local.warnings = validate_scene_doc(local.doc, drill.file);
+    return local;
+}
+
+ProjectileWorld projectile_world(const fs::path& collision, std::span<const Triangle> blocks)
+{
+    if (!collision.empty()) {
+        return ProjectileWorld::load_map(collision, blocks);
+    }
+    std::vector<ProjectileTriangle> triangles;
+    for (const auto& block : blocks) {
+        triangles.push_back({block, ShotSurface::impenetrable});
+    }
+    return ProjectileWorld(triangles);
+}
+
+}
+
+DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
+                            const std::wstring& selected)
+{
+    const auto find = [&](const std::wstring& id) -> fs::path {
+        if (id.empty() || id.size() > 64 ||
+            id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-") != id.npos) {
+            return {};
+        }
+        try {
+            return viewmodel_pack(root, id);
+        } catch (const std::runtime_error&) {
+            const auto name = id == L"vandal" ? L"default-vandal" : id;
+            const auto relative = fs::path("content/viewmodels") / (name + L".pack");
+            for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+                std::error_code error;
+                if (fs::is_regular_file(dir / relative, error)) {
+                    return dir / relative;
+                }
+                if (auto local = av::FileLayers::from_content(dir).resolve(relative)) {
+                    return *local;
+                }
+                if (dir == dir.root_path()) {
+                    break;
+                }
+            }
+            return {};
+        }
+    };
+    auto pack = find(selected);
+    if (pack.empty() && selected != weapon) {
+        pack = find(weapon);
+    }
+    return {pack, pack.stem().string()};
+}
+
+void DrillShotEffects::expire(double seconds)
+{
+    std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
+        return seconds - tracer.seconds >= tracer_lifetime;
+    });
+}
+
+void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds)
+{
+    const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
+    const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
+    const Vec3 forward{view[0], view[1], view[2]};
+    const auto up = glm::cross(right, forward);
+    for (const auto& pellet : pellets) {
+        const auto offset = forward * .42 + right * .17 - up * .18;
+        const auto end = pellet.first ? pellet.first->point
+            : pellet.origin + pellet.direction * std::min(pellet.range, 100.0);
+        // Keep the start on the player's side of surfaces hit at point-blank range.
+        const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
+        tracers_.push_back({pellet.origin + offset * scale, end, seconds});
+        for (const auto& impact : pellet.holes) {
+            if (decals_.size() == max_decals) {
+                decals_.erase(decals_.begin());
+            }
+            decals_.push_back({impact, seconds});
+        }
+    }
+}
+
+DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
+    : rules_(root / "data/rulesets"),
+      drill_(load_client_drill(root, drill)),
+      bodies_(DrillBodies::load(rules_ / "upstream-drills.json")),
+      movement_(MovementRules::load(rules_ / "upstream.json")),
+      weapons_(WeaponRules::load(rules_ / "upstream-weapons.json", rules_ / "upstream.json")),
+      collision_path_(drill_.doc.environment.map
+          ? map_collision_path(root, *drill_.doc.environment.map) : fs::path{}),
+      blocks_(drill_blocks(drill_.doc, false)),
+      projectile_blocks_(drill_blocks(drill_.doc, true)),
+      collision_(collision_path_.empty() ? CollisionWorld(blocks_)
+                                      : CollisionWorld::load_map(collision_path_, blocks_)),
+      projectiles_(projectile_world(collision_path_, projectile_blocks_)),
+      ground_(drill_ground(collision_path_, blocks_, movement_.capsule().walkableNormal)),
+      round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
+             collision_, projectiles_, {.rank = std::string(rank_ids.at(rank)),
+                                        .botGround = &ground_}),
+      previous_(round_.player())
+{
+    if (drill_.item.shareCode != drill.id || drill_.doc.environment.map.value_or("") != drill.map) {
+        throw std::runtime_error("Scenario differs from the drill catalog");
+    }
+    view_.yaw = previous_.view.yaw / radians;
+    view_.pitch = previous_.view.pitch / radians;
+}
+
+void DrillSession::resume()
+{
+    held_.reset();
+    click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
+    ads_held_ = false;
+    intent_.zoom = 0;
+}
+
+void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettings& player,
+                               const Settings& settings)
+{
+    const auto& binds = player.binds;
+    const auto bound = [&](const char* action, unsigned key) {
+        return key && std::ranges::any_of(binds.at(action), [key](const auto& slot) {
+            return slot == key;
+        });
+    };
+    for (const auto& edge : sample.edges) {
+        if (edge.key >= held_.size()) {
+            continue;
+        }
+        held_.set(edge.key, edge.down);
+        if (edge.down) {
+            click_ |= bound("fire", edge.key);
+            jump_ |= bound("jump", edge.key);
+            reload_ |= bound("reload", edge.key);
+            alternate_ |= bound("ads", edge.key);
+        }
+    }
+    const auto pressed = [&](const char* action) {
+        return std::ranges::any_of(binds.at(action), [&](const auto& slot) {
+            const auto key = slot.template get<unsigned>();
+            return key && key < held_.size() && held_[key];
+        });
+    };
+    const bool ads = pressed("ads");
+    if (ads != ads_held_) {
+        intent_.zoom = ads ? 1 : 0;
+        ads_held_ = ads;
+    }
+    const auto& gun = round_.weapon_state();
+    const auto& definition = weapon();
+    auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
+    if (intent_.zoom == 0) {
+        zoom = 1;
+    } else if (intent_.zoom == 1 && !definition.levels.empty()) {
+        const auto& level = definition.levels.front();
+        zoom = (level.scoped ? player.scope : player.ads) / level.magnification;
+    }
+    view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
+                     settings.pitch_limit, zoom);
+    intent_.movement.view = {view_.yaw * radians, view_.pitch * radians};
+    intent_.movement.forward = int(pressed("moveForward")) - int(pressed("moveBack"));
+    intent_.movement.strafe = int(pressed("moveRight")) - int(pressed("moveLeft"));
+    intent_.movement.walk = pressed("walk");
+    intent_.movement.crouch = pressed("crouch");
+    intent_.fire = pressed("fire");
+}
+
+void DrillSession::advance(double elapsed, DrillAudio* audio)
+{
+    previous_shots_ = result().shots;
+    hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
+    tick_budget_ += elapsed;
+    // Borrow at most one fixed tick so a fresh click can use this frame's eye and aim.
+    const bool urgent = (click_ || alternate_) && tick_budget_ >= 0;
+    while (!result().complete && (tick_budget_ >= tick_seconds || urgent)) {
+        auto input = intent_;
+        input.fire = !release_fire_ && (click_ || intent_.fire);
+        input.movement.jump = std::exchange(jump_, false);
+        input.reload = std::exchange(reload_, false);
+        input.alternate = std::exchange(alternate_, false);
+        intent_.zoom.reset();
+        if (release_fire_) {
+            release_fire_ = false;
+        } else {
+            release_fire_ = std::exchange(click_, false) && !intent_.fire;
+        }
+        previous_ = round_.player();
+        const auto kills = result().kills;
+        round_.step(input);
+        if (const auto pellets = round_.pellets(); !pellets.empty()) {
+            shot_effects_.add(pellets, round_.player().view, result().time);
+        }
+        if (audio) {
+            audio->step(round_, input.alternate);
+        }
+        tick_budget_ -= tick_seconds;
+        if (result().fell) {
+            previous_ = round_.player();
+        }
+        if (!round_.hits().empty() || result().kills != kills) {
+            hit_feedback_ = .16;
+        }
+        if (tick_budget_ < tick_seconds) {
+            break;
+        }
+    }
+    shot_effects_.expire(result().time);
+}
+
+av::MapCamera DrillSession::camera(double fov) const
+{
+    const auto pose = movement_.interpolate(previous_, round_.player(),
+        std::clamp(1 + tick_budget_ / tick_seconds, 0.0, 1.0));
+    const auto& gun = round_.weapon_state();
+    const double zoom_fov = 2 * std::atan(std::tan(fov * radians / 2) /
+                                        gun.zoomMagnification) / radians;
+    return {{float(pose.eye.x), float(pose.eye.y), float(pose.eye.z)},
+            float(view_.yaw * radians + gun.cameraRecoil.yaw),
+            float(view_.pitch * radians + gun.cameraRecoil.pitch), float(zoom_fov)};
+}
+
+av::ViewmodelInput DrillSession::weapon_view() const
+{
+    const auto& gun = round_.weapon_state();
+    const auto& velocity = round_.player().velocity;
+    av::ViewmodelInput model;
+    model.seconds = static_cast<float>(result().time);
+    model.equip_seconds = model.seconds;
+    model.ads = static_cast<float>(gun.adsAmount);
+    if (weapon().runSpeed > 0) {
+        model.moving = static_cast<float>(
+            std::clamp(std::hypot(velocity.x, velocity.z) / weapon().runSpeed, 0.0, 1.0));
+    }
+    if (result().shots) {
+        model.fire_seconds = static_cast<float>((gun.tick - gun.lastFireTick) * tick_seconds);
+    }
+    if (gun.reloadEndTick) {
+        model.reload_seconds = static_cast<float>(std::max(0.0,
+            weapon().reloadSeconds - (gun.reloadEndTick - gun.tick) * tick_seconds));
+    }
+    if (gun.zoomLevel > 0) {
+        const auto fov = weapon().levels.at(gun.zoomLevel - 1).viewmodelFovDegrees;
+        if (fov > 0) {
+            model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
+        }
+    }
+    return model;
+}
+
+av::CrosshairInput DrillSession::crosshair(unsigned height) const
+{
+    const auto& gun = round_.weapon_state();
+    const auto level = gun.zoomLevel;
+    av::CrosshairInput hud;
+    hud.ads = level > 0;
+    hud.scope = hud.ads && weapon().levels.at(level - 1).scoped ? 1.f : 0.f;
+    const auto degrees_to_pixels = [&](double angle) {
+        return static_cast<float>(height * std::tan(angle * radians));
+    };
+    hud.movement_error_px = degrees_to_pixels(gun.movementError);
+    const auto& spray = hud.ads ? gun.zoom : gun.hip;
+    const auto& spread = spray.spread;
+    const double progress = spread.duration > 0 ? 1 - spread.remaining / spread.duration : 1;
+    hud.firing_error_px = degrees_to_pixels(std::lerp(spread.start, spread.target, progress));
+    return hud;
+}
+
+av::InputSample DrillSession::scripted_input(const PlayerSettings& player,
+                                             const Settings& settings)
+{
+    av::InputSample sample;
+    const auto edge = [&](const char* action, bool down, bool& previous) {
+        if (down != previous) {
+            sample.edges.push_back({player.binds.at(action).at(0).get<unsigned>(), down, 0});
+            previous = down;
+        }
+    };
+    const auto eye = round_.pose().eye;
+    std::optional<Vec3> target;
+    auto closest = std::numeric_limits<double>::infinity();
+    for (const auto& bot : bots()) {
+        if (!bot.alive || !bot.visible) {
+            continue;
+        }
+        DrillBodies::Shapes buffer;
+        const auto shapes = bodies_.place(*bot.body,
+            {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+        for (const auto& shape : shapes) {
+            if (shape.zone != HitZone::head) {
+                continue;
+            }
+            const auto delta = shape.center - eye;
+            const auto distance = glm::length(delta);
+            if (distance >= closest || distance <= 0) {
+                continue;
+            }
+            const auto crossings = projectiles_.crossings(eye, delta / distance, distance);
+            if (std::ranges::none_of(crossings, [](const auto& hit) {
+                    return hit.surface != ShotSurface::ignored && hit.surface != ShotSurface::free;
+                })) {
+                closest = distance;
+                target = delta;
+            }
+        }
+    }
+    const auto& gun = round_.weapon_state();
+    if (target) {
+        if (!script_target_since_) {
+            script_target_since_ = result().time;
+        }
+        const double scale = settings.yaw_per_count * player.sensitivity * radians;
+        const double yaw = std::atan2(-target->x, -target->z) - gun.shotRecoil.yaw;
+        const double pitch = std::atan2(target->y, std::hypot(target->x, target->z)) -
+                             gun.shotRecoil.pitch;
+        sample.dx = std::llround(std::remainder(view_.yaw * radians - yaw,
+                                               2 * std::numbers::pi) / scale);
+        sample.dy = std::llround((view_.pitch * radians - pitch) / scale);
+    } else {
+        script_target_since_.reset();
+    }
+    const bool walk = result().time < .23 || (!target && result().hits == 0);
+    edge("moveForward", walk, script_walk_);
+    const auto velocity = round_.player().velocity;
+    const bool ready = gun.tick - gun.lastFireTick > av::sim::tick_rate / 4;
+    const bool framed = script_target_since_ && result().time - *script_target_since_ > .35;
+    edge("fire", framed && !walk && !script_fire_ && ready && result().time > 1.1 &&
+         std::hypot(velocity.x, velocity.z) < .5, script_fire_);
+    return sample;
+}
+
+DrillResult save_drill_result(const Drill& drill, const av::sim::DrillResult& result,
+                              const fs::path& history_dir)
+{
+    DrillResult summary{result.time, result.score, result.hit_rate()};
+    summary.kills = result.kills;
+    summary.shots = result.shots;
+    summary.hits = result.hits;
+    summary.headshots = result.headshots;
+    summary.end_reason = result.endReason;
+    for (std::size_t i = 0; i < rank_ids.size(); ++i) {
+        if (rank_ids[i] == result.rank) {
+            summary.rank = static_cast<int>(i);
+            break;
+        }
+    }
+    DrillHistory history(history_dir);
+    if (result.complete) {
+        history.append(drill.id, result);
+    }
+    for (std::size_t i = 0; i < rank_ids.size(); ++i) {
+        if (const auto best = history.record(drill.id, rank_ids[i])) {
+            summary.best_scores[i] = best->score;
+        }
+    }
+    return summary;
+}
+
+}

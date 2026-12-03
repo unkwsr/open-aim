@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createHash, createPrivateKey } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { generate, publicHex } from './keygen.mjs';
+import { seal } from './signatures.mjs';
+
+const [, , exe, scratch] = process.argv;
+mkdirSync(scratch, { recursive: true });
+const root = mkdtempSync(join(scratch, 'installer-test-'));
+const keyFile = join(root, 'test.pem');
+const payload = Buffer.alloc(2 * 65536, 65);
+payload.fill(66, 65536);
+const version = '0.1.0';
+let requests = 0;
+const server = createServer((request, response) => {
+    if (request.headers['x-aimval-key'] !== 'fixture-access-key') {
+        response.writeHead(403).end();
+        return;
+    }
+    ++requests;
+    if (requests === 1 && !request.headers.range) {
+        response.writeHead(200, { 'Content-Length': payload.length });
+        response.write(payload.subarray(0, 65536), () => {
+            setTimeout(() => response.destroy(), 150);
+        });
+    } else if (requests === 2 && request.headers.range === 'bytes=65536-') {
+        response.writeHead(206, {
+            'Content-Length': 65536,
+            'Content-Range': 'bytes 65536-131071/131072',
+        }).end(payload.subarray(65536));
+    } else {
+        response.writeHead(400).end();
+    }
+});
+try {
+    assert.throws(() => generate(keyFile, false), /outside the repo/);
+    const keyHex = generate(keyFile, true);
+    assert.throws(() => generate(keyFile, true), { code: 'EEXIST' });
+    const key = createPrivateKey(readFileSync(keyFile));
+    assert.equal(publicHex(key), keyHex);
+    const doc = {
+        version,
+        files: [{
+            path: 'data/test.txt', size: payload.length,
+            sha256: createHash('sha256').update(payload).digest('hex'),
+        }],
+        content: {
+            upstreamCommit: 'a'.repeat(40),
+            files: [{
+                path: 'app/site/test.txt', size: payload.length,
+                gitBlob: createHash('sha1').update(`blob ${payload.length}\0`)
+                    .update(payload).digest('hex'),
+            }],
+        },
+        notes: '',
+    };
+    writeFileSync(join(root, 'public'), keyHex);
+    writeFileSync(join(root, 'manifest'), seal(doc, key));
+    writeFileSync(join(root, 'channels'), seal({ dev: version }, key));
+    for (const [name, path] of Object.entries({
+        traversal: 'data/../escape', doubleDot: 'data/bad..name', absolute: '/root', drive: 'C:/x',
+        backslash: 'data\\escape', reserved: 'data/COM1.txt',
+    })) {
+        writeFileSync(join(root, name), seal({
+            ...doc, files: [{ ...doc.files[0], path }],
+        }, key));
+    }
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const child = spawn(exe, [root, `http://127.0.0.1:${server.address().port}/payload`],
+        { stdio: 'inherit', windowsHide: true });
+    const [code] = await once(child, 'exit');
+    assert.equal(code, 0);
+    assert.equal(requests, 2);
+} finally {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    rmSync(root, { recursive: true });
+}

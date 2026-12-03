@@ -1,0 +1,49 @@
+#pragma once
+
+#include "av/assets/image.hpp"
+#include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
+
+#include <optional>
+#include <set>
+
+namespace av::import {
+
+struct ImportFile {
+    assets::SourceFile source;
+    std::string name;
+    std::optional<assets::ImageUsage> usage;
+    std::uint32_t width{};
+    std::uint32_t height{};
+};
+
+struct Inputs {
+    std::optional<assets::SourceFile> glb;
+    std::vector<ImportFile> files;
+    std::vector<assets::PackedBlob> generated;
+    std::vector<assets::SourceFile> dependencies;
+
+    [[nodiscard]] std::uint64_t key() const;
+    [[nodiscard]] assets::Pack build(std::uint64_t source_key) const;
+};
+
+class Sources {
+public:
+    explicit Sources(const std::filesystem::path& repo);
+
+    [[nodiscard]] Inputs map(const std::string& id) const;
+    [[nodiscard]] Inputs viewmodel(const std::string& id) const;
+    [[nodiscard]] std::set<std::string> viewmodels() const;
+    [[nodiscard]] Inputs agent(const std::string& id) const;
+    [[nodiscard]] std::set<std::string> agents() const;
+
+private:
+    [[nodiscard]] std::set<std::string> names(const std::string& folder) const;
+    [[nodiscard]] std::optional<assets::SourceFile> resolve(const std::string& name) const;
+    [[nodiscard]] assets::SourceFile require(const std::string& name) const;
+
+    FileLayers layers_;
+    std::vector<std::filesystem::path> roots_;
+};
+
+}

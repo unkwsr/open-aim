@@ -1,0 +1,321 @@
+#include "weapon_model.hpp"
+#include "collision_math.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace av::sim {
+namespace {
+
+enum Stance : unsigned { walk, run, air, crouch, rope, special };
+
+std::int64_t interval(double rate)
+{
+    return std::max<std::int64_t>(1, std::llround(tick_rate / rate));
+}
+
+std::int64_t duration_ticks(double seconds)
+{
+    return static_cast<std::int64_t>(std::ceil(seconds * tick_rate));
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6355-6369) @f74986c
+double speed_ratio(const WeaponDefinition::Model& model, unsigned stance, double speed)
+{
+    const double cap = model.speedCaps[stance == air || stance == crouch || stance == special
+        ? stance : run];
+    return cap > 0 && speed < cap ? std::max(0.0, speed / cap) : 1;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 6382-6456, 6789-6796) @f74986c
+void update_movement_error(WeaponState& state, const WeaponDefinition::Model& model,
+                           const WeaponInput& input, const PlayerState& player)
+{
+    const double now = state.tick * tick_seconds;
+    const double speed = input.ropeSpeed ? std::abs(*input.ropeSpeed)
+        : std::hypot(player.velocity.x, player.velocity.z);
+    const unsigned rawStance = input.ropeSpeed ? rope : !player.grounded ? air
+        : input.crouchHeld && player.crouchAmount >= 1 ? crouch
+        : speed <= model.speedCaps[walk] + model.walkSpeedEpsilon ? walk : run;
+    state.stance = rawStance;
+    if (rawStance == walk && state.lastRun >= 0 && state.runStart >= 0
+        && now - state.lastRun <= model.walkDelay
+        && state.lastRun - state.runStart > model.runTrigger) {
+        state.stance = run;
+    }
+    if (rawStance == run) {
+        state.lastRun = now;
+    }
+    if (state.stance != run) {
+        state.runStart = now;
+    }
+    if (!state.wasGrounded && player.grounded) {
+        state.landingTime = now;
+        state.landingSpeed = input.landingSpeed.value_or(speed);
+    }
+    state.wasGrounded = player.grounded;
+    const double ratio = speed_ratio(model, state.stance, speed);
+    const double landingElapsed = state.landingTime >= 0 ? now - state.landingTime : -1;
+    const auto error_for = [&](WeaponDecay& decay, const MovementErrorModel& error,
+                               const SprayState& spray) {
+        double target = sample_weapon_curve(error.move[state.stance], ratio);
+        if (input.taggedStance && *input.taggedStance < error.tag.size()) {
+            const double taggedRatio = speed_ratio(model, *input.taggedStance, input.taggedSpeed);
+            const double tagged = sample_weapon_curve(error.tag[state.stance], taggedRatio);
+            if (tagged > 0 && ratio >= error.tagMin) {
+                target = tagged;
+            }
+        }
+        decay_weapon_value(decay, error.decay, target,
+                           weapon_interpolation(spray.progress), now);
+        const double landing = !error.land.empty() && landingElapsed >= 0
+                && landingElapsed <= error.land.back().time
+            ? sample_weapon_curve(error.land, landingElapsed)
+                * sample_weapon_curve(error.move[air], state.landingSpeed * 100)
+            : 0;
+        return decay.value + landing;
+    };
+    const double hip = error_for(state.movementHip, model.move, state.hip);
+    const double zoom = model.zoomMove
+        ? error_for(state.movementZoom, *model.zoomMove, state.zoom) : hip;
+    state.movementError = state.zoomLevel > 0 ? zoom : hip;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 8288-8299) @f74986c
+ShotPellet uniform_cone(Vec3 aim, double degrees, ShotRandom& random)
+{
+    if (degrees <= 0) {
+        return {aim};
+    }
+    const double radius = random.next();
+    const double angle = random.next();
+    return {powered_cone(aim, degrees, 0.5, angle, radius), angle, radius};
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 8300-8352) @f74986c
+void spread_pellets(WeaponShot& shot, Vec3 aim, double power, int retries, ShotRandom& random)
+{
+    std::array<Vec3, 16> coverage{};
+    for (std::size_t i = 0; i < shot.pelletCount; ++i) {
+        if (shot.spreadDegrees <= 0) {
+            shot.pellets[i] = {aim};
+            continue;
+        }
+        double bestDistance = -1;
+        for (int attempt = 0; attempt <= retries; ++attempt) {
+            const double angular = random.next();
+            const double radial = random.next();
+            constexpr double radians = std::numbers::pi / 180;
+            const double angle = angular * std::numbers::pi * 2;
+            const double radius = std::pow(radial, power) * radians;
+            const double sine = std::sin(radius);
+            const Vec3 point{std::cos(radius), sine * std::cos(angle), sine * std::sin(angle)};
+            double distance = i == 0 ? 0 : std::numeric_limits<double>::infinity();
+            for (std::size_t prior = 0; prior < i; ++prior) {
+                distance = std::min(distance, collision_math::square_length(point - coverage[prior]));
+            }
+            if (distance > bestDistance) {
+                bestDistance = distance;
+                shot.pellets[i].angleSample = angular;
+                shot.pellets[i].radiusSample = radial;
+                coverage[i] = point;
+            }
+        }
+        auto& pellet = shot.pellets[i];
+        pellet.direction = powered_cone(aim, shot.spreadDegrees, power,
+                                        pellet.angleSample, pellet.radiusSample);
+    }
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 2382-2491) @f74986c
+WeaponShot make_shot(WeaponState& state, const WeaponDefinition::Model& model,
+                    const WeaponInput& input, ViewAngles view, Vec3 eye, double seconds,
+                    ShotRandom& random)
+{
+    const bool ads = state.zoomLevel > 0;
+    auto& spray = ads && model.zoom ? state.zoom : state.hip;
+    const auto& fire = ads && model.zoom ? *model.zoom : model.hip;
+    const bool bucky = input.alternate && model.altPellets > 0;
+    const bool knife = model.knifeBurst;
+    const bool knifeBurst = knife && input.alternate;
+    WeaponShot shot;
+    shot.origin = eye;
+    shot.buckyAlternate = bucky;
+    shot.knifeBurst = knifeBurst;
+    shot.pelletCount = static_cast<std::size_t>(bucky ? model.altPellets
+        : knifeBurst ? state.magazine : model.pellets);
+    if (!input.perfectAccuracy && !knife) {
+        const auto recoil = spray_recoil(spray);
+        view.yaw += recoil.yaw;
+        view.pitch += recoil.pitch;
+        shot.firingDegrees = firing_error(spray, fire, state.stance, ads);
+        begin_spray_shot(spray, fire, state.stance, seconds, random);
+    }
+    const double move = input.movable ? state.movementError : 0;
+    shot.spreadDegrees = knife ? (knifeBurst ? model.altSpread : 0)
+        : input.perfectAccuracy ? 0 : std::max(0.0, (bucky ? model.altSpread : shot.firingDegrees) + move);
+    const double horizontal = std::cos(view.pitch);
+    const Vec3 aim{-std::sin(view.yaw) * horizontal, std::sin(view.pitch),
+                   -std::cos(view.yaw) * horizontal};
+    if (bucky) {
+        shot.pellets[0] = uniform_cone(aim, input.perfectAccuracy ? 0 : move, random);
+        for (std::size_t i = 1; i < shot.pelletCount; ++i) {
+            shot.pellets[i] = uniform_cone(shot.pellets[0].direction, shot.spreadDegrees, random);
+        }
+    } else {
+        const int retries = knife ? model.retries : shot.pelletCount > 1 ? model.retries : 0;
+        const double power = knife ? 0.5 : fire.spreadPower[state.stance];
+        spread_pellets(shot, aim, power, retries, random);
+    }
+    return shot;
+}
+
+}
+
+WeaponState equip_weapon(const WeaponDefinition& weapon)
+{
+    WeaponState state;
+    state.magazine = weapon.magazineSize;
+    if (weapon.model) {
+        state.hip = initial_spray(weapon.model->hip);
+        if (weapon.model->zoom) {
+            state.zoom = initial_spray(*weapon.model->zoom);
+        }
+    }
+    return state;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 2851-2854),
+// OkAdunfX.js (beautified 13079-13105) @f74986c
+void update_weapon_zoom(WeaponState& state, const WeaponDefinition& weapon, std::optional<int> level)
+{
+    if (level && (*level <= 0 || state.tick + 1 > state.zoomUnlockTick)) {
+        state.zoomLevel = std::clamp(*level, 0, static_cast<int>(weapon.levels.size()));
+    }
+    const bool ads = state.zoomLevel > 0;
+    const double seconds = ads ? weapon.zoomInSeconds : weapon.zoomOutSeconds;
+    const double amount = seconds > 0 ? tick_seconds / seconds : 1;
+    state.adsAmount = std::clamp(state.adsAmount + (ads ? amount : -amount), 0.0, 1.0);
+    const double target = ads ? weapon.levels[state.zoomLevel - 1].magnification : 1;
+    if (target != state.zoomTarget) {
+        state.zoomFrom = state.zoomMagnification;
+        state.zoomTarget = target;
+        state.zoomAmount = 0;
+        state.zoomDuration = target <= 1 ? weapon.zoomOutSeconds
+            : state.zoomFrom <= 1 ? weapon.zoomInSeconds : weapon.successiveZoomSeconds;
+    }
+    const double step = state.zoomDuration > 0 ? tick_seconds / state.zoomDuration : 1;
+    state.zoomAmount = std::min(1.0, state.zoomAmount + step);
+    state.zoomMagnification = state.zoomFrom
+        + (state.zoomTarget - state.zoomFrom) * state.zoomAmount;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 257-262, 1477-1481) @f74986c
+double weapon_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
+                          double adsMultiplier, double scopedMultiplier)
+{
+    if (state.zoomLevel <= 0 || weapon.levels.empty()) {
+        return 1;
+    }
+    const auto& level = weapon.levels[static_cast<std::size_t>(state.zoomLevel - 1)];
+    return (level.scoped ? scopedMultiplier : adsMultiplier) / level.magnification;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 3178-3198) @f74986c
+double weapon_movement_ratio(const WeaponState& state, const WeaponDefinition& weapon)
+{
+    return state.zoomLevel > 0 ? weapon.zoomMoveRatio : 1;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 1904-1911, 2680-2709, 2861-2869,
+// 3050-3054, 3595-3645), OkAdunfX.js (beautified 13245-13259) @f74986c
+std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition& weapon,
+                                     const WeaponInput& input, const PlayerState& player,
+                                     Vec3 eye, ShotRandom& random)
+{
+    ++state.tick;
+    if (!weapon.canFire) {
+        return {};
+    }
+    const auto& model = *weapon.model;
+    const bool finiteAmmo = input.limitedAmmo || model.knifeBurst;
+    const auto reload = [&] {
+        state.reloadEndTick = state.tick + std::max<std::int64_t>(1,
+            duration_ticks(weapon.reloadSeconds));
+        state.zoomUnlockTick = state.reloadEndTick - 1;
+        state.zoomLevel = 0;
+    };
+    if (input.reload && state.reloadEndTick == 0 && !input.blocked && weapon.reloadSeconds > 0
+        && weapon.reserveAmmo > 0 && (!finiteAmmo || state.magazine < weapon.magazineSize)) {
+        // The upstream reload request runs before incrementing the simulation tick.
+        reload();
+        --state.reloadEndTick;
+        --state.zoomUnlockTick;
+    }
+    if (state.reloadEndTick != 0 && state.tick >= state.reloadEndTick) {
+        state.reloadEndTick = 0;
+        state.magazine = weapon.magazineSize;
+    }
+    const bool ads = state.zoomLevel > 0;
+    update_movement_error(state, model, input, player);
+    advance_spray(state.hip, model.hip, state.stance, ads);
+    if (model.zoom) {
+        advance_spray(state.zoom, *model.zoom, state.stance, ads);
+    }
+    const bool firing = input.fire || (input.alternate && (model.altPellets > 0 || model.knifeBurst));
+    if (!firing || input.blocked) {
+        state.firedThisPress = false;
+    }
+    if (finiteAmmo && state.magazine <= 0 && state.reloadEndTick == 0 && !input.blocked
+        && weapon.reserveAmmo > 0) {
+        reload();
+    }
+    const bool burst = ads && model.burstShots > 0;
+    const bool continueBurst = burst && state.burstRemaining > 0;
+    const auto cadence = interval(burst ? model.burstRate : ads ? weapon.zoomFireRate : weapon.fireRate);
+    const bool needsCadence = burst || input.holdFire;
+    const bool ready = !needsCadence || state.tick - state.lastFireTick >= cadence;
+    const bool newPress = input.holdFire || !state.firedThisPress;
+    std::optional<WeaponShot> result;
+    if (!input.blocked && ready && (continueBurst || (firing && newPress))) {
+        state.firedThisPress = true;
+        state.burstRemaining = continueBurst ? state.burstRemaining - 1
+            : burst ? model.burstShots - 1 : 0;
+        state.lastFireTick = state.tick;
+        if (burst && state.burstRemaining == 0) {
+            state.lastFireTick +=
+                std::llround(tick_rate * (1 / model.burstRate + model.burstRecovery)) - cadence;
+        }
+        if (state.reloadEndTick == 0 && (!finiteAmmo || state.magazine > 0)) {
+            result = make_shot(state, model, input, player.view, eye, cadence * tick_seconds, random);
+            if (finiteAmmo) {
+                state.magazine -= model.knifeBurst && input.alternate
+                    ? static_cast<int>(result->pelletCount) : 1;
+                if (state.magazine == 0 && weapon.reserveAmmo > 0 && !model.knifeBurst) {
+                    reload();
+                }
+            }
+        }
+    }
+    const bool zoomed = state.zoomLevel > 0 && model.zoom.has_value();
+    const auto& spray = zoomed ? state.zoom : state.hip;
+    const auto& fire = zoomed ? *model.zoom : model.hip;
+    state.shotRecoil = input.perfectAccuracy ? ViewAngles{} : spray_recoil(spray);
+    state.cameraRecoil = input.perfectAccuracy ? ViewAngles{} : camera_recoil(spray, fire);
+    if (result && ads && weapon.unscopeAfterShot) {
+        state.zoomLevel = 0;
+        state.zoomUnlockTick = state.tick + duration_ticks(weapon.zoomLockSeconds);
+    }
+    return result;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 2680-2692) @f74986c
+void refill_weapon_on_kill(WeaponState& state, const WeaponDefinition& weapon, const WeaponShot& shot)
+{
+    if (weapon.model && weapon.model->knifeBurst && shot.pelletCount == 1 && !shot.knifeBurst) {
+        state.magazine = weapon.magazineSize;
+    }
+}
+
+}

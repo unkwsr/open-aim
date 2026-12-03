@@ -1,0 +1,125 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createSocket } from 'node:dgram';
+
+const prefix = kind => Buffer.from([0x41, 0x56, 0x31, kind]);
+const tag = (secret, message) => createHmac('sha256', secret).update(message).digest().subarray(0, 16);
+const emptyId = Buffer.alloc(16);
+const ranks = new Set([
+    'iron', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'ascendant', 'immortal', 'radiant'
+]);
+
+export function validRoomBot(mode, bot) {
+    return bot === undefined || (mode === 'duels' && ranks.has(bot));
+}
+
+export function validRoomWeapon(mode, weapon) {
+    return weapon === undefined || (mode === 'duels' && typeof weapon === 'string'
+        && /^[a-z0-9]{1,24}$/.test(weapon));
+}
+
+function validateSecret(secret) {
+    if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32
+        || Buffer.byteLength(secret) > 1024) {
+        throw new Error('AIMVAL_LOBBY_SECRET must contain 32 to 1024 bytes');
+    }
+}
+
+export function issueRoomToken({ secret, room, lifetimeSeconds = 30 }) {
+    validateSecret(secret);
+    if (!/^[0-9a-f]{32}$/.test(room) || !Number.isInteger(lifetimeSeconds)
+        || lifetimeSeconds < 1 || lifetimeSeconds > 60) {
+        throw new Error('Invalid room ID or token lifetime');
+    }
+    const claims = Buffer.alloc(40);
+    Buffer.from(room, 'hex').copy(claims);
+    randomBytes(16).copy(claims, 16);
+    claims.writeBigUInt64LE(BigInt(Math.floor(Date.now() / 1000) + lifetimeSeconds), 32);
+    const signature = tag(secret, Buffer.concat([Buffer.from('AimVal room token v1'), claims]));
+    return Buffer.concat([claims, signature]).toString('hex');
+}
+
+export async function createRoom({ host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon }) {
+    if (typeof map !== 'string' || typeof mode !== 'string'
+        || !/^[a-zA-Z0-9_-]{1,32}$/.test(map) || !/^[a-zA-Z0-9_-]{1,32}$/.test(mode)) {
+        throw new Error('Invalid map or mode');
+    }
+    if (!validRoomBot(mode, bot)) throw new Error('Invalid duel bot rank');
+    if (!validRoomWeapon(mode, weapon)) throw new Error('Invalid duel weapon');
+    const serverMode = weapon && weapon !== 'vandal' ? `duels-${weapon}` : mode;
+    const labels = Buffer.concat([
+        Buffer.from([map.length]), Buffer.from(map),
+        Buffer.from([serverMode.length]), Buffer.from(serverMode),
+        ...(bot === undefined ? [] : [Buffer.from([bot.length]), Buffer.from(bot)])
+    ]);
+    const id = await adminRequest(host, port, secret, 10, 11, labels, 240_000);
+    if (id === null) {
+        const error = new Error('Room capacity reached or map unavailable');
+        error.code = 'ROOM_LIMIT';
+        throw error;
+    }
+    return id;
+}
+
+export async function roomExists({ host = '127.0.0.1', port = 7001, secret, room }) {
+    if (typeof room !== 'string' || !/^[0-9a-f]{32}$/.test(room)) {
+        throw new Error('Invalid room ID');
+    }
+    return await adminRequest(host, port, secret, 12, 13, Buffer.from(room, 'hex')) === room;
+}
+
+async function adminRequest(host, port, secret, kind, replyKind, data, timeout = 3000) {
+    validateSecret(secret);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error('Invalid admin port');
+    }
+    const nonce = randomBytes(16);
+    const hello = Buffer.concat([prefix(8), nonce, Buffer.alloc(16)]);
+    let request = hello;
+    const socket = createSocket('udp4');
+    try {
+        return await new Promise((resolve, reject) => {
+            let retry;
+            let settled = false;
+            const deadline = setTimeout(() => finish(new Error('AimVal room admin timed out')), timeout);
+            function finish(error, room) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(deadline);
+                clearInterval(retry);
+                if (error) reject(error);
+                else resolve(room);
+            }
+            const send = (packet = request) => socket.send(packet, error => {
+                if (error && error.code !== 'ECONNREFUSED') finish(error);
+            });
+            socket.on('error', error => {
+                if (error.code !== 'ECONNREFUSED') finish(error);
+            });
+            socket.on('message', packet => {
+                if (!packet.subarray(4, 20).equals(nonce)) return;
+                if (packet.length === 36
+                    && packet.subarray(0, 4).equals(prefix(9))) {
+                    const claims = Buffer.concat([prefix(kind), nonce, packet.subarray(20, 36), data]);
+                    const signed = Buffer.concat([claims, tag(secret, claims)]);
+                    if (!signed.equals(request)) {
+                        request = signed;
+                        send();
+                    }
+                } else if (request[3] === kind && packet.length === 52
+                    && packet.subarray(0, 4).equals(prefix(replyKind))
+                    && timingSafeEqual(tag(secret, packet.subarray(0, 36)), packet.subarray(36))) {
+                    const id = packet.subarray(20, 36);
+                    finish(null, id.equals(emptyId) ? null : id.toString('hex'));
+                }
+            });
+            socket.connect(port, host, () => {
+                if (settled) return;
+                send();
+                let attempts = 0;
+                retry = setInterval(() => send(++attempts % 10 === 0 ? hello : request), 150);
+            });
+        });
+    } finally {
+        socket.close();
+    }
+}

@@ -1,0 +1,30 @@
+#pragma once
+
+#include <filesystem>
+#include <nlohmann/json.hpp>
+
+namespace aimval {
+
+struct PlayerSettings {
+    double sensitivity{1};
+    double ads{1};
+    double scope{1};
+    int dpi{800};
+    int monitor{1};
+    int cap{};
+    int reflex{1};
+    bool borderless{true};
+    bool threaded{true};
+    float volume{1};
+    int rank{};
+    std::vector<std::string> favorites;
+    nlohmann::json crosshair = nlohmann::json::object();
+    nlohmann::json binds = nlohmann::json::object();
+};
+
+std::filesystem::path player_settings_path();
+PlayerSettings load_player_settings(const std::filesystem::path&, PlayerSettings defaults);
+void save_player_settings(const std::filesystem::path&, const PlayerSettings&);
+void save_player_json(const std::filesystem::path&, const nlohmann::json&);
+
+}

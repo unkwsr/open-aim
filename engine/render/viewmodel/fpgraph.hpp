@@ -1,0 +1,46 @@
+#pragma once
+
+#include "rig.hpp"
+
+#include <unordered_map>
+
+namespace av::vm {
+
+struct PackedClip {
+    Clip tracks;
+    std::vector<int> held_bones;
+    std::vector<float> held;
+    std::vector<int> scale_bones;
+    std::vector<glm::vec3> scales;
+    float rate{1};
+    float blend_out{};
+    bool loop{};
+    bool local{};
+
+    void sample(float seconds, Pose& pose) const;
+};
+
+[[nodiscard]] PackedClip read_packed_clip(const nlohmann::json& manifest,
+    std::span<const std::byte> bytes, const std::string& key, const nlohmann::json& spec,
+    const Rig& rig, bool default_loop);
+void blend_pose(Pose& pose, const Pose& target, float weight);
+void apply_delta(Pose& pose, const Pose& delta, const Rig& rig, float weight, bool local = false);
+void apply_equip(Pose& pose, const PackedClip& clip, float seconds);
+
+class FpGraph {
+public:
+    FpGraph(const nlohmann::json& manifest, std::span<const std::byte> bytes, const Rig& rig,
+            bool locomotion_only);
+    [[nodiscard]] Pose clip(std::string_view name, float seconds) const;
+    [[nodiscard]] Pose aim(std::string_view space, glm::vec2 input) const;
+    void apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,
+               glm::vec2 aim_input) const;
+
+private:
+    nlohmann::json spaces_;
+    nlohmann::json slots_;
+    std::unordered_map<std::string, PackedClip> clips_;
+    std::size_t bones_{};
+};
+
+}

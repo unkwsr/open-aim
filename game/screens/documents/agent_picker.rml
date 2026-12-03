@@ -1,0 +1,22 @@
+<rml>
+<head>
+    <title>Pick your agent</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="screens.rcss"/>
+</head>
+<body class="es-scrim es-text es-head">
+    <div class="ap-overlay">
+        <div class="ap-panel es-panel es-line es-red-top">
+            <div class="ap-head">
+                <h1 id="ap-title">Pick your agent</h1>
+                <button id="ap-close" action="resume" class="es-control">Close</button>
+            </div>
+            <div id="error" class="error-banner es-red-2"></div>
+            <div id="ap-list" class="ap-list"></div>
+            <div id="ap-foot" class="ap-foot es-muted">
+                <span id="ap-hint">1 / 2 / 3 or click to pick, N or Esc to close</span>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

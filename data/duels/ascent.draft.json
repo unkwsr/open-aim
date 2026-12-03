@@ -1,0 +1,743 @@
+{
+  "map": "ascent",
+  "setups": [
+    {
+      "id": "a-main-vs-a-site",
+      "name": "A - Main vs A - Site",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -44.97,
+                3.98,
+                -58.77
+              ],
+              [
+                -44.43,
+                4.02,
+                -58.23
+              ]
+            ],
+            "yaw": [
+              1.6076,
+              1.8076
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -66.95,
+                4.98,
+                -55.95
+              ],
+              [
+                -66.05,
+                5.02,
+                -55.05
+              ]
+            ],
+            "yaw": [
+              -1.534,
+              -1.334
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-main",
+        "a-site"
+      ],
+      "reason": "attacker area at A - Main callout (ascent:a-main), spawner 'spawner-8' in scenarios/ascent-a-retake-pre-aim-easy.json, authored pre-aim 1.99 rad; defender area at A - Site callout (ascent:a-site), spawner 'spawner-12' in scenarios/ascent-a-retake-pre-aim-easy.json, authored pre-aim 2.17 rad; areas are 22 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "mid-market-vs-a-window",
+      "name": "Mid - Market vs A - Window",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -81.85,
+                2.98,
+                -12.45
+              ],
+              [
+                -80.95,
+                3.02,
+                -11.55
+              ]
+            ],
+            "yaw": [
+              0.4317,
+              0.6317
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -95.67,
+                4.2142,
+                -36.07
+              ],
+              [
+                -95.13,
+                4.4725,
+                -35.53
+              ]
+            ],
+            "yaw": [
+              -2.7099,
+              -2.5099
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid",
+        "a-window"
+      ],
+      "reason": "attacker area at Mid - Market callout (ascent:mid-market), player spawn in scenarios/ascent-b-retake-from-mid-pre-aim-easy.json; defender area at A - Window callout (ascent:a-window), player spawn in scenarios/ascent-a-retake-pre-aim-easy.json; areas are 27.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m)."
+    },
+    {
+      "id": "a-tree-vs-a-platform",
+      "name": "A - Tree vs A - Platform",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -61.7451,
+                3.98,
+                -51.1212
+              ],
+              [
+                -60.8451,
+                4.02,
+                -50.2212
+              ]
+            ],
+            "yaw": [
+              0.9286,
+              1.1286
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -81.05,
+                8.0719,
+                -62.75
+              ],
+              [
+                -80.15,
+                8.1119,
+                -61.85
+              ]
+            ],
+            "yaw": [
+              -2.213,
+              -2.013
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-tree",
+        "a-platform"
+      ],
+      "reason": "attacker area at A - Tree callout (ascent:a-tree), 11 m from the dot; defender area at A - Platform callout (ascent:a-platform), player spawn in scenarios/creator-ascent-drill.json; areas are 22.5 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "mid-narrow-path-vs-mid-side-path",
+      "name": "Mid - Narrow path vs Mid - Side path",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -31.4751,
+                3.98,
+                -23.3512
+              ],
+              [
+                -31.1151,
+                4.02,
+                -22.9912
+              ]
+            ],
+            "yaw": [
+              2.6011,
+              2.8011
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -41.88,
+                1.98,
+                -1.28
+              ],
+              [
+                -41.52,
+                2.02,
+                -0.92
+              ]
+            ],
+            "yaw": [
+              -0.5405,
+              -0.3405
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Narrow path callout (ascent:mid-narrow-path), 10 m from the dot; defender area at Mid - Side path callout (ascent:mid-side-path), spawner 'Copycat 2' in scenarios/creator-ascent-mid-hold-snipers.json, authored pre-aim 1.16 rad; areas are 24.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "mid-side-path-vs-b-site",
+      "name": "Mid - Side path vs B - Site",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -54.1251,
+                0.98,
+                8.9988
+              ],
+              [
+                -53.4651,
+                1.02,
+                9.6588
+              ]
+            ],
+            "yaw": [
+              1.9422,
+              2.1422
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -76.63,
+                0.98,
+                20.47
+              ],
+              [
+                -75.97,
+                1.02,
+                21.13
+              ]
+            ],
+            "yaw": [
+              -1.1994,
+              -0.9994
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid",
+        "b-site"
+      ],
+      "reason": "attacker area at Mid - Side path callout (ascent:mid-side-path), 11.4 m from the dot; defender area at B - Site callout (ascent:b-site), spawner 'B Site 3' in scenarios/ascent-b-retake-from-ct-pre-aim-easy.json, authored pre-aim 0.7 rad; areas are 25.3 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "a-lobby-vs-a-main",
+      "name": "A - Lobby vs A - Main",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -31.45,
+                3.98,
+                -45.15
+              ],
+              [
+                -30.55,
+                4.02,
+                -44.25
+              ]
+            ],
+            "yaw": [
+              1.2782,
+              1.4782
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -49.2451,
+                3.98,
+                -48.6212
+              ],
+              [
+                -48.3451,
+                4.02,
+                -47.7212
+              ]
+            ],
+            "yaw": [
+              -1.8634,
+              -1.6634
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "a-lobby",
+        "a-main"
+      ],
+      "reason": "attacker area at A - Lobby callout (ascent:a-lobby), player spawn in scenarios/ascent-a-main-attack-pre-aim-easy.json; defender area at A - Main callout (ascent:a-main), 5.3 m from the dot; areas are 18.1 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); defender side has no drill source."
+    },
+    {
+      "id": "mid-small-room-vs-a-tree",
+      "name": "Mid - Small room vs A - Tree",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -49.0051,
+                3.98,
+                -30.8812
+              ],
+              [
+                -48.5851,
+                4.02,
+                -30.4612
+              ]
+            ],
+            "yaw": [
+              1.2387,
+              1.4387
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -63.45,
+                3.98,
+                -34.25
+              ],
+              [
+                -63.15,
+                4.02,
+                -33.95
+              ]
+            ],
+            "yaw": [
+              -1.9029,
+              -1.7029
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid",
+        "a-tree"
+      ],
+      "reason": "attacker area at Mid - Small room callout (ascent:mid-small-room), 4.1 m from the dot; defender area at A - Tree callout (ascent:a-tree), spawner 'spawner-10' in scenarios/ascent-mid-to-a-short-pre-aim-easy.json, authored pre-aim -1.73 rad; areas are 14.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); attacker side has no drill source."
+    },
+    {
+      "id": "mid-top-ramp-vs-a-lobby",
+      "name": "Mid - Top ramp vs A - Lobby",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -22.15,
+                3.98,
+                -27.05
+              ],
+              [
+                -21.25,
+                4.02,
+                -26.15
+              ]
+            ],
+            "yaw": [
+              0.2178,
+              0.4178
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -28.9451,
+                5.98,
+                -48.3212
+              ],
+              [
+                -28.6451,
+                6.02,
+                -48.0212
+              ]
+            ],
+            "yaw": [
+              -2.9238,
+              -2.7238
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid",
+        "a-lobby"
+      ],
+      "reason": "attacker area at Mid - Top ramp callout (ascent:mid-top-ramp), spawner 'Copycat 1' in scenarios/creator-ascent-mid-hold-snipers.json, authored pre-aim 2.04 rad; defender area at A - Lobby callout (ascent:a-lobby), 3.5 m from the dot; areas are 22.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 1.8 m); defender side has no drill source."
+    },
+    {
+      "id": "mid-bottom-ramp-vs-mid-market",
+      "name": "Mid - Bottom ramp vs Mid - Market",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -64.0051,
+                2.3958,
+                -13.3812
+              ],
+              [
+                -63.5851,
+                2.6448,
+                -12.9612
+              ]
+            ],
+            "yaw": [
+              2.2562,
+              2.4562
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -76.7451,
+                2.98,
+                -1.1212
+              ],
+              [
+                -75.8451,
+                3.02,
+                -0.2212
+              ]
+            ],
+            "yaw": [
+              -0.8854,
+              -0.6854
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Bottom ramp callout (ascent:mid-bottom-ramp), 4.7 m from the dot; defender area at Mid - Market callout (ascent:mid-market), 10.6 m from the dot; areas are 17.7 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.7 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "b-main-vs-b-site",
+      "name": "B - Main vs B - Site",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -66.7451,
+                0.98,
+                16.3788
+              ],
+              [
+                -65.8451,
+                1.02,
+                17.2788
+              ]
+            ],
+            "yaw": [
+              1.3801,
+              1.5801
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -94.2451,
+                0.98,
+                13.8788
+              ],
+              [
+                -93.3451,
+                1.02,
+                14.7788
+              ]
+            ],
+            "yaw": [
+              -1.7615,
+              -1.5615
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-main",
+        "b-site"
+      ],
+      "reason": "attacker area at B - Main callout (ascent:b-main), 8.4 m from the dot; defender area at B - Site callout (ascent:b-site), 20.4 m from the dot; areas are 27.6 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "mid-narrow-path-vs-mid-small-room",
+      "name": "Mid - Narrow path vs Mid - Small room",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -36.4751,
+                3.98,
+                -23.3512
+              ],
+              [
+                -36.1151,
+                4.02,
+                -22.9912
+              ]
+            ],
+            "yaw": [
+              1.3056,
+              1.5056
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -51.4751,
+                3.98,
+                -25.8512
+              ],
+              [
+                -51.1151,
+                4.02,
+                -25.4912
+              ]
+            ],
+            "yaw": [
+              -1.8359,
+              -1.6359
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "mid"
+      ],
+      "reason": "attacker area at Mid - Narrow path callout (ascent:mid-narrow-path), 5 m from the dot; defender area at Mid - Small room callout (ascent:mid-small-room), 8.2 m from the dot; areas are 15.2 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 4.9 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "b-lobby-vs-b-main",
+      "name": "B - Lobby vs B - Main",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                -14.0051,
+                1.98,
+                14.1188
+              ],
+              [
+                -13.5851,
+                2.02,
+                14.5388
+              ]
+            ],
+            "yaw": [
+              1.6234,
+              1.8234
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -46.4451,
+                0.98,
+                19.1788
+              ],
+              [
+                -46.1451,
+                1.02,
+                19.4788
+              ]
+            ],
+            "yaw": [
+              -1.5181,
+              -1.3181
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "b-lobby",
+        "b-main"
+      ],
+      "reason": "attacker area at B - Lobby callout (ascent:b-lobby), 0.6 m from the dot; defender area at B - Main callout (ascent:b-main), 12.1 m from the dot; areas are 32.9 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    },
+    {
+      "id": "attacker-spawn-vs-b-lobby",
+      "name": "Attacker spawn vs B - Lobby",
+      "sides": {
+        "attacker": {
+          "spawn": {
+            "area": [
+              [
+                10.7549,
+                3.3717,
+                3.8788
+              ],
+              [
+                11.6549,
+                3.4117,
+                4.7788
+              ]
+            ],
+            "yaw": [
+              1.9344,
+              2.1344
+            ]
+          },
+          "loadout": "rifle-heavy"
+        },
+        "defender": {
+          "spawn": {
+            "area": [
+              [
+                -9.0051,
+                1.98,
+                14.1188
+              ],
+              [
+                -8.5851,
+                2.02,
+                14.5388
+              ]
+            ],
+            "yaw": [
+              -1.2071,
+              -1.0071
+            ]
+          },
+          "loadout": "rifle-heavy"
+        }
+      },
+      "freezeSeconds": 1.5,
+      "timeLimit": 15,
+      "weight": 1,
+      "tags": [
+        "duel",
+        "attacker-spawn",
+        "b-lobby"
+      ],
+      "reason": "attacker area at Attacker spawn callout (ascent:attacker-spawn), 11.8 m from the dot; defender area at B - Lobby callout (ascent:b-lobby), 5.1 m from the dot; areas are 22.4 m apart; spawn points have no line of sight; walkable peek spots within 5 m see the enemy area (attacker 5 m, defender 5 m); callout only: no drill position within 30 m of these areas."
+    }
+  ]
+}

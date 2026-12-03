@@ -1,0 +1,141 @@
+#pragma once
+
+#include "av/ui/rml_context.hpp"
+#include "av/sim/studio.hpp"
+#include "collection_catalog.hpp"
+#include "creator_map.hpp"
+#include "i18n.hpp"
+#include "menus.hpp"
+#include "valorant_preview.hpp"
+
+#include <RmlUi/Core/EventListener.h>
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace Rml { class ElementDocument; }
+
+namespace aimval {
+
+bool has_imgui_preference(const std::filesystem::path& settings);
+
+class PlayerScreens final : private Rml::EventListener {
+public:
+    PlayerScreens(Menus&, const av::D3D11Renderer&);
+    MenuAction draw(const av::D3D11Renderer&, Screen, bool escape, double fov,
+                    bool reflex_available);
+    bool message(unsigned, std::uintptr_t, std::intptr_t);
+    void draw_online_hud(const av::D3D11Renderer&, const std::string&);
+    void invalidate() { update_ = true; }
+    void reload_locale();
+
+    static std::string markup(std::string_view plain);
+    static void set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml);
+
+private:
+    void ProcessEvent(Rml::Event&) override;
+    void handle_click(Rml::Element* element, Rml::Event* event = nullptr);
+    void handle_keydown(Rml::Event& event);
+    void handle_input_commit(Rml::Element* element, bool blur_only);
+
+    void update_content();
+    void update_lobby();
+    void update_online();
+    void update_settings();
+    void update_collection();
+    void update_agent_picker();
+    void update_creator();
+    void update_duel_setups();
+    void apply_translations();
+
+    bool handle_settings_action(const std::string& action, Rml::Element* element);
+    bool handle_collection_action(const std::string& action, Rml::Element* element);
+    bool handle_agent_action(const std::string& action, Rml::Element* element);
+    bool handle_creator_action(const std::string& action, Rml::Element* element);
+    void handle_creator_map(Rml::Event& event);
+    bool handle_duel_setup_action(const std::string&, Rml::Element*, Rml::Event*);
+    void load_duel_setups(std::string map);
+    bool handle_creator_field(const std::string& field, const std::string& raw);
+
+    void creator_new();
+    void creator_load();
+    void creator_save_draft();
+    void creator_export();
+    void creator_import();
+    void creator_import_run();
+    void creator_add_bot(std::string_view move);
+    void creator_ensure_wave();
+    [[nodiscard]] std::string creator_view_markup();
+    [[nodiscard]] std::string creator_items_markup();
+    [[nodiscard]] std::string creator_props_markup();
+    [[nodiscard]] std::array<double, 4> creator_world_bounds() const;
+    void creator_project(double x, double z, double& left, double& top) const;
+    void creator_unproject(double left, double top, double& x, double& z) const;
+    [[nodiscard]] double creator_x() const;
+    [[nodiscard]] double creator_z() const;
+
+    bool matches(const Drill&) const;
+    void ensure_selection_matches();
+    std::string cover(const std::string& id) const;
+    std::string t(std::string_view text) const;
+    std::string tr(std::string_view text) const;
+
+    Menus& menus_;
+    av::RmlContext ui_;
+    Rml::ElementDocument* document_{};
+    Screen screen_{Screen::playing};
+    MenuAction action_{MenuAction::none};
+    bool update_{true};
+    std::string error_;
+    std::string room_status_;
+    std::filesystem::path data_;
+
+    I18nCatalog i18n_;
+    CollectionCatalog catalog_;
+    double fov_{103.0};
+    bool reflex_available_{true};
+
+    // Sensitivity tools & numeric inline-edit state
+    std::string num_edit_field_;
+    double sens_other_value_{1.2};
+    std::string sens_other_game_{"cs2"};
+    std::string sens_status_;
+    std::string sens_edit_target_;
+
+    // Crosshair editor state
+    std::string xh_scope_{"primary"};
+    int xh_bg_{};
+    bool xh_err_preview_{};
+
+    // VALORANT import preview/backup/undo state
+    std::optional<ImportPreview> import_preview_;
+    std::vector<ValorantAccountFiles> detected_accounts_;
+    bool accounts_scanned_{};
+    std::string import_status_;
+    bool import_status_bad_{};
+
+    // Collection & Agent Picker state
+    std::string collection_tab_{"vandal"};
+    std::string collection_preview_id_;
+    int agent_focus_{};
+
+    // Creator state. The draft is the upstream drill object (schema from
+    // app/studio/drill.js); the map is the packed minimap for game maps.
+    av::sim::StudioDrill creator_;
+    CreatorMap creator_map_;
+    std::string creator_status_;
+    bool creator_loaded_{};
+    bool creator_detailed_{};
+    std::string creator_place_loaded_;
+    int creator_selected_{-1};
+    double creator_cursor_x_{0.0};
+    double creator_cursor_z_{-2.0};
+    CreatorMap duel_map_;
+    nlohmann::json duel_drafts_, duel_approved_;
+    std::string duel_map_id_;
+    std::size_t duel_selected_{};
+    bool duel_defender_{};
+};
+
+}

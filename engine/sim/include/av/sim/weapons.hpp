@@ -1,0 +1,181 @@
+#pragma once
+
+#include "av/sim/movement.hpp"
+
+#include <array>
+#include <limits>
+#include <memory>
+#include <optional>
+
+namespace av::sim {
+
+enum class HitZone { head, body, legs };
+
+struct DamageBand {
+    double endMeters;
+    std::array<double, 3> damage;
+};
+
+struct Penetration {
+    double stopping = 0;
+    double power = 0;
+};
+
+struct ZoomLevel {
+    double magnification = 1;
+    double viewmodelFovDegrees = 0;
+    bool scoped = false;
+};
+
+struct WeaponDefinition;
+
+class WeaponRules {
+public:
+    [[nodiscard]] static WeaponRules load(const std::filesystem::path& weapons,
+                                          const std::filesystem::path& movement);
+    [[nodiscard]] const WeaponDefinition& weapon(std::string_view id) const;
+    [[nodiscard]] double penetration_budget(Penetration profile) const;
+    [[nodiscard]] double penetration_cost(unsigned surface, double meters) const;
+    [[nodiscard]] double penetration_damage(Penetration profile, double used) const;
+    [[nodiscard]] double surface_merge_meters() const;
+
+    struct Data;
+
+private:
+    explicit WeaponRules(std::shared_ptr<const Data> data) : data_(std::move(data)) {}
+    std::shared_ptr<const Data> data_;
+};
+
+struct WeaponDefinition {
+    std::string id;
+    double runSpeed = 0;
+    int magazineSize = 0;
+    int reserveAmmo = 0;
+    double reloadSeconds = 0;
+    double fireRate = 0;
+    double zoomFireRate = 0;
+    double zoomMoveRatio = 1;
+    double zoomInSeconds = 0;
+    double zoomOutSeconds = 0;
+    double successiveZoomSeconds = 0;
+    double zoomLockSeconds = 0;
+    bool unscopeAfterShot = false;
+    bool canFire = false;
+    std::vector<ZoomLevel> levels;
+    std::vector<DamageBand> damage;
+    Penetration penetration;
+
+    struct Model;
+    std::shared_ptr<const Model> model;
+};
+
+// One stream per round. Upstream forks the shot stream separately from actor/spawner RNG.
+class ShotRandom {
+public:
+    explicit ShotRandom(std::uint32_t roundSeed);
+    double next();
+
+private:
+    std::uint32_t state_;
+};
+
+enum class WeaponEase { linear, quadraticIn, quadraticOut, quadraticInOut, immediate };
+
+struct WeaponInterpolation {
+    double start = 0;
+    double target = 0;
+    double remaining = 0;
+    double duration = 0;
+    WeaponEase ease = WeaponEase::linear;
+};
+
+struct WeaponDecay {
+    double value = 0;
+    double time = 0;
+};
+
+struct SprayState {
+    WeaponInterpolation progress, spread, pitch, yaw, switchChance, yawSign;
+    WeaponDecay pitchScale, yawScale;
+    double time = 0;
+    double bank = 0;
+    double recovery = 0;
+};
+
+struct WeaponState {
+    std::int64_t tick = 0;
+    std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
+    std::int64_t reloadEndTick = 0;
+    std::int64_t zoomUnlockTick = 0;
+    int magazine = 0;
+    int burstRemaining = 0;
+    int zoomLevel = 0;
+    bool firedThisPress = false;
+    double adsAmount = 0;
+    double zoomMagnification = 1;
+    double zoomFrom = 1;
+    double zoomTarget = 1;
+    double zoomAmount = 1;
+    double zoomDuration = 0;
+    double lastRun = -1;
+    double runStart = -1;
+    WeaponDecay movementHip, movementZoom;
+    double movementError = 0;
+    double landingTime = -1;
+    double landingSpeed = 0;
+    bool wasGrounded = true;
+    unsigned stance = 0;
+    SprayState hip, zoom;
+    ViewAngles shotRecoil{}, cameraRecoil{}; // Radians.
+};
+
+struct WeaponInput {
+    bool fire = false;
+    bool reload = false;
+    bool alternate = false; // Edge.
+    bool holdFire = true;
+    bool limitedAmmo = true; // Upstream drills can opt into unlimited ammo.
+    bool perfectAccuracy = false;
+    bool movable = true;
+    bool blocked = false;
+    bool crouchHeld = false;
+    std::optional<double> ropeSpeed;
+    std::optional<double> landingSpeed; // Speed before movement clears vertical velocity.
+    std::optional<unsigned> taggedStance;
+    double taggedSpeed = 0;
+};
+
+struct ShotPellet {
+    Vec3 direction{};
+    double angleSample = 0; // Bucky's secondary cone is aimed along the lead pellet.
+    double radiusSample = 0;
+};
+
+struct WeaponShot {
+    Vec3 origin{};
+    double spreadDegrees = 0;
+    double firingDegrees = 0;
+    std::array<ShotPellet, 16> pellets{};
+    std::size_t pelletCount = 0;
+    bool buckyAlternate = false;
+    bool knifeBurst = false;
+};
+
+[[nodiscard]] WeaponState equip_weapon(const WeaponDefinition& weapon);
+// Apply an optional zoom request before mouse look and movement. Levels start at 1.
+void update_weapon_zoom(WeaponState& state, const WeaponDefinition& weapon,
+                        std::optional<int> level = {});
+[[nodiscard]] double weapon_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
+                                        double adsMultiplier = 1, double scopedMultiplier = 1);
+[[nodiscard]] double weapon_movement_ratio(const WeaponState& state,
+                                           const WeaponDefinition& weapon);
+// Step after movement, once per sim tick. The caller supplies the post-movement eye pose.
+[[nodiscard]] std::optional<WeaponShot> step_weapon(
+    WeaponState& state, const WeaponDefinition& weapon, const WeaponInput& input,
+    const PlayerState& player, Vec3 eye, ShotRandom& random);
+void refill_weapon_on_kill(WeaponState& state, const WeaponDefinition& weapon,
+                           const WeaponShot& shot);
+
+[[nodiscard]] double weapon_damage(const WeaponDefinition& weapon, HitZone zone, double meters);
+
+}

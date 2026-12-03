@@ -1,0 +1,25 @@
+<rml>
+<head>
+    <title>Paused</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+</head>
+<body class="center es-bg es-text es-head">
+    <!-- openVaim app/theme-esports.css:867-914 @ f74986c5 -->
+    <div class="round-panel es-panel es-line es-red-top">
+        <div class="panel-head">
+            <h1 id="pause-title">Paused</h1>
+            <span id="drill-name" class="panel-tag es-raised es-line es-soft"></span>
+        </div>
+        <div id="error" class="error-banner es-red-2"></div>
+        <div class="pause-actions">
+            <button id="btn-resume" action="resume" class="es-primary">Resume</button>
+            <button id="btn-retry" action="retry" class="es-control">Restart</button>
+            <button id="btn-agent" action="agent-picker" class="es-control">Pick your agent</button>
+            <button id="btn-settings" action="settings" class="es-control">Settings</button>
+            <button id="btn-finish" action="finish" class="es-control">End round</button>
+            <button id="btn-leave" action="leave" class="es-exit">Back to lobby</button>
+        </div>
+    </div>
+</body>
+</rml>

@@ -1,0 +1,31 @@
+{
+  "ads": {
+    "ares": "aim-ads/ares.fpgraph.fc3a827b5f",
+    "bulldog": "aim-ads/bulldog.fpgraph.d41926d2f1",
+    "guardian": "aim-ads/guardian.fpgraph.69908ccce1",
+    "odin": "aim-ads/odin.fpgraph.45916a79ca",
+    "phantom": "aim-ads/phantom.fpgraph.5f0679fdb4",
+    "spectre": "aim-ads/spectre.fpgraph.8e48b2d4a9",
+    "stinger": "aim-ads/stinger.fpgraph.6a67d8abc4",
+    "viewmodel": "aim-ads/viewmodel.fpgraph.f955f486d1"
+  },
+  "locomotion": {
+    "ares": "aim-viewmodel/ares.loco.3f7909cdb2",
+    "bucky": "aim-viewmodel/bucky.loco.c9635a3aa2",
+    "bulldog": "aim-viewmodel/bulldog.loco.f16b5a95ae",
+    "classic": "aim-viewmodel/classic.loco.be2b5725d9",
+    "frenzy": "aim-viewmodel/frenzy.loco.31565e2398",
+    "ghost": "aim-viewmodel/ghost.loco.387fb5576f",
+    "guardian": "aim-viewmodel/guardian.loco.f03f9025b0",
+    "judge": "aim-viewmodel/judge.loco.1d6430b4e8",
+    "marshal": "aim-viewmodel/marshal.loco.f0ab9de666",
+    "odin": "aim-viewmodel/odin.loco.663c8cf0c1",
+    "operator": "aim-viewmodel/operator.loco.3df7cde019",
+    "outlaw": "aim-viewmodel/outlaw.loco.a4416684da",
+    "phantom": "aim-viewmodel/phantom.loco.b0ccd17632",
+    "sheriff": "aim-viewmodel/sheriff.loco.90927b6eaf",
+    "spectre": "aim-viewmodel/spectre.loco.ae8236aa1e",
+    "stinger": "aim-viewmodel/stinger.loco.25762ecc12",
+    "viewmodel": "aim-viewmodel/viewmodel.loco.400bc9e98f"
+  }
+}

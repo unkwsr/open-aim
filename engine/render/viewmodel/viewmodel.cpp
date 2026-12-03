@@ -1,0 +1,770 @@
+#include "viewmodel.hpp"
+#include "fpgraph.hpp"
+#include "rig.hpp"
+#include "vfx/system.hpp"
+
+#include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
+#include "av/core/json.hpp"
+#include "av/render/d3d11_renderer.hpp"
+
+#include <d3dcompiler.h>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <wrl/client.h>
+
+#include <array>
+#include <optional>
+#include <unordered_map>
+
+namespace av {
+namespace {
+using Microsoft::WRL::ComPtr;
+using nlohmann::json;
+using namespace vm;
+
+constexpr const char shader[] =
+#include "shader.inc"
+;
+
+struct Vertex {
+    glm::vec3 position;
+    glm::vec3 normal;
+    glm::vec2 uv;
+    std::array<std::uint8_t, 4> joints;
+    std::array<std::uint8_t, 4> weights;
+    glm::vec4 tangent{0};
+};
+
+struct Material {
+    std::array<ID3D11ShaderResourceView*, 6> textures{};
+    glm::vec4 tint{1};
+    glm::vec4 values{1, 1, .85f, 0};
+    glm::vec4 emissive{0};
+    glm::vec4 surface{1, 0, 0, 0};
+    // Iridescent body (1P_Iridescence3): diffuse offset, mask contrast, mask intensity. Zero
+    // intensity is off.
+    glm::vec4 iridescence{0};
+    bool transparent{};
+};
+
+struct Group {
+    unsigned first{};
+    unsigned count{};
+    Material material;
+};
+
+struct Mesh {
+    ComPtr<ID3D11Buffer> vertices;
+    ComPtr<ID3D11Buffer> indices;
+    std::vector<Group> groups;
+    bool arms{};
+};
+
+struct Constants {
+    std::array<glm::mat4, 256> palette{};
+    glm::mat4 projection;
+    glm::vec4 tint;
+    glm::vec4 material;
+    glm::vec4 emissive;
+    glm::vec4 surface;
+    glm::vec4 iridescence;
+};
+
+void require(HRESULT status, const char* action)
+{
+    if (FAILED(status)) {
+        throw std::runtime_error(std::string(action) + " (" + std::to_string(status) + ")");
+    }
+}
+
+ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
+{
+    ComPtr<ID3DBlob> code;
+    ComPtr<ID3DBlob> error;
+    if (FAILED(D3DCompile(shader, sizeof(shader) - 1, "viewmodel", nullptr, nullptr, entry,
+                          profile, D3DCOMPILE_ENABLE_STRICTNESS, 0, &code, &error))) {
+        throw std::runtime_error(error ? static_cast<const char*>(error->GetBufferPointer())
+                                       : "Could not compile viewmodel shader");
+    }
+    return code;
+}
+
+ComPtr<ID3D11Buffer> buffer(ID3D11Device* device, unsigned bytes, unsigned binding,
+                             const void* contents = nullptr)
+{
+    D3D11_BUFFER_DESC desc{};
+    desc.ByteWidth = bytes;
+    desc.BindFlags = binding;
+    desc.Usage = contents ? D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DEFAULT;
+    D3D11_SUBRESOURCE_DATA initial{contents, 0, 0};
+    ComPtr<ID3D11Buffer> result;
+    require(device->CreateBuffer(&desc, contents ? &initial : nullptr, &result),
+            "Create viewmodel buffer");
+    return result;
+}
+
+ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Texture& texture,
+                                        bool color, bool flip)
+{
+    if (texture.format != assets::TextureFormat::rgba8 || texture.mips.empty()) {
+        throw std::runtime_error("Expected RGBA8 viewmodel texture");
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = texture.mips.front().width;
+    desc.Height = texture.mips.front().height;
+    desc.MipLevels = static_cast<UINT>(texture.mips.size());
+    desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = color ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    std::vector<D3D11_SUBRESOURCE_DATA> data;
+    std::vector<std::vector<std::uint8_t>> flipped(texture.mips.size());
+    for (std::size_t i = 0; i < texture.mips.size(); ++i) {
+        const auto& mip = texture.mips[i];
+        const unsigned pitch = mip.width * 4;
+        const auto* pixels = mip.bytes.data();
+        if (flip) {
+            flipped[i].resize(mip.bytes.size());
+            for (unsigned row = 0; row < mip.height; ++row) {
+                std::copy_n(pixels + (mip.height - 1 - row) * pitch, pitch,
+                            flipped[i].data() + row * pitch);
+            }
+            pixels = flipped[i].data();
+        }
+        data.push_back({pixels, pitch, 0});
+    }
+    ComPtr<ID3D11Texture2D> gpu;
+    require(device->CreateTexture2D(&desc, data.data(), &gpu), "Upload viewmodel texture");
+    ComPtr<ID3D11ShaderResourceView> view;
+    require(device->CreateShaderResourceView(gpu.Get(), nullptr, &view), "View viewmodel texture");
+    return view;
+}
+
+glm::vec4 vector4(const json& spec)
+{
+    const auto values = spec.get<std::array<float, 4>>();
+    return {values[0], values[1], values[2], values[3]};
+}
+
+const assets::PackedBlob& blob(const assets::Pack& pack, std::string_view name)
+{
+    const auto found = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+    if (found == pack.blobs.end()) {
+        throw std::runtime_error("Missing packed viewmodel data: " + std::string(name));
+    }
+    return *found;
+}
+
+json parse(const assets::PackedBlob& source)
+{
+    const auto* first = reinterpret_cast<const char*>(source.bytes.data());
+    return json::parse(first, first + source.bytes.size());
+}
+
+struct AnimationPack {
+    json manifest;
+    std::vector<std::byte> bytes;
+};
+
+std::optional<AnimationPack> animation_pack(const assets::Pack& pack, const FileLayers& layers,
+                                             const std::string& path)
+{
+    if (path.empty()) {
+        return std::nullopt;
+    }
+    const auto from_pack = std::ranges::find(pack.blobs, path + ".json",
+                                             &assets::PackedBlob::name);
+    if (from_pack != pack.blobs.end()) {
+        return AnimationPack{parse(*from_pack), blob(pack, path + ".bin").bytes};
+    }
+    const auto manifest = layers.resolve(path + ".json");
+    const auto payload = layers.resolve(path + ".bin");
+    if (manifest && payload) {
+        return AnimationPack{read_json(*manifest), assets::read_asset_bytes(*payload)};
+    }
+    return std::nullopt;
+}
+
+std::string graph_stem(std::string_view id)
+{
+    for (const std::string_view gun : {"vandal", "phantom", "guardian", "operator", "sheriff",
+                                      "ghost"}) {
+        if (id.find(gun) != std::string_view::npos) {
+            return gun == "vandal" ? "viewmodel" : std::string(gun);
+        }
+    }
+    return std::string(id);
+}
+
+// port: app/site/next/js/DXHU7cEs.js:17 (ve) @f74986c
+Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte> payload,
+          const std::string& name, const Rig& rig, bool is_arms,
+          const std::vector<Material>& materials)
+{
+    const auto& spec = manifest.at(name);
+    const auto count = spec.at("verts").get<std::size_t>();
+    const auto triangles = spec.at("tris").get<std::size_t>();
+    if (!count || count > 65536 || triangles > UINT_MAX / (3 * sizeof(std::uint16_t))) {
+        throw std::runtime_error("Invalid viewmodel mesh dimensions");
+    }
+    auto data = section(manifest, payload, name + ".mesh");
+    const auto positions = take<glm::vec3>(data, count);
+    const auto normals = take<glm::vec3>(data, count);
+    const auto uv = take<glm::vec2>(data, count);
+    const auto joints = take<std::array<std::uint8_t, 4>>(data, count);
+    const auto weights = take<std::array<std::uint8_t, 4>>(data, count);
+    const auto indices = take<std::uint16_t>(data, triangles * 3);
+    std::vector<glm::vec4> tangents;
+    if (spec.contains("tangentOffset")) {
+        const auto offset = spec.at("tangentOffset").get<std::size_t>();
+        if (offset > payload.size()) {
+            throw std::runtime_error("Invalid viewmodel tangent offset");
+        }
+        auto tangent_data = payload.subspan(offset);
+        tangents = take<glm::vec4>(tangent_data, count);
+    }
+    std::vector<Vertex> vertices;
+    vertices.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& vertex = vertices.emplace_back(positions[i], normals[i], uv[i],
+                                             joints[i], weights[i]);
+        if (!tangents.empty()) {
+            vertex.tangent = tangents[i];
+        }
+        for (std::size_t j = 0; j < 4; ++j) {
+            if (vertex.weights[j] == 0) {
+                vertex.joints[j] = 0;
+            } else if (vertex.joints[j] >= rig.bind.size()) {
+                throw std::runtime_error("Viewmodel mesh bone outside rig");
+            }
+        }
+    }
+    if (indices.empty() || std::ranges::any_of(indices, [count](auto i) { return i >= count; })) {
+        throw std::runtime_error("Invalid viewmodel mesh indices");
+    }
+    Mesh result;
+    result.arms = is_arms;
+    result.vertices = buffer(device, static_cast<unsigned>(vertices.size() * sizeof(Vertex)),
+                             D3D11_BIND_VERTEX_BUFFER, vertices.data());
+    result.indices = buffer(device, static_cast<unsigned>(indices.size() * sizeof(std::uint16_t)),
+                            D3D11_BIND_INDEX_BUFFER, indices.data());
+    if (!spec.contains("groups")) {
+        result.groups.push_back({0, static_cast<unsigned>(indices.size()), materials.front()});
+    } else {
+        for (const auto& group : spec.at("groups")) {
+            const auto first = group.at("start").get<unsigned>();
+            const auto length = group.at("count").get<unsigned>();
+            const auto material = group.at("materialIndex").get<std::size_t>();
+            if (first > indices.size() || length > indices.size() - first ||
+                material >= materials.size()) {
+                throw std::runtime_error("Invalid viewmodel material group");
+            }
+            result.groups.push_back({first, length, materials[material]});
+        }
+    }
+    return result;
+}
+
+}
+
+struct Viewmodel::Impl {
+    Impl(ID3D11Device* device, const std::filesystem::path& file,
+         const std::filesystem::path& root, std::string_view id);
+    void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+              unsigned width, unsigned height, const ViewmodelInput& input);
+    void resize(unsigned width, unsigned height);
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11PixelShader> emissive_ps;
+    ComPtr<ID3D11InputLayout> layout;
+    ComPtr<ID3D11Buffer> constants;
+    ComPtr<ID3D11SamplerState> sampler;
+    ComPtr<ID3D11SamplerState> clamped;
+    ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11BlendState> blend;
+    ComPtr<ID3D11DepthStencilState> blend_depth;
+    ComPtr<ID3D11DepthStencilView> depth;
+    unsigned width{};
+    unsigned height{};
+    glm::mat4 camera;
+    glm::mat4 attachment;
+    float ads_x{};
+    float hip_y{};
+    float ads_y{};
+    int attach_bone{};
+    Rig arms;
+    Rig gun;
+    std::unordered_map<std::string, Clip> clips;
+    std::optional<FpGraph> graph;
+    std::optional<FpGraph> locomotion;
+    std::optional<PackedClip> arm_equip;
+    std::optional<PackedClip> gun_equip;
+    std::vector<Mesh> meshes;
+    std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> textures;
+    std::unique_ptr<vfx::System> effects;
+};
+
+Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
+                      const std::filesystem::path& root, std::string_view id)
+    : device(gpu)
+{
+    const auto pack = assets::read_pack(file);
+    const auto stem = "aim-viewmodel/" + std::string(id);
+    const auto manifest = parse(blob(pack, stem + ".json"));
+    const auto& payload = blob(pack, stem + ".bin").bytes;
+    const auto& gun_spec = manifest.at("gun");
+    arms = read_rig(manifest.at("arms").at("skeleton"));
+    gun = read_rig(gun_spec.at("skeleton"));
+    const auto& attach = manifest.at("attach");
+    attach_bone = arms.index(attach.at("bone").get<std::string>());
+    if (attach_bone < 0) {
+        throw std::runtime_error("Missing viewmodel attachment bone");
+    }
+    // port: app/site/next/js/DXHU7cEs.js:17 (ro) @f74986c
+    const auto point = manifest.at("camera").get<std::array<float, 3>>();
+    camera = glm::mat4_cast(quaternion(vector4(manifest.at("toViewQuat")))) *
+        glm::scale(glm::mat4{1}, glm::vec3{.01f}) *
+        glm::translate(glm::mat4{1}, -glm::vec3{point[0], point[1], point[2]});
+    attachment = glm::mat4_cast(quaternion(vector4(attach.at("q"))));
+    for (const auto& [key, spec] : manifest.at("anims").items()) {
+        if (spec.at("bones").empty()) {
+            continue;
+        }
+        clips.emplace(key, read_clip(spec, section(manifest, payload, key + ".anim"),
+                                     spec.at("rig") == "arms" ? arms : gun));
+    }
+    if (const auto clip = clips.find("armsAds"); clip != clips.end()) {
+        auto pose = arms.bind;
+        clip->second.sample(0, false, pose);
+        ads_x = -(camera * arms.world(pose)[attach_bone])[3].x;
+    }
+    if (const auto offset = manifest.find("viewOffsetCm"); offset != manifest.end()) {
+        hip_y = offset->value("hipY", 0.f) / 100;
+        ads_y = offset->value("adsY", 0.f) / 100;
+    }
+    const auto layers = FileLayers::from_content(root);
+    const auto weapon = graph_stem(id);
+    const auto graph_paths = read_json(root / "data/render/viewmodel-graphs.json");
+    const auto load_graph = [&](const char* key, const char* extension, bool loco) {
+        auto path = graph_paths.at(key).value(weapon, "");
+        if (path.empty()) {
+            return std::optional<FpGraph>{};
+        }
+        const auto local = std::ranges::find_if(pack.blobs, [&](const auto& input) {
+            return input.name.starts_with(stem + extension) && input.name.ends_with(".json");
+        });
+        if (local != pack.blobs.end()) {
+            path = local->name.substr(0, local->name.size() - 5);
+        }
+        if (const auto source = animation_pack(pack, layers, path)) {
+            return std::optional<FpGraph>(std::in_place, source->manifest, source->bytes,
+                                          arms, loco);
+        }
+        return std::optional<FpGraph>{};
+    };
+    graph = load_graph("ads", ".fpgraph.", false);
+    locomotion = load_graph("locomotion", ".loco.", true);
+    auto equip = animation_pack(pack, layers, stem + ".equip");
+    if (!equip && weapon != id) {
+        equip = animation_pack(pack, layers, "aim-viewmodel/" + weapon + ".equip");
+    }
+    if (equip) {
+        if (equip->manifest.contains("arms")) {
+            arm_equip = read_packed_clip(equip->manifest, equip->bytes, "arms",
+                                         equip->manifest.at("arms"), arms, false);
+        }
+        if (equip->manifest.contains("gun")) {
+            gun_equip = read_packed_clip(equip->manifest, equip->bytes, "gun",
+                                         equip->manifest.at("gun"), gun, false);
+        }
+    }
+
+    const auto texture = [&](std::string name, bool color, std::array<std::uint8_t, 4> fallback) {
+        const bool has_name = !name.empty();
+        if (name.starts_with('/')) {
+            name.erase(0, 1);
+        } else if (has_name) {
+            name.insert(0, "aim-viewmodel/");
+        }
+        const auto key = has_name ? name + (color ? ":color" : ":linear")
+            : std::to_string(fallback[0]) + ":" + std::to_string(fallback[2]);
+        if (const auto it = textures.find(key); it != textures.end()) {
+            return it->second.Get();
+        }
+        const auto found = std::ranges::find(pack.images, name, &assets::PackedImage::name);
+        if (has_name && found == pack.images.end()) {
+            throw std::runtime_error("Missing packed viewmodel texture: " + name);
+        }
+        const assets::Texture solid{assets::TextureFormat::rgba8, color,
+            {{1, 1, {fallback.begin(), fallback.end()}}}};
+        const bool flip = name.starts_with("aim-viewmodel/gaia-vandal-white-") ||
+                          name.starts_with("aim-viewmodel/damascus-karambit-");
+        return textures.emplace(key, upload(gpu, has_name ? found->texture : solid, color, flip))
+            .first->second.Get();
+    };
+
+    // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
+    const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
+        std::vector<Material> result;
+        for (const auto& settings : overrides) {
+            Material& mat = result.emplace_back();
+            mat.transparent = settings.value("alphaMode", "") == "BLEND";
+            const auto emit = settings.value("emissiveFactor", std::array{0.f, 0.f, 0.f});
+            mat.emissive = {emit[0], emit[1], emit[2], settings.value("alphaCutoff", 0.f)};
+            if (settings.contains("baseColorFactor")) {
+                mat.tint = vector4(settings.at("baseColorFactor"));
+            }
+            mat.values.x = settings.value("normalScale", 1.f);
+            mat.values.y = settings.value("normalScaleY", mat.values.x);
+            mat.values.z = settings.value("roughness", is_arms ? .85f : .52f);
+            mat.values.w = settings.value("metalness", is_arms ? 0.f : .15f);
+            if (!is_arms) {
+                mat.surface.x = settings.empty() ? .45f : 1.f;
+                mat.surface.y = .45f;
+            }
+            const auto maps = settings.value("materialMaps", json::object());
+            const auto color = maps.value("map", settings.value("colorMap",
+                settings.value("baseColorTexture", true) ? spec.value("texture", "") : ""));
+            const auto normal = maps.value("normalMap", settings.value("normalMap",
+                settings.value("normalTexture", true) ? spec.value("normalTexture", "") : ""));
+            const auto orm = maps.value("roughnessMap", settings.value("ormMap",
+                settings.value("ormTexture", true) ? spec.value("ormTexture", "") : ""));
+            const auto glow = maps.value("emissiveMap", settings.value("emissiveTexture", true)
+                ? spec.value("emissiveTexture", "") : "");
+            if (settings.contains("iridescence")) {
+                const auto& iridescence = settings.at("iridescence");
+                if (iridescence.value("mode", 1) == 2) {
+                    mat.iridescence = {iridescence.value("minU", .77f),
+                                       iridescence.value("maxU", .83f),
+                                       iridescence.value("sheen", .03f), 2.f};
+                } else {
+                    const float intensity = iridescence.value("intensity", 0.f);
+                    mat.iridescence = {iridescence.value("diffuseOffset", 0.f),
+                                       iridescence.value("contrast", 1.f),
+                                       intensity, intensity > 0 ? 1.f : 0.f};
+                }
+            }
+            const bool linear_glow = glow.find("-orm.") != std::string::npos;
+            mat.textures = {texture(color, true, {255, 255, 255, 255}),
+                            texture(normal, false, {128, 128, 255, 255}),
+                            texture(orm, false, {255, 255, 255, 255}),
+                            texture(glow, !linear_glow, {255, 255, 255, 255}),
+                            texture(maps.value("iridescenceMask", ""), false, {0, 0, 0, 255}),
+                            texture(maps.value("iridescenceGradient", ""), true,
+                                    {255, 255, 255, 255})};
+        }
+        return result;
+    };
+    const json default_material = json::array({json::object()});
+    const auto arm_materials = materials(manifest.at("arms"), default_material, true);
+    const auto gun_materials = materials(gun_spec, manifest.value("skinMaterials", default_material));
+    meshes.push_back(mesh(gpu, manifest, payload, "arms", arms, true, arm_materials));
+    for (const std::string part :
+         {"gun", "magazine", "magazineSpare", "redDot", "scope", "silencer", "bullets",
+          "scopeGlass"}) {
+        if (manifest.contains(part) && manifest.at(part).is_object() &&
+            manifest.at("offsets").contains(part + ".mesh")) {
+            const auto& spec = manifest.at(part);
+            auto parts = gun_materials;
+            if (part == "scopeGlass" && id != "rogue-operator") {
+                // port: app/site/next/js/DXHU7cEs.js:17 (ro scopeGlass) @f74986c
+                const auto linear = [](float channel) {
+                    const auto srgb = channel / 255;
+                    return srgb <= .04045f ? srgb / 12.92f
+                                           : std::pow((srgb + .055f) / 1.055f, 2.4f);
+                };
+                const json glass{{"baseColorFactor", {linear(11), linear(16), linear(22), .55f}},
+                                 {"roughness", .1f}, {"metalness", .6f}, {"alphaMode", "BLEND"}};
+                parts = materials(json::object(), json::array({glass}));
+            } else if (part != "gun" && spec.contains("texture")) {
+                parts = materials(spec, manifest.value(part + "Materials", default_material));
+            }
+            meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
+        }
+    }
+
+    // Skin effects (docs/SKINS_VFX.md): skins listed in data/skins/registry.json bring a descriptor
+    // and the meshes the importer packed next to the viewmodel.
+    const auto registry_path = root / "data/skins/registry.json";
+    if (std::filesystem::is_regular_file(registry_path)) {
+        if (const auto entry = vfx::find_skin(read_json(registry_path), id);
+            entry && !entry->vfx.empty() && std::filesystem::is_regular_file(root / entry->vfx)) {
+            effects = std::make_unique<vfx::System>(gpu,
+                vfx::parse_descriptor(read_json(root / entry->vfx), entry->chroma),
+                parse(blob(pack, stem + ".vfx.json")), blob(pack, stem + ".vfx.bin").bytes,
+                [&](const std::string& name, bool color) {
+                    return texture(name, color, {255, 255, 255, 255});
+                });
+        }
+    }
+
+    const auto vertex = compile("vs_main", "vs_5_0");
+    const auto pixel = compile("ps_main", "ps_5_0");
+    const auto emissive_pixel = compile("ps_emissive", "ps_5_0");
+    require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
+                                   nullptr, &vs), "Create viewmodel vertex shader");
+    require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
+                                  nullptr, &ps), "Create viewmodel pixel shader");
+    require(gpu->CreatePixelShader(emissive_pixel->GetBufferPointer(),
+                                   emissive_pixel->GetBufferSize(), nullptr, &emissive_ps),
+            "Create viewmodel emissive shader");
+    constexpr D3D11_INPUT_ELEMENT_DESC elements[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
+        {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(Vertex, uv)},
+        {"BLENDINDICES", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, offsetof(Vertex, joints)},
+        {"BLENDWEIGHT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, offsetof(Vertex, weights)},
+        {"TANGENT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(Vertex, tangent)},
+    };
+    require(gpu->CreateInputLayout(elements, static_cast<UINT>(std::size(elements)),
+        vertex->GetBufferPointer(), vertex->GetBufferSize(), &layout), "Create viewmodel layout");
+    constants = buffer(gpu, sizeof(Constants), D3D11_BIND_CONSTANT_BUFFER);
+    D3D11_SAMPLER_DESC sampling{};
+    sampling.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sampling.AddressU = sampling.AddressV = sampling.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    sampling.MaxLOD = D3D11_FLOAT32_MAX;
+    require(gpu->CreateSamplerState(&sampling, &sampler), "Create viewmodel sampler");
+    sampling.AddressU = sampling.AddressV = sampling.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    require(gpu->CreateSamplerState(&sampling, &clamped), "Create viewmodel clamp sampler");
+    D3D11_RASTERIZER_DESC rasterizer{};
+    rasterizer.FillMode = D3D11_FILL_SOLID;
+    rasterizer.CullMode = D3D11_CULL_NONE;
+    rasterizer.DepthClipEnable = true;
+    require(gpu->CreateRasterizerState(&rasterizer, &raster), "Create viewmodel rasterizer");
+    D3D11_BLEND_DESC blending{};
+    auto& target = blending.RenderTarget[0];
+    target.BlendEnable = true;
+    target.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    target.SrcBlendAlpha = D3D11_BLEND_ONE;
+    target.DestBlend = target.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    target.BlendOp = target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    target.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    require(gpu->CreateBlendState(&blending, &blend), "Create viewmodel transparency");
+    D3D11_DEPTH_STENCIL_DESC alpha_depth{};
+    alpha_depth.DepthEnable = true;
+    alpha_depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    alpha_depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+    require(gpu->CreateDepthStencilState(&alpha_depth, &blend_depth), "Create viewmodel glass depth");
+}
+
+void Viewmodel::Impl::resize(unsigned w, unsigned h)
+{
+    if (depth && w == width && h == height) {
+        return;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = w;
+    desc.Height = h;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    ComPtr<ID3D11Texture2D> texture;
+    require(device->CreateTexture2D(&desc, nullptr, &texture), "Create viewmodel depth texture");
+    require(device->CreateDepthStencilView(texture.Get(), nullptr, depth.ReleaseAndGetAddressOf()),
+            "Create viewmodel depth view");
+    width = w;
+    height = h;
+}
+
+void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                           unsigned w, unsigned h, const ViewmodelInput& input)
+{
+    resize(w, h);
+    Pose a = arms.bind;
+    Pose g = gun.bind;
+    const auto sample = [&](const char* key, float time, bool loop, Pose& out) {
+        const auto it = clips.find(key);
+        if (it != clips.end()) {
+            it->second.sample(time, loop, out);
+        }
+    };
+
+    sample("armsIdle", 0, false, a);
+    // Idle loops for skins that ship an animated idle (orb and turbine); one frame clips stay still.
+    sample("gunIdle", input.seconds, true, g);
+    const Pose idle_gun = g;
+    const auto ads = std::clamp(input.ads, 0.f, 1.f);
+    if (ads > 0) {
+        auto alt = a;
+        sample("armsAds", 0, false, alt);
+        blend_pose(a, alt, ads);
+    }
+    const auto equipping = [&](const auto& clip) {
+        return clip && input.equip_seconds * clip->rate < clip->tracks.duration;
+    };
+    const auto playing = [&](const char* arms, const char* gun, float seconds) {
+        const auto active = [&](const char* name) {
+            const auto clip = clips.find(name);
+            return clip != clips.end() && seconds < clip->second.duration;
+        };
+        return seconds >= 0 && (active(arms) || active(gun));
+    };
+    if (input.equip_seconds >= 0 && (equipping(arm_equip) || equipping(gun_equip))) {
+        if (arm_equip) {
+            apply_equip(a, *arm_equip, input.equip_seconds);
+        }
+        if (gun_equip) {
+            apply_equip(g, *gun_equip, input.equip_seconds);
+        }
+    } else if (playing("armsReload", "gunReload", input.reload_seconds)) {
+        sample("armsReload", input.reload_seconds, false, a);
+        sample("gunReload", input.reload_seconds, false, g);
+    } else if (playing("armsFire", "gunFire", input.fire_seconds)) {
+        sample("armsFire", input.fire_seconds, false, a);
+        sample("gunFire", input.fire_seconds, false, g);
+    } else if (input.seconds > 0 || input.moving > 0 || input.aim_yaw || input.aim_pitch) {
+        const auto moving = std::clamp(input.moving, 0.f, 1.f);
+        const glm::vec2 aim_input{input.left_handed ? -input.aim_yaw : input.aim_yaw,
+                                  input.aim_pitch};
+        if (graph) {
+            graph->apply(a, arms, input.seconds, moving, ads, aim_input);
+        } else if (locomotion) {
+            locomotion->apply(a, arms, input.seconds, moving, ads, aim_input);
+        } else if (moving > 0) {
+            // port: app/site/next/js/DXHU7cEs.js:17 (fe, additive walk) @f74986c
+            const auto walk = clips.find("armsWalk");
+            if (walk != clips.end()) {
+                auto start = a;
+                auto current = a;
+                walk->second.sample(0, true, start);
+                walk->second.sample(input.seconds, true, current);
+                for (std::size_t i = 0; i < a.size(); ++i) {
+                    a[i].position += (current[i].position - start[i].position) * moving;
+                    a[i].rotation *= glm::slerp(glm::quat{1, 0, 0, 0},
+                        glm::conjugate(start[i].rotation) * current[i].rotation, moving);
+                }
+            }
+        }
+    }
+
+    if (effects) {
+        // Equip, reload and fire clips carry every gun bone, which would freeze the orb and the
+        // turbine. Those bones keep the looping idle motion, like the game's additive idle layer.
+        for (const auto& name : effects->idle_bones()) {
+            if (const auto bone = gun.index(name); bone >= 0) {
+                g[static_cast<std::size_t>(bone)] = idle_gun[static_cast<std::size_t>(bone)];
+            }
+        }
+    }
+    const auto aw = arms.world(a);
+    const auto gw = gun.world(g);
+    const auto offset = glm::translate(glm::mat4{1}, {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
+    const auto mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
+        offset * camera;
+    const auto gun_mount = mount * aw[attach_bone] * attachment;
+    constexpr float reference_aspect = 16.f / 9;
+    const auto aspect = static_cast<float>(w) / static_cast<float>(h);
+    const auto fov = glm::radians(std::clamp(input.fov_horizontal, 10.f, 170.f));
+    const auto vertical = 2 * std::atan(std::tan(fov * .5f) / reference_aspect);
+    Constants cb{};
+    cb.projection = glm::perspectiveRH_ZO(vertical, aspect, .01f, 20.f);
+
+    context->OMSetRenderTargets(1, &target, depth.Get());
+    context->OMSetDepthStencilState(nullptr, 0);
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->ClearDepthStencilView(depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+    const D3D11_VIEWPORT viewport{0, 0, static_cast<float>(w), static_cast<float>(h), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->RSSetState(raster.Get());
+    context->IASetInputLayout(layout.Get());
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(vs.Get(), nullptr, 0);
+    context->PSSetShader(ps.Get(), nullptr, 0);
+    context->VSSetConstantBuffers(0, 1, constants.GetAddressOf());
+    context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+    const std::array<ID3D11SamplerState*, 2> samplers{sampler.Get(), clamped.Get()};
+    context->PSSetSamplers(0, 2, samplers.data());
+    for (const auto& m : meshes) {
+        const auto& rig = m.arms ? arms : gun;
+        const auto& world = m.arms ? aw : gw;
+        const auto& origin = m.arms ? mount : gun_mount;
+        for (std::size_t i = 0; i < world.size(); ++i) {
+            cb.palette[i] = origin * world[i] * rig.inverse[i];
+        }
+        const UINT stride = sizeof(Vertex);
+        const UINT offset = 0;
+        context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        for (const auto& group : m.groups) {
+            const auto transparent = group.material.transparent;
+            context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
+            context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
+            cb.tint = group.material.tint;
+            cb.material = group.material.values;
+            cb.emissive = group.material.emissive;
+            cb.surface = group.material.surface;
+            cb.surface.z = effects ? 1.f : 0.f;
+            cb.iridescence = group.material.iridescence;
+            context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+            context->PSSetShaderResources(0, 6, group.material.textures.data());
+            context->DrawIndexed(group.count, group.first, 0);
+        }
+    }
+    if (effects) {
+        effects->begin_hdr(context, target, depth.Get());
+        context->PSSetShader(emissive_ps.Get(), nullptr, 0);
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(blend_depth.Get(), 0);
+        for (const auto& m : meshes) {
+            const auto has_emit = std::ranges::any_of(m.groups, [](const Group& g) {
+                return !g.material.transparent &&
+                    (g.material.emissive.x > 0 || g.material.emissive.y > 0 ||
+                     g.material.emissive.z > 0);
+            });
+            if (!has_emit) {
+                continue;
+            }
+            const auto& rig = m.arms ? arms : gun;
+            const auto& world = m.arms ? aw : gw;
+            const auto& origin = m.arms ? mount : gun_mount;
+            for (std::size_t i = 0; i < world.size(); ++i) {
+                cb.palette[i] = origin * world[i] * rig.inverse[i];
+            }
+            const UINT stride = sizeof(Vertex);
+            const UINT offset = 0;
+            context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+            for (const auto& group : m.groups) {
+                if (group.material.transparent ||
+                    (group.material.emissive.x <= 0 && group.material.emissive.y <= 0 &&
+                     group.material.emissive.z <= 0)) {
+                    continue;
+                }
+                cb.tint = group.material.tint;
+                cb.material = group.material.values;
+                cb.emissive = group.material.emissive;
+                cb.surface = group.material.surface;
+                cb.iridescence = group.material.iridescence;
+                context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+                context->PSSetShaderResources(0, 6, group.material.textures.data());
+                context->DrawIndexed(group.count, group.first, 0);
+            }
+        }
+        const std::vector<glm::mat4> bones(gw.begin(), gw.end());
+        effects->draw(context, {cb.projection, gun_mount, gun.names, bones, input.seconds,
+                                input.fire_seconds, ads});
+    }
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(nullptr, 0);
+}
+
+Viewmodel::Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
+                     const std::filesystem::path& root, std::string_view id)
+    : impl_(std::make_unique<Impl>(device, pack, root, id))
+{
+}
+
+Viewmodel::~Viewmodel() = default;
+
+void Viewmodel::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                     unsigned width, unsigned height, const ViewmodelInput& input)
+{
+    if (width && height) {
+        impl_->draw(context, target, width, height, input);
+    }
+}
+
+}

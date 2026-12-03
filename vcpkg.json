@@ -1,0 +1,24 @@
+{
+  "name": "aimval",
+  "version-string": "0.1.0",
+  "builtin-baseline": "84bab45d415d22042bd0b9081aea57f362da3f35",
+  "dependencies": [
+    { "name": "basisu", "platform": "windows" },
+    "doctest",
+    "fastgltf",
+    "glm",
+    { "name": "imgui", "features": ["dx11-binding", "win32-binding"], "platform": "windows" },
+    { "name": "libavif", "features": ["dav1d"], "platform": "windows" },
+    { "name": "libwebp", "platform": "windows" },
+    "meshoptimizer",
+    { "name": "miniaudio", "platform": "windows" },
+    "nlohmann-json",
+    "openssl",
+    { "name": "rmlui", "platform": "windows" },
+    "simdjson",
+    "sqlite3",
+    { "name": "stb", "platform": "windows" },
+    { "name": "xxhash", "platform": "windows" },
+    { "name": "zstd", "platform": "windows" }
+  ]
+}

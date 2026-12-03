@@ -1,0 +1,51 @@
+<rml>
+<head>
+    <title>Creator</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+    <link type="text/rcss" href="creator.rcss"/>
+</head>
+<body class="es-bg es-text es-head">
+    <div class="bar es-chrome es-red-bottom">
+        <div class="brand">
+            <h1 id="creator-title">Creator</h1>
+        </div>
+        <div class="toolbar">
+            <button action="creator-new" class="es-control">New</button>
+            <button action="creator-save" class="es-control">Save draft</button>
+            <button action="creator-import" class="es-control">Import drill</button>
+            <button action="creator-export" class="es-control">Export</button>
+            <button action="creator-detailed" class="es-control">Detailed</button>
+            <button action="creator-play" class="es-primary">3D preview</button>
+            <button action="duel-setups" class="es-control">Duel setups</button>
+            <button action="creator-back" class="es-control">Drills</button>
+        </div>
+    </div>
+    <div class="creator-shell">
+        <div class="creator-left es-panel">
+            <h2 class="creator-heading">Place</h2>
+            <div id="creator-maps" class="creator-maps"></div>
+            <h2 class="creator-heading">Add</h2>
+            <div id="creator-adds" class="creator-adds"></div>
+            <h2 class="creator-heading">Bots and objects</h2>
+            <div id="creator-items" class="creator-items"></div>
+        </div>
+        <div class="creator-stage">
+            <div class="creator-stage-head es-panel">
+                <input id="creator-name" class="text creator-name" type="text" field="creator:name"/>
+                <input id="creator-note" class="text creator-note" type="text" field="creator:note"/>
+            </div>
+            <div id="creator-map" action="creator-map" class="creator-map es-raised es-line">
+                <img id="creator-map-img" class="creator-map-img"/>
+                <div id="creator-markers" class="creator-markers"></div>
+            </div>
+            <div id="creator-status" class="creator-status es-muted"></div>
+        </div>
+        <div class="creator-right es-panel">
+            <div id="creator-props" class="creator-props"></div>
+            <h2 class="creator-heading">Runs</h2>
+            <div id="creator-runs" class="creator-runs"></div>
+        </div>
+    </div>
+</body>
+</rml>

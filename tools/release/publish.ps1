@@ -1,0 +1,76 @@
+[CmdletBinding(DefaultParameterSetName = 'Build')]
+param(
+    [Parameter(ParameterSetName = 'Build', Mandatory = $true)]
+    [ValidateSet('dev', 'live')]
+    [string] $Channel,
+    [Parameter(ParameterSetName = 'Promote', Mandatory = $true)]
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9.+-]*$')]
+    [string] $Promote,
+    [switch] $DryRun,
+    [string] $LocalRoot,
+    [ValidatePattern('^[0-9]+$')]
+    [string] $LocalRevision,
+    [switch] $SkipContent
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$publish = Join-Path $PSScriptRoot 'publish.mjs'
+
+function Invoke-Checked {
+    param([string] $Program, [string[]] $Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE." }
+}
+
+Push-Location -LiteralPath $repo
+try {
+    if ($LocalRevision -and (-not $LocalRoot -or $Promote)) {
+        throw 'LocalRevision requires a local channel build.'
+    }
+    if ($SkipContent -and (-not $LocalRoot -or $Promote)) {
+        throw 'SkipContent requires a local channel build.'
+    }
+    $status = Invoke-Checked git @('status', '--porcelain', '--untracked-files=all')
+    if ($status) { throw 'Publishing requires a clean Git tree.' }
+    if ($Promote) { $Channel = 'live' }
+    $promotion = if ($Promote) { $Promote } else { '-' }
+    $Channel = $Channel.ToLowerInvariant()
+    if ($LocalRoot) { $LocalRoot = [IO.Path]::GetFullPath($LocalRoot) }
+    $destination = if ($LocalRoot) { $LocalRoot } else { '/var/www/aimval' }
+    if ($DryRun) {
+        Write-Host "Dry run for $Channel ($promotion) to $destination. No build or transfer."
+        return
+    }
+
+    Invoke-Checked node @((Join-Path $repo 'tools/game-guard.mjs'))
+    if (-not $LocalRoot) {
+        foreach ($name in @(
+            'BAMBOOZ_DEPLOY_HOST', 'BAMBOOZ_DEPLOY_USER', 'BAMBOOZ_DEPLOY_KEY', 'AIMVAL_SIGNING_KEY'
+        )) {
+            $value = [Environment]::GetEnvironmentVariable($name, 'User')
+            if ($value) { [Environment]::SetEnvironmentVariable($name, $value, 'Process') }
+        }
+    }
+    $null = New-Item -ItemType Directory -Force -Path 'build/tmp'
+    $prepare = @($publish, 'prepare', '-')
+    if ($LocalRoot) { $prepare += $LocalRoot }
+    $key = Invoke-Checked node $prepare
+    $testKey = if ($LocalRoot) { $key } else { '' }
+    & "$repo/tools/bootstrap.ps1"
+    . "$repo/tools/devshell.ps1"
+    $revision = if ($LocalRevision) { $LocalRevision } else { '0' }
+    Invoke-Checked cmake @('--preset', 'release', "-DAIMVAL_TEST_PUBLIC_KEY=$testKey",
+        "-DAIMVAL_LOCAL_REVISION=$revision")
+    Invoke-Checked cmake @('--build', '--preset', 'release')
+    Invoke-Checked ctest @('--preset', 'release')
+
+    $status = Invoke-Checked git @('status', '--porcelain', '--untracked-files=all')
+    if ($status) { throw 'The build changed the Git tree.' }
+    $arguments = @($publish, $Channel, $promotion)
+    if ($LocalRoot) { $arguments += $LocalRoot }
+    if ($LocalRoot) { $arguments += $(if ($LocalRevision) { $LocalRevision } else { '-' }) }
+    if ($SkipContent) { $arguments += '--skip-content' }
+    Invoke-Checked node $arguments
+} finally {
+    Pop-Location
+}

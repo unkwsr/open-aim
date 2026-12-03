@@ -1,0 +1,56 @@
+#pragma once
+
+#include "av/audio/mixer.hpp"
+#include "av/core/file_layers.hpp"
+#include "av/core/json.hpp"
+
+#include <random>
+#include <string>
+#include <vector>
+
+namespace av::audio {
+
+enum class Cue { fire, alternate, enemy, equip, reload, body, head, kill, step, land, grid, count };
+
+struct Clip {
+    std::string path;
+    float gain = 1;
+    unsigned delay_ms = 0;
+};
+
+// A skin that declares its own sounds in data/skins/registry.json ("audio" object) instead of a row
+// in the built in table. Local skins ship their files only on machines that have the assets layer,
+// so the bank adds one only when every file it names resolves through the content layers.
+struct LocalSkin {
+    std::string weapon;
+    std::string id;           // variant ids start with this prefix
+    std::string directory;    // media/<directory>/
+    std::string fire;         // fire file stem, numbered 1..variants when variants > 1
+    std::string kill_extension;
+    float fire_gain = 1;
+    float kill_gain = .65f;
+    unsigned variants = 1;
+};
+
+class Bank {
+public:
+    explicit Bank(const std::filesystem::path& root);
+    [[nodiscard]] std::vector<std::string> references() const;
+    [[nodiscard]] std::optional<std::filesystem::path> resolve(const std::string& path) const;
+    // Registry skins whose declared sounds were found when the bank was built.
+    [[nodiscard]] const std::vector<LocalSkin>& local_skins() const noexcept { return local_skins_; }
+    bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
+              unsigned stage = 1, std::optional<glm::vec3> position = {}, float distance = 0);
+
+private:
+    void add_local_skins(const nlohmann::json& registry);
+    std::vector<FileLayers> layers_;
+    std::vector<LocalSkin> local_skins_;
+    std::vector<Clip> arcane_fire_, arcane_equip_, arcane_reload_;
+    std::vector<std::vector<Clip>> primordium_reload_;
+    std::mt19937 random_{1};
+    unsigned rotation_{};
+    int previous_body_{-1}, previous_head_{-1}, previous_step_{-1};
+};
+
+}

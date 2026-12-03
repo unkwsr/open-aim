@@ -1,0 +1,97 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <vector>
+
+#include <glm/vec3.hpp>
+
+namespace av::sim {
+
+using Vec3 = glm::dvec3;
+using Triangle = std::array<glm::vec3, 3>;
+
+struct Capsule {
+    double radius;
+    double halfHeight; // From center to foot, including the end cap.
+    double stepHeight;
+    double walkableNormal;
+};
+
+struct CollisionResult {
+    Vec3 center{};
+    Vec3 wallNormal{};
+    bool grounded = false;
+    bool hitWall = false;
+};
+
+class CollisionWorld {
+public:
+    // Scenario blocks are a separate BVH and are checked before map terrain.
+    explicit CollisionWorld(std::span<const Triangle> blocks = {});
+    [[nodiscard]] static CollisionWorld load(const std::filesystem::path& file,
+                                             std::span<const Triangle> blocks = {});
+    // Loads the collision sidecar and sibling GLB, with optional surface and rope sidecars.
+    [[nodiscard]] static CollisionWorld load_map(const std::filesystem::path& file,
+                                                 std::span<const Triangle> blocks = {});
+
+    [[nodiscard]] CollisionResult move(Vec3 center, Vec3 displacement, const Capsule& capsule,
+                                       bool snapToGround) const;
+    [[nodiscard]] bool in_kill_volume(Vec3 feet) const;
+    [[nodiscard]] std::size_t triangle_count() const;
+
+private:
+    static CollisionWorld load(const std::filesystem::path& file,
+                               std::span<const Triangle> blocks, bool withArt);
+
+    struct Bounds {
+        // The extrema come from stored float vertices. Comparisons promote them to double.
+        glm::vec3 min;
+        glm::vec3 max;
+    };
+    struct Node {
+        Bounds bounds;
+        std::uint32_t first;
+        std::uint32_t end;
+        std::uint32_t right = 0;
+    };
+    struct Tree {
+        explicit Tree(std::vector<Triangle> source);
+        std::size_t build(std::size_t first, std::size_t end, std::span<const Vec3> centroids);
+        template<class Visit>
+        bool traverse(const Visit& overlaps, auto&& visit) const;
+
+        std::vector<Triangle> triangles;
+        std::vector<std::uint32_t> order;
+        std::vector<Node> nodes;
+    };
+    struct KillVolume {
+        Bounds bounds;
+        std::vector<Triangle> triangles;
+    };
+    struct Contact {
+        Vec3 normal;
+        double depth;
+        double faceY;
+        double faceDistance;
+        bool atFoot;
+    };
+
+    static constexpr std::size_t contactLimit = 32;
+    using Contacts = std::array<Contact, contactLimit>;
+
+    bool query_capsule(Vec3 center, double radius, double halfSegment,
+                       Contacts* contacts, std::size_t& count) const;
+    double floor_hit(Vec3 origin, double reach, double minNormal) const;
+    CollisionResult depenetrate(Vec3 center, const Capsule& capsule) const;
+    CollisionResult snap_down(Vec3 center, const Capsule& capsule, double reach) const;
+
+    Tree blocks_;
+    Tree terrain_;
+    std::vector<KillVolume> killVolumes_;
+};
+
+}

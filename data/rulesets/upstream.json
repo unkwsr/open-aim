@@ -1,0 +1,67 @@
+{
+  "_sources": {
+    "base, modes, jump, aboveMaxDecay": "app/site/next/js/BiMsX6Xn.js (beautified 5879-5956, 6236-6326) @f74986c",
+    "weaponRunSpeeds": "app/site/next/js/BiMsX6Xn.js (beautified 3218-3532) @f74986c",
+    "crouch, eye, capsule": "app/site/next/js/BiMsX6Xn.js (beautified 2964-2978, 4482-4496, 6527-6533) @f74986c",
+    "look": "app/site/next/js/BiMsX6Xn.js (beautified 1482, 6527-6573) @f74986c"
+  },
+  "base": { "accel": 36.75, "friction": 4.75, "frictionMin": 9, "braking": 30, "maxSpeed": 6.75 },
+  "modes": {
+    "walk": { "accel": 0.55, "friction": 0.9, "frictionMin": 1.45, "braking": 0.55, "maxSpeed": 0.6 },
+    "run": { "accel": 1, "friction": 1, "frictionMin": 1, "braking": 1, "maxSpeed": 1 },
+    "air": { "accel": 4, "friction": 0, "frictionMin": 0, "braking": 0, "maxSpeed": 1.1 },
+    "crouch": { "accel": 0.5, "friction": 1.55, "frictionMin": 1.55, "braking": 1, "maxSpeed": 0.35 }
+  },
+  "aboveMaxDecay": 13,
+  "weaponRunSpeeds": {
+    "melee": 6.75,
+    "bladestorm": 6.5,
+    "classic": 5.7375,
+    "spectre": 5.7375,
+    "stinger": 5.7375,
+    "frenzy": 5.7375,
+    "ghost": 5.7375,
+    "vandal": 5.4,
+    "phantom": 5.4,
+    "bulldog": 5.4,
+    "headhunter": 5.4,
+    "sheriff": 5.4,
+    "guardian": 5.4,
+    "marshal": 5.4,
+    "outlaw": 5.4,
+    "shorty": 5.4,
+    "tourdeforce": 5.13,
+    "operator": 5.13,
+    "ares": 5.13,
+    "odin": 5.13,
+    "bucky": 5.0625,
+    "judge": 5.0625
+  },
+  "jump": {
+    "height": 1.15,
+    "duration": 0.675,
+    "crouchHop": 0.975,
+    "speedLimit": 0.75,
+    "angleThresholdDeg": 45,
+    "counterSteerMult": 0.5,
+    "counterSteerStartDeg": 150,
+    "airControl": 0.45,
+    "airBoostMult": 2,
+    "airBoostThreshold": 0.25,
+    "diagonalAxisMin": 0.15,
+    "minFallForSlow": 0.05,
+    "landSlowDuration": 0.5,
+    "landSlowIntensity": [[0, 0, "Linear", 0, 0], [1, 1, "Linear", 0, 0]],
+    "landSlowCurve": [
+      [0, 1, "Cubic", 0, 0],
+      [0.03, 1, "Cubic", 0, -1.6143227],
+      [0.1, 0.5, "Linear", 0, 0],
+      [0.5, 0.5, "Cubic", 0, 0],
+      [1, 1, "Cubic", 2.1377, 0]
+    ]
+  },
+  "crouch": { "transitionSeconds": 0.275, "minTransitionSeconds": 0.01 },
+  "eye": { "stand": 1.75, "crouch": 1.35 },
+  "capsule": { "radius": 0.42, "halfHeight": 0.98, "stepHeight": 0.45, "walkableSlopeDeg": 44.765 },
+  "look": { "degreesPerCount": 0.07, "pitchLimitDeg": 89.9 }
+}

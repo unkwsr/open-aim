@@ -1,0 +1,33 @@
+# Upstream clone (about 1.4 GB of game files) and local exports
+.upstream/
+assets-local/
+
+# Build output and importer packs
+.tools/
+build/
+out/
+content/
+vcpkg_installed/
+
+# Run output
+smoke-report.json
+traces/*.jsonl
+*.log
+
+# Editors and OS
+.vs/
+.vscode/
+*.user
+Thumbs.db
+
+# FModel install and Riot exports
+FModel/
+
+# Local secrets
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite

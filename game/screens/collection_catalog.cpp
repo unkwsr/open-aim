@@ -1,0 +1,217 @@
+#include "collection_catalog.hpp"
+
+#include "av/core/file_layers.hpp"
+#include "av/core/json.hpp"
+
+#include <algorithm>
+#include <format>
+#include <string>
+
+namespace aimval {
+namespace fs = std::filesystem;
+namespace {
+
+bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id,
+                        std::string_view family)
+{
+    const auto check_name = [&](std::string_view stem) {
+        if (stem.empty()) {
+            return false;
+        }
+        const fs::path file = fs::path("viewmodels") / (std::string(stem) + ".pack");
+        for (auto dir = data_root; !dir.empty(); dir = dir.parent_path()) {
+            std::error_code ec;
+            if (fs::is_regular_file(av::pack_root(dir) / file, ec)) {
+                return true;
+            }
+            if (dir == dir.root_path()) {
+                break;
+            }
+        }
+        return false;
+    };
+    return check_name(skin_id) || (!family.empty() && check_name(family));
+}
+
+}
+
+// Port: open-aim app/collection.js:12-77 and app/agent-picker.js:10-18 @f74986c.
+CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
+{
+    CollectionCatalog catalog;
+    const auto add_skin = [&](WeaponCollection& weapon, SkinItem item) {
+        const auto asset = "aim-ui/collection/" + weapon.id + "--" + item.id;
+        for (auto dir = data_root; !dir.empty(); dir = dir.parent_path()) {
+            const auto layers = av::FileLayers::from_content(dir);
+            if (layers.resolve(asset + ".webp")) {
+                item.image_asset = "/" + asset + ".webp";
+                break;
+            }
+            if (layers.resolve(asset + ".png")) {
+                item.image_asset = "/" + asset + ".png";
+                break;
+            }
+            if (dir == dir.root_path()) {
+                break;
+            }
+        }
+        item.has_pack = has_viewmodel_pack(data_root, item.id, item.family);
+        weapon.skins.push_back(std::move(item));
+    };
+
+    const auto make_weapon = [&](std::string id, std::string label, std::string fallback,
+                                 std::initializer_list<SkinItem> items) {
+        WeaponCollection wc{std::move(id), std::move(label), std::move(fallback), {}};
+        for (const auto& item : items) {
+            add_skin(wc, item);
+        }
+        catalog.weapons.push_back(std::move(wc));
+    };
+
+    make_weapon("vandal", "Vandal", "default-vandal", {
+        {"default-vandal", "Vandal", "", "", ""},
+        {"champions-vandal", "Champions 2021 Vandal", "", "", ""},
+        {"rgx-vandal-yellow", "RGX 11z Pro Vandal", "rgx", "Yellow", "#f2c200"},
+        {"rgx-vandal-blue", "RGX 11z Pro Vandal", "rgx", "Blue", "#2f7bff"},
+        {"gaia-vandal-orange", "Gaia's Vengeance Vandal", "gaia", "Orange", "#e2551d"},
+        {"gaia-vandal-white", "Gaia's Vengeance Vandal", "gaia", "White", "#e9ecf2"},
+        {"gaia-vandal-blue", "Gaia's Vengeance Vandal", "gaia", "Blue", "#36bde9"},
+        {"primordium-vandal", "Primordium Vandal", "primordium", "Base", "#c9a45a"},
+        {"primordium-vandal-cobalt", "Primordium Vandal", "primordium", "Cobalt", "#3e64d8"},
+        {"kuronami-vandal-standard", "Kuronami Vandal", "kuronami-vandal", "Standard", "#306a93"},
+        {"kuronami-vandal-black-red", "Kuronami Vandal", "kuronami-vandal", "Black", "#8f343b"},
+    });
+    make_weapon("phantom", "Phantom", "default", {
+        {"default", "Phantom", "", "", ""},
+        {"blastx-phantom", "BlastX Phantom", "", "", ""},
+        {"recon-phantom", "Recon Phantom", "recon", "Base", "#d9cfb4"},
+        {"recon-phantom-red", "Recon Phantom", "recon", "Red Camo", "#b8303a"},
+        {"helix-phantom-purple", "Helix Phantom", "", "", ""},
+    });
+    make_weapon("sheriff", "Sheriff", "default", {
+        {"default", "Sheriff", "", "", ""},
+        {"singularity-sheriff", "Singularity Sheriff", "", "", ""},
+        {"arcane-sheriff", "Arcane Sheriff", "", "", ""},
+    });
+    make_weapon("guardian", "Guardian", "default", {
+        {"default", "Guardian", "", "", ""},
+        {"prime-guardian", "Prime Guardian", "", "", ""},
+    });
+    make_weapon("operator", "Operator", "default", {
+        {"default", "Operator", "", "", ""},
+        {"rogue-operator", "Rogue Operator", "", "", ""},
+    });
+    make_weapon("ghost", "Ghost", "default", {
+        {"default", "Ghost", "", "", ""},
+        {"smite-ghost", "Smite Ghost", "", "", ""},
+    });
+
+    WeaponCollection melee{"melee", "Melee", "default", {}};
+    for (const auto& item : {
+             SkinItem{"default", "Tactical Knife", "", "", ""},
+             SkinItem{"blackmarket-butterfly", "Black Market Butterfly Knife", "", "", ""},
+             SkinItem{"prime-axe", "Prime Axe", "", "", ""},
+             SkinItem{"soulstrife", "Soulstrife Scythe", "", "", ""},
+             SkinItem{"kuronami", "Kuronami no Yaiba", "", "", ""},
+             SkinItem{"xenohunter-knife", "Xenohunter Knife", "", "", ""},
+             SkinItem{"champions-2024-blade", "Champions 2024 Blade", "", "", ""},
+             SkinItem{"half-life-crowbar", "Half Life Crowbar", "", "", ""},
+             SkinItem{"damascus-karambit", "Champions 2021 Karambit", "champions-2021-karambit", "Normal", ""},
+             SkinItem{"champions-2021-karambit-mvp", "Champions 2021 Karambit", "champions-2021-karambit", "MVP", ""},
+         }) {
+        add_skin(melee, item);
+    }
+    const std::array<std::array<const char*, 3>, 5> sigils{{
+        {"standard", "Standard", "#ebd2a2"},
+        {"purple-red", "CN", "#a72c64"},
+        {"pacific", "Pacific", "#1ebca8"},
+        {"americas", "Americas", "#dd542b"},
+        {"green", "EMEA", "#87b623"},
+    }};
+    for (const auto& [color, label, swatch] : sigils) {
+        const std::string base_id = std::string("vct-2026-sigil-") + color;
+        add_skin(melee, {base_id, "VCT 2026 Sigil", "vct-2026-sigil", label, swatch});
+        add_skin(melee, {base_id + "-mvp", "VCT 2026 Sigil", "vct-2026-sigil",
+                         std::string(label) + " MVP", ""});
+    }
+    catalog.weapons.push_back(std::move(melee));
+
+    // Merge local / VFX registry skins from data/skins/registry.json (e.g. Prelude to Chaos Vandal).
+    std::error_code ec;
+    const auto registry_path = data_root / "skins" / "registry.json";
+    if (fs::is_regular_file(registry_path, ec)) {
+        try {
+            const auto doc = av::read_json(registry_path);
+            if (doc.contains("skins") && doc["skins"].is_array()) {
+                for (const auto& entry : doc["skins"]) {
+                    const std::string weapon_id = entry.value("weapon", "");
+                    const std::string family = entry.value("family", "");
+                    const std::string name = entry.value("name", "");
+                    if (weapon_id.empty() || name.empty() || !entry.contains("variants") ||
+                        !entry["variants"].is_array()) {
+                        continue;
+                    }
+                    auto it = std::ranges::find(catalog.weapons, weapon_id, &WeaponCollection::id);
+                    if (it == catalog.weapons.end()) {
+                        continue;
+                    }
+                    for (const auto& variant : entry["variants"]) {
+                        const std::string id = variant.value("id", "");
+                        if (id.empty()) {
+                            continue;
+                        }
+                        if (std::ranges::any_of(it->skins, [&](const SkinItem& s) { return s.id == id; })) {
+                            continue;
+                        }
+                        SkinItem item;
+                        item.id = id;
+                        item.name = name;
+                        item.family = family;
+                        item.variant = variant.value("label", "");
+                        item.swatch = variant.value("swatch", "");
+                        item.local_vfx = true;
+                        add_skin(*it, std::move(item));
+                    }
+                }
+            }
+        } catch (const std::exception&) {
+            // Leave the base catalog intact if registry.json is invalid.
+        }
+    }
+
+    catalog.agents = {
+        {"jett", "Jett", "Duelist", "/local/loading/faces/jett.png", {
+            {"ability3", "Tailwind"}, {"ability2", "Updraft"},
+            {"ability1", "Cloudburst"}, {"ultimate", "Blade Storm"},
+        }},
+        {"neon", "Neon", "Duelist", "/local/loading/faces/neon.png", {
+            {"ability3", "High Gear"}, {"ads", "Slide"},
+        }},
+        {"chamber", "Chamber", "Sentinel", "/local/loading/faces/chamber.png", {
+            {"ability2", "Headhunter"}, {"ultimate", "Tour de Force"},
+        }},
+    };
+    return catalog;
+}
+
+const WeaponCollection* CollectionCatalog::find_weapon(std::string_view id) const
+{
+    for (const auto& weapon : weapons) {
+        if (weapon.id == id) {
+            return &weapon;
+        }
+    }
+    return nullptr;
+}
+
+const AgentInfo* CollectionCatalog::find_agent(std::string_view id) const
+{
+    for (const auto& agent : agents) {
+        if (agent.id == id) {
+            return &agent;
+        }
+    }
+    return nullptr;
+}
+
+}

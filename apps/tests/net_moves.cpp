@@ -1,0 +1,82 @@
+#include "av/net/moves.hpp"
+#include "av/net/snapshots.hpp"
+
+#include <doctest/doctest.h>
+
+using namespace av::net;
+using av::sim::MoveButton;
+
+TEST_CASE("redundant inputs fill gaps and only continue held inputs on missing moves")
+{
+    MoveQueue queue;
+    MoveBatch critical;
+    critical.count = 4;
+    critical.moves[0].tick = 20;
+    critical.moves[0].moveAxes = {0, -8};
+    critical.moves[1].tick = 19;
+    critical.moves[1].buttons = 1;
+    critical.moves[1].moveAxes = {-17, 4};
+    critical.moves[1].yaw = 60000;
+    critical.moves[1].pitch = -7500;
+    critical.moves[1].shotCount = 1;
+    critical.moves[1].shots[0].fraction = 12500;
+    const auto encoded = encode_moves(critical);
+    Reader wire(encoded);
+    const auto data = decode_moves(wire);
+    REQUIRE(data.has_value());
+    CHECK(data->moves[3].tick == 17);
+    CHECK(data->moves[1].shots[0].fraction == 12500);
+
+    queue.insert(19, *data);
+    const auto criticalMove = queue.take(19);
+    CHECK(criticalMove.buttons == 1);
+    CHECK(criticalMove.yaw == 60000);
+    CHECK(criticalMove.pitch == -7500);
+    CHECK(criticalMove.shotCount == 1);
+    const auto next = queue.take(20);
+    CHECK(next.moveAxes[1] == -8);
+    const auto held = queue.take(21);
+    CHECK(held.moveAxes == next.moveAxes);
+    CHECK(held.tick == 21);
+    CHECK(held.shotCount == 0);
+
+    MoveBatch isolated;
+    isolated.count = 1;
+    isolated.moves[0] = critical.moves[1];
+    isolated.moves[0].tick = 22;
+    const auto crouch = static_cast<std::uint32_t>(MoveButton::crouch);
+    isolated.moves[0].buttons |= crouch;
+    queue.insert(22, isolated);
+    const auto jump = queue.take(22);
+    CHECK(jump.buttons == isolated.moves[0].buttons);
+    CHECK(jump.shotCount == 1);
+    const auto missing = queue.take(23);
+    CHECK(missing.buttons == crouch);
+    CHECK(missing.moveAxes == isolated.moves[0].moveAxes);
+    CHECK(missing.shotCount == 0);
+    queue.insert(23, isolated); // Old ticks cannot replay a shot.
+    isolated.moves[0].tick = 23 + maxMoveLead;
+    queue.insert(23, isolated);
+    CHECK(queue.take(23 + maxMoveLead).shotCount == 0);
+}
+
+TEST_CASE("snapshot deltas reconstruct against the exact baseline and recover on eviction")
+{
+    const Snapshot prior{810, {{{12, -23, 72}, {13, 8, -100}}}};
+    const Snapshot next{811, {{{12, -25, 72}, {13, 8, -100}}}};
+    SnapshotHistory history;
+    history.save(220, prior);
+    const auto delta = encode_snapshot(next, 220, history);
+    const auto full = encode_snapshot(next, 0, history);
+    CHECK(delta.size() < full.size());
+    Reader reader(delta);
+    CHECK(decode_snapshot(reader, history) == next);
+    reader = Reader(delta);
+    CHECK_FALSE(decode_snapshot(reader, SnapshotHistory{}));
+
+    history.save(220 + snapshotHistory, next);
+    CHECK(history.find(220) == nullptr);
+    CHECK(encode_snapshot(next, 220, history) == full);
+    reader = Reader(full);
+    CHECK(decode_snapshot(reader, SnapshotHistory{}) == next);
+}

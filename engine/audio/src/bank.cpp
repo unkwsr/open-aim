@@ -1,0 +1,357 @@
+#include "av/audio/bank.hpp"
+#include "av/core/json.hpp"
+
+#include <array>
+#include <cmath>
+#include <set>
+
+namespace av::audio {
+namespace {
+
+struct Skin {
+    std::string_view weapon, id, directory, fire, kill_extension;
+    float fire_gain, kill_gain;
+    unsigned variants = 1;
+};
+
+// Upstream app/local-customization.js:31-73,91-157 @ f74986c.
+constexpr Skin skins[] = {
+    {"vandal", "rgx-vandal-", "rgx-vandal-yellow", "fire", ".wav", .46f, .46f},
+    {"vandal", "gaia-vandal-", "gaia-vandal-orange", "fire", ".mp3", .55f, .65f},
+    {"vandal", "champions-vandal", "champions-vandal", "fire", ".mp3", .75f, .65f},
+    {"vandal", "primordium-vandal", "primordium-vandal", "fire", ".mp3", .65f, .65f},
+    {"vandal", "kuronami-vandal-", "kuronami-vandal-white", "fire", ".mp3", .8f, .65f, 5},
+    {"phantom", "blastx-phantom", "blastx-phantom", "fire", ".mp3", 1, .65f},
+    {"phantom", "recon-phantom", "recon-phantom", "", ".mp3", 1, .65f},
+    {"phantom", "recon-phantom-red", "recon-phantom", "", ".mp3", 1, .65f},
+    {"phantom", "helix-phantom-purple", "helix-phantom-purple", "fire", ".mp3", 1, .65f},
+    {"sheriff", "arcane-sheriff", "arcane-sheriff-kills", "", ".mp3", 1, .65f},
+    {"sheriff", "singularity-sheriff", "singularity-sheriff", "fire", ".mp3", 1, .65f},
+    {"operator", "rogue-operator", "rogue-operator", "fire", ".mp3", 1.15f, .52f},
+    {"guardian", "prime-guardian", "prime-guardian", "fire", ".mp3", 4, .65f},
+    {"tourdeforce", "", "tour-de-force", "fire-", "", .85f, 0, 5},
+    {"bucky", "", "bucky-alt", "fire-", "", .5f, 0, 3},
+};
+
+constexpr Skin default_kills{"", "", "default-kills", "", ".mp3", 0, .65f};
+
+// Upstream app/site/next/js/Dc2Dm9E6.js:2 @ f74986c (Ge, zl and cb).
+constexpr std::array base_fire{
+    "media/ares.BTWE41Th.ogg", "media/bucky.BwpOH9ii.ogg", "media/bulldog.DYyeePj8.ogg",
+    "media/classic.C0xdLy3g.ogg", "media/frenzy.CPCCotj4.ogg", "media/ghost.bDsVUSsi.ogg",
+    "media/guardian.B4hqXqQM.ogg", "media/judge.mTlsZNvz.ogg", "media/marshal.B5UVoP4O.ogg",
+    "media/odin.DWFsc191.ogg", "media/operator.BQcYlBwz.ogg", "media/outlaw.CVtJL3l5.ogg",
+    "media/phantom.DuBbxa-f.ogg", "media/sheriff.d3cDEaxR.ogg", "media/shorty.CN_gaLGI.ogg",
+    "media/spectre.CC369F-w.ogg", "media/stinger.9Uplg-EB.ogg", "media/vandal.rgT5EY0P.ogg"
+};
+constexpr auto vandal_fallback = "aim-audio/default-weapons/vandal.ogg";
+constexpr auto guardian_reload = "media/prime-guardian/reload.wav";
+constexpr auto headhunter_equip = "media/headhunter/equip.wav";
+// Upstream app/fan-audio.js:4-5,41-49 @ f74986c.
+constexpr std::array headhunter_fire{
+    "media/headhunter/fire-1.wav", "media/headhunter/fire-2.wav",
+    "media/headhunter/fire-3.wav", "media/headhunter/fire-4.wav"
+};
+// Upstream app/site/next/js/OkAdunfX.js:33 @ f74986c (Bl, Ap, Sp, Gl).
+constexpr std::array footsteps{
+    "media/step-01.BOutsWVR.ogg", "media/step-02.BnEdArmS.ogg", "media/step-03.BPvFd04g.ogg",
+    "media/step-04.CrtjhW-m.ogg", "media/step-05.DMRjDcrI.ogg", "media/step-06.BfaGeNG6.ogg",
+    "media/step-07.BtAXwPeT.ogg"
+};
+constexpr auto landing = "media/land-01.Bwh2_heJ.ogg";
+// Upstream app/site/aim-audio/grid-targets.mjs:1-27 @ f74986c.
+constexpr auto grid_hit = "aim-audio/grid-targets/01-saya-spawn.ogg";
+
+bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
+             std::string_view skin_id)
+{
+    return weapon == skin_weapon && !skin_id.empty() &&
+           (id == skin_id || ((skin_id.ends_with('-') || skin_id == "primordium-vandal")
+                              && id.starts_with(skin_id)));
+}
+
+std::optional<Skin> find_skin(const std::vector<LocalSkin>& local, std::string_view weapon,
+                              std::string_view id)
+{
+    for (const auto& skin : skins) {
+        if (matches(weapon, id, skin.weapon, skin.id)) {
+            return skin;
+        }
+    }
+    for (const auto& skin : local) {
+        if (matches(weapon, id, skin.weapon, skin.id)) {
+            return Skin{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
+                        skin.fire_gain, skin.kill_gain, skin.variants};
+        }
+    }
+    return std::nullopt;
+}
+
+std::string media(const Skin& skin, const std::string& name)
+{
+    return "media/" + std::string(skin.directory) + "/" + name;
+}
+
+std::string fire_path(const Skin& skin, unsigned variant)
+{
+    auto name = std::string(skin.fire);
+    if (skin.variants > 1) {
+        name += std::to_string(variant + 1);
+    }
+    return media(skin, name + ".wav");
+}
+
+std::string kill_path(const Skin& skin, unsigned variant)
+{
+    return media(skin, "kill" + std::to_string(variant + 1) + std::string(skin.kill_extension));
+}
+
+std::string hit_path(bool head, unsigned variant)
+{
+    return std::string("aim-audio/hit-feedback/") + (head ? "head" : "body") +
+           std::to_string(variant + 1) + ".wav";
+}
+
+}
+
+Bank::Bank(const std::filesystem::path& root)
+{
+    for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+        layers_.push_back(FileLayers::from_content(dir));
+        layers_.emplace_back(std::vector{pack_root(dir) / "audio"});
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    // Skins that declare their sounds in data/skins/registry.json: the nearest registry wins.
+    for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+        const auto registry = dir / "data" / "skins" / "registry.json";
+        std::error_code error;
+        if (std::filesystem::is_regular_file(registry, error)) {
+            add_local_skins(read_json(registry));
+            break;
+        }
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    // Upstream app/site/aim-audio/arcane-sheriff.mjs:1-35 @ f74986c.
+    if (const auto path = resolve("aim-audio/arcane/manifest.json")) {
+        const auto manifest = read_json(*path);
+        const auto clip = [&](const auto& row, float gain, double seconds) {
+            const auto& file = manifest.at("files").at(row.at("slot").template get<std::string>());
+            return Clip{"aim-audio/arcane/" + file.template get<std::string>(), gain,
+                        static_cast<unsigned>(std::lround(seconds * 1000))};
+        };
+        for (const auto& row : manifest.at("fire")) {
+            arcane_fire_.push_back(clip(row, row.at("gain").get<float>(), 0));
+        }
+        for (auto [name, output] :
+             {std::pair{"equip", &arcane_equip_}, std::pair{"reload", &arcane_reload_}}) {
+            for (const auto& row : manifest.at("actions").at(name)) {
+                output->push_back(clip(row, .4f, row.at("time").get<double>()));
+            }
+        }
+    }
+    // Upstream app/site/local/primordium-audio.mjs:6-29 @ f74986c.
+    if (const auto path = resolve("aim-audio/primordium-vandal/timelines.json")) {
+        const auto timelines = read_json(*path);
+        for (const auto& row : timelines.at("reload")) {
+            auto& variants = primordium_reload_.emplace_back();
+            const auto delay = static_cast<unsigned>(std::lround(row.at("at").get<double>() * 1000));
+            for (const auto& file : row.at("files")) {
+                variants.push_back({"aim-audio/primordium-vandal/" + file.get<std::string>(),
+                                    1, delay});
+            }
+        }
+    }
+}
+
+void Bank::add_local_skins(const nlohmann::json& registry)
+{
+    for (const auto& entry : registry.value("skins", nlohmann::json::array())) {
+        if (!entry.contains("audio")) {
+            continue;
+        }
+        const auto& audio = entry.at("audio");
+        LocalSkin skin;
+        skin.weapon = entry.at("weapon").get<std::string>();
+        skin.id = entry.at("family").get<std::string>() + "-";
+        skin.directory = entry.value("media", entry.at("family").get<std::string>());
+        skin.fire = audio.value("fire", std::string("fire"));
+        skin.kill_extension = audio.value("killExtension", std::string(".mp3"));
+        skin.fire_gain = audio.value("fireGain", 1.f);
+        skin.kill_gain = audio.value("killGain", .65f);
+        skin.variants = std::max(1u, audio.value("fireVariants", 1u));
+        const Skin view{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
+                        skin.fire_gain, skin.kill_gain, skin.variants};
+        bool complete = true;
+        for (unsigned i = 0; i < view.variants; ++i) {
+            complete &= resolve(fire_path(view, i)).has_value();
+        }
+        for (unsigned i = 0; i < 5; ++i) {
+            complete &= resolve(kill_path(view, i)).has_value();
+        }
+        if (complete) {
+            local_skins_.push_back(std::move(skin));
+        }
+    }
+}
+
+std::optional<std::filesystem::path> Bank::resolve(const std::string& path) const
+{
+    for (const auto& layer : layers_) {
+        if (auto found = layer.resolve(path)) {
+            return found;
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> Bank::references() const
+{
+    std::set<std::string> refs(base_fire.begin(), base_fire.end());
+    refs.insert({vandal_fallback, guardian_reload, headhunter_equip, landing, grid_hit});
+    refs.insert(headhunter_fire.begin(), headhunter_fire.end());
+    refs.insert(footsteps.begin(), footsteps.end());
+    std::vector<Skin> all(std::begin(skins), std::end(skins));
+    for (const auto& skin : local_skins_) {
+        all.push_back({skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
+                       skin.fire_gain, skin.kill_gain, skin.variants});
+    }
+    for (const auto& skin : all) {
+        if (!skin.fire.empty()) {
+            for (unsigned i = 0; i < skin.variants; ++i) {
+                refs.insert(fire_path(skin, i));
+            }
+        }
+        if (!skin.kill_extension.empty()) {
+            for (unsigned i = 0; i < 5; ++i) {
+                refs.insert(kill_path(skin, i));
+            }
+        }
+    }
+    for (unsigned i = 0; i < 5; ++i) {
+        refs.insert(kill_path(default_kills, i));
+        if (i < 4) {
+            refs.insert(hit_path(false, i));
+        }
+        if (i < 3) {
+            refs.insert(hit_path(true, i));
+        }
+    }
+    for (const auto* clips : {&arcane_fire_, &arcane_equip_, &arcane_reload_}) {
+        for (const auto& clip : *clips) {
+            refs.insert(clip.path);
+        }
+    }
+    for (const auto& clips : primordium_reload_) {
+        for (const auto& clip : clips) {
+            refs.insert(clip.path);
+        }
+    }
+    return {refs.begin(), refs.end()};
+}
+
+bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin,
+                unsigned stage, std::optional<glm::vec3> position, float distance)
+{
+    const bool feedback = cue == Cue::head || cue == Cue::body;
+    const auto group = feedback ? VoiceGroup::feedback : cue == Cue::kill ? VoiceGroup::kill :
+        cue == Cue::equip || cue == Cue::reload ? VoiceGroup::action : VoiceGroup::general;
+    const auto emit = [&](const Clip& clip, float pitch = 1) {
+        const auto path = resolve(clip.path);
+        return path && mixer.play(*path, clip.gain, pitch, position, group, clip.delay_ms);
+    };
+    if (cue == Cue::step) {
+        const auto count = static_cast<int>(footsteps.size());
+        auto index = std::uniform_int_distribution(0, count - 1)(random_);
+        if (index == previous_step_) {
+            index = (index + 1) % count;
+        }
+        previous_step_ = index;
+        return emit({footsteps[index], .5f},
+                    std::uniform_real_distribution(.97f, 1.03f)(random_));
+    }
+    if (cue == Cue::land) {
+        return emit({landing, .85f}, std::uniform_real_distribution(.98f, 1.02f)(random_));
+    }
+    if (cue == Cue::grid) {
+        return emit({grid_hit});
+    }
+    auto selected = find_skin(local_skins_, weapon, skin);
+    if (feedback) {
+        // Upstream app/site/aim-audio/hit-feedback.mjs:2-6,47-55 @ f74986c.
+        const bool head = cue == Cue::head;
+        const int count = head ? 3 : 4;
+        auto& previous = head ? previous_head_ : previous_body_;
+        auto index = std::uniform_int_distribution(0, count - (previous >= 0 ? 2 : 1))(random_);
+        if (previous >= 0 && index >= previous) {
+            ++index;
+        }
+        previous = index;
+        return emit({hit_path(head, index), head ? .35f : .4f});
+    }
+    if (cue == Cue::kill) {
+        if (weapon.empty() || weapon == "melee" || weapon == "knife") {
+            return false;
+        }
+        const auto& bank = selected ? *selected : default_kills;
+        return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
+    }
+    if (group == VoiceGroup::action) {
+        mixer.stop(group);
+    }
+    if (selected && selected->id == "arcane-sheriff") {
+        const auto& clips = cue == Cue::equip ? arcane_equip_ :
+                            cue == Cue::reload ? arcane_reload_ : arcane_fire_;
+        bool played = false;
+        for (const auto& clip : clips) {
+            played |= emit(clip);
+        }
+        if (played) {
+            return true;
+        }
+    }
+    if (cue == Cue::equip) {
+        return weapon == "headhunter" && emit({headhunter_equip});
+    }
+    if (cue == Cue::reload) {
+        if (selected && selected->id == "prime-guardian") {
+            return emit({guardian_reload, 1.5f});
+        }
+        bool played = false;
+        if (selected && selected->id == "primordium-vandal") {
+            for (const auto& variants : primordium_reload_) {
+                if (!variants.empty()) {
+                    played |= emit(variants[rotation_++ % variants.size()]);
+                }
+            }
+        }
+        return played;
+    }
+    if (cue == Cue::alternate && weapon == "bucky") {
+        selected = skins[std::size(skins) - 1];
+    } else if (weapon == "tourdeforce") {
+        selected = skins[std::size(skins) - 2];
+    }
+    if (selected && !selected->fire.empty() &&
+        emit({fire_path(*selected, rotation_++ % selected->variants), selected->fire_gain})) {
+        return true;
+    }
+    // Upstream app/site/next/js/OkAdunfX.js:33 @ f74986c (playEnemyFire).
+    const float gain = .5f * (cue == Cue::enemy ? .7f / (1 + std::max(0.f, distance) / 14) : 1);
+    const float pitch = std::uniform_real_distribution(.97f, 1.03f)(random_);
+    if (weapon == "headhunter") {
+        return cue == Cue::enemy ? emit({headhunter_fire.front(), gain}, pitch) :
+            emit({headhunter_fire[rotation_++ % headhunter_fire.size()], .5f});
+    }
+    for (std::string_view path : base_fire) {
+        if (path.substr(6, path.find('.') - 6) == weapon && emit({std::string(path), gain}, pitch)) {
+            return true;
+        }
+    }
+    return weapon == "vandal" && emit({vandal_fallback, gain}, pitch);
+}
+
+}

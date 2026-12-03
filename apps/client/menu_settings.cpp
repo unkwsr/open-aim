@@ -1,0 +1,199 @@
+#include "menus.hpp"
+#include "valorant_import.hpp"
+
+#include "av/platform/window.hpp"
+
+#include <commdlg.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <array>
+
+namespace aimval {
+namespace {
+
+template<class T>
+bool slider(const char* label, T& value, T low, T high, const char* format)
+{
+    ImGui::SetNextItemWidth(260);
+    constexpr auto type = std::is_same_v<T, double> ? ImGuiDataType_Double :
+        std::is_same_v<T, float> ? ImGuiDataType_Float : ImGuiDataType_S32;
+    return ImGui::SliderScalar(label, type, &value, &low, &high, format,
+                               ImGuiSliderFlags_AlwaysClamp);
+}
+
+std::vector<std::filesystem::path> choose_files(HWND window)
+{
+    std::array<wchar_t, 32768> files{};
+    const auto directory = valorant_config_root();
+    OPENFILENAMEW picker{};
+    picker.lStructSize = sizeof(picker);
+    picker.hwndOwner = window;
+    picker.lpstrFilter = L"VALORANT settings\0*.ini;*.json\0\0";
+    picker.lpstrFile = files.data();
+    picker.nMaxFile = static_cast<DWORD>(files.size());
+    picker.lpstrInitialDir = directory.c_str();
+    picker.lpstrTitle = L"Choose settings from one VALORANT account";
+    picker.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST |
+        OFN_ALLOWMULTISELECT | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&picker)) {
+        if (CommDlgExtendedError()) {
+            throw std::runtime_error("Could not open the settings picker.");
+        }
+        return {};
+    }
+    const std::filesystem::path first(files.data());
+    const wchar_t* next = files.data() + wcslen(files.data()) + 1;
+    if (!*next) {
+        return {first};
+    }
+    std::vector<std::filesystem::path> result;
+    while (*next) {
+        result.push_back(first / next);
+        next += wcslen(next) + 1;
+    }
+    return result;
+}
+
+}
+
+void Menus::settings_page(double fov, bool reflex_available)
+{
+    bool changed = std::exchange(changed_binding_, false);
+    if (ImGui::BeginTabBar("Settings sections")) {
+        const auto tab = [&](int index) {
+            return select_tab_ && settings_tab_ == index ? ImGuiTabItemFlags_SetSelected : 0;
+        };
+        if (ImGui::BeginTabItem("Mouse and crosshair", nullptr, tab(0))) {
+            const bool split = ImGui::GetContentRegionAvail().x >= 950;
+            if (split) {
+                ImGui::BeginTable("Mouse and crosshair controls", 2);
+                ImGui::TableNextColumn();
+            }
+            changed |= slider("Sensitivity", settings_.sensitivity, .001, 10., "%.4f");
+            changed |= slider("ADS multiplier", settings_.ads, .01, 10., "%.3f");
+            changed |= slider("Scope multiplier", settings_.scope, .01, 10., "%.3f");
+            changed |= slider("DPI note", settings_.dpi, 1, 100000, "%d");
+            ImGui::Text("Horizontal FOV   %.1f° at 16:9", fov);
+            if (split) {
+                ImGui::TableNextColumn();
+            } else {
+                ImGui::Spacing();
+            }
+            auto& profile = settings_.crosshair;
+            const auto toggle = [&](const char* title, const char* key, bool fallback) {
+                bool value = profile.value(key, fallback);
+                if (ImGui::Checkbox(title, &value)) {
+                    profile[key] = value;
+                    changed = true;
+                }
+            };
+            const auto size = [&](const char* title, const char* key, float fallback, float max) {
+                float value = profile.value(key, fallback);
+                if (slider(title, value, 0.f, max, "%.0f")) {
+                    profile[key] = value;
+                    changed = true;
+                }
+            };
+            constexpr const char* colors[]{"White", "Green", "Yellow green", "Green yellow",
+                                            "Yellow", "Cyan", "Pink", "Red", "Custom"};
+            int color = std::clamp(profile.value("colorIndex", 0), 0, 8);
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Crosshair color", &color, colors, std::size(colors))) {
+                profile["colorIndex"] = color;
+                changed = true;
+            }
+            toggle("Center dot", "centerDot", false);
+            toggle("Outlines", "outlines", true);
+            toggle("Inner lines", "innerLines", true);
+            toggle("Outer lines", "outerLines", true);
+            size("Inner length", "innerLength", 6, 20);
+            size("Inner thickness", "innerThickness", 2, 10);
+            size("Inner gap", "innerOffset", 3, 20);
+            if (split) {
+                ImGui::EndTable();
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Keybinds", nullptr, tab(1))) {
+            keybinds();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Video", nullptr, tab(2))) {
+            if (ImGui::Checkbox("RmlUi menus", &use_rml_)) {
+                save_menu_backend();
+            }
+            ImGui::TextDisabled("Video changes apply after restart.");
+            int display = !settings_.borderless;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Display mode", &display, "Borderless\0Windowed\0")) {
+                settings_.borderless = display == 0;
+                changed = true;
+            }
+            const auto count = GetSystemMetrics(SM_CMONITORS);
+            const auto current = std::to_string(settings_.monitor);
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::BeginCombo("Monitor", current.c_str())) {
+                for (int monitor = 1; monitor <= count; ++monitor) {
+                    const auto label = std::to_string(monitor);
+                    if (ImGui::Selectable(label.c_str(), monitor == settings_.monitor)) {
+                        settings_.monitor = monitor;
+                        changed = true;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            changed |= slider("FPS cap (0 for unlimited)", settings_.cap, 0, 10000, "%d");
+            if (reflex_available) {
+                ImGui::SetNextItemWidth(260);
+                changed |= ImGui::Combo("Reflex", &settings_.reflex, "Off\0On\0On + boost\0");
+            }
+            int pipeline = !settings_.threaded;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Pipeline", &pipeline, "VALORANT\0Lowest latency\0")) {
+                settings_.threaded = pipeline == 0;
+                changed = true;
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Audio", nullptr, tab(3))) {
+            float percent = settings_.volume * 100;
+            if (slider("Master volume", percent, 0.f, 100.f, "%.0f%%")) {
+                settings_.volume = percent / 100;
+                changed = true;
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Import", nullptr, tab(4))) {
+            if (button("Import VALORANT settings", 244, true)) {
+                try {
+                    if (valorant_running()) {
+                        throw std::runtime_error("Close VALORANT before importing.");
+                    }
+                    const auto files = choose_files(static_cast<HWND>(window_));
+                    if (!files.empty()) {
+                        if (valorant_running()) {
+                            throw std::runtime_error("Close VALORANT before importing.");
+                        }
+                        if (!import_valorant(files, settings_)) {
+                            throw std::runtime_error("No supported settings found.");
+                        }
+                        changed = true;
+                    }
+                } catch (const std::exception& error) {
+                    error_ = error.what();
+                }
+            }
+            ImGui::TextUnformatted("Mouse and crosshair: RiotUserSettings.ini");
+            ImGui::TextUnformatted("Keybinds: BackupKeybinds.json");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+        select_tab_ = false;
+    }
+    if (changed) {
+        save();
+    }
+}
+
+}

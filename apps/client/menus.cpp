@@ -1,0 +1,704 @@
+#include "menus.hpp"
+#include "player_screens.hpp"
+
+#include "../installer_common/theme.hpp"
+#include "av/core/json.hpp"
+#include "av/platform/window.hpp"
+#include "av/render/d3d11_renderer.hpp"
+#include "av/sim/scene_doc.hpp"
+#include "creator_map.hpp"
+
+#include <commctrl.h>
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+#include <imgui_impl_win32.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <stdexcept>
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
+namespace aimval {
+namespace {
+namespace theme = av::installer::theme;
+constexpr const char* ranks[]{
+    "Iron", "Bronze", "Silver", "Gold", "Platinum",
+    "Diamond", "Ascendant", "Immortal", "Radiant"
+};
+constexpr const char* types[]{"All types", "Aim", "Hold", "Flash", "Moment"};
+constexpr std::string_view type_ids[]{"", "aim", "hold", "flash", "moment"};
+constexpr float control_height = 32;
+
+ImVec4 ink(COLORREF value)
+{
+    return {GetRValue(value) / 255.f, GetGValue(value) / 255.f,
+            GetBValue(value) / 255.f, 1};
+}
+
+void set_theme()
+{
+    auto& style = ImGui::GetStyle();
+    for (auto& color : style.Colors) {
+        color = ink(theme::border);
+    }
+    style.Colors[ImGuiCol_Text] = ink(theme::text);
+    style.Colors[ImGuiCol_TextDisabled] = ink(theme::muted);
+    style.Colors[ImGuiCol_WindowBg] = ink(theme::background);
+    style.Colors[ImGuiCol_ChildBg] = ink(theme::panel);
+    style.Colors[ImGuiCol_PopupBg] = ink(theme::panel);
+    style.Colors[ImGuiCol_ScrollbarBg] = ink(theme::panel);
+    style.Colors[ImGuiCol_TableRowBg] = ink(theme::panel);
+    style.Colors[ImGuiCol_TableHeaderBg] = ink(theme::raised);
+    for (auto color : {ImGuiCol_Button, ImGuiCol_FrameBg,
+                      ImGuiCol_Tab, ImGuiCol_TableRowBgAlt, ImGuiCol_ScrollbarGrab}) {
+        style.Colors[color] = ink(theme::raised);
+    }
+    for (auto color : {ImGuiCol_ButtonHovered, ImGuiCol_FrameBgHovered, ImGuiCol_HeaderHovered,
+                      ImGuiCol_TabHovered, ImGuiCol_FrameBgActive, ImGuiCol_HeaderActive,
+                      ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive}) {
+        style.Colors[color] = ink(theme::hover);
+    }
+    style.Colors[ImGuiCol_ButtonActive] = ink(theme::border);
+    style.Colors[ImGuiCol_Header] = ink(theme::border);
+    style.Colors[ImGuiCol_TabSelected] = ink(theme::hover);
+    style.Colors[ImGuiCol_CheckMark] = ink(theme::accent);
+    style.Colors[ImGuiCol_SliderGrab] = ink(theme::dim);
+    style.Colors[ImGuiCol_SliderGrabActive] = ink(theme::dim);
+    style.Colors[ImGuiCol_TextSelectedBg] = ink(theme::border);
+    style.Colors[ImGuiCol_NavCursor] = ink(theme::accent_hover);
+    style.WindowPadding = {24, 20};
+    style.FramePadding = {10, 8};
+    style.ItemSpacing = {10, 8};
+    style.CellPadding = {10, 3};
+    style.FrameRounding = 4;
+    style.ChildRounding = 4;
+    style.PopupRounding = 4;
+    style.WindowBorderSize = 0;
+    style.FrameBorderSize = 1;
+}
+
+LRESULT CALLBACK menu_proc(HWND window, UINT msg, WPARAM wp, LPARAM lp,
+                           UINT_PTR id, DWORD_PTR data)
+{
+    auto& menus = *reinterpret_cast<Menus*>(data);
+    if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(window, menu_proc, id);
+    }
+    if (menus.message(msg, wp, lp)) {
+        return msg == WM_XBUTTONDOWN ? TRUE : 0;
+    }
+    return DefSubclassProc(window, msg, wp, lp);
+}
+
+std::string key_name(unsigned vk)
+{
+    switch (vk) {
+    case 0: return "Unbound";
+    case VK_LBUTTON: return "Mouse 1";
+    case VK_RBUTTON: return "Mouse 2";
+    case VK_MBUTTON: return "Mouse 3";
+    case VK_XBUTTON1: return "Mouse 4";
+    case VK_XBUTTON2: return "Mouse 5";
+    case 255: return "Wheel up";
+    case 256: return "Wheel down";
+    }
+    const auto scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
+    char name[32]{};
+    const auto code = ((scan & 0xff) << 16) | ((scan & 0xff00) ? (1 << 24) : 0);
+    return GetKeyNameTextA(code, name, sizeof(name)) ? name : std::to_string(vk);
+}
+}
+
+bool Menus::button(const char* text, float width, bool primary)
+{
+    if (primary) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ink(theme::background));
+        ImGui::PushStyleColor(ImGuiCol_Button, ink(theme::accent));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ink(theme::accent_hover));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ink(theme::pressed));
+    }
+    const bool clicked = ImGui::Button(text, {width, control_height});
+    if (primary) {
+        ImGui::PopStyleColor(4);
+    }
+    return clicked;
+}
+
+Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::path file,
+             PlayerSettings settings, Screen initial, int initial_tab, bool use_rml)
+    : window_(window), path_(std::move(file)), settings_(std::move(settings)),
+      default_settings_(settings_), ui_prefs_path_(ui_preferences_path(path_)),
+      ui_prefs_(load_ui_preferences(ui_prefs_path_)), screen_(initial),
+      settings_tab_(initial_tab), use_rml_(use_rml && !has_imgui_preference(path_))
+{
+    const auto data = av::executable_folder() / "data";
+    const auto catalog = av::read_json(data / "ui/drills.json");
+    for (const auto& row : catalog) {
+        drills_.push_back({row.at("id"), row.at("name"), row.at("map"), row.at("type"),
+                           row.at("weapon"), row.at("file")});
+    }
+    drills_.push_back({"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"});
+    catalog_size_ = drills_.size();
+    refresh_creator_drills();
+    maps_ = {"*", ""};
+    map_names_ = {"All maps", "Arena"};
+    const auto maps = av::read_json(data / "maps.json").at("maps");
+    for (const auto& [id, map] : maps.items()) {
+        maps_.push_back(id);
+        map_names_.push_back(map.at("name"));
+    }
+    IMGUI_CHECKVERSION();
+    context_ = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+    const auto windows = _wgetenv(L"WINDIR");
+    if (windows) {
+        const auto font = std::filesystem::path(windows) / "Fonts/bahnschrift.ttf";
+        if (std::filesystem::exists(font)) {
+            io.Fonts->AddFontFromFileTTF(font.string().c_str(), theme::body + 1.f);
+            io.Fonts->AddFontFromFileTTF(font.string().c_str(), theme::heading);
+        }
+    }
+    set_theme();
+    const auto hwnd = static_cast<HWND>(window_);
+    const bool win32 = ImGui_ImplWin32_Init(hwnd);
+    const bool dx11 = win32 && ImGui_ImplDX11_Init(renderer.device(), renderer.context());
+    if (!dx11 || !SetWindowSubclass(hwnd, menu_proc, 1, reinterpret_cast<DWORD_PTR>(this))) {
+        if (dx11) {
+            ImGui_ImplDX11_Shutdown();
+        }
+        if (win32) {
+            ImGui_ImplWin32_Shutdown();
+        }
+        ImGui::DestroyContext(context_);
+        throw std::runtime_error("Cannot initialize AimVal menus");
+    }
+}
+
+Menus::~Menus()
+{
+    RemoveWindowSubclass(static_cast<HWND>(window_), menu_proc, 1);
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext(context_);
+}
+
+bool Menus::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
+{
+    if (!open()) {
+        return false;
+    }
+    if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
+        if (!(lp & (1 << 30))) {
+            if (!binding_.empty()) {
+                binding_.clear();
+            } else {
+                escape_ = true;
+            }
+        }
+        return true;
+    }
+    if (!binding_.empty()) {
+        unsigned key{};
+        switch (msg) {
+        case WM_KEYDOWN: case WM_SYSKEYDOWN:
+            key = static_cast<unsigned>(wp);
+            if (key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU) {
+                key = MapVirtualKeyW((lp >> 16 & 0xff) | (lp & (1 << 24) ? 0xe000 : 0),
+                                     MAPVK_VSC_TO_VK_EX);
+            }
+            break;
+        case WM_LBUTTONDOWN: key = VK_LBUTTON; break;
+        case WM_RBUTTONDOWN: key = VK_RBUTTON; break;
+        case WM_MBUTTONDOWN: key = VK_MBUTTON; break;
+        case WM_XBUTTONDOWN: key = GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2;
+            break;
+        case WM_MOUSEWHEEL: key = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 255 : 256; break;
+        }
+        if (key) {
+            settings_.binds.at(binding_)[bind_slot_] = key == VK_DELETE ? 0 : key;
+            for (auto& slot : settings_.binds.at(binding_)) {
+                if (slot.is_null()) {
+                    slot = 0;
+                }
+            }
+            binding_.clear();
+            changed_binding_ = true;
+            if (use_rml_ && player_screens_) {
+                save();
+                player_screens_->invalidate();
+            }
+            return true;
+        }
+        return true;
+    }
+    if (use_rml_ && player_screens_) {
+        return player_screens_->message(msg, wp, lp);
+    }
+    return ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window_), msg, wp, lp) != 0;
+}
+
+void Menus::save()
+{
+    if (!path_.empty()) {
+        try {
+            save_player_settings(path_, settings_);
+            error_.clear();
+        } catch (const std::exception&) {
+            error_ = "Could not save AimVal settings.";
+        }
+    }
+}
+
+void Menus::save_ui_prefs()
+{
+    if (!ui_prefs_path_.empty()) {
+        try {
+            save_ui_preferences(ui_prefs_path_, ui_prefs_);
+            error_.clear();
+        } catch (const std::exception&) {
+            error_ = "Could not save AimVal UI preferences.";
+        }
+    }
+}
+
+void Menus::set_language(std::string_view code)
+{
+    ui_prefs_.language = normalize_locale(code);
+    if (player_screens_) {
+        player_screens_->reload_locale();
+    }
+}
+
+void Menus::open_agent_picker()
+{
+    return_to_ = screen_;
+    set_screen(Screen::agent_picker);
+}
+
+void Menus::set_screen(Screen next)
+{
+    if (screen_ == Screen::playing || next == Screen::playing) {
+        auto& io = ImGui::GetIO();
+        io.ClearInputKeys();
+        io.ClearInputMouse();
+        io.ClearEventsQueue();
+    }
+    if (player_screens_ && next != Screen::playing) {
+        player_screens_->invalidate();
+    }
+    screen_ = next;
+    binding_.clear();
+}
+
+void Menus::escape()
+{
+    if (screen_ == Screen::playing) {
+        set_screen(Screen::pause);
+    }
+}
+
+void Menus::results(DrillResult result)
+{
+    result_ = result;
+    set_screen(Screen::results);
+}
+
+void Menus::select_drill(std::string_view file)
+{
+    const auto found = std::ranges::find(drills_, file, &Drill::file);
+    if (found == drills_.end()) {
+        throw std::runtime_error("Unknown drill file: " + std::string(file));
+    }
+    selected_ = static_cast<std::size_t>(found - drills_.begin());
+}
+
+void Menus::refresh_creator_drills()
+{
+    // Creator exports are ordinary lobby drill files saved under
+    // %APPDATA%/AimVal/creator. They play through the same loader.
+    const auto previous = drills_.size() > selected_ ? drills_[selected_].file : std::string();
+    drills_.resize(catalog_size_);
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(creator_folder(), error)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".json") {
+            continue;
+        }
+        try {
+            const auto drill = av::sim::load_drill(entry.path());
+            std::string type = std::string(av::sim::to_string(drill.item.type));
+            drills_.push_back({drill.item.shareCode, drill.item.name,
+                drill.doc.environment.map.value_or(""), type, drill.doc.rules.weapon,
+                entry.path().filename().string()});
+        } catch (const std::exception&) {
+            // A half-written or hand-edited export does not hide the lobby.
+            continue;
+        }
+    }
+    if (!previous.empty()) {
+        const auto found = std::ranges::find(drills_, previous, &Drill::file);
+        if (found != drills_.end()) {
+            selected_ = static_cast<std::size_t>(found - drills_.begin());
+        }
+    }
+    if (selected_ >= drills_.size()) {
+        selected_ = 0;
+    }
+}
+
+void Menus::keybinds()
+{
+    constexpr std::pair<const char*, const char*> actions[]{
+        {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
+        {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
+        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+        {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
+        {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
+        {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
+        {"ultimate", "Ultimate"}, {"bigMap", "Map"}, {"buyMenu", "Buy menu"},
+    };
+    ImGui::TextDisabled("Esc cancels. Delete clears the binding.");
+    const int columns = ImGui::GetContentRegionAvail().x >= 950 ? 2 : 1;
+    if (!ImGui::BeginTable("Bindings", columns, ImGuiTableFlags_SizingFixedSame)) {
+        return;
+    }
+    for (std::size_t i = 0; i < std::size(actions); ++i) {
+        ImGui::TableNextColumn();
+        const auto& [action, title] = actions[i];
+        ImGui::PushID(action);
+        for (unsigned slot = 0; slot < 2; ++slot) {
+            ImGui::PushID(slot);
+            const auto& keys = settings_.binds.at(action);
+            const auto vk = slot < keys.size() ? keys[slot].get<unsigned>() : 0;
+            const auto name = binding_ == action && slot == bind_slot_ ? "Press a key" :
+                key_name(vk);
+            if (button((name + "###key").c_str(), 136)) {
+                binding_ = action;
+                bind_slot_ = slot;
+            }
+            ImGui::PopID();
+            ImGui::SameLine();
+        }
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(title);
+        ImGui::PopID();
+    }
+    ImGui::EndTable();
+}
+
+const char* Menus::map_name(const std::string& map) const
+{
+    const auto it = std::ranges::find(maps_, map);
+    return it == maps_.end() ? map.c_str() : map_names_[it - maps_.begin()].c_str();
+}
+
+MenuAction Menus::drill_list()
+{
+    ImGui::SetNextItemWidth(160);
+    if (ImGui::BeginCombo("##map", map_names_[map_].c_str())) {
+        for (int i = 0; i < static_cast<int>(maps_.size()); ++i) {
+            if (ImGui::Selectable(map_names_[i].c_str(), i == map_)) {
+                map_ = i;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(140);
+    ImGui::Combo("##type", &type_, types, std::size(types));
+    ImGui::SameLine();
+    ImGui::Checkbox("Favorites only", &only_favorites_);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(128);
+    if (ImGui::Combo("Enemy rank", &settings_.rank, ranks, std::size(ranks))) {
+        save();
+    }
+    const auto matches = [&](const Drill& row) {
+        return (map_ == 0 || row.map == maps_[map_]) &&
+            (type_ == 0 || row.type == type_ids[type_]) &&
+            (!only_favorites_ || std::ranges::find(settings_.favorites, row.id) !=
+                                 settings_.favorites.end());
+    };
+    const bool can_play = selected_ < drills_.size() && matches(drills_[selected_]);
+    ImGui::BeginDisabled(!can_play);
+    const bool start = button("Play", 120, can_play);
+    ImGui::EndDisabled();
+    if (ImGui::BeginTable("drills", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+                         {0, -16})) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Drill", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Map", ImGuiTableColumnFlags_WidthFixed, 125);
+        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 90);
+        ImGui::TableSetupColumn("Favorite", ImGuiTableColumnFlags_WidthFixed, 94);
+        ImGui::TableHeadersRow();
+        bool any = false;
+        for (std::size_t i = 0; i < drills_.size(); ++i) {
+            const auto& row = drills_[i];
+            if (!matches(row)) {
+                continue;
+            }
+            any = true;
+            ImGui::PushID(row.id.c_str());
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (i == selected_) {
+                const auto fill = ImGui::GetColorU32(ImGuiCol_Header);
+                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, fill);
+                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, fill);
+            }
+            ImGui::AlignTextToFramePadding();
+            if (ImGui::Selectable(row.name.c_str(), i == selected_, 0, {0, 24})) {
+                selected_ = i;
+            }
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(map_name(row.map));
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            const auto type = std::ranges::find(type_ids, row.type);
+            ImGui::TextUnformatted(type == std::end(type_ids) ? row.type.c_str()
+                                                              : types[type - type_ids]);
+            ImGui::TableNextColumn();
+            auto favorite = std::ranges::find(settings_.favorites, row.id);
+            const bool saved = favorite != settings_.favorites.end();
+            if (button(saved ? "Remove" : "Add", 82)) {
+                if (saved) {
+                    settings_.favorites.erase(favorite);
+                } else {
+                    settings_.favorites.push_back(row.id);
+                }
+                save();
+            }
+            ImGui::PopID();
+        }
+        if (!any) {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("No drills match these filters.");
+        }
+        ImGui::EndTable();
+    }
+    return start ? MenuAction::start : MenuAction::none;
+}
+
+MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool reflex_available)
+{
+    if (use_rml_) {
+        try {
+            if (!player_screens_) {
+                player_screens_ = std::make_unique<PlayerScreens>(*this, renderer);
+            }
+            return player_screens_->draw(renderer, screen_, std::exchange(escape_, false),
+                                         fov, reflex_available);
+        } catch (const std::exception& failure) {
+            use_rml_ = false;
+            player_screens_.reset();
+            error_ = failure.what();
+        }
+    }
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {static_cast<float>(renderer.width()), static_cast<float>(renderer.height())};
+    ImGui::NewFrame();
+    ImGui::SetNextWindowPos({0, 0});
+    ImGui::SetNextWindowSize(io.DisplaySize);
+    ImGui::Begin("AimVal", nullptr, ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::GetWindowDrawList()->AddRectFilled({0, 0}, {io.DisplaySize.x, 3},
+                                            ImGui::GetColorU32(ink(theme::accent)));
+    const auto title = screen_ == Screen::settings ? "Settings"
+        : screen_ == Screen::collection ? "Collection"
+        : screen_ == Screen::agent_picker ? "Pick your agent"
+        : screen_ == Screen::pause ? "Paused"
+        : screen_ == Screen::results ? "Results"
+        : screen_ == Screen::online ? "Online" : "Drills";
+    const bool heading = io.Fonts->Fonts.Size > 1;
+    if (heading) {
+        ImGui::PushFont(io.Fonts->Fonts[1]);
+    }
+    ImGui::TextUnformatted(title);
+    if (heading) {
+        ImGui::PopFont();
+    }
+    if (!error_.empty()) {
+        ImGui::TextColored(ink(theme::accent_hover), "%s", error_.c_str());
+    }
+    const bool esc = std::exchange(escape_, false);
+    MenuAction action{};
+    switch (screen_) {
+    case Screen::drills:
+        if (button("Online")) {
+            error({});
+            set_screen(Screen::online);
+        }
+        ImGui::SameLine();
+        if (button("Settings")) {
+            return_to_ = Screen::drills;
+            screen_ = Screen::settings;
+        }
+        ImGui::SameLine();
+        if (button("Quit")) {
+            action = MenuAction::quit;
+        } else if (screen_ == Screen::drills) {
+            const auto list_action = drill_list();
+            if (list_action != MenuAction::none) {
+                action = list_action;
+            }
+        }
+        break;
+    case Screen::online: {
+        const auto selected_map = selected().map.empty() ? std::string("ascent") : selected().map;
+        ImGui::Text("Map: %s", map_name(selected_map));
+        ImGui::BeginDisabled(connecting);
+        if (button("Host PvP")) {
+            room_request = {{}, selected_map, "pvp", {}};
+            action = MenuAction::connect;
+        }
+        ImGui::SameLine();
+        if (button("Host Duels")) {
+            room_request = {{}, selected_map, "duels", {}};
+            action = MenuAction::connect;
+        }
+        if (ImGui::BeginCombo("Solo bot rank", rank_ids[room_rank_].data())) {
+            for (int i = 0; i < int(rank_ids.size()); ++i) {
+                if (ImGui::Selectable(rank_ids[i].data(), i == room_rank_)) room_rank_ = i;
+            }
+            ImGui::EndCombo();
+        }
+        if (button("Solo Duels")) {
+            room_request = {{}, selected_map, "duels", std::string(rank_ids[room_rank_])};
+            action = MenuAction::connect;
+        }
+        ImGui::InputText("Room code", room_code_.data(), room_code_.size());
+        if (button("Join room")) {
+            if (room_code_.front()) {
+                room_request = {room_code_.data()};
+                action = MenuAction::connect;
+            } else {
+                error("Enter a room code");
+            }
+        }
+        ImGui::SameLine();
+        if (button("Back") || (esc && !connecting)) set_screen(Screen::drills);
+        ImGui::EndDisabled();
+        break;
+    }
+    case Screen::settings:
+        if (button("Back") || esc) {
+            set_screen(return_to_);
+        } else {
+            settings_page(fov, reflex_available);
+        }
+        break;
+    case Screen::pause:
+        if (button("Resume", 120, true) || esc) {
+            action = MenuAction::resume;
+        }
+        ImGui::SameLine();
+        if (button("Settings")) {
+            return_to_ = Screen::pause;
+            screen_ = Screen::settings;
+        }
+        ImGui::SameLine();
+        if (button("End round")) {
+            action = MenuAction::finish;
+        }
+        break;
+    case Screen::results:
+        ImGui::Text("Drill   %s", selected().name.c_str());
+        ImGui::Text("Time   %.1f s", result_.seconds);
+        if (result_.score) {
+            ImGui::Text("Score   %.0f", *result_.score);
+        }
+        if (result_.hit_rate) {
+            ImGui::Text("Hit rate   %.1f%%", *result_.hit_rate * 100);
+        }
+        if (std::ranges::any_of(result_.best_scores, [](const auto& best) { return bool(best); })) {
+            ImGui::TextUnformatted("Rank records");
+            for (std::size_t i = 0; i < result_.best_scores.size(); ++i) {
+                if (const auto best = result_.best_scores[i]) {
+                    ImGui::Text("%s   %.0f", ranks[i], *best);
+                }
+            }
+        } else {
+            ImGui::TextDisabled("No rank records yet");
+        }
+        if (button("Play again", 120, true)) {
+            action = MenuAction::start;
+        }
+        ImGui::SameLine();
+        if (button("Drills") || esc) {
+            action = MenuAction::leave;
+        }
+        break;
+    case Screen::collection:
+        if (button("Back") || esc) {
+            set_screen(Screen::drills);
+        }
+        break;
+    case Screen::agent_picker:
+        for (const char* name : {"jett", "neon", "chamber"}) {
+            if (button(name, 140, ui_prefs_.agent == name)) {
+                ui_prefs_.agent = name;
+                save_ui_prefs();
+                action = MenuAction::start;
+            }
+            ImGui::SameLine();
+        }
+        if (button("Close") || esc) {
+            action = MenuAction::resume;
+        }
+        break;
+    case Screen::playing:
+    case Screen::loading:
+        break;
+    }
+    ImGui::End();
+    ImGui::Render();
+    auto* target = renderer.target();
+    renderer.context()->OMSetRenderTargets(1, &target, nullptr);
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    return action;
+}
+
+void Menus::draw_online_hud(const av::D3D11Renderer& renderer, const std::string& status)
+{
+    if (using_rml()) {
+        player_screens_->draw_online_hud(renderer, status);
+        return;
+    }
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+    ImGui::SetNextWindowPos({float(renderer.width()) / 2, 22}, ImGuiCond_Always, {.5f, 0});
+    ImGui::Begin("Room", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::TextUnformatted(status.c_str());
+    ImGui::End();
+    ImGui::Render();
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+}
+
+void Menus::draw_loading(av::D3D11Renderer& renderer)
+{
+    if (!use_rml_) {
+        return;
+    }
+    try {
+        if (!player_screens_) {
+            player_screens_ = std::make_unique<PlayerScreens>(*this, renderer);
+        }
+        player_screens_->draw(renderer, Screen::loading, false, 103.0, false);
+        (void)renderer.present(false);
+    } catch (const std::exception& failure) {
+        use_rml_ = false;
+        player_screens_.reset();
+        error_ = failure.what();
+    }
+}
+}

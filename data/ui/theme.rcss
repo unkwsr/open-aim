@@ -1,0 +1,76 @@
+/* Palette from openVaim app/theme-esports.css:13-32 @ f74986c5b731826985c9a325efd165d404b0d5b8.
+   Rank colors from openVaim app/enemy-rank.js:11-19 @ f74986c5b731826985c9a325efd165d404b0d5b8.
+   RmlUi 6.1 applies the tokens as classes.
+   Copyright (c) 2026 unkwsr. See upstream-license.txt. */
+
+.es-bg         { background-color: #090b0f; }
+.es-chrome     { background-color: #0c0e13; }
+.es-loading-bg { background-color: #0b0d12; }
+.es-panel      { background-color: #10131a; }
+.es-raised     { background-color: #171b23; }
+.es-raised-2   { background-color: #1e232d; }
+.es-scrim      { background-color: rgba(9, 11, 15, 0.84); }
+.es-line       { border-color: #272d39; }
+.es-line-2     { border-color: #343b4a; }
+.es-text       { color: #f4f5f7; }
+.es-soft       { color: #d6d9df; }
+.es-muted      { color: #9aa1ae; }
+.es-dim        { color: #6b7280; }
+.es-red        { color: #ff4655; }
+.es-red-bg     { background-color: #ff4655; }
+.es-red-line   { border-color: #ff4655; }
+.es-red-left   { border-left-width: 3px; border-left-color: #ff4655; }
+.es-red-top    { border-top-width: 3px; border-top-color: #ff4655; }
+.es-red-bottom { border-bottom-width: 2px; border-bottom-color: #ff4655; }
+.es-red-2      { color: #ff6b77; }
+.es-red-d      { background-color: #c42f3c; }
+.es-red-wash   { background-color: rgba(255, 70, 85, 0.14); }
+.es-green      { color: #4ade80; }
+.es-amber      { color: #ffd23f; }
+.es-head       { font-family: Bahnschrift; }
+.es-body       { font-family: Segoe UI; }
+.es-primary    { background-color: #ff4655; border-width: 1px; border-color: #ff4655; color: #fff; }
+.es-primary:hover, .es-primary:focus { background-color: #ff6b77; border-color: #ff6b77; }
+.es-control    { background-color: #171b23; border-width: 1px; border-color: #343b4a; color: #f4f5f7; }
+.es-control:hover, .es-control:focus { background-color: #1e232d; border-color: #ff4655; }
+.es-control.es-red-wash { background-color: rgba(255, 70, 85, 0.14); border-color: #ff4655; }
+select.es-control selectbox { background-color: #171b23; border-width: 1px; border-color: #ff4655; padding: 2px 0; }
+select.es-control selectbox option { padding: 6px 8px; color: #d6d9df; }
+select.es-control selectbox option:hover { background-color: #1e232d; color: #f4f5f7; }
+select.es-control selectbox option:checked { background-color: rgba(255, 70, 85, 0.14); color: #ff6b77; }
+.es-quiet      { background-color: #10131a; border-width: 1px; border-color: #272d39; color: #d6d9df; }
+.es-quiet:hover, .es-quiet:focus { background-color: #171b23; border-color: #ff4655; color: #f4f5f7; }
+.es-exit       { background-color: #171b23; border-width: 1px; border-color: #272d39; color: #ff6b77; }
+.es-exit:hover, .es-exit:focus { background-color: rgba(255, 70, 85, 0.14); border-color: #ff4655; }
+.es-green-wash { background-color: rgba(74, 222, 128, 0.14); border-width: 1px; border-color: #4ade80; color: #4ade80; }
+.es-input      { background-color: #090b0f; border-width: 1px; border-color: #343b4a; color: #f4f5f7; }
+.es-input:focus { border-color: #ff4655; }
+.es-stage      { background-color: #0c0e13; border-width: 1px; border-color: #272d39; }
+.es-stage-mid  { background-color: #4a5568; border-width: 1px; border-color: #343b4a; }
+.es-stage-lit  { background-color: #d6d9df; border-width: 1px; border-color: #343b4a; }
+
+.es-rank-iron      { color: #8d8d8d; border-color: #8d8d8d; }
+.es-rank-bronze    { color: #c08552; border-color: #c08552; }
+.es-rank-silver    { color: #c9d2d6; border-color: #c9d2d6; }
+.es-rank-gold      { color: #e8b84a; border-color: #e8b84a; }
+.es-rank-platinum  { color: #3fb6c8; border-color: #3fb6c8; }
+.es-rank-diamond   { color: #c07fe6; border-color: #c07fe6; }
+.es-rank-ascendant { color: #3fc07a; border-color: #3fc07a; }
+.es-rank-immortal  { color: #e0475e; border-color: #e0475e; }
+.es-rank-radiant   { color: #ffe08a; border-color: #ffe08a; }
+
+scrollbarvertical {
+    width: 8px;
+}
+scrollbarhorizontal {
+    height: 8px;
+}
+scrollbarvertical slidertrack, scrollbarhorizontal slidertrack {
+    background-color: #0c0e13;
+}
+scrollbarvertical sliderbar, scrollbarhorizontal sliderbar {
+    background-color: #343b4a;
+}
+scrollbarvertical sliderbar:hover, scrollbarhorizontal sliderbar:hover {
+    background-color: #ff4655;
+}

@@ -1,0 +1,291 @@
+#include "fpgraph.hpp"
+
+#include <numeric>
+
+namespace av::vm {
+using nlohmann::json;
+namespace {
+
+std::vector<int> indices(const json& names, const Rig& rig)
+{
+    std::vector<int> result;
+    result.reserve(names.size());
+    for (const auto& name : names) {
+        result.push_back(rig.index(name.get<std::string>()));
+    }
+    return result;
+}
+
+glm::quat nlerp(glm::quat x, glm::quat y, float weight)
+{
+    return glm::normalize(x * (1 - weight) + y * (glm::dot(x, y) < 0 ? -weight : weight));
+}
+
+struct Axis {
+    int cells;
+    int base;
+    float fraction;
+};
+
+Axis axis(const json& spec, float input)
+{
+    const auto cells = spec.at("grid").get<int>();
+    const auto low = spec.at("min").get<float>();
+    const auto high = spec.at("max").get<float>();
+    if (cells <= 0 || cells > 1024 || !(high > low)) {
+        throw std::runtime_error("Invalid fpgraph blend axis");
+    }
+    const auto scaled = (std::clamp(input, low, high) - low) / (high - low) * cells;
+    const auto base = static_cast<int>(scaled);
+    return {cells, base, scaled - base};
+}
+
+// port: app/site/aim-ads/graph-runtime.mjs:8 (x0) @f74986c
+std::vector<std::pair<unsigned, float>> blend_weights(const json& space, glm::vec2 input)
+{
+    const auto& axes = space.at("axes");
+    const auto x = axis(axes.at(0), input.x);
+    const auto y = axis(axes.at(1), input.y);
+    std::vector<std::pair<unsigned, float>> weights;
+    const auto add = [&](int i, int j, float alpha) {
+        if (i > x.cells || j > y.cells || alpha <= 0) {
+            return;
+        }
+        for (const auto& sample : space.at("grid").at(j * (x.cells + 1) + i)) {
+            const auto index = sample.at(0).get<unsigned>();
+            const auto weight = sample.at(1).get<float>() * alpha;
+            if (weight <= 0) {
+                continue;
+            }
+            const auto it = std::ranges::find(weights, index, &std::pair<unsigned, float>::first);
+            if (it == weights.end()) {
+                weights.emplace_back(index, weight);
+            } else {
+                it->second += weight;
+            }
+        }
+    };
+    add(x.base, y.base + 1, (1 - x.fraction) * y.fraction);
+    add(x.base + 1, y.base + 1, x.fraction * y.fraction);
+    add(x.base, y.base, (1 - x.fraction) * (1 - y.fraction));
+    add(x.base + 1, y.base, x.fraction * (1 - y.fraction));
+    std::erase_if(weights, [](const auto& item) { return item.second < .00001f; });
+    const auto total = std::accumulate(weights.begin(), weights.end(), 0.f,
+        [](float sum, const auto& item) { return sum + item.second; });
+    for (auto& item : weights) {
+        item.second /= total;
+    }
+    return weights;
+}
+
+}
+
+// port: app/site/aim-ads/graph-runtime.mjs:8 (en) @f74986c
+// port: app/site/next/js/DXHU7cEs.js:17 (tn, Kn) @f74986c
+PackedClip read_packed_clip(const json& manifest, std::span<const std::byte> bytes,
+                            const std::string& key, const json& spec, const Rig& rig,
+                            bool default_loop)
+{
+    PackedClip clip;
+    clip.rate = spec.value("rateScale", spec.value("rate", 1.f));
+    clip.blend_out = spec.value("blendOut", 0.f);
+    clip.local = spec.value("space", "") == "local";
+    clip.loop = spec.value("loop", default_loop);
+    if (spec.value("format", "") == "trs32") {
+        clip.tracks = read_clip(spec, section(manifest, bytes, key + ".anim"), rig);
+        return clip;
+    }
+    clip.tracks.bones = indices(spec.at("bones"), rig);
+    clip.held_bones = indices(spec.at("hold"), rig);
+    clip.scale_bones = indices(spec.value("scaleBones", json::array()), rig);
+    clip.tracks.count = spec.at("frames").get<std::size_t>();
+    clip.tracks.duration = spec.at("duration").get<float>();
+    const auto ts = manifest.at("tScale").get<float>();
+    const auto qs = manifest.at("qScale").get<float>();
+    if (!(ts > 0) || !(qs > 0) || clip.tracks.count == 0) {
+        throw std::runtime_error("Invalid quantized viewmodel clip");
+    }
+    auto animated = section(manifest, bytes, key + ".anim");
+    const auto frame_size = clip.tracks.bones.size() * 7;
+    if (frame_size && clip.tracks.count > animated.size() / sizeof(std::int16_t) / frame_size) {
+        throw std::runtime_error("Truncated quantized viewmodel frames");
+    }
+    const auto raw = take<std::int16_t>(animated, clip.tracks.count * frame_size);
+    clip.tracks.values.reserve(raw.size());
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        clip.tracks.values.push_back(raw[i] / (i % 7 < 3 ? ts : qs));
+    }
+    auto held = section(manifest, bytes, key + ".hold");
+    clip.held = take<float>(held, clip.held_bones.size() * 7);
+    if (!clip.scale_bones.empty()) {
+        auto scales = section(manifest, bytes, key + ".scale");
+        if (clip.tracks.count > scales.size() / sizeof(glm::vec3) / clip.scale_bones.size()) {
+            throw std::runtime_error("Truncated viewmodel scale frames");
+        }
+        clip.scales = take<glm::vec3>(scales, clip.tracks.count * clip.scale_bones.size());
+    }
+    return clip;
+}
+
+// port: app/site/aim-ads/graph-runtime.mjs:8 (en.sample) @f74986c
+void PackedClip::sample(float time, Pose& pose) const
+{
+    if (tracks.stride == 10) {
+        tracks.sample(time, loop, pose);
+        return;
+    }
+    for (std::size_t i = 0; i < held_bones.size(); ++i) {
+        if (held_bones[i] >= 0) {
+            const auto* value = held.data() + i * 7;
+            auto& bone = pose[held_bones[i]];
+            bone.position = {value[0], value[1], value[2]};
+            bone.rotation = quaternion({value[3], value[4], value[5], value[6]});
+        }
+    }
+    const auto [a, b, alpha] = frames(time, tracks.duration, tracks.count, loop);
+    for (std::size_t i = 0; i < tracks.bones.size(); ++i) {
+        if (tracks.bones[i] < 0) {
+            continue;
+        }
+        const auto* x = tracks.values.data() + (a * tracks.bones.size() + i) * 7;
+        const auto* y = tracks.values.data() + (b * tracks.bones.size() + i) * 7;
+        auto& bone = pose[tracks.bones[i]];
+        bone.position = glm::mix(glm::vec3{x[0], x[1], x[2]}, glm::vec3{y[0], y[1], y[2]}, alpha);
+        const glm::quat q0{x[6], x[3], x[4], x[5]};
+        const glm::quat q1{y[6], y[3], y[4], y[5]};
+        const auto q = q0 * (1 - alpha) + q1 * (glm::dot(q0, q1) < 0 ? -alpha : alpha);
+        bone.rotation = glm::dot(q, q) > 0 ? glm::normalize(q) : glm::quat{1, 0, 0, 0};
+    }
+    for (std::size_t i = 0; i < scale_bones.size(); ++i) {
+        if (scale_bones[i] >= 0) {
+            const auto size = scale_bones.size();
+            pose[scale_bones[i]].scale = glm::vec3{1} +
+                glm::mix(scales[a * size + i], scales[b * size + i], alpha);
+        }
+    }
+}
+
+void blend_pose(Pose& pose, const Pose& target, float weight)
+{
+    for (std::size_t i = 0; i < pose.size(); ++i) {
+        pose[i].position = glm::mix(pose[i].position, target[i].position, weight);
+        pose[i].rotation = nlerp(pose[i].rotation, target[i].rotation, weight);
+        pose[i].scale = glm::mix(pose[i].scale, target[i].scale, weight);
+    }
+}
+
+// port: app/site/aim-ads/graph-runtime.mjs:8 (Pt, local additive) @f74986c
+void apply_delta(Pose& pose, const Pose& delta, const Rig& rig, float weight, bool local)
+{
+    if (!(weight > 0)) {
+        return;
+    }
+    std::vector<glm::quat> base(pose.size());
+    std::vector<glm::quat> result(pose.size());
+    const glm::quat identity{1, 0, 0, 0};
+    for (std::size_t i = 0; i < pose.size(); ++i) {
+        const auto parent = rig.parents[i];
+        const auto q = nlerp(identity, delta[i].rotation, weight);
+        if (local) {
+            pose[i].rotation = q * pose[i].rotation;
+        } else {
+            base[i] = parent < 0 ? pose[i].rotation : base[parent] * pose[i].rotation;
+            result[i] = q * base[i];
+            pose[i].rotation = parent < 0 ? result[i]
+                                          : glm::conjugate(result[parent]) * result[i];
+        }
+        pose[i].position += delta[i].position * weight;
+        pose[i].scale *= glm::mix(glm::vec3{1}, delta[i].scale, weight);
+    }
+}
+
+// port: app/site/next/js/DXHU7cEs.js:17 (equip playback) @f74986c
+void apply_equip(Pose& pose, const PackedClip& clip, float seconds)
+{
+    const auto time = seconds * clip.rate;
+    if (seconds < 0 || !(clip.rate > 0) || time >= clip.tracks.duration) {
+        return;
+    }
+    auto target = pose;
+    clip.sample(time, target);
+    const auto weight = clip.blend_out > 0
+        ? std::min(1.f, (clip.tracks.duration / clip.rate - seconds) / clip.blend_out) : 1.f;
+    blend_pose(pose, target, weight);
+}
+
+FpGraph::FpGraph(const json& manifest, std::span<const std::byte> bytes, const Rig& rig,
+                 bool locomotion_only)
+    : spaces_(manifest.value("blendSpaces", json::object())), slots_(manifest.at("slots")),
+      bones_(rig.bind.size())
+{
+    for (const auto& [name, spec] : manifest.at("clips").items()) {
+        if (!spec.contains("absolute")) {
+            clips_.emplace(name, read_packed_clip(manifest, bytes, name, spec, rig, locomotion_only));
+        }
+    }
+}
+
+Pose FpGraph::clip(std::string_view name, float seconds) const
+{
+    Pose delta(bones_);
+    if (const auto found = clips_.find(std::string(name)); found != clips_.end()) {
+        found->second.sample(seconds, delta);
+    }
+    return delta;
+}
+
+// port: app/site/aim-ads/graph-runtime.mjs:8 (wt, _n.aimPose) @f74986c
+Pose FpGraph::aim(std::string_view space_name, glm::vec2 input) const
+{
+    const auto found = spaces_.find(space_name);
+    Pose result(bones_);
+    if (found == spaces_.end() || !std::isfinite(input.x) || !std::isfinite(input.y)) {
+        return result;
+    }
+    const auto weights = blend_weights(*found, input);
+    if (weights.empty()) {
+        return result;
+    }
+    for (auto& bone : result) {
+        bone = {{0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0}};
+    }
+    for (const auto& [index, weight] : weights) {
+        const auto& name = found->at("samples").at(index);
+        const auto sampled = clip(name.is_string() ? name.get<std::string>() : "", 0);
+        for (std::size_t i = 0; i < sampled.size(); ++i) {
+            auto& out = result[i];
+            const auto& value = sampled[i];
+            out.position += value.position * weight;
+            out.rotation += glm::dot(out.rotation, value.rotation) < 0
+                ? value.rotation * -weight : value.rotation * weight;
+            out.scale += value.scale * weight;
+        }
+    }
+    for (auto& bone : result) {
+        bone.rotation = glm::normalize(bone.rotation);
+    }
+    return result;
+}
+
+void FpGraph::apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,
+                    glm::vec2 aim_input) const
+{
+    const auto& slots = slots_.contains("hip") ? slots_.at(ads > .5f ? "alt" : "hip") : slots_;
+    const auto apply_slot = [&](const char* slot, float weight) {
+        const auto name = slots.find(slot);
+        if (name == slots.end() || !name->is_string() || weight <= 0) {
+            return;
+        }
+        const auto it = clips_.find(name->get<std::string>());
+        if (it != clips_.end()) {
+            const auto delta = clip(it->first, seconds * it->second.rate);
+            apply_delta(pose, delta, rig, weight, it->second.local);
+        }
+    };
+    apply_slot("idleAdd", 1 - moving);
+    apply_slot("walkAdd", moving);
+    apply_delta(pose, aim(ads > .5f ? "aimPrimaryAlt" : "aimPrimary", aim_input), rig, 1);
+    apply_delta(pose, aim(ads > .5f ? "aimSecondaryAlt" : "aimSecondary", aim_input), rig, 1);
+}
+
+}

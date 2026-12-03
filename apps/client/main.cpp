@@ -1,0 +1,401 @@
+#include "client.hpp"
+#include "map_offscreen.hpp"
+
+#include "av/core/json.hpp"
+#include "av/core/log.hpp"
+
+#include <shellapi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string_view>
+
+namespace aimval {
+namespace {
+
+unsigned number(std::wstring_view value)
+{
+    if (value.empty() || !std::ranges::all_of(value, [](wchar_t c) {
+        return c >= L'0' && c <= L'9';
+    })) {
+        throw std::runtime_error("Expected an unsigned number");
+    }
+    return static_cast<unsigned>(std::stoul(std::wstring(value)));
+}
+
+float real(std::wstring_view value)
+{
+    const std::wstring text(value);
+    std::size_t used{};
+    const float result = std::stof(text, &used);
+    if (used != text.size() || !std::isfinite(result)) {
+        throw std::runtime_error("Expected a number");
+    }
+    return result;
+}
+
+Options parse(int argc, wchar_t** argv)
+{
+    Options result;
+    bool monitor_specified = false;
+    std::wstring menu_screen_name;
+    for (int i = 1; i < argc; ++i) {
+        const std::wstring_view flag = argv[i];
+        const auto arg = [&]() -> std::wstring_view {
+            if (++i >= argc) {
+                throw std::runtime_error("Missing command line value");
+            }
+            return argv[i];
+        };
+
+        if (flag == L"--join") {
+            const auto code = arg();
+            if (code.size() != 6 || code.find_first_not_of(
+                L"23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz") != code.npos) {
+                throw std::runtime_error("Invalid room code");
+            }
+            result.join_code.emplace();
+            for (const auto character : code) result.join_code->push_back(static_cast<char>(character));
+        } else if (flag == L"--duel-preview") {
+            result.duel_preview = std::filesystem::path(arg());
+        } else if (flag == L"--shot" || flag == L"--bench" || flag == L"--verify-pvs" ||
+            flag == L"--free-camera") {
+            if (result.map_mode != MapMode::none) {
+                throw std::runtime_error("Choose one map mode");
+            }
+            result.map_mode = flag == L"--shot" ? MapMode::shot :
+                flag == L"--bench" ? MapMode::bench :
+                flag == L"--verify-pvs" ? MapMode::verify_pvs : MapMode::free_camera;
+            result.map = arg();
+            if (result.map_mode == MapMode::shot) {
+                result.pose = number(arg());
+            }
+        } else if (flag == L"--viewmodel") {
+            result.viewmodel = arg();
+            if (result.viewmodel.empty()) {
+                throw std::runtime_error("Expected a viewmodel id");
+            }
+        } else if (flag == L"--state") {
+            result.viewmodel_state = arg();
+        } else if (flag == L"--view-seconds") {
+            // Dev aid for captures: the viewmodel clock, so looping idle motion can be sampled.
+            result.weapon_view.seconds = real(arg());
+        } else if (flag == L"--viewmodel-fov") {
+            result.weapon_view.fov_horizontal = real(arg());
+            if (result.weapon_view.fov_horizontal < 10 ||
+                result.weapon_view.fov_horizontal > 170) {
+                throw std::runtime_error("--viewmodel-fov must be between 10 and 170");
+            }
+        } else if (flag == L"--left-hand") {
+            result.weapon_view.left_handed = true;
+        } else if (flag == L"--crosshair") {
+            result.crosshair = std::filesystem::path(arg());
+        } else if (flag == L"--agent-shot") {
+            result.agent_shot = std::filesystem::path(arg());
+        } else if (flag == L"--eye") {
+            result.eye = std::array<float, 3>{real(arg()), real(arg()), real(arg())};
+        } else if (flag == L"--yaw") {
+            result.yaw_degrees = real(arg());
+        } else if (flag == L"--pitch") {
+            result.pitch_degrees = real(arg());
+        } else if (flag == L"--out") {
+            result.output = std::filesystem::path(arg());
+        } else if (flag == L"--msaa") {
+            result.map_video.samples = number(arg());
+            if (result.map_video.samples != 1 && result.map_video.samples != 2 &&
+                result.map_video.samples != 4 && result.map_video.samples != 8) {
+                throw std::runtime_error("--msaa must be 1, 2, 4 or 8");
+            }
+        } else if (flag == L"--render-scale") {
+            const auto value = std::wstring(arg());
+            std::size_t used{};
+            result.map_video.scale = std::stof(value, &used);
+            if (used != value.size() || !std::isfinite(result.map_video.scale) ||
+                result.map_video.scale < .25f || result.map_video.scale > 2) {
+                throw std::runtime_error("--render-scale must be between 0.25 and 2");
+            }
+        } else if (flag == L"--no-pvs") {
+            result.pvs = false;
+        } else if (flag == L"--d3d-debug") {
+            result.d3d_debug = true;
+        } else if (flag == L"--menu-flow") {
+            result.menu_flow = true;
+        } else if (flag == L"--rml-ui") {
+            result.rml_ui = true;
+        } else if (flag == L"--imgui-ui") {
+            result.rml_ui = false;
+        } else if (flag == L"--play-test") {
+            result.play_test = std::filesystem::path(arg()).string();
+        } else if (flag == L"--play-test-fixed-step") {
+            result.play_test_fixed_step = true;
+        } else if (flag == L"--lang") {
+            result.language = std::filesystem::path(arg()).string();
+        } else if (flag == L"--menu-screen") {
+            const auto value = arg();
+            menu_screen_name = std::wstring(value);
+            if (value == L"drills" || value == L"lobby") {
+                result.menu_capture = Screen::drills;
+            } else if (value == L"settings" || value == L"sens" || value == L"sensitivity" ||
+                       value == L"crosshair" || value == L"keybinds" || value == L"video" ||
+                       value == L"audio" || value == L"language" || value == L"import") {
+                result.menu_capture = Screen::settings;
+            } else if (value == L"collection") {
+                result.menu_capture = Screen::collection;
+            } else if (value == L"creator") {
+                result.menu_capture = Screen::creator;
+            } else if (value == L"online") {
+                result.menu_capture = Screen::online;
+            } else if (value == L"duel-setups") {
+                result.menu_capture = Screen::duel_setups;
+                result.rml_ui = true;
+            } else if (value == L"agent-picker" || value == L"agent_picker") {
+                result.menu_capture = Screen::agent_picker;
+            } else if (value == L"pause") {
+                result.menu_capture = Screen::pause;
+            } else if (value == L"results") {
+                result.menu_capture = Screen::results;
+            } else if (value == L"loading") {
+                result.menu_capture = Screen::loading;
+                result.rml_ui = true;
+            } else {
+                throw std::runtime_error("Unknown menu screen");
+            }
+        } else if (flag == L"--frames") {
+            result.frames = number(arg());
+            if (!result.frames) {
+                throw std::runtime_error("--frames must be positive");
+            }
+        } else if (flag == L"--monitor") {
+            const auto value = arg();
+            result.window.monitor = value == L"secondary" ? std::nullopt
+                : std::optional{number(value)};
+            monitor_specified = true;
+        } else if (flag == L"--pipeline") {
+            const auto value = arg();
+            if (value != L"valorant" && value != L"lowest") {
+                throw std::runtime_error("--pipeline must be valorant or lowest");
+            }
+            result.threaded = value == L"valorant";
+        } else if (flag == L"--reflex") {
+            const auto value = arg();
+            if (value == L"off") {
+                result.reflex = av::ReflexMode::off;
+            } else if (value == L"on") {
+                result.reflex = av::ReflexMode::on;
+            } else if (value == L"boost") {
+                result.reflex = av::ReflexMode::boost;
+            } else {
+                throw std::runtime_error("--reflex must be off, on or boost");
+            }
+        } else if (flag == L"--fps-cap") {
+            result.cap_fps = number(arg());
+        } else if (flag == L"--no-capture") {
+            result.capture = false;
+        } else if (flag == L"--windowed") {
+            result.window.borderless = false;
+        } else if (flag == L"--stretched") {
+            result.stretched = true;
+        } else if (flag == L"--vsync") {
+            result.vsync = true;
+        } else if (flag == L"--smoke") {
+            result.smoke = true;
+        } else if (flag == L"--latency-report") {
+            result.latency_report = true;
+        } else {
+            throw std::runtime_error("Unknown command line option");
+        }
+    }
+    if (result.play_test_fixed_step && (!result.play_test || !result.smoke)) {
+        throw std::runtime_error("--play-test-fixed-step requires --play-test and --smoke");
+    }
+    if (result.agent_shot && result.map_mode != MapMode::shot) {
+        throw std::runtime_error("--agent-shot requires --shot");
+    }
+    if (result.viewmodel_state) {
+        if (result.viewmodel.empty() || result.map_mode != MapMode::shot) {
+            throw std::runtime_error("--state requires --shot and --viewmodel");
+        }
+        if (*result.viewmodel_state == L"fire") {
+            result.weapon_view.fire_seconds = 1.f / 30;
+        } else if (*result.viewmodel_state == L"walk") {
+            result.weapon_view.seconds = .35f;
+            result.weapon_view.moving = 1;
+        } else if (*result.viewmodel_state == L"reload") {
+            result.weapon_view.reload_seconds = .35f;
+        } else if (*result.viewmodel_state == L"equip") {
+            result.weapon_view.equip_seconds = .35f;
+        } else if (*result.viewmodel_state == L"ads") {
+            result.weapon_view.ads = 1;
+        } else if (*result.viewmodel_state != L"idle") {
+            throw std::runtime_error("--state must be idle, walk, fire, reload, equip or ads");
+        }
+    }
+    if (!result.viewmodel.empty() && (result.map_mode == MapMode::bench ||
+                                     result.map_mode == MapMode::verify_pvs)) {
+        throw std::runtime_error("--viewmodel requires --shot or a windowed session");
+    }
+    if (result.crosshair && (result.map_mode == MapMode::bench ||
+                            result.map_mode == MapMode::verify_pvs)) {
+        throw std::runtime_error("--crosshair requires --shot or a windowed session");
+    }
+    result.use_menus = argc == 1 || result.menu_capture || result.menu_flow || result.play_test ||
+                       result.join_code.has_value() || result.duel_preview.has_value();
+    if (result.menu_capture || result.menu_flow) {
+        result.capture = false;
+        result.window.monitor.reset();
+        result.window.borderless = false;
+        result.frames = result.menu_flow ? 0 : 180;
+    }
+    if (result.play_test) {
+        result.capture = false;
+        result.window.borderless = true;
+        result.window.no_activate = true;
+        result.window.monitor.reset();
+        if (!result.output) {
+            throw std::runtime_error("--play-test requires --out <report.json>");
+        }
+    }
+    if (result.smoke || !result.capture) {
+        result.capture = false;
+        result.window.no_activate = true;
+    }
+    if (result.smoke) {
+        result.window.borderless = result.play_test.has_value();
+        if (!monitor_specified) {
+            result.window.monitor.reset();
+        }
+    }
+    if (result.menu_capture == Screen::settings) {
+        if (result.rml_ui) {
+            result.menu_tab = menu_screen_name == L"crosshair" ? 1 :
+                menu_screen_name == L"keybinds" ? 2 : menu_screen_name == L"video" ? 3 :
+                menu_screen_name == L"audio" ? 4 : menu_screen_name == L"language" ? 5 :
+                menu_screen_name == L"import" ? 6 : 0;
+        } else {
+            result.menu_tab = menu_screen_name == L"keybinds" ? 1 :
+                menu_screen_name == L"video" ? 2 : menu_screen_name == L"audio" ? 3 :
+                menu_screen_name == L"import" ? 4 : 0;
+        }
+    }
+    return result;
+}
+
+Settings read_settings(const std::filesystem::path& data)
+{
+    const auto config = av::read_json(data / "latency.json");
+    const Settings settings{
+        config.at("lag").get<unsigned>(),
+        config.at("capFps").get<unsigned>(),
+        config.at("smokeCapFps").get<unsigned>(),
+        config.at("smokeFrames").get<unsigned>(),
+        config.at("limiterSpinUs").get<unsigned>(),
+        config.at("traceFrames").get<unsigned>(),
+        config.at("yawDegreesPerCount").get<double>(),
+        config.at("sensitivity").get<double>(),
+        config.at("pitchLimit").get<double>(),
+        config.at("horizontalFov16x9").get<double>(),
+    };
+    if (settings.lag > settings.trace_frames || settings.trace_frames == 0 ||
+        settings.trace_frames > 4096 || !settings.smoke_frames || !settings.smoke_cap_fps ||
+        !std::isfinite(settings.sens) || settings.sens <= 0 ||
+        !std::isfinite(settings.yaw_per_count) || settings.yaw_per_count <= 0 ||
+        !std::isfinite(settings.pitch_limit) || settings.pitch_limit <= 0 ||
+        settings.pitch_limit >= 90 ||
+        !std::isfinite(settings.fov_16_9) || settings.fov_16_9 <= 0 ||
+        settings.fov_16_9 >= 180) {
+        throw std::runtime_error("Invalid data/latency.json");
+    }
+    return settings;
+}
+
+}
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+{
+    std::filesystem::path root;
+    try {
+        root = av::executable_folder();
+        av::set_log_file(root / "aimval.log");
+        int argc = 0;
+        const std::unique_ptr<wchar_t*, decltype(&LocalFree)>
+            argv(CommandLineToArgvW(GetCommandLineW(), &argc), &LocalFree);
+        if (!argv) {
+            throw std::runtime_error("CommandLineToArgvW failed");
+        }
+        auto options = aimval::parse(argc, argv.get());
+        wchar_t menu_backend[2]{};
+        if (GetEnvironmentVariableW(L"AIMVAL_RML_UI", menu_backend, 2) == 1) {
+            if (menu_backend[0] == L'0') {
+                options.rml_ui = false;
+            } else if (menu_backend[0] == L'1') {
+                options.rml_ui = true;
+            }
+        }
+        const auto data = root / "data";
+        const auto settings = aimval::read_settings(data);
+        if (options.map_mode != aimval::MapMode::none &&
+            options.map_mode != aimval::MapMode::free_camera) {
+            aimval::run_map_offscreen(options, settings, root);
+            return 0;
+        }
+        if (options.smoke && options.frames == 0) {
+            options.frames = settings.smoke_frames;
+        }
+        const auto binds = av::read_json(data / "input" / "default-binds.json");
+        if (options.use_menus) {
+            aimval::PlayerSettings defaults;
+            defaults.sensitivity = settings.sens;
+            defaults.cap = static_cast<int>(settings.cap_fps);
+            defaults.binds = binds;
+            if (options.menu_capture || options.menu_flow || options.play_test ||
+                ((options.join_code || options.duel_preview) && options.smoke)) {
+                defaults.volume = 0;
+                if (options.play_test) {
+                    defaults.rank = 1;
+                }
+                options.player = defaults;
+            } else {
+                options.settings_file = aimval::player_settings_path();
+                options.player = aimval::load_player_settings(options.settings_file, defaults);
+                const auto& player = *options.player;
+                const int count = GetSystemMetrics(SM_CMONITORS);
+                if ((!options.join_code && !options.duel_preview) || options.capture) {
+                    options.window.monitor = player.monitor <= count ? player.monitor : 1;
+                    options.window.borderless = player.borderless;
+                }
+                options.threaded = player.threaded;
+                options.cap_fps = player.cap;
+                options.reflex = static_cast<av::ReflexMode>(player.reflex);
+            }
+        }
+        const auto report = aimval::run(options, settings, binds);
+        if (options.smoke || options.latency_report || options.menu_flow || options.play_test) {
+            std::ofstream output(options.output.value_or(root / "smoke-report.json"));
+            output << report.dump(2) << '\n';
+            output.close();
+            if (!output) {
+                throw std::runtime_error("Cannot write smoke-report.json");
+            }
+        }
+        if (options.menu_flow && (report.at("frames") != 12 ||
+                                  report.at("marker_order_ok") != true)) {
+            return 1;
+        }
+        if (options.play_test && !options.smoke &&
+            (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||
+             report.at("drill").at("hits") == 0 || report.at("drill").at("record_saved") != true)) {
+            return 1;
+        }
+        return options.smoke && (report.at("frames") != options.frames ||
+            report.at("marker_order_ok") != true) ? 1 : 0;
+    } catch (const std::exception& error) {
+        if (!root.empty()) {
+            std::ofstream(root / "client-error.txt") << error.what() << '\n';
+        }
+        return 1;
+    }
+}
