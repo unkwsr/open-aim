@@ -57,7 +57,7 @@ private:
     av::sim::WeaponState gun_;
     av::sim::WeaponState previous_gun_;
     av::sim::PlayerState previous_movement_;
-    av::vm::AimLagSpring aim_spring_;
+    av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     av::sim::ShotRandom spread_{0};
@@ -68,7 +68,7 @@ private:
     av::ViewAngles view_;
     std::bitset<257> held_;
     std::optional<std::uint32_t> round_;
-    bool jump_{}, click_{}, reload_{}, ads_toggled_{};
+    bool jump_{}, click_{}, reload_{}, ads_toggled_{}, walk_held_{}, crouch_held_{};
 };
 
 }

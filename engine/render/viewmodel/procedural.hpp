@@ -7,8 +7,30 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace av::vm {
+
+// Per weapon first person tuning from upstream's controller table (graph-runtime.mjs `gn`):
+// primary and secondary aim spring, arms fire montage blend and kick back distance.
+struct GunMotionTuning {
+    float primary_stiffness{600.0f};
+    float primary_damping{0.75f};
+    float secondary_stiffness{220.0f};
+    float secondary_damping{0.68f};
+    float fire_blend_in{0.0f};
+    float fire_blend_out{0.25f};
+    float kick_distance{1.0f};
+};
+
+// Accepts a sim weapon id, a skin id or a graph stem ("viewmodel" is the Vandal).
+[[nodiscard]] GunMotionTuning gun_motion_tuning(std::string_view weapon);
+
+// Upstream AdsSession movementAlpha: speed over the current state's top speed. Crouch and walk
+// run at 0.35 and 0.6 of the run speed (data/rulesets/upstream.json), scaled while zoomed.
+[[nodiscard]] float movement_alpha(float speed_mps, float run_speed_mps, bool crouch, bool walk,
+                                   float zoom_move_ratio);
 
 // Damped aim-lag spring matching VALORANT/open-aim (targetScale 0.75, 1/60s RK4 sub-steps).
 class AimLagSpring {
@@ -33,6 +55,25 @@ private:
     std::array<float, 2> target_{};
     float acc_{};
     bool active_{};
+};
+
+// Upstream drives the two aim blend spaces from separate springs fed by the same look delta.
+// Deltas are upstream's last minus current angle on its clockwise yaw (a right turn is negative).
+class AimSway {
+public:
+    // Rebuilds both springs from the weapon's tuning when the weapon changes.
+    void configure(std::string_view weapon);
+    void reset();
+    void add_delta(float d_yaw_deg, float d_pitch_deg);
+    void step(float dt);
+
+    [[nodiscard]] const AimLagSpring& primary() const { return primary_; }
+    [[nodiscard]] const AimLagSpring& secondary() const { return secondary_; }
+
+private:
+    std::string weapon_;
+    AimLagSpring primary_{600.0f, 0.75f};
+    AimLagSpring secondary_{220.0f, 0.68f};
 };
 
 // VALORANT LandingCameraShakeEffect timing: 0.175s (0.05s in, 0.125s out), roll 0.5 deg.
@@ -103,7 +144,8 @@ struct RecoilKickResult {
 
 [[nodiscard]] RecoilKickResult procedural_recoil_kick(float fire_seconds, float recoil_pitch_deg,
                                                       float recoil_yaw_deg, float firing_error_deg,
-                                                      std::int64_t fire_tick, bool left_handed);
+                                                      std::int64_t fire_tick, bool left_handed,
+                                                      float kick_distance = 1.0f);
 
 struct ArmIkRig {
     int wgo{-1};

@@ -500,6 +500,7 @@ struct Viewmodel::Impl {
     Rig gun;
     ArmIkRig ik;
     FpGraphState graph_state;
+    GunMotionTuning tuning;
     MeleeAirborneState melee_airborne;
     float last_seconds{-1.f};
     std::unordered_map<std::string, Clip> clips;
@@ -561,6 +562,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     }
     const auto layers = FileLayers::from_content(root);
     const auto weapon = graph_stem(id);
+    tuning = gun_motion_tuning(weapon);
     const auto graph_paths = read_json(root / "data/render/viewmodel-graphs.json");
     const auto load_graph = [&](const char* key, const char* extension, bool loco) {
         auto path = graph_paths.at(key).value(weapon, "");
@@ -832,7 +834,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     graph_state.update(dt, speed_mps, input.run_speed, input.grounded, input.crouch_alpha);
     const auto recoil = procedural_recoil_kick(input.fire_seconds, input.recoil_pitch,
                                                input.recoil_yaw, input.firing_error,
-                                               input.fire_tick, input.left_handed);
+                                               input.fire_tick, input.left_handed,
+                                               tuning.kick_distance);
     const bool is_melee = input.is_melee || (!graph && !locomotion);
     if (is_melee) {
         melee_airborne.update(dt, input.grounded, input.vertical_speed);
@@ -840,6 +843,25 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         melee_airborne.reset();
     }
 
+    const auto moving = std::clamp(input.moving, 0.f, 1.f);
+    const float mirror = input.left_handed ? -1.f : 1.f;
+    const glm::vec2 aim_primary{mirror * input.aim_yaw, input.aim_pitch};
+    const glm::vec2 aim_secondary{mirror * input.aim_yaw2, input.aim_pitch2};
+    // port: app/site/aim-ads/graph-runtime.mjs (_n.pose: locomotion weight
+    // 1 - locoKickScale * kick, __aimAdsMovementGain, secondaryAlpha 1 - 0.8 zoomed) @f74986c
+    const auto apply_layers = [&](const FpGraph& layer) {
+        layer.apply(a, arms, input.seconds, moving, ads, aim_primary, &graph_state,
+                    recoil.loco_scale * (1.f + 2.f * ads * moving), aim_secondary,
+                    1.f - .8f * ads);
+    };
+    const bool animated = input.seconds > 0 || input.moving > 0 || input.aim_yaw ||
+        input.aim_pitch || !input.grounded || input.crouch_alpha > 0 ||
+        graph_state.land_blend > 0;
+    const bool gun_firing = [&] {
+        const auto clip = clips.find("gunFire");
+        return input.fire_seconds >= 0 && clip != clips.end() &&
+            input.fire_seconds < clip->second.duration;
+    }();
     if (input.equip_seconds >= 0 && (equipping(arm_equip) || equipping(gun_equip))) {
         if (arm_equip) {
             apply_equip(a, *arm_equip, input.equip_seconds);
@@ -850,20 +872,32 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     } else if (playing("armsReload", "gunReload", input.reload_seconds)) {
         sample("armsReload", input.reload_seconds, false, a);
         sample("gunReload", input.reload_seconds, false, g);
+        // Upstream keeps the locomotion set on top of the reload (DXHU7cEs.js bm).
+        if (locomotion) {
+            apply_layers(*locomotion);
+        }
+    } else if (graph && graph->has_fire() && (animated || input.fire_seconds >= 0)) {
+        // The graph's fire montage is additive and blends out, so bob and aim sway keep running
+        // through a spray instead of switching off for every shot.
+        if (input.fire_seconds >= 0) {
+            graph->apply_fire(a, arms, input.fire_seconds, tuning.fire_blend_in,
+                              tuning.fire_blend_out);
+        }
+        apply_layers(*graph);
+        if (gun_firing) {
+            sample("gunFire", input.fire_seconds, false, g);
+        }
     } else if (playing("armsFire", "gunFire", input.fire_seconds)) {
         sample("armsFire", input.fire_seconds, false, a);
         sample("gunFire", input.fire_seconds, false, g);
-    } else if (input.seconds > 0 || input.moving > 0 || input.aim_yaw || input.aim_pitch ||
-               !input.grounded || input.crouch_alpha > 0 || graph_state.land_blend > 0) {
-        const auto moving = std::clamp(input.moving, 0.f, 1.f);
-        const glm::vec2 aim_input{input.left_handed ? -input.aim_yaw : input.aim_yaw,
-                                  input.aim_pitch};
+        if (locomotion) {
+            apply_layers(*locomotion);
+        }
+    } else if (animated) {
         if (graph) {
-            graph->apply(a, arms, input.seconds, moving, ads, aim_input, &graph_state,
-                         recoil.loco_scale);
+            apply_layers(*graph);
         } else if (locomotion) {
-            locomotion->apply(a, arms, input.seconds, moving, ads, aim_input, &graph_state,
-                              recoil.loco_scale);
+            apply_layers(*locomotion);
         } else if (moving > 0) {
             // port: app/site/next/js/DXHU7cEs.js:17 (fe, additive walk) @f74986c
             const auto walk = clips.find("armsWalk");

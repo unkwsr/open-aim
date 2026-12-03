@@ -360,8 +360,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     if (active) {
         view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
             settings.pitch_limit, av::sim::weapon_sensitivity(gun_, weapon_, player.ads, player.scope));
+        aim_spring_.configure(connection_.weapon);
         if (last_spring_yaw_ && last_spring_pitch_) {
-            const auto d_yaw = static_cast<float>(std::remainder(*last_spring_yaw_ - view_.yaw, 360.0));
+            // Upstream feeds the spring -yaw (AdsSession yawDeg): a turn to the right is negative.
+            const auto d_yaw = static_cast<float>(std::remainder(view_.yaw - *last_spring_yaw_, 360.0));
             const auto d_pitch = static_cast<float>(*last_spring_pitch_ - view_.pitch);
             aim_spring_.add_delta(d_yaw, d_pitch);
         }
@@ -373,8 +375,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                       static_cast<std::int8_t>(127 * (int(pressed("moveRight")) - int(pressed("moveLeft"))))};
     input.yaw = static_cast<std::uint16_t>(std::lround(view_.yaw * angle_units));
     input.pitch = static_cast<std::int16_t>(std::lround(view_.pitch * angle_units));
-    if (pressed("crouch")) input.buttons |= static_cast<std::uint32_t>(MoveButton::crouch);
-    if (pressed("walk")) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
+    crouch_held_ = pressed("crouch");
+    walk_held_ = pressed("walk");
+    if (crouch_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::crouch);
+    if (walk_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
     if (!player.ads_toggle || reload_ || gun_.reloadEndTick != 0) ads_toggled_ = false;
     if (duel && (player.ads_toggle ? ads_toggled_ : pressed("ads"))) {
         input.buttons |= av::net::aimButton;
@@ -462,10 +466,9 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     const double cur_sec = gun_.tick * av::sim::tick_seconds;
     model.seconds = model.equip_seconds = static_cast<float>(std::lerp(prev_sec, cur_sec, interp));
     model.ads = static_cast<float>(std::lerp(previous_gun_.adsAmount, gun_.adsAmount, interp));
-    if (weapon_.runSpeed > 0) {
-        model.moving = static_cast<float>(
-            std::min(1.0, std::hypot(vel.x, vel.z) / weapon_.runSpeed));
-    }
+    model.moving = av::vm::movement_alpha(static_cast<float>(std::hypot(vel.x, vel.z)),
+        static_cast<float>(weapon_.runSpeed), crouch_held_, walk_held_,
+        static_cast<float>(gun_.zoomLevel > 0 ? weapon_.zoomMoveRatio : 1.0));
     const auto fwd = av::map_forward(float(view_.yaw * radians), 0.f);
     const auto right = av::map_forward(float(view_.yaw * radians - std::numbers::pi / 2), 0.f);
     model.forward_speed = static_cast<float>(vel.x * fwd[0] + vel.z * fwd[2]);
@@ -474,8 +477,10 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     model.grounded = cur_move.grounded;
     model.crouch_alpha = static_cast<float>(
         std::lerp(previous_movement_.crouchAmount, cur_move.crouchAmount, interp));
-    model.aim_yaw = aim_spring_.aim_yaw();
-    model.aim_pitch = aim_spring_.aim_pitch();
+    model.aim_yaw = aim_spring_.primary().aim_yaw();
+    model.aim_pitch = aim_spring_.primary().aim_pitch();
+    model.aim_yaw2 = aim_spring_.secondary().aim_yaw();
+    model.aim_pitch2 = aim_spring_.secondary().aim_pitch();
     model.run_speed = static_cast<float>(weapon_.runSpeed);
     model.zoomable = !weapon_.levels.empty();
     model.is_melee = connection_.weapon == "melee";
@@ -494,8 +499,9 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
         model.reload_seconds = static_cast<float>(std::max(0.0, weapon_.reloadSeconds -
             (gun_.reloadEndTick - (gun_.tick - 1 + interp)) * av::sim::tick_seconds));
     }
+    // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(
-        std::lerp(previous_gun_.shotRecoil.yaw, gun_.shotRecoil.yaw, interp) / radians);
+        -std::lerp(previous_gun_.shotRecoil.yaw, gun_.shotRecoil.yaw, interp) / radians);
     model.recoil_pitch = static_cast<float>(
         std::lerp(previous_gun_.shotRecoil.pitch, gun_.shotRecoil.pitch, interp) / radians);
     const auto& spray = gun_.zoomLevel > 0 ? gun_.zoom : gun_.hip;

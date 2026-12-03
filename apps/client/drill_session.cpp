@@ -432,8 +432,10 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     }
     view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
                      settings.pitch_limit, zoom);
+    aim_spring_.configure(weapon().id);
     if (last_spring_yaw_ && last_spring_pitch_) {
-        const auto d_yaw = static_cast<float>(std::remainder(*last_spring_yaw_ - view_.yaw, 360.0));
+        // Upstream feeds the spring -yaw (AdsSession yawDeg): a turn to the right is negative.
+        const auto d_yaw = static_cast<float>(std::remainder(view_.yaw - *last_spring_yaw_, 360.0));
         const auto d_pitch = static_cast<float>(*last_spring_pitch_ - view_.pitch);
         aim_spring_.add_delta(d_yaw, d_pitch);
     }
@@ -576,10 +578,9 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
     model.equip_seconds = static_cast<float>(std::max(0.0, seconds - equip_start_));
     model.ads = static_cast<float>(std::lerp(previous_weapon_.adsAmount, gun.adsAmount, interp));
-    if (weapon().runSpeed > 0) {
-        model.moving = static_cast<float>(
-            std::clamp(std::hypot(vel.x, vel.z) / weapon().runSpeed, 0.0, 1.0));
-    }
+    model.moving = av::vm::movement_alpha(static_cast<float>(std::hypot(vel.x, vel.z)),
+        static_cast<float>(weapon().runSpeed), intent_.movement.crouch, intent_.movement.walk,
+        static_cast<float>(gun.zoomLevel > 0 ? weapon().zoomMoveRatio : 1.0));
     const auto fwd = av::map_forward(float(view_.yaw * radians), 0.f);
     const auto right = av::map_forward(float(view_.yaw * radians - std::numbers::pi / 2), 0.f);
     model.forward_speed = static_cast<float>(vel.x * fwd[0] + vel.z * fwd[2]);
@@ -588,8 +589,10 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.grounded = current_player.grounded;
     model.crouch_alpha = static_cast<float>(
         std::lerp(previous_.crouchAmount, current_player.crouchAmount, interp));
-    model.aim_yaw = aim_spring_.aim_yaw();
-    model.aim_pitch = aim_spring_.aim_pitch();
+    model.aim_yaw = aim_spring_.primary().aim_yaw();
+    model.aim_pitch = aim_spring_.primary().aim_pitch();
+    model.aim_yaw2 = aim_spring_.secondary().aim_yaw();
+    model.aim_pitch2 = aim_spring_.secondary().aim_pitch();
     model.run_speed = static_cast<float>(weapon().runSpeed);
     model.zoomable = !weapon().levels.empty();
     model.is_melee = weapon().id == "melee";
@@ -608,8 +611,9 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         model.reload_seconds = static_cast<float>(std::max(0.0,
             weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
     }
+    // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(
-        std::lerp(previous_weapon_.shotRecoil.yaw, gun.shotRecoil.yaw, interp) / radians);
+        -std::lerp(previous_weapon_.shotRecoil.yaw, gun.shotRecoil.yaw, interp) / radians);
     model.recoil_pitch = static_cast<float>(
         std::lerp(previous_weapon_.shotRecoil.pitch, gun.shotRecoil.pitch, interp) / radians);
     const auto& spray = gun.zoomLevel > 0 ? gun.zoom : gun.hip;
