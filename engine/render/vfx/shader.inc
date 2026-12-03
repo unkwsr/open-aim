@@ -26,6 +26,7 @@ cbuffer Effect : register(b0) {
     float4 distort_info; // distortion strength
     float4 bounds_min;   // local AABB min xyz
     float4 bounds_span;  // local AABB size xyz
+    float4 emission;     // low color rgb, w enables layer 0 green emission detail
 };
 Texture2D layer0 : register(t0);
 Texture2D layer1 : register(t1);
@@ -231,6 +232,11 @@ float4 ps_main(Pixel i) : SV_Target {
         float u = camera.x * color_info.y + color_info.z;
         float v = clamp(raw * color_info.w, -.99, .99);
         c *= ramp.Sample(wrap, float2(u, v)).rgb * (1 + camera.w * raw);
+    }
+    if (emission.w > .5) {
+        // The muzzle atlas alpha is a silhouette; its RGB carries the shaded flame interior.
+        float detail = linear_from_srgb(layer0.Sample(clamped, layer_uv(uv, 0)).ggg).x;
+        c = lerp(emission.rgb, c, detail);
     }
     // BLEND_TranslucentGreyTransmittance: emissive * opacity + background * (1 - opacity). The
     // HDR layer keeps the premultiplied emission; ps_composite tone maps it after the bloom.

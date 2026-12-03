@@ -25,6 +25,7 @@ enum class Kind { mesh, sprite, beam };
 // gradient is read at a coordinate that follows the camera heading (v1).
 struct ColorSpec {
     glm::vec3 rgb{1};
+    glm::vec3 low_rgb{0};
     std::string lut;
     float exponent{1};
     std::string gradient;
@@ -78,6 +79,7 @@ struct Effect {
     glm::vec3 rotation{0};
     glm::vec3 size{1};
     float alpha{1};
+    bool texture_emission{}; // layer 0 green stores emission detail separately from red opacity
     std::vector<Layer> layers;
     DistortSpec distort;
     glm::vec2 fresnel{0};   // multiplier, power; zero multiplier is off
