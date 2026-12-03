@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -202,6 +203,14 @@ int count_launches(const fs::path& root, std::string_view reason)
     return count;
 }
 
+fs::path backup_path(const fs::path& root, std::string_view reason)
+{
+    for (const auto& backup : aimval::list_player_backups(root)) {
+        if (backup.reason == reason) return backup.path;
+    }
+    return {};
+}
+
 }  // namespace
 
 TEST_CASE("Player data backup keeps the inventory and hashes")
@@ -279,6 +288,91 @@ TEST_CASE("Player data export and import round trip")
     CHECK(record->time == doctest::Approx(42));
 }
 
+TEST_CASE("A timestamped backup folder restores like an export")
+{
+    const auto root = scratch("backup-restore");
+    seed_profile(root);
+    const auto settings_before = read_text(root / "settings.json");
+    const auto ui_before = read_text(root / "settings.ui.json");
+    const auto backup = aimval::create_player_backup(root, "pre-restore", "20260102T030405Z");
+    REQUIRE(fs::is_directory(backup));
+
+    write_text(root / "settings.json", R"({"sensitivity":9.5,"dpi":400})");
+    write_text(root / "settings.ui.json", R"({"language":"ko","agent":"neon"})");
+    write_text(root / "creator" / "draft.json", R"({"item":{"changed":true},"drill":{}})");
+
+    const auto checked = aimval::validate_player_bundle(backup);
+    CHECK(checked.files.size() == 6);
+    aimval::restore_player_bundle(root, checked, all());
+    CHECK(read_text(root / "settings.json") == settings_before);
+    CHECK(read_text(root / "settings.ui.json") == ui_before);
+    CHECK(read_text(root / "creator" / "draft.json") ==
+          R"({"item":{},"drill":{}})");
+    CHECK(!fs::exists(root / "restore-staging"));
+}
+
+TEST_CASE("A corrupt live drill database does not stop the launch backup")
+{
+    const auto root = scratch("corrupt-live-backup");
+    seed_profile(root);
+    write_text(root / "drills.sqlite3", "not a database");
+    const auto backup =
+        aimval::create_player_backup(root, "launch", "20260102T030405Z");
+    REQUIRE(fs::is_directory(backup));
+    const auto manifest = json::parse(read_text(backup / "backup.json"));
+    bool has_settings = false;
+    for (const auto& file : manifest.at("files")) {
+        if (file.at("path") == "settings.json") has_settings = true;
+        CHECK(file.at("path") != "drills.sqlite3");
+    }
+    CHECK(has_settings);
+    REQUIRE(manifest.contains("errors"));
+    CHECK(manifest.at("errors").at(0).at("path") == "drills.sqlite3");
+    CHECK(read_text(backup / "settings.json") == read_text(root / "settings.json"));
+}
+
+TEST_CASE("Player data restore keeps the old file when both moves fail")
+{
+    const auto root = scratch("double-failure-source");
+    seed_profile(root);
+    const auto bundle = scratch("double-failure-bundle") / "export";
+    aimval::export_player_bundle(root, bundle, all(), "test");
+    const auto target = scratch("double-failure-target");
+    seed_profile(target);
+    const auto old_settings = read_text(target / "settings.json");
+
+    const auto checked = aimval::validate_player_bundle(bundle);
+    aimval::RestorePolicy policy;
+    policy.block_live_path = "settings.json";
+    CHECK_THROWS_WITH_AS(aimval::restore_player_bundle(target, checked, all(), policy),
+                         doctest::Contains("Recovery files remain"), std::runtime_error);
+
+    fs::path staging;
+    std::error_code error;
+    for (fs::directory_iterator it(target / "restore-staging", error), end;
+         !error && it != end; it.increment(error)) {
+        if (it->is_directory()) staging = it->path();
+    }
+    REQUIRE(!staging.empty());
+    CHECK(fs::is_directory(staging));
+    CHECK(fs::exists(staging / ".old" / "settings.json"));
+    CHECK(read_text(staging / ".old" / "settings.json") == old_settings);
+}
+
+TEST_CASE("Backup reasons and stamps stay inside the backups folder")
+{
+    const auto root = scratch("reason");
+    seed_profile(root);
+    CHECK_THROWS_WITH_AS(aimval::create_player_backup(root, "../escape"),
+                         doctest::Contains("Invalid backup reason"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(
+        aimval::create_player_backup(root, "manual", "../../escape"),
+        doctest::Contains("Invalid backup timestamp"), std::runtime_error);
+    CHECK(!fs::exists(root.parent_path().parent_path() / "escape"));
+    CHECK(aimval::create_player_backup(root, "manual-ok", "20260102T030405Z").filename() ==
+          "manual-ok-20260102T030405Z");
+}
+
 TEST_CASE("Player data rejects corrupt bundles before touching live files")
 {
     const auto root = scratch("corrupt");
@@ -312,6 +406,18 @@ TEST_CASE("Player data rejects corrupt bundles before touching live files")
     auto duplicate = json::parse(original);
     duplicate["files"][1]["path"] = duplicate["files"][0]["path"];
     expect(duplicate.dump(), "Duplicate");
+
+    auto case_duplicate = json::parse(original);
+    auto upper = case_duplicate["files"][0]["path"].get<std::string>();
+    std::ranges::transform(upper, upper.begin(), [](unsigned char character) {
+        return static_cast<char>(std::toupper(character));
+    });
+    case_duplicate["files"][1]["path"] = upper;
+    expect(case_duplicate.dump(), "Duplicate");
+
+    auto empty_member = json::parse(original);
+    empty_member["files"][0]["bytes"] = 0;
+    expect(empty_member.dump(), "Invalid export entry");
 
     auto future = json::parse(original);
     future["formatVersion"] = 99;
@@ -496,6 +602,71 @@ TEST_CASE("Migration apply is one time and keeps the source unchanged")
     CHECK(aimval::sha256_file(storage / "000001.log") == source_before);
 }
 
+TEST_CASE("Migration preview reports conflicts and unsupported shell settings")
+{
+    const auto profile = scratch("migration-conflict-profile");
+    const auto storage = profile / "Local Storage" / "leveldb";
+    std::string log;
+    append_batch(log, 1,
+                 {{storage_key("al-sensitivity-v1"), value("0.3")},
+                  {storage_key("es-mouse-dpi"), value("1600")}});
+    write_text(storage / "000001.log", log);
+    write_text(profile / "shell-settings.json", R"({"vsync":true})");
+    const auto root = scratch("migration-conflict-root");
+    write_text(root / "settings.json", R"({"sensitivity":0.7,"dpi":1600})");
+
+    const auto preview = aimval::preview_upstream_profile(profile, root);
+    REQUIRE(preview.conflicts.size() == 1);
+    CHECK(preview.conflicts.at(0).at("field") == "sensitivity");
+    CHECK(preview.conflicts.at(0).at("current").get<double>() == doctest::Approx(0.7));
+    CHECK(preview.conflicts.at(0).at("incoming").get<double>() == doctest::Approx(0.3));
+    bool shell_warning = false;
+    bool conflict_warning = false;
+    for (const auto& warning : preview.warnings) {
+        shell_warning |= warning.find("shell-settings.json") != std::string::npos;
+        conflict_warning |= warning.find("different sensitivity") != std::string::npos;
+    }
+    CHECK(shell_warning);
+    CHECK(conflict_warning);
+
+    write_text(root / "settings.json", R"({"sensitivity":0.3,"dpi":1600})");
+    const auto matched = aimval::preview_upstream_profile(profile, root);
+    CHECK(matched.conflicts.empty());
+}
+
+TEST_CASE("Migration restores the pre-import settings when the UI write fails")
+{
+    const auto profile = scratch("migration-failure-profile");
+    const auto storage = profile / "Local Storage" / "leveldb";
+    std::string log;
+    append_batch(log, 1,
+                 {{storage_key("al-sensitivity-v1"), value("0.3")},
+                  {storage_key("aim-ui-lang"), value("ko")}});
+    write_text(storage / "000001.log", log);
+    const auto root = scratch("migration-failure-root");
+    write_text(root / "settings.json", R"({"sensitivity":0.7,"volume":0.5})");
+    const auto ui_path = root / "settings.ui.json";
+    write_text(ui_path, R"({"language":"en"})");
+    REQUIRE(SetFileAttributesW(ui_path.c_str(), FILE_ATTRIBUTE_READONLY));
+
+    const auto preview = aimval::preview_upstream_profile(profile, root);
+    CHECK_THROWS(aimval::apply_migration(root, preview));
+    SetFileAttributesW(ui_path.c_str(), FILE_ATTRIBUTE_NORMAL);
+
+    const auto settings = json::parse(read_text(root / "settings.json"));
+    CHECK(settings.at("sensitivity").get<double>() == doctest::Approx(0.7));
+    CHECK(settings.at("volume").get<double>() == doctest::Approx(0.5));
+    CHECK(json::parse(read_text(ui_path)).at("language") == "en");
+    CHECK(!fs::exists(aimval::migration_marker_path(root)));
+}
+
+TEST_CASE("Process detection matches a running executable without case")
+{
+    CHECK(aimval::process_running("aimval_tests.exe"));
+    CHECK(aimval::process_running("AIMVAL_TESTS.EXE"));
+    CHECK(!aimval::process_running("definitely-not-running.exe"));
+}
+
 TEST_CASE("Migration preview reports a missing profile without failing")
 {
     const auto preview = aimval::preview_upstream_profile(scratch("missing-profile"),
@@ -518,14 +689,16 @@ TEST_CASE("Updates link opens the launcher notes for this build")
     write_text(root / "current.json",
                R"({"version":"0.1.0+abc123","slot":"0.1.0+abc123"})");
     fs::create_directories(root / "versions" / "0.1.0+abc123");
-    CHECK(aimval::running_build_version(root / "versions" / "0.1.0+abc123" / "aimval.exe") ==
-          "0.1.0+abc123");
-    CHECK(aimval::running_build_version(root / "checkout" / "aimval.exe").empty());
+    const auto slot = root / "versions" / "0.1.0+abc123";
+    // The buttons pass av::executable_folder(), which is this slot folder.
+    CHECK(aimval::running_build_version(slot) == "0.1.0+abc123");
+    CHECK(aimval::updates_uri(aimval::running_build_version(slot)) ==
+          L"aimval://updates/0.1.0+abc123");
+    CHECK(aimval::running_build_version(root / "checkout").empty());
+    // An executable path is not the folder, so it must not resolve.
+    CHECK(aimval::running_build_version(slot / "aimval.exe").empty());
     write_text(root / "current.json", R"({"version":"0.1.0+abc123","slot":"other"})");
-    CHECK(aimval::running_build_version(root / "versions" / "0.1.0+abc123" / "aimval.exe")
-              .empty());
-    write_text(root / "versions" / "0.1.0+abc123" / "version.json",
-               R"({"version":"0.1.0+abc123"})");
-    CHECK(aimval::running_build_version(root / "versions" / "0.1.0+abc123" / "aimval.exe") ==
-          "0.1.0+abc123");
+    CHECK(aimval::running_build_version(slot).empty());
+    write_text(slot / "version.json", R"({"version":"0.1.0+abc123"})");
+    CHECK(aimval::running_build_version(slot) == "0.1.0+abc123");
 }

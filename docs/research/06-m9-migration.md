@@ -103,7 +103,8 @@ Other localStorage keys are written in bundled/minified app/site/next/js modules
 - UI prefs are settings.ui.json, with language, SFX volume, agent, and equipped skin IDs (ui_preferences.cpp:47-53,97-105).
 - Run history is SQLite at %APPDATA%/AimVal/drills.sqlite3; the current API stores per-drill best completed result per rank, not every upstream run record (drill_history.cpp:48-62,84-109; apps/tests/sim_drill_tests.cpp:238-272).
 - Creator import/export already accepts upstream {item, drill} drafts and {item, scene} scenarios. AimVal Creator drafts are files in %APPDATA%/AimVal/creator (docs/HANDOFF.md Creator section; engine/sim/src/scene_doc.cpp; engine/sim/src/studio_export.cpp).
-- AimVal has no M9.2 importer yet. Plan item and parity row remain unchecked/todo (docs/PLAN.md:133-136; docs/parity/parity.json row data-migration).
+- AimVal had no M9.2 importer when this research was written. The implemented importer and
+  its deviations are recorded below and in `docs/HANDOFF.md`.
 
 ## Implementation plan for a smaller model
 
@@ -133,6 +134,30 @@ Other localStorage keys are written in bundled/minified app/site/next/js modules
 | local favorites in core game storage | settings.json favorites | Source key/shape is in the bundled app. Validate against AimVal drill IDs and report unknown workshop codes. |
 | IndexedDB | No evidenced database; hold in export archive | No upstream DB names or active use found, and local profile directory is absent. Do not invent a mapping. |
 | transient/session keys, import undo, diagnostics, view state | Usually no destination | Skip by default; keep only in source backup/export. |
+
+## Implemented deviations (2026-12-03)
+
+The M9.2 implementation differs from the plan above in these ways:
+
+- LevelDB is decoded directly in `game/services/migration.cpp` with a hand-written reader for
+  `.log` WriteBatches, `.ldb` tables and raw snappy blocks. The planned upstream-side exporter
+  or a separate LevelDB helper was not added. The reader opens files read-only, but Electron
+  keeps recent writes in memory, so the preview warns when a process named `openVaim.exe` or
+  `AimTrainer.exe` appears to be running. Closing openVaim before import remains a user step.
+- There is no first-run detection or prompt. `aimval_data_tool migrate-preview` and
+  `migrate-apply` are the only triggers, and the in-game client does not offer the import.
+  Whether to prompt on first run stays open for Ryan.
+- The source hash lives only in `migration.json`. A rerun with the same hash is a no-op, but
+  `--force` and a changed source hash both repeat the whole merge. There is no per-field merge,
+  so a later run can replace newer AimVal values. The preview now reports a conflict when the
+  existing AimVal sensitivity or DPI differs, but the policy is not chosen: keep AimVal, take
+  openVaim, or prompt per field remains Ryan's decision.
+- `shell-settings.json` (vsync and shell settings) is reported as unsupported instead of being
+  ignored silently. Crosshair, keybinds, Workshop run history and IndexedDB remain unsupported
+  for the reasons recorded above.
+- Backup folders now validate and restore through the same path as an export. A corrupt live
+  `drills.sqlite3` is recorded in the launch backup manifest and skipped rather than stopping
+  the backup of settings.
 
 ## Tests and evidence
 

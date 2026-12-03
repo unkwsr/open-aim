@@ -1,5 +1,20 @@
 # Handoff
 
+## M9 review fixes on 2026-12-03
+
+Closed the independent review findings without marking M9.3 or M9.4 done. M9.4 resolves the
+running version from `av::executable_folder()`, skips `start()` for a notes-only launch, and
+forwards join and notes requests in write-time order. M9.1 import restores backup folders,
+compares duplicate paths without case, preserves a file after a double move failure, backs up
+the other members around a corrupt live database, sanitizes reasons, and leaves no empty
+staging folder. M9.2 previews sensitivity and DPI conflicts, warns when openVaim is running,
+reports `shell-settings.json`, and restores pre-import settings after a failed UI write. M9.3
+records the `error code: 1027` quota body, adds a moderator pending list and ban/unban,
+assigns share codes server-side with collision retry, matches `mapId` to the scene map and
+times out Discord calls. Open for Ryan: the conflict policy, the first-run import trigger and
+the upstream retest after 00:00 UTC. Checks: `tools\check.ps1` 23/23; workshop node tests
+14/14; check-slop and check-gotchas clean.
+
 ## Prelude VFX DXBC parity pass and muzzle flash alignment on 2026-12-03
 
 - Backup branch pinned at `ac2247f` (`backup/prelude-vfx-20261203`), and worktree changes kept on
@@ -45,7 +60,13 @@ before settings and history open; a failure logs a warning and startup continues
 SHA-256 and byte sizes), `validate_player_bundle` rejects unsafe paths, duplicates, unknown
 versions, bad hashes, invalid JSON and a corrupt SQLite database, and `restore_player_bundle`
 takes a pre-restore backup, moves each live file aside, and reverses every completed move on
-failure. The launcher access key, install files and generated Creator PNGs are never included.
+failure. Import now also accepts a timestamped `aimval-backup` folder, so a pre-restore backup
+can be restored with the same command. Duplicate paths compare without case (NTFS), backup
+reasons and stamps stay one safe path segment, and a double move failure keeps the moved-aside
+file under `restore-staging` instead of deleting the stage. A corrupt live `drills.sqlite3` is
+listed in the backup manifest and skipped, so a launch backup still contains settings; the
+empty `restore-staging` folder is removed after a rollback. The launcher access key, install
+files and generated Creator PNGs are never included.
 `apps/data_tool` exposes backup, backups, export, import, migrate-preview and migrate-apply
 without a window. There is no in-game data panel yet.
 
@@ -62,63 +83,87 @@ and openVaim Workshop run history (Workshop ids AimVal does not store) are repor
 skipped. IndexedDB is detected and reported; openVaim source has no IndexedDB use and this
 profile has no IndexedDB directory, so no mapping was invented. Detection is read-only and
 the source file hash was compared before and after in the test.
+The implementation deviates from `docs/research/06-m9-migration.md`: AimVal hand-decodes the
+LevelDB files instead of using an upstream-side exporter, the trigger is the CLI only with no
+first-run prompt, and `migration.json` stores one source hash. `--force` and a changed source
+hash both repeat the whole merge and can replace newer AimVal values. `migrate-preview`
+reports sensitivity and DPI conflicts with the current values and warns; the conflict policy
+and the first-run trigger are still open for Ryan. The preview also warns when openVaim
+appears to be running, reports `shell-settings.json` (vsync) as unsupported, and a failed
+`settings.ui.json` write restores the pre-import settings instead of leaving a half import.
 
 M9.3 has an exact blocker on the upstream half. On 2026-12-03 at 22:16 UTC, plain GETs to
 `https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/health`,
 `https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/workshop?page=1` and the legacy
-`/prod-api/api/v1/public/val/aimlab/pw/items` catalog returned HTTP 429 with an empty
-text/plain body, no Retry-After and no CORS header. A second attempt with a Chrome user agent
-returned the same. This is a refusal to outside clients, so per the plan the read-only upstream
-client was stopped and Ryan needs to decide the next step. A research pass over the upstream
-README and GitHub issues at f74986c found no documented or authorized third-party client
-access, so treat the upstream read path as not permitted until the maintainers say otherwise.
-Do not add a scraper or mirror.
+`/prod-api/api/v1/public/val/aimlab/pw/items` catalog returned HTTP 429 with the text body
+`error code: 1027`, Cloudflare's daily Worker request quota exceeded response, no Retry-After
+and no CORS header. A second attempt with a Chrome user agent returned the same. The stop is
+still justified because the endpoint was down for every client, not only AimVal, and no
+third-party access is documented. A retest is due after 00:00 UTC; it has not been run, so do
+not claim a pass. A research pass over the upstream README and GitHub issues at f74986c found
+no documented or authorized third-party client access, so treat the upstream read path as not
+permitted until the maintainers say otherwise. Do not add a scraper or mirror.
 The AimVal half is built in `services/workshop`: SQLite storage, Discord PKCE authorize URL
 and code exchange, opaque session tokens stored as SHA-256 hashes, pending publish with a
-100 KB schema 2 document limit, a map allowlist, ten uploads per account per day, a moderator
-token for approve, reject and hide, idempotent likes and top five plus own best leaderboards.
-Scene authors are shown by display name and a random public id, never the Discord id. Banned
+100 KB schema 2 document limit, a map allowlist that must match `doc.environment.map`, ten
+uploads per account per day, a moderator token for approve, reject and hide, a moderator
+pending list, ban and unban by public id, idempotent likes and top five plus own best
+leaderboards. Share codes are assigned server-side and retry a collision, so a client cannot
+squat an upstream code. Discord token and profile calls time out after 10 seconds. Scene
+authors are shown by display name and a random public id, never the Discord id. Banned
 accounts cannot publish, like or score, and the rate limit keys on the nginx client address.
-Eleven node tests pass. It is not deployed because no AimVal Workshop Discord application
+Fourteen node tests pass. It is not deployed because no AimVal Workshop Discord application
 exists, so there is no client id, secret or redirect URI. Deploy files and runbook are in
 `services/workshop`. The C++ browse screen is not written.
 
-M9.4 code is landed. The lobby (RmlUi and ImGui) has an Updates button that reads the running
-version from `<install root>/current.json` when the executable sits in `versions/<slot>`, and
-opens `aimval://updates/<version>`. The launcher parses `aimval://join/<code>`,
+M9.4 code is landed. The lobby (RmlUi and ImGui) has an Updates button that calls
+`running_build_version(av::executable_folder())`, reads
+`<install root>/versions/<slot>/version.json` with a `current.json` fallback for the same slot,
+and opens `aimval://updates/<version>`. The launcher parses `aimval://join/<code>`,
 `aimval://updates` and `aimval://updates/<version>` with a bounded version token, saves signed
-notes per version under `<install root>/notes/<version>.json` at install time, shows that exact
-version's notes, and forwards a second launch to the open launcher window through a named
-mutex, a registered window message and `.request.txt`. A notes-only request changes no
-installed files and makes no network call. The live foreground handoff on the secondary
-monitor is not verified yet.
+notes per version under `<install root>/notes/<version>.json` at install time, and shows that
+exact version's notes. A notes-only request skips `window.start()`, so it does not check for
+updates, write install files, use the network or restart; a bare `aimval://updates` shows the
+installed version's notes. A second protocol launch forwards both join and updates requests to
+the open window through a named mutex, a registered window message and request files named
+`.request-<write time>-<pid>-<n>.txt`, so requests apply in arrival order and a join invite
+starts the game. The live foreground handoff on the secondary monitor is not verified yet.
 
-Review fixes on the same day: a failed SQLite snapshot now fails the backup or export
-instead of copying a database with a live WAL; an incomplete restore rollback keeps its
-staging folder and names it in the error; protocol launches write unique
-`.request-<pid>-<n>.txt` files so concurrent requests cannot overwrite each other; each
-version slot keeps a `version.json` so a running older build reports its own version after
+Review fixes on the same day: a failed SQLite snapshot no longer copies a database with a live
+WAL; export still fails, while a launch backup records the corrupt member in `errors` and keeps
+the rest. An incomplete restore rollback keeps its staging folder and names it in the error,
+including when the old file cannot be moved back. Protocol launches write time-ordered unique
+request files so concurrent or reordered requests cannot overwrite each other; each version
+slot keeps a `version.json` so a running older build reports its own version after
 `current.json` moves on; the launcher dispatch accepts any scheme case; the workshop service
-rejects banned accounts on likes and scores, shows scene authors by a random public id, and
-keys its rate limit on the nginx client address. The workshop tests grew to 11.
+rejects banned accounts on likes and scores, shows scene authors by a random public id, keys
+its rate limit on the nginx client address, exposes a moderator pending list, bans and unbans
+by public id, assigns share codes server-side and enforces `mapId` against the document. The
+workshop tests grew to 14.
 
 Commands and results:
 
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1 -Fast`: 13 of 13
   tests passed, `AimVal checks passed`.
-- `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1` (full, after the
-  review fixes): 23 of 23 tests passed, `AimVal checks passed`.
-- `node --test services/workshop/test/workshop.test.js`: 11 passed. The same test runs as
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1` (full, after the M9
+  verification fixes): 23 of 23 tests passed, `AimVal checks passed` (597 s).
+- `node --test services/workshop/test/workshop.test.js`: 14 passed. The same test runs as
   ctest `aimval_workshop_service`.
 - `aimval_data_tool migrate-preview` against this PC's `%APPDATA%\AimTrainer`: 41 keys, 6
   mapped, 0 IndexedDB databases, three unsupported warnings.
 - `aimval_data_tool backup`, `export` and `import` on a scratch profile restored both files
-  byte for byte and left a `launch-<UTC>` backup in the source profile.
+  byte for byte and left a `launch-<UTC>` backup in the source profile. Import also restored a
+  `pre-restore` backup folder through the backup.json path.
 - Added tests: `apps/tests/player_data_tests.cpp` (backup inventory and hashes, launch
-  retention with manual and pre-restore copies, export/import round trip, corrupt bundle
-  rejection before mutation, restore rollback, SQLite snapshot while history is open, snappy,
-  LevelDB log and table decode, migration preview and one-time apply, Updates URI and running
-  version). `apps/tests/installer_tests.cpp` now checks the join and updates URI grammar.
+  retention with manual and pre-restore copies, export/import round trip, restore from a
+  timestamped backup, case-insensitive duplicate rejection, zero-byte member rejection,
+  corrupt live database per-file backup, double move failure preservation, reason and stamp
+  traversal rejection, corrupt bundle rejection before mutation, restore rollback, SQLite
+  snapshot while history is open, snappy, LevelDB log and table decode, migration preview,
+  conflict and shell-settings warnings, UI write failure restore, process detection, one-time
+  apply, Updates URI and running version from the executable folder).
+  `apps/tests/installer_tests.cpp` checks the join and updates URI grammar and the forwarded
+  launcher request encoding for join, notes, both and invalid payloads.
 - `tools/release/test-install.ps1` was not completed. The publisher refuses a dirty tree,
   and another agent was editing `PATCH_NOTES.md`, `engine/render/viewmodel/viewmodel.cpp` and
   a new viewmodel test script during both attempts. Its Release configure still ran the full
@@ -127,10 +172,13 @@ Commands and results:
 Reviewer checks:
 
 - Run the full `ctest --preset dev` (slow traces included) on the merged tree.
-- Read `player_data.cpp` restore rollback and retention, then rerun the corrupt bundle cases.
+- Read `player_data.cpp` restore rollback and retention, then rerun the corrupt bundle and
+  double move failure cases.
 - Decide whether M9.1 needs an in-game panel; export and import are CLI only today.
-- Decide the M9.3 upstream question after the 429 record, and create the AimVal Workshop
-  Discord application before deploying `services/workshop`.
+- Decide the M9.3 upstream question after the 1027 quota record, retest after 00:00 UTC, and
+  create the AimVal Workshop Discord application before deploying `services/workshop`.
+- Decide the M9.2 conflict policy (keep AimVal, take openVaim, or prompt per field) and whether
+  a first-run import prompt is wanted. Neither is chosen.
 - Verify M9.4 live with `node tools\game-guard.mjs` first: install two Dev versions, click
   Updates from the lobby with the launcher open, closed and offline, and confirm the notes
   match the running build. The currently installed launcher rejects `aimval://updates` until
@@ -412,9 +460,11 @@ Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, 
 
 ## Next action
 
-M9: Ryan decides the M9.3 upstream question after the HTTP 429 record, and creates an AimVal
-Workshop Discord application before `services/workshop` is deployed. A live M9.4 check needs
-`node tools\game-guard.mjs`, a published launcher with the new protocol parser, and two
+M9: Ryan decides the M9.3 upstream question after the HTTP 429 record with body `error code:
+1027` (Cloudflare daily Worker quota), retests after 00:00 UTC, and creates an AimVal Workshop
+Discord application before `services/workshop` is deployed. M9.2 needs a decision on the
+sensitivity/DPI conflict policy and whether to add a first-run import prompt. A live M9.4 check
+needs `node tools\game-guard.mjs`, a published launcher with the new protocol parser, and two
 installed Dev versions so the Updates button can be compared against the running version.
 
 M8 follow-ups: capture upstream ability traces by extending `tools/trace` (ability state and

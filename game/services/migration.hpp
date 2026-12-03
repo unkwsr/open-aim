@@ -26,6 +26,10 @@ std::vector<StorageEntry> read_chromium_local_storage(const std::filesystem::pat
 // snappy raw block decompression, exposed for the fixture tests.
 std::string snappy_decompress(std::string_view input, std::size_t expected_size = 0);
 
+// True when a process with this executable file name is running. Used to warn before reading
+// openVaim's live store; names compare without case.
+bool process_running(std::string_view executable_name);
+
 struct MigrationPreview {
     std::filesystem::path source;
     bool found{};
@@ -37,6 +41,8 @@ struct MigrationPreview {
     int indexed_databases{};
     nlohmann::json settings = nlohmann::json::object();
     nlohmann::json ui = nlohmann::json::object();
+    // AimVal values that an import would replace, one {field, current, incoming} per field.
+    nlohmann::json conflicts = nlohmann::json::array();
     std::vector<std::string> warnings;
 };
 

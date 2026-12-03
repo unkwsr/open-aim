@@ -54,8 +54,18 @@ Options parse(int argc, char** argv)
         };
         if (flag == "--root") options.root = fs::path(next());
         else if (flag == "--profile") options.profile = fs::path(next());
-        else if (flag == "--reason") options.reason = next();
-        else if (flag == "--version") options.version = next();
+        else if (flag == "--reason") {
+            options.reason = next();
+            const auto valid = !options.reason.empty() && options.reason.size() <= 48 &&
+                options.reason.front() != '.' &&
+                options.reason.find_first_not_of(
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ==
+                    std::string::npos;
+            if (!valid) {
+                throw std::runtime_error(
+                    "--reason must use letters, digits, hyphen or underscore");
+            }
+        } else if (flag == "--version") options.version = next();
         else if (flag == "--categories") options.categories = parse_categories(next());
         else if (flag == "--force") options.force = true;
         else if (options.target.empty()) options.target = fs::path(std::string(flag));
@@ -96,7 +106,9 @@ int run(std::string_view command, const Options& options)
         return 0;
     }
     if (command == "import") {
-        if (options.target.empty()) throw std::runtime_error("import needs an export folder");
+        if (options.target.empty()) {
+            throw std::runtime_error("import needs an export or backup folder");
+        }
         const auto bundle = aimval::validate_player_bundle(options.target);
         json files = json::array();
         for (const auto& file : bundle.files) files.push_back(describe(file));
@@ -116,6 +128,7 @@ int run(std::string_view command, const Options& options)
                           {"indexedDatabases", preview.indexed_databases},
                           {"settings", preview.settings},
                           {"ui", preview.ui},
+                          {"conflicts", preview.conflicts},
                           {"warnings", preview.warnings}}.dump(2) << '\n';
         return 0;
     }

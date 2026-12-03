@@ -1,5 +1,6 @@
 #include "installer.hpp"
 #include "protocol.hpp"
+#include "distribution.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -56,6 +57,67 @@ int wmain(int argc, wchar_t** argv) {
             }
             require(valid_version_token("0.1.0+abc") && !valid_version_token("..") &&
                         !valid_version_token("a b"), "Protocol version token");
+
+            LauncherRequest forwarded;
+            require(parse_launcher_request(
+                        encode_launcher_request("aimval://join/ABC123", "", false),
+                        forwarded), "Launcher request join");
+            require(forwarded.join && !forwarded.notes &&
+                        forwarded.invite == "aimval://join/ABC123",
+                    "Launcher request join value");
+            LauncherRequest notes;
+            require(parse_launcher_request(
+                        encode_launcher_request("", "0.1.0-dev.abc123", true), notes),
+                    "Launcher request notes");
+            require(notes.notes && !notes.join && notes.version == "0.1.0-dev.abc123",
+                    "Launcher request notes value");
+            LauncherRequest bare;
+            require(parse_launcher_request("updates\n", bare) && bare.notes &&
+                        bare.version.empty(), "Launcher request bare notes");
+            LauncherRequest both;
+            require(parse_launcher_request(
+                        encode_launcher_request("aimval://join/ABC123", "", true), both) &&
+                        both.join && both.notes, "Launcher request both");
+            LauncherRequest invalid;
+            require(!parse_launcher_request("join aimval://join/abc\n", invalid),
+                    "Launcher request invalid join");
+            require(!parse_launcher_request("updates ../escape\n", invalid),
+                    "Launcher request invalid version");
+
+            Options joined;
+            joined.invite = L"aimval://join/ABC123";
+            Options applied;
+            bool start_game = false;
+            require(apply_launcher_request(launcher_request(joined), applied, &start_game),
+                    "Forwarded join is applied");
+            require(start_game && applied.invite == L"aimval://join/ABC123",
+                    "Forwarded join value");
+            Options notes_options;
+            notes_options.notes_requested = true;
+            notes_options.updates = "0.1.0-dev.abc123";
+            Options notes_applied;
+            require(apply_launcher_request(launcher_request(notes_options), notes_applied),
+                    "Forwarded notes is applied");
+            require(notes_applied.notes_requested &&
+                        notes_applied.updates == "0.1.0-dev.abc123",
+                    "Forwarded notes value");
+            Options bare_notes;
+            bare_notes.notes_requested = true;
+            Options bare_applied;
+            require(apply_launcher_request(launcher_request(bare_notes), bare_applied) &&
+                        bare_applied.notes_requested && bare_applied.updates.empty(),
+                    "Forwarded bare notes");
+
+            require(notes_only_launch(notes_options, false), "Notes-only launch");
+            notes_options.capture = L"notes";
+            require(!notes_only_launch(notes_options, false), "Notes capture is not notes-only");
+            require(!notes_only_launch(notes_options, true), "Setup is not notes-only");
+            require(!notes_only_launch(Options{}, false), "Play launch is not notes-only");
+
+            require(launcher_request_name(10, 99, 0) < launcher_request_name(11, 1, 0),
+                    "Request order uses write time");
+            require(launcher_request_name(11, 1, 0) < launcher_request_name(11, 1, 1),
+                    "Request order uses sequence");
         }
         if (std::wstring_view(argv[1]) == L"--verify-release") {
             const fs::path site(argv[2]);

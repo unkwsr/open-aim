@@ -5,11 +5,17 @@
 
 #include "av/core/json.hpp"
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <tlhelp32.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -523,6 +529,26 @@ std::filesystem::path upstream_profile_root()
     return fs::path(appdata) / L"AimTrainer";
 }
 
+bool process_running(std::string_view executable_name)
+{
+    if (executable_name.empty()) return false;
+    const std::wstring target(executable_name.begin(), executable_name.end());
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    bool found = false;
+    for (BOOL next = Process32FirstW(snapshot, &entry); next;
+         next = Process32NextW(snapshot, &entry)) {
+        if (_wcsicmp(entry.szExeFile, target.c_str()) == 0) {
+            found = true;
+            break;
+        }
+    }
+    CloseHandle(snapshot);
+    return found;
+}
+
 std::filesystem::path migration_marker_path(const std::filesystem::path& aimval_root)
 {
     return aimval_root / L"migration.json";
@@ -544,6 +570,15 @@ MigrationPreview preview_upstream_profile(const std::filesystem::path& profile,
         return preview;
     }
     preview.found = true;
+    if (process_running("openVaim.exe") || process_running("AimTrainer.exe")) {
+        preview.warnings.push_back(
+            "openVaim appears to be running. Close it so recent changes are saved to disk "
+            "before importing.");
+    }
+    if (fs::exists(profile / L"shell-settings.json", error)) {
+        preview.warnings.push_back(
+            "openVaim shell-settings.json (vsync and shell settings) is not imported.");
+    }
     if (fs::is_directory(profile / L"IndexedDB", error)) {
         for (fs::directory_iterator it(profile / L"IndexedDB", error), end;
              !error && it != end; it.increment(error)) {
@@ -649,6 +684,38 @@ MigrationPreview preview_upstream_profile(const std::filesystem::path& profile,
     if (!skins.empty()) {
         preview.ui["skins"] = std::move(skins);
     }
+    // Report conflicts instead of choosing a policy. The preview still shows incoming values,
+    // and the caller decides whether to keep AimVal's value or take openVaim's.
+    const auto settings_path =
+        (aimval_root.empty() ? player_data_root() : aimval_root) / L"settings.json";
+    try {
+        if (fs::exists(settings_path)) {
+            const auto current = av::read_json(settings_path);
+            if (current.is_object()) {
+                for (const auto* field : {"sensitivity", "dpi"}) {
+                    const std::string key(field);
+                    if (!preview.settings.contains(key) || !current.contains(key)) continue;
+                    const auto incoming = preview.settings.at(key);
+                    const auto existing = current.at(key);
+                    bool same = existing == incoming;
+                    if (existing.is_number() && incoming.is_number()) {
+                        same = std::abs(existing.get<double>() - incoming.get<double>()) <
+                            1e-9;
+                    }
+                    if (same) continue;
+                    preview.conflicts.push_back({{"field", key},
+                                                 {"current", existing},
+                                                 {"incoming", incoming}});
+                    preview.warnings.push_back(
+                        "AimVal already has a different " + key +
+                        " value; importing would replace it.");
+                }
+            }
+        }
+    } catch (const std::exception&) {
+        preview.warnings.push_back(
+            "The AimVal settings file could not be read for conflict checks.");
+    }
     if (preview.total_keys == 0) {
         preview.warnings.push_back("The openVaim Local Storage folder has no saved values.");
     }
@@ -663,63 +730,89 @@ MigrationResult apply_migration(const std::filesystem::path& aimval_root,
     if (preview.settings.empty() && preview.ui.empty()) {
         throw std::runtime_error("The openVaim profile has no supported values to import.");
     }
-    create_player_backup(aimval_root, "pre-import");
+    const auto backup = create_player_backup(aimval_root, "pre-import");
 
     MigrationResult result;
     result.marker = migration_marker_path(aimval_root);
     const auto settings_path = aimval_root / L"settings.json";
     const auto ui_path = aimval_root / L"settings.ui.json";
+    const bool settings_existed = fs::exists(settings_path);
+    const bool ui_existed = fs::exists(ui_path);
 
-    if (!preview.settings.empty()) {
-        json document = json::object();
-        if (fs::exists(settings_path)) {
-            const auto existing = av::read_json(settings_path);
-            if (!existing.is_object()) {
-                throw std::runtime_error("The AimVal settings file is not an object.");
+    try {
+        if (!preview.settings.empty()) {
+            json document = json::object();
+            if (fs::exists(settings_path)) {
+                const auto existing = av::read_json(settings_path);
+                if (!existing.is_object()) {
+                    throw std::runtime_error("The AimVal settings file is not an object.");
+                }
+                document = existing;
             }
-            document = existing;
-        }
-        for (const auto& [key, value] : preview.settings.items()) {
-            document[key] = value;
-            ++result.settings_written;
-        }
-        save_player_json(settings_path, document);
-    }
-    if (!preview.ui.empty()) {
-        json document = json::object();
-        if (fs::exists(ui_path)) {
-            const auto existing = av::read_json(ui_path);
-            if (!existing.is_object()) {
-                throw std::runtime_error("The AimVal UI preferences file is not an object.");
-            }
-            document = existing;
-        }
-        for (const auto& [key, value] : preview.ui.items()) {
-            if (key == "skins") {
-                auto merged = document.value("skins", json::object());
-                if (!merged.is_object()) merged = json::object();
-                for (const auto& [weapon, skin] : value.items()) merged[weapon] = skin;
-                document["skins"] = std::move(merged);
-            } else {
+            for (const auto& [key, value] : preview.settings.items()) {
                 document[key] = value;
+                ++result.settings_written;
             }
-            ++result.ui_written;
+            save_player_json(settings_path, document);
         }
-        save_player_json(ui_path, document);
-    }
+        if (!preview.ui.empty()) {
+            json document = json::object();
+            if (fs::exists(ui_path)) {
+                const auto existing = av::read_json(ui_path);
+                if (!existing.is_object()) {
+                    throw std::runtime_error(
+                        "The AimVal UI preferences file is not an object.");
+                }
+                document = existing;
+            }
+            for (const auto& [key, value] : preview.ui.items()) {
+                if (key == "skins") {
+                    auto merged = document.value("skins", json::object());
+                    if (!merged.is_object()) merged = json::object();
+                    for (const auto& [weapon, skin] : value.items()) merged[weapon] = skin;
+                    document["skins"] = std::move(merged);
+                } else {
+                    document[key] = value;
+                }
+                ++result.ui_written;
+            }
+            save_player_json(ui_path, document);
+        }
 
-    json marker{
-        {"format", "aimval-migration"},
-        {"formatVersion", 1},
-        {"source", preview.source.string()},
-        {"sourceHash", hex64(preview.source_hash)},
-        {"sections", json::array()},
-        {"skipped", preview.skipped},
-        {"appliedUtc", player_timestamp()},
-    };
-    if (!preview.settings.empty()) marker["sections"].push_back("settings");
-    if (!preview.ui.empty()) marker["sections"].push_back("ui");
-    save_player_json(result.marker, marker);
+        json marker{
+            {"format", "aimval-migration"},
+            {"formatVersion", 1},
+            {"source", preview.source.string()},
+            {"sourceHash", hex64(preview.source_hash)},
+            {"sections", json::array()},
+            {"skipped", preview.skipped},
+            {"appliedUtc", player_timestamp()},
+        };
+        if (!preview.settings.empty()) marker["sections"].push_back("settings");
+        if (!preview.ui.empty()) marker["sections"].push_back("ui");
+        save_player_json(result.marker, marker);
+    } catch (const std::exception& problem) {
+        // A marker is written only after both files, so a failed second write would leave a
+        // half import. Restore the pre-import settings instead of accepting that state.
+        if (!backup.empty() && fs::exists(backup / L"backup.json")) {
+            try {
+                const auto bundle = validate_player_bundle(backup);
+                restore_player_bundle(aimval_root, bundle,
+                                      categories(PlayerCategory::settings));
+            } catch (const std::exception& restore_problem) {
+                throw std::runtime_error(
+                    std::string(problem.what()) +
+                    "; restoring the pre-import backup also failed: " +
+                    restore_problem.what());
+            }
+        } else {
+            // Nothing existed to restore, so remove the files this import created.
+            std::error_code ignored;
+            if (!settings_existed) fs::remove(settings_path, ignored);
+            if (!ui_existed) fs::remove(ui_path, ignored);
+        }
+        throw;
+    }
     result.imported = true;
     return result;
 }

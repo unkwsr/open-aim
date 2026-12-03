@@ -125,10 +125,10 @@ struct Window {
         if (!setup) {
             auto shown = state.version;
             auto message_text = state.notes;
-            if (!options.updates.empty()) {
-                shown = options.updates;
+            if (options.notes_requested) {
+                if (!options.updates.empty()) shown = options.updates;
                 message_text = saved_notes(options, options.updates);
-                if (message_text.empty()) {
+                if (!options.updates.empty() && message_text.empty()) {
                     message_text = "No patch notes are saved for version " + shown + ".";
                 }
             }
@@ -157,13 +157,17 @@ struct Window {
         }
         std::ranges::sort(requests);
         bool found = false;
-        std::string latest;
+        bool joined = false;
         for (const auto& path : requests) {
             try {
                 std::ifstream input(path, std::ios::binary);
-                latest.assign(std::istreambuf_iterator<char>(input),
-                              std::istreambuf_iterator<char>());
-                found = true;
+                const std::string text{std::istreambuf_iterator<char>(input),
+                                       std::istreambuf_iterator<char>()};
+                bool request_join = false;
+                if (apply_launcher_request(text, options, &request_join)) {
+                    found = true;
+                    joined = joined || request_join;
+                }
             } catch (const std::exception&) {
                 // Discard an unreadable request rather than retrying it forever.
             }
@@ -172,11 +176,20 @@ struct Window {
         }
         std::error_code ignored;
         std::filesystem::remove(options.root / L".request.txt", ignored);
-        if (found) options.updates = latest;
-        display();
+        if (found) display();
         if (!options.test) {
             ShowWindow(hwnd, SW_RESTORE);
             SetForegroundWindow(hwnd);
+        }
+        if (joined && !busy) {
+            try {
+                play(options);
+                options.invite.clear();
+            } catch (const std::exception& problem) {
+                this->error = true;
+                SetWindowTextW(control(status), wide(problem.what()).c_str());
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
         }
     }
 
@@ -610,8 +623,12 @@ int run_window(Options options, bool setup) {
         if (item) SetWindowSubclass(item, child, 1, reinterpret_cast<DWORD_PTR>(&window));
     }
     ShowWindow(hwnd, window.options.test ? SW_SHOWNOACTIVATE : SW_SHOW);
-    if ((!setup && window.options.capture != L"idle") ||
-        (setup && !window.options.capture.empty() && window.options.capture != L"idle")) {
+    // A notes-only protocol launch shows saved notes and must not check for, install or
+    // restart an update. Channel changes and Repair still call start() explicitly.
+    const bool notes_only = notes_only_launch(window.options, setup);
+    if (!notes_only &&
+        ((!setup && window.options.capture != L"idle") ||
+         (setup && !window.options.capture.empty() && window.options.capture != L"idle"))) {
         window.start(false);
     }
     MSG message{};

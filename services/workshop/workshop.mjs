@@ -95,6 +95,18 @@ function publicItem(row, likes) {
     };
 }
 
+function moderationItem(row) {
+    return {
+        shareCode: row.share_code,
+        title: row.title,
+        description: row.description,
+        mapId: row.map_id,
+        status: row.status,
+        createdUtc: row.created_at,
+        author: { name: row.author, uid: row.author_public }
+    };
+}
+
 function leaderboardRow(row) {
     return {
         name: row.name,
@@ -116,7 +128,8 @@ export function createWorkshop({
     fetchImpl = fetch,
     now = () => new Date(),
     maxCodesPerDay = publishPerDay,
-    addressRate = ratePerAddress
+    addressRate = ratePerAddress,
+    newShareCode = () => randomBytes(8).toString('hex')
 } = {}) {
     const database = new DatabaseSync(dbPath);
     database.exec(`
@@ -203,6 +216,15 @@ export function createWorkshop({
         approvedPage: database.prepare(
             "SELECT d.* FROM drills d WHERE d.status = 'approved' " +
             'ORDER BY d.updated_at DESC, d.id DESC LIMIT ? OFFSET ?'),
+        pendingCount: database.prepare(
+            "SELECT COUNT(*) AS count FROM drills WHERE status = 'pending'"),
+        pendingPage: database.prepare(
+            "SELECT d.*, u.name AS author, u.public_id AS author_public FROM drills d " +
+            "JOIN users u ON u.discord_id = d.owner_id WHERE d.status = 'pending' " +
+            "ORDER BY d.created_at ASC, d.id ASC LIMIT ? OFFSET ?"),
+        userByPublic: database.prepare(
+            'SELECT discord_id, public_id, name, banned_at FROM users WHERE public_id = ?'),
+        setBan: database.prepare('UPDATE users SET banned_at = ? WHERE public_id = ?'),
         likeCount: database.prepare('SELECT COUNT(*) AS count FROM likes WHERE drill_id = ?'),
         liked: database.prepare('SELECT 1 FROM likes WHERE drill_id = ? AND user_id = ?'),
         addLike: database.prepare('INSERT OR IGNORE INTO likes(user_id, drill_id, created_at) VALUES(?, ?, ?)'),
@@ -406,19 +428,28 @@ export function createWorkshop({
                 throw new RequestError(400, 'Invalid drill details');
             }
             const { encoded, hash } = validateDoc(body.doc);
+            const docMap = typeof body.doc.environment?.map === 'string'
+                ? body.doc.environment.map : null;
+            if (mapId !== docMap) {
+                throw new RequestError(400, 'mapId must match the drill document map');
+            }
+            if (body.shareCode !== undefined) {
+                throw new RequestError(400, 'Share codes are assigned by the server');
+            }
             const day = new Date(now().getTime() - 86_400_000).toISOString();
             if (statements.recentUploads.get(account.id, day).count >= maxCodesPerDay) {
                 throw new RequestError(429, 'Daily publish limit reached');
             }
-            let code = typeof body.shareCode === 'string' ? body.shareCode : '';
-            if (code && !shareFormat.test(code)) throw new RequestError(400, 'Invalid share code');
-            if (code && statements.codeTaken.get(code)) {
-                throw new RequestError(409, 'Share code already exists');
+            let code = '';
+            // Draw a fresh server-side code until an unused one is found. A repeated random
+            // value or a stale call cannot squat an existing or upstream code.
+            for (let attempt = 0; attempt < 32 && !code; ++attempt) {
+                const candidate = String(newShareCode());
+                if (shareFormat.test(candidate) && !statements.codeTaken.get(candidate)) {
+                    code = candidate;
+                }
             }
-            while (!code) {
-                code = randomBytes(8).toString('hex');
-                if (statements.codeTaken.get(code)) code = '';
-            }
+            if (!code) throw new RequestError(503, 'Could not assign a share code');
             const stamp = iso(now);
             statements.insertDrill.run(code, account.id, title, description, mapId, encoded, hash,
                 'pending', stamp, stamp);
@@ -483,6 +514,35 @@ export function createWorkshop({
                 best: leaderboardRow(statements.best.get(row.id, account.id)),
                 top: statements.top.all(row.id).map(leaderboardRow)
             });
+        }
+        if (request.method === 'GET' && segments[0] === 'v1' &&
+            segments[1] === 'moderation' && segments[2] === 'pending' &&
+            segments.length === 3) {
+            if (!admin(request)) throw new RequestError(403, 'Moderator token required');
+            const page = Math.max(1, Math.min(1000,
+                Number(url.searchParams.get('page') ?? '1') || 1));
+            const total = statements.pendingCount.get().count;
+            const rows = statements.pendingPage.all(pageSize, (page - 1) * pageSize);
+            return reply(response, 200, {
+                page,
+                pageSize,
+                total,
+                items: rows.map(moderationItem)
+            });
+        }
+        if (segments[0] === 'v1' && segments[1] === 'moderation' &&
+            segments[2] === 'users' && segments.length === 5) {
+            if (!admin(request)) throw new RequestError(403, 'Moderator token required');
+            if (request.method !== 'POST') throw new RequestError(405, 'Use POST');
+            const action = segments[4];
+            if (action !== 'ban' && action !== 'unban') {
+                throw new RequestError(404, 'Not found');
+            }
+            const row = statements.userByPublic.get(segments[3]);
+            if (!row) throw new RequestError(404, 'Account not found');
+            const banned = action === 'ban';
+            statements.setBan.run(banned ? iso(now) : null, row.public_id);
+            return reply(response, 200, { publicId: row.public_id, banned });
         }
         if (request.method === 'POST' && segments[0] === 'v1' && segments[1] === 'moderation' &&
             segments.length === 3) {

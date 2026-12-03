@@ -164,6 +164,7 @@ Options arguments(bool setup) {
                                  std::wstring(request.value.begin(), request.value.end());
             } else if (request.kind == ProtocolRequest::Kind::updates) {
                 options.updates = request.value;
+                options.notes_requested = true;
             } else {
                 throw std::runtime_error("The AimVal link is invalid.");
             }

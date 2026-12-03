@@ -1,4 +1,5 @@
 #include "distribution.hpp"
+#include "protocol.hpp"
 #include <nlohmann/json.hpp>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cwchar>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -408,15 +410,55 @@ std::string saved_notes(const Options& options, std::string_view version) {
     return {};
 }
 
+std::string launcher_request(const Options& options)
+{
+    return encode_launcher_request(utf8(options.invite), options.updates,
+                                   options.notes_requested);
+}
+
+bool apply_launcher_request(std::string_view text, Options& options, bool* join)
+{
+    LauncherRequest request;
+    if (!parse_launcher_request(text, request)) return false;
+    if (request.join) {
+        options.invite = std::wstring(request.invite.begin(), request.invite.end());
+        if (join) *join = true;
+    }
+    if (request.notes) {
+        options.updates = request.version;
+        options.notes_requested = true;
+    }
+    return true;
+}
+
+std::wstring launcher_request_name(unsigned long long write_ticks, unsigned process_id,
+                                   unsigned sequence)
+{
+    wchar_t ordered[32]{};
+    std::swprintf(ordered, std::size(ordered), L"%020llu", write_ticks);
+    return L".request-" + std::wstring(ordered) + L"-" + std::to_wstring(process_id) +
+           L"-" + std::to_wstring(sequence) + L".txt";
+}
+
+bool notes_only_launch(const Options& options, bool setup)
+{
+    return !setup && options.notes_requested && options.capture.empty();
+}
+
 bool forward_launcher_request(const Options& options) {
     try {
         static std::atomic<unsigned> sequence{0};
+        const auto text = launcher_request(options);
+        if (text.empty()) return false;
+        FILETIME clock{};
+        GetSystemTimeAsFileTime(&clock);
+        const auto stamp = (static_cast<unsigned long long>(clock.dwHighDateTime) << 32) |
+                           clock.dwLowDateTime;
         // A unique file per launch keeps two protocol requests from overwriting each other.
         const auto request = options.root /
-            (L".request-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
-             std::to_wstring(sequence.fetch_add(1)) + L".txt");
+            launcher_request_name(stamp, GetCurrentProcessId(), sequence.fetch_add(1));
         std::ofstream output(request, std::ios::binary | std::ios::trunc);
-        output << options.updates;
+        output << text;
         output.close();
         if (!output) return false;
         const auto message = RegisterWindowMessageW(L"AimValLauncherRequest");

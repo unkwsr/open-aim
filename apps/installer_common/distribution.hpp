@@ -10,6 +10,9 @@ struct Options {
     std::wstring key;
     std::wstring invite;
     std::string updates;
+    // True for aimval://updates and aimval://updates/<version>. A bare updates link has an
+    // empty version but still asks for notes only.
+    bool notes_requested = false;
     std::wstring capture;
     bool test = false;
     bool headless = false;
@@ -36,7 +39,19 @@ Installed installed(const Options& options);
 // Signed notes saved for an installed version, or the current notes when version is empty.
 // Returns an empty string when no notes were saved for that exact version.
 std::string saved_notes(const Options& options, std::string_view version);
-// Hands a notes request to the launcher window already open for this install folder.
+// Encodes the join invite and notes request a second protocol launch hands to the launcher
+// window already open for this install folder. Returns an empty string when there is neither.
+std::string launcher_request(const Options& options);
+// Applies one encoded request. Returns false for an empty or unrecognized payload. When
+// join is not null it is set to true for a join invite so the caller can start the game.
+bool apply_launcher_request(std::string_view text, Options& options, bool* join = nullptr);
+// Request file name from a fixed-width write time, so lexicographic sorting is arrival order.
+std::wstring launcher_request_name(unsigned long long write_ticks, unsigned process_id,
+                                   unsigned sequence);
+// True for a notes-only launch: an updates request with no capture harness. Such a launch
+// must not run the update check.
+bool notes_only_launch(const Options& options, bool setup);
+// Hands a notes or join request to the launcher window already open for this install folder.
 bool forward_launcher_request(const Options& options);
 bool apply_release(const Options& options, const Progress& progress);
 void play(const Options& options);

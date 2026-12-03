@@ -116,3 +116,45 @@ Per agent: `<agent>.<hash>.bin` with `.albedo.jpg` and `.orm.jpg` textures, used
 | `data/overrides/` | AimVal fixes layered over upstream files, same relative paths |
 | `data/duels/<map>.json` (future) | Duel setups, see NETCODE_DUELS.md |
 | `data/skins/<id>.vfx.json` (future) | Skin VFX descriptors, see SKINS_VFX.md |
+
+## AimVal player data: `aimval-player-data` bundle
+
+`aimval_data_tool export <folder>` writes a directory bundle with a `manifest.json` written last:
+
+```
+{ format: "aimval-player-data", formatVersion: 1, createdUtc, appVersion,
+  files: [ { path, bytes, sha256 } ] }
+```
+
+- Members are the selected categories only: `settings.json`, `settings.ui.json`,
+  `settings.import-backup.json`, `drills.sqlite3`, `creator/**/*.json` and `duels/*.json`.
+  Paths are relative and use forward slashes. The launcher key, install files and generated
+  Creator PNGs are never members.
+- Zero-byte members, unknown formats or versions, unsafe paths, duplicates, missing or
+  truncated files, bad hashes, invalid JSON and a corrupt `drills.sqlite3` are rejected before
+  any live file changes. Duplicate paths compare without case because NTFS does.
+- `aimval_data_tool import <folder>` restores every selected category after taking a
+  `pre-restore` backup, moving each live file aside and reversing completed moves on failure.
+
+## AimVal backups: `aimval-backup` folders
+
+`%APPDATA%/AimVal/backups/<reason>-<UTC>/` holds `backup.json` written last with the same
+`files` array as an export, plus `format: "aimval-backup"`, `reason`, `createdUtc` and an
+optional `errors` array. Import accepts a backup folder as well as an export. A member that
+cannot be copied is listed in `errors` and skipped, so a corrupt live `drills.sqlite3` no
+longer stops the launch backup of settings and the other files. `launch` backups keep the
+newest 10; `manual`, `pre-restore` and `pre-import` folders are never pruned.
+
+## AimVal migration marker: `migration.json`
+
+`%APPDATA%/AimVal/migration.json` records a completed openVaim import:
+
+```
+{ format: "aimval-migration", formatVersion: 1, source, sourceHash,
+  sections: ["settings", "ui"], skipped, appliedUtc }
+```
+
+`sourceHash` is the FNV-1a 64-bit hash of each decoded origin, key and value, in hex. A preview
+for the same hash reports `applied`, and `migrate-apply` is a no-op unless `--force` is passed.
+`--force` repeats the whole merge and can replace newer AimVal values; it does not merge per
+field. The CLI is the only trigger today; there is no first-run prompt.

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createDiscordExchange } from '../discord.mjs';
 import { createWorkshop } from '../workshop.mjs';
 
 const doc = {
@@ -74,6 +75,20 @@ async function publish(base, token, extra = {}) {
     });
 }
 
+async function published(base, token) {
+    const created = await publish(base, token);
+    assert.equal(created.status, 201);
+    assert.match(created.json.shareCode, /^[0-9a-f]{16}$/);
+    return created.json.shareCode;
+}
+
+async function approve(base, code) {
+    const result = await request(base, `/v1/moderation/${code}`, {
+        method: 'POST', admin: 'fixture-admin', body: { status: 'approved' }
+    });
+    assert.equal(result.status, 200);
+}
+
 test('health is public and reports sign in state', async t => {
     const { base } = await start(t);
     const result = await request(base, '/v1/health');
@@ -93,6 +108,12 @@ test('publishing needs sign in and a valid schema 2 document', async t => {
         doc: { ...doc, environment: { map: 'nope' } }
     });
     assert.equal(badMap.status, 400);
+    const mismatch = await publish(base, token, {
+        doc: { ...doc, environment: { map: 'bonsai' } }
+    });
+    assert.equal(mismatch.status, 400);
+    const missing = await publish(base, token, { mapId: null });
+    assert.equal(missing.status, 400);
     const oversized = await publish(base, token, {
         doc: { ...doc, meta: { ...doc.meta, name: 'x'.repeat(101 * 1024) } }
     });
@@ -102,60 +123,51 @@ test('publishing needs sign in and a valid schema 2 document', async t => {
 test('approved drills are public, pending ones are not', async t => {
     const { base } = await start(t);
     const token = await login(base);
-    const created = await publish(base, token, { shareCode: '0123456789abcdef' });
-    assert.equal(created.status, 201);
-    assert.deepEqual(created.json, { shareCode: '0123456789abcdef', status: 'pending' });
-    assert.equal((await publish(base, token, { shareCode: '0123456789abcdef' })).status, 409);
+    const code = await published(base, token);
+    assert.equal((await publish(base, token, { shareCode: code })).status, 400);
 
     const pending = await request(base, '/v1/workshop?page=1');
     assert.equal(pending.json.items.length, 0);
-    assert.equal((await request(base, '/v1/scenes/0123456789abcdef')).status, 404);
+    assert.equal((await request(base, `/v1/scenes/${code}`)).status, 404);
 
-    const approved = await request(base, '/v1/moderation/0123456789abcdef', {
-        method: 'POST',
-        admin: 'fixture-admin',
-        body: { status: 'approved', note: 'checked' }
-    });
-    assert.equal(approved.status, 200);
-    assert.equal((await request(base, '/v1/moderation/0123456789abcdef', {
+    await approve(base, code);
+    assert.equal((await request(base, `/v1/moderation/${code}`, {
         method: 'POST', body: { status: 'approved' }
     })).status, 403);
 
     const list = await request(base, '/v1/workshop?page=1');
     assert.equal(list.json.items.length, 1);
-    assert.equal(list.json.items[0].shareCode, '0123456789abcdef');
+    assert.equal(list.json.items[0].shareCode, code);
     assert.equal(list.json.items[0].name, 'Test drill');
     assert.equal(list.text.includes('discord-1'), false);
     assert.equal(list.text.includes('owner'), false);
 
-    const scene = await request(base, '/v1/scenes/0123456789abcdef');
+    const scene = await request(base, `/v1/scenes/${code}`);
     assert.equal(scene.status, 200);
     assert.equal(scene.json.scene.authorNickname, 'Fixture Player');
     assert.match(scene.json.scene.authorUid, /^[0-9a-f]{16}$/);
     assert.notEqual(scene.json.scene.authorUid, 'discord-1');
     assert.equal(scene.json.scene.doc.schemaVersion, 2);
-    assert.equal(scene.json.item.sceneKey, 'set-0123456789abcdef');
+    assert.equal(scene.json.item.sceneKey, `set-${code}`);
 });
 
 test('likes toggle once per account and stay public', async t => {
     const { base } = await start(t);
     const token = await login(base);
-    await publish(base, token, { shareCode: 'aaaaaaaaaaaaaaaa' });
-    await request(base, '/v1/moderation/aaaaaaaaaaaaaaaa', {
-        method: 'POST', admin: 'fixture-admin', body: { status: 'approved' }
-    });
-    assert.equal((await request(base, '/v1/workshop/aaaaaaaaaaaaaaaa/like', {
+    const code = await published(base, token);
+    await approve(base, code);
+    assert.equal((await request(base, `/v1/workshop/${code}/like`, {
         method: 'PUT'
     })).status, 401);
-    let like = await request(base, '/v1/workshop/aaaaaaaaaaaaaaaa/like', {
+    let like = await request(base, `/v1/workshop/${code}/like`, {
         method: 'PUT', token
     });
     assert.equal(like.json.likes, 1);
-    like = await request(base, '/v1/workshop/aaaaaaaaaaaaaaaa/like', { method: 'PUT', token });
+    like = await request(base, `/v1/workshop/${code}/like`, { method: 'PUT', token });
     assert.equal(like.json.likes, 1);
-    const publicLike = await request(base, '/v1/workshop/aaaaaaaaaaaaaaaa/like');
+    const publicLike = await request(base, `/v1/workshop/${code}/like`);
     assert.deepEqual(publicLike.json, { likes: 1, liked: false });
-    like = await request(base, '/v1/workshop/aaaaaaaaaaaaaaaa/like', {
+    like = await request(base, `/v1/workshop/${code}/like`, {
         method: 'DELETE', token
     });
     assert.equal(like.json.likes, 0);
@@ -164,23 +176,21 @@ test('likes toggle once per account and stay public', async t => {
 test('leaderboards keep the best score and reject invalid values', async t => {
     const { base } = await start(t);
     const token = await login(base);
-    await publish(base, token, { shareCode: 'bbbbbbbbbbbbbbbb' });
-    await request(base, '/v1/moderation/bbbbbbbbbbbbbbbb', {
-        method: 'POST', admin: 'fixture-admin', body: { status: 'approved' }
-    });
+    const code = await published(base, token);
+    await approve(base, code);
     const score = {
         score: 100, seconds: 42, accuracy: 0.75, killed: 30, total: 40
     };
-    const submit = await request(base, '/v1/workshop/bbbbbbbbbbbbbbbb/scores', {
+    const submit = await request(base, `/v1/workshop/${code}/scores`, {
         method: 'POST', token, body: score
     });
     assert.equal(submit.status, 200);
     assert.equal(submit.json.best.score, 100);
-    const worse = await request(base, '/v1/workshop/bbbbbbbbbbbbbbbb/scores', {
+    const worse = await request(base, `/v1/workshop/${code}/scores`, {
         method: 'POST', token, body: { ...score, score: 50, seconds: 10 }
     });
     assert.equal(worse.json.best.score, 100);
-    const better = await request(base, '/v1/workshop/bbbbbbbbbbbbbbbb/scores', {
+    const better = await request(base, `/v1/workshop/${code}/scores`, {
         method: 'POST', token, body: { ...score, score: 200, seconds: 39 }
     });
     assert.equal(better.json.best.score, 200);
@@ -191,12 +201,12 @@ test('leaderboards keep the best score and reject invalid values', async t => {
         { ...score, seconds: -1 },
         { ...score, total: 2.5 }
     ]) {
-        const result = await request(base, '/v1/workshop/bbbbbbbbbbbbbbbb/scores', {
+        const result = await request(base, `/v1/workshop/${code}/scores`, {
             method: 'POST', token, body: bad
         });
         assert.equal(result.status, 400);
     }
-    const board = await request(base, '/v1/workshop/bbbbbbbbbbbbbbbb/scores', { token });
+    const board = await request(base, `/v1/workshop/${code}/scores`, { token });
     assert.equal(board.json.top.length, 1);
     assert.equal(board.json.top[0].score, 200);
     assert.equal(board.json.best.score, 200);
@@ -246,20 +256,102 @@ test('sessions store only a hash and expire', async t => {
     assert.equal((await publish(base, token)).status, 401);
 });
 
+test('moderators see pending drills and can ban and unban', async t => {
+    const { base } = await start(t);
+    const token = await login(base);
+    const code = await published(base, token);
+
+    assert.equal((await request(base, '/v1/moderation/pending')).status, 403);
+    const pending = await request(base, '/v1/moderation/pending', { admin: 'fixture-admin' });
+    assert.equal(pending.status, 200);
+    assert.equal(pending.json.total, 1);
+    assert.equal(pending.json.items[0].shareCode, code);
+    assert.equal(pending.json.items[0].title, 'Test drill');
+    assert.equal(pending.json.items[0].author.name, 'Fixture Player');
+    assert.match(pending.json.items[0].author.uid, /^[0-9a-f]{16}$/);
+    assert.equal(pending.text.includes('discord-1'), false);
+    const uid = pending.json.items[0].author.uid;
+
+    await approve(base, code);
+    assert.equal((await request(base, '/v1/moderation/pending', {
+        admin: 'fixture-admin'
+    })).json.total, 0);
+
+    const score = { score: 1, seconds: 1, accuracy: 1, killed: 1, total: 1 };
+    assert.equal((await request(base, `/v1/moderation/users/${uid}/ban`, {
+        method: 'POST', admin: 'fixture-admin'
+    })).json.banned, true);
+    assert.equal((await publish(base, token)).status, 403);
+    assert.equal((await request(base, `/v1/workshop/${code}/like`, {
+        method: 'PUT', token
+    })).status, 403);
+    assert.equal((await request(base, `/v1/workshop/${code}/scores`, {
+        method: 'POST', token, body: score
+    })).status, 403);
+
+    assert.equal((await request(base, `/v1/moderation/users/${uid}/unban`, {
+        method: 'POST', admin: 'fixture-admin'
+    })).json.banned, false);
+    assert.equal((await publish(base, token)).status, 201);
+    assert.equal((await request(base, '/v1/moderation/users/0000000000000000/ban', {
+        method: 'POST', admin: 'fixture-admin'
+    })).status, 404);
+});
+
+test('the server assigns share codes and retries a collision', async t => {
+    const sequence = ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'];
+    let calls = 0;
+    const { base } = await start(t, {
+        newShareCode: () => sequence[Math.min(calls++, sequence.length - 1)]
+    });
+    const token = await login(base);
+    const first = await published(base, token);
+    const second = await published(base, token);
+    assert.equal(first, 'aaaaaaaaaaaaaaaa');
+    assert.equal(second, 'bbbbbbbbbbbbbbbb');
+    assert.notEqual(first, second);
+    assert.equal((await publish(base, token, {
+        shareCode: '0123456789abcdef'
+    })).status, 400);
+});
+
+test('Discord calls stop after the timeout', async () => {
+    let aborted = false;
+    const exchange = createDiscordExchange({
+        clientId: 'client',
+        clientSecret: 'secret',
+        timeoutMs: 20,
+        fetchImpl: (url, init) => new Promise((resolve, reject) => {
+            assert.ok(init.signal instanceof AbortSignal);
+            init.signal.addEventListener('abort', () => {
+                aborted = true;
+                const error = new Error('aborted');
+                error.name = 'AbortError';
+                reject(error);
+            });
+        })
+    });
+    const account = await exchange({
+        code: 'good-code',
+        verifier: 'v'.repeat(43),
+        redirectUri: 'http://127.0.0.1:7420/callback'
+    });
+    assert.equal(account, null);
+    assert.equal(aborted, true);
+});
+
 test('a banned account cannot publish, like or score', async t => {
     const { base, workshop } = await start(t);
     const token = await login(base);
-    await publish(base, token, { shareCode: 'cccccccccccccccc' });
-    await request(base, '/v1/moderation/cccccccccccccccc', {
-        method: 'POST', admin: 'fixture-admin', body: { status: 'approved' }
-    });
+    const code = await published(base, token);
+    await approve(base, code);
     workshop.database.prepare('UPDATE users SET banned_at = ? WHERE discord_id = ?')
         .run(new Date().toISOString(), 'discord-1');
     assert.equal((await publish(base, token)).status, 403);
-    assert.equal((await request(base, '/v1/workshop/cccccccccccccccc/like', {
+    assert.equal((await request(base, `/v1/workshop/${code}/like`, {
         method: 'PUT', token
     })).status, 403);
-    assert.equal((await request(base, '/v1/workshop/cccccccccccccccc/scores', {
+    assert.equal((await request(base, `/v1/workshop/${code}/scores`, {
         method: 'POST', token,
         body: { score: 1, seconds: 1, accuracy: 1, killed: 1, total: 1 }
     })).status, 403);

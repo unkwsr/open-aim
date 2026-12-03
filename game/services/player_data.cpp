@@ -144,8 +144,8 @@ void copy_player_file(const fs::path& source, const fs::path& target)
     if (source.filename() == L"drills.sqlite3") {
         // A raw copy can miss a live WAL. Fail loudly instead of exporting incomplete history.
         if (!snapshot_sqlite(source, target)) {
-            throw std::runtime_error(
-                "Cannot snapshot drill history. Close AimVal and try again.");
+            throw std::runtime_error("Cannot snapshot " + utf8_path(source) +
+                                     ". The database may be corrupt or in use.");
         }
         return;
     }
@@ -191,6 +191,15 @@ std::string reason_of(std::string_view directory)
 {
     const auto dash = directory.find('-');
     return std::string(directory.substr(0, dash));
+}
+
+// Reasons and stamps become one path segment under backups/, so they stay a bounded token.
+bool name_token(std::string_view value)
+{
+    if (value.empty() || value.size() > 48 || value.front() == '.') return false;
+    return std::ranges::all_of(value, [](unsigned char character) {
+        return std::isalnum(character) || character == '-' || character == '_';
+    });
 }
 
 void collect(const fs::path& root, const fs::path& relative, PlayerCategories selected,
@@ -314,25 +323,46 @@ std::vector<PlayerFile> player_inventory(const std::filesystem::path& root,
 std::filesystem::path create_player_backup(const std::filesystem::path& root,
                                            std::string_view reason, std::string_view stamp)
 {
+    if (!name_token(reason)) {
+        throw std::runtime_error("Invalid backup reason: " + std::string(reason));
+    }
+    const std::string stamp_value =
+        stamp.empty() ? player_timestamp() : std::string(stamp);
+    if (!name_token(stamp_value)) {
+        throw std::runtime_error("Invalid backup timestamp: " + stamp_value);
+    }
     const auto files = player_inventory(root, categories(PlayerCategory::all));
-    if (files.empty()) return {};    const auto backups = root / "backups";
+    if (files.empty()) return {};
+    const auto backups = root / "backups";
     fs::create_directories(backups);
     const auto stage = backups / (".stage-" + std::to_string(GetCurrentProcessId()));
     std::error_code ignored;
     fs::remove_all(stage, ignored);
     try {
-        auto copied = files;
-        for (auto& file : copied) {
-            copy_player_file(root / fs::path(file.path), stage / fs::path(file.path));
-            file.bytes = fs::file_size(stage / fs::path(file.path));
-            file.sha256 = sha256_file(stage / fs::path(file.path));
+        // One unreadable member must not stop the launch backup of everything else. The
+        // manifest records what was skipped so settings still have a restore point.
+        std::vector<PlayerFile> copied;
+        json errors = json::array();
+        for (const auto& file : files) {
+            try {
+                copy_player_file(root / fs::path(file.path), stage / fs::path(file.path));
+                copied.push_back({file.path, fs::file_size(stage / fs::path(file.path)),
+                                  sha256_file(stage / fs::path(file.path))});
+            } catch (const std::exception& problem) {
+                std::error_code remove_error;
+                fs::remove(stage / fs::path(file.path), remove_error);
+                errors.push_back({{"path", file.path}, {"error", problem.what()}});
+            }
+        }
+        if (copied.empty()) {
+            throw std::runtime_error("Cannot back up any player data: " +
+                                     errors.front().value("error", std::string{}));
         }
         auto manifest = manifest_json(player_backup_format, player_bundle_version, copied);
         manifest["reason"] = reason;
         manifest["createdUtc"] = player_timestamp();
+        if (!errors.empty()) manifest["errors"] = std::move(errors);
         write_json_file(stage / "backup.json", manifest);
-        const std::string stamp_value =
-            stamp.empty() ? player_timestamp() : std::string(stamp);
         auto name = std::string(reason) + "-" + stamp_value;
         auto target = backups / name;
         for (int suffix = 2; fs::exists(target); ++suffix) {
@@ -440,10 +470,21 @@ PlayerBundle validate_player_bundle(const std::filesystem::path& directory)
 {
     PlayerBundle bundle{directory, 0, {}, {}, {}};
     json manifest;
-    read_json_file(directory / "manifest.json", manifest);
+    const auto manifest_path = directory / "manifest.json";
+    const auto backup_path = directory / "backup.json";
+    if (fs::exists(manifest_path)) {
+        read_json_file(manifest_path, manifest);
+    } else if (fs::exists(backup_path)) {
+        read_json_file(backup_path, manifest);
+    } else {
+        throw std::runtime_error(
+            "This folder has no manifest.json or backup.json.");
+    }
+    const auto format = manifest.is_object()
+        ? manifest.value("format", std::string{}) : std::string{};
     if (!manifest.is_object() ||
-        manifest.value("format", std::string{}) != player_bundle_format) {
-        throw std::runtime_error("This folder is not an AimVal player data export.");
+        (format != player_bundle_format && format != player_backup_format)) {
+        throw std::runtime_error("This folder is not an AimVal player data export or backup.");
     }
     bundle.format_version = manifest.value("formatVersion", 0);
     if (bundle.format_version != player_bundle_version) {
@@ -463,12 +504,15 @@ PlayerBundle validate_player_bundle(const std::filesystem::path& directory)
         if (!safe_relative(path) || category_of_path(path) == 0) {
             throw std::runtime_error("Unsafe export path: " + path);
         }
-        if (std::ranges::find(seen, path) != seen.end()) {
+        // NTFS compares names without case, so Foo.json and foo.json are one live file.
+        const auto key = lower(path);
+        if (std::ranges::find(seen, key) != seen.end()) {
             throw std::runtime_error("Duplicate export path: " + path);
         }
-        seen.push_back(path);
+        seen.push_back(key);
         const auto bytes = member.value("bytes", std::uint64_t{0});
         const auto hash = lower(member.value("sha256", std::string{}));
+        // Empty members carry no restorable state, so they are rejected.
         if (bytes == 0 || bytes > max_member_bytes || hash.size() != 64) {
             throw std::runtime_error("Invalid export entry: " + path);
         }
@@ -530,9 +574,25 @@ void restore_player_bundle(const std::filesystem::path& root, const PlayerBundle
                     move_file(live, old);
                 }
                 try {
+                    if (!policy.block_live_path.empty() &&
+                        relative.generic_string() == policy.block_live_path) {
+                        // Test hook: a directory at the live path makes both moves below fail.
+                        fs::create_directories(live);
+                    }
                     move_file(stage / relative, live);
                 } catch (...) {
-                    if (!old.empty()) move_file(old, live);
+                    if (!old.empty()) {
+                        try {
+                            move_file(old, live);
+                        } catch (const std::exception&) {
+                            // The old file is still under stage/.old. Keep the whole staging
+                            // folder instead of deleting the only copy on rollback.
+                            preserve_stage = true;
+                            throw std::runtime_error(
+                                "Restore failed and the previous file could not be moved "
+                                "back. Recovery files remain in " + utf8_path(stage));
+                        }
+                    }
                     throw;
                 }
                 completed.push_back({live, old});
@@ -566,7 +626,11 @@ void restore_player_bundle(const std::filesystem::path& root, const PlayerBundle
         std::error_code parent_error;
         fs::remove(stage.parent_path(), parent_error);
     } catch (...) {
-        if (!preserve_stage) fs::remove_all(stage, ignored);
+        if (!preserve_stage) {
+            fs::remove_all(stage, ignored);
+            std::error_code parent_error;
+            fs::remove(stage.parent_path(), parent_error);
+        }
         throw;
     }
 }

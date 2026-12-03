@@ -2,8 +2,8 @@
 
 ## Summary
 
-Upstream's client code exposes public catalog and scene GET requests without a bearer token. Source inspection supports a read-only external client design, but no live request was made, so CORS, current service behavior, rate limits and legal terms remain unverified.
-Do not claim runtime acceptance until a small outside-client probe verifies it; PLAN.md requires stopping and asking Ryan if upstream refuses.
+Upstream's client code exposes public catalog and scene GET requests without a bearer token. Source inspection supports a read-only external client design. A live probe on 2026-12-03 returned a Cloudflare 429 quota response (`error code: 1027`), so runtime acceptance, CORS and terms remain unverified.
+Do not claim runtime acceptance until a small outside-client probe succeeds after the quota resets; PLAN.md requires stopping and asking Ryan if upstream refuses.
 Upstream publish, likes, moderation and scores use a separate authenticated service at `aimtrainer-workshop.aimtw-hub.workers.dev`.
 AimVal already has a lobby at `https://bambooz.dev/aimval/lobby/` and a headless game server. Workshop should be a separate HTTPS service on `minecraft-server`, proxied by nginx, with SQLite and Discord OAuth.
 Implement in phases: public upstream browse/play, then AimVal publish and likes, then per-drill leaderboards.
@@ -55,9 +55,15 @@ Implement in phases: public upstream browse/play, then AimVal publish and likes,
 
 Source-level verdict: feasible for anonymous read-only access. Public catalog and scene paths are called with plain GET and no auth, and an external Windows client can issue ordinary HTTPS requests. There is no source evidence of an origin check for these routes because the client is a desktop process and does not send an Origin header (`main.js:363-371`, `387-401`).
 
-Runtime verdict: unverified. The upstream service code is not present in the pinned clone; the `workshop/worker.mjs` comment in the UI describes an implementation absent from this checkout. No network request was allowed for this research. Thus CORS, server-side Origin validation, rate limits, endpoint response shape today, and service terms cannot be stated as verified facts.
+Runtime verdict: blocked. On 2026-12-03 at 22:16 UTC, plain GETs to `/v1/health`,
+`/v1/workshop?page=1` and the legacy `/prod-api/api/v1/public/val/aimlab/pw/items` catalog
+returned HTTP 429 with the text body `error code: 1027`, which is Cloudflare's daily Worker
+request quota exceeded response. There was no Retry-After and no CORS header, and a second
+attempt with a Chrome user agent returned the same. The endpoint was down for every client,
+not just AimVal, and no third-party access is documented, so the plan's stop condition still
+applies. A retest is due after 00:00 UTC; it has not been run and must not be claimed as passed.
 
-Required next action before implementation: make one bounded GET request to health/catalog and one known scene from a non-browser HTTP client, record status, content type, response size and any Retry-After. If service blocks the request, or terms disallow this use, stop M9.3 and ask Ryan as the plan directs. If successful, keep client polite: sequential paging, cache by code/content hash, conditional requests if supported, no bulk scraping, no upstream likes or scores.
+Required next action before implementation: make one bounded GET request to health/catalog and one known scene from a non-browser HTTP client after the quota resets, record status, content type, response size and any Retry-After. If service still blocks the request, or terms disallow this use, stop M9.3 and ask Ryan as the plan directs. If successful, keep client polite: sequential paging, cache by code/content hash, conditional requests if supported, no bulk scraping, no upstream likes or scores.
 
 ## Current AimVal state
 
@@ -122,6 +128,7 @@ Commands should be added to repo tooling after implementation; no tests or build
 ## Risks and open questions
 
 - Does the live upstream worker permit downloads and third-party clients under its terms? Must be checked before code; source inspection cannot answer contractual terms or current server behavior.
+- The Cloudflare Worker daily request quota can return HTTP 429 with `error code: 1027` for every client. A retest after 00:00 UTC must record that body rather than call it an empty refusal.
 - Are exact routes still live, and does the worker send CORS headers or reject Origin? Desktop calls do not require CORS, but an implementation using browser UI would.
 - Service implementation `workshop/worker.mjs` cited by UI is absent in this clone, so advertised limits and moderation behavior have no server-side source proof.
 - Upstream content is user-generated. Terms may prohibit redistribution, persistent caching, branding, or showing creator identity outside their app. Cache minimally and display attribution pending review.

@@ -46,9 +46,9 @@ std::wstring widen(std::string_view value)
 
 }  // namespace
 
-std::string running_build_version(const std::filesystem::path& executable)
+std::string running_build_version(const std::filesystem::path& executable_folder)
 {
-    const auto slot = executable.parent_path();
+    const auto slot = executable_folder;
     const auto versions = slot.parent_path();
     if (versions.filename() != L"versions" || slot.filename().empty()) return {};
     std::error_code error;

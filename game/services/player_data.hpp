@@ -79,16 +79,20 @@ std::filesystem::path export_player_bundle(const std::filesystem::path& root,
                                            std::string_view app_version);
 
 // Validates the whole manifest, paths, hashes, JSON files and the staged SQLite database.
+// Accepts a versioned export (manifest.json) or a timestamped backup (backup.json).
 // Throws before any live file is touched.
 PlayerBundle validate_player_bundle(const std::filesystem::path& directory);
 
-// Replaces the selected categories from a validated bundle. A pre-restore backup is taken
-// first, live files are moved aside, and every completed move is reversed on failure.
-// The drill history must be closed by the caller.
+// Replaces the selected categories from a validated export or backup folder. A pre-restore
+// backup is taken first, live files are moved aside, and every completed move is reversed on
+// failure. The drill history must be closed by the caller.
 struct RestorePolicy {
     // Test hook: after this many completed file moves, fail so rollback can be exercised.
     // Zero injects no failure.
     int fail_after_moves{};
+    // Test hook: a relative path whose live location becomes a directory just before the
+    // staged file is moved in, so the staged move and the old-file return both fail.
+    std::string block_live_path;
 };
 
 void restore_player_bundle(const std::filesystem::path& root, const PlayerBundle& bundle,

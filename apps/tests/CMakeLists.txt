@@ -138,7 +138,7 @@ set_tests_properties(aimval_fpgraph_reference PROPERTIES SKIP_RETURN_CODE 77 TIM
 add_executable(aimval_installer_tests installer_tests.cpp)
 set_property(TARGET aimval_installer_tests PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-target_link_libraries(aimval_installer_tests PRIVATE av_installer_common)
+target_link_libraries(aimval_installer_tests PRIVATE av_installer_common av_distribution)
 add_test(NAME aimval_installer_tests
     COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/release/test-installer.mjs"
         "$<TARGET_FILE:aimval_installer_tests>" "${PROJECT_SOURCE_DIR}/build/tmp")

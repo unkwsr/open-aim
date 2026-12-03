@@ -87,4 +87,50 @@ ProtocolRequest parse_aimval_uri(std::wstring_view uri)
     return {};
 }
 
+std::string encode_launcher_request(std::string_view invite, std::string_view version,
+                                    bool notes)
+{
+    std::string text;
+    if (!invite.empty()) text += "join " + std::string(invite) + "\n";
+    if (notes) text += "updates " + std::string(version) + "\n";
+    return text;
+}
+
+bool parse_launcher_request(std::string_view text, LauncherRequest& request)
+{
+    bool applied = false;
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        auto line = text.substr(0, end);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (end == std::string_view::npos) {
+            text = {};
+        } else {
+            text.remove_prefix(end + 1);
+        }
+        if (line.starts_with("join ")) {
+            const auto uri = line.substr(5);
+            const std::wstring wide_uri(uri.begin(), uri.end());
+            const auto parsed = parse_aimval_uri(wide_uri);
+            if (parsed.kind == ProtocolRequest::Kind::join) {
+                request.join = true;
+                request.invite = "aimval://join/" + parsed.value;
+                applied = true;
+            }
+        } else if (line.starts_with("updates ")) {
+            const auto version = std::string(line.substr(8));
+            if (version.empty() || valid_version_token(version)) {
+                request.notes = true;
+                request.version = version;
+                applied = true;
+            }
+        } else if (line == "updates") {
+            request.notes = true;
+            request.version.clear();
+            applied = true;
+        }
+    }
+    return applied;
+}
+
 }  // namespace av::installer
