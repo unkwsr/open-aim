@@ -70,6 +70,17 @@ ProjectileWorld projectile_world(const fs::path& collision, std::span<const Tria
     return ProjectileWorld(triangles);
 }
 
+// port: app/site/next/js/Dc2Dm9E6.js:9 (default equip keybinds) @f74986c
+constexpr const char* equip_action(DrillWeaponSlot slot)
+{
+    switch (slot) {
+    case DrillWeaponSlot::primary: return "equipPrimary";
+    case DrillWeaponSlot::secondary: return "equipSecondary";
+    case DrillWeaponSlot::melee: return "equipMelee";
+    }
+    return "equipPrimary";
+}
+
 }
 
 DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
@@ -105,6 +116,116 @@ DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
         pack = find(weapon);
     }
     return {pack, pack.stem().string()};
+}
+
+// port: app/site/local/weapon-loadout.mjs (weaponSlot, fromDrill, select) @f74986c
+DrillLoadoutRules DrillLoadoutRules::load(const fs::path& file)
+{
+    const auto doc = av::read_json(file);
+    DrillLoadoutRules rules;
+    rules.sidearms = doc.at("sidearms").get<std::vector<std::string>>();
+    rules.secondaryWeapon = doc.at("secondaryWeapon").get<std::string>();
+    rules.meleeWeapon = doc.at("meleeWeapon").get<std::string>();
+    rules.meleeViewmodel = doc.at("meleeViewmodel").get<std::string>();
+    rules.meleeSkin = doc.at("meleeSkin").get<std::string>();
+    const auto& ready = doc.at("readySeconds");
+    rules.readySeconds = std::array{ready.at("primary").get<double>(),
+                                    ready.at("secondary").get<double>(),
+                                    ready.at("melee").get<double>()};
+    for (const auto& [weapon, seconds] : doc.at("weaponReadySeconds").items()) {
+        rules.weaponReadySeconds.emplace(weapon, seconds.get<double>());
+    }
+    if (rules.sidearms.empty() || rules.secondaryWeapon.empty() || rules.meleeWeapon.empty() ||
+        rules.meleeViewmodel.empty() || rules.meleeSkin.empty() ||
+        std::ranges::any_of(rules.readySeconds, [](double seconds) { return !(seconds >= 0); })) {
+        throw std::runtime_error("Invalid player-loadout.json");
+    }
+    return rules;
+}
+
+int DrillLoadoutRules::slot_for(std::string_view weapon) const
+{
+    if (weapon == meleeWeapon || weapon == "knife") {
+        return static_cast<int>(DrillWeaponSlot::melee);
+    }
+    return std::ranges::find(sidearms, weapon) != sidearms.end()
+        ? static_cast<int>(DrillWeaponSlot::secondary)
+        : static_cast<int>(DrillWeaponSlot::primary);
+}
+
+double DrillLoadoutRules::ready_seconds(int slot, const WeaponDefinition& definition) const
+{
+    if (definition.equipReadySeconds > 0) {
+        return definition.equipReadySeconds;
+    }
+    if (const auto found = weaponReadySeconds.find(definition.id);
+        found != weaponReadySeconds.end()) {
+        return found->second;
+    }
+    return readySeconds[std::clamp(slot, 0, static_cast<int>(readySeconds.size()) - 1)];
+}
+
+DrillLoadout::DrillLoadout(const WeaponRules& weapons, const DrillLoadoutRules& rules,
+                           const std::string& start)
+    : weapons_(&weapons), rules_(rules)
+{
+    slots_[static_cast<int>(DrillWeaponSlot::secondary)].weapon = rules_.secondaryWeapon;
+    slots_[static_cast<int>(DrillWeaponSlot::melee)].weapon = rules_.meleeWeapon;
+    const int slot = rules_.slot_for(start);
+    if (slot != static_cast<int>(DrillWeaponSlot::primary)) {
+        // A sidearm start leaves the primary slot empty, as upstream fromDrill does.
+        slots_[static_cast<int>(DrillWeaponSlot::primary)].weapon.clear();
+    }
+    slots_[slot].weapon = start;
+    active_ = slot;
+    for (auto& entry : slots_) {
+        if (!entry.weapon.empty()) {
+            entry.state = equip_weapon(weapons_->weapon(entry.weapon));
+        }
+    }
+}
+
+const std::string& DrillLoadout::active_weapon() const { return slots_[active_].weapon; }
+
+const std::string& DrillLoadout::weapon(int slot) const
+{
+    if (slot < 0 || slot >= static_cast<int>(slots_.size())) {
+        throw std::out_of_range("Drill weapon slot");
+    }
+    return slots_[slot].weapon;
+}
+
+std::string DrillLoadout::skin_key() const
+{
+    return active_ == static_cast<int>(DrillWeaponSlot::melee) ? rules_.meleeSkin
+                                                              : active_weapon();
+}
+
+std::string DrillLoadout::viewmodel_weapon() const
+{
+    return active_ == static_cast<int>(DrillWeaponSlot::melee) ? rules_.meleeViewmodel
+                                                              : active_weapon();
+}
+
+double DrillLoadout::ready_seconds() const
+{
+    return rules_.ready_seconds(active_, weapons_->weapon(active_weapon()));
+}
+
+std::optional<DrillLoadout::Selection> DrillLoadout::select(int slot,
+                                                           const WeaponState& live)
+{
+    if (slot < 0 || slot >= static_cast<int>(slots_.size())) {
+        return std::nullopt;
+    }
+    slots_[active_].state = live;
+    if (slot == active_ || slots_[slot].weapon.empty()) {
+        return std::nullopt;
+    }
+    active_ = slot;
+    const auto& definition = weapons_->weapon(slots_[slot].weapon);
+    return Selection{slot, slots_[slot].weapon, slots_[slot].state,
+                     rules_.ready_seconds(slot, definition)};
 }
 
 void DrillShotEffects::expire(double seconds)
@@ -153,6 +274,8 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank)
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_, {.rank = std::string(rank_ids.at(rank)),
                                         .botGround = &ground_}),
+      loadout_(weapons_, DrillLoadoutRules::load(rules_ / "player-loadout.json"),
+               drill_.doc.rules.weapon),
       previous_time_(round_.result().time),
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
@@ -171,6 +294,7 @@ void DrillSession::resume()
     held_.reset();
     click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
     ads_held_ = false;
+    pending_slot_.reset();
     intent_.zoom = 0;
     aim_spring_.reset();
     land_shake_.reset();
@@ -197,6 +321,14 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             jump_ |= bound("jump", edge.key);
             reload_ |= bound("reload", edge.key);
             alternate_ |= bound("ads", edge.key);
+            // port: app/site/next/js/OkAdunfX.js (beautified 433, equip slot actions) @f74986c
+            // An edge request, never a held-key repeat, keeps rebinding through player.binds.
+            for (const auto slot : {DrillWeaponSlot::primary, DrillWeaponSlot::secondary,
+                                    DrillWeaponSlot::melee}) {
+                if (bound(equip_action(slot), edge.key)) {
+                    pending_slot_ = static_cast<int>(slot);
+                }
+            }
         }
     }
     const auto pressed = [&](const char* action) {
@@ -246,6 +378,15 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     // Borrow at most one fixed tick so a fresh click can use this frame's eye and aim.
     const bool urgent = (click_ || alternate_) && tick_budget_ >= 0;
     while (!result().complete && (tick_budget_ >= tick_seconds || urgent)) {
+        // port: app/site/local/weapon-loadout.mjs (select) @f74986c
+        // port: app/site/next/js/CnrSARj_.js (switch request at the tick boundary) @f74986c
+        if (const auto requested = std::exchange(pending_slot_, std::nullopt)) {
+            if (auto selection = loadout_.select(*requested, round_.weapon_state())) {
+                round_.equip(selection->weapon, selection->state, selection->readySeconds);
+                equip_start_ = result().time;
+                equip_ready_ = equip_start_ + selection->readySeconds;
+            }
+        }
         auto input = intent_;
         input.fire = !release_fire_ && (click_ || intent_.fire);
         input.movement.jump = std::exchange(jump_, false);
@@ -330,8 +471,10 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         std::lerp(previous_.velocity.z, current_player.velocity.z, interp),
     };
     av::ViewmodelInput model;
-    model.seconds = static_cast<float>(std::lerp(previous_time_, result().time, interp));
-    model.equip_seconds = model.seconds;
+    const double seconds = std::lerp(previous_time_, result().time, interp);
+    model.seconds = static_cast<float>(seconds);
+    // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
+    model.equip_seconds = static_cast<float>(std::max(0.0, seconds - equip_start_));
     model.ads = static_cast<float>(std::lerp(previous_weapon_.adsAmount, gun.adsAmount, interp));
     if (weapon().runSpeed > 0) {
         model.moving = static_cast<float>(
@@ -380,6 +523,11 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         }
     }
     return model;
+}
+
+double DrillSession::equip_seconds() const
+{
+    return std::max(0.0, result().time - equip_start_);
 }
 
 av::CrosshairInput DrillSession::crosshair(unsigned height) const

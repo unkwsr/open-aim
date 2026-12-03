@@ -49,6 +49,8 @@ struct Options {
     int menu_tab{};
     bool use_menus{};
     bool rml_ui{true};
+    // Scripted 2, 3, 1 slot test through the play harness; never the real keyboard.
+    bool switch_test{};
     std::optional<PlayerSettings> player;
     std::filesystem::path settings_file;
     std::optional<std::string> language;

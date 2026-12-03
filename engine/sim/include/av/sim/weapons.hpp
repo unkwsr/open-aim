@@ -61,6 +61,8 @@ struct WeaponDefinition {
     double zoomLockSeconds = 0;
     bool unscopeAfterShot = false;
     bool canFire = false;
+    // Upstream aim-viewmodel equip: readySeconds gates firing, the clip only drives the pose.
+    double equipReadySeconds = 0;
     std::vector<ZoomLevel> levels;
     std::vector<DamageBand> damage;
     Penetration penetration;
@@ -107,6 +109,7 @@ struct WeaponState {
     std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
     std::int64_t reloadEndTick = 0;
     std::int64_t zoomUnlockTick = 0;
+    std::int64_t equipReadyTick = 0; // Firing waits for this tick after an equip.
     int magazine = 0;
     int burstRemaining = 0;
     int zoomLevel = 0;

@@ -239,6 +239,9 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         return {};
     }
     const auto& model = *weapon.model;
+    // port: app/site/next/js/CnrSARj_.js (equipTick) and aim-viewmodel equip readySeconds @f74986c
+    // The draw clip drives the pose only; firing waits for readySeconds after a switch.
+    const bool equipping = state.tick < state.equipReadyTick;
     const bool finiteAmmo = input.limitedAmmo || model.knifeBurst;
     const auto reload = [&] {
         state.reloadEndTick = state.tick + std::max<std::int64_t>(1,
@@ -246,7 +249,8 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         state.zoomUnlockTick = state.reloadEndTick - 1;
         state.zoomLevel = 0;
     };
-    if (input.reload && state.reloadEndTick == 0 && !input.blocked && weapon.reloadSeconds > 0
+    if (input.reload && state.reloadEndTick == 0 && !input.blocked && !equipping
+        && weapon.reloadSeconds > 0
         && weapon.reserveAmmo > 0 && (!finiteAmmo || state.magazine < weapon.magazineSize)) {
         // The upstream reload request runs before incrementing the simulation tick.
         reload();
@@ -268,7 +272,7 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         state.firedThisPress = false;
     }
     if (finiteAmmo && state.magazine <= 0 && state.reloadEndTick == 0 && !input.blocked
-        && weapon.reserveAmmo > 0) {
+        && !equipping && weapon.reserveAmmo > 0) {
         reload();
     }
     const bool burst = ads && model.burstShots > 0;
@@ -278,7 +282,7 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     const bool ready = !needsCadence || state.tick - state.lastFireTick >= cadence;
     const bool newPress = input.holdFire || !state.firedThisPress;
     std::optional<WeaponShot> result;
-    if (!input.blocked && ready && (continueBurst || (firing && newPress))) {
+    if (!input.blocked && !equipping && ready && (continueBurst || (firing && newPress))) {
         state.firedThisPress = true;
         state.burstRemaining = continueBurst ? state.burstRemaining - 1
             : burst ? model.burstShots - 1 : 0;

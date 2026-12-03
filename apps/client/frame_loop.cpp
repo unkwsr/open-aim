@@ -350,6 +350,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::array<unsigned, 2> scene_size{};
     std::optional<av::Viewmodel> viewmodel;
     DrillSkin drill_skin;
+    std::string viewmodel_weapon_id;
+    std::string active_skin;
     std::optional<DrillSession> drill;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::optional<OnlineSession> online;
@@ -512,6 +514,32 @@ nlohmann::json run(const Options& options, const Settings& settings,
             render_thread.reset();
         }
     };
+    // port: app/collection.js (equipped skin per weapon) @f74986c
+    // port: app/site/aim-viewmodel/knife.equip.json (melee draw) @f74986c
+    // Rebuild the pack for the active slot on the render-owning thread.
+    const auto refresh_viewmodel = [&](const DrillSession& session, std::uint64_t frame_id) {
+        const auto preference = session.skin_key();
+        auto selected = options.play_test
+            ? load_ui_preferences(ui_preferences_path(*options.output)).equipped_skin(preference)
+            : menus->ui_prefs().equipped_skin(preference);
+        if (preference == "melee" && selected == "default") {
+            // The Collection Tactical Knife has no pack; the generic knife pack stands in.
+            selected.clear();
+        }
+        const auto& weapon = session.viewmodel_weapon();
+        const auto skin = select_drill_skin(root, {weapon.begin(), weapon.end()},
+                                            {selected.begin(), selected.end()});
+        if (skin.pack.empty()) {
+            return;
+        }
+        if (render_thread) {
+            // The render thread may be drawing; rebuild only while it holds no frame.
+            render_thread->flush();
+            render_thread.emplace(settings.lag, draw, frame_id ? frame_id - 1 : 0);
+        }
+        viewmodel.emplace(renderer.device(), skin.pack, root, skin.id);
+        active_skin = skin.id;
+    };
     bool record_saved = false;
     const auto show_results = [&] {
         const auto& result = drill->result();
@@ -546,6 +574,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool awaiting_agent_release = false;
     unsigned menu_frames = 0;
     unsigned flow_step = 0;
+    // Scripted 2, 3, 1 slot test. Each stage sends a real bind edge through apply_input.
+    struct SwitchStage {
+        const char* action;
+        const char* signal;
+        double press;
+        double capture;
+    };
+    constexpr std::array switch_stages{
+        SwitchStage{"equipSecondary", "secondary", 1., 1.35},
+        SwitchStage{"equipMelee", "melee", 2., 2.35},
+        SwitchStage{"equipPrimary", "primary", 3., 3.35},
+    };
+    std::size_t switch_stage{};
+    bool switch_down{}, switch_up{};
+    nlohmann::json switches = nlohmann::json::array();
     bool first_game_frame = false;
     std::uint64_t previous_frame_time{};
     std::uint64_t round_started{}, results_started{};
@@ -728,6 +771,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const int rank = menus->settings().rank;
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank);
+                            viewmodel_weapon_id = drill->viewmodel_weapon();
+                            active_skin = drill_skin.id;
                             if (!drill_draw) {
                                 drill_draw.emplace(renderer.device(), root);
                             }
@@ -778,9 +823,38 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         frame.trace.record(FrameStep::drain);
         const auto& raw = input.drain(options.capture);
-        const auto scripted = options.play_test && !options.play_test_fixed_step
+        av::InputSample switch_sample;
+        if (options.switch_test && drill && switch_stage < switch_stages.size()) {
+            const auto& stage = switch_stages[switch_stage];
+            const double now = drill->result().time;
+            const auto key = menus->settings().binds.at(stage.action).at(0).get<unsigned>();
+            if (!switch_down && now >= stage.press) {
+                switch_sample.edges.push_back({key, true, 0});
+                switch_down = true;
+            } else if (switch_down && !switch_up && now >= stage.press + .1) {
+                switch_sample.edges.push_back({key, false, 0});
+                switch_up = true;
+            } else if (switch_up && now >= stage.capture) {
+                switches.push_back({{"action", stage.action},
+                                    {"slot", drill->active_slot()},
+                                    {"weapon", drill->active_weapon()},
+                                    {"viewmodel_weapon", drill->viewmodel_weapon()},
+                                    {"skin", active_skin},
+                                    {"equip_seconds", drill->equip_seconds()},
+                                    {"ready_seconds", drill->weapon_ready_seconds()},
+                                    {"magazine", drill->magazine()},
+                                    {"shots", drill->result().shots}});
+                test_signal(stage.signal);
+                Sleep(300); // Hold the drawn slot for the external window capture.
+                ++switch_stage;
+                switch_down = switch_up = false;
+            }
+        }
+        const auto scripted = options.play_test && !options.switch_test &&
+                              !options.play_test_fixed_step
             ? drill->scripted_input(menus->settings(), settings) : av::InputSample{};
-        const auto& sample = options.play_test ? scripted : raw;
+        const auto& sample = options.switch_test ? switch_sample
+            : options.play_test ? scripted : raw;
         marker(frame, FrameStep::input_sample, LatencyMarker::input_sample);
         if (awaiting_escape_release && !(GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
             awaiting_escape_release = false;
@@ -851,7 +925,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto now = av::monotonic_ns();
             const bool fast_test = options.play_test && !options.smoke &&
                                    now - round_started > 2'500'000'000;
-            const auto elapsed = options.play_test_fixed_step ? av::sim::tick_seconds
+            const auto elapsed = options.play_test_fixed_step || options.switch_test
+                ? av::sim::tick_seconds
                 : fast_test ? .1
                 : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
             previous_frame_time = now;
@@ -860,6 +935,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             drill->advance(elapsed, audio ? &*audio : nullptr);
             const double alpha = drill->alpha();
+            if (drill->viewmodel_weapon() != viewmodel_weapon_id) {
+                viewmodel_weapon_id = drill->viewmodel_weapon();
+                refresh_viewmodel(*drill, id);
+            }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
             frame.weapon = drill->weapon_view(alpha);
             frame.weapon.left_handed = left_handed;
@@ -1028,7 +1107,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                            {"volume", menus->settings().volume}, {"scene_size", scene_size},
                            {"viewmodel_skin", drill_skin.id},
                            {"viewmodel_pack", drill_skin.pack.generic_string()},
-                           {"impact_decals", drill->shot_effects().decals().size()}};
+                           {"impact_decals", drill->shot_effects().decals().size()},
+                           {"loadout", {
+                               {"slot", drill->active_slot()},
+                               {"weapon", drill->active_weapon()},
+                               {"viewmodel_weapon", drill->viewmodel_weapon()},
+                               {"skin", active_skin},
+                               {"primary", drill->slot_weapon(0)},
+                               {"secondary", drill->slot_weapon(1)},
+                               {"melee", drill->slot_weapon(2)},
+                               {"equip_seconds", drill->equip_seconds()},
+                               {"ready_seconds", drill->weapon_ready_seconds()},
+                               {"equip_cues", audio ? audio->equip_cues : 0}}}};
+        if (options.switch_test) {
+            report["switch_test"] = switches;
+        }
     }
     return report;
 }

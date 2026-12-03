@@ -50,6 +50,13 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         airborne_ = !round.player().grounded;
         airborne_height_ = pose.feet.y;
     }
+    // Upstream weapon state publishes equipAt from equipTick, so one cue per slot switch.
+    // Source: app/site/next/js/OkAdunfX.js:433 @ f74986c.
+    if (const auto swaps = round.equip_count(); swaps != equip_count_) {
+        emit(Cue::equip);
+        ++equip_cues;
+        equip_count_ = swaps;
+    }
     // Upstream app/site/next/js/OkAdunfX.js:33,841 @ f74986c (t1 and Jp).
     const auto& player = round.player();
     const bool airborne = !player.grounded;

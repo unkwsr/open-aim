@@ -132,6 +132,10 @@ WeaponDefinition read_weapon(const json& source, const json& shared, const json&
     weapon.canFire = source.at("canFire");
     const auto& penetration = source.at("penetration");
     weapon.penetration = {penetration.at("stopping"), penetration.at("power")};
+    // port: app/site/aim-viewmodel/<weapon>.equip.json readySeconds @f74986c
+    if (const auto& equip = source.at("viewmodelEquip"); !equip.is_null()) {
+        weapon.equipReadySeconds = equip.at("readySeconds");
+    }
     if (!weapon.canFire) {
         return weapon;
     }

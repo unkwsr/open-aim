@@ -68,6 +68,134 @@ TEST_CASE("Playfix drill loading falls back to the base pack for absent or inval
     }
 }
 
+TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
+{
+    const auto rules_dir = source / "data/rulesets";
+    const auto weapons = WeaponRules::load(rules_dir / "upstream-weapons.json",
+                                          rules_dir / "upstream.json");
+    const auto rules = DrillLoadoutRules::load(rules_dir / "player-loadout.json");
+    DrillLoadout loadout(weapons, rules, "vandal");
+    CHECK(loadout.active() == static_cast<int>(DrillWeaponSlot::primary));
+    CHECK(loadout.active_weapon() == "vandal");
+    CHECK(loadout.weapon(1) == "classic");
+    CHECK(loadout.weapon(2) == "melee");
+    CHECK(loadout.skin_key() == "vandal");
+    CHECK(loadout.viewmodel_weapon() == "vandal");
+    CHECK(loadout.ready_seconds() == doctest::Approx(1));
+
+    auto live = equip_weapon(weapons.weapon("vandal"));
+    live.magazine = 7;
+    const auto secondary = loadout.select(1, live);
+    REQUIRE(secondary);
+    CHECK(secondary->weapon == "classic");
+    CHECK(secondary->state.magazine == weapons.weapon("classic").magazineSize);
+    CHECK(secondary->readySeconds == doctest::Approx(1));
+
+    auto classic = secondary->state;
+    classic.magazine = 3;
+    const auto melee = loadout.select(2, classic);
+    REQUIRE(melee);
+    CHECK(melee->weapon == "melee");
+    CHECK(melee->readySeconds == doctest::Approx(.6));
+    CHECK(loadout.skin_key() == "melee");
+    CHECK(loadout.viewmodel_weapon() == "knife");
+    CHECK_FALSE(loadout.select(2, melee->state));
+    CHECK(loadout.active() == static_cast<int>(DrillWeaponSlot::melee));
+
+    const auto primary = loadout.select(0, melee->state);
+    REQUIRE(primary);
+    CHECK(primary->weapon == "vandal");
+    CHECK(primary->state.magazine == 7);
+    const auto again = loadout.select(1, primary->state);
+    REQUIRE(again);
+    CHECK(again->state.magazine == 3);
+
+    // Upstream fromDrill leaves the primary slot empty when a sidearm starts the drill.
+    DrillLoadout sidearm(weapons, rules, "sheriff");
+    CHECK(sidearm.active() == static_cast<int>(DrillWeaponSlot::secondary));
+    CHECK(sidearm.weapon(0).empty());
+    CHECK(sidearm.weapon(1) == "sheriff");
+    CHECK_FALSE(sidearm.select(0, equip_weapon(weapons.weapon("sheriff"))));
+    CHECK(sidearm.active() == static_cast<int>(DrillWeaponSlot::secondary));
+}
+
+TEST_CASE("Playfix drill session switches on bind edges, gates fire and cues once")
+{
+    DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+    const auto key = [&](const char* action) {
+        return player.binds.at(action).at(0).get<unsigned>();
+    };
+    const auto press = [&](const char* action) {
+        av::InputSample down, up;
+        down.edges.push_back({key(action), true, 0});
+        session.apply_input(down, player, settings);
+        up.edges.push_back({key(action), false, 0});
+        session.apply_input(up, player, settings);
+    };
+    DrillAudio audio(source, false, "default-vandal");
+    session.advance(tick_seconds, &audio);
+    CHECK(session.active_weapon() == "vandal");
+    CHECK(audio.equip_cues == 0);
+
+    press("equipSecondary");
+    session.advance(tick_seconds, &audio);
+    CHECK(session.active_slot() == static_cast<int>(DrillWeaponSlot::secondary));
+    CHECK(session.active_weapon() == "classic");
+    CHECK(session.weapon_ready_seconds() == doctest::Approx(1));
+    CHECK(audio.equip_cues == 1);
+
+    av::InputSample hold;
+    hold.edges.push_back({key("fire"), true, 0});
+    session.apply_input(hold, player, settings);
+    const auto shots = session.result().shots;
+    session.advance(.5, &audio);
+    CHECK(session.result().shots == shots);
+    session.advance(.6, &audio);
+    CHECK(session.result().shots > shots);
+
+    press("equipMelee");
+    session.advance(tick_seconds, &audio);
+    CHECK(session.active_slot() == static_cast<int>(DrillWeaponSlot::melee));
+    CHECK(session.active_weapon() == "melee");
+    CHECK(session.skin_key() == "melee");
+    CHECK(session.viewmodel_weapon() == "knife");
+    CHECK(session.weapon_ready_seconds() == doctest::Approx(.6));
+    CHECK(audio.equip_cues == 2);
+    CHECK(session.slot_weapon(1) == "classic");
+
+    press("equipPrimary");
+    session.advance(tick_seconds, &audio);
+    CHECK(session.active_weapon() == "vandal");
+    CHECK(audio.equip_cues == 3);
+    session.advance(.5, &audio);
+    CHECK(audio.equip_cues == 3);
+
+    // A rebound equip key still reaches the slot, so player.binds stays the source.
+    player.binds["equipSecondary"] = nlohmann::json::array({57});
+    press("equipSecondary");
+    session.advance(tick_seconds, &audio);
+    CHECK(session.active_slot() == static_cast<int>(DrillWeaponSlot::secondary));
+    CHECK(audio.equip_cues == 4);
+}
+
+TEST_CASE("Playfix drill viewmodel packs resolve the Classic and the melee knife")
+{
+    const auto classic = select_drill_skin(source, L"classic", L"default");
+    if (classic.pack.empty()) {
+        MESSAGE("Classic pack check requires the imported viewmodels");
+        return;
+    }
+    CHECK(classic.pack.filename() == "classic.pack");
+    const auto knife = select_drill_skin(source, L"knife", L"default");
+    REQUIRE_FALSE(knife.pack.empty());
+    CHECK(knife.pack.filename() == "knife.pack");
+}
+
 TEST_CASE("Playfix wall impact normals and round-scoped effects follow a resolved pellet")
 {
     const auto rules_dir = source / "data/rulesets";

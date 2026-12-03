@@ -7,6 +7,12 @@
 #include "crosshair.hpp"
 #include "viewmodel/procedural.hpp"
 
+#include <array>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
 namespace aimval {
 
 struct DrillSkin {
@@ -16,6 +22,61 @@ struct DrillSkin {
 
 [[nodiscard]] DrillSkin select_drill_skin(const std::filesystem::path& root,
     const std::wstring& weapon, const std::wstring& selected);
+
+enum class DrillWeaponSlot : int { primary = 0, secondary = 1, melee = 2 };
+
+// port: app/site/local/weapon-loadout.mjs (weaponSlot) @f74986c
+// port: app/site/next/js/Dc2Dm9E6.js:9 (equip keybinds and draw time descriptions) @f74986c
+struct DrillLoadoutRules {
+    std::vector<std::string> sidearms;
+    std::array<double, 3> readySeconds{};
+    std::map<std::string, double, std::less<>> weaponReadySeconds;
+    std::string secondaryWeapon;
+    std::string meleeWeapon;
+    std::string meleeViewmodel;
+    std::string meleeSkin;
+
+    [[nodiscard]] static DrillLoadoutRules load(const std::filesystem::path& file);
+    [[nodiscard]] int slot_for(std::string_view weapon) const;
+    [[nodiscard]] double ready_seconds(int slot, const av::sim::WeaponDefinition&) const;
+};
+
+// port: app/site/local/weapon-loadout.mjs (weaponSlot, fromDrill, select) @f74986c
+// The client loadout. Melee is an overlay slot that never replaces either gun.
+class DrillLoadout {
+public:
+    struct Selection {
+        int slot;
+        std::string weapon;
+        av::sim::WeaponState state;
+        double readySeconds;
+    };
+
+    DrillLoadout(const av::sim::WeaponRules& weapons, const DrillLoadoutRules& rules,
+                 const std::string& start);
+
+    [[nodiscard]] int active() const { return active_; }
+    [[nodiscard]] const std::string& active_weapon() const;
+    [[nodiscard]] const std::string& weapon(int slot) const;
+    // Collection key for the equipped skin family.
+    [[nodiscard]] std::string skin_key() const;
+    // Pack id to fall back to when the Collection item has no exact pack.
+    [[nodiscard]] std::string viewmodel_weapon() const;
+    [[nodiscard]] double ready_seconds() const;
+    // Store the live state in the active slot. An empty or current slot returns nothing.
+    [[nodiscard]] std::optional<Selection> select(int slot, const av::sim::WeaponState& live);
+
+private:
+    struct Slot {
+        std::string weapon;
+        av::sim::WeaponState state;
+    };
+
+    const av::sim::WeaponRules* weapons_;
+    DrillLoadoutRules rules_;
+    std::array<Slot, 3> slots_;
+    int active_ = 0;
+};
 
 struct DrillTracer {
     av::sim::Vec3 start, end;
@@ -73,6 +134,17 @@ public:
     [[nodiscard]] av::InputSample scripted_input(const PlayerSettings&, const Settings&);
     [[nodiscard]] bool script_seeing_target() const { return script_target_since_.has_value(); }
 
+    // port: app/site/local/weapon-loadout.mjs (select, held) @f74986c
+    [[nodiscard]] int active_slot() const { return loadout_.active(); }
+    [[nodiscard]] const std::string& active_weapon() const { return loadout_.active_weapon(); }
+    [[nodiscard]] const std::string& slot_weapon(int slot) const { return loadout_.weapon(slot); }
+    [[nodiscard]] std::string skin_key() const { return loadout_.skin_key(); }
+    [[nodiscard]] std::string viewmodel_weapon() const { return loadout_.viewmodel_weapon(); }
+    [[nodiscard]] double weapon_ready_seconds() const { return loadout_.ready_seconds(); }
+    [[nodiscard]] double equip_seconds() const;
+    [[nodiscard]] double equip_ready_at() const { return equip_ready_; }
+    [[nodiscard]] int magazine() const { return round_.weapon_state().magazine; }
+
 private:
     std::filesystem::path rules_;
     av::sim::DrillFile drill_;
@@ -84,6 +156,9 @@ private:
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
     av::sim::DrillRound round_;
+    DrillLoadout loadout_;
+    std::optional<int> pending_slot_;
+    double equip_start_{}, equip_ready_{};
     DrillShotEffects shot_effects_;
     av::ViewAngles view_;
     av::sim::DrillInput intent_;

@@ -16,6 +16,8 @@ public:
     [[nodiscard]] const av::audio::Bank& bank() const noexcept { return bank_; }
     av::audio::Mixer mixer;
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> played{};
+    // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
+    std::uint64_t equip_cues{};
 
 private:
     av::audio::Bank bank_;
@@ -23,6 +25,7 @@ private:
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     bool equipped_{};
+    std::uint32_t equip_count_{};
     bool airborne_{};
     double airborne_height_{}, step_time_{};
 };

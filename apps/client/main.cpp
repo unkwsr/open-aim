@@ -133,6 +133,8 @@ Options parse(int argc, wchar_t** argv)
             result.play_test = std::filesystem::path(arg()).string();
         } else if (flag == L"--play-test-fixed-step") {
             result.play_test_fixed_step = true;
+        } else if (flag == L"--switch-test") {
+            result.switch_test = true;
         } else if (flag == L"--lang") {
             result.language = std::filesystem::path(arg()).string();
         } else if (flag == L"--menu-screen") {
@@ -212,6 +214,9 @@ Options parse(int argc, wchar_t** argv)
     }
     if (result.play_test_fixed_step && (!result.play_test || !result.smoke)) {
         throw std::runtime_error("--play-test-fixed-step requires --play-test and --smoke");
+    }
+    if (result.switch_test && !result.play_test) {
+        throw std::runtime_error("--switch-test requires --play-test");
     }
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
@@ -387,9 +392,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                                   report.at("marker_order_ok") != true)) {
             return 1;
         }
-        if (options.play_test && !options.smoke &&
+        if (options.play_test && !options.smoke && !options.switch_test &&
             (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||
              report.at("drill").at("hits") == 0 || report.at("drill").at("record_saved") != true)) {
+            return 1;
+        }
+        if (options.switch_test &&
+            (report.at("marker_order_ok") != true || report.at("switch_test").size() != 3)) {
             return 1;
         }
         return options.smoke && (report.at("frames") != options.frames ||

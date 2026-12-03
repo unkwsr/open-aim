@@ -202,10 +202,15 @@ public:
     ~DrillRound();
 
     void step(const DrillInput& input);
+    // port: app/site/local/weapon-loadout.mjs (select) @f74986c
+    // port: app/site/next/js/CnrSARj_.js (switch request and equipTick) @f74986c
+    // Apply a slot switch at a tick boundary. The caller owns the inactive slots.
+    void equip(std::string_view weapon, WeaponState state, double readySeconds);
     [[nodiscard]] std::uint64_t tick() const;
     [[nodiscard]] const PlayerState& player() const;
     [[nodiscard]] const WeaponState& weapon_state() const;
     [[nodiscard]] const WeaponDefinition& weapon() const;
+    [[nodiscard]] std::uint32_t equip_count() const;
     [[nodiscard]] MovementPose pose() const;
     [[nodiscard]] const DrillResult& result() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;

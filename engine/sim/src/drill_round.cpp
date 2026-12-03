@@ -96,7 +96,7 @@ struct DrillRound::State {
     DrillFile drill;
     Settings tuning;
     json rules;
-    const WeaponDefinition& weapon;
+    const WeaponDefinition* weapon;
     WeaponState gun;
     ShotRandom random;
     PlayerState player;
@@ -115,6 +115,7 @@ struct DrillRound::State {
     std::vector<DrillBodies::Shapes> shapes;
     std::vector<ShotTarget> targets;
     std::int64_t tick = 0, lastKill = -1, lastHurt = -1;
+    std::uint32_t equipCount = 0;
     std::uint32_t lastId = 0;
     std::size_t misses = 0, expired = 0;
     double killScore = 0, reactionScore = 0, coverage = 0;
@@ -132,8 +133,8 @@ struct DrillRound::State {
         : bodies(bodyRules), movement(movementRules), weapons(weaponRules), collision(pawn),
           projectiles(bullets), botGround(options.botGround ? *options.botGround : bullets),
           drill(std::move(file)),
-          rules(av::read_json(drillRules)), weapon(weapons.weapon(drill.doc.rules.weapon)),
-          gun(equip_weapon(weapon)), random(seed(options))
+          rules(av::read_json(drillRules)), weapon(&weapons.weapon(drill.doc.rules.weapon)),
+          gun(equip_weapon(*weapon)), random(seed(options))
     {
         tuning = settings(rules, av::read_json(drillRules.parent_path() / "upstream.json"));
         apply_rank(drill, rules, options, result);
@@ -182,6 +183,27 @@ struct DrillRound::State {
         blind = {};
         player.position = point(spawn.position);
         player.view.yaw = spawn.yaw;
+    }
+
+    // port: app/site/local/weapon-loadout.mjs (select) @f74986c
+    // port: app/site/next/js/CnrSARj_.js (switch request and equipTick) @f74986c
+    void equip(std::string_view id, WeaponState state, double readySeconds)
+    {
+        weapon = &weapons.weapon(id);
+        state.tick = tick;
+        state.zoomLevel = 0;
+        state.adsAmount = 0;
+        state.zoomMagnification = state.zoomFrom = state.zoomTarget = 1;
+        state.zoomAmount = 1;
+        state.zoomDuration = 0;
+        state.zoomUnlockTick = 0;
+        state.reloadEndTick = 0;
+        state.burstRemaining = 0;
+        state.firedThisPress = false;
+        state.equipReadyTick = tick + std::max<std::int64_t>(0,
+            std::llround(readySeconds * tick_rate));
+        gun = state;
+        ++equipCount;
     }
 
     void make_targets()
@@ -238,7 +260,7 @@ struct DrillRound::State {
         ++result.shots;
         result.shootingErrors.push_back({static_cast<std::uint64_t>(tick),
                                         gun.movementError, shot.firingDegrees});
-        resolved = resolve_weapon_shot(projectiles, weapons, weapon, shot, targets);
+        resolved = resolve_weapon_shot(projectiles, weapons, *weapon, shot, targets);
         const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
         for (const auto& pellet : resolved.pellets) {
             const auto damage = [&](const ShotImpact& hit) {
@@ -255,7 +277,7 @@ struct DrillRound::State {
                 bot->view.health -= hit.damage;
                 if (bot->view.health <= 0) {
                     killed(*bot);
-                    refill_weapon_on_kill(gun, weapon, shot);
+                    refill_weapon_on_kill(gun, *weapon, shot);
                 } else if (bot->actor->hitSlow.value_or(false)) {
                     const int type = hit.wallMultiplier < 1 ? 2
                         : shot.pelletCount > 1 && hit.distance > tuning.tagFarMeters ? 1 : 0;
@@ -410,14 +432,14 @@ struct DrillRound::State {
         ++tick;
         const auto& scene = drill.doc.rules;
         const bool movable = scene.playerMovable;
-        update_weapon_zoom(gun, weapon, input.zoom);
+        update_weapon_zoom(gun, *weapon, input.zoom);
         auto move = input.movement;
         if (!movable) {
             move = {};
             move.view = input.movement.view;
         }
         movement.step(player, move, collision,
-                      {weapon.runSpeed, weapon_movement_ratio(gun, weapon)});
+                      {weapon->runSpeed, weapon_movement_ratio(gun, *weapon)});
         if (player.inKillVolume) {
             result.fell = true;
             if (scene.playerDeath == "endRound") {
@@ -463,7 +485,7 @@ struct DrillRound::State {
         fire.limitedAmmo = scene.limitedAmmo.value_or(false);
         fire.movable = movable;
         fire.crouchHeld = move.crouch;
-        const auto shot = step_weapon(gun, weapon, fire, player, eye, random);
+        const auto shot = step_weapon(gun, *weapon, fire, player, eye, random);
         if ((tracking && input.fire) || shot) {
             make_targets();
         }
@@ -522,10 +544,15 @@ DrillRound::DrillRound(DrillFile file, const std::filesystem::path& drillRules,
 
 DrillRound::~DrillRound() = default;
 void DrillRound::step(const DrillInput& input) { state_->step(input); }
+void DrillRound::equip(std::string_view weapon, WeaponState state, double readySeconds)
+{
+    state_->equip(weapon, state, readySeconds);
+}
 std::uint64_t DrillRound::tick() const { return state_->tick; }
 const PlayerState& DrillRound::player() const { return state_->player; }
 const WeaponState& DrillRound::weapon_state() const { return state_->gun; }
-const WeaponDefinition& DrillRound::weapon() const { return state_->weapon; }
+const WeaponDefinition& DrillRound::weapon() const { return *state_->weapon; }
+std::uint32_t DrillRound::equip_count() const { return state_->equipCount; }
 MovementPose DrillRound::pose() const
 {
     return state_->movement.interpolate(state_->player, state_->player, 1);
