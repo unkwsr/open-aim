@@ -64,7 +64,18 @@ Pixel vs_main(Vertex v) {
         float3 along;
         float3 across;
         if (axis.w > .5) {
+            // Sprites keep the authored axis in the plane that faces the camera. A muzzle flash
+            // points down the barrel, which is nearly straight away from the camera; using the raw
+            // 3D axis foreshortens its length to nothing and leaves the width axis to dominate, so
+            // the flame reads as rotated across the barrel. Beams stay in 3D space.
             along = normalize(mul((float3x3)world, axis.xyz));
+            if (mode.y < 1.5) {
+                along = along - eye * dot(along, eye);
+                if (dot(along, along) < 1e-6) {
+                    along = cross(float3(1, 0, 0), eye);
+                }
+                along = normalize(along);
+            }
             across = normalize(cross(along, eye));
         } else {
             across = float3(1, 0, 0);

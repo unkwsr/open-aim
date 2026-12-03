@@ -130,6 +130,10 @@ struct SkinEntry {
 };
 [[nodiscard]] std::optional<SkinEntry> find_skin(const nlohmann::json& registry, std::string_view id);
 
+// Resolves an effect's bone index in a gun skeleton. Muzzle effects fall back to MuzzlePoint on
+// rigs that only carry that name. Returns -1 when neither exists.
+[[nodiscard]] int find_effect_bone(std::span<const std::string> names, std::string_view bone);
+
 // Reads data/skins/<family>.vfx.json for one chroma key (standard, green, white, blue). Effect
 // colors are objects keyed by chroma, or one value for every chroma.
 [[nodiscard]] Descriptor parse_descriptor(const nlohmann::json& document, std::string_view chroma);

@@ -102,7 +102,10 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
   `light` and `decal` from SKINS_VFX.md are not built.
 - `bone`, `location` (cm), `rotation` (roll, pitch, yaw degrees), `size`: Unreal values. The renderer
   places them as `T(S*loc) * (S R S) * diag(size)` in the bone frame, S mirroring Y, on top of the bone
-  world matrix. Take values from the emitter modules, not from a screenshot.
+  world matrix. Take values from the emitter modules, not from a screenshot. Muzzle effects use
+  `"bone": "Muzzle"` (`MuzzlePoint` on rigs that only have that) with a small `location` offset, so
+  they follow the fire animation, ADS and handedness; for a flash that points down the barrel use
+  `"axis": "x"`, which the sprite keeps in the plane facing the camera.
 - `layers`: up to three alpha masks multiplied (or added) with scale, offset, scroll per second, rotate in
   turns and power, like the material parameters. `center: false` scales from the texture origin
   (VALORANT's `UVScale Scale Center = false`); the default scales about `(0.5, 0.5)`. `srgb: true`

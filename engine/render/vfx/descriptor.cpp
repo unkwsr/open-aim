@@ -119,6 +119,23 @@ std::optional<SkinEntry> find_skin(const json& registry, std::string_view id)
     return std::nullopt;
 }
 
+int find_effect_bone(std::span<const std::string> names, std::string_view bone)
+{
+    const auto find = [&](std::string_view name) -> int {
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (names[i] == name) {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    };
+    if (const int index = find(bone); index >= 0) {
+        return index;
+    }
+    // Muzzle effects ride the animated Muzzle bone; some rigs only carry MuzzlePoint.
+    return bone == "Muzzle" ? find("MuzzlePoint") : -1;
+}
+
 Descriptor parse_descriptor(const json& document, std::string_view chroma)
 {
     Descriptor result;

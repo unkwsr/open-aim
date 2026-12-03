@@ -33,6 +33,22 @@ struct Frame {
     float ads{};
 };
 
+// One effect's resolved placement in view space, for the dev diagnostic and tests. `center` is the
+// effect origin and `long_axis` the direction of an axis locked sprite or beam; both empty when the
+// effect's bone is missing from the rig.
+struct Placement {
+    std::string effect;
+    std::string bone;      // resolved bone name (Muzzle falls back to MuzzlePoint)
+    glm::vec3 center{0};
+    glm::vec3 long_axis{0};
+    glm::vec2 extent{1};   // sprite width, length in cm; beam width, length
+    float pivot{};
+    bool sprite{};
+    bool axis_locked{};
+    bool active{};
+    float life{1};         // remaining lifetime fraction
+};
+
 class System {
 public:
     // `meshes` is the skin's vfx.json (mesh table and offsets), `mesh_bytes` its binary.
@@ -53,6 +69,9 @@ public:
 
     // Effects drawn by the last call, for tests and the dev overlay.
     [[nodiscard]] const std::vector<std::string>& drawn() const noexcept { return drawn_; }
+
+    // Resolves every descriptor effect against the frame without drawing (AIMVAL_VFX_DIAG).
+    [[nodiscard]] std::vector<Placement> placements(const Frame& frame) const;
 
     // Bones whose idle motion must survive other clips (Descriptor::idle_bones).
     [[nodiscard]] const std::vector<std::string>& idle_bones() const noexcept { return idle_bones_; }

@@ -15,7 +15,11 @@
 #include <wrl/client.h>
 
 #include <array>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <optional>
+#include <sstream>
 #include <unordered_map>
 
 namespace av {
@@ -196,6 +200,118 @@ std::string graph_stem(std::string_view id)
         }
     }
     return std::string(id);
+}
+
+std::string vector_text(glm::vec3 value)
+{
+    std::ostringstream text;
+    text << '[' << std::fixed << std::setprecision(3) << value.x << ',' << value.y << ','
+         << value.z << ']';
+    return text.str();
+}
+
+float angle_degrees(glm::vec3 a, glm::vec3 b)
+{
+    if (glm::length(a) < 1e-6f || glm::length(b) < 1e-6f) {
+        return 0;
+    }
+    const float cosine = std::clamp(glm::dot(glm::normalize(a), glm::normalize(b)), -1.f, 1.f);
+    return glm::degrees(std::acos(cosine));
+}
+
+// Prints the animated bone frame and effect placements for AIMVAL_VFX_DIAG. View space is meters,
+// the camera at the origin looking down -Z, so more negative Z is further down the barrel.
+void write_placement_diag(const char* path, const Rig& gun, const std::vector<glm::mat4>& world,
+                          const glm::mat4& mount, const glm::mat4& projection, unsigned width,
+                          unsigned height, const std::vector<vfx::Placement>& placements)
+{
+    if (gun.names.size() != world.size()) {
+        return;
+    }
+    std::ofstream out(path, std::ios::app);
+    if (!out) {
+        return;
+    }
+    // View space meters to pixels, the same projection the sprite shader uses.
+    const auto project = [&](glm::vec3 point) {
+        const auto clip = projection * glm::vec4{point, 1};
+        const auto safe = std::abs(clip.w) > 1e-6f ? clip.w : 1e-6f;
+        out << '[' << std::fixed << std::setprecision(0) << (clip.x / safe * .5f + .5f) * width
+            << ',' << (.5f - clip.y / safe * .5f) * height << ']';
+    };
+    const auto bone_frame = [&](std::string_view name, glm::mat4& frame) {
+        const auto index = gun.index(name);
+        if (index < 0) {
+            return false;
+        }
+        frame = mount * world[static_cast<std::size_t>(index)];
+        return true;
+    };
+    glm::mat4 muzzle{1};
+    glm::mat4 root{1};
+    const bool has_muzzle = bone_frame("Muzzle", muzzle) || bone_frame("MuzzlePoint", muzzle);
+    const bool has_root = bone_frame("Root", root);
+    const auto muzzle_origin = glm::vec3{muzzle[3]};
+    const auto barrel = has_root && has_muzzle
+        ? muzzle_origin - glm::vec3{root[3]} : glm::vec3{0};
+    out << "diag muzzle_origin=" << vector_text(muzzle_origin) << " root_origin="
+        << vector_text(glm::vec3{root[3]}) << " barrel_axis=" << vector_text(barrel) << '\n';
+    const std::array<std::string_view, 3> names{"x", "y", "z"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto axis = glm::normalize(glm::vec3{muzzle[i]});
+        out << "diag muzzle_axis_" << names[i] << '=' << vector_text(axis)
+            << " barrel_angle=" << std::fixed << std::setprecision(1)
+            << angle_degrees(axis, barrel) << '\n';
+    }
+    for (const auto& placement : placements) {
+        if (!placement.effect.starts_with("muzzle")) {
+            continue;
+        }
+        const auto delta = placement.center - muzzle_origin;
+        out << "diag effect=" << placement.effect << " bone=" << placement.bone
+            << " active=" << (placement.active ? 1 : 0) << " life=" << std::fixed
+            << std::setprecision(2) << placement.life << " center="
+            << vector_text(placement.center) << " long_axis=" << vector_text(placement.long_axis)
+            << " delta_from_muzzle=" << vector_text(delta) << " long_axis_barrel_angle="
+            << std::setprecision(1) << angle_degrees(placement.long_axis, barrel) << '\n';
+        // Reproduce the shader's billboard so the quad can be compared with the rendered flame.
+        // A sprite projects an axis locked long axis into the camera facing plane; a beam does not.
+        const auto eye = glm::normalize(placement.center);
+        glm::vec3 along{0, 1, 0};
+        glm::vec3 across{1, 0, 0};
+        if (placement.axis_locked) {
+            along = placement.long_axis;
+            if (placement.sprite) {
+                along = along - eye * glm::dot(along, eye);
+                if (glm::length(along) < 1e-3f) {
+                    along = glm::cross(glm::vec3{1, 0, 0}, eye);
+                }
+                along = glm::normalize(along);
+            }
+            across = glm::normalize(glm::cross(along, eye));
+        }
+        const auto length = placement.extent.y * .01f;
+        const auto width_cm = placement.extent.x * .01f;
+        out << "diag quad along=" << vector_text(along) << " across=" << vector_text(across)
+            << " corners=";
+        if (placement.sprite) {
+            // uv (0,0), (1,0), (0,1), (1,1) through the sprite branch of vs_main.
+            for (const auto [u, v] : {std::pair{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}, {1.f, 1.f}}) {
+                project(placement.center + across * (u - .5f) * width_cm +
+                        along * (.5f - v + placement.pivot) * length);
+                out << ' ';
+            }
+        } else {
+            for (const auto [t, side] : {std::pair{0.f, -.5f}, {1.f, -.5f}, {0.f, .5f},
+                                         {1.f, .5f}}) {
+                project(placement.center + along * (t - placement.pivot) * length +
+                        across * side * width_cm);
+                out << ' ';
+            }
+        }
+        out << '\n';
+    }
+    out.flush();
 }
 
 // port: app/site/next/js/DXHU7cEs.js:17 (ve) @f74986c
@@ -613,6 +729,13 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     last_seconds = input.seconds;
     const float raw_speed = std::hypot(input.forward_speed, input.right_speed);
     const float speed_mps = raw_speed > 1e-5f ? raw_speed : input.moving * input.run_speed;
+    if (input.warmup_seconds > 0.f) {
+        // Capture aid: settle the state tracks so the first drawn frame shows the target pose.
+        for (float t = 0.f; t < input.warmup_seconds; t += 1.f / 60.f) {
+            graph_state.update(1.f / 60.f, speed_mps, input.run_speed, input.grounded,
+                               input.crouch_alpha);
+        }
+    }
     graph_state.update(dt, speed_mps, input.run_speed, input.grounded, input.crouch_alpha);
     const auto recoil = procedural_recoil_kick(input.fire_seconds, input.recoil_pitch,
                                                input.recoil_yaw, input.firing_error,
@@ -779,9 +902,21 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 context->DrawIndexed(group.count, group.first, 0);
             }
         }
-        const std::vector<glm::mat4> bones(gw.begin(), gw.end());
-        effects->draw(context, {cb.projection, gun_mount, gun.names, bones, input.seconds,
-                                input.fire_seconds, ads});
+        const std::vector<glm::mat4> gun_bones(gw.begin(), gw.end());
+        const vfx::Frame effect_frame{cb.projection, gun_mount, gun.names, gun_bones,
+                                      input.seconds, input.fire_seconds, ads};
+        // Dev aid: AIMVAL_VFX_DIAG=<path> prints the animated Muzzle frame next to every effect's
+        // resolved center and long axis at the captured fire time, so a muzzle offset can be measured
+        // instead of guessed.
+        if (const auto* path = std::getenv("AIMVAL_VFX_DIAG"); path && *path) {
+            static bool written = false;
+            if (!written) {
+                written = true;
+                write_placement_diag(path, gun, gw, gun_mount, cb.projection, w, h,
+                                     effects->placements(effect_frame));
+            }
+        }
+        effects->draw(context, effect_frame);
     }
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
     context->OMSetDepthStencilState(nullptr, 0);

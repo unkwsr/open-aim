@@ -35,6 +35,9 @@ struct ViewmodelInput {
     bool zoomable{true};
     bool is_melee{};
     std::int64_t fire_tick{-1};
+    // Capture aid: advances the locomotion state before the first frame so a screenshot shows the
+    // settled walk, run or jump pose instead of a transition at weight zero.
+    float warmup_seconds{};
 };
 
 class Viewmodel {

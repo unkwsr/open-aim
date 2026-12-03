@@ -492,12 +492,12 @@
     },
     "muzzle-flash": {
       "type": "sprite",
-      "bone": "Root",
-      "location": [0, -8.9, 96.2],
-      "axis": "z",
-      "extent": [100, 250],
+      "bone": "Muzzle",
+      "location": [3, 0, 0],
+      "axis": "x",
+      "extent": [12, 22],
       "pivot": 0.5,
-      "alpha": 2,
+      "alpha": 1.4,
       "flipbook": [5, 2],
       "layers": [
         { "texture": "prelude-chaos-vandal-vfx-mflash-orm.png" }
@@ -528,10 +528,10 @@
     },
     "muzzle-light": {
       "type": "sprite",
-      "bone": "Root",
-      "location": [0, -8.9, 92],
-      "extent": [20, 20],
-      "alpha": 1.5,
+      "bone": "Muzzle",
+      "location": [4, 0, 0],
+      "extent": [14, 14],
+      "alpha": 1.2,
       "layers": [
         { "texture": "prelude-chaos-vandal-vfx-radial-orm.png" }
       ],
@@ -561,13 +561,13 @@
     },
     "muzzle-arc": {
       "type": "beam",
-      "bone": "Root",
-      "location": [0, -10, 22],
-      "axis": "z",
-      "extent": [5, 62],
+      "bone": "Muzzle",
+      "location": [-11, 0, 0],
+      "axis": "x",
+      "extent": [2.5, 10],
       "pivot": 0,
       "jitter": 0.8,
-      "alpha": 1.2,
+      "alpha": 0.7,
       "layers": [
         {
           "texture": "prelude-chaos-vandal-vfx-dissolve-orm.png",

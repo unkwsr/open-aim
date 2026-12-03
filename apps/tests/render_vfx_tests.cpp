@@ -151,9 +151,19 @@ TEST_CASE("vfx rotator matches Unreal for single axis rotations")
     CHECK(glm::all(glm::epsilonEqual(none * glm::vec3{1, 2, 3}, glm::vec3{1, 2, 3}, tolerance)));
 }
 
-TEST_CASE("vfx registry finds the Prelude to Chaos chromas")
+TEST_CASE("vfx effect bones resolve the Muzzle to MuzzlePoint fallback")
 {
-    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/skins/registry.json";
+    const std::vector<std::string> both{"Skeleton", "Root", "Muzzle", "MuzzlePoint"};
+    const std::vector<std::string> point_only{"Skeleton", "Root", "MuzzlePoint"};
+    const std::vector<std::string> neither{"Skeleton", "Root"};
+    CHECK(av::vfx::find_effect_bone(both, "Muzzle") == 2);
+    CHECK(av::vfx::find_effect_bone(point_only, "Muzzle") == 2);
+    CHECK(av::vfx::find_effect_bone(neither, "Muzzle") == -1);
+    CHECK(av::vfx::find_effect_bone(both, "Root") == 1);
+}
+
+TEST_CASE("vfx registry finds the Prelude to Chaos chromas")
+{    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/skins/registry.json";
     const auto registry = av::read_json(path);
     const auto blue = av::vfx::find_skin(registry, "prelude-chaos-vandal-blue");
     REQUIRE(blue);

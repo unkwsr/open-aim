@@ -41,6 +41,7 @@ Options parse(int argc, wchar_t** argv)
 {
     Options result;
     bool monitor_specified = false;
+    bool view_seconds_set = false;
     std::wstring menu_screen_name;
     for (int i = 1; i < argc; ++i) {
         const std::wstring_view flag = argv[i];
@@ -83,6 +84,7 @@ Options parse(int argc, wchar_t** argv)
         } else if (flag == L"--view-seconds") {
             // Dev aid for captures: the viewmodel clock, so looping idle motion can be sampled.
             result.weapon_view.seconds = real(arg());
+            view_seconds_set = true;
         } else if (flag == L"--viewmodel-fov") {
             result.weapon_view.fov_horizontal = real(arg());
             if (result.weapon_view.fov_horizontal < 10 ||
@@ -228,8 +230,25 @@ Options parse(int argc, wchar_t** argv)
         if (*result.viewmodel_state == L"fire") {
             result.weapon_view.fire_seconds = 1.f / 30;
         } else if (*result.viewmodel_state == L"walk") {
-            result.weapon_view.seconds = .35f;
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = .35f;
+            }
+            result.weapon_view.moving = .75f;
+            result.weapon_view.warmup_seconds = .6f;
+        } else if (*result.viewmodel_state == L"run") {
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = .35f;
+            }
             result.weapon_view.moving = 1;
+            result.weapon_view.warmup_seconds = .6f;
+        } else if (*result.viewmodel_state == L"jump") {
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = .5f;
+            }
+            result.weapon_view.moving = .5f;
+            result.weapon_view.grounded = false;
+            result.weapon_view.vertical_speed = 3;
+            result.weapon_view.warmup_seconds = .6f;
         } else if (*result.viewmodel_state == L"reload") {
             result.weapon_view.reload_seconds = .35f;
         } else if (*result.viewmodel_state == L"equip") {
@@ -237,7 +256,7 @@ Options parse(int argc, wchar_t** argv)
         } else if (*result.viewmodel_state == L"ads") {
             result.weapon_view.ads = 1;
         } else if (*result.viewmodel_state != L"idle") {
-            throw std::runtime_error("--state must be idle, walk, fire, reload, equip or ads");
+            throw std::runtime_error("--state must be idle, walk, run, jump, fire, reload, equip or ads");
         }
     }
     if (!result.viewmodel.empty() && (result.map_mode == MapMode::bench ||

@@ -191,6 +191,16 @@ Mesh strip(ID3D11Device* device)
     return upload(device, vertices, indices);
 }
 
+// Muzzle effects ride the animated Muzzle bone so they follow fire recoil, ADS and handedness.
+// descriptor.cpp resolves the Muzzle to MuzzlePoint fallback.
+
+glm::vec3 axis_vector(std::string_view axis)
+{
+    return axis == "x" ? glm::vec3{1, 0, 0} : axis == "y" ? glm::vec3{0, 1, 0}
+         : axis == "z" ? glm::vec3{0, 0, 1} : glm::vec3{0};
+}
+
+
 }
 
 struct System::Impl {
@@ -405,6 +415,46 @@ ID3D11RenderTargetView* System::begin_hdr(ID3D11DeviceContext* context, ID3D11Re
     return hdr_view;
 }
 
+std::vector<Placement> System::placements(const Frame& frame) const
+{
+    const auto& s = *impl_;
+    std::vector<Placement> result;
+    for (const auto& effect : s.descriptor.effects) {
+        Placement placement;
+        placement.effect = effect.name;
+        placement.bone = effect.bone;
+        placement.active = true;
+        if (effect.on_ads) {
+            placement.active = frame.ads > 0;
+            placement.life = frame.ads;
+        } else if (effect.on_fire && !effect.on_idle) {
+            placement.active =
+                frame.fire_seconds >= 0 && frame.fire_seconds <= effect.lifetime;
+            placement.life =
+                1 - frame.fire_seconds / (std::max)(effect.lifetime, 1e-4f);
+        }
+        const int bone = find_effect_bone(frame.bones, effect.bone);
+        if (bone < 0) {
+            placement.active = false;
+            result.push_back(std::move(placement));
+            continue;
+        }
+        placement.bone = frame.bones[static_cast<std::size_t>(bone)];
+        const auto index = static_cast<std::size_t>(bone);
+        const auto world = frame.mount * frame.bone_world[index] * local_matrix(effect);
+        placement.center = glm::vec3{world[3]};
+        placement.axis_locked = !effect.axis.empty();
+        placement.extent = effect.extent;
+        placement.pivot = effect.pivot;
+        placement.sprite = effect.kind == Kind::sprite;
+        if (placement.axis_locked) {
+            placement.long_axis = glm::normalize(glm::mat3(world) * axis_vector(effect.axis));
+        }
+        result.push_back(std::move(placement));
+    }
+    return result;
+}
+
 void System::draw(ID3D11DeviceContext* context, const Frame& frame)
 {
     auto& s = *impl_;
@@ -451,11 +501,11 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             }
             life = 1 - frame.fire_seconds / (std::max)(effect.lifetime, 1e-4f);
         }
-        const auto bone = std::ranges::find(frame.bones, effect.bone);
-        if (bone == frame.bones.end()) {
+        const auto bone = find_effect_bone(frame.bones, effect.bone);
+        if (bone < 0) {
             continue;
         }
-        const auto index = static_cast<std::size_t>(bone - frame.bones.begin());
+        const auto index = static_cast<std::size_t>(bone);
         const auto world = frame.mount * frame.bone_world[index] * local_matrix(effect);
         const Mesh& mesh = effect.kind == Kind::mesh ? s.meshes.at(effect.mesh)
                          : effect.kind == Kind::sprite ? s.sprite : s.beam;
@@ -471,14 +521,7 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         cb.shape = {effect.fresnel.x, effect.fresnel.y, effect.gradient.x, effect.gradient.y};
         // Sprite and beam sizes are given in centimeters and the view space is in meters.
         cb.extent = {effect.extent.x * .01f, effect.extent.y * .01f, effect.pivot, effect.jitter * .01f};
-        glm::vec3 axis{0};
-        if (effect.axis == "x") {
-            axis = {1, 0, 0};
-        } else if (effect.axis == "y") {
-            axis = {0, 1, 0};
-        } else if (effect.axis == "z") {
-            axis = {0, 0, 1};
-        }
+        const auto axis = axis_vector(effect.axis);
         cb.axis = {axis, effect.axis.empty() ? 0.f : 1.f};
         cb.color_info = {effect.color.exponent, effect.color.gradient_scale,
                          effect.color.gradient_offset, effect.color.gradient_v};
