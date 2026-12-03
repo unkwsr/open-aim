@@ -35,8 +35,8 @@ private:
     bool active_{};
 };
 
-// VALORANT LandingCameraShakeEffect: 0.175s total (0.05s in, 0.125s out), Z -40 cm (-0.40 m),
-// roll 0.5 deg, scaled by linear curve (0,0), (25,0), (200,1), (400,2) in cm/s.
+// VALORANT LandingCameraShakeEffect timing: 0.175s (0.05s in, 0.125s out), roll 0.5 deg.
+// Scale curve (0,0), (25,0), (200,1), (400,2) in cm/s; eye dip reduced to 2 cm per scale.
 class LandingCameraShake {
 public:
     struct Sample {
