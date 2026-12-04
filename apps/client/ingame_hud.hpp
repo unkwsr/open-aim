@@ -40,6 +40,38 @@ struct AbilitySlotHud {
     std::string key{"C"};
 };
 
+struct AbilityBarLayout {
+    float row_left;
+    float pitch;
+    float slot;
+    float icon_size;
+    float charge_width;
+    float charge_height;
+    float icon_cy;
+    float charge_top;
+    float key_cy;
+    float pip_cy;
+
+    [[nodiscard]] constexpr float slot_cx(int index) const noexcept
+    {
+        return row_left + (static_cast<float>(index) + .5f) * pitch;
+    }
+};
+
+[[nodiscard]] constexpr AbilityBarLayout ability_bar_layout(
+    unsigned width, unsigned height, bool legacy = false) noexcept
+{
+    const float bottom = static_cast<float>(height);
+    const float scale = bottom / 1080.f;
+    const float pitch = (legacy ? 108.f : 113.f) * scale;
+    return {static_cast<float>(width) * .5f - 2.f * pitch,
+            pitch, (legacy ? 108.f : 93.f) * scale, 45.f * scale, 96.f * scale, 20.f * scale,
+            bottom - (legacy ? 111.f : 62.f) * scale,
+            bottom - (legacy ? 86.f : 38.f) * scale,
+            bottom - (legacy ? 49.f : 14.f) * scale,
+            bottom - (legacy ? 64.f : 28.f) * scale};
+}
+
 struct IngameHudData {
     bool active{};
     std::string map_id;

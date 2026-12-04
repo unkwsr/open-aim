@@ -56,6 +56,52 @@ av::InputSample aim_at(const av::MapCamera& camera, Vec3 target, double degrees_
 
 }
 
+TEST_CASE("Ingame HUD ability bar uses the scaled bottom-center anchors")
+{
+    const auto hd = ability_bar_layout(1920, 1080);
+    CHECK(hd.row_left == 734.f);
+    CHECK(hd.pitch == 113.f);
+    CHECK(hd.slot == 93.f);
+    CHECK(hd.icon_size == 45.f);
+    CHECK(hd.charge_width == 96.f);
+    CHECK(hd.charge_height == 20.f);
+    CHECK(hd.icon_cy == 1018.f);
+    CHECK(hd.charge_top == 1042.f);
+    CHECK(hd.key_cy == 1066.f);
+    CHECK(hd.slot_cx(0) == 790.5f);
+    CHECK(hd.slot_cx(1) == 903.5f);
+    CHECK(hd.slot_cx(2) == 1016.5f);
+    CHECK(hd.slot_cx(3) == 1129.5f);
+
+    const auto qhd = ability_bar_layout(2560, 1440);
+    CHECK(qhd.row_left == doctest::Approx(978.6667f));
+    CHECK(qhd.pitch == doctest::Approx(150.6667f));
+    CHECK(qhd.slot == 124.f);
+    CHECK(qhd.icon_size == 60.f);
+    CHECK(qhd.charge_width == 128.f);
+    CHECK(qhd.charge_height == doctest::Approx(26.6667f));
+    CHECK(qhd.icon_cy == doctest::Approx(1357.3333f));
+    CHECK(qhd.charge_top == doctest::Approx(1389.3333f));
+    CHECK(qhd.key_cy == doctest::Approx(1421.3333f));
+    CHECK(qhd.slot_cx(0) == 1054.f);
+    CHECK(qhd.slot_cx(1) == doctest::Approx(1204.6667f));
+    CHECK(qhd.slot_cx(2) == doctest::Approx(1355.3333f));
+    CHECK(qhd.slot_cx(3) == 1506.f);
+
+    for (const auto layout : {hd, qhd}) {
+        CHECK(layout.icon_cy + .5f * layout.icon_size < layout.charge_top);
+        CHECK(layout.charge_top < layout.pip_cy);
+        CHECK(layout.pip_cy < layout.charge_top + layout.charge_height);
+        CHECK(layout.charge_top + layout.charge_height < layout.key_cy);
+    }
+    const auto legacy = ability_bar_layout(1920, 1080, true);
+    CHECK(legacy.pitch == 108.f);
+    CHECK(legacy.icon_cy == 969.f);
+    CHECK(legacy.charge_top == 994.f);
+    CHECK(legacy.pip_cy == 1016.f);
+    CHECK(legacy.key_cy == 1031.f);
+}
+
 TEST_CASE("mode_presentation")
 {
     const std::filesystem::path root = AV_TEST_SOURCE_ROOT;

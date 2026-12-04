@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -181,6 +182,7 @@ struct Renderer::Data {
     fs::path root;
     map_detail::Lighting light = default_lighting();
     std::optional<KayoTintTable> tints;
+    bool yellow_outline_hdr{};
     Rig rig;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> vs;
@@ -281,6 +283,9 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
     if (!folder.empty() && fs::is_regular_file(folder / "default.pack")) {
         data_ = std::make_unique<Data>(device, folder);
         data_->root = root;
+        if (const auto* hdr = std::getenv("render.yellow_outline_hdr")) {
+            data_->yellow_outline_hdr = std::string_view(hdr) == "1";
+        }
         if (find_kayo_tints_file(root)) {
             data_->tints = load_kayo_tints(root);
         }
@@ -414,7 +419,9 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         d.actor.outline_rgb = {0, 0, 0, 0};
         if (!bot.upstream_highlight && d.tints) {
             if (const auto* hl = d.tints->find_highlight(static_cast<int>(bot.outline_color))) {
-                d.actor.outline_rgb = {hl->linear[0], hl->linear[1], hl->linear[2], 1.f};
+                const auto [rgb, gain, hdr] = hl->outline(d.yellow_outline_hdr);
+                d.actor.outline_rgb = {rgb[0], rgb[1], rgb[2], hdr ? 1.f : 0.f};
+                d.actor.options.w = gain;
             }
         }
         d.actor.team_tint = {0, 0, 0, 0};
