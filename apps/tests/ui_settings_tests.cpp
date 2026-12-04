@@ -148,6 +148,37 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     CHECK_FALSE(old.show_packet_loss);
 }
 
+TEST_CASE("Video shadow settings round-trip and retain defaults for invalid values")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "video-shadow-settings/settings.json";
+    for (int mode : {0, 1, 2}) {
+        for (bool enabled : {false, true}) {
+            PlayerSettings values;
+            values.shadow_cascades = enabled;
+            values.ssao = !enabled;
+            values.agent_shadows = mode;
+            save_player_settings(path, values);
+            PlayerSettings defaults;
+            defaults.shadow_cascades = !enabled;
+            defaults.ssao = enabled;
+            defaults.agent_shadows = (mode + 1) % 3;
+            const auto loaded = load_player_settings(path, defaults);
+            CHECK(loaded.shadow_cascades == values.shadow_cascades);
+            CHECK(loaded.ssao == values.ssao);
+            CHECK(loaded.agent_shadows == mode);
+        }
+    }
+    for (const auto json : {R"({})", R"({"video":false})",
+                            R"({"video":{"shadow_cascades":"off","ssao":0,"agent_shadows":"invalid"}})",
+                            R"({"video":{"agent_shadows":1}})"}) {
+        std::ofstream(path) << json;
+        const auto loaded = load_player_settings(path, {});
+        CHECK(loaded.shadow_cascades);
+        CHECK(loaded.ssao);
+        CHECK(loaded.agent_shadows == 2);
+    }
+}
+
 namespace aimval { HANDLE open_valorant_settings(const fs::path& file); }
 
 TEST_CASE("VALORANT settings file sharing permits another process to rename and delete")

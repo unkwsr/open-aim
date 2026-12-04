@@ -15,6 +15,7 @@ cbuffer Actor : register(b1) {
     float4 actorOptions;
     float4 outlineRgb;
     float4 teamTint;
+    float4 contact;
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
@@ -119,6 +120,8 @@ float4 ps(Pixel input) : SV_TARGET {
     // diffuse through RE_IndirectSpecular_Physical at its normal strength.
     color += environmentSky.w * packed.r * (indirect * base * (1 - packed.b) *
              (1 - .12 * (1 - roughness)) + reflection * specular * (1 - .5 * roughness));
+    float feet = 1 - smoothstep(.03, .45, (input.world.y - contact.x) / max(contact.y, .01));
+    color *= 1 - contact.z * feet;
     if (teamTint.w > 0) {
         color += teamTint.rgb * emissiveMask * .85;
     }

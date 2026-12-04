@@ -461,15 +461,24 @@ nlohmann::json run(const Options& options, const Settings& settings,
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
         auto video = options.map_video;
+        auto agent_shadow_mode = av::AgentShadowMode::capsules;
         const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
         if (menus) {
             video.samples = av::aa_samples(aa);
             video.anisotropy = menus->settings().anisotropic_filtering;
             video.valorant_lighting |= menus->settings().valorant_lighting;
             video.skybox = video.skybox && menus->settings().skybox;
+            video.shadow_cascades &= menus->settings().shadow_cascades;
+            video.ssao &= menus->settings().ssao;
+            agent_shadow_mode = static_cast<av::AgentShadowMode>(menus->settings().agent_shadows);
         }
         scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
         video.samples = 1;
+        const av::agents::GroundShadows* agent_shadows = nullptr;
+        if (drill_draw) {
+            agent_shadows = &drill_draw->prepare_agent_shadows(renderer.context(),
+                options.agent_shadows.value_or(agent_shadow_mode), frame.agents, frame.map_camera);
+        }
         std::optional<std::array<float, 3>> muzzle_view;
         if (frame.viewmodel && frame.hud.scope == 0) {
             frame.viewmodel->prepare(frame.weapon);
@@ -490,13 +499,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy);
+                             frame.bursts, video.anisotropy, video.ssao);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
                                    renderer.height(), frame.map_camera, map_environment,
                                    video, options.pvs, -1,
-                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{});
+                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{},
+                                   agent_shadows);
         } else if (drill_draw) {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
@@ -1334,7 +1344,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     av::sim::DrillBodies::Shapes buffer;
                     const auto shapes = drill->bodies().place(*bot.body,
                         {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
-                    if (drill_draw->has_agents() && bot.body->shape != av::sim::BodyShape::sphere) {
+                    if (bot.body->shape != av::sim::BodyShape::sphere) {
                         av::agents::Instance agent{bot.id, bot.bornTick,
                             glm::vec3(bot.position + bot.offset), float(bot.yaw),
                             float(bot.scale * bot.body->hitbox_scale()), float(bot.crouch),
@@ -1347,7 +1357,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             static_cast<unsigned>(menus->settings().enemy_highlight);
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
-                        continue;
+                        if (drill_draw->has_agents()) {
+                            continue;
+                        }
                     }
                     frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
                 }
@@ -1496,7 +1508,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 av::sim::DrillBodies::Shapes storage;
                 const auto shapes = online_bodies->place(av::sim::ActorBody{},
                     {{p.x, p.y, p.z}, yaw, 1, remote->crouch}, storage);
-                if (drill_draw->has_agents()) {
+                if (!drill_draw->has_agents()) {
+                    frame.shapes.assign(shapes.begin(), shapes.end());
+                }
+                {
                     // The agent rig uses the drill actor's +Z forward convention.
                     const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
                     const bool is_duel = snapshot.duel.has_value();
@@ -1531,8 +1546,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     place_agent_head(agent, shapes);
                     frame.agents.push_back(agent);
-                } else {
-                    frame.shapes.assign(shapes.begin(), shapes.end());
                 }
             }
         } else {

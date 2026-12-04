@@ -1,0 +1,15 @@
+{
+  "lighting": {
+    "agent_shadow": {
+      "capsules": [
+        {"center_height": 0.98, "lateral_offset": 0.0, "radius": 0.42, "half_height": 0.98},
+        {"center_height": 1.62, "lateral_offset": 0.0, "radius": 0.12, "half_height": 0.12},
+        {"center_height": 0.35, "lateral_offset": -0.16, "radius": 0.16, "half_height": 0.30},
+        {"center_height": 0.35, "lateral_offset": 0.16, "radius": 0.16, "half_height": 0.30}
+      ],
+      "source_angle_degrees": 0.53,
+      "contact_strength": 0.35,
+      "blob": {"diameter": 1.1, "opacity": 0.35, "soft_edge": 0.35}
+    }
+  }
+}

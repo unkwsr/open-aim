@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <system_error>
 
@@ -15,6 +16,8 @@ namespace aimval {
 namespace fs = std::filesystem;
 using nlohmann::json;
 namespace {
+
+constexpr std::array agent_shadow_names{"off", "blob", "capsules"};
 
 template<class T>
 void read(const json& doc, const char* key, T& value)
@@ -91,6 +94,16 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "killBanner", value.killBanner);
     read(doc, "valorant_lighting", value.valorant_lighting);
     read(doc, "skybox", value.skybox);
+    if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
+        read(*video, "shadow_cascades", value.shadow_cascades);
+        read(*video, "ssao", value.ssao);
+        std::string mode;
+        read(*video, "agent_shadows", mode);
+        const auto choice = std::ranges::find(agent_shadow_names, mode);
+        if (choice != agent_shadow_names.end()) {
+            value.agent_shadows = static_cast<int>(choice - agent_shadow_names.begin());
+        }
+    }
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
         value.crosshair = *it;
@@ -111,6 +124,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
 
 void save_player_settings(const fs::path& path, const PlayerSettings& value)
 {
+    const auto shadow_mode = static_cast<unsigned>(value.agent_shadows);
     const json doc{
         {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
@@ -123,6 +137,9 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},
         {"skybox", value.skybox},
+        {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
+                   {"agent_shadows", shadow_mode < agent_shadow_names.size()
+                       ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},

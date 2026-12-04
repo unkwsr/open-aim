@@ -530,6 +530,11 @@ void PlayerScreens::update_settings()
                       std::array{"None", "FXAA", "MSAA 2x", "MSAA 4x"}, std::array{0, 1, 2, 3});
         video_choices("Anisotropic Filtering", "vid-af", menus_.settings_.anisotropic_filtering,
                       std::array{"Off", "2x", "4x", "8x", "16x"}, std::array{1, 2, 4, 8, 16});
+        body += toggle_row("vid-shadow-cascades", "", "Cascaded sun shadows",
+                           menus_.settings_.shadow_cascades);
+        body += toggle_row("vid-ssao", "", "Ambient occlusion", menus_.settings_.ssao);
+        video_choices("Agent shadows", "vid-agent-shadows", menus_.settings_.agent_shadows,
+                      std::array{"Off", "Blob", "Capsules"}, std::array{0, 1, 2});
 
         const int monitor_count = std::max(1, GetSystemMetrics(SM_CMONITORS));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
@@ -938,6 +943,21 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-skybox") {
         s.skybox = !s.skybox;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-shadow-cascades") {
+        s.shadow_cascades = !s.shadow_cascades;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-ssao") {
+        s.ssao = !s.ssao;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-agent-shadows" && index >= 0 && index <= 2) {
+        s.agent_shadows = index;
         menus_.save();
         return true;
     }

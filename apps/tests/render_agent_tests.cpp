@@ -3,6 +3,7 @@
 #endif
 
 #include "agents/agent_data.hpp"
+#include "agents/ground_shadows.hpp"
 #include "agents/kayo_tints.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -15,6 +16,41 @@
 #include <cstdlib>
 #include <fstream>
 #include <wrl/client.h>
+
+TEST_CASE("Agent shadow config loads and caster uploads follow the selected mode")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const fs::path root = AV_TEST_SOURCE_ROOT;
+    const auto config = load_ground_shadows(root / "data/render/agent-shadow.json");
+    CHECK(config.capsules[0].radius == doctest::Approx(.42f));
+    CHECK(config.capsules[0].half_height == doctest::Approx(.98f));
+    CHECK(config.capsules[1].center_height == doctest::Approx(1.62f));
+    CHECK(config.capsules[2].center_height == doctest::Approx(.35f));
+    CHECK(config.capsules[2].lateral_offset == -config.capsules[3].lateral_offset);
+    CHECK(config.source_angle_degrees == doctest::Approx(.53f));
+    CHECK(config.blob_diameter == doctest::Approx(1.1f));
+    CHECK(config.blob_opacity == doctest::Approx(.35f));
+    CHECK(config.blob_soft_edge == doctest::Approx(.35f));
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    GroundShadows shadows(root);
+    std::array<Instance, 2> agents{};
+    agents[1].position = {100, 0, 0};
+    for (const auto mode : {av::AgentShadowMode::capsules, av::AgentShadowMode::blob,
+                            av::AgentShadowMode::off}) {
+        shadows.prepare(context.Get(), mode, agents, {});
+        const auto params = shadows.parameters(.6f, .8f, 0);
+        CHECK(params.count == (mode == av::AgentShadowMode::off ? 0 : 1));
+        if (params.count) {
+            CHECK(params.mode == static_cast<unsigned>(mode));
+            CHECK(shadows.view() != nullptr);
+            CHECK(params.blob[0] == doctest::Approx(.55f));
+        }
+    }
+}
 
 TEST_CASE("agent packs fall back to repo content when the launcher pack root has no agents")
 {

@@ -11,6 +11,10 @@
 
 namespace av {
 
+namespace agents { class GroundShadows; }
+
+enum class AgentShadowMode { off, blob, capsules };
+
 struct MapCamera {
     std::array<float, 3> eye{};
     float yaw{};
@@ -37,6 +41,8 @@ struct MapVideo {
     unsigned anisotropy{1};
     bool valorant_lighting{false};
     bool skybox{true};
+    bool shadow_cascades{true};
+    bool ssao{true};
 };
 
 enum class SkyProjection {
@@ -111,7 +117,8 @@ public:
                                     unsigned width, unsigned height, const MapCamera& camera,
                                     const MapEnvironment& environment, const MapVideo& video,
                                     bool use_pvs = true, int extra_batch = -1,
-                                    const MapOpaquePass& opaque = {});
+                                    const MapOpaquePass& opaque = {},
+                                    const agents::GroundShadows* agent_shadows = nullptr);
     [[nodiscard]] ViewmodelLighting viewmodel_lighting(const MapCamera& camera,
                                                        const MapEnvironment& environment,
                                                        const MapVideo& video) const;

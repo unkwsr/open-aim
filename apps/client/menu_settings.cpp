@@ -149,6 +149,10 @@ void Menus::settings_page(double fov, bool reflex_available)
             }
             changed |= ImGui::Checkbox("Valorant lighting", &settings_.valorant_lighting);
             changed |= ImGui::Checkbox("Skybox", &settings_.skybox);
+            changed |= ImGui::Checkbox("Cascaded sun shadows", &settings_.shadow_cascades);
+            changed |= ImGui::Checkbox("Ambient occlusion", &settings_.ssao);
+            ImGui::SetNextItemWidth(260);
+            changed |= ImGui::Combo("Agent shadows", &settings_.agent_shadows, "Off\0Blob\0Capsules\0");
             const auto count = GetSystemMetrics(SM_CMONITORS);
             const auto current = std::to_string(settings_.monitor);
             ImGui::SetNextItemWidth(260);

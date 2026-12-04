@@ -48,7 +48,8 @@ public:
     void set_map(std::string_view id);
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const MapCamera&, const MapEnvironment&,
-              bool mapped, double seconds, std::span<const Instance>, unsigned anisotropy = 1);
+              bool mapped, double seconds, std::span<const Instance>, unsigned anisotropy = 1,
+              const GroundShadows* ground_shadows = nullptr);
 
 private:
     struct Data;
