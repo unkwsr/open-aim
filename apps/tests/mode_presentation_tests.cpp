@@ -205,7 +205,8 @@ TEST_CASE("D8 combat report uses the lethal drill shooter")
     arena["spawners"][0]["position"]["y"] = 0;
     auto& actor = arena["actors"][0];
     actor["name"] = "Training bot";
-    actor["body"] = {{"shape", "humanoid"}, {"look", "kayo"}, {"weapon", "vandal"}};
+    actor["body"] = {{"shape", "humanoid"}, {"headSize", 1}, {"bodyWidth", .44},
+                     {"bodyHeight", 1.8}, {"look", "kayo"}, {"weapon", "vandal"}};
     actor["health"] = 200;
     actor["behaviors"] = json::parse(R"([{
         "kind": "shooter", "difficulty": "hard", "reaction": [0.2, 0.5],

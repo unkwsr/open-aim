@@ -572,6 +572,52 @@ TEST_CASE("D8 PvP keeps a corpse in snapshots until the respawn tick")
     CHECK(respawn.players[1].weapon.health == 100);
 }
 
+TEST_CASE("D8 last scene plays the death presentation before the summary")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    f.rules->health = 1;
+    f.rules->loadoutArmor["vandal"] = 0;
+    REQUIRE(f.publish(1, {Scenes::scene("last"), Scenes::scene("unused")}));
+    f.start({}, {}, 1);
+    f.at(1);
+    f.moves[0].input.yaw = f.players[0].movement.position.z > 0 ? 0 : 32768;
+    const auto fightTick = f.state().deadline;
+    for (auto tick = fightTick; tick < fightTick + 200; ++tick) {
+        f.at(tick);
+        f.room->finish_tick();
+    }
+    f.at(fightTick + 200);
+    REQUIRE(f.room->fire(f.moves[0], {}, f.room->hitboxes(f.players)) == 2);
+    f.room->finish_tick();
+    REQUIRE(f.state().phase == death);
+    CHECK(f.state().score == std::array<std::uint32_t, 2>{1, 0});
+    const auto killed = f.state().deathTick;
+    CHECK(f.state().nextFreeze == killed + 256);
+    f.at(killed + 153);
+    CHECK(f.state().phase == death);
+    f.at(killed + 154);
+    REQUIRE(f.state().phase == result);
+    for (std::size_t seat = 0; seat < f.moves.size(); ++seat) {
+        net::Snapshot view{f.tick, f.players};
+        f.room->personalize(view, seat);
+        CHECK(view.players[0].id == 1);
+        CHECK(view.players[1].id == 2);
+    }
+    f.at(killed + 255);
+    REQUIRE(f.state().phase == result);
+    for (std::size_t seat = 0; seat < f.moves.size(); ++seat) {
+        net::Snapshot view{f.tick, f.players};
+        f.room->personalize(view, seat);
+        CHECK(view.players[0].id == 1);
+        CHECK(view.players[1].id == 2);
+    }
+    f.at(killed + 256);
+    CHECK(f.state().phase == complete);
+    CHECK(f.state().result.winner == 1);
+    CHECK(f.state().result.reason == net::DuelEnd::elimination);
+}
+
 TEST_CASE("Duel scene validation skips invalid capsules and awards environmental deaths")
 {
     using enum net::DuelPhase;
