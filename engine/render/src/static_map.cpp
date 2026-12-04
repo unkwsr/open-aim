@@ -4,6 +4,7 @@
 #include "av/assets/image.hpp"
 #include "map_data.hpp"
 #include "map_pvs.hpp"
+#include "shadow_cascades.hpp"
 
 #include <d3dcompiler.h>
 
@@ -356,6 +357,11 @@ struct FrameConstants {
     Float4 lighting_params{};
     Float4 sky_params{};
     Float4 sky_tint{1, 1, 1, 0};
+    std::array<XMFLOAT4X4, 3> cascade_matrices{};
+    Float4 cascade_splits{};
+    Float4 cascade_blends{};
+    Float4 ao_projection{};
+    Float4 ao_extent{};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -529,7 +535,11 @@ struct StaticMap::Impl {
                           const std::array<ID3D11ShaderResourceView*, 2>& baked, bool terrain);
     void create_pipeline();
     void create_shadow();
-    void render_shadow(ID3D11DeviceContext* context);
+    void create_cascades();
+    void resize_ao(unsigned width, unsigned height);
+    void render_shadow(ID3D11DeviceContext* context, const XMFLOAT4X4& matrix,
+                       ID3D11DepthStencilView* target, unsigned size,
+                       const BoundingOrientedBox* casters = nullptr);
     void fullscreen(ID3D11DeviceContext* context, ID3D11PixelShader* ps,
                     ID3D11ShaderResourceView* image) const;
 
@@ -550,6 +560,16 @@ struct StaticMap::Impl {
     ComPtr<ID3D11Buffer> shadow_frame;
     XMFLOAT4X4 shadow_matrix{};
     bool shadow_ready{};
+    BoundingBox map_bounds;
+    std::array<ComPtr<ID3D11DepthStencilView>, 3> cascade_dsv;
+    ComPtr<ID3D11ShaderResourceView> cascade_view;
+    ComPtr<ID3D11PixelShader> ao_ps;
+    ComPtr<ID3D11DepthStencilView> ao_dsv;
+    ComPtr<ID3D11ShaderResourceView> ao_depth_view;
+    ComPtr<ID3D11RenderTargetView> ao_rtv;
+    ComPtr<ID3D11ShaderResourceView> ao_view;
+    unsigned ao_width{}, ao_height{};
+    std::vector<unsigned> visible_opaque;
     unsigned pvs_names{};
     unsigned pvs_missing{};
     ComPtr<ID3D11InputLayout> layout;
@@ -756,6 +776,7 @@ void StaticMap::Impl::create_pipeline()
     create_ps("sky_ps", sky_ps);
     create_ps("decode_ps", decode_ps);
     create_ps("shadow_ps", shadow_ps);
+    create_ps("ssao_ps", ao_ps);
     using V = assets::Vertex;
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(V, position)},
@@ -852,6 +873,7 @@ void StaticMap::Impl::create_shadow()
     for (const auto& batch : batches) {
         BoundingBox::CreateMerged(bounds, bounds, batch.box);
     }
+    map_bounds = bounds;
     std::array<XMFLOAT3, 8> corners;
     bounds.GetCorners(corners.data());
     const auto e = XMVector3Normalize(XMVectorSet(lighting.sun.direction[0],
@@ -885,17 +907,78 @@ void StaticMap::Impl::create_shadow()
     XMStoreFloat4x4(&shadow_matrix, view * projection);
 }
 
-void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context)
+void StaticMap::Impl::create_cascades()
 {
-    shadow_ready = true;
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = desc.Height = cascade_size;
+    desc.ArraySize = static_cast<UINT>(cascade_dsv.size());
+    desc.MipLevels = desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_R32_TYPELESS;
+    desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<ID3D11Texture2D> texture;
+    require(device->CreateTexture2D(&desc, nullptr, &texture), "Create shadow cascades");
+    for (UINT i = 0; i < desc.ArraySize; ++i) {
+        D3D11_DEPTH_STENCIL_VIEW_DESC dsv{};
+        dsv.Format = DXGI_FORMAT_D32_FLOAT;
+        dsv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
+        dsv.Texture2DArray.FirstArraySlice = i;
+        dsv.Texture2DArray.ArraySize = 1;
+        require(device->CreateDepthStencilView(texture.Get(), &dsv, &cascade_dsv[i]),
+                "Create shadow cascade DSV");
+    }
+    D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = DXGI_FORMAT_R32_FLOAT;
+    srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+    srv.Texture2DArray.MipLevels = 1;
+    srv.Texture2DArray.ArraySize = desc.ArraySize;
+    require(device->CreateShaderResourceView(texture.Get(), &srv, &cascade_view),
+            "Create shadow cascade SRV");
+}
+
+void StaticMap::Impl::resize_ao(unsigned width, unsigned height)
+{
+    if (width == ao_width && height == ao_height) {
+        return;
+    }
+    D3D11_TEXTURE2D_DESC desc{width, height, 1, 1, DXGI_FORMAT_R32_TYPELESS, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE};
+    ComPtr<ID3D11Texture2D> texture;
+    require(device->CreateTexture2D(&desc, nullptr, &texture), "Create SSAO depth");
+    D3D11_DEPTH_STENCIL_VIEW_DESC dsv{};
+    dsv.Format = DXGI_FORMAT_D32_FLOAT;
+    dsv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    require(device->CreateDepthStencilView(texture.Get(), &dsv, ao_dsv.ReleaseAndGetAddressOf()),
+            "Create SSAO depth DSV");
+    D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = DXGI_FORMAT_R32_FLOAT;
+    srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    srv.Texture2D.MipLevels = 1;
+    require(device->CreateShaderResourceView(texture.Get(), &srv,
+            ao_depth_view.ReleaseAndGetAddressOf()), "Create SSAO depth SRV");
+    desc.Format = DXGI_FORMAT_R8_UNORM;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    require(device->CreateTexture2D(&desc, nullptr, texture.ReleaseAndGetAddressOf()),
+            "Create SSAO texture");
+    require(device->CreateRenderTargetView(texture.Get(), nullptr, ao_rtv.ReleaseAndGetAddressOf()),
+            "Create SSAO RTV");
+    require(device->CreateShaderResourceView(texture.Get(), nullptr, ao_view.ReleaseAndGetAddressOf()),
+            "Create SSAO SRV");
+    ao_width = width;
+    ao_height = height;
+}
+
+void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context, const XMFLOAT4X4& matrix,
+                                    ID3D11DepthStencilView* target, unsigned size,
+                                    const BoundingOrientedBox* casters)
+{
     FrameConstants constants{};
-    constants.view_projection = shadow_matrix;
+    constants.view_projection = matrix;
     context->UpdateSubresource(shadow_frame.Get(), 0, nullptr, &constants, 0, 0);
     ID3D11Buffer* frame_buffer = shadow_frame.Get();
     context->VSSetConstantBuffers(0, 1, &frame_buffer);
-    context->OMSetRenderTargets(0, nullptr, shadow_dsv.Get());
-    context->ClearDepthStencilView(shadow_dsv.Get(), D3D11_CLEAR_DEPTH, 1, 0);
-    viewport(context, shadow_size, shadow_size);
+    context->OMSetRenderTargets(0, nullptr, target);
+    context->ClearDepthStencilView(target, D3D11_CLEAR_DEPTH, 1, 0);
+    viewport(context, size, size);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->IASetInputLayout(layout.Get());
     ID3D11Buffer* vertices = vb.Get();
@@ -908,6 +991,9 @@ void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context)
     context->OMSetDepthStencilState(depth[0].Get(), 0);
     unsigned previous = UINT_MAX;
     for (unsigned i = 0; i < batches.size(); ++i) {
+        if (casters && !casters->Intersects(batches[i].box)) {
+            continue;
+        }
         const auto material = draw_materials[i];
         const auto& state = materials[material];
         if (material != previous) {
@@ -1012,20 +1098,13 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         m.valorant_wrap = enhanced(m.linear_wrap);
     }
     m.valorant_lighting = video.valorant_lighting;
-    if (video.shadows && !m.shadow_ready) {
-        m.render_shadow(context);
-    }
     const auto w = std::max(1u, static_cast<unsigned>(std::lround(width * video.scale)));
     const auto h = std::max(1u, static_cast<unsigned>(std::lround(height * video.scale)));
     const unsigned output_samples = target_samples(output);
     const bool intermediate = w != width || h != height || (video.samples > 1 && output_samples == 1);
     m.target.reset(m.device.Get(), w, h, intermediate ? video.samples : output_samples, intermediate);
     ID3D11RenderTargetView* render_target = m.target.rtv ? m.target.rtv.Get() : output;
-    context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
-    viewport(context, w, h);
     const Float4 clear = extend(environment.sky, 1);
-    context->ClearRenderTargetView(render_target, clear.data());
-    context->ClearDepthStencilView(m.target.dsv.Get(), D3D11_CLEAR_DEPTH, 1, 0);
 
     const auto direction = map_forward(camera.yaw, camera.pitch);
     const auto forward = XMVectorSet(direction[0], direction[1], direction[2], 0);
@@ -1034,7 +1113,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     const auto view = camera_view_matrix(camera);
     const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
     const float aspect = static_cast<float>(w) / static_cast<float>(h);
-    const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2, aspect, .1f, 200);
+    const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2, aspect, camera_near, 200);
     BoundingFrustum local_frustum;
     BoundingFrustum frustum;
     BoundingFrustum::CreateFromMatrix(local_frustum, projection, true);
@@ -1068,6 +1147,30 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     constants.shadow_matrix = m.shadow_matrix;
     constants.shadow_params = {shadow_bias, shadow_normal_bias, 1.0f / shadow_size,
                                video.shadows ? 1.0f : 0.0f};
+    ID3D11ShaderResourceView* shadow_views[2]{};
+    context->PSSetShaderResources(10, 2, shadow_views);
+    if (video.shadows && !m.shadow_ready) {
+        m.render_shadow(context, m.shadow_matrix, m.shadow_dsv.Get(), shadow_size);
+        m.shadow_ready = true;
+    }
+    if (video.shadows && video.shadow_cascades) {
+        if (!m.cascade_view) {
+            m.create_cascades();
+        }
+        const auto& dir = constants.sun_direction;
+        const auto sun = XMVector3Normalize(XMVectorSet(dir[0], dir[1], dir[2], 0));
+        for (unsigned i = 0; i < cascade_splits.size(); ++i) {
+            const auto cascade = fit_shadow_cascade(i, view, projection, sun, m.map_bounds);
+            constants.cascade_matrices[i] = cascade.matrix;
+            constants.cascade_splits[i] = cascade_splits[i];
+            constants.cascade_blends[i] = cascade_blend_start(i);
+            m.render_shadow(context, cascade.matrix, m.cascade_dsv[i].Get(), cascade_size,
+                            &cascade.casters);
+        }
+        constants.cascade_splits[3] = 1.0f / cascade_size;
+        shadow_views[1] = m.cascade_view.Get();
+    }
+    shadow_views[0] = m.shadow_view.Get();
     constants.lighting_params[0] = m.valorant_lighting ? 1.0f : 0.0f;
     const float peak_tint = std::max({m.sky.tint[0], m.sky.tint[1], m.sky.tint[2]});
     constants.sky_params = {
@@ -1077,6 +1180,16 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         peak_tint > 1.0f ? 1.0f : 0.0f,
     };
     constants.sky_tint = extend(m.sky.tint, 0.0f);
+    ID3D11ShaderResourceView* ao_views[2]{};
+    context->PSSetShaderResources(12, 2, ao_views);
+    if (video.ssao) {
+        m.resize_ao((w + 1) / 2, (h + 1) / 2);
+        XMFLOAT4X4 proj;
+        XMStoreFloat4x4(&proj, projection);
+        constants.ao_projection = {1 / proj._11, 1 / proj._22, proj._33, proj._43};
+        constants.ao_extent = {static_cast<float>(m.ao_width), static_cast<float>(m.ao_height),
+                               1.f / w, 1.f / h};
+    }
     context->UpdateSubresource(m.frame.Get(), 0, nullptr, &constants, 0, 0);
 
     ID3D11Buffer* frame = m.frame.Get();
@@ -1084,29 +1197,28 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     context->PSSetConstantBuffers(0, 1, &frame);
     ID3D11SamplerState* samplers[]{m.linear_clamp, m.linear_wrap, m.shadow_sampler.Get()};
     context->PSSetSamplers(5, 3, samplers);
-    ID3D11ShaderResourceView* shadow_view = m.shadow_view.Get();
-    context->PSSetShaderResources(10, 1, &shadow_view);
+    context->PSSetShaderResources(10, 2, shadow_views);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    if (video.skybox && m.sky_texture) {
-        m.fullscreen(context, m.sky_ps.Get(), m.sky_texture.Get());
-    }
     if (m.valorant_lighting) {
         ID3D11SamplerState* detail_samplers[]{m.lightmap_sampler.Get(), m.valorant_wrap};
         context->PSSetSamplers(5, 2, detail_samplers);
     }
-    context->IASetInputLayout(m.layout.Get());
-    ID3D11Buffer* vertices = m.vb.Get();
-    constexpr UINT stride = sizeof(Geometry::Vertex);
-    constexpr UINT offset = 0;
-    context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
-    context->IASetIndexBuffer(m.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-    context->VSSetShader(m.vs.Get(), nullptr, 0);
+    const auto bind_geometry = [&] {
+        context->IASetInputLayout(m.layout.Get());
+        ID3D11Buffer* vertices = m.vb.Get();
+        constexpr UINT stride = sizeof(Geometry::Vertex);
+        constexpr UINT offset = 0;
+        context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
+        context->IASetIndexBuffer(m.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+        context->VSSetShader(m.vs.Get(), nullptr, 0);
+    };
 
     MapDrawStats stats;
     m.transparent.clear();
+    m.visible_opaque.clear();
     const auto mask = use_pvs ? m.pvs->mask(camera.eye) : std::span<const unsigned char>{};
     unsigned previous = UINT_MAX;
-    const auto draw_batch = [&](unsigned i) {
+    const auto draw_batch = [&](unsigned i, bool depth_only) {
         const auto material = m.draw_materials[i];
         const auto& state = m.materials[material];
         if (material != previous) {
@@ -1118,14 +1230,18 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             context->PSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
             context->PSSetSamplers(0, static_cast<UINT>(filters.size()), filters.data());
             context->RSSetState(m.raster[state.bias][state.two_sided].Get());
-            context->PSSetShader(state.mask ? m.cutout_ps.Get() : m.ps.Get(), nullptr, 0);
+            auto* shader = depth_only ? (state.mask ? m.shadow_ps.Get() : nullptr)
+                                      : (state.mask ? m.cutout_ps.Get() : m.ps.Get());
+            context->PSSetShader(shader, nullptr, 0);
             context->OMSetBlendState(m.blend[state.blend].Get(), nullptr, UINT_MAX);
             context->OMSetDepthStencilState(m.depth[state.blend != 0].Get(), 0);
         }
         const auto& batch = m.batches[i];
         context->DrawIndexed(batch.count, batch.start, 0);
-        ++stats.drawn;
-        stats.triangles += batch.count / 3;
+        if (!depth_only) {
+            ++stats.drawn;
+            stats.triangles += batch.count / 3;
+        }
     };
     for (unsigned i = 0; i < m.batches.size(); ++i) {
         const auto& batch = m.batches[i];
@@ -1137,16 +1253,53 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             const auto distance = XMVector3Dot(XMLoadFloat3(&batch.box.Center) - eye, forward);
             m.transparent.emplace_back(XMVectorGetX(distance), i);
         } else {
-            draw_batch(i);
+            m.visible_opaque.push_back(i);
         }
+    }
+    if (video.ssao) {
+        context->OMSetRenderTargets(0, nullptr, m.ao_dsv.Get());
+        context->ClearDepthStencilView(m.ao_dsv.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+        viewport(context, m.ao_width, m.ao_height);
+        bind_geometry();
+        for (const auto index : m.visible_opaque) {
+            draw_batch(index, true);
+        }
+        ID3D11RenderTargetView* ao_target = m.ao_rtv.Get();
+        context->OMSetRenderTargets(1, &ao_target, nullptr);
+        ao_views[0] = m.ao_depth_view.Get();
+        context->PSSetShaderResources(12, 1, ao_views);
+        m.fullscreen(context, m.ao_ps.Get(), nullptr);
+        ao_views[1] = m.ao_view.Get();
+        previous = UINT_MAX;
+    }
+    context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
+    context->PSSetShaderResources(12, 2, ao_views);
+    viewport(context, w, h);
+    context->ClearRenderTargetView(render_target, clear.data());
+    context->ClearDepthStencilView(m.target.dsv.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+    if (video.skybox && m.sky_texture) {
+        if (m.valorant_lighting) {
+            context->PSSetSamplers(5, 2, samplers);
+        }
+        m.fullscreen(context, m.sky_ps.Get(), m.sky_texture.Get());
+        if (m.valorant_lighting) {
+            ID3D11SamplerState* detail_samplers[]{m.lightmap_sampler.Get(), m.valorant_wrap};
+            context->PSSetSamplers(5, 2, detail_samplers);
+        }
+    }
+    bind_geometry();
+    for (const auto index : m.visible_opaque) {
+        draw_batch(index, false);
     }
     std::ranges::sort(m.transparent, std::greater{});
     for (const auto& [distance, index] : m.transparent) {
-        draw_batch(index);
+        draw_batch(index, false);
     }
     if (opaque) {
         opaque(render_target, m.target.dsv.Get(), w, h);
     }
+    ID3D11ShaderResourceView* unbind[4]{};
+    context->PSSetShaderResources(10, 4, unbind);
 
     if (m.target.rtv) {
         context->OMSetRenderTargets(1, &output, nullptr);

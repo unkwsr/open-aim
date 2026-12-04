@@ -37,6 +37,8 @@ struct MapVideo {
     unsigned anisotropy{1};
     bool valorant_lighting{false};
     bool skybox{true};
+    bool shadow_cascades{true};
+    bool ssao{true};
 };
 
 enum class SkyProjection {

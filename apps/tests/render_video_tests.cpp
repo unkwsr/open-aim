@@ -1,10 +1,66 @@
 #include "av/render/scene_target.hpp"
+#include "../../engine/render/src/shadow_cascades.hpp"
 
+#include <d3dcompiler.h>
 #include <d3d11sdklayers.h>
 #include <doctest/doctest.h>
+#include <string_view>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
+
+TEST_CASE("Map shadow shaders compile")
+{
+    constexpr char source[] =
+#include "../../engine/render/src/map_shader.inc"
+    ;
+    for (const char* entry : {"map_vs", "screen_vs", "map_ps", "cutout_ps", "shadow_ps",
+                              "copy_ps", "sky_ps", "decode_ps", "ssao_ps"}) {
+        CAPTURE(entry);
+        const auto profile = std::string_view(entry).ends_with("_vs") ? "vs_5_0" : "ps_5_0";
+        ComPtr<ID3DBlob> code, errors;
+        const auto hr = D3DCompile(source, sizeof(source) - 1, nullptr, nullptr, nullptr, entry,
+                                   profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+        INFO((errors ? static_cast<const char*>(errors->GetBufferPointer()) : ""));
+        CHECK(SUCCEEDED(hr));
+    }
+}
+
+TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap")
+{
+    using namespace av::map_detail;
+    CHECK(cascade_splits == std::array{8.f, 24.f, 60.f});
+    CHECK(cascade_blend_start(0) == doctest::Approx(7.21f));
+    CHECK(cascade_blend_start(1) == doctest::Approx(22.4f));
+    CHECK(cascade_blend_start(2) == doctest::Approx(56.4f));
+    const auto eye = XMVectorSet(3, 5, -4, 1);
+    const auto view = XMMatrixLookToRH(eye, XMVectorSet(.4f, -.1f, 1, 0),
+                                       XMVectorSet(0, 1, 0, 0)) * XMMatrixRotationZ(.3f);
+    const auto projection = XMMatrixPerspectiveFovRH(1, 2, camera_near, 200);
+    const auto sun = XMVector3Normalize(XMVectorSet(1, 2, 1, 0));
+    const BoundingBox map_bounds{{0, 0, 0}, {100, 100, 100}};
+    for (unsigned index = 0; index < cascade_splits.size(); ++index) {
+        const auto fit = fit_shadow_cascade(index, view, projection, sun, map_bounds);
+        BoundingFrustum slice;
+        BoundingFrustum::CreateFromMatrix(slice, projection, true);
+        slice.Near = index ? cascade_blend_start(index - 1) : camera_near;
+        slice.Far = cascade_splits[index];
+        std::array<XMFLOAT3, 8> corners;
+        slice.GetCorners(corners.data());
+        for (const auto& corner : corners) {
+            const auto world = XMVector3TransformCoord(XMLoadFloat3(&corner),
+                                                       XMMatrixInverse(nullptr, view));
+            const auto clip = XMVector3TransformCoord(world, XMLoadFloat4x4(&fit.matrix));
+            CHECK(std::abs(XMVectorGetX(clip)) < 1.f);
+            CHECK(std::abs(XMVectorGetY(clip)) < 1.f);
+            CHECK(XMVectorGetZ(clip) > 0.f);
+            CHECK(XMVectorGetZ(clip) < 1.f);
+            XMFLOAT3 caster_center;
+            XMStoreFloat3(&caster_center, world + sun * 10);
+            CHECK(fit.casters.Intersects(BoundingBox{caster_center, {.1f, .1f, .1f}}));
+        }
+    }
+}
 
 TEST_CASE("Scene AA resolves all sample modes, resizes and switches FXAA live")
 {
