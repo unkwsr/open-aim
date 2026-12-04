@@ -10,24 +10,33 @@ namespace av::server {
 
 class MapCache {
 public:
-    MapCache(std::filesystem::path root, bool fetch, std::size_t limit, bool draftDuels);
+    MapCache(std::filesystem::path root, bool fetch, std::size_t limit, bool draftDuels,
+             std::string sceneUrl);
     [[nodiscard]] std::unique_ptr<net::RoomSimulation> create(std::string_view map,
                                                                std::string_view mode);
+    void poll_scenes();
+    bool refresh_scenes(std::string_view map);
 
 private:
     std::filesystem::path root_;
     bool fetch_;
     std::size_t limit_;
     bool draftDuels_;
+    std::string sceneUrl_;
     sim::MovementRules rules_ = net::network_movement_rules();
     struct Loaded {
         std::shared_ptr<const net::MovementMap> movement;
-        std::shared_ptr<const std::vector<net::DuelSetup>> setups;
+        std::shared_ptr<net::DuelSceneLists> lists;
+        std::chrono::steady_clock::time_point refreshAt;
     };
+    Loaded* load(std::string_view map, bool staging = false);
+    std::optional<net::DuelMap> duel_map(std::string_view map);
     std::map<std::string, Loaded, std::less<>> maps_;
     std::shared_ptr<const net::DuelRules> duelRules_;
     std::string loadingName_;
     std::future<Loaded> loading_;
+    std::future<std::shared_ptr<const net::DuelSceneList>> refreshing_;
+    std::string refreshingName_;
 };
 
 } // namespace av::server

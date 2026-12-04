@@ -52,7 +52,61 @@ DuelSide read_side(const Json& value)
     return side;
 }
 
+DuelSetup read_setup(const Json& entry)
+{
+    auto id = entry.at("id").get<std::string>();
+    if (id.empty() || id.size() > maxDuelSceneId) throw std::runtime_error("Invalid scene ID");
+    const auto& sides = entry.at("sides");
+    return {std::move(id), {read_side(sides.at("attacker")), read_side(sides.at("defender"))},
+            time_ticks(entry.at("freezeSeconds"), 0),
+            time_ticks(entry.at("timeLimit"), 1.0 / tickRate),
+            number(entry.value("weight", Json(1)), 0.000001, 1e6)};
+}
+
+const Json& scene_entries(const Json& doc, std::string_view map)
+{
+    const auto& entries = doc.at("setups");
+    if (doc.at("map").get_ref<const std::string&>() != map
+        || !entries.is_array() || entries.size() > 65535) {
+        throw std::runtime_error("Invalid duel setup file");
+    }
+    return entries;
+}
+
+bool check_spawns(DuelSide& side, const MovementMap& map, const sim::Capsule& capsule)
+{
+    const sim::Vec3 lift(0, capsule.halfHeight, 0);
+    const auto center = (side.low + side.high) * 0.5;
+    const auto positions = [&](int axis) {
+        return std::array{side.low[axis], center[axis], side.high[axis]};
+    };
+    for (const auto x : positions(0)) {
+        for (const auto y : positions(1)) {
+            for (const auto z : positions(2)) {
+                const sim::Vec3 feet{x, y, z};
+                const auto landed = map.collision.move(feet + lift, {}, capsule, true);
+                const auto stand = landed.center - lift;
+                if (!landed.grounded || landed.hitWall || std::abs(stand.y - feet.y) > 0.16
+                    || map.collision.in_kill_volume(feet) || map.collision.in_kill_volume(stand)) {
+                    return false;
+                }
+                if (std::ranges::find(side.checkedSpawns, stand) == side.checkedSpawns.end())
+                    side.checkedSpawns.push_back(stand);
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+bool DuelSceneLists::publish(std::shared_ptr<const DuelSceneList> next)
+{
+    if (!next || next->scenes.empty() || (latest_ && next->revision <= latest_->revision))
+        return false;
+    latest_ = std::move(next);
+    return true;
+}
 
 DuelRules::DuelRules(const std::filesystem::path& root)
     : weapons(sim::WeaponRules::load(root / "upstream-weapons.json", root / "upstream.json")),
@@ -101,25 +155,54 @@ std::vector<DuelSetup> load_duel_setups(const std::filesystem::path& folder,
 
 std::vector<DuelSetup> parse_duel_setups(const nlohmann::json& doc, std::string_view map)
 {
-    const auto& entries = doc.at("setups");
-    if (doc.at("map").get_ref<const std::string&>() != map
-        || !entries.is_array() || entries.size() > 65535) {
-        throw std::runtime_error("Invalid duel setup file");
-    }
     std::vector<DuelSetup> setups;
     std::set<std::string> ids;
-    for (const auto& entry : entries) {
-        const auto id = entry.at("id").get<std::string>();
-        if (id.empty() || !ids.insert(id).second) {
-            throw std::runtime_error("Empty or duplicate duel setup ID");
-        }
-        const auto& sides = entry.at("sides");
-        setups.push_back({id, {read_side(sides.at("attacker")), read_side(sides.at("defender"))},
-                          time_ticks(entry.at("freezeSeconds"), 0),
-                          time_ticks(entry.at("timeLimit"), 1.0 / tickRate),
-                          number(entry.at("weight"), 0.000001, 1e6)});
+    for (const auto& entry : scene_entries(doc, map)) {
+        auto setup = read_setup(entry);
+        if (!ids.insert(setup.id).second) throw std::runtime_error("Duplicate duel setup ID");
+        setups.push_back(std::move(setup));
     }
     return setups;
+}
+
+DuelSceneList validate_duel_list(const nlohmann::json& doc, std::string_view map,
+    const MovementMap& movement, const sim::MovementRules& rules,
+    const std::function<void(std::string_view, std::string_view)>& invalid)
+{
+    DuelSceneList list;
+    if (doc.contains("revision")) {
+        const auto& revision = doc.at("revision");
+        if (!revision.is_number_unsigned()) throw std::runtime_error("Invalid scene revision");
+        list.revision = revision.get<std::uint64_t>();
+    }
+    std::set<std::string> ids;
+    const auto& capsule = rules.capsule();
+    for (const auto& entry : scene_entries(doc, map)) {
+        std::string id = "<missing ID>";
+        try {
+            if (entry.is_object() && entry.contains("id") && entry.at("id").is_string())
+                id = entry.at("id").get<std::string>();
+            auto setup = read_setup(entry);
+            auto& [a, b] = setup.sides;
+            if (!check_spawns(a, movement, capsule) || !check_spawns(b, movement, capsule))
+                throw std::runtime_error("Spawn fails collision or kill-volume validation");
+            for (const auto& first : a.checkedSpawns) {
+                for (const auto& second : b.checkedSpawns) {
+                    const auto delta = first - second;
+                    const auto vertical = std::max(0.0, std::abs(delta.y)
+                        - 2 * (capsule.halfHeight - capsule.radius));
+                    if (std::hypot(delta.x, delta.z, vertical) < 2 * capsule.radius)
+                        throw std::runtime_error("Spawn capsules can overlap");
+                }
+            }
+            if (!ids.insert(setup.id).second) throw std::runtime_error("Duplicate scene ID");
+            list.scenes.push_back(std::move(setup));
+        } catch (const std::exception& error) {
+            invalid(id, error.what());
+        }
+    }
+    find_duel_peeks(list.scenes, movement, rules);
+    return list;
 }
 
 bool duel_visible(const sim::ProjectileWorld& world, sim::Vec3 a, sim::Vec3 b)

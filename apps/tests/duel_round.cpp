@@ -3,6 +3,7 @@
 #include "av/core/json.hpp"
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <fstream>
 #include <numbers>
 
@@ -65,6 +66,7 @@ TEST_CASE("Duel freeze, draws, setup rotation and seeded side assignment")
     moves[0].input.moveAxes[0] = 127;
     std::array<std::uint16_t, 3> used{};
     std::array<bool, 2> roles{};
+    bool previousAttacker = false;
     net::Tick tick = 1;
     for (std::size_t round = 0; round < 12; ++round) {
         net::Snapshot start{tick, room->step(tick, moves)};
@@ -74,6 +76,8 @@ TEST_CASE("Duel freeze, draws, setup rotation and seeded side assignment")
         REQUIRE(start.duel);
         CHECK(start.duel->phase == net::DuelPhase::freeze);
         CHECK(start.duel->attacker == repeated.duel->attacker);
+        if (round % 2) CHECK(start.duel->attacker != previousAttacker);
+        previousAttacker = start.duel->attacker;
         roles[start.duel->attacker] = true;
 
         net::Snapshot frozen{tick + 1, room->step(tick + 1, moves)};
@@ -98,4 +102,340 @@ TEST_CASE("Duel freeze, draws, setup rotation and seeded side assignment")
     CHECK(used[0] != used[1]);
     CHECK(used[0] != used[2]);
     CHECK(used[1] != used[2]);
+}
+
+namespace {
+
+struct Scenes {
+    net::Tick tick = 0;
+    const sim::MovementRules movement = net::network_movement_rules();
+    std::shared_ptr<net::DuelRules> rules = std::make_shared<net::DuelRules>(
+        std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets");
+    const std::array<sim::Triangle, 2> floor{{
+        {{{-30, 0, -30}, {-30, 0, 30}, {30, 0, -30}}},
+        {{{-30, 0, 30}, {30, 0, 30}, {30, 0, -30}}}
+    }};
+    std::shared_ptr<net::MovementMap> map = std::make_shared<net::MovementMap>(
+        net::MovementMap{sim::CollisionWorld(floor), {}});
+    std::shared_ptr<net::DuelSceneLists> revisions = std::make_shared<net::DuelSceneLists>();
+    std::array<net::PlayerMove, 2> moves{{{1, {}}, {2, {}}}};
+    std::unique_ptr<net::RoomSimulation> room;
+    net::PlayerStates players;
+
+    static net::DuelSetup scene(std::string id, double x = 0)
+    {
+        const sim::Vec3 a(x, 0, 5), b(x, 0, -5);
+        return {std::move(id), {{{a, a, 0, 0, a}, {b, b, std::numbers::pi, std::numbers::pi, b}}},
+                4, 400, 1};
+    }
+
+    bool publish(std::uint64_t revision, std::vector<net::DuelSetup> scenes)
+    {
+        return revisions->publish(std::make_shared<net::DuelSceneList>(
+            net::DuelSceneList{revision, std::move(scenes)}));
+    }
+
+    void start(std::string_view mapId = {}, net::LoadDuelMap load = {})
+    {
+        REQUIRE(revisions->latest());
+        room = net::make_duel_simulation({map, revisions}, movement, rules, 27, "vandal",
+                                         mapId, std::move(load));
+    }
+
+    const net::DuelState& state() const { return *room->duel_state(); }
+
+    void at(net::Tick now)
+    {
+        tick = now;
+        players = room->step(tick, moves);
+    }
+
+    void command(std::size_t seat, net::DuelControl command, net::Tick now)
+    {
+        const auto seen = state();
+        room->duel_control(seat, command, seen, now);
+    }
+};
+
+} // namespace
+
+TEST_CASE("Duel map load commits two current acknowledgments and falls back on failure")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("old")}));
+    auto next = std::make_shared<net::DuelSceneLists>();
+    REQUIRE(next->publish(std::make_shared<net::DuelSceneList>(
+        net::DuelSceneList{1, {Scenes::scene("new", 5)}})));
+    bool serverReady = false;
+    f.start("ascent", [&](std::string_view map) -> std::optional<net::DuelMap> {
+        if (map == "invalid") return std::nullopt;
+        if (!serverReady) throw net::MapLoading{};
+        return net::DuelMap{f.map, next};
+    });
+    CHECK(f.state().phase == waiting);
+    f.at(1);
+    REQUIRE(f.state().phase == loading);
+    CHECK(f.state().loadingMap == "ascent");
+    const auto initialLoad = f.state();
+    f.command(1, DuelControl::mapReady, 2);
+    f.at(2);
+    CHECK(f.state().phase == loading);
+    f.command(0, DuelControl::mapReady, 3);
+    f.at(3);
+    CHECK(f.state().phase == freeze);
+    CHECK(f.state().mapGeneration == 1);
+    REQUIRE(f.room->request_map("abyss"));
+    f.at(7);
+    CHECK(f.state().phase == fight);
+    f.at(407);
+    CHECK(f.state().phase == result);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == loading);
+    CHECK(f.state().loadingMap == "abyss");
+    const auto deadline = f.state().deadline;
+    const auto begin = f.tick;
+    f.room->duel_control(1, DuelControl::mapReady, initialLoad, begin + 1);
+    f.command(0, DuelControl::mapReady, begin + 1);
+    f.at(begin + 1);
+    CHECK(f.state().map == "ascent");
+    serverReady = true;
+    f.at(begin + 2);
+    CHECK(f.state().phase == loading);
+    CHECK(f.state().mapGeneration == 1);
+    CHECK(f.room->setup_id() == "old");
+
+    SUBCASE("Two matching seats commit a ready map")
+    {
+        f.command(1, DuelControl::mapReady, begin + 3);
+        f.at(begin + 3);
+        CHECK(f.state().phase == freeze);
+        CHECK(f.state().map == "abyss");
+        CHECK(f.state().mapGeneration == 2);
+        CHECK(f.room->setup_id() == "new");
+        CHECK(f.players[0].movement.position.x == doctest::Approx(5));
+    }
+    SUBCASE("An absent seat keeps the prior map at the capped deadline")
+    {
+        f.at(deadline - 1);
+        CHECK(f.state().phase == loading);
+        f.at(deadline);
+        CHECK(f.state().phase == freeze);
+        CHECK(f.state().map == "ascent");
+        CHECK(f.state().mapGeneration == 1);
+        CHECK(f.room->setup_id() == "old");
+        CHECK(f.players[0].movement.position.x == doctest::Approx(0));
+    }
+    SUBCASE("An unavailable server map resumes the old map immediately")
+    {
+        f.at(deadline);
+        REQUIRE(f.room->request_map("invalid"));
+        f.at(f.state().deadline);
+        f.at(f.state().deadline);
+        f.at(f.state().deadline);
+        REQUIRE(f.state().phase == loading);
+        f.at(f.tick + 1);
+        CHECK(f.state().phase == freeze);
+        CHECK(f.state().mapGeneration == 1);
+        CHECK(f.room->setup_id() == "old");
+    }
+}
+
+TEST_CASE("Duel pause offsets phase clocks and skips close after one scene")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("one")}));
+    f.start();
+    f.at(1);
+    auto deadline = f.state().deadline;
+    f.command(0, DuelControl::pause, 2);
+    REQUIRE(f.state().phase == paused);
+    f.at(40);
+    CHECK(f.state().deadline == deadline);
+    f.command(1, DuelControl::resume, 41);
+    CHECK(f.state().phase == paused);
+    f.command(0, DuelControl::resume, 41);
+    CHECK(f.state().phase == freeze);
+    CHECK(f.state().deadline == deadline + 39);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == fight);
+    deadline = f.state().deadline;
+    f.command(0, DuelControl::pause, f.tick + 1);
+    f.at(deadline + 15);
+    CHECK(f.state().phase == paused);
+    f.command(0, DuelControl::resume, f.tick);
+    CHECK(f.state().phase == fight);
+    CHECK(f.state().deadline > f.tick);
+    const auto previous = f.state();
+    f.command(0, DuelControl::skip, f.tick + 1);
+    f.at(f.tick + 1);
+    CHECK(f.state().phase == fight);
+    f.command(0, DuelControl::skip, f.tick + 1);
+    CHECK(f.state().votes == 1);
+    f.command(1, DuelControl::skip, f.tick + 1);
+    f.at(f.tick + 1);
+    REQUIRE(f.state().phase == result);
+    CHECK(f.state().votes == 0);
+    CHECK(f.state().score == std::array<std::uint16_t, 2>{});
+    CHECK(f.state().result.reason == net::DuelEnd::skipped);
+    CHECK(f.state().result.round == 1);
+    f.command(0, DuelControl::skip, f.tick + 1);
+    CHECK(f.state().votes == 0);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().round == 2);
+    f.room->duel_control(0, DuelControl::skip, previous, f.tick);
+    CHECK(f.state().votes == 0);
+    f.room->end_session();
+    CHECK(f.state().phase == complete);
+    f.at(f.tick + 400);
+    CHECK(f.state().phase == complete);
+}
+
+TEST_CASE("Duel scene revisions keep results pinned and take effect at the next draw")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("stable")}));
+    f.start();
+    f.at(1);
+    CHECK(f.room->setup_id() == "stable");
+    CHECK(f.players[0].movement.position.x == doctest::Approx(0));
+    REQUIRE(f.publish(2, {Scenes::scene("stable", 6)}));
+    CHECK_FALSE(f.publish(1, {Scenes::scene("stale")}));
+    CHECK_FALSE(f.publish(3, {}));
+    f.at(5);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == result);
+    f.command(0, net::DuelControl::flag, f.tick + 1);
+    CHECK(f.state().flags == 1);
+    CHECK(f.room->setup_id() == "stable");
+    CHECK(f.state().result.scene == "stable");
+    CHECK(f.players[0].movement.position.x == doctest::Approx(0));
+    f.at(f.state().deadline);
+    CHECK(f.state().phase == freeze);
+    CHECK(f.state().flags == 0);
+    CHECK(f.players[0].movement.position.x == doctest::Approx(6));
+    REQUIRE(f.publish(3, {Scenes::scene("replacement", 8)}));
+    f.at(f.state().deadline);
+    f.at(f.state().deadline);
+    CHECK(f.state().result.scene == "stable");
+    f.at(f.state().deadline);
+    CHECK(f.room->setup_id() == "replacement");
+    CHECK(f.players[0].movement.position.x == doctest::Approx(8));
+}
+
+TEST_CASE("Duel simultaneous lethal hits draw and retain both players through death and result")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    f.rules->health = 1;
+    f.rules->loadoutArmor["vandal"] = 0;
+    REQUIRE(f.publish(1, {Scenes::scene("trade")}));
+    f.start();
+    f.at(1);
+    for (std::size_t i = 0; i < f.moves.size(); ++i)
+        f.moves[i].input.yaw = f.players[i].movement.position.z > 0 ? 0 : 32768;
+    const auto fightTick = f.state().deadline;
+    for (auto tick = fightTick; tick < fightTick + 200; ++tick) {
+        f.at(tick);
+        f.room->finish_tick();
+    }
+    f.at(fightTick + 200);
+    const auto targets = f.room->hitboxes(f.players);
+    REQUIRE(f.room->fire(f.moves[0], {}, targets) == 2);
+    REQUIRE(f.room->fire(f.moves[1], {}, targets) == 1);
+    f.room->finish_tick();
+    REQUIRE(f.state().phase == death);
+    CHECK(f.state().score == std::array<std::uint16_t, 2>{});
+    CHECK(f.state().result.winner == 0);
+    CHECK(f.state().result.reason == net::DuelEnd::elimination);
+    const auto killed = f.state().deathTick;
+    CHECK(killed == f.tick);
+    CHECK(f.state().nextFreeze == killed + 256);
+    for (std::size_t seat = 0; seat < f.moves.size(); ++seat) {
+        net::Snapshot view{f.tick, f.players};
+        f.room->personalize(view, seat);
+        CHECK(view.players[0].id == 1);
+        CHECK(view.players[1].id == 2);
+        CHECK(view.players[0].weapon.health == 0);
+        CHECK(view.players[1].weapon.health == 0);
+    }
+    f.command(0, net::DuelControl::pause, killed + 1);
+    f.at(killed + 258);
+    CHECK(f.state().phase == paused);
+    f.command(0, net::DuelControl::resume, killed + 258);
+    CHECK(f.state().phase == death);
+    CHECK(f.state().deathTick == killed);
+    const auto next = killed + 256 + 257;
+    CHECK(f.state().nextFreeze == next);
+    f.at(next - 1);
+    REQUIRE(f.state().phase == result);
+    net::Snapshot view{f.tick, f.players};
+    f.room->personalize(view, 0);
+    CHECK(view.players[1].id == 2);
+    f.at(next);
+    CHECK(f.state().phase == freeze);
+}
+
+TEST_CASE("Duel scene validation skips invalid capsules and awards environmental deaths")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "duel-kill-volume.json";
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path) << R"({
+        "space":"studio-m", "walkSets":[], "killSets":["volume"],
+        "sets":{"volume":{"prim":[0],"m":[1,0,0,0,0,1,0,0,0,0,1,0],"count":1,"tris":12}},
+        "prims":[{"pos":[-1,-1,4,1,-1,4,1,1,4,-1,1,4,-1,-1,6,1,-1,6,1,1,6,-1,1,6],
+        "idx":[0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2],
+        "tris":12}]})";
+    f.map->collision = sim::CollisionWorld::load(path, f.floor);
+    std::filesystem::remove(path);
+    REQUIRE(f.map->collision.in_kill_volume({0, 0, 5}));
+
+    using Json = nlohmann::json;
+    const auto entry = [](const char* id, std::array<double, 3> a, std::array<double, 3> b) {
+        const auto side = [](const auto& p) {
+            return Json{{"spawn", {{"area", {p, p}}, {"yaw", {0, 0}}}}};
+        };
+        return Json{{"id", id}, {"freezeSeconds", 0}, {"timeLimit", 3},
+                    {"sides", {{"attacker", side(a)}, {"defender", side(b)}}}};
+    };
+    const Json doc{{"map", "test"}, {"revision", 2u}, {"setups", {
+        entry("dead", {0, 0, 5}, {0, 0, -5}),
+        entry("overlap", {3, 0, 5}, {3, 0, 5}),
+        entry("floating", {4, 2, 5}, {4, 0, -5}),
+        entry("valid", {3, 0, 5}, {3, 0, -5})}}};
+    std::vector<std::string> skipped;
+    const auto list = net::validate_duel_list(doc, "test", *f.map, f.movement,
+        [&](std::string_view id, std::string_view) { skipped.emplace_back(id); });
+    CHECK(list.revision == 2);
+    CHECK(skipped == std::vector<std::string>{"dead", "overlap", "floating"});
+    REQUIRE(list.scenes.size() == 1);
+    CHECK(list.scenes.front().id == "valid");
+
+    f.rules->targetScore = 1;
+    REQUIRE(f.publish(1, {Scenes::scene("environment")}));
+    f.start();
+    f.at(1);
+    const auto victim = f.players[0].movement.position.z > 0 ? 0 : 1;
+    f.at(f.state().deadline);
+    f.room->finish_tick();
+    REQUIRE(f.state().phase == death);
+    CHECK(f.state().result.winner == 2 - victim);
+    CHECK(f.state().score[1 - victim] == 1);
+    const auto events = f.room->events();
+    const auto kill = std::ranges::find_if(events, [](const auto& event) {
+        return std::holds_alternative<net::KillEvent>(event);
+    });
+    REQUIRE(kill != events.end());
+    CHECK(std::get<net::KillEvent>(*kill).weapon.empty());
+    const auto next = f.state().nextFreeze;
+    f.at(next - 1);
+    CHECK(f.state().phase == result);
+    f.at(next);
+    CHECK(f.state().phase == complete);
 }

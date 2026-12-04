@@ -114,6 +114,7 @@ int play(LobbyJoin join, DuelBot bot)
             if (sender == server) client.receive(*packet, now);
         }
         if (const auto& duel = client.latest().duel) {
+            if (duel->phase == DuelPhase::loading) client.map_ready(duel->loadId);
             const auto& r = duel->result;
             if (r.round > resultRound) {
                 resultRound = r.round;

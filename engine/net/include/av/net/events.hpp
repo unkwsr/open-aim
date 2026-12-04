@@ -56,6 +56,7 @@ struct VoteEvent {
 
 struct FlagEvent {
     std::uint8_t seats = 0;
+    std::string scene;
     bool operator==(const FlagEvent&) const = default;
 };
 

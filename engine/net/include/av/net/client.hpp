@@ -47,6 +47,8 @@ public:
     void receive(std::string_view packet, Tick localTick);
     [[nodiscard]] std::string leave();
     [[nodiscard]] std::vector<RoomEvent> take_events(Tick localTick);
+    void map_ready(std::uint32_t loadId) { readyLoad_ = loadId; }
+    void duel_control(DuelControl command);
 
     [[nodiscard]] Status status() const { return status_; }
     [[nodiscard]] std::uint64_t id() const { return session_; }
@@ -111,6 +113,8 @@ private:
     Snapshot latest_;
     SnapshotHistory history_;
     MoveBatch batch_;
+    std::optional<std::pair<std::uint32_t, DuelControl>> duelControl_;
+    std::uint32_t readyLoad_ = 0;
     std::deque<PredictedMove> pending_;
     PlayerState predicted_;
     sim::Vec3 correction_{};

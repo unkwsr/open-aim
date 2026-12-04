@@ -375,6 +375,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     }
     const auto& snapshot = client_.latest();
     const auto& duel = snapshot.duel;
+    if (duel && staged_terrain_ && duel->map == staged_map_) {
+        connection_.map = std::move(staged_map_);
+        connection_.terrain = std::move(staged_terrain_);
+    }
     const auto round = duel ? duel->round : 0;
     if (round_ != round && client_.id() && (!duel || round)) {
         const auto self = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
@@ -557,6 +561,16 @@ std::optional<av::net::RemoteView> OnlineSession::remote_view() const
     return client_.remote_view(fraction);
 }
 
+void OnlineSession::stage_map(std::uint32_t loadId, std::string map,
+                              std::shared_ptr<av::net::MovementMap> terrain)
+{
+    const auto& duel = client_.latest().duel;
+    if (!duel || duel->phase != av::net::DuelPhase::loading || duel->loadId != loadId) return;
+    staged_map_ = std::move(map);
+    staged_terrain_ = std::move(terrain);
+    client_.map_ready(loadId);
+}
+
 std::string OnlineSession::status() const
 {
     using av::net::DuelPhase;
@@ -568,12 +582,15 @@ std::string OnlineSession::status() const
     if (duel.phase == DuelPhase::waiting) {
         return "Waiting for opponent | " + room;
     }
+    if (duel.phase == DuelPhase::loading) return "Loading map | " + room;
+    if (duel.phase == DuelPhase::paused) return "Paused | " + room;
     const auto you = duel.slot;
     const auto round = std::format("Round {}", duel.round);
     if (duel.phase == DuelPhase::complete) return "Match complete | " + room;
-    if (duel.phase == DuelPhase::result) {
+    if (duel.phase == DuelPhase::death || duel.phase == DuelPhase::result) {
         const auto& result = duel.result;
-        const auto outcome = !result.winner ? "Round drawn" :
+        const auto outcome = result.reason == av::net::DuelEnd::skipped ? "Round skipped" :
+                             !result.winner ? "Round drawn" :
                              result.winner == you + 1 ? "Round won" : "Round lost";
         auto text = std::format("{} | {} | {:.0f} damage | {:.2f} s", outcome, round,
                                 result.damage[you] / 100.0, result.duration * av::sim::tick_seconds);

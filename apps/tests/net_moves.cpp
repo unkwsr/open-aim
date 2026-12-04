@@ -11,6 +11,7 @@ TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
     MoveBatch batch;
     batch.count = moveRedundancy;
     batch.eventAck = 0x100000000ULL;
+    batch.control = DuelControl::mapReady;
     for (std::size_t i = 0; i < batch.count; ++i) {
         auto& move = batch.moves[i];
         move.tick = 100 - i;
@@ -27,6 +28,7 @@ TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
     const auto decoded = decode_moves(payload);
     REQUIRE(decoded);
     CHECK(decoded->eventAck == batch.eventAck);
+    CHECK(decoded->control == batch.control);
     CHECK(decoded->count == batch.count);
     CHECK(decoded->views == batch.views);
 }

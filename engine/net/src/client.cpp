@@ -148,6 +148,12 @@ std::optional<RemoteView> Client::remote_view(std::uint16_t fraction) const
         std::lerp(older->movement.crouchAmount, remote->movement.crouchAmount, alpha)};
 }
 
+void Client::duel_control(DuelControl command)
+{
+    if (latest_.duel && command > DuelControl::mapReady)
+        duelControl_ = {latest_.duel->round, command};
+}
+
 std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews* shotViews)
 {
     constexpr Tick retryTicks = tickRate / 8;
@@ -210,6 +216,21 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
         ++batch_.count;
     }
     batch_.eventAck = eventAck_;
+    batch_.control = DuelControl::none;
+    if (const auto& duel = latest_.duel) {
+        if (duel->phase == DuelPhase::loading && readyLoad_ == duel->loadId) {
+            batch_.control = DuelControl::mapReady;
+        } else if (duelControl_) {
+            const auto [round, command] = *duelControl_;
+            const auto bit = 1u << duel->slot;
+            const bool accepted = (command == DuelControl::skip && (duel->votes & bit))
+                || (command == DuelControl::flag && (duel->flags & bit))
+                || (command == DuelControl::pause && duel->paused)
+                || (command == DuelControl::resume && !duel->paused);
+            if (round != duel->round || accepted) duelControl_.reset();
+            else batch_.control = command;
+        }
+    }
     auto packet = seal(Kind::input, {session_, ++sequence_, snapshotAck_}, encode_moves(batch_), key_);
     const auto now = now_();
     inputSendTimes_[sequence_ % inputSendTimes_.size()] = {sequence_, now};

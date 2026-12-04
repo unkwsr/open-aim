@@ -21,7 +21,7 @@ client (Windows)                VPS
 ```
 
 - Lobby service: `POST /rooms {map, mode}` returns a six-character code (no 0/O/1/I). `POST /join {code}` returns the map, mode, weapon, game endpoint and a short-lived room token. Rooms close when empty for 60 s.
-- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV3 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
+- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV4 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
 - Windows client: use Online to host a room or enter its code. The launcher forwards `aimval://join/<code>` to `aimval.exe --join <code>`. The HUD shows the code, phase, score and round results. Escape leaves the room.
 - Identity: a display name at first; Discord sign-in later if the Workshop question settles on Discord.
 

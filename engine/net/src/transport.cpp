@@ -80,7 +80,7 @@ std::optional<Kind> read_kind(Reader& reader)
     reader.rest.remove_prefix(gameUdpVersion.size());
     std::uint8_t kind = 0;
     if (!reader.get(kind) || kind < static_cast<unsigned>(Kind::hello)
-        || kind > static_cast<unsigned>(Kind::endSession)) {
+        || kind > static_cast<unsigned>(Kind::refreshScenes)) {
         return std::nullopt;
     }
     const auto type = static_cast<Kind>(kind);

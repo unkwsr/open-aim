@@ -58,6 +58,9 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
     }
     snapshot.duel = DuelState{DuelPhase::result, 5, 128, 1, true, {20, -60}, {1, 2},
         {5, 4, 2, {1800, 15000}, {12, 9}, 23}, true, 3, 3};
+    snapshot.duel->result.scene.assign(maxDuelSceneId, 's');
+    snapshot.duel->map.assign(maxDuelMapId, 'm');
+    snapshot.duel->loadingMap.assign(maxDuelMapId, 'n');
 
     std::array<RoomEvent, maxEventsPerSnapshot> events;
     for (std::size_t i = 0; i < events.size(); ++i) {
@@ -74,7 +77,7 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
     Reader reader(payload);
     EventBatch batch;
     CHECK(decode_snapshot(reader, history, &batch) == snapshot);
-    REQUIRE(written == events.size() - 1);
+    REQUIRE(written == 4);
     REQUIRE(batch.events.size() == written);
     for (auto& event : events) std::get<KillEvent>(event.payload).weapon.resize(32);
     CHECK(batch.events == std::vector<RoomEvent>(events.begin(), events.begin() + written));
@@ -84,7 +87,7 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
                                       std::span(events).subspan(written));
     Reader nextReader(next);
     CHECK(decode_snapshot(nextReader, history, &batch) == snapshot);
-    CHECK(batch.events == std::vector<RoomEvent>{events.back()});
+    CHECK(batch.events == std::vector<RoomEvent>(events.begin() + written, events.end()));
 
     reader = Reader(payload);
     Tick tick = 0;
@@ -106,7 +109,7 @@ TEST_CASE("Event payloads round trip with separate IDs, generation and expiry")
         {5, 51, 0, 1, PhaseEvent{DuelPhase::result}},
         {6, 52, 0, 1, PauseEvent{true}},
         {7, 53, 0, 1, VoteEvent{3}},
-        {8, 54, 0, 1, FlagEvent{2}},
+        {8, 54, 0, 1, FlagEvent{2, "website-scene-id"}},
     }};
     Snapshot snapshot{55};
     snapshot.generation = 1;

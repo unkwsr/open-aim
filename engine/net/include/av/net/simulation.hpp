@@ -32,6 +32,8 @@ public:
     [[nodiscard]] virtual const DuelState* duel_state() const { return nullptr; }
     virtual void wait_for_reconnect() {}
     virtual void end_session() {}
+    virtual bool request_map(std::string_view) { return false; }
+    virtual void duel_control(std::size_t, DuelControl, const DuelState&, Tick) {}
     [[nodiscard]] virtual std::size_t duel_storage_bytes() const { return 0; }
     [[nodiscard]] virtual std::string_view setup_id() const { return {}; }
 };

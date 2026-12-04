@@ -28,6 +28,22 @@ constexpr auto fieldCount = std::tuple_size_v<decltype(fields(emptySnapshot.play
 using Mask = std::uint64_t;
 static_assert(fieldCount * roomCapacity < sizeof(Mask) * 8);
 
+void write_text(Writer& writer, std::string_view text, std::size_t limit)
+{
+    text = text.substr(0, limit);
+    writer.put(static_cast<std::uint8_t>(text.size()));
+    writer.data.append(text);
+}
+
+bool read_text(Reader& reader, std::string& text, std::size_t limit)
+{
+    std::uint8_t size = 0;
+    if (!reader.get(size) || size > limit || size > reader.rest.size()) return false;
+    text = reader.rest.substr(0, size);
+    reader.rest.remove_prefix(size);
+    return true;
+}
+
 } // namespace
 
 bool PlayerState::operator==(const PlayerState& other) const
@@ -110,6 +126,14 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         writer.put(static_cast<std::uint8_t>(d.paused));
         writer.put(d.votes);
         writer.put(d.flags);
+        writer.put(static_cast<std::uint8_t>(d.result.reason));
+        write_text(writer, d.result.scene, maxDuelSceneId);
+        writer.put(d.mapGeneration);
+        writer.put(d.loadId);
+        writer.put(d.deathTick);
+        writer.put(d.nextFreeze);
+        write_text(writer, d.map, maxDuelMapId);
+        write_text(writer, d.loadingMap, maxDuelMapId);
     }
     constexpr auto eventHeader = sizeof(eventThrough) + sizeof(std::uint8_t);
     constexpr std::size_t reservedBytes = 32;
@@ -171,7 +195,7 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
     if (!body.rest.empty()) {
         auto& d = snapshot.duel.emplace();
         std::uint8_t phase = 0;
-        std::uint8_t attacker = 0, paused = 0;
+        std::uint8_t attacker = 0, paused = 0, reason = 0;
         if (!body.get(phase) || phase > static_cast<std::uint8_t>(DuelPhase::complete)
             || !body.get(d.round) || !body.get(d.deadline) || !body.get(d.slot)
             || d.slot >= roomCapacity || !body.get(attacker) || attacker > 1
@@ -184,12 +208,19 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             || !body.get(d.result.reaction[0]) || !body.get(d.result.reaction[1])
             || !body.get(d.result.duration)
             || !body.get(paused) || paused > 1
-            || !body.get(d.votes) || d.votes > 3 || !body.get(d.flags) || d.flags > 3) {
+            || !body.get(d.votes) || d.votes > 3 || !body.get(d.flags) || d.flags > 3
+            || !body.get(reason) || reason > static_cast<std::uint8_t>(DuelEnd::skipped)
+            || !read_text(body, d.result.scene, maxDuelSceneId)
+            || !body.get(d.mapGeneration) || !body.get(d.loadId)
+            || !body.get(d.deathTick) || !body.get(d.nextFreeze)
+            || !read_text(body, d.map, maxDuelMapId)
+            || !read_text(body, d.loadingMap, maxDuelMapId)) {
             return std::nullopt;
         }
         d.phase = static_cast<DuelPhase>(phase);
         d.attacker = attacker != 0;
         d.paused = paused != 0;
+        d.result.reason = static_cast<DuelEnd>(reason);
     }
     if (!body.rest.empty()) return std::nullopt;
     if (events) *events = std::move(batch);

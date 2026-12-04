@@ -163,6 +163,92 @@ struct DuelFixture {
     }
 };
 
+TEST_CASE("Duel clients acknowledge staged maps over UDP and skipped scenes leave seat counters alone")
+{
+    DuelFixture fixture;
+    auto lists = std::make_shared<DuelSceneLists>();
+    REQUIRE(lists->publish(std::make_shared<DuelSceneList>(DuelSceneList{1, *fixture.setups})));
+    const auto map = DuelMap{std::make_shared<MovementMap>(), lists};
+    Exchange net(1, [&](std::string_view name, std::string_view) {
+        return make_duel_simulation(map, fixture.movement, fixture.rules, 105, "vandal", name,
+            [&](std::string_view) { return std::optional(map); });
+    });
+    const auto room = net.create(net.create_request(0, "duels"), 0);
+    REQUIRE(room != Tag{});
+    const auto predict = [](PlayerState state, const av::sim::PlayerInput&) { return state; };
+    const std::array endpoints{UdpEndpoint{10, 9000}, UdpEndpoint{10, 9001}};
+    std::array clients{Client(issue_token(net.secret, room, 1030), predict),
+                       Client(issue_token(net.secret, room, 1030), predict)};
+    for (std::size_t i = 0; i < clients.size(); ++i) net.join(clients[i], endpoints[i], 1);
+    const auto deliver = [&](Tick tick) {
+        for (std::size_t i = 0; i < clients.size(); ++i)
+            net.rooms.receive(endpoints[i], clients[i].step(tick, {}), tick, 1000, net.send);
+        net.rooms.step(tick, [&](UdpEndpoint to, std::string_view packet) {
+            clients[to == endpoints[1]].receive(packet, tick);
+        });
+    };
+    const auto state = [&]() -> const DuelState& { return *clients[0].latest().duel; };
+    deliver(2);
+    REQUIRE(clients[0].latest().duel);
+    REQUIRE(state().phase == DuelPhase::loading);
+    for (auto& client : clients) client.map_ready(state().loadId);
+    deliver(3);
+    REQUIRE(state().phase == DuelPhase::freeze);
+
+    const auto proof = net.challenge(net.lobby, 4, Kind::adminHello);
+    auto request = message(Kind::loadRoomMap);
+    request.put(proof.nonce);
+    request.put(proof.cookie);
+    request.put(room);
+    request.put(std::uint8_t{5});
+    request.data.append("abyss");
+    request.put(mac(net.secret, request.data));
+    const auto requestMap = [&](Tick tick) {
+        net.replies.clear();
+        net.rooms.admin(net.lobby, request.data, tick, net.send);
+        REQUIRE(net.replies.size() == 1);
+        Reader response(net.replies.front());
+        CHECK(read_kind(response) == Kind::roomStatus);
+        Tag nonce, accepted;
+        REQUIRE(response.get(nonce));
+        REQUIRE(response.get(accepted));
+        CHECK(nonce == proof.nonce);
+        CHECK(accepted == room);
+    };
+    requestMap(4);
+    for (auto& client : clients) client.duel_control(DuelControl::skip);
+    deliver(4);
+    REQUIRE(state().phase == DuelPhase::result);
+    CHECK(state().result.reason == DuelEnd::skipped);
+    const auto [active, initialGeneration, results] = net.status(room, 4);
+    CHECK(active);
+    CHECK(initialGeneration == 1);
+    CHECK(results == decltype(results){});
+
+    auto now = state().deadline;
+    deliver(now++);
+    REQUIRE(state().phase == DuelPhase::loading);
+    CHECK(state().loadingMap == "abyss");
+    requestMap(now);
+    clients[0].map_ready(state().loadId);
+    deliver(now++);
+    CHECK(state().phase == DuelPhase::loading);
+    CHECK(std::get<1>(net.status(room, now)) == 1);
+    clients[1].map_ready(state().loadId);
+    deliver(now);
+    CHECK(state().phase == DuelPhase::freeze);
+    CHECK(state().map == "abyss");
+    CHECK(state().mapGeneration == 2);
+    CHECK(std::get<1>(net.status(room, now)) == 2);
+    CHECK(state().round == 2);
+    std::vector<DuelPhase> phases;
+    for (const auto& event : clients[0].take_events(now)) {
+        if (const auto* phase = std::get_if<PhaseEvent>(&event.payload)) phases.push_back(phase->phase);
+    }
+    CHECK(phases == std::vector<DuelPhase>{DuelPhase::loading, DuelPhase::freeze,
+        DuelPhase::result, DuelPhase::loading, DuelPhase::freeze});
+}
+
 TEST_CASE("Duel session reserves both tickets across simultaneous drops")
 {
     DuelFixture fixture;

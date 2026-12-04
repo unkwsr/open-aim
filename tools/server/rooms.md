@@ -95,10 +95,32 @@ only, and are accumulated by the game server. `endRoomSession` returns the
 same report after ending play. Deploy the game server before the lobby.
 Older lobbies can still send the legacy `roomExists` and create requests.
 
+`loadRoomMap({ host, port, secret, room, map })` queues a Duel map change at the
+next scene boundary. The client stages its collision and render assets and
+acknowledges that load ID. Both seats must acknowledge within 90 seconds and the
+server must have the new map and its scenes before the generation advances. A
+failed load resumes the previous map.
+
 Game packets use raw UDP with authenticated headers and a source-bound handshake.
 The wire format has no encryption or protection against a party that observes
-the entire game handshake. Use matching AV3 server and netbot builds. The lobby
+the entire game handshake. Use matching AV4 server and netbot builds. The lobby
 admin protocol remains AV1.
+
+## Duel scene feed
+
+Set `duelSceneUrl` in `aimval-server.json` to the website's HTTPS export
+directory. Each `<map>.json` contains `map`, an increasing positive integer
+`revision`, and `setups` with stable `id`, `sides`, `freezeSeconds` and
+`timeLimit`. The server uses the room weapon for both sides. Approval and
+source fields do not affect play.
+
+The server fetches the feed when it loads a map and checks loaded maps for
+updates in the background. The save handler can call
+`refreshDuelScenes({ host, port, secret, map })` to trigger a refresh for
+an already loaded map. A newer list with playable scenes replaces the cached
+copy in `data/duels/<map>.cache.json`. An unavailable feed, stale revision or
+empty valid list keeps the last usable copy. Active scenes keep their original
+spawn data and ID until the next draw, including during results and flags.
 
 ## Map collision
 

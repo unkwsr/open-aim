@@ -87,6 +87,20 @@ export async function roomExists({ host = '127.0.0.1', port = 7001, secret, room
     return await adminRequest(host, port, secret, 12, 13, Buffer.from(room, 'hex')) === room;
 }
 
+export async function loadRoomMap({ host = '127.0.0.1', port = 7001, secret, room, map }) {
+    if (!/^[0-9a-f]{32}$/.test(room) || !/^[a-z0-9-]{1,32}$/.test(map)) {
+        throw new Error('Invalid room ID or map');
+    }
+    const data = Buffer.concat([Buffer.from(room, 'hex'), Buffer.from([map.length]), Buffer.from(map)]);
+    return await adminRequest(host, port, secret, 17, 13, data) === room;
+}
+
+export async function refreshDuelScenes({ host = '127.0.0.1', port = 7001, secret, map }) {
+    if (!/^[a-z0-9-]{1,32}$/.test(map)) throw new Error('Invalid map');
+    const data = Buffer.concat([Buffer.from([map.length]), Buffer.from(map)]);
+    return (await adminRequest(host, port, secret, 18, 13, data)) !== null;
+}
+
 export function roomSessionStatus(options) {
     return sessionRequest(options, 14);
 }

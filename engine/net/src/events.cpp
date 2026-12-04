@@ -24,17 +24,17 @@ bool read_point(Reader& r, EventPoint& point)
     return true;
 }
 
-void write_identity(Writer& w, std::string_view id)
+void write_identity(Writer& w, std::string_view id, std::size_t limit = maxIdentity)
 {
-    id = id.substr(0, maxIdentity);
+    id = id.substr(0, limit);
     w.put(static_cast<std::uint8_t>(id.size()));
     w.data.append(id);
 }
 
-bool read_identity(Reader& r, std::string& id)
+bool read_identity(Reader& r, std::string& id, std::size_t limit = maxIdentity)
 {
     std::uint8_t length = 0;
-    if (!r.get(length) || length > maxIdentity || length > r.rest.size()) return false;
+    if (!r.get(length) || length > limit || length > r.rest.size()) return false;
     id.assign(r.rest.substr(0, length));
     r.rest.remove_prefix(length);
     return true;
@@ -107,6 +107,7 @@ void write_payload(Writer& w, const FlagEvent& f)
 {
     w.put(static_cast<std::uint8_t>(WireEvent::flag));
     w.put(f.seats);
+    write_identity(w, f.scene, maxDuelSceneId);
 }
 
 void write_payload(Writer& w, const FoleyEvent& f)
@@ -158,8 +159,8 @@ bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
         return r.get(seats) && seats <= 3;
     }
     case WireEvent::flag: {
-        auto& seats = payload.emplace<FlagEvent>().seats;
-        return r.get(seats) && seats <= 3;
+        auto& flag = payload.emplace<FlagEvent>();
+        return r.get(flag.seats) && flag.seats <= 3 && read_identity(r, flag.scene, maxDuelSceneId);
     }
     case WireEvent::foley: {
         auto& f = payload.emplace<FoleyEvent>();

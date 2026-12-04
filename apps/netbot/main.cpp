@@ -83,6 +83,10 @@ int run(const char* host, std::uint16_t port, int script)
             }
         }
         if (!joined && client.snapshot_count() > 0) {
+            const auto* selected = std::getenv("AIMVAL_MAP");
+            if (const auto& duel = client.latest().duel; duel && duel->phase == DuelPhase::loading
+                && duel->loadingMap == (selected && *selected ? selected : "ascent"))
+                client.map_ready(duel->loadId);
             const auto initial = std::ranges::find(client.latest().players, client.id(),
                                                    &PlayerState::id);
             if (initial != client.latest().players.end()) {
