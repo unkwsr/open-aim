@@ -56,8 +56,12 @@ function vgmstreamPath() {
 
 function ffmpegPath() {
   if (process.env.AIMVAL_FFMPEG) return process.env.AIMVAL_FFMPEG;
-  const local = 'C:/Users/Ryan/source/repos/Upscaler/Upscaler/Tools/ffmpeg.exe';
-  return fs.existsSync(local) ? local : 'ffmpeg';
+  const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    if (dir && fs.existsSync(path.join(dir, exe))) return path.join(dir, exe);
+  }
+  // A sibling checkout that bundles ffmpeg, when one exists next to this repo.
+  return path.resolve(__dirname, '../../../../Upscaler/Upscaler/Tools', exe);
 }
 
 function decodeSounds(work) {
