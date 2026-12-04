@@ -27,14 +27,15 @@ public:
         fired_ = {};
         pendingDamage_ = {};
         if (moves[0].id == 0 || moves[1].id == 0) {
-            if (state_.round != 0) state_.phase = DuelPhase::complete;
+            if (state_.round != 0 && state_.phase != DuelPhase::waiting)
+                state_.phase = DuelPhase::complete;
             for (std::size_t i = 0; i < moves.size(); ++i) {
                 if (moves[i].id == 0) players_[i] = {};
             }
             return players_;
         }
         if (state_.phase == DuelPhase::complete) return players_;
-        if (previousIds_[0] != 0 &&
+        if (state_.phase != DuelPhase::waiting && previousIds_[0] != 0 &&
             (moves[0].id != previousIds_[0] || moves[1].id != previousIds_[1])) {
             state_.phase = DuelPhase::complete;
             return players_;
@@ -159,6 +160,12 @@ public:
 
     std::uint32_t round() const override { return state_.round; }
     bool finished() const override { return state_.phase == DuelPhase::complete; }
+    const DuelState* duel_state() const override { return &state_; }
+    void wait_for_reconnect() override
+    {
+        if (!finished()) state_.phase = DuelPhase::waiting;
+    }
+    void end_session() override { state_.phase = DuelPhase::complete; }
     std::size_t duel_storage_bytes() const override { return sizeof(*this); }
     std::string_view setup_id() const override { return (*setups_)[setup_].id; }
 

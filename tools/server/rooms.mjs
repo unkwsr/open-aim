@@ -25,6 +25,10 @@ function validateSecret(secret) {
     }
 }
 
+function roomSeat(secret, ticket) {
+    return tag(secret, Buffer.from(`AimVal duel seat v2 ${ticket}`));
+}
+
 export function issueRoomToken({ secret, room, lifetimeSeconds = 30, seat }) {
     validateSecret(secret);
     if (!/^[0-9a-f]{32}$/.test(room) || !Number.isInteger(lifetimeSeconds)
@@ -34,26 +38,38 @@ export function issueRoomToken({ secret, room, lifetimeSeconds = 30, seat }) {
     }
     const claims = Buffer.alloc(40);
     Buffer.from(room, 'hex').copy(claims);
-    const nonce = seat === undefined ? randomBytes(16)
-        : tag(secret, Buffer.from(`AimVal duel seat v1 ${room} ${seat}`));
+    const nonce = randomBytes(16);
+    if (seat !== undefined) {
+        tag(roomSeat(secret, seat), nonce.subarray(0, 8)).copy(nonce, 8, 0, 8);
+    }
     nonce.copy(claims, 16);
     claims.writeBigUInt64LE(BigInt(Math.floor(Date.now() / 1000) + lifetimeSeconds), 32);
     const signature = tag(secret, Buffer.concat([Buffer.from('AimVal room token v1'), claims]));
     return Buffer.concat([claims, signature]).toString('hex');
 }
 
-export async function createRoom({ host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon }) {
+export async function createRoom({
+    host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon, seats
+}) {
     if (typeof map !== 'string' || typeof mode !== 'string'
         || !/^[a-zA-Z0-9_-]{1,32}$/.test(map) || !/^[a-zA-Z0-9_-]{1,32}$/.test(mode)) {
         throw new Error('Invalid map or mode');
     }
     if (!validRoomBot(mode, bot)) throw new Error('Invalid duel bot rank');
     if (!validRoomWeapon(mode, weapon)) throw new Error('Invalid duel weapon');
+    if (seats !== undefined && (!Array.isArray(seats) || seats.length !== 2
+        || !/^[0-9a-f]{32}$/.test(seats[0])
+        || (bot === undefined ? !/^[0-9a-f]{32}$/.test(seats[1]) || seats[0] === seats[1]
+            : seats[1] !== null))) {
+        throw new Error('Invalid room seats');
+    }
     const serverMode = weapon && weapon !== 'vandal' ? `duels-${weapon}` : mode;
     const labels = Buffer.concat([
         Buffer.from([map.length]), Buffer.from(map),
         Buffer.from([serverMode.length]), Buffer.from(serverMode),
-        ...(bot === undefined ? [] : [Buffer.from([bot.length]), Buffer.from(bot)])
+        ...(bot === undefined ? [] : [Buffer.from([bot.length]), Buffer.from(bot)]),
+        ...(seats === undefined ? [] : [Buffer.from([0]), ...seats.map(ticket =>
+            ticket === null ? emptyId : roomSeat(secret, ticket))])
     ]);
     const id = await adminRequest(host, port, secret, 10, 11, labels, 240_000);
     if (id === null) {
@@ -71,12 +87,34 @@ export async function roomExists({ host = '127.0.0.1', port = 7001, secret, room
     return await adminRequest(host, port, secret, 12, 13, Buffer.from(room, 'hex')) === room;
 }
 
+export function roomSessionStatus(options) {
+    return sessionRequest(options, 14);
+}
+
+export function endRoomSession(options) {
+    return sessionRequest(options, 16);
+}
+
+async function sessionRequest({ host = '127.0.0.1', port = 7001, secret, room }, kind) {
+    if (typeof room !== 'string' || !/^[0-9a-f]{32}$/.test(room)) {
+        throw new Error('Invalid room ID');
+    }
+    const data = await adminRequest(host, port, secret, kind, 15, Buffer.from(room, 'hex'));
+    const seats = [5, 17].map(offset => ({
+        wins: data.readUInt32LE(offset),
+        losses: data.readUInt32LE(offset + 4),
+        draws: data.readUInt32LE(offset + 8)
+    }));
+    return { active: data[0] === 1, mapGeneration: data.readUInt32LE(1), seats };
+}
+
 async function adminRequest(host, port, secret, kind, replyKind, data, timeout = 3000) {
     validateSecret(secret);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error('Invalid admin port');
     }
     const nonce = randomBytes(16);
+    const replySize = replyKind === 15 ? 65 : 52;
     const hello = Buffer.concat([prefix(8), nonce, Buffer.alloc(16)]);
     let request = hello;
     const socket = createSocket('udp4');
@@ -109,11 +147,12 @@ async function adminRequest(host, port, secret, kind, replyKind, data, timeout =
                         request = signed;
                         send();
                     }
-                } else if (request[3] === kind && packet.length === 52
+                } else if (request[3] === kind && packet.length === replySize
                     && packet.subarray(0, 4).equals(prefix(replyKind))
-                    && timingSafeEqual(tag(secret, packet.subarray(0, 36)), packet.subarray(36))) {
-                    const id = packet.subarray(20, 36);
-                    finish(null, id.equals(emptyId) ? null : id.toString('hex'));
+                    && timingSafeEqual(tag(secret, packet.subarray(0, -16)), packet.subarray(-16))) {
+                    const body = packet.subarray(20, -16);
+                    finish(null, replyKind === 15 ? body
+                        : body.equals(emptyId) ? null : body.toString('hex'));
                 }
             });
             socket.connect(port, host, () => {

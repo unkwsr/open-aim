@@ -28,6 +28,9 @@ public:
     virtual void personalize(Snapshot&, std::size_t) const {}
     [[nodiscard]] virtual std::uint32_t round() const { return 0; }
     [[nodiscard]] virtual bool finished() const { return false; }
+    [[nodiscard]] virtual const DuelState* duel_state() const { return nullptr; }
+    virtual void wait_for_reconnect() {}
+    virtual void end_session() {}
     [[nodiscard]] virtual std::size_t duel_storage_bytes() const { return 0; }
     [[nodiscard]] virtual std::string_view setup_id() const { return {}; }
 };
