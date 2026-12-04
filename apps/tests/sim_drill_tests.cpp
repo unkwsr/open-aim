@@ -126,6 +126,35 @@ DrillFile base_drill(double duration)
 
 }
 
+TEST_CASE("Drill bots use the selected movement ruleset")
+{
+    const test::DrillResources resources;
+    const auto rulesets = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets";
+    const auto valorant = MovementRules::load_ruleset(rulesets, "valorant");
+    const auto run = [&](const MovementRules& movement) {
+        auto file = base_drill(2);
+        auto actor = sphere_actor("runner");
+        PathBehavior path;
+        path.waypoints = {{0, 0, -4}, {0, 0, 4}};
+        path.speed = 6;
+        actor.behaviors.push_back({BehaviorKind::path, path});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -4}));
+        const auto world = test::drill_world(file.doc, movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 5});
+        for (int step = 0; step < 24; ++step) {
+            round.step({});
+        }
+        REQUIRE(round.bots().size() == 1);
+        return round.bots()[0].position;
+    };
+    const auto upstream = run(resources.movement);
+    const auto calibrated = run(valorant);
+    // The calibration accelerates faster, so the same route runs ahead.
+    CHECK(calibrated.z > upstream.z + 0.005);
+}
+
 TEST_CASE("Drill rounds end early when no spawner can produce another target")
 {
     const test::DrillResources resources;

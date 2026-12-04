@@ -2,6 +2,8 @@
 
 #include "av/sim/movement.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -388,6 +390,8 @@ TEST_CASE("Named movement rulesets select upstream or the Valorant calibration")
     const auto upstream = MovementRules::load_ruleset(rulesets, "upstream");
     CHECK_FALSE(valorant.min_friction_while_moving());
     CHECK(upstream.min_friction_while_moving());
+    CHECK(valorant.document().at("base").at("accel").get<double>() == 40.0);
+    CHECK(upstream.document().at("base").at("accel").get<double>() == 36.75);
 
     const auto world = flat_world();
     const auto valorantRamp = run_from_rest(valorant, 16, world);

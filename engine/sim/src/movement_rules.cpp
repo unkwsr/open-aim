@@ -70,6 +70,7 @@ MovementRules MovementRules::from_json(const nlohmann::json& doc)
     };
 
     MovementRules rules;
+    rules.document_ = std::make_shared<const nlohmann::json>(doc);
     rules.base_ = mode(doc.at("base"));
     const auto& modes = doc.at("modes");
     rules.walk_ = mode(modes.at("walk"));
