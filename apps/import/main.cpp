@@ -2,10 +2,8 @@
 
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
+#include "av/platform/valorant_running.hpp"
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
 #include <system_error>
 
 #include <algorithm>
@@ -23,6 +21,8 @@ using av::import::Inputs;
 using av::import::Sources;
 using nlohmann::json;
 using Clock = std::chrono::steady_clock;
+
+struct ImportDeferred {};
 
 bool valid_id(std::string_view id)
 {
@@ -159,7 +159,7 @@ void require_id(const std::string& id)
     }
 }
 
-void import_audio(const fs::path& root, const fs::path& packs)
+void import_audio(const fs::path& root, const fs::path& packs, const auto& checkpoint)
 {
     const av::audio::Bank bank(root);
     auto references = bank.references();
@@ -167,6 +167,7 @@ void import_audio(const fs::path& root, const fs::path& packs)
     references.push_back("aim-audio/primordium-vandal/timelines.json");
     unsigned copied = 0;
     for (const auto& reference : references) {
+        checkpoint();
         const fs::path relative(reference);
         if (relative.has_root_path() || relative != relative.lexically_normal() ||
             (*relative.begin() != "media" && *relative.begin() != "aim-audio")) {
@@ -197,20 +198,31 @@ void import_audio(const fs::path& root, const fs::path& packs)
 int run(int argc, char** argv)
 {
     const std::string_view command = argc > 1 ? argv[1] : "";
+    const bool defer = command == "--all" && argc == 3 &&
+        std::string_view(argv[2]) == "--defer-for-valorant";
+    auto next_scan = Clock::time_point::min();
+    const auto checkpoint = [&] {
+        const auto now = Clock::now();
+        if (defer && now >= next_scan) {
+            if (av::valorant_running()) throw ImportDeferred{};
+            next_scan = now + std::chrono::milliseconds(250);
+        }
+    };
     const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent";
     if ((!takes_id && command != "--all" && command != "--agents" && command != "--verify"
             && command != "--audio") ||
-        argc != (takes_id ? 3 : 2)) {
+        (!defer && argc != (takes_id ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
                      "--agents | --agent <id> | --audio | --verify\n";
         return 2;
     }
 
+    checkpoint();
     const auto root = find_data_root();
     const auto packs = av::pack_root(root);
     const Sources sources(root);
     if (command == "--audio") {
-        import_audio(root, packs);
+        import_audio(root, packs, checkpoint);
         return 0;
     }
     if (command == "--agent" || command == "--agents" || command == "--all") {
@@ -223,6 +235,7 @@ int run(int argc, char** argv)
             throw std::runtime_error("Agent bundle is missing; check AIMVAL_UPSTREAM");
         }
         for (const auto& id : ids) {
+            checkpoint();
             require_id(id);
             import(sources.agent(id), pack_path(packs, "agents", id));
         }
@@ -249,7 +262,7 @@ int run(int argc, char** argv)
         require_id(id);
         import(sources.map(id), pack_path(packs, "maps", id), &maps[id]);
     } else if (command == "--all") {
-        import_audio(root, packs);
+        import_audio(root, packs, checkpoint);
         const auto viewmodel_catalog = root / "data" / "viewmodels.json";
         const auto viewmodels = fs::is_regular_file(viewmodel_catalog)
             ? av::read_json(viewmodel_catalog).get<std::set<std::string>>()
@@ -258,11 +271,13 @@ int run(int argc, char** argv)
             throw std::runtime_error("viewmodel catalog is empty");
         }
         for (const auto& id : viewmodels) {
+            checkpoint();
             require_id(id);
             import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
         }
         const auto catalog = av::read_json(root / "data" / "maps.json");
         for (const auto& [id, map] : catalog.at("maps").items()) {
+            checkpoint();
             require_id(id);
             import(sources.map(id), pack_path(packs, "maps", id), &maps[id]);
         }
@@ -288,6 +303,7 @@ int run(int argc, char** argv)
         std::cout << "Verified " << map_ids.size() << " maps and " << model_ids.size()
                   << " viewmodels and " << agent_ids.size() << " agent packs\n";
     }
+    checkpoint();
     write_report(stats_path, report);
     return 0;
 }
@@ -302,6 +318,9 @@ int main(int argc, char** argv)
                                     "Set import background mode");
         }
         return run(argc, argv);
+    } catch (const ImportDeferred&) {
+        std::cerr << "Content import deferred while VALORANT is running.\n";
+        return av::valorant_import_deferred;
     } catch (const std::exception& error) {
         std::cerr << "aimval_import: " << error.what() << '\n';
         return 1;

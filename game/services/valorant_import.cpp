@@ -285,6 +285,7 @@ bool import_valorant(const std::vector<fs::path>& files, PlayerSettings& setting
     fs::path account;
     bool changed = false;
     for (const auto& file : files) {
+        if (valorant_running()) throw std::runtime_error("Close VALORANT to import settings.");
         auto name = file.filename().wstring();
         std::ranges::transform(name, name.begin(), [](wchar_t c) { return std::towlower(c); });
         if ((name != L"riotusersettings.ini" && name != L"gameusersettings.ini" &&
@@ -321,6 +322,7 @@ bool import_valorant(const std::vector<fs::path>& files, PlayerSettings& setting
             changed |= bindings(text, next);
         }
     }
+    if (valorant_running()) throw std::runtime_error("Close VALORANT to import settings.");
     settings = std::move(next);
     return changed;
 }

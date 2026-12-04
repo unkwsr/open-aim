@@ -7,7 +7,6 @@
 #include <windows.h>
 
 #include <fstream>
-#include <future>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
@@ -40,7 +39,7 @@ std::string read(const fs::path& path) {
     return {std::istreambuf_iterator<char>(file), {}};
 }
 
-void coexistence_test() {
+void coexistence_test(const wchar_t* importer) {
     const auto folder = fs::temp_directory_path() /
         (L"aimval-coexistence-" + std::to_wstring(GetCurrentProcessId()));
     fs::create_directory(folder);
@@ -57,57 +56,74 @@ void coexistence_test() {
         CloseHandle(child.hThread);
         const std::unique_ptr<void, decltype(&CloseHandle)> process(child.hProcess, CloseHandle);
 
-        // This existing file stops apply_release before any download or install write.
         Options options;
-        options.root = source;
-        const auto try_update = [&](UpdateControl& control) {
-            return std::async(std::launch::async, [&] {
-                rejects([&] { apply_release(options, [](std::wstring, int) {}, &control); });
-            });
-        };
-        const auto await_waiting = [](const UpdateControl& control) {
-            for (int i = 0; i < 60 && !control.waiting; ++i) Sleep(20);
-            return control.waiting.load();
-        };
+        options.root = folder / L"install";
+        options.server = L"http://192.0.2.1/";
+        UpdateControl check;
+        rejects([&] { apply_release(options, [](std::wstring, int) {}, &check); },
+                "Download requires HTTPS or loopback HTTP");
+        require(!check.waiting && WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT,
+                "Manifest check must reach the HTTP client while the game is running");
+
+        options.test = true;
+        options.headless = true;
+        const auto slot = options.root / L"versions" / L"fixture";
+        fs::create_directory(slot);
+        fs::copy_file(source, slot / L"aimval.exe");
+        std::ofstream(options.root / L"current.json") <<
+            R"({"version":"fixture","slot":"fixture","content":"fixture"})";
+        play(options);
+        require(WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT,
+                "The installed game must start while the stand-in is running");
+
         UpdateControl automatic;
-        auto waiting = try_update(automatic);
-        const bool deferred = await_waiting(automatic);
+        require(automatic.pause_for_valorant(true) && automatic.waiting,
+                "A pending download must wait");
 
         UpdateControl manual;
-        auto overridden = try_update(manual);
-        const bool offered_override = await_waiting(manual);
+        require(manual.pause_for_valorant(true) && manual.waiting,
+                "A pending download must offer the override");
         manual.override_wait = true;
-        const bool resumed_early = overridden.wait_for(std::chrono::seconds(1)) ==
-                                   std::future_status::ready;
-        const bool still_running = WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT;
-        const bool child_closed = WaitForSingleObject(process.get(), 6000) == WAIT_OBJECT_0;
-        const bool resumed_automatically = waiting.wait_for(std::chrono::seconds(2)) ==
-                                           std::future_status::ready;
-        automatic.cancelled = true;
-        overridden.get();
-        waiting.get();
+        require(!manual.pause_for_valorant(true) && !manual.waiting,
+                "Update now must bypass the wait");
+        manual.cancelled = true;
+        rejects([&] { manual.pause_for_valorant(true); }, "Update cancelled");
+        require(automatic.pause_for_valorant(false) && !automatic.waiting,
+                "An import must wait without showing the download override");
 
-        require(deferred && offered_override, "The launcher and setup update gate must wait");
-        require(resumed_early && still_running, "Update now must bypass the wait");
-        require(child_closed && resumed_automatically, "Automatic updates must resume after exit");
+        command = L"\"" + std::wstring(importer) + L"\" --all --defer-for-valorant";
+        require(CreateProcessW(importer, command.data(), nullptr, nullptr, FALSE,
+                               CREATE_NO_WINDOW, nullptr, folder.c_str(), &startup, &child),
+                "Cannot start the guarded importer");
+        CloseHandle(child.hThread);
+        const std::unique_ptr<void, decltype(&CloseHandle)> import_process(child.hProcess, CloseHandle);
+        DWORD code{};
+        require(WaitForSingleObject(import_process.get(), 3000) == WAIT_OBJECT_0 &&
+                GetExitCodeProcess(import_process.get(), &code) && code == 3,
+                "The importer must defer before reading its inputs");
+
+        require(WaitForSingleObject(process.get(), 6000) == WAIT_OBJECT_0,
+                "Temporary coexistence test executable did not exit");
+        Sleep(250);
+        require(!automatic.pause_for_valorant(true) && !automatic.waiting,
+                "Automatic updates must resume after the game exits");
     } catch (...) {
         std::error_code ignored;
-        fs::remove(stand_in, ignored);
-        fs::remove(folder, ignored);
+        fs::remove_all(folder, ignored);
         throw;
     }
-    fs::remove(stand_in);
-    fs::remove(folder);
+    fs::remove_all(folder);
 }
 
 int wmain(int argc, wchar_t** argv) {
+    if (argc >= 2 && std::wstring_view(argv[1]) == L"--smoke") return 0;
     if (argc >= 2 && std::wstring_view(argv[1]) == L"--coexistence-stand-in") {
         Sleep(argc == 3 && std::wstring_view(argv[2]) == L"--short" ? 4000 : 60'000);
         return 0;
     }
-    if (argc == 2 && std::wstring_view(argv[1]) == L"--test-coexistence") {
+    if (argc == 3 && std::wstring_view(argv[1]) == L"--test-coexistence") {
         try {
-            coexistence_test();
+            coexistence_test(argv[2]);
             return 0;
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';

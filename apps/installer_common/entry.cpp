@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <fstream>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 
@@ -323,12 +324,15 @@ int distribution_main(bool setup) {
             result = run_window(options, setup);
         }
     } catch (const std::exception& error) {
+        if (options.headless) std::wcerr << wide(error.what()) << L'\n';
 #ifdef AIMVAL_DISTRIBUTION_TEST
         std::ofstream log(fs::path(AIMVAL_TEST_INSTALL_ROOT) / L"last-error.txt",
                           std::ios::binary | std::ios::trunc);
         log << error.what();
 #else
-        MessageBoxW(nullptr, wide(error.what()).c_str(), L"AimVal", MB_OK | MB_ICONERROR);
+        if (!options.headless) {
+            MessageBoxW(nullptr, wide(error.what()).c_str(), L"AimVal", MB_OK | MB_ICONERROR);
+        }
 #endif
         result = 1;
     }

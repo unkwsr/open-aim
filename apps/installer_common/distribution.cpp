@@ -317,15 +317,23 @@ DWORD start(const fs::path& exe, const std::wstring& args, bool wait,
         startup.hStdOutput = output.get();
         startup.hStdError = output.get();
     }
-    if (!content.empty()) {
-        SetEnvironmentVariableW(L"AIMVAL_UPSTREAM", (content / L"upstream").c_str());
-        SetEnvironmentVariableW(L"AIMVAL_PACK_ROOT", (content / L"packs").c_str());
+    BOOL created{};
+    DWORD launch_error{};
+    {
+        // Play can start the installed game while the update worker starts its importer.
+        static std::mutex launch_mutex;
+        const std::scoped_lock lock(launch_mutex);
+        if (!content.empty()) {
+            SetEnvironmentVariableW(L"AIMVAL_UPSTREAM", (content / L"upstream").c_str());
+            SetEnvironmentVariableW(L"AIMVAL_PACK_ROOT", (content / L"packs").c_str());
+        }
+        created = CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, !!output,
+                                 CREATE_NO_WINDOW, nullptr, exe.parent_path().c_str(),
+                                 &startup, &process);
+        if (!created) launch_error = GetLastError();
     }
-    const auto created = CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, !!output,
-                                        CREATE_NO_WINDOW, nullptr, exe.parent_path().c_str(),
-                                        &startup, &process);
     if (!created) {
-        throw std::system_error(GetLastError(), std::system_category(),
+        throw std::system_error(launch_error, std::system_category(),
                                 "Could not start " + utf8(exe.filename().wstring()));
     }
     CloseHandle(process.hThread);
@@ -366,28 +374,41 @@ Installed installed(const Options& options) {
     return state;
 }
 
+bool UpdateControl::pause_for_valorant(bool downloading, bool headless) {
+    if (cancelled) throw std::runtime_error("Update cancelled.");
+    const std::scoped_lock lock(scan_mutex);
+    if (override_wait) {
+        waiting = false;
+        return false;
+    }
+    const auto now = GetTickCount64();
+    if (now >= next_scan) {
+        game_running = av::valorant_running();
+        next_scan = now + 250;
+    }
+    waiting = downloading && game_running;
+    if (headless && game_running) {
+        if (!wait_started) {
+            std::wcerr << L"VALORANT is running. Waiting up to 30 seconds for it to close.\n";
+            wait_started = now;
+        }
+        if (now - wait_started >= 30'000) {
+            throw std::runtime_error("Update deferred. Close VALORANT and try again.");
+        }
+    } else {
+        wait_started = 0;
+    }
+    return game_running;
+}
+
 bool apply_release(const Options& options, const Progress& progress, UpdateControl* control) {
     UpdateControl headless;
     auto& update = control ? *control : headless;
-    std::mutex scan_mutex;
-    ULONGLONG next_scan{};
-    const UpdatePause pause = [&] {
+    const UpdatePause cancel_only = [&] {
         if (update.cancelled) throw std::runtime_error("Update cancelled.");
-        if (update.override_wait) return false;
-        std::scoped_lock lock(scan_mutex);
-        const auto now = GetTickCount64();
-        if (now >= next_scan) {
-            const bool running = av::valorant_running();
-            if (running && !update.waiting && !control) std::wcerr << update_wait_message << L'\n';
-            update.waiting = running;
-            next_scan = now + 250;
-        }
-        return update.waiting.load();
+        return false;
     };
-    const auto wait_for_valorant = [&] {
-        while (pause()) std::this_thread::sleep_for(std::chrono::milliseconds(250));
-    };
-    wait_for_valorant();
+    const UpdatePause pause = [&] { return update.pause_for_valorant(true, !control); };
     check_install_root(options.root);
     fs::create_directories(options.root);
     InstallLock lock(options.root);
@@ -397,7 +418,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     fs::create_directories(versions);
     const auto old_dir = versions / old.slot;
     progress(L"Checking for updates", -1);
-    const auto manifest = fetch(options, pause);
+    const auto manifest = fetch(options, cancel_only);
     if (!component(manifest.version) || !manifest.launcher || !std::ranges::any_of(manifest.files,
         [](const File& file) { return file.path == "aimval.exe"; })) {
         throw std::runtime_error("The signed release is missing the launcher or game.");
@@ -454,8 +475,8 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
             });
         }
         batch.set_label(L"Downloading AimVal");
-        wait_for_valorant();
         obtain_batch(options, items, batch, pause);
+        update.waiting = false;
         fs::remove_all(target);
         install_directory(staging, target);
     }
@@ -473,8 +494,8 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
             });
         }
         batch.set_label(L"Downloading content");
-        wait_for_valorant();
         obtain_batch(options, items, batch, pause);
+        update.waiting = false;
         fs::create_directories(content / L"packs");
         progress(L"Importing content", -1);
         const auto importer = target / L"aimval_import.exe";
@@ -484,9 +505,20 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         if (!options.test || !manifest.content.empty()) {
             const auto log = options.root / L"logs" / L"content-import.log";
             fs::create_directories(log.parent_path());
-            next_scan = 0;
-            wait_for_valorant();
-            const auto code = start(importer, L"--all", true, content, log);
+            DWORD code;
+            // The importer exits between files and reuses the packs it already completed.
+            do {
+                if (update.pause_for_valorant(false, !control)) {
+                    update.import_waiting = true;
+                    progress(L"Content import will resume when VALORANT closes.", -1);
+                    while (update.pause_for_valorant(false, !control)) Sleep(250);
+                    update.import_waiting = false;
+                }
+                progress(L"Importing content", -1);
+                code = start(importer, update.override_wait ? L"--all" : L"--all --defer-for-valorant",
+                             true, content, log);
+                cancel_only();
+            } while (code == av::valorant_import_deferred);
             if (code != 0) {
                 std::istringstream output(read(log));
                 std::string line;
@@ -509,8 +541,8 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     const bool self = executable() == launcher;
     bool restart = false;
     if (!matches(launcher, *manifest.launcher)) {
-        wait_for_valorant();
         obtain(options, *manifest.launcher, next, progress, pause);
+        update.waiting = false;
         if (self) replace_file(launcher, previous);
         try {
             replace_file(next, launcher);

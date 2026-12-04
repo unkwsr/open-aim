@@ -36,12 +36,15 @@ try {
     Push-Location -LiteralPath $bin
     try {
         & $exe export $files (Join-Path $work 'actorx') actorx
+        if ($LASTEXITCODE -ne 0) { throw 'ActorX export stopped.' }
         & $exe export $cards (Join-Path $work 'actorx') actorx
         if ($LASTEXITCODE -ne 0) { throw 'Collection art export failed.' }
         & $exe export $files (Join-Path $work 'gltf') gltf
+        if ($LASTEXITCODE -ne 0) { throw 'glTF export stopped.' }
         # Fire and the UI kill banners, plus the equip, reload and charging handle events under the
         # Wp_Mvt_AK47_DStone package folder. The importer copies the action layers into media/.
         & $exe sounds 'Play_Wp_AK47_DStone_Fire|Play_UI_KillBanner_DStone_[1-5]|Play_Wp_Mvt_AK47_DStone' (Join-Path $work 'sounds')
+        if ($LASTEXITCODE -ne 0) { throw 'Sound export stopped.' }
     } finally {
         Pop-Location
     }

@@ -77,6 +77,9 @@ try {
     [void](New-Item -ItemType Directory -Path $dst -Force)
 
     foreach ($entry in $mapTextures.GetEnumerator()) {
+        if (Get-Process -Name 'VALORANT-Win64-Shipping' -ErrorAction SilentlyContinue) {
+            throw 'Skybox extraction stopped because VALORANT is running.'
+        }
         $from = Join-Path $src ($entry.Value + '.png')
         if (!(Test-Path -LiteralPath $from -PathType Leaf)) {
             throw "Missing exported skybox texture: $from"

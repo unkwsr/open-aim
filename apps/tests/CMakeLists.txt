@@ -154,5 +154,6 @@ add_test(NAME aimval_installer_tests
     COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/release/test-installer.mjs"
         "$<TARGET_FILE:aimval_installer_tests>" "${PROJECT_SOURCE_DIR}/build/tmp")
 set_tests_properties(aimval_installer_tests PROPERTIES TIMEOUT 60)
-add_test(NAME aimval_installer_coexistence COMMAND aimval_installer_tests --test-coexistence)
+add_test(NAME aimval_installer_coexistence
+    COMMAND aimval_installer_tests --test-coexistence "$<TARGET_FILE:aimval_import>")
 set_tests_properties(aimval_installer_coexistence PROPERTIES TIMEOUT 15)

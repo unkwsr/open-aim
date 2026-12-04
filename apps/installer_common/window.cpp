@@ -58,7 +58,7 @@ struct Window {
     bool closing{};
     UpdateControl update_control;
     bool error{};
-    // A join that arrives during the update check starts after the worker releases busy.
+    // A join can use the installed version if the update worker has to wait.
     bool pending_join{};
     bool shortcut{true};
     std::thread worker;
@@ -148,7 +148,7 @@ struct Window {
             }
             SetWindowTextW(control(notes), message.c_str());
         }
-        EnableWindow(control(primary), setup || !state.slot.empty());
+        EnableWindow(control(primary), setup ? (!busy || waiting) : !state.slot.empty());
     }
 
     // Starts the game for the invite stored in options and clears it on success. Returns the
@@ -161,6 +161,23 @@ struct Window {
             return {};
         } catch (const std::exception& problem) {
             return wide(problem.what());
+        }
+    }
+
+    void play_current() {
+        options.play = false;
+        try {
+            if (options.invite.empty()) play(options);
+            else {
+                pending_join = false;
+                if (const auto problem = play_invite(); !problem.empty()) {
+                    throw std::runtime_error(utf8(problem));
+                }
+            }
+        } catch (const std::exception& problem) {
+            error = true;
+            SetWindowTextW(control(status), wide(problem.what()).c_str());
+            InvalidateRect(hwnd, nullptr, FALSE);
         }
     }
 
@@ -203,13 +220,9 @@ struct Window {
             SetForegroundWindow(hwnd);
         }
         if (joined) {
-            if (busy) {
+            if (busy && !waiting && !update_control.import_waiting) {
                 pending_join = true;
-            } else if (auto problem = play_invite(); !problem.empty()) {
-                this->error = true;
-                SetWindowTextW(control(status), problem.c_str());
-                InvalidateRect(hwnd, nullptr, FALSE);
-            }
+            } else play_current();
         }
     }
 
@@ -256,23 +269,26 @@ struct Window {
         }
         if (worker.joinable()) worker.join();
         busy = true;
+        pending_join = !options.invite.empty();
         update_control.override_wait = false;
         update_control.cancelled = false;
         update_control.waiting = false;
+        update_control.import_waiting = false;
         error = false;
         percent = -1;
         ShowWindow(control(dev_check), !setup && options.channel == "dev" ?
             SW_SHOWNOACTIVATE : SW_HIDE);
-        for (const auto id : {primary, repair, channel, folder, key, desktop, dev_check}) {
+        if (setup) EnableWindow(control(primary), FALSE);
+        for (const auto id : {repair, channel, folder, key, desktop, dev_check}) {
             if (const auto item = control(id)) EnableWindow(item, FALSE);
         }
         SetWindowTextW(control(status), L"Checking for updates");
         SetTimer(hwnd, 1, 90, nullptr);
-        worker = std::thread([this] {
+        worker = std::thread([this, update_options = options] {
             auto result = std::make_unique<Result>();
             auto last = GetTickCount64() - 100;
             try {
-                result->restart = apply_release(options, [&](std::wstring text, int amount) {
+                result->restart = apply_release(update_options, [&](std::wstring text, int amount) {
                     const auto now = GetTickCount64();
                     if (now - last < 70 && amount >= 0) return;
                     last = now;
@@ -289,13 +305,15 @@ struct Window {
     void show_waiting(bool value) {
         if (waiting == value) return;
         waiting = value;
-        SetWindowTextW(control(primary), waiting ? L"Update now" : setup ? L"Install" : L"Play");
-        EnableWindow(control(primary), waiting && !update_control.override_wait);
+        const auto action = control(setup ? primary : repair);
+        SetWindowTextW(action, waiting ? L"Update now" : setup ? L"Install" : L"Repair");
+        EnableWindow(action, waiting || !busy);
     }
 
     void done(Result& result) {
         worker.join();
         busy = false;
+        update_control.import_waiting = false;
         if (closing) {
             DestroyWindow(hwnd);
             return;
@@ -366,7 +384,7 @@ struct Window {
             label(24, 102, L"Patch notes", theme::muted);
             fill(dc, {px(24), px(102 + label_to_panel), px(506), px(252)}, theme::panel);
         }
-        if (busy && !waiting) {
+        if (busy && !waiting && !update_control.import_waiting) {
             fill(dc, {px(24), px(316), px(506), px(320)}, theme::border);
             const int left = percent < 0 ? (GetTickCount64() / 8) % 385 : 0;
             const int width = percent < 0 ? 96 : 482 * std::clamp(percent, 0, 100) / 100;
@@ -581,7 +599,10 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND:
         if (LOWORD(wp) == channel && HIWORD(wp) == CBN_SELCHANGE && !window->setup) {
             window->start(false);
-        } else if (LOWORD(wp) == repair) {
+        } else if (window->waiting && LOWORD(wp) == (window->setup ? primary : repair)) {
+            window->update_control.override_wait = true;
+            window->show_waiting(false);
+        } else if (LOWORD(wp) == repair && !window->busy) {
             window->start(true);
         } else if (LOWORD(wp) == desktop) {
             window->shortcut = !window->shortcut;
@@ -603,24 +624,14 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SetWindowTextW(window->control(status), L"Could not save the Dev update setting.");
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
-        } else if (LOWORD(wp) == primary && window->waiting) {
-            window->update_control.override_wait = true;
-            window->show_waiting(false);
-        } else if (LOWORD(wp) == primary && !window->busy) {
-            if (window->setup) window->start(false);
-            else if (window->options.channel == "dev" &&
+        } else if (LOWORD(wp) == primary) {
+            if (window->setup) {
+                if (!window->busy) window->start(false);
+            } else if (!window->busy && window->options.channel == "dev" &&
                      SendMessageW(window->control(dev_check), BM_GETCHECK, 0, 0) == BST_CHECKED) {
                 window->start(false, true);
             }
-            else {
-                try {
-                    play(window->options);
-                } catch (const std::exception& error) {
-                    window->error = true;
-                    SetWindowTextW(window->control(status), wide(error.what()).c_str());
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-            }
+            else window->play_current();
         }
         return 0;
     case WM_DPICHANGED: {
@@ -644,14 +655,17 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_TIMER:
         window->show_waiting(window->update_control.waiting && !window->update_control.override_wait);
+        if (!window->setup && (window->waiting || window->update_control.import_waiting) &&
+            (window->options.play || window->pending_join) &&
+            IsWindowEnabled(window->control(primary))) {
+            window->play_current();
+        }
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_CLOSE:
         if (window->busy) {
-            if (window->waiting) {
-                window->closing = true;
-                window->update_control.cancelled = true;
-            }
+            window->closing = true;
+            window->update_control.cancelled = true;
             return 0;
         }
         break;

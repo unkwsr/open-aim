@@ -45,6 +45,9 @@ try {
         & $exe json $levelPattern $jsonDir
         if ($LASTEXITCODE -ne 0) { throw 'Map audio JSON export failed.' }
         foreach ($mapId in $mapIds.Keys) {
+            if (Get-Process -Name 'VALORANT-Win64-Shipping' -ErrorAction SilentlyContinue) {
+                throw 'Ambience extraction stopped because VALORANT is running.'
+            }
             $mapName = $mapIds[$mapId]
             $levelFiles = Get-ChildItem $jsonDir -Recurse -Filter '*.json' | Where-Object { $_.Directory.Name -eq $mapName }
             $emitters = [System.Collections.Generic.List[object]]::new()
@@ -70,33 +73,48 @@ try {
                     })
                 }
             }
-            $outDir = Join-Path $Assets "media/ambience/$mapId"
-            if (Test-Path $outDir) { Remove-Item -LiteralPath $outDir -Recurse -Force }
+            $outDir = Join-Path $work "maps/$mapId"
             [void](New-Item -ItemType Directory -Path $outDir -Force)
             $eventPattern = (@($emitters | ForEach-Object event | Sort-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|')
+            if (-not $eventPattern) { throw "No ambient Wwise events found for $mapName." }
             $aliasRoot = Join-Path $env:TEMP "amb-$mapId"
             if (Test-Path $aliasRoot) { Remove-Item -LiteralPath $aliasRoot -Force }
             New-Item -ItemType Junction -Path $aliasRoot -Target $outDir | Out-Null
             $tempSounds = Join-Path $aliasRoot '_wem'
-            if (-not $eventPattern) { throw "No ambient Wwise events found for $mapName." }
-            & $exe sounds $eventPattern $tempSounds | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Sound extraction failed for $mapName." }
-            $clips = [System.Collections.Generic.List[object]]::new()
-            $clipIndex = 0
-            foreach ($wem in Get-ChildItem $tempSounds -Recurse -Filter '*.wem') {
-                $clipIndex++
-                $wavRelative = '{0:D4}_{1}.wav' -f $clipIndex, $wem.BaseName
-                $wav = Join-Path $outDir $wavRelative
-                [void](New-Item -ItemType Directory -Path (Split-Path $wav) -Force)
-                & $vgm -o $wav $wem.FullName 2>&1 | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw "WEM conversion failed: $($wem.FullName)" }
-                $clips.Add([pscustomobject]@{ path="media/ambience/$mapId/$($wavRelative -replace '\\','/')" })
+            try {
+                & $exe sounds $eventPattern $tempSounds | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "Sound extraction failed for $mapName." }
+                $clips = [System.Collections.Generic.List[object]]::new()
+                $clipIndex = 0
+                foreach ($wem in Get-ChildItem $tempSounds -Recurse -Filter '*.wem') {
+                    if (Get-Process -Name 'VALORANT-Win64-Shipping' -ErrorAction SilentlyContinue) {
+                        throw 'Ambience extraction stopped because VALORANT is running.'
+                    }
+                    $clipIndex++
+                    $wavRelative = '{0:D4}_{1}.wav' -f $clipIndex, $wem.BaseName
+                    $wav = Join-Path $outDir $wavRelative
+                    [void](New-Item -ItemType Directory -Path (Split-Path $wav) -Force)
+                    & $vgm -o $wav $wem.FullName 2>&1 | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw "WEM conversion failed: $($wem.FullName)" }
+                    $clips.Add([pscustomobject]@{ path="media/ambience/$mapId/$($wavRelative -replace '\\','/')" })
+                }
+            } finally {
+                [IO.Directory]::Delete($aliasRoot)
             }
-            [IO.Directory]::Delete($aliasRoot)
             $result[$mapId] = @{ name=$mapName; emitters=@($emitters); clips=@($clips) }
             Write-Host "$mapName`: $($emitters.Count) emitters, $($clips.Count) WAV clips"
         }
     } finally { Pop-Location }
+    if (Get-Process -Name 'VALORANT-Win64-Shipping' -ErrorAction SilentlyContinue) {
+        throw 'Ambience extraction stopped because VALORANT is running.'
+    }
+    $destination = Join-Path $Assets 'media/ambience'
+    [void](New-Item -ItemType Directory -Path $destination -Force)
+    foreach ($mapId in $mapIds.Keys) {
+        $outDir = Join-Path $destination $mapId
+        if (Test-Path -LiteralPath $outDir) { Remove-Item -LiteralPath $outDir -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $work "maps/$mapId") -Destination $outDir -Recurse
+    }
     $manifestPath = Join-Path $root 'data/map-ambience.json'
     $document = [ordered]@{ maps=$result }
     [IO.File]::WriteAllText($manifestPath, ($document | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))

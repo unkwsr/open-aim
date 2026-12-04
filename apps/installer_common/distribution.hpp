@@ -1,5 +1,6 @@
 #pragma once
 #include "installer.hpp"
+#include <mutex>
 
 namespace av::installer {
 struct Options {
@@ -33,6 +34,15 @@ struct UpdateControl {
     std::atomic<bool> override_wait{};
     std::atomic<bool> cancelled{};
     std::atomic<bool> waiting{};
+    std::atomic<bool> import_waiting{};
+
+    bool pause_for_valorant(bool downloading, bool headless = false);
+
+private:
+    std::mutex scan_mutex;
+    unsigned long long next_scan{};
+    unsigned long long wait_started{};
+    bool game_running{};
 };
 
 inline constexpr auto update_wait_message = L"VALORANT is running. Updates wait until it closes.";
