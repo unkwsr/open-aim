@@ -4,6 +4,15 @@
   "weapon": "vandal",
   "work": "_work/ninja",
   "generator": "lib/ninja-vfx.cjs",
+  "killBannerKey": "ninja",
+  "audio": {
+    "fire": "fire", "fireVariants": 1, "fireGain": 0.8, "killExtension": ".mp3", "killGain": 0.65
+  },
+  "sounds": {
+    "kill": "UI_KillBanner_Ninja",
+    "fireLayers": ["Wp_AK47_Fire_LFE_1", "Wp_AK47_Fire_TP_CU_Front_1", "Wp_AK47_Fire_TP_CU_Side_1"]
+  },
+  "reticle": { "source": "Ninja_ADS_Tex03.png" },
   "meshFrom": {
     "kuronami-vandal-standard": "kuronami-vandal-white",
     "kuronami-vandal-purple": "kuronami-vandal-white"

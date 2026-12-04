@@ -1,6 +1,6 @@
 'use strict';
-// Reads cooked MaterialInstanceConstant JSON dumps. Values are the instance overrides; parent
-// material defaults are used when a value is not overridden.
+// Reads cooked MaterialInstanceConstant JSON dumps. Named instance overrides are read first; the
+// cooked parent's CachedExpressionData values are the fallback when a parameter is not overridden.
 const fs = require('node:fs');
 const path = require('node:path');
 const { findFile, readJson } = require('./cascade.cjs');

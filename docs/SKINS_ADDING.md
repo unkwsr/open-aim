@@ -90,6 +90,56 @@ delete sharing. Keep that behavior when moving to a newer commit.
    checkout's maps). `AIMVAL_VFX_ONLY=name,name` keeps only the named effects. Look at every image
    at full size and compare with the Blender showcase.
 
+## Reusable importer (Kuronami pass)
+
+`tools/skins/import-skin.cjs --profile <name>` is the one-pass entry point. A profile in
+`tools/skins/profiles/` names the family, viewmodel ids and extraction work folder:
+
+```json
+{ "family": "kuronami-vandal", "ids": ["kuronami-vandal-standard", "..."],
+  "work": "_work/ninja", "generator": "lib/ninja-vfx.cjs",
+  "meshFrom": { "kuronami-vandal-standard": "kuronami-vandal-white" } }
+```
+
+- `generator` can be a tuned module (`build`) or the generic first-pass module
+  `lib/auto-vfx.cjs` (`generate`). The generic module reads FXC component arrays and Cascade
+  emitters from the `Extract.exe json` output and uses the material's `TrailTex`/`MainTex`,
+  color and LUT parameters. It is a starting point, not a replacement for a shader port.
+- `meshFrom` copies `<source>.bin` and the equip files when an upstream variant has no bin of its
+  own. The importer deletes the old pack before rebuilding, so a cached pack cannot hide a new
+  descriptor.
+- The script refuses to overwrite a descriptor without a `generatedBy` marker unless `--force`
+  is passed, and it merges an existing registry entry so `audio` and `killBanner` survive.
+- `--no-import --no-register` still writes the descriptor, packs textures and fills `meshFrom`
+  targets; it only skips the viewmodel pack build and registry edit. The focused check is
+  `build/dev/apps/tests/aimval_tests.exe -tc="*vfx*,*registry*,*skin*,*Kuronami*,*Prelude ADS*"`.
+
+Kuronami uses the AEM green channel as the body and water emissive mask, and the albedo alpha
+for the decal material. Those rules live in `viewmodel.cpp` (`kuronamiMaps` + `aoMap`, decal
+alpha) and are documented in `SKINS_VFX.md`.
+
+A profile can also carry the assets that VFX import misses:
+
+```json
+{ "killBannerKey": "ninja",
+  "sounds": { "kill": "UI_KillBanner_Ninja", "fireLayers": ["Wp_AK47_Fire_LFE_1"] },
+  "reticle": { "source": "Ninja_ADS_Tex03.png" },
+  "attachment": { "part": "redDot", "bone": "Reflex", "glb": "...", "materials": {} } }
+```
+
+`tools/skins/lib/skin-extras.cjs` copies the Base and family kill banner art, decodes Wwise WEMs
+with vgmstream and encodes `kill1..5.mp3` and a peak normalized `fire1.wav`, copies the ADS
+reticle PNG to `ui/ads/<family>/` and `aim-viewmodel/<family>-vfx-reticle.png`, and can add a
+static attachment mesh to every viewmodel. The attachment path needs a rail-centered Reflex bone;
+Kuronami's Reflex bone sits off the top rail, so that profile currently imports the red dot
+textures but does not equip the mesh. Add an `offset` only after checking the view placement with
+`AIMVAL_VFX_DIAG`.
+
+Known limits of this pass: the inspect water orb is gone because that sphere is the kill finisher;
+the water shader is not a bytecode port; variant colors are derived from the standard palette, not
+read per chroma material; inspect is capture-only until a gameplay key is bound. Those are visual
+tuning items, not loader gaps.
+
 ## VFX descriptor
 
 ```json

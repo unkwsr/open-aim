@@ -57,7 +57,7 @@ One data format drives every effect. A skin's `vfx.json` lists effects bound to 
 
 Effect types to support: `beam` (jittered strip between two points, for electric arcs), `ribbon` (trail following a socket), `sprite` (GPU particles with velocity, drag, size and color over life), `mesh` (mesh particles with flipbook material), `material` (animate a material parameter: emissive, panner offset, dissolve), `light` (short dynamic point light for muzzle and kill bursts), `decal`.
 
-Events: `equip`, `idle`, `walk`, `fire`, `reload`, `inspect`, `kill`, `finisher`, `ads-in`, `ads-out`, `level` and `chroma` switches.
+Events: `equip`, `idle`, `walk`, `fire`, `reload`, `inspect`, `kill`, `finisher`, `ads-in`, `ads-out`, `level` and `chroma` switches. The loader draws `idle`, `fire`, `ads`, `equip`, `reload` and `inspect`; `equip`, `reload` and `inspect` use the same `lifetime` fade as `fire`. `noDepth` draws an effect over the gun, for a water orb held in front of it. Capture any of them with `aimval.exe --shot <map> <pose> --viewmodel <id> --state idle|fire|equip|reload|inspect|ads --out <png>`.
 
 Renderer requirements this adds (planned in M2 and M4):
 

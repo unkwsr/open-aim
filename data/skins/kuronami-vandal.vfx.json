@@ -23,9 +23,7 @@
       "reload-shuriken",
       "reload-mag",
       "reload-charge",
-      "inspect-orb",
-      "inspect-swirl",
-      "inspect-droplets"
+      "inspect-swirl"
     ],
     "finisher": []
   },
@@ -926,89 +924,6 @@
       ],
       "lifetime": 0.5
     },
-    "inspect-orb": {
-      "type": "sprite",
-      "bone": "Muzzle",
-      "location": [
-        -38,
-        18,
-        12
-      ],
-      "extent": [
-        16,
-        16
-      ],
-      "alpha": 0.8,
-      "noDepth": true,
-      "layers": [
-        {
-          "texture": "kuronami-vandal-vfx-orb.png",
-          "power": 1,
-          "scroll": [
-            0.02,
-            0.04
-          ]
-        }
-      ],
-      "distort": {
-        "texture": "kuronami-vandal-vfx-water-noise.png",
-        "scale": [
-          0.8,
-          0.8
-        ],
-        "scroll": [
-          0.2,
-          0.3
-        ],
-        "strength": 0.05
-      },
-      "color": {
-        "standard": {
-          "rgb": [
-            2.4,
-            4.8,
-            8
-          ],
-          "lut": "kuronami-vandal-vfx-lut06.png",
-          "exponent": 1,
-          "rampFloor": false
-        },
-        "v1": {
-          "rgb": [
-            1.32,
-            2.64,
-            10.8
-          ],
-          "lut": "kuronami-vandal-vfx-lut06.png",
-          "exponent": 1,
-          "rampFloor": false
-        },
-        "v2": {
-          "rgb": [
-            4.08,
-            9.12,
-            20
-          ],
-          "lut": "kuronami-vandal-vfx-lut06.png",
-          "exponent": 1,
-          "rampFloor": false
-        },
-        "v3": {
-          "rgb": [
-            0.72,
-            0.48,
-            0.72
-          ],
-          "lut": "kuronami-vandal-vfx-lut06.png",
-          "exponent": 1,
-          "rampFloor": false
-        }
-      },
-      "on": [
-        "inspect"
-      ],
-      "lifetime": 2.5
-    },
     "inspect-swirl": {
       "type": "sprite",
       "bone": "Muzzle",
@@ -1088,59 +1003,6 @@
           "lut": "kuronami-vandal-vfx-lut03.png",
           "exponent": 1.1,
           "rampFloor": false
-        }
-      },
-      "on": [
-        "inspect"
-      ],
-      "lifetime": 2.5
-    },
-    "inspect-droplets": {
-      "type": "sprite",
-      "bone": "Muzzle",
-      "location": [
-        -46,
-        -8,
-        8
-      ],
-      "extent": [
-        12,
-        12
-      ],
-      "alpha": 0.25,
-      "layers": [
-        {
-          "texture": "kuronami-vandal-vfx-waterdrop.png"
-        }
-      ],
-      "color": {
-        "standard": {
-          "rgb": [
-            1,
-            2,
-            3
-          ]
-        },
-        "v1": {
-          "rgb": [
-            0.55,
-            1.1,
-            4.050000000000001
-          ]
-        },
-        "v2": {
-          "rgb": [
-            1.7,
-            3.8,
-            7.5
-          ]
-        },
-        "v3": {
-          "rgb": [
-            0.3,
-            0.2,
-            0.27
-          ]
         }
       },
       "on": [

@@ -267,30 +267,58 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
     }
 }
 
-TEST_CASE("Kuronami Vandal exposes equip, reload, fire and inspect effects")
+TEST_CASE("vfx Kuronami Vandal exposes equip, reload, fire and inspect effects")
 {
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
     const auto document = av::read_json(root / "data/skins/kuronami-vandal.vfx.json");
-    const auto descriptor = av::vfx::parse_descriptor(document, "standard");
-    REQUIRE_FALSE(descriptor.effects.empty());
-    const auto find = [&](std::string_view name) {
-        return std::ranges::find(descriptor.effects, name, &av::vfx::Effect::name);
-    };
-    const auto flash = find("muzzle-flash");
-    REQUIRE(flash != descriptor.effects.end());
-    CHECK(flash->on_fire);
-    CHECK(flash->texture_emission);
-    CHECK(flash->axis == "x");
-    const auto equip = find("equip-water");
-    REQUIRE(equip != descriptor.effects.end());
-    CHECK(equip->on_equip);
-    const auto reload = find("reload-impact");
-    REQUIRE(reload != descriptor.effects.end());
-    CHECK(reload->on_reload);
-    const auto orb = find("inspect-orb");
-    REQUIRE(orb != descriptor.effects.end());
-    CHECK(orb->on_inspect);
-    CHECK(orb->no_depth);
+    std::map<std::string, glm::vec3> flash_colors;
+    for (const auto chroma : {"standard", "v1", "v2", "v3"}) {
+        CAPTURE(chroma);
+        const auto descriptor = av::vfx::parse_descriptor(document, chroma);
+        REQUIRE_FALSE(descriptor.effects.empty());
+        const auto find = [&](std::string_view name) {
+            return std::ranges::find(descriptor.effects, name, &av::vfx::Effect::name);
+        };
+        const auto flash = find("muzzle-flash");
+        REQUIRE(flash != descriptor.effects.end());
+        CHECK(flash->on_fire);
+        CHECK(flash->texture_emission);
+        CHECK(flash->axis == "x");
+        flash_colors.emplace(chroma, flash->color.rgb);
+        const auto equip = find("equip-water");
+        REQUIRE(equip != descriptor.effects.end());
+        CHECK(equip->on_equip);
+        const auto reload = find("reload-impact");
+        REQUIRE(reload != descriptor.effects.end());
+        CHECK(reload->on_reload);
+        CHECK(reload->no_depth);
+        const auto inspect = find("inspect-swirl");
+        REQUIRE(inspect != descriptor.effects.end());
+        CHECK(inspect->on_inspect);
+    }
+    CHECK_FALSE(glm::all(glm::epsilonEqual(flash_colors["standard"], flash_colors["v1"],
+        glm::vec3{1e-4f})));
+    CHECK_FALSE(glm::all(glm::epsilonEqual(flash_colors["standard"], flash_colors["v2"],
+        glm::vec3{1e-4f})));
+    CHECK_FALSE(glm::all(glm::epsilonEqual(flash_colors["standard"], flash_colors["v3"],
+        glm::vec3{1e-4f})));
+}
+
+TEST_CASE("vfx every registered skin descriptor parses for every chroma")
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto registry = av::read_json(root / "data/skins/registry.json");
+    for (const auto& skin : registry.at("skins")) {
+        const auto file = root / skin.at("vfx").get<std::string>();
+        CAPTURE(skin.at("family").get<std::string>());
+        REQUIRE(std::filesystem::is_regular_file(file));
+        const auto document = av::read_json(file);
+        for (const auto& variant : skin.at("variants")) {
+            CAPTURE(variant.at("id").get<std::string>());
+            CHECK_NOTHROW(av::vfx::parse_descriptor(document,
+                variant.at("chroma").get<std::string>()));
+        }
+    }
 }
 
 TEST_CASE("packed effect meshes carry the vertex color alpha")

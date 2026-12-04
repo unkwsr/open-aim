@@ -17,6 +17,18 @@ function textureStem(objectName) {
 }
 
 function generate({ work, family, prefix, events }) {
+  if (!Object.keys(events || {}).length) {
+    return {
+      descriptor: {
+        skin: family,
+        bloom: { threshold: 1, strength: 0.35, smoothness: 0.1, size: 0.4 },
+        levels: { base: [], vfx: [], finisher: [] },
+        effects: {}
+      },
+      textures: {},
+      meshes: {}
+    };
+  }
   const jsonDir = path.join(work, 'json');
   if (!fs.existsSync(jsonDir)) {
     throw new Error('Missing extracted JSON folder ' + jsonDir +

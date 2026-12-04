@@ -133,7 +133,9 @@ function fxcParticles(document) {
         vector(transform?.Translation), rotator(transform?.Rotation));
     }
     if (properties.SmokeEffect?.ObjectName) {
-      add('Root', properties.SmokeEffect.ObjectName);
+      const name = String(properties.SmokeEffect.ObjectName).split("'")[1] ||
+        properties.SmokeEffect.ObjectName;
+      add('Root', name);
     }
   }
   return result;

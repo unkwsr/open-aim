@@ -1,38 +1,6 @@
 {
   "skins": [
     {
-      "family": "kuronami-vandal",
-      "weapon": "vandal",
-      "name": "Kuronami Vandal",
-      "vfx": "data/skins/kuronami-vandal.vfx.json",
-      "variants": [
-        {
-          "id": "kuronami-vandal-standard",
-          "label": "Standard",
-          "swatch": "#202733",
-          "chroma": "standard"
-        },
-        {
-          "id": "kuronami-vandal-purple",
-          "label": "Variant 1 Purple",
-          "swatch": "#4a2a6e",
-          "chroma": "v1"
-        },
-        {
-          "id": "kuronami-vandal-white",
-          "label": "Variant 2 White",
-          "swatch": "#dceeff",
-          "chroma": "v2"
-        },
-        {
-          "id": "kuronami-vandal-black-red",
-          "label": "Variant 3 Black",
-          "swatch": "#43121a",
-          "chroma": "v3"
-        }
-      ]
-    },
-    {
       "family": "prelude-chaos-vandal",
       "weapon": "vandal",
       "name": "Prelude to Chaos Vandal",
@@ -183,6 +151,46 @@
           "chroma": "blue"
         }
       ]
+    },
+    {
+      "family": "kuronami-vandal",
+      "weapon": "vandal",
+      "name": "Kuronami Vandal",
+      "vfx": "data/skins/kuronami-vandal.vfx.json",
+      "variants": [
+        {
+          "id": "kuronami-vandal-standard",
+          "label": "Standard",
+          "swatch": "#202733",
+          "chroma": "standard"
+        },
+        {
+          "id": "kuronami-vandal-purple",
+          "label": "Variant 1 Purple",
+          "swatch": "#4a2a6e",
+          "chroma": "v1"
+        },
+        {
+          "id": "kuronami-vandal-white",
+          "label": "Variant 2 White",
+          "swatch": "#dceeff",
+          "chroma": "v2"
+        },
+        {
+          "id": "kuronami-vandal-black-red",
+          "label": "Variant 3 Black",
+          "swatch": "#43121a",
+          "chroma": "v3"
+        }
+      ],
+      "killBanner": "ninja",
+      "audio": {
+        "fire": "fire",
+        "fireVariants": 1,
+        "fireGain": 0.8,
+        "killExtension": ".mp3",
+        "killGain": 0.65
+      }
     }
   ]
 }

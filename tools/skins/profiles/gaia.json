@@ -4,6 +4,9 @@
   "weapon": "vandal",
   "work": "_work/gaia",
   "generator": "lib/auto-vfx.cjs",
+  "meshFrom": {
+    "gaia-vandal-blue": "gaia-vandal-white"
+  },
   "events": {},
   "ids": [
     "gaia-vandal-white",

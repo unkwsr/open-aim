@@ -39,9 +39,18 @@ const out = path.resolve(option('out', process.env.AIMVAL_ASSETS || path.join(re
 const work = path.resolve(option('work', path.join(out, profile.work || ('_work/' + profileName))));
 const upstream = path.resolve(process.env.AIMVAL_UPSTREAM || path.join(repo, '.upstream/open-aim'));
 const ids = profile.ids || [];
-if (!profile.family || !ids.length) {
-  console.error('Profile needs family and ids');
+if (!profile.family || !ids.length || !Array.isArray(profile.variants) || !profile.variants.length) {
+  console.error('Profile needs family, ids and variants');
   process.exit(2);
+}
+const descriptorFile = path.join(repo, 'data/skins', profile.family + '.vfx.json');
+if (fs.existsSync(descriptorFile) && !force) {
+  const existing = JSON.parse(fs.readFileSync(descriptorFile, 'utf8'));
+  if (!existing.generatedBy) {
+    console.error('Refusing to overwrite hand-authored ' + path.relative(repo, descriptorFile) +
+      '. Pass --force only if this profile owns that file.');
+    process.exit(2);
+  }
 }
 const generatorPath = path.resolve(__dirname, profile.generator || 'lib/auto-vfx.cjs');
 const generator = require(generatorPath);
@@ -58,16 +67,44 @@ const result = generator.build
       return { ...generated, textures: packed.textures };
     })();
 result.descriptor.generatedBy = 'tools/skins/import-skin.cjs';
-
-const descriptorFile = path.join(repo, 'data/skins', profile.family + '.vfx.json');
-if (fs.existsSync(descriptorFile) && !force) {
-  const existing = JSON.parse(fs.readFileSync(descriptorFile, 'utf8'));
-  if (!existing.generatedBy) {
-    console.error('Refusing to overwrite hand-authored ' + path.relative(repo, descriptorFile) +
-      '. Pass --force only if this profile owns that file.');
-    process.exit(2);
+const models = path.join(out, 'aim-viewmodel');
+fs.mkdirSync(models, { recursive: true });
+for (const [id, source] of Object.entries(profile.meshFrom || {})) {
+  const bases = [path.join(models, source), path.join(upstream, 'app/site/aim-viewmodel', source)];
+  const base = bases.find(candidate => fs.existsSync(candidate + '.bin'));
+  if (!base) {
+    console.error('Missing meshFrom source for ' + id + ': ' + source + '.bin');
+    process.exitCode = 1;
+    continue;
   }
+  for (const suffix of ['.bin', '.equip.bin', '.equip.json']) {
+    if (fs.existsSync(base + suffix)) fs.copyFileSync(base + suffix, path.join(models, id + suffix));
+  }
+  const manifest = path.join(upstream, 'app/site/aim-viewmodel', id + '.json');
+  if (!fs.existsSync(path.join(models, id + '.json')) && fs.existsSync(manifest)) {
+    fs.copyFileSync(manifest, path.join(models, id + '.json'));
+  }
+  console.log('Mesh source ' + source + ' -> ' + id);
 }
+const extras = require('./lib/skin-extras.cjs');
+const extrasReport = {};
+if (profile.killBannerKey) {
+  extrasReport.killBanner = extras.importKillBanner({ work, out, key: profile.killBannerKey });
+}
+if (profile.sounds) {
+  extrasReport.sounds = extras.importSounds({ work, out, family: profile.family, sounds: profile.sounds });
+}
+if (profile.reticle) {
+  extrasReport.reticle = extras.importReticle({ work, out, family: profile.family, reticle: profile.reticle });
+}
+if (profile.attachment) {
+  extrasReport.attachment = extras.importAttachment({ work, out, ids, upstream,
+    attachment: profile.attachment });
+}
+for (const [name, ok] of Object.entries(extrasReport)) {
+  console.log((ok ? 'Imported ' : 'Skipped ') + name);
+}
+
 fs.mkdirSync(path.dirname(descriptorFile), { recursive: true });
 fs.writeFileSync(descriptorFile, JSON.stringify(result.descriptor, null, 2) + '\n');
 console.log('Wrote ' + path.relative(repo, descriptorFile));
@@ -87,7 +124,7 @@ if (!process.argv.includes('--no-register')) {
     name: profile.name || profile.family,
     ...(profile.media ? { media: profile.media } : {}),
     vfx: 'data/skins/' + profile.family + '.vfx.json',
-    ...(profile.killBanner ? { killBanner: profile.killBanner } : {}),
+    ...(profile.killBannerKey ? { killBanner: profile.killBannerKey } : {}),
     ...(profile.audio ? { audio: profile.audio } : {}),
     variants
   };
@@ -96,23 +133,6 @@ if (!process.argv.includes('--no-register')) {
   else registry.skins.push(entry);
   fs.writeFileSync(registryFile, JSON.stringify(registry, null, 2) + '\n');
   console.log('Registered ' + profile.family + ' with ' + variants.length + ' variants');
-}
-
-const models = path.join(out, 'aim-viewmodel');
-fs.mkdirSync(models, { recursive: true });
-for (const [id, source] of Object.entries(profile.meshFrom || {})) {
-  const bases = [path.join(models, source),
-    path.join(upstream, 'app/site/aim-viewmodel', source)];
-  const base = bases.find(candidate => fs.existsSync(candidate + '.bin'));
-  if (!base) {
-    console.error('Missing meshFrom source for ' + id + ': ' + source + '.bin');
-    process.exitCode = 1;
-    continue;
-  }
-  for (const suffix of ['.bin', '.equip.bin', '.equip.json']) {
-    if (fs.existsSync(base + suffix)) fs.copyFileSync(base + suffix, path.join(models, id + suffix));
-  }
-  console.log('Mesh source ' + source + ' -> ' + id);
 }
 
 if (!process.argv.includes('--no-import')) {
@@ -134,6 +154,7 @@ if (!process.argv.includes('--no-import')) {
       }
     }
   } else {
-    console.log('Viewmodel importer not built; run tools/launch-aimval.ps1 -Preset dev -NoLaunch first');
+    console.error('Viewmodel importer not built; run tools/launch-aimval.ps1 -Preset dev -NoLaunch first');
+    process.exitCode = 1;
   }
 }

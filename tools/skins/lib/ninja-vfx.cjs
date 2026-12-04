@@ -27,7 +27,7 @@ const masks = {
   'mag-glow': [vfxTexture + 'Ninja_AK_Magzine_Glowing_Tex.png', 'r'],
   'charge-glow': [vfxTexture + 'Ninja_AK_ChargingHandle_Glowing_Tex.png', 'r'],
   'glow-mask': [vfxTexture + 'Ninja_AK_Glowing_Mask_Tex_01.png', 'r'],
-  'waterdrop': [vfxTexture + 'Ninja_AK_WaterDrop001_Tex.png', 'a'],
+  'reticle': ['ShooterGame/Content/Equippables/Guns/Attachments/RedDot/Ninja/VFX/Ninja_ADS_Tex03.png', 'r'],
   'trail013': [vfxTexture + 'Ninja_AK_Water_Trail013_Tex.png', 'a'],
   'trail012': [vfxTexture + 'Ninja_AK_Water_Trail012.png', 'a']
 };
@@ -51,34 +51,6 @@ function source(actorx, relative) {
   const file = path.join(actorx, relative);
   assert(fs.existsSync(file), 'Missing extracted texture ' + relative);
   return file;
-}
-
-// A round water orb with swirl bands. The game draws a shaded sphere; a camera-facing card needs
-// the radial falloff and a broken swirl mask baked in because the VFX layer samples red only.
-function orbTexture(actorx) {
-  const noise = readPng(source(actorx, vfxTexture + 'Ninja_AK_Water_Maximize_TFX.png'));
-  const size = 512;
-  const rgba = Buffer.alloc(size * size * 4);
-  const sample = (u, v) => {
-    const x = Math.max(0, Math.min(noise.width - 1, Math.floor(u * noise.width)));
-    const y = Math.max(0, Math.min(noise.height - 1, Math.floor(v * noise.height)));
-    return noise.rgba[(y * noise.width + x) * 4] / 255;
-  };
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const dx = (x + 0.5) / size * 2 - 1;
-      const dy = (y + 0.5) / size * 2 - 1;
-      const r = Math.hypot(dx, dy);
-      const angle = Math.atan2(dy, dx);
-      const radial = r >= 1 ? 0 : Math.pow(1 - r, 0.55);
-      const swirl = sample(0.5 + dx * 0.55 + 0.10 * Math.sin(angle * 3 + r * 7),
-        0.5 + dy * 0.55 + 0.10 * Math.cos(angle * 3 - r * 5));
-      const alpha = Math.round(255 * radial * (0.30 + 0.70 * swirl));
-      const at = (y * size + x) * 4;
-      rgba.set([alpha, alpha, alpha, 255], at);
-    }
-  }
-  return encodePng({ width: size, height: size, rgba });
 }
 
 const water = {
@@ -106,7 +78,7 @@ const descriptor = {
       'equip-water', 'equip-water-back', 'equip-glow', 'equip-charge', 'equip-mag', 'equip-reflex',
       'muzzle-flash', 'muzzle-splash', 'muzzle-glow',
       'reload-impact', 'reload-shuriken', 'reload-mag', 'reload-charge',
-      'inspect-orb', 'inspect-swirl', 'inspect-droplets'
+      'inspect-swirl'
     ],
     finisher: []
   },
@@ -196,24 +168,11 @@ const descriptor = {
       color: { standard: { rgb: [0.7, 1.5, 2.5] } },
       on: ['reload'], lifetime: 0.5
     },
-    'inspect-orb': {
-      type: 'sprite', bone: 'Muzzle', location: [-38, 18, 12], extent: [16, 16], alpha: 0.8, noDepth: true,
-      layers: [{ texture: prefix + 'orb.png', power: 1.0, scroll: [0.02, 0.04] }],
-      distort: { texture: prefix + 'water-noise.png', scale: [0.8, 0.8], scroll: [0.2, 0.3], strength: 0.05 },
-      color: { standard: { rgb: [2.4, 4.8, 8.0], lut: prefix + 'lut06.png', exponent: 1.0, rampFloor: false } },
-      on: ['inspect'], lifetime: 2.5
-    },
     'inspect-swirl': {
       type: 'sprite', bone: 'Muzzle', location: [-40, 0, 6], extent: [22, 34], alpha: 0.28,
       layers: [{ texture: prefix + 'gradient3soft.png', scale: [1.2, 1.8], rotate: 0.25, scroll: [-0.8, 0.1] }],
       distort: { texture: prefix + 'water-noise.png', scale: [0.5, 0.5], scroll: [0.3, 0.2], strength: 0.06 },
       color: { standard: { rgb: [0.7, 1.5, 2.6], lut: prefix + 'lut03.png', exponent: 1.1, rampFloor: false } },
-      on: ['inspect'], lifetime: 2.5
-    },
-    'inspect-droplets': {
-      type: 'sprite', bone: 'Muzzle', location: [-46, -8, 8], extent: [12, 12], alpha: 0.25,
-      layers: [{ texture: prefix + 'waterdrop.png' }],
-      color: { standard: { rgb: [1.0, 2.0, 3.0] } },
       on: ['inspect'], lifetime: 2.5
     }
   }
@@ -268,9 +227,6 @@ function build({ work, out, ids }) {
     fs.copyFileSync(source(actorx, relative), path.join(dir, file));
     textures.push(file);
   }
-  const orb = prefix + 'orb.png';
-  fs.writeFileSync(path.join(dir, orb), orbTexture(actorx));
-  textures.push(orb);
   const binary = pack([]);
   for (const id of ids) {
     fs.writeFileSync(path.join(dir, id + '.vfx.json'),
