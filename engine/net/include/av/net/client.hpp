@@ -46,6 +46,7 @@ public:
                                    const ShotViews* shotViews = nullptr);
     void receive(std::string_view packet, Tick localTick);
     [[nodiscard]] std::string leave();
+    [[nodiscard]] std::vector<RoomEvent> take_events(Tick localTick);
 
     [[nodiscard]] Status status() const { return status_; }
     [[nodiscard]] std::uint64_t id() const { return session_; }
@@ -101,6 +102,9 @@ private:
     std::uint64_t session_ = 0;
     std::uint64_t sequence_ = 0;
     std::uint64_t snapshotAck_ = 0;
+    std::uint64_t eventAck_ = 0;
+    Tick eventClock_ = 0, localEventClock_ = 0;
+    std::deque<RoomEvent> events_;
     std::uint64_t previousSequence_ = 0;
     std::uint64_t snapshots_ = 0;
     Snapshot previous_;

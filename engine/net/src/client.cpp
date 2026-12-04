@@ -79,9 +79,10 @@ void Client::reconcile(const Snapshot& snapshot)
         pending_.pop_front();
     }
     if (!pending_.empty() && pending_.front().input.tick == snapshot.tick) {
-        const bool matches = pending_.front().state == *authoritative;
+        const bool matches = pending_.front().state.same_movement(*authoritative);
         pending_.pop_front();
         if (spawned_ && matches) {
+            predicted_.weapon = authoritative->weapon;
             return;
         }
     }
@@ -107,11 +108,13 @@ void Client::reconcile(const Snapshot& snapshot)
     if (!spawned_) {
         predicted_ = corrected;
         spawned_ = true;
-    } else if (corrected != predicted_) {
+    } else if (!corrected.same_movement(predicted_)) {
         ++corrections_;
         predicted_ = corrected;
         correction_ = sim::Vec3(before.x, before.y, before.z) - corrected.movement.position;
         blendTicks_ = correctionBlendTicks;
+    } else {
+        predicted_.weapon = corrected.weapon;
     }
 }
 
@@ -206,6 +209,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
     if (batch_.count < moveRedundancy) {
         ++batch_.count;
     }
+    batch_.eventAck = eventAck_;
     auto packet = seal(Kind::input, {session_, ++sequence_, snapshotAck_}, encode_moves(batch_), key_);
     const auto now = now_();
     inputSendTimes_[sequence_ % inputSendTimes_.size()] = {sequence_, now};
@@ -236,6 +240,8 @@ void Client::receive(std::string_view packet, Tick localTick)
         lossBaseline_ = newestSnapshot_ = header.sequence;
         predicted_.id = session_;
         lastPacket_ = localTick;
+        eventClock_ = tick;
+        localEventClock_ = localTick;
         // The welcome tick predates one inbound leg. Budget one RTT plus four
         // redundant commands so loss can be repaired before a move is due.
         nextMove_ = tick + std::min(maxMoveLead - 1, localTick - firstConnect_ + moveRedundancy);
@@ -246,7 +252,8 @@ void Client::receive(std::string_view packet, Tick localTick)
         if (header.sequence <= snapshotAck_) {
             return;
         }
-        const auto snapshot = decode_snapshot(body, history_);
+        EventBatch batch;
+        const auto snapshot = decode_snapshot(body, history_, &batch);
         if (!snapshot || (snapshots_ != 0 && snapshot->tick <= latest_.tick)) {
             return;
         }
@@ -255,7 +262,19 @@ void Client::receive(std::string_view packet, Tick localTick)
         snapshotAck_ = header.sequence;
         previous_ = latest_;
         latest_ = *snapshot;
-        if (latest_.duel && (!previous_.duel || latest_.duel->round != previous_.duel->round)) {
+        eventClock_ = std::max(eventClock_ + (localTick - localEventClock_), latest_.tick);
+        localEventClock_ = localTick;
+        eventAck_ = std::max(eventAck_, batch.through);
+        for (auto& event : batch.events) {
+            if (event.id <= eventAck_) continue;
+            eventAck_ = event.id;
+            if (event.expiry && (event.expiry <= eventClock_ || event.generation != latest_.generation))
+                continue;
+            if (events_.size() == eventHistory) events_.pop_front();
+            events_.push_back(std::move(event));
+        }
+        if (latest_.generation != previous_.generation
+            || (latest_.duel && (!previous_.duel || latest_.duel->round != previous_.duel->round))) {
             pending_.clear();
             batch_ = {};
             spawned_ = false;
@@ -266,6 +285,18 @@ void Client::receive(std::string_view packet, Tick localTick)
         lastPacket_ = localTick;
         ++snapshots_;
     }
+}
+
+std::vector<RoomEvent> Client::take_events(Tick localTick)
+{
+    const auto now = eventClock_ + (localTick - localEventClock_);
+    std::vector<RoomEvent> result;
+    for (auto& event : events_) {
+        if (!event.expiry || (event.expiry > now && event.generation == latest_.generation))
+            result.push_back(std::move(event));
+    }
+    events_.clear();
+    return result;
 }
 
 std::string Client::leave()

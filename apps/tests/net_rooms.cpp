@@ -126,17 +126,22 @@ struct Exchange {
         rooms.receive(endpoint, connect(proof, token), tick, 1000, send);
     }
 
-    void join(Client& client, UdpEndpoint endpoint, Tick tick)
+    Challenge join(Client& client, UdpEndpoint endpoint, Tick tick)
     {
         replies.clear();
         rooms.receive(endpoint, client.step(tick, {}), tick, 1000, send);
         REQUIRE(replies.size() == 1);
+        Reader challengeBody(replies[0]);
+        REQUIRE(read_kind(challengeBody) == Kind::challenge);
+        const auto proof = read_challenge(challengeBody);
+        REQUIRE(proof);
         client.receive(replies[0], tick);
         replies.clear();
         rooms.receive(endpoint, client.step(tick, {}), tick, 1000, send);
         REQUIRE(replies.size() == 1);
         client.receive(replies[0], tick);
         REQUIRE(client.status() == Client::Status::connected);
+        return *proof;
     }
 };
 
@@ -323,7 +328,9 @@ TEST_CASE("Launched Duel closes if only one seat connects and stays connected")
 {
     DuelFixture fixture;
     auto& net = fixture.exchange;
-    const std::array seats{random_tag(), random_tag()};
+    std::array seats{random_tag(), random_tag()};
+    SUBCASE("Launched party") {}
+    SUBCASE("Legacy Duel code") { seats = {}; }
     const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
     const UdpEndpoint host{10, 9000};
     Client client(issue_token(net.secret, room, 1030, seats[0]), predict_placeholder_move);
@@ -403,6 +410,128 @@ TEST_CASE("Solo bot tears down and releases room capacity when the human leaves"
     const auto [active, generation, counters] = net.status(room, 5);
     CHECK_FALSE(active);
     CHECK(generation == 1);
+}
+
+TEST_CASE("Duel event delivery resends on loss and handles distinct and repeated packets")
+{
+    DuelFixture fixture;
+    auto& net = fixture.exchange;
+    const std::array seats{random_tag(), random_tag()};
+    const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
+    const UdpEndpoint host{10, 9000}, guest{11, 9001};
+    const auto token = issue_token(net.secret, room, 1030, seats[0]);
+    Client client(token, predict_placeholder_move);
+    const auto key = session_key(net.join(client, host, 1), token);
+    net.redeem(guest, issue_token(net.secret, room, 1030, seats[1]), 1);
+    const auto snapshot = [&](Tick tick) {
+        std::string packet;
+        net.rooms.step(tick, [&](UdpEndpoint endpoint, std::string_view bytes) {
+            if (endpoint == host) packet = bytes;
+        });
+        REQUIRE_FALSE(packet.empty());
+        return packet;
+    };
+    const auto lost = snapshot(1);
+    const auto resent = snapshot(2);
+    SUBCASE("A newer transmission contains the lost events exactly once")
+    {
+        client.receive(resent, 2);
+        client.receive(lost, 2);
+        client.receive(resent, 2);
+        const auto events = client.take_events(2);
+        REQUIRE(events.size() == 4);
+        CHECK(events[0].payload == EventPayload{PhaseEvent{DuelPhase::freeze}});
+        CHECK(std::holds_alternative<FoleyEvent>(events[1].payload));
+        CHECK(std::holds_alternative<FoleyEvent>(events[2].payload));
+        CHECK(events[3].payload == EventPayload{PhaseEvent{DuelPhase::fight}});
+        for (std::size_t i = 0; i < events.size(); ++i) {
+            CHECK(events[i].id == i + 1);
+            CHECK(events[i].generation == client.latest().generation);
+        }
+        CHECK(events[0].tick == 1);
+        CHECK(events[3].tick == 2);
+        CHECK(client.latest().players[0].weapon.magazine > 0);
+
+        const auto input = client.step(2, {});
+        Header header;
+        Reader body({});
+        REQUIRE(open(Kind::input, input, key, header, body));
+        const auto batch = decode_moves(body);
+        REQUIRE(batch);
+        CHECK(batch->eventAck == 4);
+        header.ack = 0;
+        net.rooms.receive(host, seal(Kind::input, header, encode_moves(*batch), key),
+                          2, 1000, net.send);
+        const auto next = snapshot(3);
+        REQUIRE(open(Kind::snapshot, next, key, header, body));
+        EventBatch acknowledged;
+        REQUIRE(decode_snapshot(body, SnapshotHistory{}, &acknowledged));
+        CHECK(acknowledged.through == 4);
+        CHECK(acknowledged.events.empty());
+        client.receive(next, 3);
+        CHECK(client.take_events(3).empty());
+    }
+    SUBCASE("A late Foley resend expires while phase events survive")
+    {
+        const Tick late = 2 + effectLifetime;
+        client.receive(resent, late);
+        const auto events = client.take_events(late);
+        REQUIRE(events.size() == 2);
+        CHECK(events[0].id == 1);
+        CHECK(events[1].id == 4);
+        CHECK(std::holds_alternative<PhaseEvent>(events[0].payload));
+        CHECK(std::holds_alternative<PhaseEvent>(events[1].payload));
+    }
+}
+
+TEST_CASE("An outgrown event history sends full snapshot state and only retained events")
+{
+    struct BusyDuel final : RoomSimulation {
+        DuelState state;
+        PlayerStates step(Tick tick, const std::array<PlayerMove, roomCapacity>& moves) override
+        {
+            state.deadline = tick;
+            state.votes = static_cast<std::uint8_t>(tick % 2 + 1);
+            return {{{moves[0].id, static_cast<double>(tick), 0}, {}}};
+        }
+        Hitboxes hitboxes(const PlayerStates&) const override { return {}; }
+        std::uint64_t fire(const PlayerMove&, av::sim::ShotInput, const Hitboxes&) override
+        {
+            return 0;
+        }
+        void personalize(Snapshot& view, std::size_t) const override { view.duel = state; }
+        const DuelState* duel_state() const override { return &state; }
+    };
+    Exchange net(1, [](auto, auto) { return std::make_unique<BusyDuel>(); });
+    const auto room = net.create(net.create_request(0), 0);
+    const UdpEndpoint host{10, 9000};
+    const auto token = issue_token(net.secret, room, 1030);
+    Client client(token, predict_placeholder_move);
+    const auto key = session_key(net.join(client, host, 1), token);
+    const auto deliver = [&](Tick tick) {
+        net.rooms.step(tick, [&](UdpEndpoint, std::string_view packet) {
+            Header header;
+            Reader body({});
+            REQUIRE(open(Kind::snapshot, packet, key, header, body));
+            REQUIRE(decode_snapshot(body, SnapshotHistory{}));
+            client.receive(packet, tick);
+        });
+    };
+    deliver(1);
+    REQUIRE(client.take_events(1).size() == 1);
+    net.rooms.receive(host, client.step(1, {}), 1, 1000, net.send);
+    for (Tick tick = 2; tick <= eventHistory + 4; ++tick) net.rooms.step(tick, net.send);
+
+    const Tick resumed = eventHistory + 5;
+    deliver(resumed);
+    REQUIRE(client.latest().duel);
+    CHECK(client.latest().duel->deadline == resumed);
+    CHECK(client.latest().duel->votes == resumed % 2 + 1);
+    CHECK(client.latest().players[0].movement.position.x == resumed);
+    const auto events = client.take_events(resumed);
+    REQUIRE(events.size() == maxEventsPerSnapshot);
+    CHECK(events.front().id == resumed - eventHistory + 1);
+    CHECK(events.back().id == events.front().id + events.size() - 1);
 }
 
 TEST_CASE("Network stats use recent ack RTTs and count snapshot gaps after reordering")

@@ -25,6 +25,7 @@ public:
     virtual std::uint64_t fire(const PlayerMove& shooter, sim::ShotInput shot,
                                const Hitboxes& targets) = 0;
     virtual void finish_tick() {}
+    virtual std::span<const EventPayload> events() const { return {}; }
     virtual void personalize(Snapshot&, std::size_t) const {}
     [[nodiscard]] virtual std::uint32_t round() const { return 0; }
     [[nodiscard]] virtual bool finished() const { return false; }

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "av/net/transport.hpp"
-#include "av/net/duel_state.hpp"
+#include "av/net/events.hpp"
 #include "av/sim/movement.hpp"
 
 namespace av::net {
@@ -9,14 +8,22 @@ namespace av::net {
 inline constexpr std::size_t roomCapacity = 2;
 inline constexpr std::size_t snapshotHistory = 128;
 
+struct WeaponSnapshot {
+    std::uint8_t stance = 0, slot = 0, zoom = 0, burst = 0;
+    std::uint16_t magazine = 0, ads = 0, reload = 0, equip = 0, zoomLock = 0;
+    std::uint16_t health = 0, armor = 0; // Hundredths of one point.
+};
+
 struct PlayerState {
     std::uint64_t id = 0;
     sim::PlayerState movement;
+    WeaponSnapshot weapon;
 
     PlayerState() = default;
     PlayerState(std::uint64_t id, sim::PlayerState movement) : id(id), movement(movement) {}
     PlayerState(std::uint64_t id, double x, double y) : id(id), movement{{x, y, 0}} {}
     bool operator==(const PlayerState&) const;
+    [[nodiscard]] bool same_movement(const PlayerState& other) const;
 };
 
 using PlayerStates = std::array<PlayerState, roomCapacity>;
@@ -25,6 +32,7 @@ struct Snapshot {
     Tick tick = 0;
     PlayerStates players{};
     std::optional<DuelState> duel;
+    std::uint32_t generation = 0;
     bool operator==(const Snapshot&) const = default;
 };
 
@@ -42,8 +50,11 @@ private:
 };
 
 [[nodiscard]] std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
-                                          const SnapshotHistory& history);
+                                          const SnapshotHistory& history,
+                                          std::uint64_t eventThrough = 0,
+                                          std::span<const RoomEvent> events = {});
 [[nodiscard]] std::optional<Snapshot> decode_snapshot(Reader& body,
-                                                     const SnapshotHistory& history);
+                                                     const SnapshotHistory& history,
+                                                     EventBatch* events = nullptr);
 
 } // namespace av::net

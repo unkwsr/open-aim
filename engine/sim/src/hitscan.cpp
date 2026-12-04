@@ -235,6 +235,8 @@ PelletResult cast(const ProjectileWorld& world, const WeaponRules& rules,
     std::vector<double> previous;
     const auto set_holes = [&](const WallResult& wall) {
         result.holes.clear();
+        result.firstWallSurface = !wall.holes.empty() ? wall.holes.front().surface
+            : wall.stop ? wall.stop->surface : ShotSurface::ignored;
         for (const auto& hit : wall.holes) {
             result.holes.push_back({origin + direction * hit.distance, hit.normal});
         }

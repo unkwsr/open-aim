@@ -97,7 +97,7 @@ Older lobbies can still send the legacy `roomExists` and create requests.
 
 Game packets use raw UDP with authenticated headers and a source-bound handshake.
 The wire format has no encryption or protection against a party that observes
-the entire game handshake. Use matching AV2 server and netbot builds. The lobby
+the entire game handshake. Use matching AV3 server and netbot builds. The lobby
 admin protocol remains AV1.
 
 ## Map collision
