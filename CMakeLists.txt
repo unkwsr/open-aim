@@ -94,6 +94,43 @@ if(NOT AIMVAL_HEADLESS)
     find_package(WebP CONFIG REQUIRED)
     find_package(xxHash CONFIG REQUIRED)
     find_package(zstd CONFIG REQUIRED)
+    find_program(CARGO_EXECUTABLE cargo REQUIRED)
+    if(DEFINED ENV{CARGO_TARGET_DIR} AND NOT "$ENV{CARGO_TARGET_DIR}" STREQUAL "")
+        set(AV_RUST_TARGET_DIR "$ENV{CARGO_TARGET_DIR}")
+    else()
+        set(AV_RUST_TARGET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/rust/target")
+    endif()
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(AV_RUST_PROFILE "debug")
+        set(AV_RUST_CARGO_FLAGS "")
+    else()
+        set(AV_RUST_PROFILE "release")
+        set(AV_RUST_CARGO_FLAGS "--release")
+    endif()
+    if(WIN32)
+        set(AV_PACK_RUST_LIB "${AV_RUST_TARGET_DIR}/${AV_RUST_PROFILE}/av_pack.lib")
+    else()
+        set(AV_PACK_RUST_LIB "${AV_RUST_TARGET_DIR}/${AV_RUST_PROFILE}/libav_pack.a")
+    endif()
+    file(GLOB_RECURSE AV_PACK_RUST_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml"
+        "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.lock"
+        "${CMAKE_CURRENT_SOURCE_DIR}/rust/av_pack/Cargo.toml"
+        "${CMAKE_CURRENT_SOURCE_DIR}/rust/av_pack/src/*.rs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/rust/av_pack/include/*.h"
+    )
+    add_custom_command(
+        OUTPUT "${AV_PACK_RUST_LIB}"
+        COMMAND "${CARGO_EXECUTABLE}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" -p av_pack ${AV_RUST_CARGO_FLAGS}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/rust"
+        DEPENDS ${AV_PACK_RUST_SOURCES}
+        COMMENT "Building Rust static library av_pack (${AV_RUST_PROFILE})"
+        VERBATIM
+    )
+    add_custom_target(av_pack_rs_build DEPENDS "${AV_PACK_RUST_LIB}")
+    add_library(av_pack_rs STATIC IMPORTED GLOBAL)
+    set_target_properties(av_pack_rs PROPERTIES IMPORTED_LOCATION "${AV_PACK_RUST_LIB}")
+    add_dependencies(av_pack_rs av_pack_rs_build)
     target_sources(av_assets PRIVATE
         engine/assets/src/basis.cpp
         engine/assets/src/gltf.cpp
@@ -101,10 +138,14 @@ if(NOT AIMVAL_HEADLESS)
         engine/assets/src/pack.cpp
         engine/assets/src/scene.cpp
     )
+    target_include_directories(av_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/rust/av_pack/include")
     target_include_directories(av_assets SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
     target_link_libraries(av_assets PRIVATE basisu::basisu_encoder avif
-        WebP::webpdecoder xxHash::xxhash zstd::libzstd
+        WebP::webpdecoder xxHash::xxhash zstd::libzstd av_pack_rs
     )
+    if(WIN32)
+        target_link_libraries(av_assets PRIVATE kernel32 ntdll userenv ws2_32 dbghelp synchronization)
+    endif()
     aimval_module(render engine/render av_assets av_platform av_core)
     target_sources(av_render PRIVATE
         engine/render/agents/agent_data.cpp

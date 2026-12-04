@@ -29,6 +29,15 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "Junction failed: $name" }
         }
     }
+    $mainRustTarget = Join-Path $Main 'rust\target'
+    $worktreeRustTarget = Join-Path $root 'rust\target'
+    if (-not (Test-Path -LiteralPath $worktreeRustTarget)) {
+        if (-not (Test-Path -LiteralPath $mainRustTarget)) {
+            New-Item -ItemType Directory -Force -Path $mainRustTarget | Out-Null
+        }
+        cmd /c mklink /J $worktreeRustTarget $mainRustTarget | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Junction failed: rust\target' }
+    }
     . "$PSScriptRoot/devshell.ps1"
     & cmake --preset dev
     if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)." }
