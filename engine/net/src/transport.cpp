@@ -1,22 +1,49 @@
 #include "av/net/transport.hpp"
+#include "av_net_codec.h"
 
-#include <openssl/crypto.h>
-#include <openssl/hmac.h>
 #include <openssl/rand.h>
 
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 
 namespace av::net {
 namespace {
-
-constexpr Tick cookiePeriod = tickRate * 4;
 
 void fill_random(char* buffer, int size)
 {
     if (RAND_bytes(reinterpret_cast<unsigned char*>(buffer), size) != 1) {
         throw std::runtime_error("Could not generate secure network credentials");
     }
+}
+
+AvSlice to_slice(std::string_view sv)
+{
+    return {reinterpret_cast<const std::uint8_t*>(sv.data()), sv.size()};
+}
+
+AvTag to_av_tag(const Tag& tag)
+{
+    AvTag out{};
+    std::memcpy(out.bytes, tag.data(), sizeof(out.bytes));
+    return out;
+}
+
+Tag from_av_tag(const AvTag& tag)
+{
+    Tag out{};
+    std::memcpy(out.data(), tag.bytes, sizeof(tag.bytes));
+    return out;
+}
+
+std::string take_bytes(AvBytes bytes)
+{
+    std::string out;
+    if (bytes.data && bytes.len > 0) {
+        out.assign(reinterpret_cast<const char*>(bytes.data), bytes.len);
+    }
+    av_net_bytes_free(bytes);
+    return out;
 }
 
 } // namespace
@@ -47,138 +74,93 @@ Tag random_tag()
 
 Tag mac(std::string_view key, std::string_view data)
 {
-    unsigned char digest[EVP_MAX_MD_SIZE];
-    if (!HMAC(EVP_sha256(), key.data(), static_cast<int>(key.size()),
-              reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest, nullptr)) {
-        throw std::runtime_error("Could not authenticate network packet");
-    }
-    Tag tag;
-    std::copy_n(reinterpret_cast<const char*>(digest), tag.size(), tag.begin());
-    return tag;
+    return from_av_tag(av_net_mac(to_slice(key), to_slice(data)));
 }
 
 bool same_tag(const Tag& a, const Tag& b)
 {
-    return CRYPTO_memcmp(a.data(), b.data(), a.size()) == 0;
+    return av_net_same_tag(to_av_tag(a), to_av_tag(b));
 }
 
 Writer message(Kind kind)
 {
     Writer writer;
-    writer.data = kind >= Kind::adminHello ? adminProtocolVersion : gameUdpVersion;
-    writer.put(static_cast<std::uint8_t>(kind));
+    writer.data = take_bytes(av_net_message(static_cast<std::uint8_t>(kind)));
     return writer;
 }
 
 std::optional<Kind> read_kind(Reader& reader)
 {
-    if (reader.rest.size() > maxDatagram) {
+    std::uint8_t kind = 0;
+    std::size_t consumed = 0;
+    if (!av_net_read_kind(to_slice(reader.rest), &kind, &consumed)) {
         return std::nullopt;
     }
-    const auto parse = [&](std::string_view version) -> std::optional<Kind> {
-        if (reader.rest.size() < version.size() + 1
-            || reader.rest.substr(0, version.size()) != version) {
-            return std::nullopt;
-        }
-        Reader candidate(reader.rest.substr(version.size()));
-        std::uint8_t kind = 0;
-        if (!candidate.get(kind) || kind < static_cast<unsigned>(Kind::hello)
-            || kind > static_cast<unsigned>(Kind::sceneReport)) {
-            return std::nullopt;
-        }
-        const auto type = static_cast<Kind>(kind);
-        if ((type >= Kind::adminHello) != (version == adminProtocolVersion)) {
-            return std::nullopt;
-        }
-        reader.rest = candidate.rest;
-        return type;
-    };
-    if (const auto kind = parse(gameUdpVersion)) {
-        return kind;
-    }
-    return parse(adminProtocolVersion);
+    reader.rest.remove_prefix(consumed);
+    return static_cast<Kind>(kind);
 }
 
 std::string hello(Kind kind, const Tag& nonce)
 {
-    auto writer = message(kind);
-    writer.put(nonce);
-    writer.put(Tag{});
-    return writer.data;
+    return take_bytes(av_net_hello(static_cast<std::uint8_t>(kind), to_av_tag(nonce)));
 }
 
 std::optional<Challenge> read_challenge(Reader& body)
 {
-    Challenge proof;
-    if (body.get(proof.nonce) && body.get(proof.cookie) && body.rest.empty()) {
-        return proof;
+    AvChallenge c{};
+    if (!av_net_read_challenge(to_slice(body.rest), &c)) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    body.rest = {};
+    return Challenge{from_av_tag(c.nonce), from_av_tag(c.cookie)};
 }
 
 Tag Cookies::issue(UdpEndpoint peer, const Tag& nonce, Tick now, Kind kind) const
 {
-    auto writer = message(kind);
-    writer.put(peer.ipv4);
-    writer.put(peer.port);
-    writer.put(nonce);
-    writer.put(now / cookiePeriod);
-    return mac(key_, writer.data);
+    return from_av_tag(av_net_cookies_issue(
+        to_slice(key_), peer.ipv4, peer.port, to_av_tag(nonce), now,
+        static_cast<std::uint8_t>(kind)));
 }
 
 bool Cookies::verify(UdpEndpoint peer, const Challenge& proof, Tick now, Kind kind) const
 {
-    return same_tag(proof.cookie, issue(peer, proof.nonce, now, kind))
-        || (now >= cookiePeriod
-            && same_tag(proof.cookie, issue(peer, proof.nonce, now - cookiePeriod, kind)));
+    return av_net_cookies_verify(
+        to_slice(key_), peer.ipv4, peer.port, to_av_tag(proof.nonce),
+        to_av_tag(proof.cookie), now, static_cast<std::uint8_t>(kind));
 }
 
 std::string seal(Kind kind, Header header, std::string_view body, const Tag& key)
 {
-    if (body.size() > maxSealedBody) {
+    AvBytes packet{};
+    const AvHeader avHeader{header.session, header.sequence, header.ack};
+    if (!av_net_seal(static_cast<std::uint8_t>(kind), avHeader, to_slice(body),
+                     to_av_tag(key), &packet)) {
         throw std::length_error("AimVal datagram exceeds the wire limit");
     }
-    auto writer = message(kind);
-    writer.put(header.session);
-    writer.put(header.sequence);
-    writer.put(header.ack);
-    writer.data.append(body);
-    writer.put(mac(bytes(key), writer.data));
-    return writer.data;
+    return take_bytes(packet);
 }
 
 bool open(Kind kind, std::string_view packet, const Tag& key, Header& header, Reader& body)
 {
-    Tag expected;
-    if (packet.size() < expected.size() || packet.size() > maxDatagram) {
+    AvHeader avHeader{};
+    std::size_t bodyOffset = 0;
+    std::size_t bodyLen = 0;
+    if (!av_net_open(static_cast<std::uint8_t>(kind), to_slice(packet), to_av_tag(key),
+                     &avHeader, &bodyOffset, &bodyLen)) {
         return false;
     }
-    const auto signedData = packet.substr(0, packet.size() - expected.size());
-    Reader signature(packet.substr(signedData.size()));
-    signature.get(expected);
-    body = Reader(signedData);
-    return read_kind(body) == kind && body.get(header.session) && header.session != 0
-        && body.get(header.sequence) && header.sequence != 0 && body.get(header.ack)
-        && same_tag(expected, mac(bytes(key), signedData));
+    header = {avHeader.session, avHeader.sequence, avHeader.ack};
+    body = Reader(packet.substr(bodyOffset, bodyLen));
+    return true;
 }
 
 bool ReceiveWindow::accept(std::uint64_t sequence)
 {
-    if (sequence == 0) {
-        return false;
-    }
-    if (sequence > newest_) {
-        const auto advance = sequence - newest_;
-        seen_ = advance < 64 ? (seen_ << advance) | 1 : 1;
-        newest_ = sequence;
-        return true;
-    }
-    const auto age = newest_ - sequence;
-    if (age >= 64 || (seen_ & (std::uint64_t{1} << age)) != 0) {
-        return false;
-    }
-    seen_ |= std::uint64_t{1} << age;
-    return true;
+    AvReceiveWindow win{newest_, seen_};
+    const bool accepted = av_net_receive_window_accept(&win, sequence);
+    newest_ = win.newest;
+    seen_ = win.seen;
+    return accepted;
 }
 
 } // namespace av::net

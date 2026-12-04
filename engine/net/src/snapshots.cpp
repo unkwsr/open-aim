@@ -1,8 +1,11 @@
 #include "av/net/snapshots.hpp"
+#include "av_net_codec.h"
 #include <nlohmann/json.hpp>
 
-#include <cmath>
+#include <algorithm>
+#include <cstring>
 #include <tuple>
+#include <vector>
 
 namespace av::net {
 
@@ -30,9 +33,8 @@ void from_json(const nlohmann::json& json, DuelResult& result)
     json.at("map").get_to(result.map);
     json.at("mapGeneration").get_to(result.mapGeneration);
 }
-namespace {
 
-const Snapshot emptySnapshot;
+namespace {
 
 auto movement_fields(auto& player)
 {
@@ -51,39 +53,342 @@ auto fields(auto& player)
         w.magazines, w.fireAge));
 }
 
-constexpr auto fieldCount = std::tuple_size_v<decltype(fields(emptySnapshot.players[0]))>;
-using Mask = std::uint64_t;
-static_assert(fieldCount * roomCapacity < sizeof(Mask) * 8);
-
-void write_text(Writer& writer, std::string_view text, std::size_t limit)
+template <typename AvStr>
+void copy_to_av_str(std::string_view src, AvStr& dst)
 {
-    text = text.substr(0, limit);
-    writer.put(static_cast<std::uint8_t>(text.size()));
-    writer.data.append(text);
+    const auto n = std::min(src.size(), sizeof(dst.data));
+    std::memcpy(dst.data, src.data(), n);
+    dst.len = static_cast<std::uint8_t>(n);
 }
 
-bool read_shots(Reader& reader, std::array<DuelShotStats, 2>& shots)
+template <typename AvStr>
+std::string from_av_str(const AvStr& src)
 {
-    for (auto& stats : shots) {
-        std::uint8_t fired = 0, hit = 0, counterStrafe = 0;
-        if (!reader.get(fired) || fired > 1 || !reader.get(hit) || hit > 1
-            || !reader.get(counterStrafe) || counterStrafe > 1) return false;
-        stats.fired = fired != 0;
-        stats.hit = hit != 0;
-        stats.counterStrafe = counterStrafe != 0;
-        for (auto& count : stats.zoneHits) {
-            if (!reader.get(count)) return false;
-        }
+    const auto n = std::min<std::size_t>(src.len, sizeof(src.data));
+    return std::string(reinterpret_cast<const char*>(src.data), n);
+}
+
+AvPlayerState to_av_player(const PlayerState& p)
+{
+    AvPlayerState out{};
+    out.id = p.id;
+    out.pos[0] = p.movement.position.x;
+    out.pos[1] = p.movement.position.y;
+    out.pos[2] = p.movement.position.z;
+    out.vel[0] = p.movement.velocity.x;
+    out.vel[1] = p.movement.velocity.y;
+    out.vel[2] = p.movement.velocity.z;
+    out.yaw = p.movement.view.yaw;
+    out.pitch = p.movement.view.pitch;
+    out.crouch_amount = p.movement.crouchAmount;
+    out.grounded = p.movement.grounded;
+    out.stationary_ticks = p.movement.stationaryTicks;
+    out.jump_start_y = p.movement.jumpStartY;
+    out.jump_high_y = p.movement.jumpHighY;
+    out.land_slow_elapsed = p.movement.landSlowElapsed;
+    out.land_slow_intensity = p.movement.landSlowIntensity;
+    out.in_kill_volume = p.movement.inKillVolume;
+    out.weapon.stance = p.weapon.stance;
+    out.weapon.slot = p.weapon.slot;
+    out.weapon.zoom = p.weapon.zoom;
+    out.weapon.burst = p.weapon.burst;
+    out.weapon.magazine = p.weapon.magazine;
+    out.weapon.ads = p.weapon.ads;
+    out.weapon.reload = p.weapon.reload;
+    out.weapon.equip = p.weapon.equip;
+    out.weapon.zoom_lock = p.weapon.zoomLock;
+    out.weapon.health = p.weapon.health;
+    out.weapon.armor = p.weapon.armor;
+    out.weapon.magazines = p.weapon.magazines;
+    out.weapon.fire_age = p.weapon.fireAge;
+    return out;
+}
+
+PlayerState from_av_player(const AvPlayerState& p)
+{
+    PlayerState out;
+    out.id = p.id;
+    out.movement.position = {p.pos[0], p.pos[1], p.pos[2]};
+    out.movement.velocity = {p.vel[0], p.vel[1], p.vel[2]};
+    out.movement.view = {p.yaw, p.pitch};
+    out.movement.crouchAmount = p.crouch_amount;
+    out.movement.grounded = p.grounded;
+    out.movement.stationaryTicks = p.stationary_ticks;
+    out.movement.jumpStartY = p.jump_start_y;
+    out.movement.jumpHighY = p.jump_high_y;
+    out.movement.landSlowElapsed = p.land_slow_elapsed;
+    out.movement.landSlowIntensity = p.land_slow_intensity;
+    out.movement.inKillVolume = p.in_kill_volume;
+    out.weapon.stance = p.weapon.stance;
+    out.weapon.slot = p.weapon.slot;
+    out.weapon.zoom = p.weapon.zoom;
+    out.weapon.burst = p.weapon.burst;
+    out.weapon.magazine = p.weapon.magazine;
+    out.weapon.ads = p.weapon.ads;
+    out.weapon.reload = p.weapon.reload;
+    out.weapon.equip = p.weapon.equip;
+    out.weapon.zoomLock = p.weapon.zoom_lock;
+    out.weapon.health = p.weapon.health;
+    out.weapon.armor = p.weapon.armor;
+    out.weapon.magazines = p.weapon.magazines;
+    out.weapon.fireAge = p.weapon.fire_age;
+    return out;
+}
+
+AvSnapshot to_av_snapshot(const Snapshot& s)
+{
+    AvSnapshot out{};
+    out.tick = s.tick;
+    out.generation = s.generation;
+    for (std::size_t i = 0; i < roomCapacity; ++i) {
+        out.players[i] = to_av_player(s.players[i]);
     }
-    return true;
+    if (s.duel) {
+        out.has_duel = true;
+        const auto& d = *s.duel;
+        auto& dst = out.duel;
+        dst.phase = static_cast<std::uint8_t>(d.phase);
+        dst.round = d.round;
+        dst.deadline = d.deadline;
+        dst.slot = d.slot;
+        dst.attacker = d.attacker;
+        dst.peek[0] = d.peek[0];
+        dst.peek[1] = d.peek[1];
+        dst.enemy_pulse[0] = d.enemyPulse[0];
+        dst.enemy_pulse[1] = d.enemyPulse[1];
+        dst.score[0] = d.score[0];
+        dst.score[1] = d.score[1];
+        dst.result.round = d.result.round;
+        dst.result.setup = d.result.setup;
+        dst.result.winner = d.result.winner;
+        dst.result.damage[0] = d.result.damage[0];
+        dst.result.damage[1] = d.result.damage[1];
+        dst.result.reaction[0] = d.result.reaction[0];
+        dst.result.reaction[1] = d.result.reaction[1];
+        dst.result.duration = d.result.duration;
+        dst.result.reason = static_cast<std::uint8_t>(d.result.reason);
+        copy_to_av_str(d.result.scene, dst.result.scene);
+        for (std::size_t i = 0; i < 2; ++i) {
+            dst.result.shots[i].fired = d.result.shots[i].fired;
+            dst.result.shots[i].hit = d.result.shots[i].hit;
+            dst.result.shots[i].counter_strafe = d.result.shots[i].counterStrafe;
+            std::copy_n(d.result.shots[i].zoneHits.begin(), 3, dst.result.shots[i].zone_hits);
+        }
+        copy_to_av_str(d.result.map, dst.result.map);
+        dst.result.map_generation = d.result.mapGeneration;
+        dst.paused = d.paused;
+        dst.votes = d.votes;
+        dst.flags = d.flags;
+        dst.map_generation = d.mapGeneration;
+        dst.load_id = d.loadId;
+        dst.scene_limit = d.sceneLimit;
+        dst.death_tick = d.deathTick;
+        dst.next_freeze = d.nextFreeze;
+        copy_to_av_str(d.map, dst.map);
+        copy_to_av_str(d.loadingMap, dst.loading_map);
+        copy_to_av_str(d.weapon, dst.weapon);
+        dst.flag_failures = d.flagFailures;
+    }
+    return out;
 }
 
-bool read_text(Reader& reader, std::string& text, std::size_t limit)
+Snapshot from_av_snapshot(const AvSnapshot& s)
 {
-    std::uint8_t size = 0;
-    if (!reader.get(size) || size > limit || size > reader.rest.size()) return false;
-    text = reader.rest.substr(0, size);
-    reader.rest.remove_prefix(size);
+    Snapshot out;
+    out.tick = s.tick;
+    out.generation = s.generation;
+    for (std::size_t i = 0; i < roomCapacity; ++i) {
+        out.players[i] = from_av_player(s.players[i]);
+    }
+    if (s.has_duel) {
+        auto& d = out.duel.emplace();
+        const auto& src = s.duel;
+        d.phase = static_cast<DuelPhase>(src.phase);
+        d.round = src.round;
+        d.deadline = src.deadline;
+        d.slot = src.slot;
+        d.attacker = src.attacker;
+        d.peek = {src.peek[0], src.peek[1]};
+        d.enemyPulse = {src.enemy_pulse[0], src.enemy_pulse[1]};
+        d.score = {src.score[0], src.score[1]};
+        d.result.round = src.result.round;
+        d.result.setup = src.result.setup;
+        d.result.winner = src.result.winner;
+        d.result.damage = {src.result.damage[0], src.result.damage[1]};
+        d.result.reaction = {src.result.reaction[0], src.result.reaction[1]};
+        d.result.duration = src.result.duration;
+        d.result.reason = static_cast<DuelEnd>(src.result.reason);
+        d.result.scene = from_av_str(src.result.scene);
+        for (std::size_t i = 0; i < 2; ++i) {
+            d.result.shots[i].fired = src.result.shots[i].fired;
+            d.result.shots[i].hit = src.result.shots[i].hit;
+            d.result.shots[i].counterStrafe = src.result.shots[i].counter_strafe;
+            std::copy_n(src.result.shots[i].zone_hits, 3, d.result.shots[i].zoneHits.begin());
+        }
+        d.result.map = from_av_str(src.result.map);
+        d.result.mapGeneration = src.result.map_generation;
+        d.paused = src.paused;
+        d.votes = src.votes;
+        d.flags = src.flags;
+        d.mapGeneration = src.map_generation;
+        d.loadId = src.load_id;
+        d.sceneLimit = src.scene_limit;
+        d.deathTick = src.death_tick;
+        d.nextFreeze = src.next_freeze;
+        d.map = from_av_str(src.map);
+        d.loadingMap = from_av_str(src.loading_map);
+        d.weapon = from_av_str(src.weapon);
+        d.flagFailures = src.flag_failures;
+    }
+    return out;
+}
+
+AvRoomEvent to_av_event(const RoomEvent& e)
+{
+    AvRoomEvent out{};
+    out.id = e.id;
+    out.tick = e.tick;
+    out.expiry = e.expiry;
+    out.generation = e.generation;
+    std::visit([&](const auto& p) {
+        using T = std::decay_t<decltype(p)>;
+        if constexpr (std::same_as<T, ShotEvent>) {
+            out.kind = 0;
+            out.payload.shot.shot = p.shot;
+            out.payload.shot.shooter = p.shooter;
+            out.payload.shot.slot = p.slot;
+            std::copy_n(p.origin.begin(), 3, out.payload.shot.origin);
+            std::copy_n(p.direction.begin(), 3, out.payload.shot.direction);
+            std::copy_n(p.impact.begin(), 3, out.payload.shot.impact);
+            std::copy_n(p.normal.begin(), 3, out.payload.shot.normal);
+            out.payload.shot.surface = p.surface;
+            out.payload.shot.contact = p.contact;
+            out.payload.shot.contact_only = p.contactOnly;
+        } else if constexpr (std::same_as<T, HitEvent>) {
+            out.kind = 1;
+            out.payload.hit.shot = p.shot;
+            out.payload.hit.shooter = p.shooter;
+            out.payload.hit.victim = p.victim;
+            out.payload.hit.zone = p.zone;
+            out.payload.hit.damage = p.damage;
+            out.payload.hit.absorbed = p.absorbed;
+            std::copy_n(p.point.begin(), 3, out.payload.hit.point);
+            std::copy_n(p.origin.begin(), 3, out.payload.hit.origin);
+        } else if constexpr (std::same_as<T, KillEvent>) {
+            out.kind = 2;
+            out.payload.kill.killer = p.killer;
+            out.payload.kill.victim = p.victim;
+            out.payload.kill.health = p.health;
+            out.payload.kill.armor = p.armor;
+            out.payload.kill.headshot = p.headshot;
+            copy_to_av_str(p.weapon, out.payload.kill.weapon);
+            copy_to_av_str(p.skin, out.payload.kill.skin);
+        } else if constexpr (std::same_as<T, PhaseEvent>) {
+            out.kind = 3;
+            out.payload.phase = static_cast<std::uint8_t>(p.phase);
+        } else if constexpr (std::same_as<T, PauseEvent>) {
+            out.kind = 4;
+            out.payload.paused = p.paused;
+        } else if constexpr (std::same_as<T, VoteEvent>) {
+            out.kind = 5;
+            out.payload.vote_seats = p.seats;
+        } else if constexpr (std::same_as<T, FlagEvent>) {
+            out.kind = 6;
+            out.payload.flag.seats = p.seats;
+            copy_to_av_str(p.scene, out.payload.flag.scene);
+        } else if constexpr (std::same_as<T, FoleyEvent>) {
+            out.kind = 7;
+            out.payload.foley.seat = p.seat;
+            out.payload.foley.cue = static_cast<std::uint8_t>(p.cue);
+            std::copy_n(p.position.begin(), 3, out.payload.foley.position);
+        } else if constexpr (std::same_as<T, SkinsEvent>) {
+            out.kind = 8;
+            out.payload.skins.seat = p.seat;
+            for (std::size_t i = 0; i < 3; ++i) {
+                copy_to_av_str(p.skins[i], out.payload.skins.skins[i]);
+            }
+        }
+    }, e.payload);
+    return out;
+}
+
+RoomEvent from_av_event(const AvRoomEvent& e)
+{
+    RoomEvent out;
+    out.id = e.id;
+    out.tick = e.tick;
+    out.expiry = e.expiry;
+    out.generation = e.generation;
+    switch (e.kind) {
+    case 0: {
+        const auto& s = e.payload.shot;
+        out.payload = ShotEvent{
+            s.shot, s.shooter, s.slot,
+            {s.origin[0], s.origin[1], s.origin[2]},
+            {s.direction[0], s.direction[1], s.direction[2]},
+            {s.impact[0], s.impact[1], s.impact[2]},
+            {s.normal[0], s.normal[1], s.normal[2]},
+            s.surface, s.contact, s.contact_only
+        };
+        break;
+    }
+    case 1: {
+        const auto& h = e.payload.hit;
+        out.payload = HitEvent{
+            h.shot, h.shooter, h.victim, h.zone, h.damage, h.absorbed,
+            {h.point[0], h.point[1], h.point[2]},
+            {h.origin[0], h.origin[1], h.origin[2]}
+        };
+        break;
+    }
+    case 2: {
+        const auto& k = e.payload.kill;
+        out.payload = KillEvent{
+            k.killer, k.victim, k.health, k.armor, k.headshot,
+            from_av_str(k.weapon), from_av_str(k.skin)
+        };
+        break;
+    }
+    case 3:
+        out.payload = PhaseEvent{static_cast<DuelPhase>(e.payload.phase)};
+        break;
+    case 4:
+        out.payload = PauseEvent{e.payload.paused};
+        break;
+    case 5:
+        out.payload = VoteEvent{e.payload.vote_seats};
+        break;
+    case 6:
+        out.payload = FlagEvent{e.payload.flag.seats, from_av_str(e.payload.flag.scene)};
+        break;
+    case 7: {
+        const auto& f = e.payload.foley;
+        out.payload = FoleyEvent{
+            f.seat, static_cast<FoleyCue>(f.cue),
+            {f.position[0], f.position[1], f.position[2]}
+        };
+        break;
+    }
+    case 8: {
+        const auto& s = e.payload.skins;
+        out.payload = SkinsEvent{
+            s.seat,
+            {from_av_str(s.skins[0]), from_av_str(s.skins[1]), from_av_str(s.skins[2])}
+        };
+        break;
+    }
+    }
+    return out;
+}
+
+bool lookup_history_snapshot(const void* ctx, std::uint64_t sequence, AvSnapshot* out)
+{
+    const auto* history = static_cast<const SnapshotHistory*>(ctx);
+    const auto* found = history->find(sequence);
+    if (!found) {
+        return false;
+    }
+    *out = to_av_snapshot(*found);
     return true;
 }
 
@@ -114,178 +419,48 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
                             const SnapshotHistory& history, std::uint64_t eventThrough,
                             std::span<const RoomEvent> events, std::size_t* eventsWritten)
 {
-    const auto* prior = history.find(baseline);
-    if (!prior || prior->generation != snapshot.generation) {
-        prior = &emptySnapshot;
-        baseline = 0;
+    const AvSnapshot avSnap = to_av_snapshot(snapshot);
+    std::vector<AvRoomEvent> avEvents;
+    avEvents.reserve(events.size());
+    for (const auto& e : events) {
+        avEvents.push_back(to_av_event(e));
     }
-    Writer writer;
-    writer.put(snapshot.tick);
-    writer.put(baseline);
-    writer.put(snapshot.generation);
-    const auto maskIndex = writer.data.size();
-    writer.put(Mask{});
-    Mask bit = 1;
-    Mask mask = 0;
-    for (std::size_t i = 0; i < roomCapacity; ++i) {
-        const auto player = fields(snapshot.players[i]);
-        const auto old = fields(prior->players[i]);
-        auto write_field = [&](auto field, auto previous) {
-            if (field != previous) {
-                using T = decltype(field);
-                if constexpr (std::same_as<T, double>) {
-                    writer.put(std::bit_cast<std::uint64_t>(field));
-                } else if constexpr (std::same_as<T, bool>) {
-                    writer.put(static_cast<std::uint8_t>(field));
-                } else {
-                    writer.put(field);
-                }
-                mask |= bit;
-            }
-            bit <<= 1;
-        };
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            (write_field(std::get<I>(player), std::get<I>(old)), ...);
-        }(std::make_index_sequence<fieldCount>{});
+    std::size_t written = 0;
+    const AvBytes encoded = av_net_encode_snapshot(
+        &avSnap, baseline, lookup_history_snapshot, &history, eventThrough,
+        avEvents.empty() ? nullptr : avEvents.data(), avEvents.size(), &written);
+    if (eventsWritten) {
+        *eventsWritten = written;
     }
-    Writer encodedMask;
-    encodedMask.put(mask);
-    writer.data.replace(maskIndex, sizeof(mask), encodedMask.data);
-    if (snapshot.duel) {
-        const auto& d = *snapshot.duel;
-        writer.put(static_cast<std::uint8_t>(d.phase));
-        writer.put(d.round);
-        writer.put(d.deadline);
-        writer.put(d.slot);
-        writer.put(static_cast<std::uint8_t>(d.attacker));
-        for (auto value : d.peek) writer.put(value);
-        for (auto value : d.enemyPulse) writer.put(value);
-        for (auto value : d.score) writer.put(value);
-        writer.put(d.result.round);
-        writer.put(d.result.setup);
-        writer.put(d.result.winner);
-        for (auto value : d.result.damage) writer.put(value);
-        for (auto value : d.result.reaction) writer.put(value);
-        writer.put(d.result.duration);
-        for (const auto& shots : d.result.shots) {
-            writer.put(static_cast<std::uint8_t>(shots.fired));
-            writer.put(static_cast<std::uint8_t>(shots.hit));
-            writer.put(static_cast<std::uint8_t>(shots.counterStrafe));
-            for (auto value : shots.zoneHits) writer.put(value);
-        }
-        writer.put(static_cast<std::uint8_t>(d.paused));
-        writer.put(d.votes);
-        writer.put(d.flags);
-        writer.put(d.flagFailures);
-        writer.put(static_cast<std::uint8_t>(d.result.reason));
-        write_text(writer, d.result.scene, maxDuelSceneId);
-        write_text(writer, d.result.map, maxDuelMapId);
-        writer.put(d.result.mapGeneration);
-        writer.put(d.mapGeneration);
-        writer.put(d.loadId);
-        writer.put(d.sceneLimit);
-        writer.put(d.deathTick);
-        writer.put(d.nextFreeze);
-        write_text(writer, d.map, maxDuelMapId);
-        write_text(writer, d.loadingMap, maxDuelMapId);
-        write_text(writer, d.weapon, maxDuelWeaponId);
+    std::string out;
+    if (encoded.data && encoded.len > 0) {
+        out.assign(reinterpret_cast<const char*>(encoded.data), encoded.len);
     }
-    constexpr auto eventHeader = sizeof(eventThrough) + sizeof(std::uint8_t);
-    constexpr std::size_t reservedBytes = 32;
-    const auto baseSize = writer.data.size() + eventHeader;
-    const auto eventBytes = baseSize < maxSealedBody - reservedBytes
-        ? maxSealedBody - reservedBytes - baseSize : 0;
-    Writer encodedEvents;
-    const auto count = write_events(encodedEvents, eventThrough, events, eventBytes);
-    if (eventsWritten) *eventsWritten = count;
-    writer.data.insert(sizeof(snapshot.tick) + sizeof(baseline) + sizeof(snapshot.generation),
-                       encodedEvents.data);
-    return writer.data;
+    av_net_bytes_free(encoded);
+    return out;
 }
 
 std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& history,
                                         EventBatch* events)
 {
-    Tick tick = 0;
-    std::uint64_t baseline = 0;
-    std::uint32_t generation = 0;
-    EventBatch batch;
-    Mask mask = 0;
-    if (!body.get(tick) || !body.get(baseline) || !body.get(generation)
-        || !read_events(body, tick, generation, batch) || !body.get(mask)
-        || (mask >> (fieldCount * roomCapacity)) != 0) {
+    AvSnapshot avSnap{};
+    AvEventBatch avBatch{};
+    std::size_t consumed = 0;
+    const AvSlice slice{reinterpret_cast<const std::uint8_t*>(body.rest.data()), body.rest.size()};
+    if (!av_net_decode_snapshot(slice, lookup_history_snapshot, &history,
+                                &avSnap, &avBatch, &consumed)) {
         return std::nullopt;
     }
-    const auto* prior = baseline == 0 ? &emptySnapshot : history.find(baseline);
-    if (!prior || (baseline != 0 && prior->generation != generation)) {
-        return std::nullopt;
-    }
-    Snapshot snapshot{tick, prior->players};
-    snapshot.generation = generation;
-    for (auto& player : snapshot.players) {
-        bool ok = true;
-        auto read_field = [&](auto& field) {
-            using T = std::remove_reference_t<decltype(field)>;
-            if ((mask & 1) != 0) {
-                if constexpr (std::same_as<T, double>) {
-                    std::uint64_t bits{};
-                    ok = body.get(bits) && ok;
-                    field = std::bit_cast<double>(bits);
-                    ok = ok && std::isfinite(field);
-                } else if constexpr (std::same_as<T, bool>) {
-                    std::uint8_t value{};
-                    ok = body.get(value) && value <= 1 && ok;
-                    field = value != 0;
-                } else {
-                    ok = body.get(field) && ok;
-                }
-            }
-            mask >>= 1;
-        };
-        std::apply([&](auto&... field) { (read_field(field), ...); }, fields(player));
-        if (!ok || player.weapon.slot > 3 || (player.id == 0 && player != PlayerState{})) {
-            return std::nullopt;
+    body.rest.remove_prefix(consumed);
+    if (events) {
+        events->through = avBatch.through;
+        events->events.clear();
+        events->events.reserve(avBatch.count);
+        for (std::uint8_t i = 0; i < avBatch.count; ++i) {
+            events->events.push_back(from_av_event(avBatch.events[i]));
         }
     }
-    if (!body.rest.empty()) {
-        auto& d = snapshot.duel.emplace();
-        std::uint8_t phase = 0;
-        std::uint8_t attacker = 0, paused = 0, reason = 0;
-        if (!body.get(phase) || phase > static_cast<std::uint8_t>(DuelPhase::complete)
-            || !body.get(d.round) || !body.get(d.deadline) || !body.get(d.slot)
-            || d.slot >= roomCapacity || !body.get(attacker) || attacker > 1
-            || !body.get(d.peek[0]) || !body.get(d.peek[1])
-            || !body.get(d.enemyPulse[0]) || !body.get(d.enemyPulse[1])
-            || !body.get(d.score[0]) || !body.get(d.score[1])
-            || !body.get(d.result.round) || d.result.round > d.round
-            || !body.get(d.result.setup) || !body.get(d.result.winner)
-            || d.result.winner > roomCapacity
-            || !body.get(d.result.damage[0]) || !body.get(d.result.damage[1])
-            || !body.get(d.result.reaction[0]) || !body.get(d.result.reaction[1])
-            || !body.get(d.result.duration)
-            || !read_shots(body, d.result.shots)
-            || !body.get(paused) || paused > 1
-            || !body.get(d.votes) || d.votes > 3 || !body.get(d.flags) || d.flags > 3
-            || !body.get(d.flagFailures) || d.flagFailures > 3
-            || !body.get(reason) || reason > static_cast<std::uint8_t>(DuelEnd::abandoned)
-            || !read_text(body, d.result.scene, maxDuelSceneId)
-            || !read_text(body, d.result.map, maxDuelMapId)
-            || !body.get(d.result.mapGeneration)
-            || !body.get(d.mapGeneration) || !body.get(d.loadId) || !body.get(d.sceneLimit)
-            || !body.get(d.deathTick) || !body.get(d.nextFreeze)
-            || !read_text(body, d.map, maxDuelMapId)
-            || !read_text(body, d.loadingMap, maxDuelMapId)
-            || !read_text(body, d.weapon, maxDuelWeaponId)) {
-            return std::nullopt;
-        }
-        d.phase = static_cast<DuelPhase>(phase);
-        d.attacker = attacker != 0;
-        d.paused = paused != 0;
-        d.result.reason = static_cast<DuelEnd>(reason);
-    }
-    if (!body.rest.empty()) return std::nullopt;
-    if (events) *events = std::move(batch);
-    return snapshot;
+    return from_av_snapshot(avSnap);
 }
 
 } // namespace av::net

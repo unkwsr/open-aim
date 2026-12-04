@@ -119,6 +119,11 @@ add_test(NAME aimval_net_simulator COMMAND aimval_netbot --simulate)
 set_tests_properties(aimval_net_simulator PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain LABELS slow)
 
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
+add_test(NAME aimval_rust_net_codec_tests
+    COMMAND "${CARGO_EXECUTABLE}" test --manifest-path "${PROJECT_SOURCE_DIR}/rust/av_net_codec/Cargo.toml")
+set_tests_properties(aimval_rust_net_codec_tests PROPERTIES TIMEOUT 60)
+
 if(AIMVAL_HEADLESS)
     return()
 endif()
