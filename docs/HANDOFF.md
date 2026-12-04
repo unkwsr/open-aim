@@ -79,6 +79,27 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Cause: two separate issues. First, `tools/release/publish.mjs` only packages upstream `inventory.json` viewmodels into release `content`, so local `assets-local/content/viewmodels/prelude-chaos-vandal-*.pack` skins are missing from a published install and `select_drill_skin` falls back to `default-vandal.pack`. Second, the online load path in `apps/client/frame_loop.cpp` only loaded slot 0 without `Viewmodel::prepare` or slot 1/2 audio and viewmodel preloading, `OnlineSession` hardcoded slot 0 instead of `DrillLoadoutRules::slot_for`, `draw()` prepared `viewmodel` instead of `frame.viewmodel`, and `--solo-duel --out` / `--duel-smoke` did not read `<out>.ui.json`.
 - Fix: `apps/client/frame_loop.cpp` now shares `preload_slot_viewmodels` between drills and online sessions (all 3 `DrillLoadout` slots, `Viewmodel::prepare`, `audio->preload` per slot, and `<out>.ui.json` support for isolated captures), `OnlineSession` uses `DrillLoadoutRules::slot_for(connection_.weapon)`, and `draw()` uses `frame.viewmodel`.
 - Checks: `aimval_tests.exe -tc="*mode_presentation*,*OnlineSession*"` passed (2 of 2, 31,287 assertions); solo Duel capture `build/validation/d1b-blue.png` with `prelude-chaos-vandal-blue` in `build/validation/d1b-blue.ui.json` shows Prelude to Chaos Vandal (Blue chroma) with VFX in first person.
+- Audit on `93a0848`: fail. The Kuronami pack has null `roughnessMap`, `metalnessMap` and `aoMap`, which `viewmodel.cpp:771` to `:775` reads as strings, so a Duel with that melee now fails to load (drills already did). The packaging cause does not explain a Duels-only report, since a missing pack would show default in drills too; the right fix hides registry skins with no pack. The pre-fix online path already drew the equipped base skin in slot 0, so the real cause of the report is unproven. Also: HUD health is never set online, and play tests without `<out>.ui.json` now read the real profile. Fixes are in progress on the same branch.
+
+### P1 All-modes parity
+
+- Shared presentation for drills, solo Duels and online Duels, the modes matrix in [MODES.md](MODES.md) and its check; audit fixes in `4c20ab4`. Audit: pass after fixes.
+- Open: live drill versus solo Duel HUD and audio captures were not taken; they go to a later test pass.
+
+### D1 local part
+
+- Commit `0bb79fd`. Client and server versions are checked on join; `tools/release/test-installed-duel.ps1` installs a signed local build and plays a two-client Duel through a local lobby.
+- Checks on `0bb79fd`: build passed, fast 19 of 19, slow 10 of 10, lobby 10 of 10, installer tests pass. Local install run: signed manifest and installed `aimval.exe` hash match HEAD; both clients reached round 1.
+- Open: 2 of 5 cold runs timed out one client because the room closes at 60 s while a cold second map load can take longer; queued in D2 and D3. The guest never shows both seats ready because its ready response already starts the session.
+- Morning: deploy the game server, then the lobby, then publish Dev.
+
+### Test stand-in processes
+
+- Commit `36f74c4`. Tests that need a watched process now use `aimval-coexistence-stand-in.exe` and `aimval-installer-test-client.exe` through test-only overrides (`AIMVAL_TEST_WATCH_OVERRIDES`, `AIMVAL_COEXISTENCE_WATCH`, `AIMVAL_CLIENT_WATCH`). No test starts a process named like VALORANT. The installer tests no longer fail while another `aimval.exe` runs.
+
+### M1 Duels panel
+
+- Main menu Duels panel with lobby list, history and leaderboard; audit fixes in `7ad5ad5`, merged in `224226f`. Audit: pass after fixes. Build check and captures are in progress.
 
 ### A1 Protocol versions
 
@@ -134,6 +155,7 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Implemented the RmlUi panel (`game/screens/documents/combat_report.rml`, `Screen::combat_report`, `PlayerScreens::update_combat_report()`) driven by `CombatReport` and `CombatParticipantReport` (`game/screens/combat_report.hpp`), plus `--menu-screen combat-report` fixture capture support in `apps/client/main.cpp`.
 - Verified: `combat_report_fixture` and `combat_report_layout_matches_export` ctests pass, and `build/validation/combat-report-2560x1440.png` renders the fixture at 2560x1440 on the secondary monitor.
 - Open: wiring into the death path in every mode belongs to step 14 (D8 data); SSIM comparison against Valorant's death screen waits for a 2560x1440 reference capture (none exists in the repo).
+- Audit: pass on round 3 (`1360650`) after two failed rounds. Colors and sizes cannot be traced to a raw widget export because none is saved. Low items for D8 data: the weapon icon is clamped to 28 px high (about 14 percent squashed), the paper doll scale and paddings live only in RML comments, and the layout test accepts descendant selectors and ignores later overrides. Shipped installs have no Riot-derived textures, so the panel shows text only there.
 
 ## M10 parity sweep on 2026-12-03
 
