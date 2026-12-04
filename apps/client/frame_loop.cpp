@@ -1123,7 +1123,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 menus->refresh_party();
                             }
                         }
-                        if (duel_smoke && !duel_smoke_ready) {
+                        if (duel_smoke && !duel_smoke_ready &&
+                            menus->party_state.at("players").size() == 2) {
                             menus->duel_lobby_action("ready", menus->duel_name);
                             duel_smoke_ready = true;
                         }

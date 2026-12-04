@@ -679,6 +679,11 @@ test('rejects incomplete or invalid edits without changing the party', async t =
     assert.equal((await from(host, 'update', { name: 'Host', ready: true }))[0], 409);
     assert.equal((await from(host, 'kick', { seat: 1 }))[0], 409);
     assert.deepEqual((await from(host, 'poll'))[1], before);
+    assert.deepEqual((await from(host, 'settings', {
+        map: before.map, weapon: before.weapon, scenes: before.scenes,
+        freezeSeconds: before.freezeSeconds, timeLimitSeconds: before.timeLimitSeconds,
+        bot: before.bot, revision: before.revision
+    }))[1], before);
 });
 
 test('both seats can recover the same scene records after leave and a rematch', async t => {

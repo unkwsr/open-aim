@@ -471,9 +471,11 @@ export function createLobby({
                         }
                         changes.bot = body.bot ?? null;
                     }
-                    Object.assign(entry, changes);
-                    entry.summary = undefined;
-                    bumpRevision(entry);
+                    if (Object.entries(changes).some(([key, value]) => entry[key] !== value)) {
+                        Object.assign(entry, changes);
+                        entry.summary = undefined;
+                        bumpRevision(entry);
+                    }
                     return partyState(code, entry, ticket);
                 }
                 if (op === 'kick') {

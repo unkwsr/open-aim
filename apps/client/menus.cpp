@@ -873,6 +873,10 @@ void Menus::duel_lobby_settings(nlohmann::json changes)
 {
     if (connecting || party_busy || !party_command.is_null() ||
         party_state.is_null() || !party_state.value("host", false)) return;
+    if (std::ranges::all_of(changes.items(), [&](const auto& change) {
+            const auto current = party_state.find(change.key());
+            return current != party_state.end() && *current == change.value();
+        })) return;
     changes["op"] = "settings";
     changes["code"] = party_state.at("code");
     changes["ticket"] = party_state.at("ticket");
