@@ -488,21 +488,20 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
     draw_minimap(ctx, width, height, data, scale);
 
-    // Bottom HUD layout follows Widget_BottomHUD at 1920x1080: 844 px content row,
-    // 206 px side outlines, 432 px ability strip, and 5 px bottom offset.
+    // Ability anchors and sizes come from Widget_AbilityHUD_Default at 1920x1080.
+    static const bool legacy_ability_layout = [] {
+        const auto* layout = std::getenv("hud.ability_layout");
+        return layout && std::string_view(layout) == "legacy";
+    }();
+    const auto abilities = ability_bar_layout(width, height, legacy_ability_layout);
     const float cx = static_cast<float>(width) * 0.5f;
-    const float slot_w = 108.f * scale;
-    const float ability_w = 96.f * scale;
-    const float ability_h = 20.f * scale;
     const float bottom = static_cast<float>(height);
     const float bar_bottom = bottom - 30.f * scale;
     const float bar_left = cx - 422.f * scale;
-    const float charge_top = bottom - 86.f * scale;
-    const float icon_cy = bottom - 111.f * scale;
     const float readout_y = bottom - 58.f * scale;
 
     draw_sprite(ctx, bottom_separator_,
-                {cx - 2.f * slot_w, charge_top, 4.f * slot_w, 1.f * scale},
+                {abilities.row_left, abilities.charge_top, 4.f * abilities.pitch, 1.f * scale},
                 width, height, {0.90f, 0.93f, 0.95f, 0.44f});
 
     // Left health outline (TX_bottomhud_outline) and right mirrored ammo outline.
@@ -549,17 +548,20 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
     for (int i = 0; i < 4; ++i) {
         const auto& slot = data.abilities[i];
-        const float slot_cx = cx + (static_cast<float>(i) - 1.5f) * slot_w;
+        const float slot_cx = abilities.slot_cx(i);
 
         if (i < 3) {
+            const float separator_width = legacy_ability_layout
+                ? abilities.slot - abilities.charge_width + 2.f * scale
+                : abilities.pitch - abilities.slot;
             draw_sprite(ctx, bottom_separator_,
-                        {slot_cx + slot_w * 0.5f - 1.f * scale, charge_top,
-                         slot_w - ability_w + 2.f * scale, 1.f * scale},
+                        {slot_cx + abilities.slot * .5f - (legacy_ability_layout ? scale : 0.f),
+                         abilities.charge_top, separator_width, scale},
                         width, height, {0.90f, 0.93f, 0.95f, 0.64f});
         }
 
         if (agent_idx >= 0) {
-            const float icon_sz = 45.f * scale;
+            const float icon_sz = abilities.icon_size;
             std::array<float, 4> tint{0.62f, 0.66f, 0.70f, 0.38f};
             if (slot.active || slot.primed) {
                 tint = {0.34f, 0.94f, 0.72f, 1.0f};
@@ -567,14 +569,19 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                 tint = {0.96f, 0.97f, 0.98f, 0.96f};
             }
             draw_sprite(ctx, ability_icons_[agent_idx][i],
-                        {slot_cx - icon_sz * 0.5f, icon_cy - icon_sz * 0.5f, icon_sz, icon_sz},
+                        {slot_cx - icon_sz * 0.5f, abilities.icon_cy - icon_sz * 0.5f, icon_sz, icon_sz},
                         width, height, tint);
         }
 
-        // Charge base ornament and 96x20 charge segments.
+        // The ultimate pips occupy the charge ornament in the new layout.
+        const float ornament_width = legacy_ability_layout ? abilities.charge_width : abilities.slot;
         draw_sprite(ctx, charge_ornament_,
-                    {slot_cx - ability_w * 0.5f, charge_top, ability_w, ability_h},
+                    {slot_cx - ornament_width * .5f, abilities.charge_top,
+                     ornament_width, abilities.charge_height},
                     width, height, {0.88f, 0.91f, 0.94f, slot.available ? 0.60f : 0.30f});
+        if (!legacy_ability_layout && i == 3 && slot.max_charges > 1) {
+            continue;
+        }
 
         const int segs = std::clamp(i == 3 ? 1 : slot.max_charges, 1, 4);
         for (int s = 0; s < segs; ++s) {
@@ -586,7 +593,8 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                 scol = {0.94f, 0.96f, 0.98f, 0.92f};
             }
             draw_sprite(ctx, charge_segs_[segs - 1][s],
-                        {slot_cx - ability_w * 0.5f, charge_top, ability_w, ability_h},
+                        {slot_cx - abilities.charge_width * .5f, abilities.charge_top,
+                         abilities.charge_width, abilities.charge_height},
                         width, height, scol);
         }
     }
@@ -705,13 +713,13 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     // Ability key labels and ult points.
     for (int i = 0; i < 4; ++i) {
         const auto& slot = data.abilities[i];
-        const float slot_cx = cx + (static_cast<float>(i) - 1.5f) * 108.f * scale;
+        const float slot_cx = abilities.slot_cx(i);
 
         if (i == 3 && slot.max_charges > 1) {
             const int count = std::min(slot.max_charges, 8);
             const float pip_step = 8.5f * scale;
             const float pip_x0 = slot_cx - (count - 1) * pip_step * 0.5f;
-            const float pip_y = static_cast<float>(height) - 64.f * scale;
+            const float pip_y = abilities.pip_cy;
             const float pr = 2.6f * scale;
             for (int p = 0; p < count; ++p) {
                 const float px = pip_x0 + p * pip_step;
@@ -725,7 +733,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         }
 
         draw_centered_text(dl, f_small, 10.f * scale,
-                           {slot_cx, static_cast<float>(height) - 49.f * scale},
+                           {slot_cx, abilities.key_cy},
                            slot.available ? IM_COL32(230, 236, 242, 230) : IM_COL32(160, 168, 178, 120),
                            slot.key.c_str());
     }

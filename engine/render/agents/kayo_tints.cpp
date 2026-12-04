@@ -17,6 +17,19 @@ std::array<float, 3> read_rgb(const nlohmann::json& entry, std::string_view key)
 
 }
 
+bool EnemyHighlightOption::is_yellow() const noexcept
+{
+    return index == 2 || index == 3;
+}
+
+EnemyOutline EnemyHighlightOption::outline(bool yellow_hdr) const noexcept
+{
+    if (yellow_hdr && is_yellow()) {
+        return {source_linear, highlight_gain, true};
+    }
+    return {highlight_linear, 1.f, false};
+}
+
 const KayoTeamTint* KayoTintTable::find_team(int index) const noexcept
 {
     const auto it = std::ranges::find(teams, index, &KayoTeamTint::index);
@@ -83,7 +96,11 @@ KayoTintTable load_kayo_tints(const std::filesystem::path& root)
         option.index = entry.at("index").get<int>();
         option.id = entry.at("id").get<std::string>();
         option.label = entry.at("label").get<std::string>();
-        option.linear = read_rgb(entry, "linear");
+        option.source_linear = read_rgb(entry, entry.contains("sourceLinear") ? "sourceLinear" : "linear");
+        const auto default_highlight = option.is_yellow()
+            ? std::array{1.f, .838799f, .00091f} : option.source_linear;
+        option.highlight_linear = entry.value("highlightLinear", default_highlight);
+        option.highlight_gain = entry.value("highlightGain", option.is_yellow() ? 6.f : 1.f);
         option.hex = entry.at("hex").get<std::string>();
         option.source = entry.at("source").get<std::string>();
         table.highlights.push_back(std::move(option));

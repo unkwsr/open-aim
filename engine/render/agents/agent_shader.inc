@@ -122,7 +122,7 @@ float4 ps(Pixel input) : SV_TARGET {
     if (teamTint.w > 0) {
         color += teamTint.rgb * emissiveMask * .85;
     }
-    color = environmentSky.w > 0 ? aces(color) : saturate(color);
+    float alpha = 0;
     if (actorOptions.x > 0) {
         float dist = distance(eye.xyz, input.world);
         float grazing = saturate(dot(normal, view) * 1.25);
@@ -130,10 +130,17 @@ float4 ps(Pixel input) : SV_TARGET {
         float u = saturate(.3 + .8 * grazing - .15 * widen - .05 * max(normal.y, 0));
         float x = u * 32 - .5;
         int k = clamp((int)floor(x), 0, 30);
-        float alpha = lerp(outlineRamp[k], outlineRamp[k + 1], saturate(x - k)) / 255;
+        alpha = lerp(outlineRamp[k], outlineRamp[k + 1], saturate(x - k)) / 255;
         alpha *= (1 + .6 * widen) * lerp(.25, 1, smoothstep(-.95, -.35, normal.y));
         alpha *= lerp(.5, 1, smoothstep(.14, .56, input.height));
-        float3 highlight = outlineRgb.w > 0 ? outlineRgb.rgb :
+    }
+    const bool hdrOutline = actorOptions.x > 0 && outlineRgb.w > 0;
+    if (hdrOutline) {
+        color += outlineRgb.rgb * saturate(alpha) * actorOptions.w;
+    }
+    color = environmentSky.w > 0 || hdrOutline ? aces(color) : saturate(color);
+    if (actorOptions.x > 0 && !hdrOutline) {
+        float3 highlight = actorOptions.w > 0 ? outlineRgb.rgb :
             lerp(float3(1, .0109601, 0), float3(1, .838799, .00091), saturate(actorOptions.z));
         color = lerp(color, highlight, saturate(alpha));
     }

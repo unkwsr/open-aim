@@ -1,3 +1,7 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include "agents/agent_data.hpp"
 #include "agents/kayo_tints.hpp"
 
@@ -6,9 +10,11 @@
 #include "av/sim/drill_body.hpp"
 
 #include <doctest/doctest.h>
+#include <d3dcompiler.h>
 #include <glm/geometric.hpp>
 #include <cstdlib>
 #include <fstream>
+#include <wrl/client.h>
 
 TEST_CASE("agent packs fall back to repo content when the launcher pack root has no agents")
 {
@@ -186,6 +192,45 @@ TEST_CASE("KAY/O Vulcan tint table loads 8 teams with 1P and 3P values and 4 ene
     CHECK(table.find_highlight(1)->id == "purple");
     CHECK(table.find_highlight(2)->id == "yellow-deuteranopia");
     CHECK(table.find_highlight(3)->id == "yellow-protanopia");
+}
+
+TEST_CASE("Agent enemy highlight selects exact color or yellow HDR source and gain")
+{
+    const auto table = av::agents::load_kayo_tints(AV_TEST_SOURCE_ROOT);
+    constexpr std::array red{1.f, .1f, .1f};
+    constexpr std::array purple{.42f, .07f, .7f};
+    constexpr std::array olive{.348958f, .19019f, .011042f};
+    constexpr std::array yellow{1.f, .838799f, .00091f};
+    constexpr std::array source{red, purple, olive, olive};
+    constexpr std::array highlight{red, purple, yellow, yellow};
+    for (int i = 0; i < 4; ++i) {
+        CAPTURE(i);
+        const auto* option = table.find_highlight(i);
+        REQUIRE(option);
+        const bool is_yellow = i >= 2;
+        CHECK(option->source_linear == source[i]);
+        CHECK(option->highlight_linear == highlight[i]);
+        CHECK(option->highlight_gain == (is_yellow ? 6.f : 1.f));
+
+        const auto exact = option->outline(false);
+        CHECK(exact.linear == highlight[i]);
+        CHECK(exact.gain == 1.f);
+        CHECK_FALSE(exact.hdr);
+
+        const auto comparison = option->outline(true);
+        CHECK(comparison.linear == source[i]);
+        CHECK(comparison.gain == (is_yellow ? 6.f : 1.f));
+        CHECK(comparison.hdr == is_yellow);
+    }
+
+    constexpr char shader[] =
+#include "agents/agent_shader.inc"
+    ;
+    Microsoft::WRL::ComPtr<ID3DBlob> compiled, errors;
+    const auto result = D3DCompile(shader, sizeof(shader) - 1, "Agent shader", nullptr, nullptr,
+                                   "ps", "ps_5_0", 0, 0, &compiled, &errors);
+    INFO((errors ? static_cast<const char*>(errors->GetBufferPointer()) : ""));
+    CHECK(SUCCEEDED(result));
 }
 
 TEST_CASE("snapshot-driven gait selects walk, run, crouch, jump, fall, and land clips")

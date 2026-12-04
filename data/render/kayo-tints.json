@@ -119,7 +119,9 @@
       "index": 0,
       "id": "red",
       "label": "Red (Default)",
-      "linear": [1.0, 0.1, 0.1],
+      "sourceLinear": [1.0, 0.1, 0.1],
+      "highlightLinear": [1.0, 0.1, 0.1],
+      "highlightGain": 1.0,
       "hex": "#FF5959",
       "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Red",
       "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
@@ -128,7 +130,9 @@
       "index": 1,
       "id": "purple",
       "label": "Purple (Tritanopia)",
-      "linear": [0.42, 0.07, 0.7],
+      "sourceLinear": [0.42, 0.07, 0.7],
+      "highlightLinear": [0.42, 0.07, 0.7],
+      "highlightGain": 1.0,
       "hex": "#AE4BDA",
       "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Purple",
       "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
@@ -137,7 +141,9 @@
       "index": 2,
       "id": "yellow-deuteranopia",
       "label": "Yellow (Deuteranopia)",
-      "linear": [0.348958, 0.19019, 0.011042],
+      "sourceLinear": [0.348958, 0.19019, 0.011042],
+      "highlightLinear": [1.0, 0.838799, 0.00091],
+      "highlightGain": 6.0,
       "hex": "#A0791B",
       "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Yellow",
       "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
@@ -146,7 +152,9 @@
       "index": 3,
       "id": "yellow-protanopia",
       "label": "Yellow (Protanopia)",
-      "linear": [0.348958, 0.19019, 0.011042],
+      "sourceLinear": [0.348958, 0.19019, 0.011042],
+      "highlightLinear": [1.0, 0.838799, 0.00091],
+      "highlightGain": 6.0,
       "hex": "#A0791B",
       "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Yellow",
       "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
