@@ -2,6 +2,7 @@
 #include "av/core/file_layers.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -301,6 +302,15 @@ Mesh Rig::mesh(const std::filesystem::path& file) const
     }
     result.albedo = image(pack, "albedo", agent.value("mean", std::array{80u, 67u, 63u}), true);
     result.orm = image(pack, "orm", {255, 204, 0}, false);
+    if (std::ranges::find(pack.images, "mask", &assets::PackedImage::name) != pack.images.end()) {
+        result.mask = image(pack, "mask", {0, 0, 0}, false);
+    }
+    if (agent.contains("headEffect")) {
+        const auto matrix = agent.at("headEffect").get<std::array<float, 16>>();
+        require(std::ranges::all_of(matrix, [](float value) { return std::isfinite(value); }),
+                "Invalid agent head effect transform");
+        result.head_effect = glm::make_mat4(matrix.data());
+    }
     return result;
 }
 

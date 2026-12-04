@@ -1,0 +1,51 @@
+{
+  "agent": "kayo",
+  "note": "KAY/O (Grenadier) third-person rig from the player's own VALORANT install. tools/skins/extract writes the PSK, GLB and PSA files; tools/agents/import-kayo-rig.cjs converts them into aimval_import blobs. Extracted bytes stay in the ignored build and assets-local folders.",
+  "source": {
+    "psk": "ShooterGame/Content/Characters/Grenadier/S0/3P/Models/TP_Grenadier_S0_Skelmesh.psk",
+    "glb": "ShooterGame/Content/Characters/Grenadier/S0/3P/Models/TP_Grenadier_S0_Skelmesh.glb",
+    "albedo": "ShooterGame/Content/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Team01_PO_DF.png",
+    "mrae": "ShooterGame/Content/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Team01_PO_MRAE.png",
+    "mask": "ShooterGame/Content/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Team01_PO_Mask.png"
+  },
+  "animRoot": "ShooterGame/Content/Characters/_Core/3P/Anims",
+  "poseRoot": "ShooterGame/Content/Characters/_Core/3P/Anims",
+  "upperRoot": "ShooterGame/Content/Equippables/Guns/Rifles/AK/S0/3P/Anims",
+  "lowerBones": [
+    "IK_RootTarget", "L_Foot", "L_Foot_IKpv_IUE", "L_Hip", "L_IK_FootTarget",
+    "L_Knee", "L_Knee_Ndl", "L_Toe", "Pelvis", "R_Foot", "R_Foot_IKpv_IUE",
+    "R_Hip", "R_IK_FootTarget", "R_Knee", "R_Knee_Ndl", "R_Toe", "Root",
+    "Skeleton", "Splitter"
+  ],
+  "poses": {
+    "idle": "TP_Core_IdlePose.psa",
+    "crouch": "TP_Core_CrouchPose.psa",
+    "rifleIdle": "TP_Core_AK_S0_IdlePose_UB.psa",
+    "rifleAltIdle": "TP_Core_AK_S0_AltIdlePose_UB.psa",
+    "rifleCrouch": "TP_Core_AK_S0_CrouchPose_UB.psa",
+    "rifleAltCrouch": "TP_Core_AK_S0_AltCrouchPose_UB.psa",
+    "idleLower": "TP_Core_IdlePose_LB.psa",
+    "crouchLower": "TP_Core_CrouchPose_LB.psa",
+    "walkLower": "TP_Core_WalkN_LB.psa",
+    "crouchWalkLower": "TP_Core_CrouchWalkN_LB.psa"
+  },
+  "clips": {
+    "walk": "TP_Core_WalkN_LB.psa",
+    "walkE": "TP_Core_WalkE_LB.psa",
+    "walkW": "TP_Core_WalkW_LB.psa",
+    "walkS": "TP_Core_WalkS_LB.psa",
+    "run": "TP_Core_RunN_LB.psa",
+    "runE": "TP_Core_RunE_LB.psa",
+    "runW": "TP_Core_RunW_LB.psa",
+    "runS": "TP_Core_RunS_LB.psa",
+    "crouchWalk": "TP_Core_CrouchWalkN_LB.psa",
+    "crouchWalkE": "TP_Core_CrouchWalkE_LB.psa",
+    "crouchWalkW": "TP_Core_CrouchWalkW_LB.psa",
+    "crouchWalkS": "TP_Core_CrouchWalkS_LB.psa",
+    "jump": "TP_Core_Jump_LB.psa",
+    "crouchJump": "TP_Core_Crouch_Jump_LB.psa",
+    "fall": "TP_Core_Falling_LB.psa",
+    "crouchFall": "TP_Core_CrouchFalling_LB.psa",
+    "land": "TP_Core_JumpLand_LB.psa"
+  }
+}

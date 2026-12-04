@@ -8,6 +8,7 @@
 
 #include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <set>
 
 namespace av::agents {
@@ -27,7 +28,8 @@ struct Mesh {
     std::vector<Vertex> vertices;
     std::vector<std::uint16_t> indices;
     std::vector<glm::mat4> inverse_bind;
-    assets::Texture albedo, orm;
+    assets::Texture albedo, orm, mask;
+    std::optional<glm::mat4> head_effect;
 };
 
 struct Joint {

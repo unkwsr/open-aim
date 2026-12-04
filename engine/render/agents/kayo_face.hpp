@@ -18,9 +18,15 @@ enum class FaceState : std::size_t {
     ads = 2,
     hit_react = 3,
     death = 4,
+    ads_fire = 5,
 };
 
 struct FaceStateSpec {
+    std::string atlas_path;
+    unsigned columns{}, rows{};
+    glm::vec3 color_a{}, color_b{};
+    float pixel_blue{};
+    bool visible{true};
     unsigned start_frame{};
     unsigned frame_count{1};
     float fps{12.f};
@@ -32,15 +38,17 @@ struct FaceStateSpec {
 
 struct KayoFaceConfig {
     std::string atlas_path;
+    std::string mesh_path;
+    std::string pixel_mask_path;
     unsigned columns{8};
     unsigned rows{4};
     glm::vec3 local_offset{};
     glm::vec3 local_rotation_deg{};
-    glm::vec2 quad_size{16.f, 12.f};
     float emissive_gain{1.6f};
     float glitch_hz{10.f};
     float glitch_uv_scale{0.015f};
-    std::array<FaceStateSpec, 5> states{};
+    bool has_ads_fire{};
+    std::array<FaceStateSpec, 6> states{};
 
     [[nodiscard]] const FaceStateSpec& state(FaceState s) const noexcept
     {
@@ -64,6 +72,7 @@ struct FaceRuntime {
 [[nodiscard]] std::optional<std::filesystem::path> find_kayo_face_atlas(
     const std::filesystem::path& start, const std::string& relative_path);
 [[nodiscard]] KayoFaceConfig load_kayo_face_config(const std::filesystem::path& root);
+[[nodiscard]] KayoFaceConfig read_kayo_face_config(const std::filesystem::path& file);
 
 [[nodiscard]] FaceState step_face_state(FaceRuntime& runtime, const KayoFaceConfig& config,
                                         double seconds, std::uint64_t born, bool ads,

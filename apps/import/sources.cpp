@@ -399,4 +399,30 @@ std::set<std::string> Sources::viewmodels() const
     return result;
 }
 
+Inputs Sources::staged_agent(const fs::path& folder) const
+{
+    Inputs inputs;
+    for (const auto* name : {"mesh.json", "mesh.bin"}) {
+        const auto file = folder / name;
+        if (!fs::is_regular_file(file)) {
+            throw std::runtime_error("missing extracted agent mesh file " + file.string() +
+                                     "; run node tools/agents/import-kayo-rig.cjs");
+        }
+        append(inputs, {name, file}, name);
+    }
+    for (const auto& [name, usage] : {std::pair{"kayo-albedo.png", ImageUsage::color},
+                                     std::pair{"kayo-orm.png", ImageUsage::linear},
+                                     std::pair{"kayo-mask.png", ImageUsage::linear}}) {
+        const auto file = folder / name;
+        if (!fs::is_regular_file(file)) {
+            throw std::runtime_error("missing extracted agent texture " + file.string());
+        }
+        const std::string_view file_name(name);
+        const std::string_view logical = file_name.starts_with("kayo-albedo") ? "albedo"
+            : file_name.starts_with("kayo-orm") ? "orm" : "mask";
+        append(inputs, {name, file}, std::string(logical), usage);
+    }
+    return inputs;
+}
+
 }

@@ -443,3 +443,30 @@ TEST_CASE("KAY/O face state machine transitions across idle, fire, ADS, hit reac
     // New round (born changes) resets state back to idle.
     CHECK(step_face_state(rt, config, 3.00, 2, false, false, false, false) == FaceState::idle);
 }
+
+TEST_CASE("KAY/O face supports separate flipbooks for ADS fire and hides on death")
+{
+    using namespace av::agents;
+    const auto file = std::filesystem::temp_directory_path() / "aimval-face-state-test.json";
+    const auto state = nlohmann::json{{"startFrame", 0}, {"frameCount", 6}, {"fps", 12},
+        {"loop", true}, {"atlas", "idle.png"}, {"columns", 3}, {"rows", 2}, {"holdSeconds", .3}};
+    auto states = nlohmann::json{{"idle", state}, {"fire", state}, {"ads", state},
+        {"ads_fire", state}, {"hit_react", state}, {"death", state}};
+    states["ads_fire"]["atlas"] = "scoped-fire.png";
+    states["death"]["visible"] = false;
+    {
+        std::ofstream output(file);
+        output << nlohmann::json{{"mesh", "visor.glb"}, {"localOffset", {0, -4.5, 11}},
+            {"localRotationDeg", {0, 0, 0}}, {"states", states}};
+    }
+    const auto config = read_kayo_face_config(file);
+    std::filesystem::remove(file);
+    CHECK(config.state(FaceState::idle).columns == 3);
+    CHECK(config.state(FaceState::idle).rows == 2);
+    CHECK(config.state(FaceState::ads_fire).atlas_path == "scoped-fire.png");
+    CHECK_FALSE(config.state(FaceState::death).visible);
+    FaceRuntime runtime;
+    CHECK(step_face_state(runtime, config, 0, 1, true, true, false, false) == FaceState::ads_fire);
+    CHECK(step_face_state(runtime, config, 1, 1, false, true, false, false) == FaceState::fire);
+    CHECK(step_face_state(runtime, config, 2, 1, false, false, false, true) == FaceState::death);
+}

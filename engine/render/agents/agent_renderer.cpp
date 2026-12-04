@@ -13,6 +13,7 @@
 
 #include <DirectXCollision.h>
 #include <d3dcompiler.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -58,8 +59,9 @@ struct ActorConstants {
 
 struct Model {
     ComPtr<ID3D11Buffer> vertex, index;
-    ComPtr<ID3D11ShaderResourceView> albedo, orm;
+    ComPtr<ID3D11ShaderResourceView> albedo, orm, mask;
     std::vector<glm::mat4> inverse_bind;
+    std::optional<glm::mat4> head_effect;
     unsigned index_count{};
 };
 
@@ -162,19 +164,81 @@ Model upload(ID3D11Device* device, ID3D11DeviceContext* context, Mesh mesh)
                          D3D11_BIND_INDEX_BUFFER, mesh.indices.data());
     model.albedo = texture(device, context, mesh.albedo);
     model.orm = texture(device, context, mesh.orm);
+    if (!mesh.mask.mips.empty()) {
+        model.mask = texture(device, context, mesh.mask);
+    }
     model.inverse_bind = std::move(mesh.inverse_bind);
+    model.head_effect = mesh.head_effect;
     model.index_count = static_cast<unsigned>(mesh.indices.size());
     return model;
 }
 
 void draw_model(ID3D11DeviceContext* context, const Model& model)
 {
-    ID3D11ShaderResourceView* images[]{model.albedo.Get(), model.orm.Get()};
-    context->PSSetShaderResources(0, 2, images);
+    ID3D11ShaderResourceView* images[]{model.albedo.Get(), model.orm.Get(), model.mask.Get()};
+    context->PSSetShaderResources(0, 3, images);
     constexpr UINT stride = sizeof(Vertex), offset = 0;
     context->IASetVertexBuffers(0, 1, model.vertex.GetAddressOf(), &stride, &offset);
     context->IASetIndexBuffer(model.index.Get(), DXGI_FORMAT_R16_UINT, 0);
     context->DrawIndexed(model.index_count, 0, 0);
+}
+
+Model face_mesh(ID3D11Device* device, const fs::path& file)
+{
+    std::vector<Vertex> vertices;
+    std::vector<std::uint16_t> indices;
+    const auto scene = assets::load_glb(file);
+    for (const auto& node : scene.nodes) {
+        if (node.mesh == assets::no_index) {
+            continue;
+        }
+        const auto world = glm::make_mat4(node.world.data());
+        for (const auto& part : scene.meshes.at(node.mesh).primitives) {
+            if (part.mode != 4 || vertices.size() + part.vertices.size() > 65536 ||
+                part.indices.size() % 3 != 0) {
+                throw std::runtime_error("Invalid agent effect mesh primitive");
+            }
+            const auto first = vertices.size();
+            for (const auto& source : part.vertices) {
+                const auto point = world * glm::vec4(glm::make_vec3(source.position.data()), 1.f);
+                vertices.push_back({glm::vec3(point.x, -point.z, point.y) * 100.f,
+                    {0, 0, 1}, glm::make_vec2(source.uv1.data()), {}, {1, 0, 0, 0}});
+            }
+            for (const auto index : part.indices) {
+                if (index >= part.vertices.size()) {
+                    throw std::runtime_error("Invalid agent effect mesh index");
+                }
+                indices.push_back(static_cast<std::uint16_t>(first + index));
+            }
+        }
+    }
+    if (indices.empty()) {
+        throw std::runtime_error("Agent effect mesh contains no triangles");
+    }
+    Model result;
+    result.vertex = buffer(device, unsigned(vertices.size() * sizeof(Vertex)),
+                           D3D11_BIND_VERTEX_BUFFER, vertices.data());
+    result.index = buffer(device, unsigned(indices.size() * sizeof(std::uint16_t)),
+                          D3D11_BIND_INDEX_BUFFER, indices.data());
+    result.index_count = static_cast<unsigned>(indices.size());
+    return result;
+}
+
+ComPtr<ID3D11ShaderResourceView> effect_image(ID3D11Device* device, const fs::path& file,
+                                             assets::ImageUsage usage)
+{
+    std::ifstream input(file, std::ios::binary | std::ios::ate);
+    if (!input || input.tellg() <= 0) {
+        throw std::runtime_error("Cannot read agent effect image " + file.string());
+    }
+    std::vector<std::byte> raw(static_cast<std::size_t>(input.tellg()));
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size()))) {
+        throw std::runtime_error("Cannot read agent effect image " + file.string());
+    }
+    ComPtr<ID3D11DeviceContext> immediate;
+    device->GetImmediateContext(&immediate);
+    return texture(device, immediate.Get(), assets::decode_image(raw, file.string(), usage));
 }
 
 }
@@ -187,6 +251,7 @@ struct Renderer::Data {
 
     fs::path folder;
     fs::path root;
+    fs::path local_kayo_pack;
     map_detail::Lighting light = default_lighting();
     std::optional<KayoTintTable> tints;
     std::optional<KayoFaceConfig> face_config;
@@ -205,8 +270,9 @@ struct Renderer::Data {
     ComPtr<ID3D11DepthStencilState> face_depth;
     ComPtr<ID3D11BlendState> face_blend;
     ComPtr<ID3D11Buffer> scene_cb, actor_cb;
-    ComPtr<ID3D11Buffer> face_vertex, face_index;
-    ComPtr<ID3D11ShaderResourceView> face_atlas;
+    Model face_model;
+    ComPtr<ID3D11ShaderResourceView> face_pixel_mask;
+    std::map<std::string, ComPtr<ID3D11ShaderResourceView>, std::less<>> face_atlases;
     std::map<std::string, Model, std::less<>> models;
     std::map<std::string, std::vector<Model>, std::less<>> guns;
     std::set<std::string, std::less<>> looks;
@@ -284,6 +350,18 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
 // port: app/site/next/js/CnrSARj_.js (beautified 5162-5203) @f74986c
 Model& Renderer::Data::model(ID3D11DeviceContext* context, std::string_view look)
 {
+    if (look == "kayo" && !local_kayo_pack.empty()) {
+        if (const auto found = models.find(look); found != models.end()) {
+            return found->second;
+        }
+        try {
+            return models.emplace(look, upload(device.Get(), context, rig.mesh(local_kayo_pack))).first->second;
+        } catch (const std::exception& error) {
+            av::log(av::LogLevel::warning, error.what());
+            local_kayo_pack.clear();
+            face_config.reset();
+        }
+    }
     if (!looks.contains(look)) {
         look = "default";
     }
@@ -323,34 +401,36 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
         if (find_kayo_tints_file(root)) {
             data_->tints = load_kayo_tints(root);
         }
-        if (find_kayo_face_file(root)) {
-            auto face = load_kayo_face_config(root);
-            if (const auto atlas_file = find_kayo_face_atlas(root, face.atlas_path)) {
-                std::ifstream input(*atlas_file, std::ios::binary | std::ios::ate);
-                if (input) {
-                    const auto size = static_cast<std::size_t>(input.tellg());
-                    std::vector<std::byte> raw(size);
-                    input.seekg(0);
-                    if (input.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(size))) {
-                        const auto decoded = assets::decode_image(raw, face.atlas_path, assets::ImageUsage::color);
-                        ComPtr<ID3D11DeviceContext> immediate;
-                        device->GetImmediateContext(&immediate);
-                        data_->face_atlas = texture(device, immediate.Get(), decoded);
-                        const float hw = face.quad_size.x * 0.5f;
-                        const float hh = face.quad_size.y * 0.5f;
-                        const auto bone = static_cast<std::uint8_t>(data_->rig.head());
-                        const std::array<Vertex, 4> quad{{
-                            {{-hw, hh, 0}, {0, 0, 1}, {0, 0}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                            {{hw, hh, 0}, {0, 0, 1}, {1, 0}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                            {{hw, -hh, 0}, {0, 0, 1}, {1, 1}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                            {{-hw, -hh, 0}, {0, 0, 1}, {0, 1}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                        }};
-                        const std::array<std::uint16_t, 6> indices{0, 1, 2, 0, 2, 3};
-                        data_->face_vertex = buffer(device, sizeof(quad), D3D11_BIND_VERTEX_BUFFER, quad.data());
-                        data_->face_index = buffer(device, sizeof(indices), D3D11_BIND_INDEX_BUFFER, indices.data());
-                        data_->face_config = std::move(face);
+        if (const auto file = FileLayers::upward(root).resolve("content/agents/kayo.pack")) {
+            data_->local_kayo_pack = *file;
+        }
+        if (const auto file = find_kayo_face_atlas(root, "agent-effects/kayo-face.json")) {
+            try {
+                auto face = read_kayo_face_config(*file);
+                const auto required = [&](const std::string& name) {
+                    const auto file = find_kayo_face_atlas(root, name);
+                    if (!file) {
+                        throw std::runtime_error("Missing agent effect asset " + name);
                     }
+                    return *file;
+                };
+                if (!face.mesh_path.empty()) {
+                    data_->face_model = face_mesh(device, required(face.mesh_path));
+                    if (!face.pixel_mask_path.empty()) {
+                        data_->face_pixel_mask = effect_image(
+                            device, required(face.pixel_mask_path), assets::ImageUsage::linear);
+                    }
+                    for (const auto& state : face.states) {
+                        if (state.visible && !data_->face_atlases.contains(state.atlas_path)) {
+                            data_->face_atlases.emplace(state.atlas_path, effect_image(device,
+                                required(state.atlas_path), data_->face_pixel_mask
+                                    ? assets::ImageUsage::linear : assets::ImageUsage::color));
+                        }
+                    }
+                    data_->face_config = std::move(face);
                 }
+            } catch (const std::exception& error) {
+                av::log(av::LogLevel::warning, error.what());
             }
         }
         return;
@@ -493,7 +573,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             }
         }
         d.actor.team_tint = {0, 0, 0, 0};
-        d.actor.contact = {bot.position.y, std::max(.01f, bot.scale), bot.grounded ? contact : 0.f, 0};
+        d.actor.contact = {bot.position.y, std::max(.01f, bot.scale),
+                           bot.grounded ? contact : 0.f, model.mask ? 1.f : 0.f};
         if (bot.tint_enabled && bot.team_tint >= 0 && d.tints) {
             if (const auto* team = d.tints->find_team(bot.team_tint)) {
                 d.actor.team_tint = {team->tint_3p[0], team->tint_3p[1], team->tint_3p[2], 1.f};
@@ -502,37 +583,34 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
-        if (d.face_config && d.face_atlas && bot.look == "kayo" && face_vfx_enabled(bot.face_vfx)) {
+        if (d.face_config && model.head_effect && bot.look == "kayo" && face_vfx_enabled(bot.face_vfx)) {
             const auto& fc = *d.face_config;
             const auto fstate = step_face_state(animation.face, fc, seconds, bot.born,
                 bot.ads || bot.scoped, bot.firing, bot.hit, bot.dead);
             const auto& spec = fc.state(fstate);
-            const unsigned frame = face_frame_index(spec, seconds - animation.face.state_start);
-            const glm::vec2 frame_uv = face_frame_uv(frame, fc.columns, fc.rows);
-            const glm::vec2 glitch_uv = face_glitch_uv(spec, fc.glitch_hz, fc.glitch_uv_scale,
-                                                       seconds, bot.id);
-            const auto saved_head = joints[d.rig.head()];
-            d.actor.bones = joints;
-            d.actor.bones[d.rig.head()] = saved_head * face_local_transform(fc);
-            d.actor.options = {frame_uv.x, frame_uv.y, 1.f / float(fc.columns), 1.f / float(fc.rows)};
-            d.actor.outline_rgb = {0, 0, 0, 0};
-            d.actor.team_tint = {glitch_uv.x, glitch_uv.y, fc.emissive_gain, 0};
-            d.actor.contact = {};
-            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
-            context->RSSetState(d.face_raster.Get());
-            context->OMSetDepthStencilState(d.face_depth.Get(), 0);
-            context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
-            context->PSSetShader(d.face_ps.Get(), nullptr, 0);
-            ID3D11ShaderResourceView* face_images[]{d.face_atlas.Get()};
-            context->PSSetShaderResources(0, 1, face_images);
-            constexpr UINT stride = sizeof(Vertex), offset = 0;
-            context->IASetVertexBuffers(0, 1, d.face_vertex.GetAddressOf(), &stride, &offset);
-            context->IASetIndexBuffer(d.face_index.Get(), DXGI_FORMAT_R16_UINT, 0);
-            context->DrawIndexed(6, 0, 0);
-            context->RSSetState(d.raster.Get());
-            context->OMSetDepthStencilState(nullptr, 0);
-            context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
-            context->PSSetShader(d.ps.Get(), nullptr, 0);
+            if (spec.visible) {
+                const unsigned frame = face_frame_index(spec, seconds - animation.face.state_start);
+                const auto frame_uv = face_frame_uv(frame, spec.columns, spec.rows);
+                const auto glitch_uv = face_glitch_uv(spec, fc.glitch_hz, fc.glitch_uv_scale,
+                                                      seconds, bot.id);
+                d.actor.bones[0] = joints[d.rig.head()] * *model.head_effect * face_local_transform(fc);
+                d.actor.options = {frame_uv.x, frame_uv.y, 1.f / float(spec.columns), 1.f / float(spec.rows)};
+                d.actor.outline_rgb = {spec.color_a, spec.pixel_blue};
+                d.actor.team_tint = {glitch_uv.x, glitch_uv.y, fc.emissive_gain, d.face_pixel_mask ? 1.f : 0.f};
+                d.actor.contact = {spec.color_b, 0};
+                context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
+                context->RSSetState(d.face_raster.Get());
+                context->OMSetDepthStencilState(d.face_depth.Get(), 0);
+                context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+                context->PSSetShader(d.face_ps.Get(), nullptr, 0);
+                d.face_model.albedo = d.face_atlases.at(spec.atlas_path);
+                d.face_model.orm = d.face_pixel_mask;
+                draw_model(context, d.face_model);
+                context->RSSetState(d.raster.Get());
+                context->OMSetDepthStencilState(nullptr, 0);
+                context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+                context->PSSetShader(d.ps.Get(), nullptr, 0);
+            }
         }
         const auto gun = d.gun(context, bot.weapon, bot.stock_weapon);
         if (!gun.empty()) {

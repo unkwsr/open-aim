@@ -504,6 +504,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             instance->hit = agent.value("hit", false);
             instance->dead = agent.value("dead", false);
             instance->face_vfx = agent.value("face_vfx", true);
+            instance->team_tint = agent.value("team_tint", -1);
             agent_shadows.emplace(root);
             agent_shadows->prepare(output.context.Get(),
                 options.agent_shadows.value_or(av::AgentShadowMode::capsules), {&*instance, 1},

@@ -19,6 +19,7 @@ cbuffer Actor : register(b1) {
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
+Texture2D teamMask : register(t2);
 SamplerState atlas : register(s0);
 
 struct Vtx {
@@ -83,10 +84,17 @@ float4 ps(Pixel input) : SV_TARGET {
     float3 packed = orm.Sample(atlas, input.uv).rgb;
     float emissiveMask = 0;
     if (teamTint.w > 0) {
-        float greenLead = base.g - base.r;
-        float notBlue = smoothstep(0.0, 0.12, base.g - base.b * 0.72);
-        emissiveMask = smoothstep(0.035, 0.14, greenLead) * notBlue;
-        base = lerp(base, teamTint.rgb, emissiveMask);
+        if (contact.w > 0) {
+            float4 ids = teamMask.Sample(atlas, input.uv);
+            base = lerp(base, base * teamTint.rgb, ids.r);
+            base = lerp(base, base * teamTint.rgb, ids.g);
+            emissiveMask = ids.g * (1 - ids.a);
+        } else {
+            float greenLead = base.g - base.r;
+            float notBlue = smoothstep(0.0, 0.12, base.g - base.b * 0.72);
+            emissiveMask = smoothstep(0.035, 0.14, greenLead) * notBlue;
+            base = lerp(base, teamTint.rgb, emissiveMask);
+        }
     }
     float3 normal = normalize(input.normal);
     // StaticMap binds the shadow resources through its opaque callback.
@@ -163,10 +171,18 @@ float4 ps_face(Pixel input) : SV_TARGET {
     float2 uv = clamp(actorOptions.xy + input.uv * actorOptions.zw + teamTint.xy,
         actorOptions.xy + halfTexel, actorOptions.xy + actorOptions.zw - halfTexel);
     float4 sampleColor = albedo.Sample(atlas, uv);
+    float3 color = sampleColor.rgb;
+    if (teamTint.w > 0) {
+        // Local mask atlases supply independent core and halo channels.
+        const float pixels = orm.Sample(atlas, input.uv).r;
+        color = sampleColor.r * outlineRgb.rgb + sampleColor.g * contact.rgb +
+                float3(0, 0, pixels * outlineRgb.w);
+        sampleColor.a = 1;
+    }
     if (sampleColor.a <= 0.004) {
         discard;
     }
-    float3 color = sampleColor.rgb * teamTint.z;
+    color *= teamTint.z;
     color = environmentSky.w > 0 ? aces(color) : saturate(color);
     return float4(srgb(color), sampleColor.a);
 }

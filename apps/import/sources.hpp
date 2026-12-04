@@ -38,6 +38,8 @@ public:
     [[nodiscard]] std::set<std::string> viewmodels() const;
     [[nodiscard]] Inputs agent(const std::string& id) const;
     [[nodiscard]] std::set<std::string> agents() const;
+    // Local-only extracted mesh staging: tools/agents/import-kayo-rig.cjs writes these blobs.
+    [[nodiscard]] Inputs staged_agent(const std::filesystem::path& folder) const;
 
 private:
     [[nodiscard]] std::set<std::string> names(const std::string& folder) const;

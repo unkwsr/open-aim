@@ -237,11 +237,12 @@ int run(int argc, char** argv)
         }
     };
     const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent";
-    if ((!takes_id && command != "--all" && command != "--agents" && command != "--verify"
-            && command != "--audio" && command != "--skins") ||
-        (!defer && argc != (takes_id ? 3 : 2))) {
+    const bool takes_dir = command == "--agent-rig";
+    if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
+            command != "--verify" && command != "--audio" && command != "--skins") ||
+        (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--skins | --agents | --agent <id> | --audio | --verify\n";
+                     "--skins | --agents | --agent <id> | --agent-rig <dir> | --audio | --verify\n";
         return 2;
     }
 
@@ -251,6 +252,11 @@ int run(int argc, char** argv)
     const Sources sources(root);
     if (command == "--audio") {
         import_audio(root, packs, checkpoint);
+        return 0;
+    }
+    if (command == "--agent-rig") {
+        const fs::path folder(argv[2]);
+        import(sources.staged_agent(folder), pack_path(root / "assets-local/content", "agents", "kayo"));
         return 0;
     }
     if (command == "--skins") {
