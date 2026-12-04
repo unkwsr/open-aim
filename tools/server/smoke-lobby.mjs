@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -57,7 +57,8 @@ function start(file, args, cwd, env) {
 
 async function main() {
     await mkdir(temp, { recursive: true });
-    const stage = await mkdtemp(join(temp, 'lobby-smoke-'));
+    const stage = resolve(await mkdtemp(join(temp, 'lobby-smoke-')));
+    assert.equal(dirname(stage), temp);
     let server;
     let lobby;
     try {
@@ -69,6 +70,8 @@ async function main() {
                 await copyFile(join(dirname(serverSource), file), join(stage, file));
             }
         }
+        // PvP rooms load the Duel loadout rules from the working folder.
+        await cp('data/rulesets', join(stage, 'data/rulesets'), { recursive: true });
         await writeFile(join(stage, 'secret'), secret + '\r\n', { mode: 0o600 });
         await writeFile(join(stage, 'aimval-server.json'), JSON.stringify({
             adminOnGamePort: true, lobbySecretFile: 'secret'
@@ -153,8 +156,7 @@ async function main() {
         try {
             await Promise.all([server?.stop(), lobby?.stop()]);
         } finally {
-            for (const file of await readdir(stage)) await rm(join(stage, file));
-            await rmdir(stage);
+            await rm(stage, { recursive: true, force: true });
         }
     }
 }
