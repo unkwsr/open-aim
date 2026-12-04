@@ -33,6 +33,14 @@
           "iridescenceMask": "kuronami-vandal-crystal.png",
           "iridescenceGradient": "kuronami-vandal-gradient.png"
         }
+      },
+      {
+        "match": " decals$",
+        "properties": {
+          "alphaMode": "MASK",
+          "alphaCutoff": 0.3333,
+          "emissiveFactor": [0.25, 5.76, 25]
+        }
       }
     ]
   },

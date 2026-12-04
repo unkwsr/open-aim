@@ -31,6 +31,7 @@ cbuffer Effect : register(b0) {
     float4 bounds_min;   // local AABB min xyz
     float4 bounds_span;  // local AABB size xyz
     float4 emission;     // low color rgb, w enables layer 0 green emission detail
+    float4 dissolve;     // x = Cascade Dissolve threshold
 };
 Texture2D layer0 : register(t0);
 Texture2D layer1 : register(t1);
@@ -277,6 +278,7 @@ float4 ps_main(Pixel i) : SV_Target {
         // runs from 1 at the narrow base to 0 at the open end.
         a *= pow(max(0, uv.y * shape.z), shape.w);
     }
+    a = saturate(a - dissolve.x);
     // Riot's opacity: fire * gradient * ParticleColor.a * VertexColor.a, saturated. Radial and
     // turbine modes already fold VertexColor.a (and non-square turbine's tint.a) into `a`.
     float raw = a;

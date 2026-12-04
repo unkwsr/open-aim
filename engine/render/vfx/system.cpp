@@ -62,6 +62,7 @@ struct Constants {
     glm::vec4 bounds_min;
     glm::vec4 bounds_span;
     glm::vec4 emission;
+    glm::vec4 dissolve{0};
 };
 
 struct PostConstants {
@@ -215,6 +216,24 @@ glm::vec3 axis_vector(std::string_view axis)
 {
     return axis == "x" ? glm::vec3{1, 0, 0} : axis == "y" ? glm::vec3{0, 1, 0}
          : axis == "z" ? glm::vec3{0, 0, 1} : glm::vec3{0};
+}
+
+float curve_at(const std::vector<glm::vec2>& points, float t)
+{
+    if (points.empty()) {
+        return 0.f;
+    }
+    if (t <= points.front().x) {
+        return points.front().y;
+    }
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        if (t <= points[i].x) {
+            const float span = points[i].x - points[i - 1].x;
+            const float mix = span > 1e-6f ? (t - points[i - 1].x) / span : 0.f;
+            return glm::mix(points[i - 1].y, points[i].y, mix);
+        }
+    }
+    return points.back().y;
 }
 
 float smooth_window(float edge0, float edge1, float x)
@@ -618,9 +637,14 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         // The camera sits at the view origin looking down -Z.
         const auto to_bone = glm::inverse(glm::mat3(world));
         cb.camera = {glm::normalize(to_bone * glm::vec3{0, 0, -1}), effect.color.glow_intensity};
+        const float age = std::clamp(1.f - life, 0.f, 1.f);
+        cb.dissolve.x = curve_at(effect.dissolve, age);
         for (std::size_t i = 0; i < effect.layers.size() && i < 3; ++i) {
             const auto& layer = effect.layers[i];
             cb.layer_a[i] = {layer.scale, layer.offset};
+            if (!layer.offset_curve.empty()) {
+                cb.layer_a[i].z += curve_at(layer.offset_curve, age);
+            }
             cb.layer_b[i] = {layer.scroll, layer.rotate, layer.power};
             cb.layer_op[static_cast<int>(i)] = layer.multiply ? 1.f : 0.f;
             cb.layer_flags[static_cast<int>(i)] = layer.center ? 1.f : 0.f;

@@ -344,11 +344,14 @@ Options parse(int argc, wchar_t** argv)
             result.weapon_view.vertical_speed = 3;
             result.weapon_view.warmup_seconds = .6f;
         } else if (*result.viewmodel_state == L"reload") {
-            result.weapon_view.reload_seconds = .35f;
+            result.weapon_view.reload_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : .35f;
         } else if (*result.viewmodel_state == L"equip") {
-            result.weapon_view.equip_seconds = .35f;
+            result.weapon_view.equip_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : .35f;
         } else if (*result.viewmodel_state == L"inspect") {
-            result.weapon_view.inspect_seconds = 1.5f;
+            result.weapon_view.inspect_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : 1.5f;
         } else if (*result.viewmodel_state == L"ads") {
             result.weapon_view.ads = 1;
         } else if (*result.viewmodel_state != L"idle") {

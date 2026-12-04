@@ -102,15 +102,22 @@ meshes in `Levels/AK_Ninja_Lv3_Skin.json` under `VFX Meshes`:
   `Materials/Ninja_Water/AK_Ninja_VFXWater.glb`. It is a gun-length water volume, not a particle.
   In AimVal it is packed as the `water-shell` VFX mesh and drawn on equip. The component rotation
   from the skin JSON is not used because the glTF vertices are already in the gun's axes.
-- The equip and inspect water waves are Cascade mesh particles, not camera-facing cards. Their
-  models are named in `FXC_AK_Ninja_Equip_Lv3` and `FXC_AK_Ninja_Inspect_Lv3` and include
-  `Ninja_AK_Wave_Mesh2_G_01..05`, `Ninja_AK_WaveTrail_new_*` and
-  `Ninja_AK_Inspect_Second_Wave_Mesh*`. `tools/skins/lib/mesh-vfx.cjs` reads
-  `ParticleModuleTypeDataMesh`, resolves the exact `systemPath`, and packs those glTF meshes.
-  Cascade stores mesh rotation in turns, so multiply it by 360 before writing the descriptor.
+- The equip, inspect and reload water waves are Cascade mesh particles, not camera-facing cards.
+  Their models are named in `FXC_AK_Ninja_Equip_Lv3`, `FXC_AK_Ninja_Inspect_Lv3` and
+  `FXC_AK_Ninja_Reload_Lv3` and include `Ninja_AK_Wave_Mesh2_G_01..05`,
+  `Ninja_AK_WaveTrail_new_*`, `Ninja_AK_Inspect_Second_Wave_Mesh*` and
+  `Ninja_AK_reload_mesh_Ring3`. `tools/skins/lib/mesh-vfx.cjs` reads
+  `ParticleModuleTypeDataMesh`, resolves the exact `systemPath`, skips disabled LODs, uses the
+  cooked `EmitterDelay`, and packs those glTF meshes. Cascade stores mesh rotation in turns, so
+  multiply it by 360 before writing the descriptor. Effect names include the emitter index so
+  systems with repeated or blank emitter names do not overwrite each other.
 - A mesh extracted from the gun is in bind pose. Move its vertices into the effect bone's frame
   before packing (`boneLocal` in `tools/skins/lib/ninja-vfx.cjs`). Without that the skeleton root
   transform rotates the mesh away from the gun.
+- `ParticleModuleParameterDynamic` tables become two descriptor curves. `MaskUOffset` is an
+  `offsetCurve` on the layer, sampled by normalized particle age. `Dissolve` is a `dissolve` curve
+  on the effect. The renderer subtracts the dissolve threshold from the layer alpha, which turns a
+  full water dome into the moving band seen in game.
 
 One-shot effects accept two timing fields from the cooked FXC timeline:
 
@@ -124,12 +131,20 @@ the effect alpha with a smoothstep. `body-water` uses the equip `Water_Appear` a
 keys from `FXC_AK_Ninja_Equip_Lv3.json`. The rest of that timeline (`Water_Scan_UV`,
 `Water_Scan_Width`, `Water_Dir`, `Decal_Opacity`) is extracted but not sampled yet.
 
-The old camera-facing water cards were removed from the level list. The inspect waves are mesh
-particles with a first-pass 1.2 s delay; the exact inspect timeline keys are still to be wired.
-Two things still separate the port from the reference: the FXC material timelines are only partly
-sampled, and the parent `_Core/Materials/SpecialMaterials/Ninja` materials are needed for the exact
-liquid and crystal math. The profile now extracts that folder and
-`_Core/Materials/SpecialMaterials/Tiger`.
+The old camera-facing water cards and the `idle-shimmer` sprite were removed. The Japanese decal
+uses the cooked masked material values: `alphaMode` MASK, `alphaCutoff` 0.3333 and
+`emissiveFactor` `[0.25, 5.76, 25]`. That puts it in the HDR emissive pass so the glyph blooms,
+instead of relying on the albedo alpha blend.
+
+For captures, `--state equip|inspect|reload` uses `--view-seconds` for both the animation clock and
+the event clock. Earlier captures that passed a time but left the event at 0.35 s were testing the
+wrong moment.
+
+The FXC material timelines are only partly sampled: `Water_Appear`, `Water_Dissolve`,
+`Water_Scan_UV`, `Water_Scan_Width` and `Water_Dir` are extracted but not all wired, and the
+character-attached reload trails are not implemented because the VFX frame carries gun bones only.
+The parent `_Core/Materials/SpecialMaterials/Ninja` materials are extracted but the exact liquid
+and crystal shader math still needs a bytecode pass.
 
 When iterating on a descriptor, remember that the client reads `data/skins` from its build output,
 not from the repository root. Rebuild, or copy `data/skins/<family>.vfx.json` and `registry.json`

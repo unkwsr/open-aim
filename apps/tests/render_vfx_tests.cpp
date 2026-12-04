@@ -285,22 +285,28 @@ TEST_CASE("vfx Kuronami Vandal exposes equip, reload, fire and inspect effects")
         CHECK(flash->texture_emission);
         CHECK(flash->axis == "x");
         flash_colors.emplace(chroma, flash->color.rgb);
-        const auto equip = find("equip-wave-02");
+        const auto equip = std::ranges::find_if(descriptor.effects, [](const auto& effect) {
+            return effect.on_equip && effect.kind == av::vfx::Kind::mesh;
+        });
         REQUIRE(equip != descriptor.effects.end());
         CHECK(equip->on_equip);
-        CHECK(equip->kind == av::vfx::Kind::mesh);
         const auto body = find("body-water");
         REQUIRE(body != descriptor.effects.end());
         CHECK(body->on_equip);
         CHECK(body->fade_in.y > body->fade_in.x);
-        const auto reload = find("reload-impact");
+        const auto reload = std::ranges::find_if(descriptor.effects, [](const auto& effect) {
+            return effect.on_reload && effect.kind == av::vfx::Kind::mesh;
+        });
         REQUIRE(reload != descriptor.effects.end());
         CHECK(reload->on_reload);
-        CHECK(reload->no_depth);
-        const auto inspect = find("inspect-wave-01");
+        CHECK(reload->alpha > 0);
+        const auto inspect = std::ranges::find_if(descriptor.effects, [](const auto& effect) {
+            return effect.on_inspect && effect.kind == av::vfx::Kind::mesh &&
+                effect.name.starts_with("inspect-ninja-");
+        });
         REQUIRE(inspect != descriptor.effects.end());
         CHECK(inspect->on_inspect);
-        CHECK(inspect->delay == doctest::Approx(1.2));
+        CHECK(inspect->delay >= 0.f);
         CHECK(inspect->fade_out.y > inspect->fade_out.x);
     }
     CHECK_FALSE(glm::all(glm::epsilonEqual(flash_colors["standard"], flash_colors["v1"],

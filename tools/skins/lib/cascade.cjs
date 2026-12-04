@@ -73,6 +73,12 @@ function emitters(document) {
       const spawn = modules.get('Spawn') || {};
       const material = required.Material?.ObjectName || required.Material?.ObjectPath || '';
       const mesh = typeData.Mesh?.ObjectName || typeData.Mesh?.ObjectPath || '';
+      const dynamic = (modules.get('ParameterDynamic')?.DynamicParams || []).map(parameter => ({
+        name: parameter.ParamName,
+        values: parameter.ParamValue?.Table?.Values || null,
+        timeScale: parameter.ParamValue?.Table?.TimeScale ?? 1,
+        timeBias: parameter.ParamValue?.Table?.TimeBias ?? 0
+      }));
       result.push({
         emitter: exportEntry.Properties?.EmitterName || '',
         kind: mesh ? 'mesh' : 'sprite',
@@ -81,6 +87,10 @@ function emitters(document) {
         mesh: String(mesh).split("'")[1] || String(mesh),
         meshPath: typeData.Mesh?.ObjectPath || '',
         size, location, rotation, color, alpha, lifetime,
+        delay: scalar(required.EmitterDelay, 0),
+        duration: scalar(required.EmitterDuration, 0),
+        enabled: lod.Properties?.bEnabled !== false,
+        dynamic,
         pivot: pivot ? [pivot.X, pivot.Y] : [0, 0],
         local: !!required.bUseLocalSpace,
         rate: firstValue(spawn.Rate),

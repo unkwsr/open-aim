@@ -86,12 +86,8 @@ const descriptor = {
   levels: {
     base: [],
     vfx: [
-      'body-water', 'equip-wave-02', 'equip-wave-05', 'equip-trail-01',
-      'idle-shimmer',
-      'equip-glow', 'equip-charge', 'equip-mag', 'equip-reflex',
-      'muzzle-flash', 'muzzle-splash', 'muzzle-glow',
-      'reload-impact', 'reload-shuriken', 'reload-mag', 'reload-charge',
-      'inspect-wave-01', 'inspect-wave-02', 'inspect-wave-03', 'inspect-shuriken'
+      'body-water',
+      'muzzle-flash', 'muzzle-splash', 'muzzle-glow', 'inspect-shuriken'
     ],
     finisher: []
   },
@@ -119,88 +115,6 @@ const descriptor = {
       on: ['equip'], lifetime: 1.35,
       fade: { in: [0.42, 0.55], out: [0.82, 0.98] }
     },
-    'equip-wave-02': {
-      type: 'mesh', mesh: 'equip-wave-02', bone: 'Root', size: [1, 1, 1],
-      alpha: 0.7,
-      layers: [
-        { texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [1, 0], power: 1 },
-        { texture: prefix + 'mage-water.png', scale: [0.4, 0.8], scroll: [1, 0], power: 0.8, multiply: false }
-      ],
-      color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['equip'], lifetime: 0.5, fade: { in: [0.05, 0.15], out: [0.35, 0.5] }
-    },
-    'equip-wave-05': {
-      type: 'mesh', mesh: 'equip-wave-05', bone: 'Root', size: [1, 1, 1],
-      alpha: 0.65,
-      layers: [
-        { texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [1, 0], power: 1 },
-        { texture: prefix + 'mage-water.png', scale: [0.4, 0.8], scroll: [1, 0], power: 0.8, multiply: false }
-      ],
-      color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['equip'], lifetime: 0.5, fade: { in: [0.05, 0.15], out: [0.35, 0.5] }
-    },
-    'equip-trail-01': {
-      type: 'mesh', mesh: 'equip-trail-01', bone: 'Root', size: [1, 1, 1],
-      alpha: 0.6,
-      layers: [
-        { texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [1, 0], power: 1 },
-        { texture: prefix + 'mage-water.png', scale: [0.4, 0.8], scroll: [1, 0], power: 0.7, multiply: false }
-      ],
-      color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['equip'], lifetime: 0.6, fade: { in: [0.05, 0.15], out: [0.4, 0.6] }
-    },
-    'inspect-wave-01': {
-      type: 'mesh', mesh: 'inspect-wave-01', bone: 'Root', size: [1, 1, 1],
-      alpha: 0.55,
-      layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [0.6, 0], power: 1 }],
-      color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['inspect'], lifetime: 1.0, delay: 1.2, fade: { in: [0, 0.12], out: [0.6, 1.0] }
-    },
-    'inspect-wave-02': {
-      type: 'mesh', mesh: 'inspect-wave-02', bone: 'Root', size: [1, 1, 1],
-      alpha: 0.5,
-      layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [0.5, 0], power: 1 }],
-      color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['inspect'], lifetime: 1.0, delay: 1.2, fade: { in: [0, 0.12], out: [0.6, 1.0] }
-    },
-    'inspect-wave-03': {
-      type: 'mesh', mesh: 'inspect-wave-03', bone: 'Root', size: [1, 1, 1],
-      alpha: 0.5,
-      layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [0.7, 0], power: 1 }],
-      color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['inspect'], lifetime: 1.0, delay: 1.2, fade: { in: [0, 0.12], out: [0.6, 1.0] }
-    },
-    'idle-shimmer': {
-      type: 'sprite', bone: 'Muzzle', location: [-46, 0, 0], extent: [32, 22], alpha: 0.10,
-      layers: [{ texture: prefix + 'trailmask4.png', scale: [0.8, 1], scroll: [-0.35, 0.05] }],
-      distort: { texture: prefix + 'water-noise.png', scale: [0.5, 0.5], scroll: [0.2, 0.1], strength: 0.03 },
-      color: { standard: { rgb: [0.35, 0.7, 1.1], lut: prefix + 'lut03.png', exponent: 1.2, rampFloor: false } },
-      on: ['idle']
-    },
-    'equip-glow': {
-      type: 'sprite', bone: 'Muzzle', location: [-28, 0, 0], extent: [18, 18], alpha: 0.28,
-      layers: [{ texture: prefix + 'circle.png' }],
-      color: { standard: { rgb: [0.4, 0.8, 1.2] } },
-      on: ['equip'], lifetime: 0.5
-    },
-    'equip-charge': {
-      type: 'sprite', bone: 'Charging_Handle', extent: [6, 6], alpha: 0.5,
-      layers: [{ texture: prefix + 'circle.png' }],
-      color: { standard: { rgb: [0.7, 1.5, 2.5] } },
-      on: ['equip'], lifetime: 0.5
-    },
-    'equip-mag': {
-      type: 'sprite', bone: 'Magazine_Main', extent: [8, 8], alpha: 0.45,
-      layers: [{ texture: prefix + 'circle.png' }],
-      color: { standard: { rgb: [2.0, 4.0, 6.0] } },
-      on: ['equip'], lifetime: 0.5
-    },
-    'equip-reflex': {
-      type: 'sprite', bone: 'Reflex', extent: [5, 5], alpha: 0.5,
-      layers: [{ texture: prefix + 'circle.png' }],
-      color: { standard: { rgb: [3, 3, 3] } },
-      on: ['equip'], lifetime: 0.42
-    },
     'muzzle-flash': {
       type: 'sprite', bone: 'Muzzle', location: [2, 0, -0.8], axis: 'x', rotation: [0, -4, 0],
       extent: [8, 20], pivot: 0.45, alpha: 0.9, flipbook: [3, 1], textureEmission: true,
@@ -220,31 +134,6 @@ const descriptor = {
       layers: [{ texture: prefix + 'circle2.png' }],
       color: { standard: { rgb: [2.5, 2.5, 2.5] } },
       on: ['fire'], lifetime: 0.09
-    },
-    'reload-impact': {
-      type: 'sprite', bone: 'Magazine_Main', location: [0, 0, 10], extent: [30, 24], alpha: 0.55, noDepth: true,
-      layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.8, 1], scroll: [-0.8, 0] }],
-      distort: { texture: prefix + 'water-noise.png', scale: [0.5, 0.5], scroll: [0.3, 0.2], strength: 0.05 },
-      color: { standard: { rgb: [0.6, 1.2, 2.0], lut: prefix + 'lut03.png', exponent: 1.1, rampFloor: false } },
-      on: ['reload'], lifetime: 0.55
-    },
-    'reload-shuriken': {
-      type: 'sprite', bone: 'Shuriken', extent: [10, 10], alpha: 0.35,
-      layers: [{ texture: prefix + 'trailmask4.png', scale: [1, 1], scroll: [-0.6, 0] }],
-      color: { standard: { rgb: [0.4, 0.8, 1.3], lut: prefix + 'lut06.png', exponent: 1.0, rampFloor: false } },
-      on: ['reload'], lifetime: 0.6
-    },
-    'reload-mag': {
-      type: 'sprite', bone: 'Magazine_Main', extent: [7, 7], alpha: 0.45,
-      layers: [{ texture: prefix + 'circle.png' }],
-      color: { standard: { rgb: [2.0, 4.0, 6.0] } },
-      on: ['reload'], lifetime: 0.5
-    },
-    'reload-charge': {
-      type: 'sprite', bone: 'Charging_Handle', extent: [6, 6], alpha: 0.5,
-      layers: [{ texture: prefix + 'circle.png' }],
-      color: { standard: { rgb: [0.7, 1.5, 2.5] } },
-      on: ['reload'], lifetime: 0.5
     },
     'inspect-shuriken': {
       type: 'mesh', mesh: 'shuriken', bone: 'Shuriken', size: [2.2, 2.2, 2.2],
@@ -313,25 +202,6 @@ function build({ work, out, ids }) {
     meshes.shuriken = packed.meta;
     meshEntries.push(['shuriken.mesh', packed.blob]);
   }
-  // The equip and inspect water ribbons are mesh particles, not camera-facing cards. Pack the
-  // extracted glTF geometry in the Root frame so the effect system draws it on the gun.
-  for (const [name, glbName] of Object.entries({
-    'equip-wave-02': 'Ninja_AK_Wave_Mesh2_G_02_Mesh_New.glb',
-    'equip-wave-05': 'Ninja_AK_Wave_Mesh2_G_05_Mesh.glb',
-    'equip-trail-01': 'Ninja_AK_WaveTrail_new_01_Mesh_New.glb',
-    'inspect-wave-01': 'Ninja_AK_Inspect_Second_Wave_Mesh.glb',
-    'inspect-wave-02': 'Ninja_AK_Inspect_Second_Wave_Mesh_02_New.glb',
-    'inspect-wave-03': 'Ninja_AK_Inspect_Second_Wave_Mesh_03_New.glb'
-  })) {
-    const file = findFile(path.join(work, 'gltf'), glbName);
-    if (!file) continue;
-    const mesh = emptyMesh();
-    addGlb(mesh, readGlb(file), gun.names, () => 0);
-    boneLocal(mesh, gun, 'Root');
-    const packed = packStatic(mesh);
-    meshes[name] = packed.meta;
-    meshEntries.push([name + '.mesh', packed.blob]);
-  }
   for (const [name, [relative, channel]] of Object.entries(masks)) {
     const png = readPng(source(actorx, relative));
     const rgba = Buffer.alloc(png.rgba.length);
@@ -351,6 +221,12 @@ function build({ work, out, ids }) {
     fs.copyFileSync(source(actorx, relative), path.join(dir, file));
     textures.push(file);
   }
+  require('./ninja-mesh-vfx.cjs').merge({
+    work, gun, prefix, dir,
+    effects: descriptor.effects,
+    levels: descriptor.levels.vfx,
+    textures, meshes, meshEntries
+  });
   const binary = pack(meshEntries);
   for (const id of ids) {
     fs.writeFileSync(path.join(dir, id + '.vfx.json'),

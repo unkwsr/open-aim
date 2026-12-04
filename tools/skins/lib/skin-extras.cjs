@@ -230,6 +230,7 @@ function remapMaterials({ work, out, ids, upstream, materials }) {
       for (const entry of json.skinMaterials || []) {
         if (!pattern.test(entry.name || '')) continue;
         entry.materialMaps = { ...entry.materialMaps, ...rule.maps };
+        if (rule.properties) Object.assign(entry, rule.properties);
       }
     }
     fs.mkdirSync(path.join(out, 'aim-viewmodel'), { recursive: true });

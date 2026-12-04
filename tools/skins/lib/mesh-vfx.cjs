@@ -53,10 +53,35 @@ function generate({ work, family, prefix, events }) {
     for (const key of ['TrailTex', 'MainTex', 'TextureA', 'Param', 'Tex']) {
       const texture = textureOf(mat, key);
       if (texture) {
-        return { texture, scale: [1, 1], scroll: key === 'TrailTex' ? [0.5, 0] : [0, 0] };
+        const mask = key === 'TrailTex';
+        return {
+          texture,
+          scale: mask ? [mat.scalar('U_MaskTile', 1), mat.scalar('V_MaskTile', 1)] : [1, 1],
+          scroll: mask ? [0, 0] : [0, 0],
+          ...(mask ? { clamp: true } : {})
+        };
       }
     }
     return null;
+  };
+  // A Cascade dynamic parameter table is sampled by normalized particle age. Convert it to a
+  // simple [age, value] curve so the renderer can sample it at any point in the effect.
+  const curveOf = (emitter, name) => {
+    const parameter = (emitter.dynamic || []).find(entry => entry.name === name);
+    if (!parameter?.values?.length) return undefined;
+    const values = parameter.values;
+    const points = [];
+    for (let i = 0; i <= 16; i++) {
+      const age = i / 16;
+      const at = Math.min(1, Math.max(0, age * parameter.timeScale + parameter.timeBias)) *
+        (values.length - 1);
+      const index = Math.floor(at);
+      const fraction = at - index;
+      const value = values[index] * (1 - fraction) +
+        values[Math.min(index + 1, values.length - 1)] * fraction;
+      points.push([Number(age.toFixed(4)), Number(value.toFixed(5))]);
+    }
+    return points;
   };
   const lutOf = (mat) => {
     if (!mat) return null;
@@ -111,8 +136,9 @@ function generate({ work, family, prefix, events }) {
       const file = exact && fs.existsSync(exact) ? exact
         : findFile(jsonDir, system.system + '.json');
       if (!file) continue;
-      for (const emitter of emitters(readJson(file))) {
-        if (emitter.kind !== 'mesh' || !emitter.mesh) continue;
+      const emitterList = emitters(readJson(file));
+      for (const [index, emitter] of emitterList.entries()) {
+        if (!emitter.enabled || emitter.kind !== 'mesh' || !emitter.mesh) continue;
         const glb = findCase(gltf, emitter.mesh + '.glb');
         if (!glb) continue;
         const key = slug(emitter.mesh);
@@ -124,8 +150,10 @@ function generate({ work, family, prefix, events }) {
         const layer = layerOf(mat);
         const lut = lutOf(mat);
         const color = colorOf(mat, emitter);
-        const name = slug(`${event}-${system.system}-${emitter.emitter || 'mesh'}`);
+        const name = slug(`${event}-${system.system}-${index}-${emitter.emitter || 'mesh'}`);
         const size = emitter.size.map(value => value > 0 ? value : 1).slice(0, 3);
+        const offsetCurve = curveOf(emitter, 'MaskUOffset');
+        const dissolve = curveOf(emitter, 'Dissolve');
         // Cascade stores mesh rotation in turns (0.25 = 90 degrees); the FXC spawn transform is
         // already in degrees. The descriptor takes UE roll, pitch, yaw in degrees.
         const spawn = system.rotation || [0, 0, 0];
@@ -139,7 +167,8 @@ function generate({ work, family, prefix, events }) {
           size,
           alpha: 1,
           vertexColor: false,
-          ...(layer ? { layers: [layer] } : {}),
+          ...(layer ? { layers: [{ ...layer, ...(offsetCurve ? { offsetCurve } : {}) }] } : {}),
+          ...(dissolve ? { dissolve } : {}),
           ...(distortOf(mat) ? { distort: distortOf(mat) } : {}),
           color: {
             standard: lut
@@ -147,6 +176,7 @@ function generate({ work, family, prefix, events }) {
               : { rgb: color }
           },
           on: [event],
+          delay: emitter.delay,
           lifetime: emitter.lifetime
         };
       }

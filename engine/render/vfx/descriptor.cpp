@@ -72,6 +72,18 @@ ColorSpec color(const json& spec, std::string_view chroma)
     return result;
 }
 
+std::vector<glm::vec2> curve(const json& spec, const char* key)
+{
+    std::vector<glm::vec2> result;
+    if (!spec.contains(key)) {
+        return result;
+    }
+    for (const auto& point : spec.at(key)) {
+        result.emplace_back(point.at(0).get<float>(), point.at(1).get<float>());
+    }
+    return result;
+}
+
 Layer layer(const json& spec)
 {
     Layer result;
@@ -79,6 +91,7 @@ Layer layer(const json& spec)
     result.scale = vec2(spec, "scale", {1, 1});
     result.offset = vec2(spec, "offset", {0, 0});
     result.scroll = vec2(spec, "scroll", {0, 0});
+    result.offset_curve = curve(spec, "offsetCurve");
     result.rotate = read(spec, "rotate", 0.f);
     result.power = read(spec, "power", 1.f);
     result.bias = read(spec, "bias", 0.f);
@@ -231,6 +244,7 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         effect.no_depth = read(spec, "noDepth", false);
         effect.lifetime = read(spec, "lifetime", 0.f);
         effect.delay = read(spec, "delay", 0.f);
+        effect.dissolve = curve(spec, "dissolve");
         if (spec.contains("fade")) {
             const auto& fade = spec.at("fade");
             effect.fade_in = vec2(fade, "in", {0, 0});

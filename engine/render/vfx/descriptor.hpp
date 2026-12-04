@@ -61,6 +61,8 @@ struct Layer {
     bool polar{false};  // convert UVs with Unreal's UVPolar before layer_uv
     glm::vec3 wave_x{0};  // period, speed, amplitude for UV.x sine distortion
     glm::vec3 wave_y{0};  // period, speed, amplitude for UV.y sine distortion
+    // [age, U offset] sampled by normalized particle age, from Cascade ParameterDynamic.
+    std::vector<glm::vec2> offset_curve;
 };
 
 struct DistortSpec {
@@ -132,6 +134,8 @@ struct Effect {
     // Fade windows in seconds relative to delay. Zero width leaves that end unfaded.
     glm::vec2 fade_in{0};
     glm::vec2 fade_out{0};
+    // [age, threshold] from Cascade ParameterDynamic Dissolve. Higher values hide the layer.
+    std::vector<glm::vec2> dissolve;
     // Sprite and beam only. A beam is a strip of `length` by `width` cm, pivoting at one end and
     // turning about its axis to face the camera. A sprite faces the camera.
     glm::vec2 extent{1};
