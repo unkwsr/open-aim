@@ -470,6 +470,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             video.skybox = video.skybox && menus->settings().skybox;
             video.shadow_cascades &= menus->settings().shadow_cascades;
             video.ssao &= menus->settings().ssao;
+            video.map_vfx &= menus->settings().map_vfx;
+            video.map_vfx_density = menus->settings().map_vfx_density;
             agent_shadow_mode = static_cast<av::AgentShadowMode>(menus->settings().agent_shadows);
         }
         scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
