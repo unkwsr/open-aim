@@ -154,22 +154,21 @@ LRESULT CALLBACK Window::procedure(HWND window, UINT message, WPARAM wp, LPARAM 
     return DefWindowProcW(window, message, wp, lp);
 }
 
-RoundPriority::RoundPriority(bool active) noexcept
+RoundPriority::RoundPriority() noexcept : previous_(GetThreadPriority(GetCurrentThread()))
 {
-    if (active) {
-        const int priority = GetThreadPriority(GetCurrentThread());
-        if (priority != THREAD_PRIORITY_ERROR_RETURN && priority < THREAD_PRIORITY_ABOVE_NORMAL &&
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL)) {
-            previous_ = priority;
-        }
-    }
+}
+
+void RoundPriority::update(bool active) noexcept
+{
+    if (previous_ == THREAD_PRIORITY_ERROR_RETURN) return;
+    const int desired = active ? std::max(previous_, THREAD_PRIORITY_ABOVE_NORMAL)
+                               : THREAD_PRIORITY_NORMAL;
+    if (SetThreadPriority(GetCurrentThread(), desired)) changed_ = desired != previous_;
 }
 
 RoundPriority::~RoundPriority()
 {
-    if (previous_ != THREAD_PRIORITY_ERROR_RETURN) {
-        SetThreadPriority(GetCurrentThread(), previous_);
-    }
+    if (changed_) SetThreadPriority(GetCurrentThread(), previous_);
 }
 
 std::filesystem::path executable_folder()

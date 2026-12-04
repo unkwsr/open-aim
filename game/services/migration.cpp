@@ -8,7 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <tlhelp32.h>
+#include "av/platform/valorant_running.hpp"
 
 #include <algorithm>
 #include <array>
@@ -533,20 +533,11 @@ bool process_running(std::string_view executable_name)
 {
     if (executable_name.empty()) return false;
     const std::wstring target(executable_name.begin(), executable_name.end());
-    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return false;
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    bool found = false;
-    for (BOOL next = Process32FirstW(snapshot, &entry); next;
-         next = Process32NextW(snapshot, &entry)) {
-        if (_wcsicmp(entry.szExeFile, target.c_str()) == 0) {
-            found = true;
-            break;
-        }
+    try {
+        return av::running_executable(target.c_str());
+    } catch (const std::runtime_error&) {
+        return false;
     }
-    CloseHandle(snapshot);
-    return found;
 }
 
 std::filesystem::path migration_marker_path(const std::filesystem::path& aimval_root)

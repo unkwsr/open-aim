@@ -220,6 +220,11 @@ Options arguments(bool setup) {
 void check_install_root(const fs::path& root) {
     const auto player = fs::weakly_canonical(known(FOLDERID_RoamingAppData) / L"AimVal").wstring();
     for (auto path = fs::weakly_canonical(root); !path.empty(); path = path.parent_path()) {
+        const auto name = path.filename();
+        if (CompareStringOrdinal(name.c_str(), -1, L"Riot Games", -1, TRUE) == CSTR_EQUAL ||
+            CompareStringOrdinal(name.c_str(), -1, L"VALORANT", -1, TRUE) == CSTR_EQUAL) {
+            throw std::runtime_error("Choose an install folder outside the Riot game folders.");
+        }
         if (CompareStringOrdinal(path.c_str(), -1, player.c_str(), -1, TRUE) == CSTR_EQUAL) {
             throw std::runtime_error("Choose an install folder outside your AimVal player data.");
         }

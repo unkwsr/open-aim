@@ -38,6 +38,8 @@ std::string git_blob_sha1(const std::filesystem::path& path);
 void verify_file(const std::filesystem::path& path, const File& file, bool git_blob = false);
 
 // Reuses one WinHTTP session and per-host connections across sequential requests on a worker.
+using UpdatePause = std::function<bool()>;
+
 class DownloadSession {
 public:
     DownloadSession();
@@ -49,7 +51,8 @@ public:
     void download(std::wstring_view url, std::wstring_view access_key,
                   const std::filesystem::path& partial,
                   const std::function<void(std::uint64_t, std::uint64_t)>& progress = {},
-                  const std::atomic<bool>* cancel = nullptr);
+                  const std::atomic<bool>* cancel = nullptr,
+                  const UpdatePause& pause = {});
 
 private:
     struct Impl;

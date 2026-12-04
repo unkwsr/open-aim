@@ -5,6 +5,7 @@ import { createHash, createPrivateKey } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { checkReleaseFiles } from './deploy.mjs';
 import { generate, publicHex } from './keygen.mjs';
 import { seal } from './signatures.mjs';
 
@@ -27,7 +28,12 @@ const server = createServer((request, response) => {
         response.write(payload.subarray(0, 65536), () => {
             setTimeout(() => response.destroy(), 150);
         });
-    } else if (requests === 2 && request.headers.range === 'bytes=65536-') {
+    } else if (requests === 3 && !request.headers.range) {
+        response.writeHead(200, { 'Content-Length': payload.length });
+        response.write(payload.subarray(0, 65536));
+        const finish = setTimeout(() => response.end(payload.subarray(65536)), 1000);
+        response.once('close', () => clearTimeout(finish));
+    } else if ((requests === 2 || requests === 4) && request.headers.range === 'bytes=65536-') {
         response.writeHead(206, {
             'Content-Length': 65536,
             'Content-Range': 'bytes 65536-131071/131072',
@@ -69,13 +75,21 @@ try {
             ...doc, files: [{ ...doc.files[0], path }],
         }, key));
     }
+    checkReleaseFiles(doc);
+    for (const [name, path] of Object.entries({
+        driver: 'data/test.SYS', extractor: 'data/extract.exe', tools: 'tools/extract.ps1',
+    })) {
+        const rejected = { ...doc, files: [{ ...doc.files[0], path }] };
+        assert.throws(() => checkReleaseFiles(rejected), /Disallowed release file/);
+        writeFileSync(join(root, name), seal(rejected, key));
+    }
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const child = spawn(exe, [root, `http://127.0.0.1:${server.address().port}/payload`],
         { stdio: 'inherit', windowsHide: true });
     const [code] = await once(child, 'exit');
     assert.equal(code, 0);
-    assert.equal(requests, 2);
+    assert.equal(requests, 4);
 } finally {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     rmSync(root, { recursive: true });

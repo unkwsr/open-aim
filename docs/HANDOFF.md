@@ -39,6 +39,28 @@ Verified on 2026-12-04 with the Dev client and server on loopback. The cold Asce
 took 36.6 seconds, so loopback room creation uses the lobby's longer wait. The 1920 x 1080
 secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network RTT: 8 ms`.
 
+## Overnight run on 2026-12-03
+
+Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
+
+### A1 Protocol versions
+
+- Commit `e349fe8`, merged in `557ff85`. Lobby `health` returns `lobbyApiVersion 1`, `gameUdpVersion AV2`, `adminProtocolVersion AV1`. The client checks before map download, token request and party ops, and shows "Update AimVal to join" on a missing or mismatched version.
+- Checks on `557ff85`: build passed, fast 14 of 14, slow 10 of 10, lobby node tests 6 of 6, local `health` returned the JSON above.
+- Audit: pass. Open: the client HTTP layer (404 and 503 paths, poll and leave skip) has no unit test; D1's local install check covers it. `health` probes the public address, so hairpin NAT on the host would fail every join; check at deploy.
+- Morning: deploy the game server first, then the lobby, then publish Dev. A client from this main is refused by the current live lobby.
+
+### M2 Network RTT
+
+- Commit `fb6e19e`. `Network RTT: N ms` under Client FPS in online sessions, optional `Packet loss`, Settings Video Stats (RTT on, loss off), hidden in drills and Creator play.
+- Checks: fast 14 of 14 at `fb6e19e`, slow 10 of 10 at `557ff85`. Captures: solo Duel at 8 ms (`solo-duel-rtt.png`) and a drill with no RTT line, copied out of the run's capture folder.
+- Audit: pass. Open: the Creator duel preview takes the online branch and shows RTT; P1 adds the Network RTT and Packet loss rows to `docs/MODES.md`; a D14 reconnect that reuses a `Client` must reset the RTT ring and loss baseline.
+
+### Capture harness
+
+- Commit `437a725`: `--lobby`, `--solo-duel`, `--weapon`, `--bot-rank` and `tools\server\local-duel.ps1` (section above).
+- Seen in its capture, not investigated: ragged black edges on the wall left of the Ascent spawn.
+
 ## M10 parity sweep on 2026-12-03
 
 Audit result: `docs/parity/parity.json` has 61 rows, 36 `done`, 16 `in-progress`, 5 `todo`,

@@ -23,9 +23,23 @@ struct InputSample {
     std::vector<KeyEdge> edges;
 };
 
+namespace detail {
+class MouseClip {
+public:
+    void on_window_message(UINT message, WPARAM state,
+                           decltype(&ClipCursor) apply = ClipCursor) noexcept;
+    void update(const RECT* bounds,
+                decltype(&ClipCursor) apply = ClipCursor) noexcept;
+
+private:
+    RECT bounds_{};
+    bool clipped_{};
+};
+}
+
 class RawInput {
 public:
-    explicit RawInput(const Window* window) : window_(window) {}
+    explicit RawInput(const Window* window);
     ~RawInput();
     RawInput(const RawInput&) = delete;
     RawInput& operator=(const RawInput&) = delete;
@@ -37,6 +51,8 @@ public:
     [[nodiscard]] const InputSample& sample() const noexcept { return sample_; }
 
 private:
+    static LRESULT CALLBACK window_message(HWND window, UINT message, WPARAM state,
+                                           LPARAM data, UINT_PTR id, DWORD_PTR self);
     void set_capture(bool capture);
     void edge(unsigned key, bool down, std::int64_t qpc);
 
@@ -44,7 +60,7 @@ private:
     std::bitset<256> held_;
     InputSample sample_;
     alignas(RAWINPUT) std::array<std::byte, 64 * 1024> buffer_{};
-    RECT clip_{};
+    detail::MouseClip clip_;
     unsigned hidden_{};
     bool captured_{};
 };

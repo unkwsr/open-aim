@@ -5,6 +5,34 @@
 #include <array>
 #include <random>
 
+namespace {
+unsigned clip_calls{};
+bool mouse_clipped{};
+
+BOOL WINAPI record_clip(const RECT* bounds)
+{
+    ++clip_calls;
+    mouse_clipped = bounds != nullptr;
+    return TRUE;
+}
+}
+
+TEST_CASE("Raw input releases mouse clipping on focus loss and minimize")
+{
+    av::detail::MouseClip clip;
+    const RECT bounds{0, 0, 128, 128};
+    clip_calls = 0;
+    clip.update(&bounds, record_clip);
+    REQUIRE(mouse_clipped);
+    clip.on_window_message(WM_ACTIVATE, WA_INACTIVE, record_clip);
+    CHECK_FALSE(mouse_clipped);
+    clip.update(&bounds, record_clip);
+    REQUIRE(mouse_clipped);
+    clip.on_window_message(WM_SIZE, SIZE_MINIMIZED, record_clip);
+    CHECK_FALSE(mouse_clipped);
+    CHECK(clip_calls == 4);
+}
+
 TEST_CASE("Buffered raw input preserves 64-bit counts and timestamped edges")
 {
     // consume() needs no HWND. The lifetime here exercises only the decoder.

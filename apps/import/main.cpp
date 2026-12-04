@@ -3,6 +3,11 @@
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <system_error>
+
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -292,6 +297,10 @@ int run(int argc, char** argv)
 int main(int argc, char** argv)
 {
     try {
+        if (!SetPriorityClass(GetCurrentProcess(), PROCESS_MODE_BACKGROUND_BEGIN)) {
+            throw std::system_error(GetLastError(), std::system_category(),
+                                    "Set import background mode");
+        }
         return run(argc, argv);
     } catch (const std::exception& error) {
         std::cerr << "aimval_import: " << error.what() << '\n';

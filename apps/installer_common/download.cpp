@@ -14,6 +14,14 @@ namespace {
 void check(BOOL ok, const char* operation) {
     if (!ok) throw std::system_error(GetLastError(), std::system_category(), operation);
 }
+struct BackgroundThread {
+    BackgroundThread() {
+        check(SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN),
+              "Set download background mode");
+    }
+    ~BackgroundThread() { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END); }
+};
+
 struct Handle {
     HINTERNET value{};
     Handle() = default;
@@ -102,10 +110,13 @@ DownloadSession::~DownloadSession() = default;
 void DownloadSession::download(std::wstring_view url, std::wstring_view access_key,
                                const std::filesystem::path& partial,
                                const std::function<void(std::uint64_t, std::uint64_t)>& progress,
-                               const std::atomic<bool>* cancel) {
-    if (cancel && cancel->load(std::memory_order_relaxed)) {
-        throw std::runtime_error("Download cancelled");
-    }
+                               const std::atomic<bool>* cancel, const UpdatePause& pause) {
+    const BackgroundThread background;
+    const auto check_cancel = [&] {
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            throw std::runtime_error("Download cancelled");
+        }
+    };
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof(parts);
     parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = DWORD(-1);
@@ -122,9 +133,14 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
 
     std::wstring resource(parts.lpszUrlPath, parts.dwUrlPathLength);
     if (parts.dwExtraInfoLength) resource.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    auto offset = std::filesystem::exists(partial) ? std::filesystem::file_size(partial) : 0;
-
-    for (int attempt = 0; attempt < 2; ++attempt) {
+    bool retried = false;
+    for (;;) {
+        while (pause && pause()) {
+            check_cancel();
+            Sleep(250);
+        }
+        check_cancel();
+        auto offset = std::filesystem::exists(partial) ? std::filesystem::file_size(partial) : 0;
         bool reused = false;
         const auto conn = impl_->connect(host, parts.nPort, secure, reused);
         Handle request(WinHttpOpenRequest(conn, L"GET", resource.c_str(), nullptr,
@@ -143,7 +159,10 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
             !WinHttpReceiveResponse(request.value, nullptr)) {
             const DWORD err = GetLastError();
             impl_->drop(host, parts.nPort, secure);
-            if (reused && attempt == 0) continue;
+            if (reused && !retried) {
+                retried = true;
+                continue;
+            }
             throw std::system_error(err, std::system_category(), "Receive download response");
         }
 
@@ -178,9 +197,12 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
         if (!output) throw std::runtime_error("Cannot open partial download");
         std::array<char, 65536> buffer;
         std::uint64_t received = 0;
+        bool paused = false;
         for (;;) {
-            if (cancel && cancel->load(std::memory_order_relaxed)) {
-                throw std::runtime_error("Download cancelled");
+            check_cancel();
+            if (pause && pause()) {
+                paused = true;
+                break;
             }
             DWORD count = 0;
             check(WinHttpReadData(request.value, buffer.data(), buffer.size(), &count), "Read download");
@@ -192,9 +214,12 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
             if (progress) progress(offset + received, count);
         }
         output.close();
-        if (!output || (expected && received != *expected)) {
-            throw std::runtime_error("Incomplete download");
+        if (!output) throw std::runtime_error("Could not close partial download");
+        if (paused) {
+            retried = false;
+            continue; // Close the HTTP response and resume from the saved byte offset.
         }
+        if (expected && received != *expected) throw std::runtime_error("Incomplete download");
         return;
     }
 }

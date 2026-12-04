@@ -39,7 +39,8 @@ public:
     Latency(const Latency&) = delete;
     Latency& operator=(const Latency&) = delete;
 
-    void configure(ReflexMode mode, unsigned cap_fps, unsigned spin_us) noexcept;
+    void configure(ReflexMode mode, unsigned cap_fps, unsigned spin_us,
+                   bool foreground = true) noexcept;
     void sleep();
     void mark(std::uint64_t frame, LatencyMarker marker) noexcept;
     [[nodiscard]] LatencyStats stats() const noexcept;
@@ -55,14 +56,15 @@ private:
     ID3D11Device* device_;
     void* timer_{};
     bool initialized_{};
-    bool available_{};
+    std::atomic<bool> available_{};
+    std::atomic<bool> foreground_{true};
     bool driver_sleep_failed_{};
     ReflexMode mode_{};
     unsigned cap_fps_{};
     unsigned spin_us_{};
     unsigned sleep_errors_{};
     std::uint64_t frame_start_ns_{};
-    int mode_status_{};
+    std::atomic<int> mode_status_{};
     std::atomic<unsigned> marker_errors_{};
     std::atomic<int> last_marker_error_{};
 };

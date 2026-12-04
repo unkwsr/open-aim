@@ -341,7 +341,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const SIZE fixed_size = options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
-    latency.configure(options.reflex, cap, settings.spin_us);
     Overlay overlay(renderer, settings.trace_frames);
     const bool solo = !options.online.solo.map.empty();
     std::optional<Menus> menus;
@@ -358,7 +357,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (options.play_test) {
         menus->select_drill(*options.play_test);
     }
-    av::RoundPriority priority(options.capture);
+    av::RoundPriority priority;
     av::ViewAngles view;
     Results results(settings.trace_frames);
     std::optional<av::StaticMap> map;
@@ -698,12 +697,43 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         done.get();
     };
+    const PlayerSettings default_player;
+    bool foreground = true;
+    unsigned pacing_fps{};
+    bool pacing_configured = false;
+    unsigned background_cap{};
+    std::uint64_t next_background_frame{};
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
-        if (menus && menus->open()) {
+        const bool focused = window.focused();
+        const bool minimized = IsIconic(window.handle());
+        const bool menu_open = menus && menus->open();
+        const auto& player = menus ? menus->settings()
+            : (options.player ? *options.player : default_player);
+        const auto new_background_cap = !focused && player.limit_fps_background
+            ? static_cast<unsigned>(player.max_fps_background) : 0U;
+        if (new_background_cap != background_cap || focused != foreground) {
+            next_background_frame = 0;
+            background_cap = new_background_cap;
+        }
+        // Keep the online clock advancing between background presents.
+        const bool pace_online = online && !menu_open && !focused && (background_cap || minimized);
+        const unsigned loop_cap = focused ? cap : pace_online
+            ? std::max<unsigned>(av::net::tickRate, background_cap)
+            : minimized ? 20U : background_cap ? background_cap : cap;
+        if (!pacing_configured || focused != foreground || loop_cap != pacing_fps) {
+            foreground = focused;
+            pacing_fps = loop_cap;
+            pacing_configured = true;
+            priority.update(options.capture && foreground);
+            latency.configure(options.reflex, pacing_fps, foreground ? settings.spin_us : 0,
+                              foreground);
+        }
+        if (menu_open) {
             if (!window.pump_messages()) {
                 break;
             }
             input.drain(false);
+            if (background_cap && !minimized) latency.sleep();
             if (!renderer.resize()) {
                 Sleep(25);
                 continue;
@@ -767,7 +797,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     break;
                 }
             }
-            Sleep(12);
+            if (!background_cap) Sleep(12);
             if (action == MenuAction::quit ||
                 (options.menu_capture && ++menu_frames >= options.frames)) {
                 break;
@@ -1015,14 +1045,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         Frame frame{id};
         frame.viewmodel = viewmodel;
-        if (render_thread) {
+        if (!pace_online && render_thread) {
             render_thread->wait_for_slot(id);
-        } else if (!IsIconic(window.handle())) {
+        } else if (!pace_online && !minimized) {
             renderer.wait_for_frame();
         }
         frame.trace.record(FrameStep::sleep);
         latency.sleep();
-        if (render_thread) {
+        if (render_thread && !pace_online) {
             render_thread->begin(id);
         }
         marker(frame, FrameStep::simulation_start, LatencyMarker::simulation_start);
@@ -1281,6 +1311,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 continue;
             }
+            if (pace_online) {
+                if (minimized || now < next_background_frame) continue;
+                const auto interval = 1'000'000'000ULL / background_cap;
+                next_background_frame = now - next_background_frame >= interval
+                    ? now + interval : next_background_frame + interval;
+                if (render_thread) {
+                    render_thread->wait_for_slot(id);
+                    render_thread->begin(id);
+                }
+            }
             const auto& snapshot = client.latest();
             const auto ready = client.snapshot_count() &&
                 (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::waiting);
@@ -1363,9 +1403,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             marker(frame, FrameStep::trigger_flash, LatencyMarker::trigger_flash);
         }
         marker(frame, FrameStep::simulation_end, LatencyMarker::simulation_end);
-        if (IsIconic(window.handle())) {
-            Sleep(50);
-        }
         if (render_thread) {
             render_thread->submit(std::move(frame));
         } else {
@@ -1390,6 +1427,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     }
     auto report = make_report(results, options, settings, latency, renderer, cap);
     const bool device_open = audio && audio->mixer.playback_device_open();
+    report["background"] = {{"foreground", foreground}, {"cap_fps", background_cap}};
     report["audio"]["playback_device_open"] = device_open;
     if (!device_open) {
         report["audio"]["device_peak"] = 0;

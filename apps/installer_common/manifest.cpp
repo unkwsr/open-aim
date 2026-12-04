@@ -81,7 +81,17 @@ File read_file(const Json& value, bool content) {
     if (!size.is_number_unsigned() || !hex(hash, content ? 40 : 64)) {
         throw std::runtime_error("Invalid manifest file metadata");
     }
-    return {safe_path(value.at("path")), size.get<std::uint64_t>(), std::move(hash)};
+    auto path = safe_path(value.at("path"));
+    auto folded = path;
+    std::ranges::transform(folded, folded.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto name = std::string_view(folded).substr(folded.find_last_of('/') + 1);
+    if (folded.ends_with(".sys") || folded.starts_with("tools/") ||
+        folded.find("/tools/") != folded.npos || name.starts_with("extract-") ||
+        name == "extract.exe" || name == "extract.dll" || name.starts_with("cue4parse")) {
+        throw std::runtime_error("Disallowed release file: " + path);
+    }
+    return {std::move(path), size.get<std::uint64_t>(), std::move(hash)};
 }
 
 std::vector<File> read_files(const Json& values, bool content) {
