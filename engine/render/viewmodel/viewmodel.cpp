@@ -445,7 +445,10 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
             if (vertex.weights[j] == 0) {
                 vertex.joints[j] = 0;
             } else if (vertex.joints[j] >= rig.bind.size()) {
-                throw std::runtime_error("Viewmodel mesh bone outside rig");
+                throw std::runtime_error("Viewmodel mesh bone outside rig: mesh " + name +
+                    " vertex " + std::to_string(i) + " uses bone " +
+                    std::to_string(vertex.joints[j]) + " with a " +
+                    std::to_string(rig.bind.size()) + " bone skeleton");
             }
         }
     }

@@ -135,6 +135,9 @@ add_test(NAME aimval_fpgraph_reference
         "$<TARGET_FILE:aimval_tests>"
         "${PROJECT_BINARY_DIR}/../tmp/fpgraph-reference.json" "${PROJECT_SOURCE_DIR}")
 set_tests_properties(aimval_fpgraph_reference PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+add_test(NAME aimval_viewmodel_packs
+    COMMAND "${AIMVAL_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_viewmodel_packs.mjs")
+set_tests_properties(aimval_viewmodel_packs PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_executable(aimval_installer_tests installer_tests.cpp)
 set_property(TARGET aimval_installer_tests PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")

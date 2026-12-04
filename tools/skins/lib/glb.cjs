@@ -103,10 +103,16 @@ function addGlb(target, glb, bones, materials) {
   }
 }
 
-function packMesh(mesh) {
+function packMesh(mesh, boneCount) {
   const verts = mesh.position.length;
   assert(verts < 65536, '16-bit index limit exceeded');
   assert([mesh.normal, mesh.uv, mesh.joints, mesh.weights].every(a => a.length === verts));
+  if (boneCount !== undefined) {
+    mesh.joints.forEach((row, i) => row.forEach((v, slot) => {
+      assert(Number.isInteger(v) && v >= 0 && v < boneCount,
+        `Bone ${v} at vertex ${i} slot ${slot} is outside the ${boneCount}-bone skeleton`);
+    }));
+  }
   const chunks = [];
   for (const key of ['position', 'normal', 'uv']) {
     const width = key === 'uv' ? 2 : 3;

@@ -19,6 +19,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { readPsa, readPskBones } = require('./lib/actorx.cjs');
 const { readGlb, emptyMesh, addGlb, packMesh, pack } = require('./lib/glb.cjs');
+const { validatePair, validateEquip } = require('./lib/viewmodel-pack.cjs');
 const { readPng, encodePng } = require('./lib/png.cjs');
 const sounds = require('./lib/demonstone-sounds.cjs');
 const effects = require('./lib/demonstone-vfx.cjs');
@@ -282,7 +283,7 @@ function buildViewmodels(report) {
     ['1P_Demonstone_Decals_v1_MI', 2]]);
   const gunMesh = emptyMesh();
   addGlb(gunMesh, readGlb(need(gltf, 'GN_AK_DemonStone_Lv3_Skelmesh.glb')), skeleton.names, gunMaterials);
-  const gun = packMesh(gunMesh);
+  const gun = packMesh(gunMesh, skeleton.names.length);
 
   // Magazine: a static mesh bound to Magazine_Main. The spare is the same mesh moved to
   // Magazine_Extra (checked against upstream's stock Vandal: same world offset).
@@ -301,8 +302,8 @@ function buildViewmodels(report) {
   spareMesh.position = spareMesh.position.map(p => p.map((v, k) => v + shift[k]));
   placeOnBone(magMesh, world[main]);
   placeOnBone(spareMesh, world[main]);
-  const magazine = packMesh(magMesh);
-  const spare = packMesh(spareMesh);
+  const magazine = packMesh(magMesh, skeleton.names.length);
+  const spare = packMesh(spareMesh, skeleton.names.length);
 
   // Red dot: a static mesh attached to the Reflex bone, on the top rail.
   const reflex = skeleton.names.indexOf('Reflex');
@@ -312,7 +313,7 @@ function buildViewmodels(report) {
     new Map([['RedDot_DemonStone_MI', 0], ['Demonstone_Emissive_MI', 1], ['1P_Demonstone_Decals_MI', 2]]));
   dotMesh.joints = dotMesh.joints.map(() => [reflex, 0, 0, 0]);
   placeOnBone(dotMesh, world[reflex]);
-  const redDot = packMesh(dotMesh);
+  const redDot = packMesh(dotMesh, skeleton.names.length);
 
   // Clips.
   const clip = name => convert(need(actorx, name + '.psa'), skeleton, name);
@@ -465,6 +466,13 @@ function buildViewmodels(report) {
       redDotMaterials: [bodyMaterial('reddot'), glowMaterial, decalMaterial],
       offsets: binary.offsets
     };
+    // The native loader exits on a mesh joint or clip bone outside the pack's own skeleton.
+    // Fail here with the mesh and bone named instead of shipping a pack that kills the client.
+    const problems = validatePair(manifest, binary.bytes);
+    assert.equal(problems.length, 0, id + ': ' + problems.join('; '));
+    const equipProblems = validateEquip(equipManifest, equipPack.bytes,
+      template.arms.skeleton.names.length, skeleton.names.length);
+    assert.equal(equipProblems.length, 0, id + ' equip: ' + equipProblems.join('; '));
     fs.writeFileSync(path.join(outModels, id + '.json'), JSON.stringify(manifest));
     fs.writeFileSync(path.join(outModels, id + '.bin'), binary.bytes);
     fs.writeFileSync(path.join(outModels, id + '.equip.json'), JSON.stringify(equipManifest));
