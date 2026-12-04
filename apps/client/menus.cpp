@@ -950,6 +950,17 @@ void Menus::draw_online_hud(const av::D3D11Renderer& renderer, const std::string
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 }
 
+void Menus::draw_combat_report(const av::D3D11Renderer& renderer, const CombatReport& report,
+                               float opacity)
+{
+    if (!player_screens_) player_screens_ = std::make_unique<PlayerScreens>(*this, renderer);
+    if (combat_report_ != report) {
+        set_combat_report(report);
+        player_screens_->invalidate();
+    }
+    (void)player_screens_->draw(renderer, Screen::combat_report, false, 103.0, false, opacity);
+}
+
 void Menus::draw_loading(av::D3D11Renderer& renderer)
 {
     if (!use_rml_) {

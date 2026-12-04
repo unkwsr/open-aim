@@ -26,6 +26,7 @@ struct RoomRequest {
     std::string code, map, mode, bot, weapon;
     nlohmann::json preview;
     std::string ticket;
+    std::string opponent_name;
 };
 
 struct Drill {
@@ -82,6 +83,7 @@ public:
     [[nodiscard]] std::string creator_map() const;
     void draw_loading(av::D3D11Renderer&);
     void draw_online_hud(const av::D3D11Renderer&, const std::string& status);
+    void draw_combat_report(const av::D3D11Renderer&, const CombatReport&, float opacity);
     RoomRequest room_request;
     nlohmann::json party_command, party_state, servers;
     std::string duel_name{"Player"};

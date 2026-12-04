@@ -5,6 +5,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/net/combat_loadout.hpp"
 #include "av/sim/drill_history.hpp"
+#include "combat_report.hpp"
 #include "crosshair.hpp"
 #include "ingame_hud.hpp"
 #include "viewmodel/procedural.hpp"
@@ -148,6 +149,10 @@ struct SessionPresentation {
     std::span<const DrillKillEvent> kills;
     std::optional<Result> result;
     std::optional<float> damage_angle;
+    std::optional<CombatReport> combat_report;
+    std::optional<double> death_age;
+    double fade{};
+    std::uint32_t killer_id{};
 };
 
 class DrillSession {
@@ -218,6 +223,10 @@ private:
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};
     DrillShotEffects shot_effects_;
+    std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
+    CombatReport combat_report_;
+    std::uint32_t killer_id_{};
+    std::optional<double> death_age_;
     std::vector<DrillKillEvent> kill_events_;
     double multikill_seconds_{3}, last_kill_time_{-1e9};
     unsigned kill_streak_{};

@@ -529,9 +529,47 @@ TEST_CASE("Duel simultaneous lethal hits draw and retain both players through de
     REQUIRE(f.state().phase == result);
     net::Snapshot view{f.tick, f.players};
     f.room->personalize(view, 0);
+    CHECK(view.players[0].id == 1);
     CHECK(view.players[1].id == 2);
     f.at(next);
     CHECK(f.state().phase == freeze);
+}
+
+TEST_CASE("D8 PvP keeps a corpse in snapshots until the respawn tick")
+{
+    Scenes f;
+    f.rules->health = 1;
+    f.rules->loadoutArmor["vandal"] = 0;
+    f.map->spawns[0].position = {0, 0, 5};
+    f.map->spawns[1].position = {0, 0, -5};
+    f.room = net::make_pvp_simulation(f.map, f.movement, f.rules);
+    for (net::Tick tick = 1; tick < 200; ++tick) {
+        f.at(tick);
+        f.room->finish_tick();
+    }
+    f.at(200);
+    REQUIRE(f.room->fire(f.moves[0], {}, f.room->hitboxes(f.players)) == 2);
+    f.room->finish_tick();
+    REQUIRE(std::ranges::count_if(f.room->events(), [](const auto& event) {
+        return std::holds_alternative<net::KillEvent>(event);
+    }) == 1);
+    f.moves[1].input.moveAxes[0] = 127;
+    f.at(455);
+    const auto targets = f.room->hitboxes(f.players);
+    CHECK_FALSE(targets[1].pose);
+    CHECK(f.room->fire(f.moves[1], {}, targets) == 0);
+    f.room->finish_tick();
+    CHECK(std::ranges::none_of(f.room->events(), [](const auto& event) {
+        return std::holds_alternative<net::KillEvent>(event);
+    }));
+    net::Snapshot last{f.tick, f.players};
+    f.room->personalize(last, 0);
+    CHECK(last.players[1].id == 2);
+    CHECK(last.players[1].weapon.health == 0);
+    f.at(456);
+    net::Snapshot respawn{f.tick, f.players};
+    f.room->personalize(respawn, 1);
+    CHECK(respawn.players[1].weapon.health == 100);
 }
 
 TEST_CASE("Duel scene validation skips invalid capsules and awards environmental deaths")
@@ -587,6 +625,8 @@ TEST_CASE("Duel scene validation skips invalid capsules and awards environmental
     REQUIRE(kill != events.end());
     CHECK(std::get<net::KillEvent>(*kill).weapon.empty());
     const auto next = f.state().nextFreeze;
+    CHECK(next == f.state().deathTick + 256);
+    REQUIRE(f.state().phase == death);
     f.at(next - 1);
     CHECK(f.state().phase == result);
     f.at(next);

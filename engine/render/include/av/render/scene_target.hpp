@@ -18,7 +18,8 @@ class SceneTarget
     {
         return samples_;
     }
-    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output);
+    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output,
+                float death_tint = 0, float fade = 0);
 
   private:
     unsigned width_{}, height_{}, samples_{};
@@ -29,6 +30,7 @@ class SceneTarget
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> ps_;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> post_constants_;
 };
 
 inline unsigned aa_samples(int mode)

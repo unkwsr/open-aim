@@ -460,6 +460,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
+    if (death_age_) *death_age_ += elapsed;
     previous_shots_ = result().shots;
     hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
     aim_spring_.step(static_cast<float>(elapsed));
@@ -506,9 +507,53 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
             shot_effects_.add(pellets, round_.player().view, result().time);
         }
+        const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
+            auto [entry, inserted] = combat_participants_.try_emplace(id);
+            auto& row = entry->second;
+            if (inserted) {
+                const auto bot = std::ranges::find(round_.bots(), id, &DrillBot::id);
+                row.player_name = "Bot";
+                if (bot != round_.bots().end()) {
+                    const auto& actors = drill_.doc.actors;
+                    const auto actor = std::ranges::find(actors, bot->templateId, &SceneActor::id);
+                    if (actor != actors.end() && !actor->name.empty()) row.player_name = actor->name;
+                    const auto& spawners = drill_.doc.spawners;
+                    const auto spawner = std::ranges::find(spawners, bot->spawnerId, &SceneSpawner::id);
+                    if (spawner != spawners.end() && spawner->name && !spawner->name->empty())
+                        row.player_name = *spawner->name;
+                    row.agent_id = bot->body->look.value_or("");
+                    row.agent_name = combat_display_name(row.agent_id);
+                    row.weapon_id = bot->body->weapon.value_or(bot->armed ? "vandal" : "");
+                    row.weapon_name = combat_display_name(row.weapon_id);
+                }
+            }
+            return row;
+        };
+        if (drill_.doc.rules.playerDeath == "endRound") {
+            for (const auto& hit : round_.hits())
+                participant(hit.id).record(true, hit.zone, hit.damage);
+        }
         for (const auto& shot : round_.enemy_shots()) {
             if (shot.trace) shot_effects_.add_remote(*shot.trace, result().time);
-            if (shot.hit && shot.damage > 0) shot_effects_.damage_from(shot.origin, result().time);
+            if (!shot.hit || shot.damage <= 0) continue;
+            shot_effects_.damage_from(shot.origin, result().time);
+            if (drill_.doc.rules.playerDeath == "endRound") {
+                auto& row = participant(shot.id);
+                row.record(false, shot.zone, shot.damage);
+                if (shot.healthAfter <= 0 && !killer_id_) {
+                    killer_id_ = shot.id;
+                    row.is_killer = true;
+                    const auto bot = std::ranges::find(round_.bots(), shot.id, &DrillBot::id);
+                    combat_report_.set_killer(row, bot == round_.bots().end() ? 0 : bot->health, 0);
+                }
+            }
+        }
+        if (result().playerDied) {
+            death_age_ = 0;
+            combat_report_.active = true;
+            if (!killer_id_) combat_report_.killer_player_name = "Environment";
+            for (const auto& [id, row] : combat_participants_) combat_report_.opponents.push_back(row);
+            std::ranges::stable_sort(combat_report_.opponents, std::greater{}, &CombatParticipantReport::is_killer);
         }
         if (audio) {
             audio->step(round_, input.alternate);
@@ -692,6 +737,12 @@ SessionPresentation DrillSession::presentation() const
     out.damage_angle = shot_effects_.damage_angle(camera(103), result().time);
     out.kills = kill_events_;
     out.result.emplace(id(), result());
+    if (death_age_) {
+        out.death_age = death_age_;
+        out.fade = std::clamp((*death_age_ - 1.2) / .8, 0., 1.);
+        out.killer_id = killer_id_;
+        out.combat_report = combat_report_;
+    }
     auto& h = out.hud;
     const auto& r = round();
     const auto& p = r.player();

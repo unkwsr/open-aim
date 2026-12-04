@@ -120,7 +120,7 @@ void PlayerScreens::update_combat_report()
     const auto& r = menus_.combat_report();
     set_text(document_, "cr-killer-agent", markup(r.killer_agent_name));
     set_text(document_, "cr-killer-name", markup(r.killer_player_name));
-    if (r.active) {
+    if (r.active && std::ranges::any_of(r.opponents, &CombatParticipantReport::is_killer)) {
         set_text(document_, "cr-killer-hp",
                  std::format("{} HP / {} Armor left", r.killer_health, r.killer_armor));
     } else {
@@ -175,13 +175,13 @@ void PlayerScreens::update_combat_report()
             "<div class='cr-dmg-in'>{}</div>"
             "<div class='cr-bar-in'></div>"
             "</div>",
-            opp.damage_dealt,
+            std::lround(opp.damage_dealt),
             opp.hits_dealt.head, opp.hits_dealt.body, opp.hits_dealt.legs,
             doll_rml("cr-doll-out", opp.hits_dealt),
             portrait_rml, weapon_rml, markup(opp.player_name),
             doll_rml("cr-doll-in", opp.hits_taken),
             opp.hits_taken.head, opp.hits_taken.body, opp.hits_taken.legs,
-            opp.damage_taken);
+            std::lround(opp.damage_taken));
     }
     set_text(document_, "cr-body", rows);
 }
@@ -820,7 +820,7 @@ void PlayerScreens::update_content()
 }
 
 MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen, bool escape,
-                               double fov, bool reflex_available)
+                               double fov, bool reflex_available, float combat_report_opacity)
 {
     if (screen == Screen::drills) {
         const auto width = renderer.width();
@@ -918,6 +918,10 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         } else if (screen == Screen::settings) {
             menus_.set_screen(menus_.return_to_);
         }
+    }
+    if (screen == Screen::combat_report) {
+        if (auto* panel = document_->GetElementById("combat-report-panel"))
+            panel->SetProperty("opacity", std::format("{:.3f}", combat_report_opacity));
     }
     auto* target = renderer.target();
     renderer.context()->OMSetRenderTargets(1, &target, nullptr);

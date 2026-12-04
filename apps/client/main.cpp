@@ -110,6 +110,8 @@ Options parse(int argc, wchar_t** argv)
             result.pitch_degrees = real(arg());
         } else if (flag == L"--out") {
             result.output = std::filesystem::path(arg());
+        } else if (flag == L"--death-shot") {
+            result.death_shot = std::filesystem::path(arg());
         } else if (flag == L"--aa") {
             const auto value = arg();
             if (value == L"none") result.anti_aliasing = 0;
@@ -337,6 +339,14 @@ Options parse(int argc, wchar_t** argv)
         }
         result.capture = false;
     }
+    if (result.death_shot) {
+        if ((!solo && !result.duel_preview && !result.play_test) || result.smoke ||
+            result.death_shot->extension() != L".png" ||
+            result.weapon_view.seconds < 0 || result.weapon_view.seconds >= 2) {
+            throw std::runtime_error("--death-shot requires a PNG path, a Duel or play test, and a delay under 2 seconds");
+        }
+        result.capture = false;
+    }
     result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
                        result.join_code || result.duel_preview || solo || duel_smoke;
@@ -457,7 +467,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             defaults.sensitivity = settings.sens;
             defaults.cap = static_cast<int>(settings.cap_fps);
             defaults.binds = binds;
-            if (options.menu_capture || options.menu_flow || options.play_test ||
+            if (options.menu_capture || options.menu_flow || options.play_test || options.death_shot ||
                 ((options.join_code || options.duel_preview) && options.smoke) ||
                 (solo && !options.capture) || !options.online.smoke_role.empty()) {
                 defaults.volume = 0;
@@ -511,7 +521,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         }
         if (options.play_test && !options.smoke && !options.switch_test &&
             (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||
-             report.at("drill").at("hits") == 0 || report.at("drill").at("record_saved") != true)) {
+             (!options.death_shot && report.at("drill").at("hits") == 0) ||
+             report.at("drill").at("record_saved") != true)) {
             return 1;
         }
         if (options.switch_test &&

@@ -504,11 +504,12 @@ void Rig::align_head(const glm::mat4& model, std::span<glm::mat4> joints,
 }
 
 // port: app/site/next/js/CnrSARj_.js (beautified 5456-5460, 5817-5825, 6601-6636) @f74986c
-glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground)
+glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground, float roll)
 {
     constexpr float half_pi = std::numbers::pi_v<float> / 2;
     const auto origin = glm::translate(glm::mat4(1), position + glm::vec3(0, -ground * scale, 0));
-    const auto rotate = glm::rotate(origin, yaw - half_pi, {0, 1, 0});
+    auto rotate = glm::rotate(origin, yaw - half_pi, {0, 1, 0});
+    if (roll != 0) rotate = glm::rotate(rotate, roll, {1, 0, 0});
     return glm::scale(glm::rotate(rotate, -half_pi, {1, 0, 0}), scale * glm::vec3(.01, -.01, .01));
 }
 

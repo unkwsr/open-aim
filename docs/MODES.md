@@ -99,8 +99,8 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Weapon slots and per-slot Collection skins | Shared | Shared | Shared | Shared | Shared |
 | Active weapon skin from Collection | Shared | Shared | Shared | Shared | Shared |
 | Ammo, timer, score and minimap HUD fields | Shared | Shared | Shared | Shared | Shared |
-| Confirmed damage-direction and death presentation | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) |
-| Death combat report panel | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) |
+| Confirmed damage-direction and death presentation | Shared (end-round deaths) | Shared (end-round deaths) | Shared | Shared | Shared |
+| Death combat report panel | Shared (end-round deaths) | Shared (end-round deaths) | Shared | Shared | Shared |
 | Positioned enemy gunfire, movement, land and reload | Shared (provisional values, shooter actors) | Shared (provisional values, shooter actors) | Shared (provisional values) | Shared (provisional values) | Shared (provisional values) |
 | Duel countdown, fight, win and loss cues | N/A (no Duel scene) | N/A (no Duel scene) | Routed (official clips pending) | Routed (official clips pending) | N/A (no Duel scene) |
 | Duel announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9 step 21) | Missing (D9 step 21) | N/A (no Duel scene) |

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "av/sim/weapons.hpp"
+
+#include <cctype>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,6 +16,7 @@ struct CombatHitBreakdown {
     int legs{0};
 
     [[nodiscard]] int total_hits() const noexcept { return head + body + legs; }
+    bool operator==(const CombatHitBreakdown&) const = default;
 };
 
 struct CombatParticipantReport {
@@ -21,10 +26,24 @@ struct CombatParticipantReport {
     std::string weapon_id;
     std::string weapon_name;
     bool is_killer{false};
-    int damage_dealt{0};
-    int damage_taken{0};
+    double damage_dealt{0};
+    double damage_taken{0};
     CombatHitBreakdown hits_dealt;
     CombatHitBreakdown hits_taken;
+
+    void record(bool dealt, av::sim::HitZone zone, double damage)
+    {
+        if (damage <= 0) return;
+        (dealt ? damage_dealt : damage_taken) += damage;
+        auto& hits = dealt ? hits_dealt : hits_taken;
+        switch (zone) {
+        case av::sim::HitZone::head: ++hits.head; break;
+        case av::sim::HitZone::body: ++hits.body; break;
+        case av::sim::HitZone::legs: ++hits.legs; break;
+        }
+    }
+
+    bool operator==(const CombatParticipantReport&) const = default;
 };
 
 struct CombatReport {
@@ -37,7 +56,28 @@ struct CombatReport {
     int killer_health{0};
     int killer_armor{0};
     std::vector<CombatParticipantReport> opponents;
+
+    void set_killer(const CombatParticipantReport& opponent, double health, double armor)
+    {
+        killer_player_name = opponent.player_name;
+        killer_agent_id = opponent.agent_id;
+        killer_agent_name = opponent.agent_name;
+        killer_weapon_id = opponent.weapon_id;
+        killer_weapon_name = opponent.weapon_name;
+        killer_health = static_cast<int>(std::ceil(health));
+        killer_armor = static_cast<int>(std::ceil(armor));
+    }
+
+    bool operator==(const CombatReport&) const = default;
 };
+
+[[nodiscard]] inline std::string combat_display_name(std::string_view id)
+{
+    if (id == "kayo" || id == "grenadier") return "KAY/O";
+    std::string name(id);
+    if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+    return name;
+}
 
 [[nodiscard]] inline std::string_view combat_report_agent_texture(std::string_view agent_id) noexcept
 {

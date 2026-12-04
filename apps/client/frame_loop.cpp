@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <deque>
@@ -68,6 +69,9 @@ struct Frame {
     std::vector<DrillKillEvent> kills;
     std::string kill_skin;
     bool kill_banner{};
+    std::optional<CombatReport> combat_report;
+    std::optional<double> death_age;
+    float death_tint{}, fade{};
     std::optional<float> damage_angle;
     IngameHudData ingame_hud;
     double drill_seconds{};
@@ -450,6 +454,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     unsigned peak_visible_bots = 0;
     std::optional<double> capture_started;
     bool captured = false;
+    std::atomic_bool death_captured = false;
 
     const auto draw = [&](Frame& frame) {
         if (options.threaded) {
@@ -528,8 +533,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
                                   renderer.height(), weapon);
         }
-        scene.finish(renderer.context(), renderer.target());
-        if (crosshair) {
+        scene.finish(renderer.context(), renderer.target(), frame.death_tint, frame.fade);
+        if (crosshair && !frame.combat_report && frame.fade == 0) {
             auto hud = frame.hud;
             hud.stretch = options.stretched ? .75f : 1.f;
             hud.movement_error_px *= renderer.height();
@@ -537,12 +542,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
             crosshair->draw(renderer.context(), renderer.target(), renderer.width(),
                             renderer.height(), profile, hud);
         }
-        if (ingame_hud && frame.ingame_hud.active) {
+        if (ingame_hud && frame.ingame_hud.active && !frame.combat_report && frame.fade < 1) {
             ingame_hud->draw(renderer.context(), renderer.target(), renderer.width(),
                              renderer.height(), frame.ingame_hud);
         }
         // M5.6: the flash whiteout sits over the gun and crosshair, like the real flash.
-        if (drill_draw && frame.flash_rules && frame.blind.active(frame.drill_seconds)) {
+        if (drill_draw && frame.flash_rules && !frame.combat_report && frame.fade == 0 &&
+            frame.blind.active(frame.drill_seconds)) {
             const double fade = std::min(.35, std::max(.05, frame.blind.seconds));
             const double amount = std::clamp(
                 (frame.blind.until - frame.drill_seconds) / fade, 0., 1.);
@@ -550,14 +556,26 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    renderer.height(), frame.map_camera, frame.blind.source,
                                    amount);
         }
-        if (!frame.room_status.empty()) menus->draw_online_hud(renderer, frame.room_status);
-        if (kill_banner && frame.kill_banner) {
+        if (frame.combat_report && frame.fade < 1) {
+            menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
+        } else if (!frame.room_status.empty() && frame.fade < 1) {
+            menus->draw_online_hud(renderer, frame.room_status);
+        }
+        if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
             kill_banner->draw(renderer.context(), renderer.target(), renderer.width(),
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
                      frame.network_stats, frame.damage_angle);
+        if (options.death_shot && !death_captured && frame.death_age &&
+            *frame.death_age >= options.weapon_view.seconds) {
+            auto temporary = *options.death_shot;
+            temporary += L".tmp";
+            save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
+            std::filesystem::rename(temporary, *options.death_shot);
+            death_captured = true;
+        }
         if (solo && options.output && !captured && frame.room_ready && frame.network_stats.rtt_ms) {
             if (!capture_started) capture_started = frame.drill_seconds;
             if (frame.drill_seconds - *capture_started >= options.weapon_view.seconds) {
@@ -766,6 +784,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool first_game_frame = false;
     std::uint64_t previous_frame_time{};
     std::uint64_t round_started{}, results_started{};
+    std::optional<av::MapCamera> death_camera;
+    double last_death_age{};
     bool join_pending = options.join_code || options.duel_preview || solo;
     // Map, viewmodel and collision loads take seconds. On the window thread they stop message
     // dispatch, so Windows marks the window "Not responding" after 5 s and tabbing out or
@@ -919,16 +939,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         menus->error(party_operation == "leave" ? "" : "Duel lobby closed");
                     } else if (response.value("legacy", false) || response.value("started", false)) {
                         if (menus->party_command.is_null() || menus->party_command.at("op") != "leave") {
+                            std::string opponent_name;
                             if (response.contains("players") && response["players"].is_array()) {
                                 for (const auto& player : response.at("players")) {
                                     const int seat_color = std::clamp(player.value("color", 0), 0, 7);
                                     if (player.value("you", false)) menus->duel_own_color = seat_color;
-                                    else menus->duel_opponent_color = seat_color;
+                                    else {
+                                        menus->duel_opponent_color = seat_color;
+                                        opponent_name = player.value("name", std::string{});
+                                    }
                                 }
                             }
                             menus->party_command = nullptr;
                             menus->room_request = {response.at("code").get<std::string>()};
                             menus->room_request.ticket = response.value("ticket", std::string{});
+                            menus->room_request.opponent_name = std::move(opponent_name);
                             action = MenuAction::connect;
                         }
                     } else {
@@ -1052,6 +1077,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     }
                     online.emplace(std::move(connection), root);
+                    online->set_opponent_name(menus->room_request.opponent_name);
                     online->set_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                     attempted_online_load = 0;
                     staged_online_map.reset();
@@ -1246,9 +1272,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 switch_down = switch_up = false;
             }
         }
-        const auto scripted = options.play_test && !options.switch_test &&
+        auto scripted = options.play_test && !options.switch_test &&
                               !options.play_test_fixed_step
             ? drill->scripted_input(menus->settings(), settings) : av::InputSample{};
+        if (options.death_shot && options.play_test) {
+            const auto& fire_keys = menus->settings().binds.at("fire");
+            std::erase_if(scripted.edges, [&](const auto& edge) {
+                return std::ranges::any_of(fire_keys, [&](const auto& key) { return key == edge.key; });
+            });
+        }
         const auto& sample = options.switch_test ? switch_sample
             : options.play_test ? scripted : raw;
         marker(frame, FrameStep::input_sample, LatencyMarker::input_sample);
@@ -1555,6 +1587,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         agent.tint_enabled = options.online.kayo_tint && menus->settings().kayo_tint;
                     }
                     place_agent_head(agent, shapes);
+                    if (const auto death = online->opponent_death_age()) {
+                        const auto drop = static_cast<float>(std::clamp(*death / .36, 0., 1.));
+                        agent.death_roll = drop * drop * 1.53f;
+                        agent.outline = false;
+                        agent.weapon = {};
+                        agent.stock_weapon = {};
+                        agent.head = {};
+                        agent.aim_pitch_enabled = false;
+                    }
                     frame.agents.push_back(agent);
                 }
             }
@@ -1579,6 +1620,41 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.kills.assign(p.kills.begin(), p.kills.end());
             frame.kill_banner = menus->settings().killBanner;
         }
+        if (presentation && presentation->death_age) {
+            const auto age = *presentation->death_age;
+            frame.death_age = age;
+            if (!death_camera || age < last_death_age) death_camera = frame.map_camera;
+            last_death_age = age;
+            frame.map_camera = *death_camera;
+            const float t = static_cast<float>(std::clamp(age / .38, 0., 1.));
+            const float drop = t * t * (3 - 2 * t);
+            frame.map_camera.eye[1] -= std::lerp(1.42f, .83f, frame.weapon.crouch_alpha) * drop;
+            frame.map_camera.roll += .48f * drop;
+            if (presentation->killer_id) {
+                const auto killer = std::ranges::find(frame.agents, presentation->killer_id,
+                                                      &av::agents::Instance::id);
+                if (killer != frame.agents.end()) {
+                    killer->outline = true;
+                    killer->outline = true;
+                    const auto dx = killer->position.x - frame.map_camera.eye[0];
+                    const auto dz = killer->position.z - frame.map_camera.eye[2];
+                    if (std::hypot(dx, dz) > .1f) {
+                        const auto yaw = std::atan2(-dx, -dz);
+                        frame.map_camera.yaw += drop * std::remainder(yaw - frame.map_camera.yaw,
+                                                                      2 * std::numbers::pi_v<float>);
+                    }
+                    frame.map_camera.pitch = std::lerp(frame.map_camera.pitch, 0.f, drop);
+                }
+            }
+            frame.weapon.death_drop = .65f * t * t;
+            frame.hud.scope = 0;
+            if (t == 1) frame.viewmodel.reset();
+            frame.death_tint = std::min(1.f, 2 * t);
+            frame.combat_report = std::move(presentation->combat_report);
+        } else {
+            death_camera.reset();
+        }
+        if (presentation) frame.fade = static_cast<float>(presentation->fade);
         if (audio && (drill || online || free_camera)) {
             const auto forward = av::map_forward(frame.map_camera.yaw,
                                                  frame.map_camera.pitch);
@@ -1597,7 +1673,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             draw(frame);
         }
         ++id;
-        if (presentation && presentation->result && presentation->result->stats.complete) {
+        if (death_captured && !options.play_test) break;
+        if (presentation && presentation->result && presentation->result->stats.complete &&
+            (!presentation->death_age || presentation->fade >= 1)) {
             stop_render_thread();
             (void)input.drain(false);
             show_results(*presentation->result);
@@ -1612,6 +1690,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
     }
     if (solo && options.output && !captured) {
         throw std::runtime_error("Solo Duel ended before the PNG capture");
+    }
+    if (options.death_shot && !death_captured) {
+        throw std::runtime_error("Session ended before the death PNG capture");
     }
     if (duel_smoke && (!duel_smoke_round || !duel_smoke_ready || !online)) {
         throw std::runtime_error("Installed Duel smoke ended before the fight");
