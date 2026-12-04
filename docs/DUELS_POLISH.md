@@ -59,7 +59,7 @@ Each item lists what done means. Item order is the build order.
 
 - Publish Dev from GitHub main with the lobby, agent and facing commits.
 - Deploy the lobby service to `/opt/aimval` on `minecraft-server` and restart only `aimval-lobby`.
-- Three separate protocol versions: the lobby HTTP API, the game UDP protocol (`AV4` today) and the lobby to game server admin protocol (`AV1` today, `tools/server/rooms.mjs:4`). The lobby `health` route returns all three. The client checks them before it downloads a map or asks for a token, and a mismatch shows "Update AimVal to join" instead of a broken menu.
+- Three separate protocol versions: the lobby HTTP API, the game UDP protocol (`AV8` today) and the lobby to game server admin protocol (`AV2` today, `tools/server/rooms.mjs:4`). The lobby `health` route returns all three. The client checks them before it downloads a map or asks for a token, and a mismatch shows "Update AimVal to join" instead of a broken menu.
 - Test every old and new combination of client, lobby and game server once, and confirm the signed Dev manifest names the commit the installed launcher actually starts.
 - Done when an installed Dev client on a second PC (or a separate install root) can host, list, join and ready a lobby against the live service, checked through the installed launcher's Play.
 

@@ -21,7 +21,7 @@ client (Windows)                VPS
 ```
 
 - Lobby service: `POST /rooms {map, mode}` returns a six-character code (no 0/O/1/I). `POST /join {code}` returns the map, mode, weapon, game endpoint and a short-lived room token. Rooms close when empty for 60 s.
-- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV4 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
+- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV8 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
 - Windows client: use Online to host a room or enter its code. The launcher forwards `aimval://join/<code>` to `aimval.exe --join <code>`. The HUD shows the code, phase, score and round results. Escape leaves the room.
 - Identity: a display name at first; Discord sign-in later if the Workshop question settles on Discord.
 
@@ -130,4 +130,4 @@ These are CounterStrikeSharp (C#) plugins. Port ideas and data shapes, not code,
 
 ## Ruleset
 
-Duels use the VALORANT movement calibration (`data/rulesets/valorant.json` over `upstream.json`), the same for both players in a room. `engine/net` compiles the calibration into `network_movement_rules()`, so the server simulation and every client share the same numbers and a room cannot split its movement math. The client setting and `--movement-ruleset` change drills and Creator play only; they never change Duel movement.
+Duels use the VALORANT movement calibration (`data/rulesets/valorant.json` over `upstream.json`), the same for both players in a room. `engine/net` compiles the calibration into `network_movement_rules()`, so the server simulation and every client share the same numbers. A room cannot split its movement math within one build, and the game UDP version (`AV8`, `gameUdpVersion` in `engine/net/include/av/net/transport.hpp`) rejects a client or server from another movement build before the handshake, so an old prediction cannot join a new room. The client setting and `--movement-ruleset` change drills and Creator play only; they never change Duel movement. The server status reply names the compiled ruleset (`movementRuleset`).

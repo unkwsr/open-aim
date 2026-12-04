@@ -5,7 +5,7 @@
 - AimVal has a recursive partial movement override loader, but no Valorant ruleset selection or weapon override loader.
 - `upstream.json` and `upstream-weapons.json` are extracted openVaim data, not verified live Valorant measurements.
 - The local VALTRAIN `IMPLEMENTATION_SPEC.md` is unavailable, so its section 10 method and values cannot be reconstructed here.
-- Keep golden traces pinned to `upstream`; flip the default only after measured movement, weapon and feel gates pass.
+- Keep golden traces pinned to `upstream`. The default moved to `valorant` on 2026-12-04 with upstream still selectable offline; the measured movement, weapon and feel gates remain open.
 
 ## Upstream sources
 
@@ -29,6 +29,10 @@
 | `docs/PLAN.md` | 125-131 | Jett, Neon and Chamber ability work is future M8 work with an ability trace gate. |
 
 ## Values and formats
+
+### Current overlay status (2026-12-04)
+
+`data/rulesets/valorant.json` is provisional. Its F4 targets (43 ticks from rest to 5.4 m/s, 21 released ticks to a stop, and 3.06 m/s at tick 16) have no cited source; the current values were fitted in simulation to those targets, not measured from a live VALORANT build. Ryan's morning pass needs to measure those movement targets in the game before the values can leave `provisional`.
 
 ### Proposed `valorant.json` format
 
@@ -69,8 +73,8 @@ Omit unmeasured overrides. Use existing upstream object shapes and units; curve 
 - Movement fallback is already implementable: `MovementRules::load(upstream.json, valorant.json)` recursively replaces only keys present in the overlay, then validates the merged required schema (`movement_rules.cpp:10-21, 60-110`).
 - Weapon fallback is not implemented. Add a `WeaponRules::load(upstream-weapons.json, movement, valorant.json)` overload or equivalent that deep-merges each `weaponOverrides.<id>` entry into the matching upstream weapon before `read_weapon`; omitted weapon ids and properties inherit upstream. Reject unknown weapon ids and invalid curve data.
 - Do not use `null` to mean inherit. Omission means inherit; explicit null should only be accepted where the upstream weapon schema already defines nullable fields.
-- Add a user-visible or launch-config A/B selector `upstream|valorant`. Default remains `upstream` until F4 passes. Keep the chosen ruleset id in local session metadata and online room setup.
-- The server must select one ruleset per room and supply that same ruleset to both players. Publish a ruleset id plus content hash during room setup; reject mismatched client prediction rules or fall back to server snapshots. Current server embeds only `upstream.json` (`engine/net/CMakeLists.txt:7-19`).
+- Add a user-visible or launch-config A/B selector `upstream|valorant`. The default is `valorant` since 2026-12-04; `upstream` remains the A/B choice for drills and Creator play and the golden trace baseline. Keep the chosen ruleset id in local session metadata and online room setup.
+- The server must select one ruleset per room and supply that same ruleset to both players. Publish a ruleset id plus content hash during room setup; reject mismatched client prediction rules or fall back to server snapshots. As of 2026-12-04 the server embeds `upstream.json` plus the `valorant.json` overlay in `network_movement_rules()`, and its status reply names the ruleset.
 - Golden trace fixtures and replay tests must explicitly load `upstream.json` and `upstream-weapons.json`, independent of the player default. This preserves the comparison baseline defined in `docs/SPEC.md:134, 172`.
 
 ## Current AimVal state
@@ -95,7 +99,7 @@ Omit unmeasured overrides. Use existing upstream object shapes and units; curve 
 5. Add the server's selected ruleset to room configuration and handshake. Use one shared ruleset hash for both players because movement and weapon damage are authoritative room behavior.
 6. Add a calibration capture mode to AimVal that logs tick, input edges, player position/velocity, stance, active weapon, shot index, aim angles, spread draw, recoil state and damage result. Record deterministic seed and ruleset hash. Keep file output opt-in and separate from normal traces.
 7. After each live capture, update only keys supported by the data model; mark them `verified` only when repeat samples and raw artifact paths are recorded. Leave uncaptured weapons and abilities inherited and explicitly provisional.
-8. When all default-flip gates pass, switch the default selector to `valorant`, retain the A/B switch, and leave golden trace commands pinned to `upstream`.
+8. The default selector moved to `valorant` on 2026-12-04 before the gates closed; `upstream` stays selectable and golden trace commands remain pinned to it. Closing the measured gates is still open work.
 
 ### Short live measurement session
 
@@ -118,7 +122,7 @@ Ryan's earlier VALTRAIN spec is in a private repo absent from this PC. The follo
 - Add a ruleset merge fixture with one partial movement leaf and one weapon leaf. Assert supplied values override, omitted sibling values equal upstream, unknown keys/weapon ids fail, and `statusByKey` metadata does not alter simulation values.
 - Add recorded live calibration fixtures with source metadata, fixed capture setup, raw points and derived metrics. Replay the AimVal half from its deterministic seed and compare logged values within declared measurement resolution.
 - Add a PvP setup test that gives the room two players and confirms both use the same ruleset id/hash and same movement/weapon rules. Reject or resync a client advertising a different hash.
-- Add a ruleset selector test that starts offline and online sessions in each mode, confirms A/B selection, and confirms default stays upstream until the acceptance gate is recorded.
+- Add a ruleset selector test that starts offline and online sessions in each mode, confirms A/B selection, and confirms the default is `valorant` with `upstream` still selectable.
 
 ### Commands for implementation follow-up
 
@@ -138,7 +142,7 @@ The repo names a live calibration and default flip but does not specify numeric 
 - Mouse look: 3 paired 360 measurements; median physical distance differs by at most 0.5%, and AimVal raw-count yaw differs from the formula by at most one count-equivalent.
 - Movement: all measured stance totals differ by at most 2% over the fixed two-second route; stance transitions and per-tick samples stay within the capture's spatial resolution and no systematic state mismatch appears.
 - Spread/recoil: at least 3 independent groups per weapon/state. Compare median and 90th-percentile angular error; both must be within 10% of Valorant's sample statistic, and state ordering must match. If sample uncertainty exceeds 10%, collect more samples instead of passing.
-- Tagging: hit-induced velocity change and recovery duration match the measured median within 10% over 3 repetitions per tested stance. If not measured in Valorant, keep this gate open and retain upstream default.
+- Tagging: hit-induced velocity change and recovery duration match the measured median within 10% over 3 repetitions per tested stance. If not measured in Valorant, keep this gate open as a named follow-up; the default already moved to `valorant` on 2026-12-04.
 - Feel: Ryan reports no consistent preference for the Valorant reference in the reversed-order A/B, or names and resolves the remaining discrepancy. A subjective pass cannot override a failed numerical gate.
 - Scope: each feature AimVal exposes in default play must be either measured and marked verified or explicitly declared out of F4 scope. Ability timings cannot be silently claimed as calibrated while M8 remains unimplemented.
 - Regression: upstream golden traces remain unchanged and pass under the explicit upstream ruleset. The ruleset hash in PvP room setup is identical for both peers.
