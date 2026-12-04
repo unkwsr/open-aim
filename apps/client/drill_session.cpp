@@ -254,6 +254,13 @@ void DrillShotEffects::expire(double seconds)
     });
 }
 
+void DrillShotEffects::clear()
+{
+    tracers_.clear();
+    decals_.clear();
+    bursts_.clear();
+}
+
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
@@ -677,7 +684,7 @@ SessionPresentation DrillSession::presentation() const
     out.crosshair.hit = hit_feedback();
     out.effects = &shot_effects_;
     out.kills = kill_events_;
-    out.result = &result();
+    out.result.emplace(id(), result());
     auto& h = out.hud;
     const auto& r = round();
     const auto& p = r.player();
@@ -791,7 +798,7 @@ av::InputSample DrillSession::scripted_input(const PlayerSettings& player,
     return sample;
 }
 
-DrillResult save_drill_result(const Drill& drill, const av::sim::DrillResult& result,
+DrillResult save_drill_result(std::string_view id, const av::sim::DrillResult& result,
                               const fs::path& history_dir)
 {
     DrillResult summary{result.time, result.score, result.hit_rate()};
@@ -808,10 +815,10 @@ DrillResult save_drill_result(const Drill& drill, const av::sim::DrillResult& re
     }
     DrillHistory history(history_dir);
     if (result.complete) {
-        history.append(drill.id, result);
+        history.append(id, result);
     }
     for (std::size_t i = 0; i < rank_ids.size(); ++i) {
-        if (const auto best = history.record(drill.id, rank_ids[i])) {
+        if (const auto best = history.record(id, rank_ids[i])) {
             summary.best_scores[i] = best->score;
         }
     }

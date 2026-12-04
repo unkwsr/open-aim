@@ -631,7 +631,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
     };
     bool record_saved = false;
-    const auto show_results = [&](const av::sim::DrillResult& result) {
+    const auto show_results = [&](const SessionPresentation::Result& run) {
+        const auto& result = run.stats;
         const auto fallback_summary = [&] {
             DrillResult summary{result.time, result.score, result.hit_rate()};
             summary.kills = result.kills;
@@ -648,10 +649,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else {
                 const auto history = options.play_test
                     ? options.output->parent_path() / "history" : std::filesystem::path();
-                menus->results(save_drill_result(menus->selected(), result, history));
+                menus->results(save_drill_result(run.id, result, history));
                 if (options.play_test) {
                     av::sim::DrillHistory reopened(history);
-                    record_saved = reopened.record(menus->selected().id, result.rank).has_value();
+                    record_saved = reopened.record(run.id, result.rank).has_value();
                 }
             }
         } catch (const std::exception& error) {
@@ -905,6 +906,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 map_pack(root, map_id), map_sky(root, map_id));
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
                             drill_draw->reset(connection.map);
+                            kill_banner.emplace(renderer.device(), root);
                             online_bodies.emplace(av::sim::DrillBodies::load(
                                 root / "data/rulesets/upstream-drills.json"));
                             equipped = select_drill_skin(root, weapon,
@@ -920,6 +922,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         slot_viewmodels[0] = viewmodel;
                         slot_skins[0] = equipped;
                         audio.emplace(root, playback, equipped.id);
+                        audio->mixer.volume(menus->settings().volume * menus->ui_prefs().sfx_volume);
                         audio->preload(connection.weapon, equipped.id);
                         (void)audio->start_ambience(connection.map);
                         // A cold map can outlast the short join token.
@@ -956,7 +959,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             if (action == MenuAction::finish) {
                 if (drill) {
-                    show_results(drill->result());
+                    show_results({drill->id(), drill->result()});
                 }
             } else if (action == MenuAction::leave) {
                 if (audio) audio->stop_ambience();
@@ -1188,7 +1191,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             previous_frame_time = now;
             drill->advance(elapsed, audio ? &*audio : nullptr);
             const double alpha = drill->alpha();
-            presentation = drill->presentation();
+            presentation.emplace(drill->presentation());
             fired = drill->fired();
             if (options.switch_test && previous_slot != drill->active_slot()) {
                 switch_timings.push_back({{"slot", drill->active_slot()},
@@ -1238,7 +1241,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             fired = online->step(game_input, menus->settings(), settings,
                 static_cast<double>(now - previous_frame_time) / 1e9,
-                seen, options.capture && window.focused(), &*audio);
+                seen, options.capture && window.focused(), audio ? &*audio : nullptr);
             frame.drill_seconds = online->seconds();
             previous_frame_time = now;
             const auto& client = online->client();
@@ -1326,7 +1329,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 menus->settings().show_network_rtt, menus->settings().show_packet_loss};
             frame.weapon = online->weapon_view(alpha);
             const auto remote = ready ? online->remote_view() : std::nullopt;
-            presentation = online->presentation(frame.map_camera, remote);
+            presentation.emplace(online->presentation(frame.map_camera, remote));
             frame.kill_skin = slot_skins[presentation->slot].id;
             if (remote) {
                 frame.remote_view = remote->time;
@@ -1386,7 +1389,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             draw(frame);
         }
         ++id;
-        if (presentation && presentation->result && presentation->result->complete) {
+        if (presentation && presentation->result && presentation->result->stats.complete) {
             stop_render_thread();
             (void)input.drain(false);
             show_results(*presentation->result);

@@ -406,7 +406,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             last_spring_yaw_ = view_.yaw;
             last_spring_pitch_ = view_.pitch;
             ads_toggled_ = false;
-            shot_effects_ = {};
+            shot_effects_.clear();
             if (audio) audio->reset_equip();
             round_ = round;
         }
