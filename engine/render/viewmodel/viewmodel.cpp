@@ -15,7 +15,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -44,6 +46,7 @@ struct Vertex {
 
 struct Material {
     std::array<ID3D11ShaderResourceView*, 6> textures{};
+    std::array<ID3D11ShaderResourceView*, 6> valorant_textures{};
     glm::vec4 tint{1};
     glm::vec4 values{1, 1, .85f, 0};
     glm::vec4 emissive{0};
@@ -67,6 +70,13 @@ struct Mesh {
     bool arms{};
 };
 
+struct LocalLightConstants {
+    glm::vec4 position_radius{0};
+    glm::vec4 color{0};
+    glm::vec4 direction_outer{0, 0, 0, -1};
+    glm::vec4 inner{1, 0, 0, 0};
+};
+
 struct Constants {
     std::array<glm::mat4, 256> palette{};
     glm::mat4 projection;
@@ -75,6 +85,15 @@ struct Constants {
     glm::vec4 emissive;
     glm::vec4 surface;
     glm::vec4 iridescence;
+    glm::vec4 lighting_flags{0};
+    glm::vec4 sun_direction{0.514496f, 0.857493f, 0.0f, 0.0f};
+    glm::vec4 sun_color{1.6f, 1.42f, 1.19f, 0.0f};
+    glm::vec4 sky_light{0.55f, 0.62f, 0.72f, 0.0f};
+    glm::vec4 sky_up{0, 1, 0, 0};
+    std::array<float, 16> view_to_world{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    std::array<float, 16> shadow_matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    glm::vec4 shadow_params{0};
+    std::array<LocalLightConstants, 4> locals{};
 };
 
 void require(HRESULT status, const char* action)
@@ -110,41 +129,113 @@ ComPtr<ID3D11Buffer> buffer(ID3D11Device* device, unsigned bytes, unsigned bindi
     return result;
 }
 
-ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Texture& texture,
-                                        bool color, bool flip)
+struct ViewTexture {
+    ComPtr<ID3D11ShaderResourceView> legacy;
+    ComPtr<ID3D11ShaderResourceView> mipped;
+
+    ID3D11ShaderResourceView* enhanced() const
+    {
+        return mipped ? mipped.Get() : legacy.Get();
+    }
+};
+
+float srgb_to_linear(float value)
+{
+    return value <= .04045f ? value / 12.92f : std::pow((value + .055f) / 1.055f, 2.4f);
+}
+
+ViewTexture upload(ID3D11Device* device, const assets::Texture& texture,
+                   bool color, bool flip)
 {
     if (texture.format != assets::TextureFormat::rgba8 || texture.mips.empty()) {
         throw std::runtime_error("Expected RGBA8 viewmodel texture");
     }
+    assets::Texture chain = texture;
+    if (flip) {
+        for (auto& mip : chain.mips) {
+            const unsigned pitch = mip.width * 4;
+            std::vector<std::uint8_t> flipped(mip.bytes.size());
+            for (unsigned row = 0; row < mip.height; ++row) {
+                std::copy_n(mip.bytes.data() + (mip.height - 1 - row) * pitch, pitch,
+                            flipped.data() + row * pitch);
+            }
+            mip.bytes = std::move(flipped);
+        }
+    }
+    const bool build_mips = chain.mips.size() == 1 &&
+        (chain.mips.front().width > 1 || chain.mips.front().height > 1);
+    if (build_mips) {
+        static const auto linear = [] {
+            std::array<float, 256> values{};
+            for (unsigned i = 0; i < values.size(); ++i) {
+                values[i] = srgb_to_linear(i / 255.0f);
+            }
+            return values;
+        }();
+        while (chain.mips.back().width > 1 || chain.mips.back().height > 1) {
+            const auto& src = chain.mips.back();
+            assets::TextureMip dst{std::max(1u, src.width / 2), std::max(1u, src.height / 2), {}};
+            dst.bytes.resize(std::size_t{dst.width} * dst.height * 4);
+            for (unsigned y = 0; y < dst.height; ++y) {
+                const unsigned y0 = y * src.height / dst.height;
+                const unsigned y1 = (y + 1) * src.height / dst.height;
+                for (unsigned x = 0; x < dst.width; ++x) {
+                    const unsigned x0 = x * src.width / dst.width;
+                    const unsigned x1 = (x + 1) * src.width / dst.width;
+                    const float count = static_cast<float>((x1 - x0) * (y1 - y0));
+                    std::array<float, 4> sum{};
+                    for (unsigned sy = y0; sy < y1; ++sy) {
+                        for (unsigned sx = x0; sx < x1; ++sx) {
+                            const auto offset = (std::size_t{sy} * src.width + sx) * 4;
+                            for (unsigned c = 0; c < 4; ++c) {
+                                const auto sample = src.bytes[offset + c];
+                                sum[c] += color && c < 3 ? linear[sample] : sample / 255.0f;
+                            }
+                        }
+                    }
+                    const auto offset = (std::size_t{y} * dst.width + x) * 4;
+                    for (unsigned c = 0; c < 4; ++c) {
+                        float value = sum[c] / count;
+                        if (color && c < 3) {
+                            value = value <= .0031308f ? value * 12.92f :
+                                1.055f * std::pow(value, 1.0f / 2.4f) - .055f;
+                        }
+                        dst.bytes[offset + c] = static_cast<std::uint8_t>(std::lround(value * 255));
+                    }
+                }
+            }
+            chain.mips.push_back(std::move(dst));
+        }
+    }
     D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = texture.mips.front().width;
-    desc.Height = texture.mips.front().height;
-    desc.MipLevels = static_cast<UINT>(texture.mips.size());
+    desc.Width = chain.mips.front().width;
+    desc.Height = chain.mips.front().height;
+    desc.MipLevels = static_cast<UINT>(chain.mips.size());
     desc.ArraySize = desc.SampleDesc.Count = 1;
     desc.Format = color ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     desc.Usage = D3D11_USAGE_IMMUTABLE;
     std::vector<D3D11_SUBRESOURCE_DATA> data;
-    std::vector<std::vector<std::uint8_t>> flipped(texture.mips.size());
-    for (std::size_t i = 0; i < texture.mips.size(); ++i) {
-        const auto& mip = texture.mips[i];
-        const unsigned pitch = mip.width * 4;
-        const auto* pixels = mip.bytes.data();
-        if (flip) {
-            flipped[i].resize(mip.bytes.size());
-            for (unsigned row = 0; row < mip.height; ++row) {
-                std::copy_n(pixels + (mip.height - 1 - row) * pitch, pitch,
-                            flipped[i].data() + row * pitch);
-            }
-            pixels = flipped[i].data();
-        }
-        data.push_back({pixels, pitch, 0});
+    data.reserve(chain.mips.size());
+    for (const auto& mip : chain.mips) {
+        data.push_back({mip.bytes.data(), mip.width * 4, 0});
     }
     ComPtr<ID3D11Texture2D> gpu;
     require(device->CreateTexture2D(&desc, data.data(), &gpu), "Upload viewmodel texture");
-    ComPtr<ID3D11ShaderResourceView> view;
-    require(device->CreateShaderResourceView(gpu.Get(), nullptr, &view), "View viewmodel texture");
-    return view;
+    ViewTexture result;
+    require(device->CreateShaderResourceView(gpu.Get(), nullptr, &result.mipped),
+            "View viewmodel texture");
+    if (build_mips) {
+        D3D11_SHADER_RESOURCE_VIEW_DESC legacy_desc{};
+        result.mipped->GetDesc(&legacy_desc);
+        legacy_desc.Texture2D.MipLevels = 1;
+        require(device->CreateShaderResourceView(gpu.Get(), &legacy_desc, &result.legacy),
+                "Create legacy viewmodel texture view");
+    } else {
+        result.legacy = result.mipped;
+        result.mipped.Reset();
+    }
+    return result;
 }
 
 glm::vec4 vector4(const json& spec)
@@ -478,6 +569,8 @@ struct Viewmodel::Impl {
     ComPtr<ID3D11Buffer> constants;
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11SamplerState> clamped;
+    ComPtr<ID3D11SamplerState> valorant_sampler;
+    ComPtr<ID3D11SamplerState> valorant_clamped;
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11BlendState> blend;
     ComPtr<ID3D11DepthStencilState> blend_depth;
@@ -509,7 +602,7 @@ struct Viewmodel::Impl {
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
-    std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> textures;
+    std::unordered_map<std::string, ViewTexture> textures;
     std::unique_ptr<vfx::System> effects;
 };
 
@@ -615,7 +708,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
 
-    const auto texture = [&](std::string name, bool color, std::array<std::uint8_t, 4> fallback) {
+    const auto texture = [&](std::string name, bool color,
+                             std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
         const bool has_name = !name.empty();
         if (name.starts_with('/')) {
             name.erase(0, 1);
@@ -625,7 +719,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         const auto key = has_name ? name + (color ? ":color" : ":linear")
             : std::to_string(fallback[0]) + ":" + std::to_string(fallback[2]);
         if (const auto it = textures.find(key); it != textures.end()) {
-            return it->second.Get();
+            return it->second;
         }
         const auto found = std::ranges::find(pack.images, name, &assets::PackedImage::name);
         if (has_name && found == pack.images.end()) {
@@ -636,7 +730,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         const bool flip = name.starts_with("aim-viewmodel/gaia-vandal-white-") ||
                           name.starts_with("aim-viewmodel/damascus-karambit-");
         return textures.emplace(key, upload(gpu, has_name ? found->texture : solid, color, flip))
-            .first->second.Get();
+            .first->second;
     };
 
     // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
@@ -689,13 +783,17 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 }
             }
             const bool linear_glow = sigil != settings.end() || glow.find("-orm.") != std::string::npos;
-            mat.textures = {texture(color, true, {255, 255, 255, 255}),
-                            texture(normal, false, {128, 128, 255, 255}),
-                            texture(orm, false, {255, 255, 255, 255}),
-                            texture(glow, !linear_glow, {255, 255, 255, 255}),
-                            texture(maps.value("iridescenceMask", ""), false, {0, 0, 0, 255}),
-                            texture(maps.value("iridescenceGradient", ""), true,
-                                    {255, 255, 255, 255})};
+            const std::array<const ViewTexture*, 6> bound{
+                &texture(color, true, {255, 255, 255, 255}),
+                &texture(normal, false, {128, 128, 255, 255}),
+                &texture(orm, false, {255, 255, 255, 255}),
+                &texture(glow, !linear_glow, {255, 255, 255, 255}),
+                &texture(maps.value("iridescenceMask", ""), false, {0, 0, 0, 255}),
+                &texture(maps.value("iridescenceGradient", ""), true, {255, 255, 255, 255})};
+            for (std::size_t slot = 0; slot < bound.size(); ++slot) {
+                mat.textures[slot] = bound[slot]->legacy.Get();
+                mat.valorant_textures[slot] = bound[slot]->enhanced();
+            }
         }
         return result;
     };
@@ -737,7 +835,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 vfx::parse_descriptor(read_json(root / entry->vfx), entry->chroma),
                 parse(blob(pack, stem + ".vfx.json")), blob(pack, stem + ".vfx.bin").bytes,
                 [&](const std::string& name, bool color) {
-                    return texture(name, color, {255, 255, 255, 255});
+                    return texture(name, color, {255, 255, 255, 255}).legacy.Get();
                 });
         }
     }
@@ -770,6 +868,14 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     require(gpu->CreateSamplerState(&sampling, &sampler), "Create viewmodel sampler");
     sampling.AddressU = sampling.AddressV = sampling.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
     require(gpu->CreateSamplerState(&sampling, &clamped), "Create viewmodel clamp sampler");
+    sampling.Filter = D3D11_FILTER_ANISOTROPIC;
+    sampling.MaxAnisotropy = D3D11_REQ_MAXANISOTROPY;
+    sampling.MipLODBias = -.5f;
+    require(gpu->CreateSamplerState(&sampling, &valorant_clamped),
+            "Create viewmodel detail clamp sampler");
+    sampling.AddressU = sampling.AddressV = sampling.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    require(gpu->CreateSamplerState(&sampling, &valorant_sampler),
+            "Create viewmodel detail sampler");
     D3D11_RASTERIZER_DESC rasterizer{};
     rasterizer.FillMode = D3D11_FILL_SOLID;
     rasterizer.CullMode = D3D11_CULL_NONE;
@@ -1004,6 +1110,28 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     const auto vertical = 2 * std::atan(std::tan(fov * .5f) / reference_aspect);
     Constants cb{};
     cb.projection = glm::perspectiveRH_ZO(vertical, aspect, .01f, 20.f);
+    if (input.valorant_lighting) {
+        const auto& ml = input.map_lighting;
+        const bool has_shadow = ml.valid && ml.shadow_view && ml.shadow_sampler;
+        cb.lighting_flags = {1.f, ml.valid ? static_cast<float>(ml.local_count) : 0.f,
+                             has_shadow ? 1.f : 0.f, 0.f};
+        cb.sun_direction = {ml.sun_direction[0], ml.sun_direction[1], ml.sun_direction[2], 0.f};
+        cb.sun_color = {ml.sun_color[0], ml.sun_color[1], ml.sun_color[2], 0.f};
+        cb.sky_light = {ml.sky_color[0], ml.sky_color[1], ml.sky_color[2], 0.f};
+        cb.sky_up = {ml.sky_up[0], ml.sky_up[1], ml.sky_up[2], 0.f};
+        cb.view_to_world = ml.view_to_world;
+        cb.shadow_matrix = ml.shadow_matrix;
+        cb.shadow_params = {ml.shadow_params[0], ml.shadow_params[1], ml.shadow_params[2], 0.f};
+        for (unsigned i = 0; i < ml.local_count && i < cb.locals.size(); ++i) {
+            const auto& src = ml.locals[i];
+            cb.locals[i].position_radius = {src.position[0], src.position[1], src.position[2],
+                                            src.inv_radius2};
+            cb.locals[i].color = {src.color[0], src.color[1], src.color[2], 0.f};
+            cb.locals[i].direction_outer = {src.direction[0], src.direction[1], src.direction[2],
+                                            src.outer_cos};
+            cb.locals[i].inner = {src.inner_cos, 0.f, 0.f, 0.f};
+        }
+    }
 
     context->OMSetRenderTargets(1, &target, depth.Get());
     context->OMSetDepthStencilState(nullptr, 0);
@@ -1018,8 +1146,14 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     context->PSSetShader(ps.Get(), nullptr, 0);
     context->VSSetConstantBuffers(0, 1, constants.GetAddressOf());
     context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
-    const std::array<ID3D11SamplerState*, 2> samplers{sampler.Get(), clamped.Get()};
-    context->PSSetSamplers(0, 2, samplers.data());
+    const std::array<ID3D11SamplerState*, 3> samplers{
+        input.valorant_lighting ? valorant_sampler.Get() : sampler.Get(),
+        input.valorant_lighting ? valorant_clamped.Get() : clamped.Get(),
+        input.valorant_lighting ? input.map_lighting.shadow_sampler : nullptr};
+    context->PSSetSamplers(0, 3, samplers.data());
+    ID3D11ShaderResourceView* shadow_srv =
+        input.valorant_lighting ? input.map_lighting.shadow_view : nullptr;
+    context->PSSetShaderResources(6, 1, &shadow_srv);
     for (const auto& m : meshes) {
         const auto& rig = m.arms ? arms : gun;
         const auto& world = m.arms ? aw : gw;
@@ -1042,7 +1176,9 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.surface.z = effects ? 1.f : 0.f;
             cb.iridescence = group.material.iridescence;
             context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
-            context->PSSetShaderResources(0, 6, group.material.textures.data());
+            const auto& bound_textures =
+                input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
+            context->PSSetShaderResources(0, 6, bound_textures.data());
             context->DrawIndexed(group.count, group.first, 0);
         }
     }
@@ -1082,7 +1218,9 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.surface = group.material.surface;
                 cb.iridescence = group.material.iridescence;
                 context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
-                context->PSSetShaderResources(0, 6, group.material.textures.data());
+                const auto& bound_textures =
+                    input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
+                context->PSSetShaderResources(0, 6, bound_textures.data());
                 context->DrawIndexed(group.count, group.first, 0);
             }
         }
@@ -1102,6 +1240,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         }
         effects->draw(context, effect_frame);
     }
+    ID3D11ShaderResourceView* null_shadow = nullptr;
+    context->PSSetShaderResources(6, 1, &null_shadow);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
     context->OMSetDepthStencilState(nullptr, 0);
 }

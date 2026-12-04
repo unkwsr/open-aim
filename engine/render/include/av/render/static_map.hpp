@@ -59,6 +59,30 @@ struct MapDrawStats {
     unsigned triangles{};
 };
 
+struct ViewmodelLocalLight {
+    std::array<float, 3> position{};
+    float inv_radius2{};
+    std::array<float, 3> color{};
+    float outer_cos{-1.0f};
+    std::array<float, 3> direction{};
+    float inner_cos{1.0f};
+};
+
+struct ViewmodelLighting {
+    bool valid{};
+    std::array<float, 3> sun_direction{0.514496f, 0.857493f, 0.0f};
+    std::array<float, 3> sun_color{1.6f, 1.42f, 1.19f};
+    std::array<float, 3> sky_color{0.55f, 0.62f, 0.72f};
+    std::array<float, 3> sky_up{0.0f, 1.0f, 0.0f};
+    std::array<float, 16> view_to_world{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    std::array<float, 16> shadow_matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    std::array<float, 3> shadow_params{};
+    ID3D11ShaderResourceView* shadow_view{};
+    ID3D11SamplerState* shadow_sampler{};
+    std::array<ViewmodelLocalLight, 4> locals{};
+    unsigned local_count{};
+};
+
 using MapOpaquePass = std::function<void(ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                                          unsigned, unsigned)>;
 
@@ -88,6 +112,9 @@ public:
                                     const MapEnvironment& environment, const MapVideo& video,
                                     bool use_pvs = true, int extra_batch = -1,
                                     const MapOpaquePass& opaque = {});
+    [[nodiscard]] ViewmodelLighting viewmodel_lighting(const MapCamera& camera,
+                                                       const MapEnvironment& environment,
+                                                       const MapVideo& video) const;
 
 private:
     struct Impl;

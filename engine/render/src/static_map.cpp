@@ -368,6 +368,53 @@ Float4 scaled(const Float3& rgb, float factor)
     return {rgb[0] * factor, rgb[1] * factor, rgb[2] * factor, 0};
 }
 
+Float3 scaled3(const Float3& rgb, float factor)
+{
+    return {rgb[0] * factor, rgb[1] * factor, rgb[2] * factor};
+}
+
+XMMATRIX camera_view_matrix(const MapCamera& camera)
+{
+    const auto direction = map_forward(camera.yaw, camera.pitch);
+    const auto forward = XMVectorSet(direction[0], direction[1], direction[2], 0);
+    const auto eye = XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1);
+    const auto up = XMVectorSet(0, 1, 0, 0);
+    auto view = XMMatrixLookToRH(eye, forward, up);
+    if (camera.roll != 0) {
+        view = view * XMMatrixRotationZ(camera.roll);
+    }
+    return view;
+}
+
+template<std::size_t N>
+unsigned collect_local_lights(const Lighting& lights, const Float3& eye,
+                              std::array<const Light*, N>& out)
+{
+    using Scored = std::pair<float, const Light*>;
+    std::array<Scored, N> ranked{};
+    for (const auto& light : lights.locals) {
+        const float x = light.position[0] - eye[0];
+        const float y = light.position[1] - eye[1];
+        const float z = light.position[2] - eye[2];
+        const float d2 = x * x + y * y + z * z;
+        if (d2 <= light.radius * light.radius) {
+            const float score = light.intensity / std::max(1.0f, d2);
+            const auto pos = std::ranges::find_if(ranked, [&](const auto& c) { return score > c.first; });
+            if (pos != ranked.end()) {
+                std::move_backward(pos, ranked.end() - 1, ranked.end());
+                *pos = {score, &light};
+            }
+        }
+    }
+    unsigned count = 0;
+    for (const auto& [score, light] : ranked) {
+        if (light) {
+            out[count++] = light;
+        }
+    }
+    return count;
+}
+
 // openVaim app/site/next/js/BiMsX6Xn.js:4164 (f74986c), dL local light slots.
 void select_local_lights(FrameConstants& frame, const Lighting& lights, const Float3& eye)
 {
@@ -984,10 +1031,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     const auto forward = XMVectorSet(direction[0], direction[1], direction[2], 0);
     const auto eye = XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1);
     const auto up = XMVectorSet(0, 1, 0, 0);
-    auto view = XMMatrixLookToRH(eye, forward, up);
-    if (camera.roll != 0) {
-        view = view * XMMatrixRotationZ(camera.roll);
-    }
+    const auto view = camera_view_matrix(camera);
     const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
     const float aspect = static_cast<float>(w) / static_cast<float>(h);
     const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2, aspect, .1f, 200);
@@ -1119,6 +1163,50 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         context->OMSetRenderTargets(1, &output, nullptr);
     }
     return stats;
+}
+
+ViewmodelLighting StaticMap::viewmodel_lighting(const MapCamera& camera,
+                                                const MapEnvironment& environment,
+                                                const MapVideo& video) const
+{
+    const auto& m = *impl_;
+    ViewmodelLighting result;
+    result.valid = true;
+    const auto view = camera_view_matrix(camera);
+    const auto to_view_vec = [&](const Float3& v, bool point) {
+        const auto vec = XMVectorSet(v[0], v[1], v[2], point ? 1.0f : 0.0f);
+        const auto out = point ? XMVector3TransformCoord(vec, view)
+                               : XMVector3Normalize(XMVector3TransformNormal(vec, view));
+        XMFLOAT3 stored;
+        XMStoreFloat3(&stored, out);
+        return Float3{stored.x, stored.y, stored.z};
+    };
+    result.sun_direction = to_view_vec(m.lighting.sun.direction, false);
+    result.sun_color = scaled3(m.lighting.sun.color, m.lighting.sun.intensity * environment.key);
+    result.sky_color = scaled3(m.lighting.sky.color, m.lighting.sky.intensity * environment.ambient);
+    result.sky_up = to_view_vec({0.0f, 1.0f, 0.0f}, false);
+    XMFLOAT4X4 inv_view{};
+    XMStoreFloat4x4(&inv_view, XMMatrixInverse(nullptr, view));
+    std::copy_n(&inv_view.m[0][0], 16, result.view_to_world.begin());
+    std::copy_n(&m.shadow_matrix.m[0][0], 16, result.shadow_matrix.begin());
+    result.shadow_params = {shadow_bias, shadow_normal_bias, 1.0f / shadow_size};
+    if (video.shadows && m.shadow_ready) {
+        result.shadow_view = m.shadow_view.Get();
+        result.shadow_sampler = m.shadow_sampler.Get();
+    }
+    std::array<const Light*, 4> nearby{};
+    result.local_count = collect_local_lights(m.lighting, camera.eye, nearby);
+    for (unsigned i = 0; i < result.local_count; ++i) {
+        const auto* light = nearby[i];
+        auto& dst = result.locals[i];
+        dst.position = to_view_vec(light->position, true);
+        dst.inv_radius2 = 1.0f / (light->radius * light->radius);
+        dst.color = scaled3(light->color, std::min(12.0f, light->intensity * .03f));
+        dst.outer_cos = light->outer;
+        dst.direction = to_view_vec(light->direction, false);
+        dst.inner_cos = light->inner;
+    }
+    return result;
 }
 
 }
