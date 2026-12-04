@@ -546,6 +546,9 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             desired_slot_.reset();
             shot_effects_.clear();
             predicted_ids_ = {};
+            enemy_audio_ids_ = {};
+            hit_audio_shot_ = 0;
+            hit_audio_head_ = false;
             confirmed_hit_until_ = 0;
             sight_tracker_.reset();
             enemy_visible_on_minimap_ = false;
@@ -627,7 +630,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         if (round_ && audio) {
             const auto& movement = client_.predicted().movement;
             audio->step(movement, rules_.interpolate(movement, movement, 1),
-                        loadout_.weapon(), gun_, shots_, alternate, swaps_);
+                        loadout_.weapon(), gun_, shots_, alternate, swaps_,
+                        walk_held_ || crouch_held_);
         }
         input.buttons &= static_cast<std::uint32_t>(MoveButton::crouch) |
                          static_cast<std::uint32_t>(MoveButton::walk);
@@ -667,12 +671,38 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
     if (!client_.id() || self == snapshot.players.end()) return;
     const auto seat = static_cast<std::size_t>(self - snapshot.players.begin());
     const auto vector = [](const EventPoint& p) { return av::sim::Vec3{p[0], p[1], p[2]}; };
+    using av::audio::Cue;
+    auto listener = client_.predicted().movement;
+    listener.view = {view_.yaw * radians, view_.pitch * radians};
+    const auto pose = rules_.interpolate(listener, listener, 1);
+    if (audio) audio->listen(pose);
+    const auto positioned = [&](Cue cue, std::string_view weapon, const EventPoint& origin) {
+        const auto point = vector(origin);
+        auto ray_end = point;
+        if (cue != Cue::enemy) ray_end.y += rules_.capsule().radius;
+        const bool occluded = audio->bank().occlusion_enabled() && connection_.terrain &&
+            !duel_visible(connection_.terrain->projectiles, pose.eye, ray_end);
+        audio->positioned(cue, weapon, point, occluded);
+    };
     for (const auto& event : client_.take_events(tick_)) {
         if (event.generation != snapshot.generation) continue;
         if (const auto* shot = std::get_if<ShotEvent>(&event.payload)) {
             const bool predicted = shot->shooter == seat &&
                 predicted_ids_[shot->shot % predicted_ids_.size()] == shot->shot;
             shot_effects_.add_authoritative(*shot, seconds(), predicted);
+            if (audio && shot->shooter != seat && !shot->contactOnly) {
+                auto& heard = enemy_audio_ids_[shot->shot % enemy_audio_ids_.size()];
+                if (heard != shot->shot) {
+                    heard = shot->shot;
+                    positioned(Cue::enemy, slot_weapon(int(shot->slot) - 1), shot->origin);
+                }
+            }
+        } else if (const auto* foley = std::get_if<FoleyEvent>(&event.payload);
+                   audio && foley && foley->seat != seat) {
+            constexpr std::array cues{Cue::jump, Cue::land, Cue::reload, Cue::equip, Cue::step};
+            const auto cue = cues[static_cast<unsigned>(foley->cue)];
+            const auto slot = snapshot.players[foley->seat].weapon.slot;
+            positioned(cue, slot ? slot_weapon(int(slot) - 1) : start_weapon(), foley->position);
         } else if (const auto* hit = std::get_if<HitEvent>(&event.payload); hit && hit->damage) {
             if (hit->victim == seat) {
                 shot_effects_.damage_from(vector(hit->origin), seconds());
@@ -693,6 +723,34 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             kills_.push_back({seconds(), kill->headshot, kill_streak_, kill->skin});
             if (audio) audio->confirm_kill(kill->weapon, kill->skin, kill_streak_);
         }
+    }
+    if (audio) round_audio(*audio, snapshot);
+}
+
+void OnlineSession::round_audio(DrillAudio& audio, const av::net::Snapshot& snapshot)
+{
+    using av::audio::Cue;
+    using av::net::DuelPhase;
+    if (!snapshot.duel || !snapshot.duel->round) return;
+    const auto& duel = *snapshot.duel;
+    if (audio_generation_ != snapshot.generation) {
+        audio_generation_ = snapshot.generation;
+        countdown_second_.reset();
+        fight_cue_played_ = result_cue_played_ = false;
+    }
+    if (duel.phase == DuelPhase::freeze && duel.deadline > snapshot.tick) {
+        const auto second = (duel.deadline - snapshot.tick - 1) / av::net::tickRate + 1;
+        if (countdown_second_ != second) {
+            countdown_second_ = second;
+            audio.round_cue(Cue::countdown);
+        }
+    }
+    if (duel.phase == DuelPhase::fight && !std::exchange(fight_cue_played_, true)) {
+        audio.round_cue(Cue::fight);
+    }
+    if (duel.result.round == duel.round && duel.result.winner &&
+        !std::exchange(result_cue_played_, true)) {
+        audio.round_cue(duel.result.winner == duel.slot + 1 ? Cue::win : Cue::loss);
     }
 }
 

@@ -1,7 +1,11 @@
 #include "drill_audio.hpp"
+#include "av/core/log.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <format>
 #include <map>
 
 namespace aimval {
@@ -17,14 +21,46 @@ glm::vec3 position(av::sim::Vec3 value)
 DrillAudio::DrillAudio(const std::filesystem::path& root, bool playback, std::string skin)
     : mixer(playback), bank_(root), skin_(std::move(skin))
 {
+    const auto* enabled = std::getenv("AIMVAL_AUDIO_TRACE");
+    trace_enabled_ = enabled && std::string_view(enabled) == "1";
+}
+
+void DrillAudio::trace(std::string message) const
+{
+    static const auto started = std::chrono::steady_clock::now();
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    av::log(av::LogLevel::debug, std::format("audio +{} ms {}", ms, message));
+}
+
+void DrillAudio::play(av::audio::Cue cue, std::string_view weapon, std::string_view skin,
+                      unsigned stage, std::optional<glm::vec3> source, av::audio::SpatialMix mix)
+{
+    const auto index = static_cast<unsigned>(cue);
+    ++requested[index];
+    if (source) ++remote_requested[index];
+    const bool started = bank_.play(mixer, cue, weapon, skin, stage, source, mix, false, true);
+    played[index] += started;
+    if (trace_enabled_) {
+        const auto p = source.value_or(listener_);
+        trace(std::format("{} {} weapon={} position=({:.3f},{:.3f},{:.3f}) "
+            "listener=({:.3f},{:.3f},{:.3f}) gain={:.3f} played={}",
+            source ? "remote" : "local", av::audio::cue_names[index], weapon,
+            p.x, p.y, p.z, listener_.x, listener_.y, listener_.z, mix.gain, started));
+    }
 }
 
 void DrillAudio::emit(av::audio::Cue cue, std::string_view weapon, unsigned stage)
 {
     const auto skin = skins_.find(weapon);
-    ++requested[static_cast<unsigned>(cue)];
-    played[static_cast<unsigned>(cue)] += bank_.play(
-        mixer, cue, weapon, skin != skins_.end() ? skin->second : skin_, stage);
+    play(cue, weapon, skin != skins_.end() ? skin->second : skin_, stage);
+}
+
+void DrillAudio::positioned(av::audio::Cue cue, std::string_view weapon,
+                            av::sim::Vec3 source, bool occluded)
+{
+    const auto point = position(source);
+    play(cue, weapon, {}, 1, point, bank_.spatial_mix(cue, listener_, point, occluded, weapon));
 }
 
 void DrillAudio::preload(std::string_view weapon, std::string skin)
@@ -35,7 +71,13 @@ void DrillAudio::preload(std::string_view weapon, std::string skin)
 
 void DrillAudio::set_volume(float master, float effects)
 {
-    mixer.volume(master * effects);
+    const auto gain = master * effects;
+    if (gain == volume_) return;
+    volume_ = gain;
+    mixer.volume(gain);
+    if (trace_enabled_) {
+        trace(std::format("volume master={:.3f} effects={:.3f} gain={:.3f}", master, effects, gain));
+    }
 }
 
 void DrillAudio::confirm_hit(std::string_view weapon, bool headshot)
@@ -45,14 +87,14 @@ void DrillAudio::confirm_hit(std::string_view weapon, bool headshot)
 
 void DrillAudio::confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage)
 {
-    const auto cue = av::audio::Cue::kill;
-    ++requested[static_cast<unsigned>(cue)];
-    played[static_cast<unsigned>(cue)] += bank_.play(mixer, cue, weapon, skin, stage);
+    play(av::audio::Cue::kill, weapon, skin, stage);
 }
 
 std::size_t DrillAudio::start_ambience(std::string_view map)
 {
-    return bank_.play_ambience(mixer, map);
+    const auto started = bank_.play_ambience(mixer, map);
+    if (trace_enabled_) trace(std::format("ambience map={} voices={}", map, started));
+    return started;
 }
 
 void DrillAudio::stop_ambience()
@@ -64,29 +106,39 @@ void DrillAudio::reset_equip() noexcept
 {
     equipped_ = false;
     step_time_ = 0;
+    reload_ = 0;
+    mixer.stop(av::audio::VoiceGroup::action);
+    mixer.stop(av::audio::VoiceGroup::remote_action);
+}
+
+void DrillAudio::listen(const av::sim::MovementPose& pose)
+{
+    const auto [yaw, pitch] = pose.view;
+    const auto horizontal = std::cos(pitch);
+    listener_ = position(pose.eye);
+    mixer.listener(listener_, {float(-std::sin(yaw) * horizontal),
+                   float(std::sin(pitch)), float(-std::cos(yaw) * horizontal)});
 }
 
 // Upstream app/site/next/js/OkAdunfX.js:841 @ f74986c (shot dispatch).
 void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::MovementPose& pose,
                       const av::sim::WeaponDefinition& definition,
                       const av::sim::WeaponState& gun, std::uint64_t shots, bool alternate,
-                      std::uint32_t swaps)
+                      std::uint32_t swaps, bool silent_movement)
 {
     using av::audio::Cue;
-    const auto [yaw, pitch] = pose.view;
-    const auto horizontal = std::cos(pitch);
-    mixer.listener(position(pose.eye), {float(-std::sin(yaw) * horizontal),
-                   float(std::sin(pitch)), float(-std::cos(yaw) * horizontal)});
+    listen(pose);
     const auto& weapon = definition.id;
-    if (!std::exchange(equipped_, true)) {
-        emit(Cue::equip, weapon);
+    const bool first_equip = !std::exchange(equipped_, true);
+    const bool swapped = swaps != equip_count_;
+    if (first_equip || swapped) emit(Cue::equip, weapon);
+    if (first_equip) {
         airborne_ = !player.grounded;
         airborne_height_ = pose.feet.y;
     }
     // Upstream weapon state publishes equipAt from equipTick, so one cue per slot switch.
     // Source: app/site/next/js/OkAdunfX.js:433 @ f74986c.
-    if (swaps != equip_count_) {
-        emit(Cue::equip, weapon);
+    if (swapped) {
         ++equip_cues;
         equip_count_ = swaps;
     }
@@ -104,7 +156,9 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         // Walk maxSpeed is 0.6 in the upstream movement rules.
         const auto walk = .6 * run;
         constexpr auto dt = av::sim::tick_seconds;
-        if (speed >= .6 * run && player.crouchAmount <= .5) {
+        if (silent_movement) {
+            step_time_ = 0;
+        } else if (speed >= walk && player.crouchAmount <= .5) {
             step_time_ += dt;
         } else {
             step_time_ = std::max(0.0, step_time_ - (speed < .5 * walk ? dt : 2 * dt));
@@ -120,7 +174,7 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
     const auto reload = gun.reloadEndTick;
     if (reload && reload != reload_) {
         emit(Cue::reload, weapon);
-    } else if (!reload && reload_) {
+    } else if (!reload && reload_ && !swapped) {
         mixer.stop(av::audio::VoiceGroup::action);
     }
     reload_ = reload;
@@ -167,14 +221,36 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     while (kills_ < result.kills) {
         emit(Cue::kill, weapon.id, static_cast<unsigned>(++kills_));
     }
+    for (const auto& bot : round.bots()) {
+        if (!bot.alive || !bot.armed || bot.body->shape != BodyShape::humanoid) continue;
+        const auto source = bot.position + bot.offset;
+        const std::string_view equipped = bot.body->weapon ? *bot.body->weapon : "vandal";
+        auto [entry, inserted] = actor_foley_.try_emplace(bot.id);
+        auto& foley = entry->second;
+        if (inserted || foley.born != bot.bornTick) {
+            foley = {round.tick(), bot.bornTick, 0, bot.airborne, bot.reloading};
+            positioned(Cue::equip, equipped, source);
+        }
+        if (foley.airborne != bot.airborne) {
+            positioned(bot.airborne ? Cue::jump : Cue::land, equipped, source);
+        }
+        if (bot.reloading && !foley.reloading) positioned(Cue::reload, equipped, source);
+        foley.tick = round.tick();
+        foley.airborne = bot.airborne;
+        foley.reloading = bot.reloading;
+        foley.step_time = bot.running ? foley.step_time + av::sim::tick_seconds : 0;
+        if (foley.step_time >= .29) {
+            foley.step_time -= .29;
+            positioned(Cue::step, equipped, source);
+        }
+    }
+    std::erase_if(actor_foley_, [&](const auto& entry) { return entry.second.tick != round.tick(); });
     for (const auto& shot : round.enemy_shots()) {
         const auto bot = bot_for(shot.id);
         if (bot != round.bots().end()) {
             const auto& equipped = bot->body->weapon;
-            ++requested[static_cast<unsigned>(Cue::enemy)];
-            played[static_cast<unsigned>(Cue::enemy)] += bank_.play(
-                mixer, Cue::enemy, equipped ? std::string_view(*equipped) : "vandal", {}, 1,
-                position(bot->position + bot->offset), static_cast<float>(shot.distance));
+            positioned(Cue::enemy, equipped ? std::string_view(*equipped) : "vandal",
+                       shot.origin);
         }
     }
 }

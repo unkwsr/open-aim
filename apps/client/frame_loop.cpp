@@ -619,7 +619,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         return menus ? menus->settings() : (options.player ? *options.player : default_player);
     };
     const auto update_audio_volume = [&] {
-        audio->set_volume(player_settings().volume, menus ? menus->ui_prefs().sfx_volume : 1.0f);
+        if (audio) {
+            audio->set_volume(player_settings().volume, menus ? menus->ui_prefs().sfx_volume : 1.0f);
+        }
     };
     audio.emplace(root, playback);
     update_audio_volume();
@@ -1621,10 +1623,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     }
     if (audio) {
         // Cues that resolved to a real file and started, so a play test can prove routing.
-        constexpr std::array cue_names{"fire", "alternate", "enemy", "equip", "reload", "body",
-                                       "head", "kill", "step", "land", "grid"};
-        for (unsigned i = 0; i < cue_names.size(); ++i) {
-            report["audio"]["played"][cue_names[i]] = audio->played[i];
+        for (unsigned i = 0; i < av::audio::cue_names.size(); ++i) {
+            report["audio"]["played"][av::audio::cue_names[i]] = audio->played[i];
+            report["audio"]["requested"][av::audio::cue_names[i]] = audio->requested[i];
+            report["audio"]["remote_requested"][av::audio::cue_names[i]] = audio->remote_requested[i];
         }
         for (const auto& skin : audio->bank().local_skins()) {
             if (skin.equip.empty() && skin.reload.empty()) {

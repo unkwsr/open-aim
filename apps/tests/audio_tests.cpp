@@ -209,6 +209,41 @@ TEST_CASE("Audio session applies both sliders before ambience and during playbac
     fs::remove(path);
 }
 
+TEST_CASE("Positioned footstep mixer pans and fades to silence at the configured range")
+{
+    if (!have_upstream()) return;
+    using av::audio::Cue;
+    const auto energy = [&](glm::vec3 position) {
+        aimval::DrillAudio audio(test::root, false);
+        audio.listen({});
+        const auto bed = audio.bank().resolve("aim-audio/default-weapons/vandal.ogg");
+        REQUIRE(bed);
+        REQUIRE(audio.mixer.play(*bed, 0, 1, {}, av::audio::VoiceGroup::ambience, 0, true));
+        audio.positioned(Cue::step, "", Vec3(position.x, position.y, position.z));
+        std::vector<float> samples(Mixer::sample_rate * Mixer::channels);
+        REQUIRE(audio.mixer.render(samples));
+        std::array<double, 2> channels{};
+        for (std::size_t i = 0; i < samples.size(); ++i) channels[i % 2] += std::abs(samples[i]);
+        return channels;
+    };
+    const auto config = av::read_json(test::root / "data/audio/duel-cues.json");
+    const auto range = config.at("spatial").at("range_m").at("step").get<float>();
+    const auto left = energy({-range / 4, 0, 0});
+    const auto right = energy({range / 4, 0, 0});
+    const auto farther = energy({range / 2, 0, 0});
+    CHECK(left[0] > left[1]);
+    CHECK(right[1] > right[0]);
+    CHECK(farther[1] == doctest::Approx(right[1] * 2 / 3));
+    CHECK(energy({range, 0, 0}) == std::array<double, 2>{});
+
+    const av::audio::Bank bank(test::root);
+    CHECK(bank.spatial_mix(Cue::step, {}, {0, 3, -6}, false).pitch > 1);
+    CHECK(bank.spatial_mix(Cue::step, {}, {0, -3, -6}, false).pitch < 1);
+    CHECK(bank.spatial_mix(Cue::equip, {}, {0, 0, -1}, false).gain == 0);
+    CHECK(bank.spatial_mix(Cue::enemy, {}, {0, 0, -60}, false, "phantom").gain == 0);
+    CHECK(bank.spatial_mix(Cue::enemy, {}, {0, 0, -60}, false, "vandal").gain > 0);
+}
+
 TEST_CASE("Map ambience matches extracted clips and stays outside gameplay voices")
 {
     namespace fs = std::filesystem;

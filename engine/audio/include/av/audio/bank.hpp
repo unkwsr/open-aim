@@ -4,6 +4,7 @@
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <random>
@@ -12,7 +13,20 @@
 
 namespace av::audio {
 
-enum class Cue { fire, alternate, enemy, equip, reload, body, head, kill, step, land, grid, count };
+enum class Cue {
+    fire, alternate, enemy, equip, reload, body, head, kill, step, land, grid,
+    jump, countdown, fight, win, loss, count
+};
+
+inline constexpr std::array<std::string_view, static_cast<unsigned>(Cue::count)> cue_names{
+    "fire", "alternate", "enemy", "equip", "reload", "body", "head", "kill", "step", "land", "grid",
+    "jump", "countdown", "fight", "win", "loss"
+};
+
+struct SpatialMix {
+    float gain = 1;
+    float pitch = 1;
+};
 
 struct Clip {
     std::string path;
@@ -48,8 +62,11 @@ public:
     [[nodiscard]] const std::vector<LocalSkin>& local_skins() const noexcept { return local_skins_; }
     void preload(Mixer& mixer, std::string_view weapon, std::string_view skin);
     bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
-              unsigned stage = 1, std::optional<glm::vec3> position = {}, float distance = 0,
-              bool preload = false);
+              unsigned stage = 1, std::optional<glm::vec3> position = {}, SpatialMix mix = {},
+              bool preload = false, bool stock_actions = false);
+    [[nodiscard]] bool occlusion_enabled() const { return occlusion_enabled_; }
+    [[nodiscard]] SpatialMix spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source,
+                                         bool occluded, std::string_view weapon = {}) const;
     std::size_t play_ambience(Mixer& mixer, std::string_view map);
 
 private:
@@ -66,6 +83,11 @@ private:
     std::map<std::string, std::vector<AmbientEmitter>, std::less<>> ambience_;
     std::vector<Clip> arcane_fire_, arcane_equip_, arcane_reload_;
     std::vector<std::vector<Clip>> primordium_reload_;
+    std::array<Clip, cue_names.size()> extra_clips_;
+    std::array<float, cue_names.size()> ranges_{};
+    std::map<std::string, float, std::less<>> suppressed_fire_ranges_;
+    float elevation_{}, above_pitch_{1}, below_pitch_{1}, occluded_gain_{1};
+    bool occlusion_enabled_{}, enemy_equip_enabled_{}, stock_actions_enabled_{};
     std::mt19937 random_{1};
     unsigned rotation_{};
     int previous_body_{-1}, previous_head_{-1}, previous_step_{-1};

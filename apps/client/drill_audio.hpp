@@ -11,9 +11,13 @@ public:
     void step(const av::sim::DrillRound& round, bool alternate);
     void step(const av::sim::PlayerState&, const av::sim::MovementPose&,
               const av::sim::WeaponDefinition&, const av::sim::WeaponState&,
-              std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0);
+              std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0,
+              bool silent_movement = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
+    void listen(const av::sim::MovementPose&);
+    void positioned(av::audio::Cue, std::string_view weapon, av::sim::Vec3 source, bool occluded = false);
+    void round_cue(av::audio::Cue cue) { emit(cue, {}); }
     void confirm_hit(std::string_view weapon, bool headshot);
     void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
     std::size_t start_ambience(std::string_view map);
@@ -25,20 +29,33 @@ public:
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> played{};
     // Cue requests also count when the sound bank has no clip.
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> requested{};
+    std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> remote_requested{};
     // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
     std::uint64_t equip_cues{};
 
 private:
     void emit(av::audio::Cue, std::string_view weapon, unsigned stage = 1);
+    void play(av::audio::Cue, std::string_view weapon, std::string_view skin, unsigned stage,
+              std::optional<glm::vec3> source = {}, av::audio::SpatialMix mix = {});
+    void trace(std::string message) const;
     av::audio::Bank bank_;
     std::string skin_;
     std::map<std::string, std::string, std::less<>> skins_;
+    struct ActorFoley {
+        std::uint64_t tick{}, born{};
+        double step_time{};
+        bool airborne{}, reloading{};
+    };
+    std::map<std::uint32_t, ActorFoley> actor_foley_;
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     bool equipped_{};
     std::uint32_t equip_count_{};
     bool airborne_{};
     double airborne_height_{}, step_time_{};
+    glm::vec3 listener_{};
+    std::optional<float> volume_;
+    bool trace_enabled_{};
 };
 
 }
