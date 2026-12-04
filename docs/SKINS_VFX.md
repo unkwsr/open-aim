@@ -16,7 +16,9 @@ Prelude muzzle masks pack source alpha into red and source grayscale RGB into gr
 `textureEmission` reads that green detail in linear space and blends `lowRgb` into the peak
 color. Reimport the Prelude VFX textures and rebuild the content pack after changing this layout.
 
-## Importer: `aimval_import --skin <export folder> --id <skin id>`
+## Importer (`tools/skins/import-skin.cjs`)
+
+Active CLI: `node tools/skins/import-skin.cjs --profile <name>` (with profiles in `tools/skins/profiles/`, or `tools/skins/import-demonstone-vandal.cjs` for Prelude). `aimval_import --skin <export folder> --id <skin id>` is an unbuilt future CLI; today `aimval_import.exe --viewmodel <id>` packs an already-converted viewmodel into `AIMVAL_PACK_ROOT`.
 
 Inputs from an FModel export of one weapon skin:
 
@@ -30,34 +32,37 @@ Outputs, next to upstream's files in the override layer: `<id>.json`/`.bin`, `<i
 
 ## VFX system
 
-One data format drives every effect. A skin's `vfx.json` lists effects bound to sockets on the gun skeleton and to weapon events.
+One data format drives every effect (`engine/render/vfx/descriptor.hpp`). A skin's `<family>.vfx.json` lists effects bound to bones on the gun skeleton and to weapon events.
 
 ```json
 {
   "skin": "example-vandal",
-  "levels": { "base": [], "vfx": ["barrel-arcs", "core-glow"], "finisher": ["kill-burst"] },
+  "idleBones": ["DS_Orb", "DS_Turbine_Inner"],
+  "bloom": { "threshold": 1.0, "strength": 0.4, "smoothness": 0.1, "size": 0.4 },
+  "levels": { "base": [], "vfx": ["idle-arc", "muzzle-flash"] },
   "effects": {
-    "barrel-arcs": {
+    "idle-arc": {
       "type": "beam",
-      "from": "socket:Barrel_Rear", "to": "socket:Muzzle",
-      "segments": 24, "jitter": { "amplitude": 0.004, "frequency": 38 },
-      "width": [0.0015, 0.0006], "texture": "arc-strip.png", "uvScroll": [3.5, 0],
-      "color": [0.55, 0.75, 1.0], "intensity": 18,
-      "flicker": { "curve": "noise", "rate": 22, "min": 0.2 },
-      "spawn": { "count": [2, 4], "lifetime": [0.04, 0.09], "rate": 30 },
-      "on": ["idle", "inspect"], "burstOn": { "fire": 3 }
-    },
-    "core-glow": {
-      "type": "material", "target": "gun", "param": "emissiveIntensity",
-      "curve": { "idle": [[0, 4], [0.5, 7], [1, 4]], "fire": [[0, 12], [0.15, 4]] }
+      "bone": "Root",
+      "location": [0, -10, 22],
+      "axis": "z",
+      "extent": [4, 55],
+      "pivot": 0,
+      "jitter": 0.4,
+      "alpha": 1.0,
+      "layers": [
+        { "texture": "example-vfx-dissolve-orm.png", "scale": [0.5, 1], "scroll": [-0.3, 0], "power": 3, "srgb": true }
+      ],
+      "color": { "standard": [8, 0.89, 0.58] },
+      "on": ["idle"]
     }
   }
 }
 ```
 
-Effect types to support: `beam` (jittered strip between two points, for electric arcs), `ribbon` (trail following a socket), `sprite` (GPU particles with velocity, drag, size and color over life), `mesh` (mesh particles with flipbook material), `material` (animate a material parameter: emissive, panner offset, dissolve), `light` (short dynamic point light for muzzle and kill bursts), `decal`.
+Implemented effect types in `av::vfx::Kind`: `mesh` (static glTF mesh particle), `sprite` (camera-facing or axis-locked quad), and `beam` (jittered strip pivoting at `pivot` along `axis`). `material`, `ribbon`, `light`, and `decal` are not implemented in `av::vfx::Kind`.
 
-Events: `equip`, `idle`, `walk`, `fire`, `reload`, `inspect`, `kill`, `finisher`, `ads-in`, `ads-out`, `level` and `chroma` switches. The loader draws `idle`, `fire`, `ads`, `equip`, `reload` and `inspect`; `equip`, `reload` and `inspect` use the same `lifetime` fade as `fire`. `noDepth` draws an effect over the gun, for a water orb held in front of it. Capture any of them with `aimval.exe --shot <map> <pose> --viewmodel <id> --state idle|fire|equip|reload|inspect|ads --out <png>`.
+Supported `on` triggers: `idle`, `fire`, `ads`, `equip`, `reload`, `inspect`. `fire`, `equip`, `reload`, and `inspect` fade over `lifetime` seconds (with optional `delay` and `fade: { "in": [a, b], "out": [c, d] }`). `noDepth: true` draws an effect over the gun. Capture any state with `aimval.exe --shot <map> <pose> --viewmodel <id> --state idle|fire|equip|reload|inspect|ads --out <png>`.
 
 Renderer requirements this adds (planned in M2 and M4):
 
@@ -70,7 +75,7 @@ Renderer requirements this adds (planned in M2 and M4):
 
 1. Pick an upstream skin that has VFX in the real game (upstream ships emissive textures for some, see `docs/parity/INVENTORY.md`).
 2. Ryan exports that skin's material and particle JSON plus any effect textures from FModel into `AIMVAL_ASSETS/vfx/<skin id>/`.
-3. Agent reads them and writes `data/skins/<id>.vfx.json`, starting from the closest existing effect.
+3. Run `python tools/fmodel_inspect.py <path>` on the exported JSONs (never read raw multi-thousand-line FModel JSONs directly) and write `data/skins/<family>.vfx.json` starting from `data/skins/prelude-chaos-vandal.vfx.json`.
 4. Ryan compares AimVal's inspect view against a recording of the in-game collection at the same pose and frame rate and notes what is off; the agent tunes numbers. This is a human judgment gate.
 
 ## Kuronami body water

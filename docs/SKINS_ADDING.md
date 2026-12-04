@@ -10,6 +10,9 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
 
 | Path | Role |
 |---|---|
+| `tools/fmodel_inspect.py` | Deterministic `<100`-line CLI summary for FModel JSONs (MICs, VFX, skeletons/anims) |
+| `tools/skins/import-skin.cjs` | One-pass skin importer driven by `tools/skins/profiles/<name>.json` |
+| `tools/skins/profiles/` | Per-family importer profiles (`ninja.json`, `gaia.json`) |
 | `tools/skins/extract/` | Headless CUE4Parse extractor (C#). `list`, `json`, `export <regex> <dir> actorx\|gltf\|ue`, `sounds <regex> <dir>`. Reads the paks, never writes them |
 | `tools/skins/extract-demonstone.ps1` | Runs game-guard, builds the extractor and exports one skin into `<assets>/_work/demonstone/` |
 | `tools/skins/import-demonstone-vandal.cjs` | Builds the viewmodel files and sounds from that export |
@@ -72,7 +75,7 @@ delete sharing. Keep that behavior when moving to a newer commit.
    `actions` loads unchanged. The importer copies the Prelude action layers from
    `_work/demonstone/wav/` and the registry offsets follow the DemonStone reload animation (see the
    comment in `tools/skins/lib/demonstone-sounds.cjs`).
-7. **VFX.** Dump each Cascade system (`Extract.exe json`) and read emitter modules with `enabled` set:
+7. **VFX.** Run `python tools/fmodel_inspect.py <json_or_dir>` first instead of opening raw FModel JSONs. Read enabled emitter modules:
    required material, mesh, location, rotation (`MeshRotation` in turns), size, color and alpha,
    `ColorScaleOverLife`. Write the effects in `data/skins/<family>.vfx.json` (schema below). Map each
    texture and mesh to its game asset in `tools/skins/lib/demonstone-vfx.cjs`; masks keep their
@@ -195,7 +198,7 @@ tuning items, not loader gaps.
     squared on Standard vs `tint.a` on v1/v2/v3, multiplied by `VertexColor.a`).
   - Added `layer.polar`, `distort.srgb`, `fresnelSchlick`, `mode.w == 2` (`IridescenceVFX`)
     `exponent`/`saturation`/`saturationMultiplier` with `raw_op = raw * outer_alpha * outer_vc`, and
-    Wait-free `SampleGrad` derivative handling for `UVPolar`.
+    mip-seam-free `SampleGrad` derivative handling for `UVPolar`.
   - `prelude-chaos-vandal.vfx.json` updates all 12 Prelude effects across all 4 chromas (including
     `LUT_DStonev2_BlueSpectrum_TEX_04` for v3 muzzle flash, `cull: "back"` + vertex color on rear
     dome/fakelight/orb/turbine effects, and muzzle flash barrel rotation/UV orientation + position).

@@ -1,0 +1,91 @@
+---
+name: valorant-ue-vfx
+description: Code-verified pipeline for importing Valorant FModel skins, animations, materials, and UE Cascade/Niagara VFX into AimVal.
+---
+
+# Valorant Skin & UE VFX Porting
+
+## Mandatory Pipeline
+
+1. **Inspect FModel JSONs first (never read raw multi-thousand-line JSONs):**
+   ```powershell
+   python tools/fmodel_inspect.py <json_or_skin_dir>
+   ```
+2. **Extract assets to `assets-local/_work/<name>/`** (never commit Riot assets to Git):
+   Run `node tools/game-guard.mjs` first; stop if VALORANT is running. Use `tools/skins/extract/Extract.exe` (`list`, `json`, `export <regex> <dir> actorx|gltf|ue`, `sounds <regex> <dir>`).
+3. **Map meshes, skeletons, and animations:**
+   Run `node tools/skins/import-skin.cjs --profile <name>` (profiles in `tools/skins/profiles/`) or `tools/skins/import-demonstone-vandal.cjs`.
+   - Skeleton positions mirror `Y` (`S = diag(1, -1, 1)`).
+   - `Muzzle` falls back to `MuzzlePoint` via `av::vfx::find_effect_bone`.
+   - `_Cosmetic` gun clips carry all gun bones; list looping idle-only bones (e.g. `DS_Orb`, `DS_Turbine_Inner`) in `idleBones`.
+   - Static attachments (e.g. `Reflex`) bind in bone-local frame; pack `_UE_COLOR_0` (`vertexColor: true`) and `TEXCOORD_1` (`uv1: true`) when shaders read them.
+4. **Map textures and material uniforms:**
+   - `color` (`_DF`): sRGB.
+   - `normal` (`_NM`): DirectX `-Y` normal map, set `normalScaleY: -1`.
+   - `orm` (`_MRS` / `_AEM` / `_MA` channel packing): linear, no gamma! `R = AO (AEM.R)`, `G = Roughness (MRS.G)`, `B = Metalness (MRS.R)`.
+   - Body emissives: `AEM.G` (Kuronami/Prelude body) or `AEM.B` (Kuronami crystal seams).
+   - VFX masks ending in `-orm.png`: keep raw encoded bytes; set `"srgb": true` on a `Layer` or `distort` when Unreal's `Texture2D` has `SRGB = true`.
+5. **Wire VFX in `data/skins/<family>.vfx.json` and register in `data/skins/registry.json`:**
+   - Golden template: `data/skins/prelude-chaos-vandal.vfx.json` (plus `tools/skins/profiles/ninja.json`).
+   - Rebuild or copy `data/skins/` into `build/dev/apps/client/data/skins/` before capturing (`aimval_import.exe --viewmodel <id>`).
+6. **Compile, test, and capture:**
+   ```powershell
+   cmake --build --preset dev
+   build/dev/apps/tests/aimval_tests.exe -tc="*vfx*,*registry*,*skin*,*Kuronami*,*Prelude ADS*"
+   build/dev/apps/client/aimval.exe --shot ascent 0 --viewmodel <id> --state idle|fire|ads|equip|reload|inspect --out <png>
+   ```
+
+## Unreal -> AimVal Math Conversions
+
+- **Coordinates & scale:** Unreal uses left-handed centimeters (`X` forward, `Y` right, `Z` up). AimVal's gun skeleton mirrors `Y` (`S = diag(1, -1, 1)`). Placement in bone frame (`av::vfx::local_matrix`): `T(S * location) * (S * unreal_rotator(roll, pitch, yaw) * S) * diag(size)`.
+- **Rotations:** `location` is cm; `rotation` is `[roll, pitch, yaw]` degrees; Cascade `MeshRotation` is stored in **turns** (multiply by `360` for descriptor degrees). `Layer.rotate` is in **turns** about `(0.5, 0.5)`.
+- **UVs & Addressing:** `UVScale` with `Scale Center = false` maps to `"center": false`. `UVPolar` maps planar UVs with `4 * dist` radius and mip-seam-free `SampleGrad` (`"polar": true`). `clamp: true` = Extend; `clip: true` = zero outside `[0, 1]`.
+- **Gradients & Fresnel:** `gradient: [Mult, Power]` computes `pow(max(0, uv.y * Mult), Power)`. `fresnel: [Mult, Power]` with `fresnelSchlick: true` uses `0.96 * facing^5 + 0.04`.
+- **LUTs & Iridescence:** `rampFloor: false` samples LUT directly (`Desaturation(lut, Saturation) * SaturationMultiplier`) without subtracting left-edge color.
+
+## Verified C++ Structs & Shader Uniforms
+
+From `engine/render/vfx/descriptor.hpp`:
+
+```cpp
+enum class Kind { mesh, sprite, beam };
+
+struct ColorSpec {
+    glm::vec3 rgb{1}; glm::vec3 low_rgb{0}; std::string lut; float exponent{1};
+    std::string gradient; float gradient_scale{1}; float gradient_offset{0};
+    float gradient_v{.5f}; float glow_intensity{0};
+    float saturation{0}; float saturation_multiplier{1}; bool ramp_floor{true};
+};
+
+struct Layer {
+    std::string texture; glm::vec2 scale{1}; glm::vec2 offset{0}; glm::vec2 scroll{0};
+    float rotate{0}; float power{1}; float bias{0};
+    bool multiply{true}; bool clamp{false}; bool clip{false}; bool center{true};
+    bool srgb{false}; bool polar{false};
+    glm::vec3 wave_x{0}; glm::vec3 wave_y{0};
+    std::vector<glm::vec2> offset_curve;
+};
+
+struct Effect {
+    std::string name; Kind kind{Kind::mesh}; std::string bone; std::string mesh;
+    glm::vec3 location{0}; glm::vec3 rotation{0}; glm::vec3 size{1}; float alpha{1};
+    bool texture_emission{}; std::vector<Layer> layers; DistortSpec distort;
+    glm::vec2 fresnel{0}; bool fresnel_schlick{false}; glm::vec2 gradient{0};
+    bool vertex_color{}; std::string cull;
+    glm::vec4 radial{0}; glm::vec2 radial_shape{1, 1};
+    glm::vec4 blades{0}; float blade_base{1}; TurbineSpec turbine; ColorSpec color;
+    bool on_idle{}; bool on_fire{}; bool on_ads{}; bool on_equip{}; bool on_reload{}; bool on_inspect{};
+    bool no_depth{}; float lifetime{}; float delay{};
+    glm::vec2 fade_in{0}; glm::vec2 fade_out{0}; std::vector<glm::vec2> dissolve;
+    glm::vec2 extent{1}; float pivot{0}; std::string axis; float jitter{0}; glm::vec2 flipbook{0};
+};
+```
+
+Shader constant buffers:
+- `engine/render/vfx/shader.inc` (`cbuffer Effect : register(b0)`): `world`, `projection`, `tint`, `mode` (`time, kind, layer_count, color_mode`), `shape`, `extent`, `axis`, `color_info`, `color_extra`, `camera`, `layer_a[3]`, `layer_b[3]`, `layer_op`, `layer_flags`, `layer_srgb`, `layer_polar`, `radial`, `radial_shape`, `layer_clamp`, `blades`, `turbine_a/b/c`, `layer_bias`, `wave_x`, `wave_y`, `distort`, `distort_info`, `bounds_min`, `bounds_span`, `emission`, `dissolve`. Textures: `layer0..2(t0..2)`, `ramp(t3)`, `distortMap(t4)`.
+- `engine/render/viewmodel/shader.inc` (`cbuffer Model : register(b0)`): `bones[256]`, `projection`, `tint`, `material`, `emissive`, `glowMask`, `kuronami`, `viewTime`, `surface`, `iridescence`, `lightingFlags`, `armTint`, `armMaskInfo`. Textures: `colorMap(t0)`, `normalMap(t1)`, `ormMap(t2)`, `glowMap(t3)`, `iridescenceMask(t4)`, `iridescenceGradient(t5)`, `shadowMap(t6)`, `armMask(t7)`.
+
+## Learned UE / VFX Rules
+
+- `ParticleModulePivotOffset` is baked by Cascade even when `bEnabled == false`; all other disabled modules are skipped (`tools/skins/lib/cascade.cjs`).
+- Axis-locked sprites pointing down the barrel (`"axis": "x"`) must project `along` onto the camera plane in `vs_main` to avoid foreshortening (`engine/render/vfx/shader.inc`).
