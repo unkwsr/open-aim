@@ -11,6 +11,7 @@ Owner: Sim and settings. Branch `overnight/movement`, base `88305a1`.
 - Tests: named ruleset selection (sim_movement), setting persistence and invalid value fallback (ui_settings), drill ruleset selection (playfix), embedded network rules match the calibration and differ from upstream (net_duel), drill and Duel sessions share the calibration (mode_presentation), and the existing net, mode and movement cases.
 - Slow suites were not run: the change adds a named loader and moves app selection, and does not alter `MovementRules::step`.
 - Open: no capture of the two settings menus; the settings UI was built, not opened.
+- Commits: `a67a752` setting, loader and drill path; `723f52d` compiled network ruleset and net tests; `e8ee00f` both settings menus, CLI flag and docs.
 
 
 ## D1 local Dev install
