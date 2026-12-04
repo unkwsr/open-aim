@@ -227,6 +227,7 @@ Bank::Bank(const std::filesystem::path& root)
         occluded_gain_ = spatial.at("occluded_gain").get<float>();
         occlusion_enabled_ = spatial.at("occlusion_enabled").get<bool>();
         enemy_equip_enabled_ = spatial.at("enemy_equip_enabled").get<bool>();
+        drill_gunfire_linear_falloff_ = spatial.value("drill_gunfire_linear_falloff", false);
         const auto& fallback = cues.at("fallback");
         stock_actions_enabled_ = fallback.at("stock_actions_enabled").get<bool>();
         const auto& rounds = cues.at("round_clips");
@@ -505,15 +506,18 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
 }
 
 SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool occluded,
-                             std::string_view weapon) const
+                             std::string_view weapon, bool drill_fire) const
 {
+    const auto delta = source - listener;
+    const auto distance = glm::length(delta);
+    if (cue == Cue::enemy && drill_fire && !drill_gunfire_linear_falloff_) {
+        return {1.f / (1.f + distance / 14.f), 1.f};
+    }
     auto range = ranges_[static_cast<unsigned>(cue)];
     if (cue == Cue::enemy) {
         const auto suppressed = suppressed_fire_ranges_.find(weapon);
         if (suppressed != suppressed_fire_ranges_.end()) range = suppressed->second;
     }
-    const auto delta = source - listener;
-    const auto distance = glm::length(delta);
     if (!(distance < range) || (cue == Cue::equip && !enemy_equip_enabled_)) return {0, 1};
     const auto gain = 1 - distance / range;
     const auto pitch = delta.y > elevation_ ? above_pitch_ :

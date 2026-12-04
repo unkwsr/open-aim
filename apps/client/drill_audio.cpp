@@ -249,8 +249,10 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         const auto bot = bot_for(shot.id);
         if (bot != round.bots().end()) {
             const auto& equipped = bot->body->weapon;
-            positioned(Cue::enemy, equipped ? std::string_view(*equipped) : "vandal",
-                       shot.origin);
+            const auto weapon = equipped ? std::string_view(*equipped) : "vandal";
+            const auto point = position(shot.origin);
+            play(Cue::enemy, weapon, {}, 1, point,
+                 bank_.spatial_mix(Cue::enemy, listener_, point, false, weapon, true));
         }
     }
 }

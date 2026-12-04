@@ -66,7 +66,8 @@ public:
               bool preload = false, bool stock_actions = false);
     [[nodiscard]] bool occlusion_enabled() const { return occlusion_enabled_; }
     [[nodiscard]] SpatialMix spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source,
-                                         bool occluded, std::string_view weapon = {}) const;
+                                         bool occluded, std::string_view weapon = {},
+                                         bool drill_fire = false) const;
     std::size_t play_ambience(Mixer& mixer, std::string_view map);
 
 private:
@@ -88,6 +89,7 @@ private:
     std::map<std::string, float, std::less<>> suppressed_fire_ranges_;
     float elevation_{}, above_pitch_{1}, below_pitch_{1}, occluded_gain_{1};
     bool occlusion_enabled_{}, enemy_equip_enabled_{}, stock_actions_enabled_{};
+    bool drill_gunfire_linear_falloff_{};
     std::mt19937 random_{1};
     unsigned rotation_{};
     int previous_body_{-1}, previous_head_{-1}, previous_step_{-1};

@@ -101,7 +101,7 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Ammo, timer, score and minimap HUD fields | Shared | Shared | Shared | Shared | Shared |
 | Confirmed damage-direction and death presentation | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) |
 | Death combat report panel | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) |
-| Positioned enemy gunfire, movement, land and reload | Shared (shooter actors) | Shared (shooter actors) | Shared | Shared | Shared |
+| Positioned enemy gunfire, movement, land and reload | Shared (provisional values, shooter actors) | Shared (provisional values, shooter actors) | Shared (provisional values) | Shared (provisional values) | Shared (provisional values) |
 | Duel countdown, fight, win and loss cues | N/A (no Duel scene) | N/A (no Duel scene) | Routed (official clips pending) | Routed (official clips pending) | N/A (no Duel scene) |
 | Duel announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9 step 21) | Missing (D9 step 21) | N/A (no Duel scene) |
 | Duel opponent animations and visible third-person weapons | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D5) | Missing (D5) | N/A (no Duel scene) |
