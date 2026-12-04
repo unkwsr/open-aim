@@ -1,5 +1,6 @@
 #pragma once
 
+#include "av/net/map_assets.hpp"
 #include "av/net/transport.hpp"
 #include "tick_scheduler.hpp"
 
@@ -39,6 +40,7 @@ inline nlohmann::json status_json(const Config& config, std::string_view version
         {"rooms", rooms},
         {"maxRooms", config.maxRooms},
         {"gameUdpVersion", net::gameUdpVersion},
+        {"movementRuleset", net::networkMovementRuleset},
         {"adminProtocolVersion", net::adminProtocolVersion},
     };
 }
