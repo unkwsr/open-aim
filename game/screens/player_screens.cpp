@@ -1,4 +1,6 @@
 #include "player_screens.hpp"
+
+#include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/net/map_assets.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -97,6 +99,7 @@ const char* document_name(Screen screen)
     case Screen::servers: return "ui/screens/servers.rml";
     case Screen::online_hud: return "ui/screens/online_hud.rml";
     case Screen::duel_setups: return "ui/screens/duel_setups.rml";
+    case Screen::combat_report: return "ui/screens/combat_report.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
     }
 }
@@ -106,6 +109,88 @@ const char* document_name(Screen screen)
 std::string PlayerScreens::markup(std::string_view plain)
 {
     return Rml::StringUtilities::EncodeRml(Rml::String(plain));
+}
+
+void PlayerScreens::update_combat_report()
+{
+    if (!document_) {
+        return;
+    }
+    const auto& r = menus_.combat_report();
+    set_text(document_, "cr-killer-agent", markup(r.killer_agent_name));
+    set_text(document_, "cr-killer-name", markup(r.killer_player_name));
+    if (r.active) {
+        set_text(document_, "cr-killer-hp",
+                 std::format("{} HP / {} Armor left", r.killer_health, r.killer_armor));
+    } else {
+        set_text(document_, "cr-killer-hp", "");
+    }
+    set_text(document_, "cr-killer-weapon", markup(r.killer_weapon_name));
+
+    const auto content_layers = av::FileLayers::from_content(data_);
+    const auto has_asset = [&](std::string_view virtual_path) {
+        if (virtual_path.empty()) {
+            return false;
+        }
+        const auto rel = virtual_path.front() == '/' ? virtual_path.substr(1) : virtual_path;
+        return content_layers.resolve(std::filesystem::path(rel)).has_value();
+    };
+    const bool has_decal = has_asset("/ui/hud/combat_report/decal_corner.png");
+    for (const char* id : {"cr-decal-left", "cr-decal-right"}) {
+        if (auto* el = document_->GetElementById(id)) {
+            el->SetProperty("display", has_decal ? "inline-block" : "none");
+        }
+    }
+    const bool has_doll = has_asset("/ui/hud/combat_report/paperdoll_head.png") &&
+                          has_asset("/ui/hud/combat_report/paperdoll_body.png") &&
+                          has_asset("/ui/hud/combat_report/paperdoll_legs.png");
+
+    std::string rows;
+    for (const auto& opp : r.opponents) {
+        const auto portrait = combat_report_agent_texture(opp.agent_id);
+        const auto weapon = combat_report_weapon_texture(opp.weapon_id);
+        const auto portrait_rml = !has_asset(portrait)
+            ? std::string()
+            : std::format("<img class='cr-opp-portrait' src='{}'/>", portrait);
+        const auto weapon_rml = !has_asset(weapon)
+            ? std::string()
+            : std::format("<img class='cr-opp-weapon' src='{}'/>", weapon);
+        const auto hit_class = [](int hits) { return hits > 0 ? " cr-doll-hit" : ""; };
+        const auto doll_rml = [&](const char* side_cls, const CombatHitBreakdown& hits) {
+            if (!has_doll) {
+                return std::string();
+            }
+            return std::format(
+                "<div class='cr-doll {}'>"
+                "<img class='cr-doll-head{}' src='/ui/hud/combat_report/paperdoll_head.png'/>"
+                "<img class='cr-doll-body{}' src='/ui/hud/combat_report/paperdoll_body.png'/>"
+                "<img class='cr-doll-legs{}' src='/ui/hud/combat_report/paperdoll_legs.png'/>"
+                "</div>",
+                side_cls, hit_class(hits.head), hit_class(hits.body), hit_class(hits.legs));
+        };
+        rows += std::format(
+            "<div class='cr-row'>"
+            "<div class='cr-bar-out'></div>"
+            "<div class='cr-dmg-out'>{}</div>"
+            "<div class='cr-hits-group'>"
+            "<div class='cr-hit-nums'><span>{}</span><span>{}</span><span>{}</span></div>"
+            "{}</div>"
+            "<div class='cr-center'>{}<div class='cr-opp-meta'>{}<span class='cr-opp-name'>{}</span></div></div>"
+            "<div class='cr-hits-group'>{}"
+            "<div class='cr-hit-nums'><span>{}</span><span>{}</span><span>{}</span></div>"
+            "</div>"
+            "<div class='cr-dmg-in'>{}</div>"
+            "<div class='cr-bar-in'></div>"
+            "</div>",
+            opp.damage_dealt,
+            opp.hits_dealt.head, opp.hits_dealt.body, opp.hits_dealt.legs,
+            doll_rml("cr-doll-out", opp.hits_dealt),
+            portrait_rml, weapon_rml, markup(opp.player_name),
+            doll_rml("cr-doll-in", opp.hits_taken),
+            opp.hits_taken.head, opp.hits_taken.body, opp.hits_taken.legs,
+            opp.damage_taken);
+    }
+    set_text(document_, "cr-body", rows);
 }
 
 void PlayerScreens::set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml)
@@ -650,6 +735,10 @@ void PlayerScreens::update_content()
     }
     if (screen_ == Screen::duel_setups) {
         update_duel_setups();
+        return;
+    }
+    if (screen_ == Screen::combat_report) {
+        update_combat_report();
         return;
     }
 

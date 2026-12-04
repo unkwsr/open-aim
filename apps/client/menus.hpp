@@ -3,6 +3,7 @@
 #include "player_settings.hpp"
 #include "ui_preferences.hpp"
 #include "av/sim/drill_history.hpp"
+#include "combat_report.hpp"
 
 #include <array>
 #include <chrono>
@@ -17,7 +18,8 @@ namespace av { class D3D11Renderer; }
 namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
-                    playing, loading, online, online_hud, duel_setups, duel_lobby, servers };
+                    playing, loading, online, online_hud, duel_setups, duel_lobby, servers,
+                    combat_report };
 enum class MenuAction { none, start, resume, finish, leave, quit, connect };
 
 struct RoomRequest {
@@ -53,6 +55,7 @@ class Menus {
 public:
     static void configure_duel_panel(std::wstring lobby, bool capture,
                                      std::optional<std::array<int, 2>> capture_size);
+    static void configure_combat_report_fixture(bool enabled);
     Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
           PlayerSettings, Screen initial, int initial_tab, bool use_rml);
     ~Menus();
@@ -72,6 +75,8 @@ public:
     const Drill& selected() const { return drills_.at(selected_); }
     const PlayerSettings& settings() const { return settings_; }
     const UiPreferences& ui_prefs() const { return ui_prefs_; }
+    const CombatReport& combat_report() const { return combat_report_; }
+    void set_combat_report(CombatReport value) { combat_report_ = std::move(value); }
     Screen screen() const { return screen_; }
     bool open() const { return screen_ != Screen::playing; }
     [[nodiscard]] std::string creator_map() const;
@@ -140,6 +145,7 @@ private:
     std::string duel_panel_code_;
     std::string error_;
     DrillResult result_;
+    CombatReport combat_report_;
     std::unique_ptr<PlayerScreens> player_screens_;
     bool use_rml_{};
 };

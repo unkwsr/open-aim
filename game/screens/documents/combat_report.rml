@@ -1,0 +1,240 @@
+<rml>
+<head>
+    <title>Combat report</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <style>
+        /* Font sizes use UE Slate pt directly (1pt in UE = 1pt in RmlUi).
+           Paper doll ScaleBox fits unscaled height 81.6 (11 + 33 + 37.6) into 45px:
+           uniform scale = 45 / 81.6 = 0.55147. */
+        body {
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 20px;
+            background-color: #00000000;
+        }
+        #combat-report-panel {
+            width: 360px;
+            display: flex;
+            flex-direction: column;
+        }
+        #killed-by-header {
+            height: 46px;
+            background-color: #0F192399;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 2px;
+        }
+        #killed-by-sub {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            font-size: 9pt;
+            color: #ECE8E1BF;
+        }
+        #cr-killer-agent {
+            margin-left: 5px;
+        }
+        #cr-killer-name {
+            font-size: 14pt;
+            font-weight: bold;
+            color: #ECE8E1;
+            letter-spacing: 1px;
+            margin-top: 1px;
+        }
+        #cr-column-header {
+            height: 34px;
+            background-color: #0F192399;
+            border-top-width: 1px;
+            border-top-color: #ECE8E1;
+            margin-bottom: 2px;
+            display: flex;
+            flex-direction: column;
+        }
+        #cr-decal-row {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: center;
+            height: 3px;
+        }
+        .cr-decal-corner {
+            width: 3px;
+            height: 3px;
+        }
+        .cr-decal-right {
+            transform: scaleX(-1);
+        }
+        .cr-decal-bar {
+            width: 250px;
+            height: 3px;
+            background-color: #ECE8E1;
+        }
+        #cr-column-texts {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            padding: 0 8px;
+            flex: 1;
+        }
+        .cr-col-side {
+            width: 80px;
+            font-size: 9pt;
+            color: #ECE8E1A6;
+        }
+        .cr-col-left { text-align: left; }
+        .cr-col-right { text-align: right; }
+        .cr-col-center {
+            flex: 1;
+            text-align: center;
+            font-size: 12pt;
+            font-weight: bold;
+            color: #ECE8E1;
+        }
+        #cr-body {
+            background-color: #1E23283F;
+            display: flex;
+            flex-direction: column;
+        }
+        .cr-row {
+            height: 59px;
+            background-color: #0F192366;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            margin-bottom: 2px;
+        }
+        .cr-bar-out {
+            width: 3px;
+            height: 59px;
+            background-color: #FFFFFFCC;
+        }
+        .cr-bar-in {
+            width: 3px;
+            height: 59px;
+            background-color: #FFFFFFCC;
+        }
+        .cr-dmg-out {
+            width: 60px;
+            text-align: center;
+            font-size: 24pt;
+            font-weight: bold;
+            color: #ECE8E1;
+        }
+        .cr-dmg-in {
+            width: 60px;
+            text-align: center;
+            font-size: 24pt;
+            font-weight: bold;
+            color: #ECE8E1;
+        }
+        .cr-hits-group {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+        }
+        .cr-hit-nums {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            width: 14px;
+            text-align: center;
+            font-size: 9pt;
+            color: #ECE8E1;
+            line-height: 1.2;
+        }
+        .cr-doll {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 45px;
+        }
+        .cr-doll-out { margin-left: 3px; }
+        .cr-doll-in { margin-right: 3px; }
+        /* Unscaled Brush.ImageSize * 0.55147: Head 11x11, Body 36x36 (-1/-2), Legs 20.8x41.6 (-4) */
+        .cr-doll-head { width: 6.07px; height: 6.07px; image-color: #ECE8E1; }
+        .cr-doll-body { width: 19.85px; height: 19.85px; margin-top: -0.55px; margin-bottom: -1.10px; image-color: #ECE8E1; }
+        .cr-doll-legs { width: 11.47px; height: 22.94px; margin-top: -2.21px; image-color: #ECE8E1; }
+        .cr-doll-hit { image-color: #FF4655; }
+        .cr-center {
+            flex: 1;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            padding: 0 2px;
+        }
+        .cr-opp-portrait {
+            width: 58px;
+            height: 58px;
+        }
+        .cr-opp-meta {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin-left: 4px;
+        }
+        /* opponentWeaponIcon.Brush.ImageSize 102x32 inside SizeBox_1.MaxDesiredWidth/Height 120x28 */
+        .cr-opp-weapon {
+            width: 102px;
+            height: 32px;
+            max-width: 120px;
+            max-height: 28px;
+            transform: scaleX(-1);
+        }
+        .cr-opp-name {
+            font-size: 10pt;
+            color: #ECE8E1BF;
+            margin-top: 2px;
+        }
+        #cr-footer {
+            background-color: #0F192399;
+            padding: 4px 8px;
+            margin-top: 2px;
+            display: flex;
+            flex-direction: row;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 9pt;
+            color: #ECE8E180;
+        }
+    </style>
+</head>
+<body class="es-text es-head">
+    <div id="combat-report-panel">
+        <div id="killed-by-header">
+            <div id="killed-by-sub">
+                <span>KILLED BY</span>
+                <span id="cr-killer-agent"></span>
+            </div>
+            <div id="cr-killer-name"></div>
+        </div>
+        <div id="cr-column-header">
+            <div id="cr-decal-row">
+                <img id="cr-decal-left" class="cr-decal-corner" src="/ui/hud/combat_report/decal_corner.png"/>
+                <div class="cr-decal-bar"></div>
+                <img id="cr-decal-right" class="cr-decal-corner cr-decal-right" src="/ui/hud/combat_report/decal_corner.png"/>
+            </div>
+            <div id="cr-column-texts">
+                <span class="cr-col-side cr-col-left">OUTGOING</span>
+                <span class="cr-col-center">COMBAT REPORT</span>
+                <span class="cr-col-side cr-col-right">INCOMING</span>
+            </div>
+        </div>
+        <div id="cr-body"></div>
+        <div id="cr-footer">
+            <span id="cr-killer-hp"></span>
+            <span id="cr-killer-weapon"></span>
+        </div>
+    </div>
+</body>
+</rml>
