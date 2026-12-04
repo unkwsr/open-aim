@@ -420,6 +420,82 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     CHECK(live.damage_taken == doctest::Approx(2.5));
 }
 
+TEST_CASE("D8 skipped result fades into the next freeze")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    feed.send(feed.duel(1, DuelPhase::fight, false));
+    feed.send(feed.duel(2, DuelPhase::result, false, 42, 1, DuelEnd::skipped));
+    CHECK(feed.session->status().find("Round skipped") != std::string::npos);
+    feed.send(feed.duel(41, DuelPhase::result, false, 42, 1, DuelEnd::skipped));
+    CHECK(feed.frame().fade > .98);
+    feed.send(feed.duel(42, DuelPhase::result, false, 42, 1, DuelEnd::skipped));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(43, DuelPhase::freeze, false));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(44, DuelPhase::freeze, false));
+    CHECK(feed.frame().fade < 1);
+}
+
+TEST_CASE("D8 map change keeps the fade through loading")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    feed.send(feed.duel(1, DuelPhase::fight, false));
+    feed.send(feed.duel(2, DuelPhase::result, false, 42));
+    feed.send(feed.duel(41, DuelPhase::result, false, 42));
+    CHECK(feed.frame().fade > .98);
+    auto loading = feed.duel(42, DuelPhase::loading, false);
+    loading.duel->loadingMap = "abyss";
+    loading.duel->loadId = 1;
+    feed.send(std::move(loading));
+    CHECK(feed.session->status().find("Loading map") != std::string::npos);
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(60, DuelPhase::loading, false));
+    CHECK(feed.frame().fade == 1);
+    auto freeze = feed.duel(61, DuelPhase::freeze, false, 0, 2);
+    freeze.duel->map = "abyss";
+    freeze.duel->mapGeneration = 2;
+    feed.send(std::move(freeze));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(62, DuelPhase::freeze, false, 0, 2));
+    CHECK(feed.frame().fade < 1);
+}
+
+TEST_CASE("D8 load timeout keeps the fade into the fallback freeze")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    feed.send(feed.duel(1, DuelPhase::fight, false));
+    feed.send(feed.duel(2, DuelPhase::result, false, 42));
+    auto loading = feed.duel(42, DuelPhase::loading, false);
+    loading.duel->loadingMap = "abyss";
+    loading.duel->loadId = 1;
+    loading.duel->deadline = 100;
+    feed.send(std::move(loading));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(99, DuelPhase::loading, false));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(100, DuelPhase::freeze, false));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(101, DuelPhase::freeze, false));
+    CHECK(feed.frame().fade < 1);
+}
+
+TEST_CASE("D8 last scene fade holds through complete")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    feed.send(feed.duel(1, DuelPhase::fight, false));
+    feed.send(feed.duel(2, DuelPhase::death, true, 42));
+    feed.send(feed.duel(42, DuelPhase::result, true, 42));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(43, DuelPhase::complete, true, 42));
+    CHECK(feed.frame().fade == 1);
+    feed.send(feed.duel(44, DuelPhase::complete, true, 42));
+    CHECK(feed.frame().fade == 1);
+}
+
 TEST_CASE("D8 combat report uses the lethal drill shooter")
 {
     namespace fs = std::filesystem;

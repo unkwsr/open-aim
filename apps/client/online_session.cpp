@@ -698,7 +698,8 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             }
             break;
         case av::net::DuelPhase::complete:
-            scene_fade_hold_ = false;
+            // The last scene keeps its fade until the match summary replaces the world.
+            if (snapshot.duel->nextFreeze) scene_fade_hold_ = true;
             break;
         default:
             break;
