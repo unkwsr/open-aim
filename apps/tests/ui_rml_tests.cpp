@@ -157,6 +157,8 @@ TEST_CASE("RmlUi loads all player screen documents, theme tokens and transitions
     auto* loading = open("ui/screens/loading.rml");
     REQUIRE(loading->GetElementById("drill-name"));
     REQUIRE(loading->GetElementById("loading-map"));
+    REQUIRE(loading->GetElementById("loading-row"));
+    REQUIRE(loading->GetElementById("loading-track"));
     REQUIRE(loading->GetElementById("cover"));
     REQUIRE(loading->GetElementById("cover-fallback"));
     loading->Close();

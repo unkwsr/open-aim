@@ -18,8 +18,8 @@ namespace av { class D3D11Renderer; }
 namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
-                    playing, loading, online, online_hud, duel_setups, duel_lobby, servers,
-                    combat_report };
+                    playing, loading, connecting, online, online_hud, duel_setups, duel_lobby,
+                    servers, combat_report };
 enum class MenuAction { none, start, resume, finish, leave, quit, connect };
 
 struct RoomRequest {
@@ -81,6 +81,7 @@ public:
     bool open() const { return screen_ != Screen::playing; }
     [[nodiscard]] std::string creator_map() const;
     void draw_loading(av::D3D11Renderer&);
+    void draw_connecting(av::D3D11Renderer&);
     void draw_online_hud(const av::D3D11Renderer&, const std::string& status);
     RoomRequest room_request;
     nlohmann::json party_command, party_state, servers;
@@ -92,6 +93,7 @@ public:
     void copy_match_code();
     bool connecting{};
     bool party_busy{};
+    std::string connecting_map;
     bool using_rml() const { return use_rml_ && bool(player_screens_); }
     void error(std::string value) { error_ = std::move(value); }
 

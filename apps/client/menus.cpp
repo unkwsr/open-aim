@@ -919,6 +919,16 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
             action = MenuAction::resume;
         }
         break;
+    case Screen::connecting:
+        ImGui::SetNextWindowPos({float(renderer.width()) / 2, float(renderer.height()) / 2},
+                                ImGuiCond_Always, {.5f, .5f});
+        ImGui::Begin("Connecting", nullptr, ImGuiWindowFlags_NoDecoration |
+                                            ImGuiWindowFlags_NoInputs |
+                                            ImGuiWindowFlags_AlwaysAutoResize |
+                                            ImGuiWindowFlags_NoSavedSettings);
+        ImGui::TextUnformatted("Connecting to room...");
+        ImGui::End();
+        break;
     case Screen::playing:
     case Screen::loading:
     case Screen::combat_report:
@@ -960,6 +970,24 @@ void Menus::draw_loading(av::D3D11Renderer& renderer)
             player_screens_ = std::make_unique<PlayerScreens>(*this, renderer);
         }
         player_screens_->draw(renderer, Screen::loading, false, 103.0, false);
+        (void)renderer.present(false);
+    } catch (const std::exception& failure) {
+        use_rml_ = false;
+        player_screens_.reset();
+        error_ = failure.what();
+    }
+}
+
+void Menus::draw_connecting(av::D3D11Renderer& renderer)
+{
+    if (!use_rml_) {
+        return;
+    }
+    try {
+        if (!player_screens_) {
+            player_screens_ = std::make_unique<PlayerScreens>(*this, renderer);
+        }
+        player_screens_->draw(renderer, Screen::connecting, false, 103.0, false);
         (void)renderer.present(false);
     } catch (const std::exception& failure) {
         use_rml_ = false;
