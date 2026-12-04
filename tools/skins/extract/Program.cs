@@ -618,7 +618,7 @@ internal static class Inputs
         }
         failures.Add($"no .usmap in the cache at {cacheDirectory}");
 
-        foreach (var root in FModelSettings.Roots())
+        foreach (var root in FModelSettings.MappingRoots())
         {
             var mappings = Path.Combine(root, "Output", ".data", "mappings");
             if (!Directory.Exists(mappings))
@@ -752,14 +752,15 @@ internal static class Inputs
         string GameSource, string Key, string KeySource, string? KeyVersion, string Usmap,
         string UsmapSource, string? UsmapVersion, string CacheDirectory);
 
-    // FModel is optional. AIMVAL_FMODEL, when set, selects the only FModel folder to read so a
-    // portable install or a test can keep the default AppData folder out of the lookup.
+    // FModel is optional and its folders are read only. AIMVAL_FMODEL selects the folder used for
+    // mappings, as before. Settings still come from the standard AppData folder, so the key and
+    // game directory fallbacks work when a script points AIMVAL_FMODEL at FModel's app folder.
     internal sealed record FModelSettings(string Root, string SettingsPath, string? GameDirectory,
         int? UeVersion, string? MainKey)
     {
         public static FModelSettings? Find()
         {
-            foreach (var root in Roots())
+            foreach (var root in SettingsRoots())
             {
                 var settingsPath = Path.Combine(root, "AppSettings.json");
                 if (!File.Exists(settingsPath))
@@ -799,7 +800,20 @@ internal static class Inputs
             return null;
         }
 
-        public static IEnumerable<string> Roots()
+        private static IEnumerable<string> SettingsRoots()
+        {
+            var configured = Environment.GetEnvironmentVariable("AIMVAL_FMODEL");
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                yield return FullPath(configured, "AIMVAL_FMODEL");
+            }
+            foreach (var root in StandardRoots())
+            {
+                yield return root;
+            }
+        }
+
+        public static IEnumerable<string> MappingRoots()
         {
             var configured = Environment.GetEnvironmentVariable("AIMVAL_FMODEL");
             if (!string.IsNullOrWhiteSpace(configured))
@@ -807,6 +821,14 @@ internal static class Inputs
                 yield return FullPath(configured, "AIMVAL_FMODEL");
                 yield break;
             }
+            foreach (var root in StandardRoots())
+            {
+                yield return root;
+            }
+        }
+
+        private static IEnumerable<string> StandardRoots()
+        {
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "FModel");
             var repo = FindRepoRoot();
