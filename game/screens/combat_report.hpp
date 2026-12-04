@@ -2,6 +2,7 @@
 
 #include "av/sim/weapons.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <string>
@@ -70,6 +71,16 @@ struct CombatReport {
 
     bool operator==(const CombatReport&) const = default;
 };
+
+[[nodiscard]] inline std::string combat_killer_status(const CombatReport& report)
+{
+    if (!report.active) return {};
+    const bool killer = std::ranges::any_of(report.opponents,
+                                            &CombatParticipantReport::is_killer);
+    if (!killer) return report.killer_player_name;
+    return std::to_string(report.killer_health) + " HP / " +
+        std::to_string(report.killer_armor) + " Armor left";
+}
 
 [[nodiscard]] inline std::string combat_display_name(std::string_view id)
 {

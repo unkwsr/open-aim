@@ -379,6 +379,19 @@ TEST_CASE("combat_report_fixture")
     CHECK(aimval::combat_report_weapon_texture("unknown").empty());
 }
 
+TEST_CASE("combat_report_killer_status_names_environment")
+{
+    auto report = aimval::combat_report_fixture();
+    CHECK(aimval::combat_killer_status(report) == "64 HP / 25 Armor left");
+    report.opponents.front().is_killer = false;
+    report.killer_player_name = "Environment";
+    report.killer_health = 0;
+    report.killer_armor = 0;
+    CHECK(aimval::combat_killer_status(report) == "Environment");
+    report.active = false;
+    CHECK(aimval::combat_killer_status(report).empty());
+}
+
 TEST_CASE("duel_lobby_preview_fallback_omits_img_when_asset_missing")
 {
     const auto fallback = aimval::duel_preview_markup(3, false);
