@@ -516,6 +516,7 @@ TEST_CASE("D8 combat report uses the lethal drill shooter")
     actor["body"] = {{"shape", "humanoid"}, {"headSize", 1}, {"bodyWidth", .44},
                      {"bodyHeight", 1.8}, {"look", "kayo"}, {"weapon", "vandal"}};
     actor["health"] = 200;
+    actor["armor"] = 50;
     actor["behaviors"] = json::parse(R"([{
         "kind": "shooter", "difficulty": "hard", "reaction": [0.2, 0.5],
         "fireInterval": [0.35, 0.5], "aimErrorDeg": 4, "maxRangeM": 40
@@ -533,14 +534,16 @@ TEST_CASE("D8 combat report uses the lethal drill shooter")
     const auto& report = *frame.combat_report;
     REQUIRE(report.opponents.size() == 1);
     CHECK(report.killer_player_name == "Training bot");
-    CHECK(report.killer_health > 0);
-    CHECK(report.killer_armor == 0);
+    CHECK(report.killer_health == 200);
+    CHECK(report.killer_armor == 50);
     CHECK(report.killer_agent_name == "KAY/O");
     CHECK(report.killer_weapon_name == "Vandal");
     const auto& row = report.opponents.front();
     CHECK(row.is_killer);
     CHECK(row.damage_taken == doctest::Approx(drill.result().damageTaken));
     CHECK(row.hits_taken.total_hits() == drill.result().enemyShotsHit);
+    CHECK(row.hits_dealt.total_hits() == drill.result().hits);
+    CHECK(row.hits_dealt.total_hits() == 0);
 }
 
 TEST_CASE("mode_presentation")

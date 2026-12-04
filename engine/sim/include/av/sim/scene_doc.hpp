@@ -358,6 +358,7 @@ struct SceneActor {
     ActorBody body;
     std::string color;
     std::optional<double> health;
+    std::optional<double> armor;
     std::optional<bool> hitSlow;
     std::optional<ActorStudioCrouch> studioCrouch;
     std::vector<Behavior> behaviors;

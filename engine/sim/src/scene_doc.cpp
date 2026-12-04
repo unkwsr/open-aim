@@ -888,6 +888,9 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
     if (const auto* health = optional_member(object, "health")) {
         actor.health = require_number(*health, drill, path + ".health");
     }
+    if (const auto* armor = optional_member(object, "armor")) {
+        actor.armor = require_number(*armor, drill, path + ".armor");
+    }
     if (const auto* hitSlow = optional_member(object, "hitSlow")) {
         actor.hitSlow = require_bool(*hitSlow, drill, path + ".hitSlow");
     }
@@ -906,7 +909,8 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
         return behaviors;
     }();
     actor.extras = extras_of(
-        object, {"id", "name", "body", "color", "health", "hitSlow", "studioCrouch", "behaviors"});
+        object, {"id", "name", "body", "color", "health", "armor", "hitSlow", "studioCrouch",
+                 "behaviors"});
     return actor;
 }
 

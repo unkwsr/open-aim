@@ -327,6 +327,9 @@ json actor_json(const SceneActor& actor)
     if (actor.health) {
         object["health"] = *actor.health;
     }
+    if (actor.armor) {
+        object["armor"] = *actor.armor;
+    }
     if (actor.hitSlow) {
         object["hitSlow"] = *actor.hitSlow;
     }
