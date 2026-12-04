@@ -1089,7 +1089,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     drill_skin = select_drill_skin(root,
                                         options.viewmodel.empty() ? weapon : selected, L"");
                                     viewmodel.reset();
-                        drill_skin_status = {};
                                     if (!drill_skin.pack.empty()) {
                                         try {
                                             viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
@@ -1100,7 +1099,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                                                 drill_skin.pack.string(), fallback_error.what()));
                                             drill_skin = {};
                                             viewmodel.reset();
-                        drill_skin_status = {};
                                         }
                                     }
                                 }
