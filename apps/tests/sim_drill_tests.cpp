@@ -6,6 +6,7 @@
 #include <chrono>
 #include <numbers>
 #include <set>
+#include <sqlite3.h>
 #include <doctest/doctest.h>
 
 using namespace av::sim;
@@ -410,6 +411,40 @@ TEST_CASE("Duel history counts each map generation scene once and separates oppo
         CHECK(bots.won == 1);
         CHECK_FALSE(bots.reactionMs);
         CHECK(bots.timeToKillMs == 300);
+    }
+    std::filesystem::remove(path / "drills.sqlite3");
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("Duel history migrates legacy duel_rounds without map_generation")
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH)
+        / ("duel-history-migrate-" + std::to_string(suffix));
+    std::filesystem::create_directories(path);
+    const auto dbPath = (path / "drills.sqlite3").u8string();
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open_v2(reinterpret_cast<const char*>(dbPath.c_str()), &db,
+                            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) == SQLITE_OK);
+    const char* legacySql =
+        "CREATE TABLE duel_rounds ("
+        " session TEXT NOT NULL, scene INTEGER NOT NULL, bot INTEGER NOT NULL,"
+        " won INTEGER NOT NULL, skipped INTEGER NOT NULL, reaction_ms REAL, ttk_ms REAL,"
+        " PRIMARY KEY(session, scene));"
+        "INSERT INTO duel_rounds VALUES('old', 1, 0, 1, 0, 150.0, 320.0);"
+        "INSERT INTO duel_rounds VALUES('old', 2, 0, 1, 1, 400.0, 500.0);";
+    REQUIRE(sqlite3_exec(db, legacySql, nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(db);
+
+    {
+        DrillHistory history(path);
+        history.append_duel("old", 2, 1, false, false, false, 250.0, {});
+        const auto [players, bots] = history.duel_stats();
+        CHECK(players.scenes == 3);
+        CHECK(players.won == 1);
+        CHECK(players.reactionMs.value_or(0) == doctest::Approx(200.0));
+        CHECK(players.timeToKillMs == 320.0);
+        CHECK(bots.scenes == 0);
     }
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);

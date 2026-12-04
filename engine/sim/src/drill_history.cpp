@@ -84,6 +84,36 @@ DrillHistory::DrillHistory(std::filesystem::path directory)
             " won INTEGER NOT NULL, skipped INTEGER NOT NULL, reaction_ms REAL, ttk_ms REAL,"
             " PRIMARY KEY(session, map_generation, scene));",
             nullptr, nullptr, nullptr));
+        bool hasMapGeneration = false;
+        {
+            Query columns(db_, "PRAGMA table_info(duel_rounds)");
+            int code;
+            while ((code = sqlite3_step(columns.statement)) == SQLITE_ROW) {
+                const auto* name = reinterpret_cast<const char*>(
+                    sqlite3_column_text(columns.statement, 1));
+                if (name && std::string_view(name) == "map_generation") {
+                    hasMapGeneration = true;
+                }
+            }
+            if (code != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_));
+        }
+        if (!hasMapGeneration) {
+            check(db_, sqlite3_exec(db_,
+                "BEGIN IMMEDIATE;"
+                "ALTER TABLE duel_rounds RENAME TO duel_rounds_legacy;"
+                "CREATE TABLE duel_rounds ("
+                " session TEXT NOT NULL, map_generation INTEGER NOT NULL,"
+                " scene INTEGER NOT NULL, bot INTEGER NOT NULL,"
+                " won INTEGER NOT NULL, skipped INTEGER NOT NULL, reaction_ms REAL, ttk_ms REAL,"
+                " PRIMARY KEY(session, map_generation, scene));"
+                "INSERT INTO duel_rounds(session, map_generation, scene, bot, won, skipped,"
+                " reaction_ms, ttk_ms)"
+                " SELECT session, 1, scene, bot, CASE WHEN skipped != 0 THEN 0 ELSE won END,"
+                " skipped, reaction_ms, ttk_ms FROM duel_rounds_legacy;"
+                "DROP TABLE duel_rounds_legacy;"
+                "COMMIT;",
+                nullptr, nullptr, nullptr));
+        }
     } catch (...) {
         sqlite3_close(db_);
         throw;

@@ -93,7 +93,7 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Landing camera shake, aim sway and viewmodel springs | Shared | Shared | Shared | Shared | Shared |
 | Local muzzle flash, muzzle tracer and predicted map impact | Shared | Shared | Shared | Shared | Shared |
 | Opponent shot and impact effects | Missing (D7, enemy effects) | Missing (D7, enemy effects) | Missing (D7) | Missing (D7) | Missing (D7) |
-| Confirmed hit marker, hit burst, hit/headshot/kill sounds and banner | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
+| Confirmed hit marker, hit burst, hit/headshot/kill sounds and banner | Shared (intended per-slot kill banner family when switching weapons) | Shared (intended per-slot kill banner family when switching weapons) | Missing (D7) | Missing (D7) | Missing (D7) |
 | Health readout | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
 | Armor readout | N/A (no armor rule) | N/A (no armor rule) | Missing (D7) | Missing (D7) | Missing (D7) |
 | Weapon slots and per-slot Collection skins | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |

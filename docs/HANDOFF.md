@@ -14,6 +14,9 @@ The local publisher signs Dev binaries with its test key and writes the site und
 `build/tmp/install-test/duel-<id>`. Setup installs into two separate roots without
 registering a shortcut or protocol handler. The signed test release omits content
 downloads. Each install uses the local upstream and pack caches through junctions.
+Warning: `build/tmp/install-test/duel-<id>` folders left by `tools/release/test-installed-duel.ps1`
+contain junctions; remove them only with `cmd /c rmdir` on each junction first, never
+Windows PowerShell 5.1 `Remove-Item -Recurse`.
 
 The script starts the loopback stack with `tools/server/local-duel.ps1` and invokes
 each installed launcher's `--headless --play` entry point. The host creates an
