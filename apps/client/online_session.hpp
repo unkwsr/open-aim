@@ -142,6 +142,9 @@ private:
     int desired_zoom_{};
     std::uint32_t swaps_{};
     bool jump_{}, click_{}, reload_{}, alternate_{}, walk_held_{}, crouch_held_{};
+    bool kayo_arms_{true};
+    float capture_fire_seconds_{-1.f};
+    float capture_reload_seconds_{-1.f};
 };
 
 }

@@ -37,6 +37,7 @@ struct PlayerSettings {
     int duel_bot_rank{};
     int duel_color{};
     bool kayo_tint{true};
+    bool kayo_arms{true};
     std::filesystem::path profile_directory;
     // 0 = Red (Default), 1 = Purple (Tritanopia), 2 = Yellow (Deuteranopia), 3 = Yellow (Protanopia).
     int enemy_highlight{};

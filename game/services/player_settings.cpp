@@ -94,6 +94,10 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "killBanner", value.killBanner);
     read(doc, "valorant_lighting", value.valorant_lighting);
     read(doc, "skybox", value.skybox);
+    if (const auto viewmodel = doc.find("viewmodel");
+        viewmodel != doc.end() && viewmodel->is_object()) {
+        read(*viewmodel, "kayo_arms", value.kayo_arms);
+    }
     if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
         read(*video, "shadow_cascades", value.shadow_cascades);
         read(*video, "ssao", value.ssao);
@@ -137,6 +141,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},
         {"skybox", value.skybox},
+        {"viewmodel", {{"kayo_arms", value.kayo_arms}}},
         {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
                    {"agent_shadows", shadow_mode < agent_shadow_names.size()
                        ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},

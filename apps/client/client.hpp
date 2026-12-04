@@ -36,6 +36,7 @@ struct Options {
     av::MapVideo map_video;
     std::optional<av::AgentShadowMode> agent_shadows;
     std::optional<int> anti_aliasing;
+    std::optional<bool> kayo_arms;
     // Overrides for --shot, so a probe from a validation report can be looked at.
     std::optional<std::array<float, 3>> eye;
     std::optional<float> yaw_degrees;
@@ -60,6 +61,10 @@ struct Options {
 };
 
 struct Settings {
+    struct DuelCapturePose {
+        float fire_seconds{-1.f};
+        float reload_seconds{-1.f};
+    };
     unsigned lag;
     unsigned cap_fps;
     unsigned smoke_cap_fps;
@@ -70,6 +75,8 @@ struct Settings {
     double sens;
     double pitch_limit;
     double fov_16_9;
+    std::optional<bool> kayo_arms_override;
+    DuelCapturePose duel_capture_pose;
 };
 
 nlohmann::json run(const Options& options, const Settings& settings,

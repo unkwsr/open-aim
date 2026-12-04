@@ -599,6 +599,8 @@ void PlayerScreens::update_settings()
             !menus_.settings_.threaded ? "es-red-wash" : "", t("Lowest latency"));
         body += toggle_row("vid-killbanner", "", "Kill banner",
                            menus_.settings_.killBanner);
+        body += toggle_row("vid-kayo-arms", "", "KAY/O arms in Duels",
+                           menus_.settings_.kayo_arms);
         body += toggle_row("vid-valorant-lighting", "", "Valorant lighting",
                            menus_.settings_.valorant_lighting);
         body += toggle_row("vid-skybox", "", "Skybox",
@@ -933,6 +935,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-killbanner") {
         s.killBanner = !s.killBanner;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-kayo-arms") {
+        s.kayo_arms = !s.kayo_arms;
         menus_.save();
         return true;
     }

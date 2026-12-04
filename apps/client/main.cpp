@@ -126,6 +126,8 @@ Options parse(int argc, wchar_t** argv)
             result.map_video.valorant_lighting = true;
         } else if (flag == L"--no-kayo-tint") {
             result.online.kayo_tint = false;
+        } else if (flag == L"--kayo-arms" || flag == L"--no-kayo-arms") {
+            result.kayo_arms = flag == L"--kayo-arms";
         } else if (flag == L"--upstream-highlight") {
             result.online.upstream_highlight = true;
         } else if (flag == L"--no-skybox") {
@@ -274,8 +276,13 @@ Options parse(int argc, wchar_t** argv)
         throw std::runtime_error("--agent-shot requires --shot");
     }
     if (result.viewmodel_state) {
-        if (result.viewmodel.empty() || result.map_mode != MapMode::shot) {
-            throw std::runtime_error("--state requires --shot and --viewmodel");
+        const bool solo_capture = !result.online.solo.map.empty() && result.output.has_value();
+        if (!solo_capture && (result.viewmodel.empty() || result.map_mode != MapMode::shot)) {
+            throw std::runtime_error("--state requires --shot and --viewmodel or a solo Duel PNG capture");
+        }
+        if (solo_capture && *result.viewmodel_state != L"idle" &&
+            *result.viewmodel_state != L"fire" && *result.viewmodel_state != L"reload") {
+            throw std::runtime_error("Solo Duel --state must be idle, fire or reload");
         }
         if (*result.viewmodel_state == L"fire") {
             result.weapon_view.fire_seconds = 1.f / 30;
@@ -337,7 +344,8 @@ Options parse(int argc, wchar_t** argv)
         }
         result.capture = false;
     }
-    result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
+    const int menu_argc = argc - static_cast<int>(result.kayo_arms.has_value());
+    result.use_menus = menu_argc == 1 || (menu_argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
                        result.join_code || result.duel_preview || solo || duel_smoke;
     if (result.menu_capture || result.menu_flow) {
@@ -441,7 +449,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             }
         }
         const auto data = root / "data";
-        const auto settings = aimval::read_settings(data);
+        auto settings = aimval::read_settings(data);
+        settings.kayo_arms_override = options.kayo_arms;
+        if (!options.online.solo.map.empty() && options.output && options.viewmodel_state) {
+            settings.duel_capture_pose = {options.weapon_view.fire_seconds,
+                                          options.weapon_view.reload_seconds};
+        }
         if (options.map_mode != aimval::MapMode::none &&
             options.map_mode != aimval::MapMode::free_camera) {
             aimval::run_map_offscreen(options, settings, root);
