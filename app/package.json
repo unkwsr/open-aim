@@ -35,7 +35,8 @@
       "!worker-trace-main.cjs",
       "!*.bak*",
       "!**/*.bak*",
-      "!test-maps.mjs"
+      "!test-maps.mjs",
+      "!studio/__test*"
     ],
     "extraResources": [
       {

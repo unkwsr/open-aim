@@ -30,7 +30,7 @@
   }
   function loadExt(pack){
     if(!pack||extLoads.has(pack))return extLoads.get(pack);
-    const p=(async()=>{try{const r=await fetch('/media/'+pack+'/source.json');if(!r.ok)throw Error('Missing '+pack+'/source.json');const names=Object.keys((await r.json()).actions||{});const ctx=new OfflineAudioContext(2,1,48000);
+    const p=(async()=>{try{/* melee-actions-json-v1: source.json is not in the installed build */let r=await fetch('/media/'+pack+'/actions.json');if(!r.ok)r=await fetch('/media/'+pack+'/source.json');if(!r.ok)throw Error('Missing '+pack+'/actions.json');const names=Object.keys((await r.json()).actions||{});const ctx=new OfflineAudioContext(2,1,48000);
       await Promise.all(names.map(async name=>{try{const w=await fetch('/media/'+pack+'/'+name+'.wav');if(!w.ok)return;buffers.set(pack+':'+name,await ctx.decodeAudioData(await w.arrayBuffer()));}catch(e){console.warn('Melee audio:',pack,name,e);}}));
       let n=0;while(buffers.has(pack+':attack'+(n+1)))n++;extAttacks.set(pack,n);}catch(e){console.warn('Melee audio:',e);}})();
     extLoads.set(pack,p);return p;
