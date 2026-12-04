@@ -41,6 +41,9 @@ struct PlayerBackup {
     std::string created_utc;
     bool valid{};
     std::string error;
+    // Members the manifest records as unreadable or uncopied, so a partial backup is visible
+    // outside backup.json.
+    std::vector<std::string> skipped;
 };
 
 struct PlayerBundle {
@@ -64,6 +67,8 @@ std::string sha256_file(const std::filesystem::path& path);
 std::filesystem::path create_player_backup(const std::filesystem::path& root,
                                            std::string_view reason,
                                            std::string_view stamp = {});
+// Relative paths this backup recorded as skipped. Empty for a complete or missing backup.
+std::vector<std::string> player_backup_skipped(const std::filesystem::path& backup);
 std::vector<PlayerBackup> list_player_backups(const std::filesystem::path& root);
 std::size_t prune_launch_backups(const std::filesystem::path& root, std::size_t keep = 10);
 

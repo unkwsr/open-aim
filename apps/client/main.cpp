@@ -408,7 +408,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.settings_file = aimval::player_settings_path();
                 try {
                     // Runs before settings, history and Creator state open for this process.
-                    aimval::create_player_backup(aimval::player_data_root(), "launch");
+                    const auto backup =
+                        aimval::create_player_backup(aimval::player_data_root(), "launch");
+                    for (const auto& skipped : aimval::player_backup_skipped(backup)) {
+                        av::log(av::LogLevel::warning,
+                                "Player data backup skipped " + skipped);
+                    }
                 } catch (const std::exception& error) {
                     av::log(av::LogLevel::warning,
                             std::string("Player data backup skipped: ") + error.what());

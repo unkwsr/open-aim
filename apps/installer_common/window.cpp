@@ -55,6 +55,8 @@ struct Window {
     int percent{-1};
     bool busy{};
     bool error{};
+    // A join that arrives during the update check starts after the worker releases busy.
+    bool pending_join{};
     bool shortcut{true};
     std::thread worker;
 
@@ -143,6 +145,19 @@ struct Window {
         EnableWindow(control(primary), setup || !state.slot.empty());
     }
 
+    // Starts the game for the invite stored in options and clears it on success. Returns the
+    // error text so the caller can show it without losing its own status update.
+    std::wstring play_invite() {
+        if (options.invite.empty()) return {};
+        try {
+            play(options);
+            options.invite.clear();
+            return {};
+        } catch (const std::exception& problem) {
+            return wide(problem.what());
+        }
+    }
+
     void receive_request() {
         if (setup) return;
         std::vector<std::filesystem::path> requests;
@@ -181,13 +196,12 @@ struct Window {
             ShowWindow(hwnd, SW_RESTORE);
             SetForegroundWindow(hwnd);
         }
-        if (joined && !busy) {
-            try {
-                play(options);
-                options.invite.clear();
-            } catch (const std::exception& problem) {
+        if (joined) {
+            if (busy) {
+                pending_join = true;
+            } else if (auto problem = play_invite(); !problem.empty()) {
                 this->error = true;
-                SetWindowTextW(control(status), wide(problem.what()).c_str());
+                SetWindowTextW(control(status), problem.c_str());
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
         }
@@ -268,7 +282,10 @@ struct Window {
                     DestroyWindow(hwnd);
                     return;
                 }
-                if (!options.invite.empty()) play(options);
+                if (!options.invite.empty()) {
+                    pending_join = false;
+                    result.error = play_invite();
+                }
             } catch (const std::exception& problem) {
                 result.error = wide(problem.what());
             }
@@ -280,6 +297,16 @@ struct Window {
         }
         display();
         InvalidateRect(hwnd, nullptr, TRUE);
+        // A join accepted during the update check still runs after it, even when the check
+        // failed or reported an unrelated error.
+        if (pending_join) {
+            pending_join = false;
+            if (const auto problem = play_invite(); !problem.empty()) {
+                error = true;
+                SetWindowTextW(control(status), problem.c_str());
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+        }
     }
 
     void paint(HDC dc) const {

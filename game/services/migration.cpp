@@ -805,12 +805,13 @@ MigrationResult apply_migration(const std::filesystem::path& aimval_root,
                     "; restoring the pre-import backup also failed: " +
                     restore_problem.what());
             }
-        } else {
-            // Nothing existed to restore, so remove the files this import created.
-            std::error_code ignored;
-            if (!settings_existed) fs::remove(settings_path, ignored);
-            if (!ui_existed) fs::remove(ui_path, ignored);
         }
+        // A settings file that did not exist before the import must not survive it. The
+        // pre-import backup can hold other categories and no settings at all, in which case
+        // restore_player_bundle returns without touching the file the import created.
+        std::error_code ignored;
+        if (!settings_existed) fs::remove(settings_path, ignored);
+        if (!ui_existed) fs::remove(ui_path, ignored);
         throw;
     }
     result.imported = true;

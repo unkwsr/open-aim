@@ -329,6 +329,13 @@ TEST_CASE("A corrupt live drill database does not stop the launch backup")
     REQUIRE(manifest.contains("errors"));
     CHECK(manifest.at("errors").at(0).at("path") == "drills.sqlite3");
     CHECK(read_text(backup / "settings.json") == read_text(root / "settings.json"));
+    // The skip is visible outside backup.json: in the listing and for the startup log.
+    const auto listed = aimval::list_player_backups(root);
+    REQUIRE(listed.size() == 1);
+    REQUIRE(listed.front().skipped.size() == 1);
+    CHECK(listed.front().skipped.front() == "drills.sqlite3");
+    CHECK(aimval::player_backup_skipped(backup).front() == "drills.sqlite3");
+    CHECK(aimval::player_backup_skipped({}).empty());
 }
 
 TEST_CASE("Player data restore keeps the old file when both moves fail")
@@ -658,6 +665,37 @@ TEST_CASE("Migration restores the pre-import settings when the UI write fails")
     CHECK(settings.at("volume").get<double>() == doctest::Approx(0.5));
     CHECK(json::parse(read_text(ui_path)).at("language") == "en");
     CHECK(!fs::exists(aimval::migration_marker_path(root)));
+}
+
+TEST_CASE("Migration removes a half import when the backup has no settings files")
+{
+    const auto profile = scratch("migration-half-profile");
+    const auto storage = profile / "Local Storage" / "leveldb";
+    std::string log;
+    append_batch(log, 1,
+                 {{storage_key("al-sensitivity-v1"), value("0.15")},
+                  {storage_key("es-mouse-dpi"), value("1600")},
+                  {storage_key("aim-ui-lang"), value("ko")}});
+    write_text(storage / "000001.log", log);
+    const auto root = scratch("migration-half-root");
+    // No settings.json before the import and one file in another backup category, so the
+    // pre-import backup is written but has an empty settings category. A directory at the UI
+    // preferences path makes the second write fail.
+    write_text(root / "creator" / "a.json", R"({"item":{},"drill":{}})");
+    REQUIRE(fs::create_directories(root / "settings.ui.json"));
+
+    const auto preview = aimval::preview_upstream_profile(profile, root);
+    REQUIRE(preview.settings.at("dpi") == 1600);
+    REQUIRE(preview.settings.at("sensitivity").get<double>() == doctest::Approx(0.15));
+    CHECK_THROWS(aimval::apply_migration(root, preview));
+
+    CHECK(!fs::exists(root / "settings.json"));
+    CHECK(fs::is_directory(root / "settings.ui.json"));
+    CHECK(!fs::exists(aimval::migration_marker_path(root)));
+    const auto backup = backup_path(root, "pre-import");
+    REQUIRE(!backup.empty());
+    CHECK(fs::exists(backup / "creator" / "a.json"));
+    CHECK(!fs::exists(backup / "settings.json"));
 }
 
 TEST_CASE("Process detection matches a running executable without case")

@@ -243,6 +243,19 @@ json manifest_json(std::string_view format, int version, const std::vector<Playe
             {"files", std::move(members)}};
 }
 
+std::vector<std::string> skipped_members(const json& manifest)
+{
+    std::vector<std::string> result;
+    const auto errors = manifest.find("errors");
+    if (errors == manifest.end() || !errors->is_array()) return result;
+    for (const auto& item : *errors) {
+        if (!item.is_object()) continue;
+        const auto path = item.value("path", std::string{});
+        if (!path.empty()) result.push_back(path);
+    }
+    return result;
+}
+
 }  // namespace
 
 std::filesystem::path player_data_root()
@@ -399,6 +412,7 @@ std::vector<PlayerBackup> list_player_backups(const std::filesystem::path& root)
             }
             entry.reason = manifest.at("reason").get<std::string>();
             entry.created_utc = manifest.at("createdUtc").get<std::string>();
+            entry.skipped = skipped_members(manifest);
             entry.valid = true;
         } catch (const std::exception& problem) {
             entry.error = problem.what();
@@ -409,6 +423,18 @@ std::vector<PlayerBackup> list_player_backups(const std::filesystem::path& root)
         return left.path.filename() > right.path.filename();
     });
     return result;
+}
+
+std::vector<std::string> player_backup_skipped(const std::filesystem::path& backup)
+{
+    if (backup.empty()) return {};
+    try {
+        json manifest;
+        read_json_file(backup / "backup.json", manifest);
+        return skipped_members(manifest);
+    } catch (const std::exception&) {
+        return {};
+    }
 }
 
 std::size_t prune_launch_backups(const std::filesystem::path& root, std::size_t keep)

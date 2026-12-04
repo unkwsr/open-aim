@@ -52,7 +52,11 @@ std::wstring launcher_request_name(unsigned long long write_ticks, unsigned proc
 // must not run the update check.
 bool notes_only_launch(const Options& options, bool setup);
 // Hands a notes or join request to the launcher window already open for this install folder.
+// An empty payload is still forwarded: the receiving window raises itself and changes nothing.
 bool forward_launcher_request(const Options& options);
+// True when a duplicate launcher process must exit and let the open window handle the launch.
+// False for headless channel work and uninstall, which keep their own process.
+bool hand_off_launcher_request(const Options& options);
 bool apply_release(const Options& options, const Progress& progress);
 void play(const Options& options);
 void finish_setup(const Options& options);

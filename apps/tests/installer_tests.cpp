@@ -2,6 +2,10 @@
 #include "protocol.hpp"
 #include "distribution.hpp"
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -9,6 +13,10 @@
 
 namespace fs = std::filesystem;
 using namespace av::installer;
+
+LRESULT CALLBACK handoff_window(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -118,6 +126,50 @@ int wmain(int argc, wchar_t** argv) {
                     "Request order uses write time");
             require(launcher_request_name(11, 1, 0) < launcher_request_name(11, 1, 1),
                     "Request order uses sequence");
+        }
+        // A second plain launch has no payload and must still hand off to the open window,
+        // instead of opening another window and running the update check again.
+        {
+            const auto root = fs::path(argv[1]) / "handoff";
+            std::error_code ignored;
+            fs::remove_all(root, ignored);
+            fs::create_directories(root);
+            const auto instance = GetModuleHandleW(nullptr);
+            WNDCLASSW style{};
+            style.hInstance = instance;
+            style.lpszClassName = L"AimValDistribution";
+            style.lpfnWndProc = handoff_window;
+            RegisterClassW(&style);
+            const auto window = CreateWindowExW(0, style.lpszClassName, L"AimVal test",
+                WS_OVERLAPPED, 0, 0, 100, 100, nullptr, nullptr, instance, nullptr);
+            require(window != nullptr, "Cannot create the launcher handoff window");
+            Options plain;
+            plain.root = root;
+            require(launcher_request(plain).empty(), "Plain launch has no payload");
+            require(hand_off_launcher_request(plain),
+                    "A second plain launch hands off to the open window");
+            std::size_t requests = 0;
+            for (fs::directory_iterator it(root), end; it != end; ++it) {
+                if (!it->path().filename().wstring().starts_with(L".request-")) continue;
+                ++requests;
+                require(read(it->path()).empty(), "Forwarded plain launch is empty");
+            }
+            require(requests == 1, "Plain launch queued one request");
+            // The receiving window raises itself; an empty request changes no state.
+            Options receiver;
+            receiver.invite = L"aimval://join/ABC123";
+            receiver.notes_requested = true;
+            require(!apply_launcher_request("", receiver) &&
+                        receiver.invite == L"aimval://join/ABC123" &&
+                        receiver.notes_requested,
+                    "An empty request changes no launcher state");
+            Options headless;
+            headless.headless = true;
+            require(!hand_off_launcher_request(headless), "Headless keeps its own process");
+            Options remover;
+            remover.uninstall = true;
+            require(!hand_off_launcher_request(remover), "Uninstall keeps its own process");
+            DestroyWindow(window);
         }
         if (std::wstring_view(argv[1]) == L"--verify-release") {
             const fs::path site(argv[2]);

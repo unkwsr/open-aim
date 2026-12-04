@@ -448,8 +448,9 @@ bool notes_only_launch(const Options& options, bool setup)
 bool forward_launcher_request(const Options& options) {
     try {
         static std::atomic<unsigned> sequence{0};
+        // An empty payload still forwards. The receiving window raises itself and changes no
+        // state, so a second plain launch never opens a second window or runs apply_release.
         const auto text = launcher_request(options);
-        if (text.empty()) return false;
         FILETIME clock{};
         GetSystemTimeAsFileTime(&clock);
         const auto stamp = (static_cast<unsigned long long>(clock.dwHighDateTime) << 32) |
@@ -471,5 +472,14 @@ bool forward_launcher_request(const Options& options) {
         // Fall through to a normal window rather than losing the request.
     }
     return false;
+}
+
+bool hand_off_launcher_request(const Options& options)
+{
+    // Headless channel work and uninstall keep running in their own process. Every other
+    // duplicate launch, including a plain one with no invite or notes, hands off to the open
+    // window instead of opening another window and checking for updates again.
+    if (options.headless || options.uninstall) return false;
+    return forward_launcher_request(options);
 }
 }

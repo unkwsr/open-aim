@@ -93,6 +93,7 @@ int run(std::string_view command, const Options& options)
                             {"reason", backup.reason},
                             {"createdUtc", backup.created_utc},
                             {"valid", backup.valid},
+                            {"skipped", backup.skipped},
                             {"error", backup.error}});
         }
         std::cout << list.dump(2) << '\n';

@@ -299,7 +299,7 @@ int distribution_main(bool setup) {
             if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
                 CloseHandle(single);
                 single = nullptr;
-                if (forward_launcher_request(options)) {
+                if (hand_off_launcher_request(options)) {
                     if (SUCCEEDED(com)) CoUninitialize();
                     return 0;
                 }

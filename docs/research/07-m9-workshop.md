@@ -2,8 +2,8 @@
 
 ## Summary
 
-Upstream's client code exposes public catalog and scene GET requests without a bearer token. Source inspection supports a read-only external client design. A live probe on 2026-12-03 returned a Cloudflare 429 quota response (`error code: 1027`), so runtime acceptance, CORS and terms remain unverified.
-Do not claim runtime acceptance until a small outside-client probe succeeds after the quota resets; PLAN.md requires stopping and asking Ryan if upstream refuses.
+Upstream's client code exposes public catalog and scene GET requests without a bearer token. Source inspection supports a read-only external client design. The 2026-12-03 22:16 UTC quota block had cleared by the 2026-12-04 00:01:53 UTC retest: health, catalog and one scene returned 200 `application/json`, with no CORS header. The paths stay undocumented with no published terms, and the legacy prod-api path returns 404, so whether to build a read client is Ryan's decision.
+PLAN.md requires stopping and asking Ryan if upstream refuses. The retest did not refuse, but it also did not establish permission, so a read client is not approved.
 Upstream publish, likes, moderation and scores use a separate authenticated service at `aimtrainer-workshop.aimtw-hub.workers.dev`.
 AimVal already has a lobby at `https://bambooz.dev/aimval/lobby/` and a headless game server. Workshop should be a separate HTTPS service on `minecraft-server`, proxied by nginx, with SQLite and Discord OAuth.
 Implement in phases: public upstream browse/play, then AimVal publish and likes, then per-drill leaderboards.
@@ -55,15 +55,21 @@ Implement in phases: public upstream browse/play, then AimVal publish and likes,
 
 Source-level verdict: feasible for anonymous read-only access. Public catalog and scene paths are called with plain GET and no auth, and an external Windows client can issue ordinary HTTPS requests. There is no source evidence of an origin check for these routes because the client is a desktop process and does not send an Origin header (`main.js:363-371`, `387-401`).
 
-Runtime verdict: blocked. On 2026-12-03 at 22:16 UTC, plain GETs to `/v1/health`,
-`/v1/workshop?page=1` and the legacy `/prod-api/api/v1/public/val/aimlab/pw/items` catalog
-returned HTTP 429 with the text body `error code: 1027`, which is Cloudflare's daily Worker
-request quota exceeded response. There was no Retry-After and no CORS header, and a second
-attempt with a Chrome user agent returned the same. The endpoint was down for every client,
-not just AimVal, and no third-party access is documented, so the plan's stop condition still
-applies. A retest is due after 00:00 UTC; it has not been run and must not be claimed as passed.
+Runtime status on 2026-12-04 00:01:53 UTC: reachable. Plain GETs returned `/v1/health` 200
+`application/json` `{"ok":true,"mode":"auth-gated"}`, `/v1/workshop?page=1` 200
+`application/json` 56778 bytes with `Cache-Control: public, max-age=30`, and
+`/v1/scenes/917bd0f85b908064` 200 4890 bytes. The legacy
+`/prod-api/api/v1/public/val/aimlab/pw/items` path on the same host returned 404
+`{"error":"Not found."}`. No response carried Retry-After or a CORS header. The 1027 daily
+quota response is gone, so an anonymous read client is technically viable, but the path is
+undocumented, has no published terms and shares a quota that ran out by 22:16 UTC the day
+before. Whether to build it is Ryan's decision. This record does not approve it.
 
-Required next action before implementation: make one bounded GET request to health/catalog and one known scene from a non-browser HTTP client after the quota resets, record status, content type, response size and any Retry-After. If service still blocks the request, or terms disallow this use, stop M9.3 and ask Ryan as the plan directs. If successful, keep client polite: sequential paging, cache by code/content hash, conditional requests if supported, no bulk scraping, no upstream likes or scores.
+Next action: Ryan decides whether AimVal may depend on an undocumented upstream path. If he
+approves, keep the client polite: sequential paging, cache by code and content hash,
+conditional requests if supported, no bulk scraping, no upstream likes or scores, and a clear
+backoff path when the shared quota returns 1027. If he does not, stop the upstream read half
+of M9.3.
 
 ## Current AimVal state
 
@@ -79,7 +85,9 @@ Required next action before implementation: make one bounded GET request to heal
 
 ### Phase 1: upstream browse and play, read-only
 
-1. First perform the bounded upstream availability and terms check described above. Stop and ask Ryan if rejected or prohibited. Do not silently substitute a scraper or mirror.
+1. Resolve the upstream decision above. The 2026-12-04 probe cleared availability but not
+   permission: the path is undocumented and has no terms, so wait for Ryan's call. Do not
+   silently substitute a scraper or mirror.
 2. Add a `game/services/workshop` client around an injectable HTTPS transport: `listUpstream(page, sort/filter)`, `getUpstreamScene(code)`, `listAimVal(...)`, `getAimValScene(code)`. Keep base URLs in config, not hard-coded into UI.
 3. Add response-size, timeout, pagination and schema limits. Cache downloaded scenes under `%APPDATA%/AimVal/workshop/upstream/<code>.json`, with source URL, retrieval timestamp and SHA-256 metadata. Cache is disposable and never treated as trusted input.
 4. Convert upstream `{item,scene}` to the existing Creator/import model. Validate 16-hex code, valid JSON, map id, `doc.schemaVersion == 2`, counts/ranges and max decoded size. Surface unsupported drills with a clear error; never execute scripts or arbitrary URLs from bundle fields.
@@ -128,7 +136,7 @@ Commands should be added to repo tooling after implementation; no tests or build
 ## Risks and open questions
 
 - Does the live upstream worker permit downloads and third-party clients under its terms? Must be checked before code; source inspection cannot answer contractual terms or current server behavior.
-- The Cloudflare Worker daily request quota can return HTTP 429 with `error code: 1027` for every client. A retest after 00:00 UTC must record that body rather than call it an empty refusal.
+- The Cloudflare Worker daily request quota can return HTTP 429 with `error code: 1027` for every client. It did at 22:16 UTC on 2026-12-03 and had cleared by the 00:01:53 UTC retest on 2026-12-04. Any client must surface that body and back off instead of treating it as an empty refusal.
 - Are exact routes still live, and does the worker send CORS headers or reject Origin? Desktop calls do not require CORS, but an implementation using browser UI would.
 - Service implementation `workshop/worker.mjs` cited by UI is absent in this clone, so advertised limits and moderation behavior have no server-side source proof.
 - Upstream content is user-generated. Terms may prohibit redistribution, persistent caching, branding, or showing creator identity outside their app. Cache minimally and display attribution pending review.
@@ -143,4 +151,4 @@ Commands should be added to repo tooling after implementation; no tests or build
 - Phase 1 acceptance: mark row `in-progress`, notes identify upstream browse/play as read-only and include the successful endpoint check evidence. Preserve explicit stop condition if blocked.
 - Phase 2 acceptance: note AimVal publish, share codes, Discord identity, moderation and likes on VPS; upstream-read path remains separate.
 - Phase 3 acceptance: note leaderboard scoring, per-account best, eligibility policy and validation evidence. Mark `done` only after all three phases pass and any remaining upstream parity is documented.
-- Current verdict: implementation feasible from code architecture; upstream live access and terms are a gating question, not yet proven.
+- Current verdict: implementation feasible from code architecture and the live read paths work, but permission to depend on them is still an open decision for Ryan.

@@ -1,5 +1,27 @@
 # Handoff
 
+## M9 defect closeout on 2026-12-03
+
+A second plain launch, with no invite and no notes request, now forwards an empty
+request file to the open window instead of returning false and falling through to
+`run_window`. The receiving window raises itself and changes no state, so the second process
+opens no second window and runs no `apply_release`. A join that arrives during the update
+check is remembered and started after the worker releases the window, including when the
+update check failed. `apps/tests/installer_tests.cpp` covers the plain-launch handoff.
+
+A failed import now removes any settings file that did not exist before it, including when the
+pre-import backup holds other categories and no settings files. `restore_player_bundle`
+returns early in that case, so the old cleanup in the no-backup branch never ran. The new
+regression test sets up no `settings.json`, a `creator/a.json`, and a directory at
+`settings.ui.json`.
+
+A skipped backup member is now listed by `aimval_data_tool backups` and written to the client
+startup log, not only to `backup.json`.
+
+The M9.3 retest and the plain-launch behavior are recorded in `docs/research/07-m9-workshop.md`
+and the parity notes. Checks: `tools\check.ps1` 23/23, workshop node tests 14/14, the new
+targeted doctest cases pass, check-slop and check-gotchas clean.
+
 ## Duel lobbies and HUD on 2026-12-03
 
 Host duels opens a two-seat lobby with an editable display name, copyable match code
@@ -106,17 +128,18 @@ and the first-run trigger are still open for Ryan. The preview also warns when o
 appears to be running, reports `shell-settings.json` (vsync) as unsupported, and a failed
 `settings.ui.json` write restores the pre-import settings instead of leaving a half import.
 
-M9.3 has an exact blocker on the upstream half. On 2026-12-03 at 22:16 UTC, plain GETs to
-`https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/health`,
-`https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/workshop?page=1` and the legacy
-`/prod-api/api/v1/public/val/aimlab/pw/items` catalog returned HTTP 429 with the text body
-`error code: 1027`, Cloudflare's daily Worker request quota exceeded response, no Retry-After
-and no CORS header. A second attempt with a Chrome user agent returned the same. The stop is
-still justified because the endpoint was down for every client, not only AimVal, and no
-third-party access is documented. A retest is due after 00:00 UTC; it has not been run, so do
-not claim a pass. A research pass over the upstream README and GitHub issues at f74986c found
-no documented or authorized third-party client access, so treat the upstream read path as not
-permitted until the maintainers say otherwise. Do not add a scraper or mirror.
+M9.3 has no remaining runtime blocker, but no permission either. On 2026-12-04 at 00:01:53 UTC,
+plain GETs to `https://aimtrainer-workshop.aimtw-hub.workers.dev/v1/health` returned 200
+`application/json` `{"ok":true,"mode":"auth-gated"}`, `/v1/workshop?page=1` returned 200
+`application/json` (56778 bytes, `Cache-Control: public, max-age=30`) and
+`/v1/scenes/917bd0f85b908064` returned 200 (4890 bytes). The legacy
+`/prod-api/api/v1/public/val/aimlab/pw/items` path on the same host returned 404
+`{"error":"Not found."}`. None had Retry-After or CORS headers. The `error code: 1027` quota
+block from 22:16 UTC the day before is gone, so an anonymous read client is technically
+viable, but the path is undocumented, has no terms and shares a quota that ran out the day
+before. Ryan decides whether to use it; this record does not approve it. A research pass over
+the upstream README and GitHub issues at f74986c found no documented or authorized third-party
+client access, so do not add a scraper or mirror.
 The AimVal half is built in `services/workshop`: SQLite storage, Discord PKCE authorize URL
 and code exchange, opaque session tokens stored as SHA-256 hashes, pending publish with a
 100 KB schema 2 document limit, a map allowlist that must match `doc.environment.map`, ten
@@ -141,7 +164,10 @@ updates, write install files, use the network or restart; a bare `aimval://updat
 installed version's notes. A second protocol launch forwards both join and updates requests to
 the open window through a named mutex, a registered window message and request files named
 `.request-<write time>-<pid>-<n>.txt`, so requests apply in arrival order and a join invite
-starts the game. The live foreground handoff on the secondary monitor is not verified yet.
+starts the game. A second plain launch with no invite or notes also forwards, and the open
+window only raises itself, so it never opens a second window or repeats the update check. A
+join that arrives during the update check starts after the worker finishes. The live
+foreground handoff on the secondary monitor is not verified yet.
 
 Review fixes on the same day: a failed SQLite snapshot no longer copies a database with a live
 WAL; export still fails, while a launch backup records the corrupt member in `errors` and keeps
@@ -174,10 +200,12 @@ Commands and results:
   corrupt live database per-file backup, double move failure preservation, reason and stamp
   traversal rejection, corrupt bundle rejection before mutation, restore rollback, SQLite
   snapshot while history is open, snappy, LevelDB log and table decode, migration preview,
-  conflict and shell-settings warnings, UI write failure restore, process detection, one-time
+  conflict and shell-settings warnings, UI write failure restore, removal of a half import
+  whose pre-import backup has no settings category, process detection, one-time
   apply, Updates URI and running version from the executable folder).
-  `apps/tests/installer_tests.cpp` checks the join and updates URI grammar and the forwarded
-  launcher request encoding for join, notes, both and invalid payloads.
+  `apps/tests/installer_tests.cpp` checks the join and updates URI grammar, the forwarded
+  launcher request encoding for join, notes, both and invalid payloads, and the plain-launch
+  handoff to an open window.
 - `tools/release/test-install.ps1` was not completed. The publisher refuses a dirty tree,
   and another agent was editing `PATCH_NOTES.md`, `engine/render/viewmodel/viewmodel.cpp` and
   a new viewmodel test script during both attempts. Its Release configure still ran the full
@@ -189,8 +217,9 @@ Reviewer checks:
 - Read `player_data.cpp` restore rollback and retention, then rerun the corrupt bundle and
   double move failure cases.
 - Decide whether M9.1 needs an in-game panel; export and import are CLI only today.
-- Decide the M9.3 upstream question after the 1027 quota record, retest after 00:00 UTC, and
-  create the AimVal Workshop Discord application before deploying `services/workshop`.
+- Decide the M9.3 upstream question after the 2026-12-04 00:01:53 UTC retest (200 JSON, 404 on
+  the legacy path) and create the AimVal Workshop Discord application before deploying
+  `services/workshop`.
 - Decide the M9.2 conflict policy (keep AimVal, take openVaim, or prompt per field) and whether
   a first-run import prompt is wanted. Neither is chosen.
 - Verify M9.4 live with `node tools\game-guard.mjs` first: install two Dev versions, click
@@ -474,12 +503,13 @@ Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, 
 
 ## Next action
 
-M9: Ryan decides the M9.3 upstream question after the HTTP 429 record with body `error code:
-1027` (Cloudflare daily Worker quota), retests after 00:00 UTC, and creates an AimVal Workshop
-Discord application before `services/workshop` is deployed. M9.2 needs a decision on the
-sensitivity/DPI conflict policy and whether to add a first-run import prompt. A live M9.4 check
-needs `node tools\game-guard.mjs`, a published launcher with the new protocol parser, and two
-installed Dev versions so the Updates button can be compared against the running version.
+M9: Ryan decides the M9.3 upstream read client after the 2026-12-04 00:01:53 UTC retest (200
+JSON for health, catalog and scene; 404 on the legacy path; no CORS header; no published
+terms) and creates an AimVal Workshop Discord application before `services/workshop` is
+deployed. M9.2 needs a decision on the sensitivity/DPI conflict policy and whether to add a
+first-run import prompt. A live M9.4 check needs `node tools\game-guard.mjs`, a published
+launcher with the new protocol parser, and two installed Dev versions so the Updates button
+can be compared against the running version.
 
 M8 follow-ups: capture upstream ability traces by extending `tools/trace` (ability state and
 normalized ability inputs) and then replace the self-check fixtures; wire the Jett, Neon and
