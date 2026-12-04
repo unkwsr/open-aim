@@ -176,7 +176,8 @@ float4 ps(Pixel input) : SV_TARGET {
 }
 
 float4 ps_face(Pixel input) : SV_TARGET {
-    if (any(input.uv < 0) || any(input.uv > 1)) {
+    // The stock face is projected into 0..1; the local visor mesh UV1 runs outside it.
+    if (teamTint.w <= 0 && (any(input.uv < 0) || any(input.uv > 1))) {
         discard;
     }
     float2 size;

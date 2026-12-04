@@ -287,6 +287,7 @@ struct Renderer::Data {
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11RasterizerState> gun_raster;
     ComPtr<ID3D11RasterizerState> face_raster;
+    ComPtr<ID3D11RasterizerState> local_face_raster;
     ComPtr<ID3D11DepthStencilState> face_depth;
     ComPtr<ID3D11BlendState> face_blend;
     ComPtr<ID3D11Buffer> scene_cb, actor_cb;
@@ -353,6 +354,8 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     require(gpu->CreateRasterizerState(&state, &raster), "Create agent rasterizer");
     state.CullMode = D3D11_CULL_NONE;
     require(gpu->CreateRasterizerState(&state, &gun_raster), "Create agent weapon rasterizer");
+    // The local visor mesh keeps its source winding, so it draws both sides without bias.
+    require(gpu->CreateRasterizerState(&state, &local_face_raster), "Create local agent face rasterizer");
     state.CullMode = D3D11_CULL_BACK;
     state.DepthBias = -16;
     state.SlopeScaledDepthBias = -1.0f;
@@ -678,7 +681,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
                     d.actor.contact = {};
                 }
                 context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
-                context->RSSetState(d.face_raster.Get());
+                context->RSSetState(local_face ? d.local_face_raster.Get() : d.face_raster.Get());
                 context->OMSetDepthStencilState(d.face_depth.Get(), 0);
                 context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
                 context->PSSetShader(d.face_ps.Get(), nullptr, 0);
