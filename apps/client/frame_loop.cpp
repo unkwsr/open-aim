@@ -1354,7 +1354,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     av::sim::DrillBodies::Shapes buffer;
                     const auto shapes = drill->bodies().place(*bot.body,
                         {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
-                    if (bot.body->shape != av::sim::BodyShape::sphere) {
+                    if (bot.body->shape != av::sim::BodyShape::sphere && drill_draw->has_agents()) {
                         av::agents::Instance agent{bot.id, bot.bornTick,
                             glm::vec3(bot.position + bot.offset), float(bot.yaw),
                             float(bot.scale * bot.body->hitbox_scale()), float(bot.crouch),
@@ -1367,9 +1367,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             static_cast<unsigned>(menus->settings().enemy_highlight);
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
-                        if (drill_draw->has_agents()) {
-                            continue;
-                        }
+                        continue;
                     }
                     frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
                 }
