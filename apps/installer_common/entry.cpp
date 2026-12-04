@@ -203,6 +203,12 @@ Options arguments(bool setup) {
         !options.server.starts_with(L"http://127.0.0.1:")) {
         throw std::runtime_error("Test builds require the isolated install root and loopback server.");
     }
+    if (const wchar_t* watch = _wgetenv(L"AIMVAL_COEXISTENCE_WATCH"); watch && *watch) {
+        options.coexistence_watch = watch;
+    }
+    if (const wchar_t* client = _wgetenv(L"AIMVAL_CLIENT_WATCH"); client && *client) {
+        options.client_watch = client;
+    }
 #endif
     if (!options.server.ends_with(L'/')) options.server += L'/';
     if (!setup && fs::exists(options.root / L"launcher.json")) {

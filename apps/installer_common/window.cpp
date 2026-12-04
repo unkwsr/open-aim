@@ -280,6 +280,7 @@ struct Window {
         update_control.override_wait = false;
         update_control.cancelled = false;
         update_control.waiting = false;
+        update_control.coexistence_watch = options.coexistence_watch;
         error = false;
         percent = -1;
         ShowWindow(control(dev_check), !setup && options.channel == "dev" ?
