@@ -609,9 +609,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (options.output && (options.play_test || !options.online.solo.map.empty() ||
                                !options.online.smoke_role.empty())) {
             const auto path = ui_preferences_path(*options.output);
-            if (std::filesystem::exists(path)) {
-                return load_ui_preferences(path);
-            }
+            return std::filesystem::exists(path) ? load_ui_preferences(path) : UiPreferences{};
         }
         return menus->ui_prefs();
     };
