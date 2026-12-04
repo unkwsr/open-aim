@@ -1,0 +1,58 @@
+{
+  "atlas": "data/render/agents/kayo-face-atlas.png",
+  "columns": 8,
+  "rows": 4,
+  "localOffset": [0.0, 0.0, 12.0],
+  "localRotationDeg": [0.0, 0.0, 0.0],
+  "quadSize": [16.0, 12.0],
+  "emissiveGain": 1.6,
+  "glitchHz": 10.0,
+  "glitchUvScale": 0.015,
+  "states": {
+    "idle": {
+      "startFrame": 0,
+      "frameCount": 8,
+      "fps": 10.0,
+      "loop": true,
+      "holdSeconds": 0.0,
+      "glitchMin": 0.0,
+      "glitchMax": 0.5
+    },
+    "fire": {
+      "startFrame": 8,
+      "frameCount": 8,
+      "fps": 24.0,
+      "loop": true,
+      "holdSeconds": 0.35,
+      "glitchMin": 0.0,
+      "glitchMax": 0.2
+    },
+    "ads": {
+      "startFrame": 16,
+      "frameCount": 8,
+      "fps": 12.0,
+      "loop": true,
+      "holdSeconds": 0.0,
+      "glitchMin": 0.0,
+      "glitchMax": 0.1
+    },
+    "hit_react": {
+      "startFrame": 24,
+      "frameCount": 4,
+      "fps": 20.0,
+      "loop": false,
+      "holdSeconds": 0.2,
+      "glitchMin": 0.25,
+      "glitchMax": 0.8
+    },
+    "death": {
+      "startFrame": 28,
+      "frameCount": 4,
+      "fps": 12.0,
+      "loop": false,
+      "holdSeconds": 0.0,
+      "glitchMin": 0.0,
+      "glitchMax": 0.05
+    }
+  }
+}

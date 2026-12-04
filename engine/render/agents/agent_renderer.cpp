@@ -2,9 +2,11 @@
 #include "av/render/scene_target.hpp"
 #include "agent_data.hpp"
 #include "ground_shadows.hpp"
+#include "kayo_face.hpp"
 #include "kayo_tints.hpp"
 #include "src/map_data.hpp"
 
+#include "av/assets/image.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
@@ -15,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -61,6 +64,7 @@ struct Model {
 
 struct Animation {
     GaitState gait;
+    FaceRuntime face;
     double last_draw{-1}, fade_start{-1};
     std::string clip;
     Pose current, previous;
@@ -184,17 +188,24 @@ struct Renderer::Data {
     fs::path root;
     map_detail::Lighting light = default_lighting();
     std::optional<KayoTintTable> tints;
+    std::optional<KayoFaceConfig> face_config;
     bool yellow_outline_hdr{};
     Rig rig;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> vs;
     ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11PixelShader> face_ps;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11SamplerState> gun_sampler;
     unsigned anisotropy{};
     ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11RasterizerState> face_raster;
+    ComPtr<ID3D11DepthStencilState> face_depth;
+    ComPtr<ID3D11BlendState> face_blend;
     ComPtr<ID3D11Buffer> scene_cb, actor_cb;
+    ComPtr<ID3D11Buffer> face_vertex, face_index;
+    ComPtr<ID3D11ShaderResourceView> face_atlas;
     std::map<std::string, Model, std::less<>> models;
     std::map<std::string, std::vector<Model>, std::less<>> guns;
     std::set<std::string, std::less<>> looks;
@@ -218,10 +229,13 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     }
     const auto vertex = compile("vs", "vs_5_0");
     const auto pixel = compile("ps", "ps_5_0");
+    const auto face_pixel = compile("ps_face", "ps_5_0");
     require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
                                    nullptr, &vs), "Create agent vertex shader");
     require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
                                   nullptr, &ps), "Create agent pixel shader");
+    require(gpu->CreatePixelShader(face_pixel->GetBufferPointer(), face_pixel->GetBufferSize(),
+                                  nullptr, &face_ps), "Create agent face pixel shader");
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
@@ -245,6 +259,23 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     state.DepthClipEnable = TRUE;
     state.MultisampleEnable = TRUE;
     require(gpu->CreateRasterizerState(&state, &raster), "Create agent rasterizer");
+    state.CullMode = D3D11_CULL_NONE;
+    require(gpu->CreateRasterizerState(&state, &face_raster), "Create agent face rasterizer");
+    D3D11_DEPTH_STENCIL_DESC depth_desc{};
+    depth_desc.DepthEnable = TRUE;
+    depth_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    depth_desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+    require(gpu->CreateDepthStencilState(&depth_desc, &face_depth), "Create agent face depth");
+    D3D11_BLEND_DESC blend_desc{};
+    blend_desc.RenderTarget[0].BlendEnable = TRUE;
+    blend_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    blend_desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    blend_desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    blend_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    blend_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    blend_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    blend_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    require(gpu->CreateBlendState(&blend_desc, &face_blend), "Create agent face blend");
     scene_cb = buffer(gpu, sizeof(SceneConstants), D3D11_BIND_CONSTANT_BUFFER);
     actor_cb = buffer(gpu, sizeof(ActorConstants), D3D11_BIND_CONSTANT_BUFFER);
 }
@@ -290,6 +321,36 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
         }
         if (find_kayo_tints_file(root)) {
             data_->tints = load_kayo_tints(root);
+        }
+        if (find_kayo_face_file(root)) {
+            auto face = load_kayo_face_config(root);
+            if (const auto atlas_file = find_kayo_face_atlas(root, face.atlas_path)) {
+                std::ifstream input(*atlas_file, std::ios::binary | std::ios::ate);
+                if (input) {
+                    const auto size = static_cast<std::size_t>(input.tellg());
+                    std::vector<std::byte> raw(size);
+                    input.seekg(0);
+                    if (input.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(size))) {
+                        const auto decoded = assets::decode_image(raw, face.atlas_path, assets::ImageUsage::color);
+                        ComPtr<ID3D11DeviceContext> immediate;
+                        device->GetImmediateContext(&immediate);
+                        data_->face_atlas = texture(device, immediate.Get(), decoded);
+                        const float hw = face.quad_size.x * 0.5f;
+                        const float hh = face.quad_size.y * 0.5f;
+                        const auto bone = static_cast<std::uint8_t>(data_->rig.head());
+                        const std::array<Vertex, 4> quad{{
+                            {{-hw, hh, 0}, {0, 0, 1}, {0, 0}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
+                            {{hw, hh, 0}, {0, 0, 1}, {1, 0}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
+                            {{hw, -hh, 0}, {0, 0, 1}, {1, 1}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
+                            {{-hw, -hh, 0}, {0, 0, 1}, {0, 1}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
+                        }};
+                        const std::array<std::uint16_t, 6> indices{0, 1, 2, 0, 2, 3};
+                        data_->face_vertex = buffer(device, sizeof(quad), D3D11_BIND_VERTEX_BUFFER, quad.data());
+                        data_->face_index = buffer(device, sizeof(indices), D3D11_BIND_INDEX_BUFFER, indices.data());
+                        data_->face_config = std::move(face);
+                    }
+                }
+            }
         }
         return;
     }
@@ -440,6 +501,38 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
+        if (d.face_config && d.face_atlas && bot.look == "kayo" && face_vfx_enabled(bot.face_vfx)) {
+            const auto& fc = *d.face_config;
+            const auto fstate = step_face_state(animation.face, fc, seconds, bot.born,
+                bot.ads || bot.scoped, bot.firing, bot.hit, bot.dead);
+            const auto& spec = fc.state(fstate);
+            const unsigned frame = face_frame_index(spec, seconds - animation.face.state_start);
+            const glm::vec2 frame_uv = face_frame_uv(frame, fc.columns, fc.rows);
+            const glm::vec2 glitch_uv = face_glitch_uv(spec, fc.glitch_hz, fc.glitch_uv_scale,
+                                                       seconds, bot.id);
+            const auto saved_head = joints[d.rig.head()];
+            d.actor.bones = joints;
+            d.actor.bones[d.rig.head()] = saved_head * face_local_transform(fc);
+            d.actor.options = {frame_uv.x, frame_uv.y, 1.f / float(fc.columns), 1.f / float(fc.rows)};
+            d.actor.outline_rgb = {0, 0, 0, 0};
+            d.actor.team_tint = {glitch_uv.x, glitch_uv.y, fc.emissive_gain, 0};
+            d.actor.contact = {};
+            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
+            context->RSSetState(d.face_raster.Get());
+            context->OMSetDepthStencilState(d.face_depth.Get(), 0);
+            context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+            context->PSSetShader(d.face_ps.Get(), nullptr, 0);
+            ID3D11ShaderResourceView* face_images[]{d.face_atlas.Get()};
+            context->PSSetShaderResources(0, 1, face_images);
+            constexpr UINT stride = sizeof(Vertex), offset = 0;
+            context->IASetVertexBuffers(0, 1, d.face_vertex.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(d.face_index.Get(), DXGI_FORMAT_R16_UINT, 0);
+            context->DrawIndexed(6, 0, 0);
+            context->RSSetState(d.raster.Get());
+            context->OMSetDepthStencilState(nullptr, 0);
+            context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+            context->PSSetShader(d.ps.Get(), nullptr, 0);
+        }
         const auto gun = d.gun(context, bot.weapon, bot.stock_weapon);
         if (!gun.empty()) {
             d.actor.bones = joints;

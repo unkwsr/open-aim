@@ -32,6 +32,9 @@ struct Instance {
     bool firing{false};
     bool reloading{false};
     bool equipping{false};
+    bool hit{false};
+    bool dead{false};
+    bool face_vfx{true};
     std::string_view stock_weapon;
     bool snapshot_gait{true};
     bool aim_pitch_enabled{true};
