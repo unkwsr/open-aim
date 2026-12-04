@@ -56,6 +56,7 @@ struct VoteEvent {
 
 struct FlagEvent {
     std::uint8_t seats = 0;
+    std::string scene;
     bool operator==(const FlagEvent&) const = default;
 };
 
@@ -84,7 +85,8 @@ struct EventBatch {
     std::vector<RoomEvent> events;
 };
 
-void write_events(Writer& writer, std::uint64_t through, std::span<const RoomEvent> events);
+std::size_t write_events(Writer& writer, std::uint64_t through, std::span<const RoomEvent> events,
+                         std::size_t eventBytes);
 [[nodiscard]] bool read_events(Reader& reader, Tick tick, std::uint32_t generation,
                                EventBatch& batch);
 

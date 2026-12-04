@@ -9,6 +9,7 @@ struct DuelSide {
     sim::Vec3 low, high;
     double yawLow, yawHigh;
     sim::Vec3 peek;
+    std::vector<sim::Vec3> checkedSpawns;
 };
 
 struct DuelSetup {
@@ -17,6 +18,32 @@ struct DuelSetup {
     Tick freeze, limit;
     double weight;
 };
+
+struct DuelSceneList {
+    std::uint64_t revision = 0;
+    std::vector<DuelSetup> scenes;
+};
+
+class DuelSceneLists {
+public:
+    bool publish(std::shared_ptr<const DuelSceneList> next);
+    [[nodiscard]] const std::shared_ptr<const DuelSceneList>& latest() const { return latest_; }
+
+private:
+    std::shared_ptr<const DuelSceneList> latest_;
+};
+
+struct DuelMap {
+    std::shared_ptr<const MovementMap> movement;
+    std::shared_ptr<const DuelSceneLists> lists;
+};
+
+using LoadDuelMap = std::function<std::optional<DuelMap>(std::string_view)>;
+inline constexpr Tick duelLoadTimeout = 90 * tickRate;
+
+[[nodiscard]] DuelSceneList validate_duel_list(const nlohmann::json& doc, std::string_view map,
+    const MovementMap& movement, const sim::MovementRules& rules,
+    const std::function<void(std::string_view, std::string_view)>& invalid);
 
 struct DuelRules {
     explicit DuelRules(const std::filesystem::path& root);
@@ -39,5 +66,8 @@ void find_duel_peeks(std::span<DuelSetup> setups, const MovementMap& map,
     std::shared_ptr<const MovementMap> map, const sim::MovementRules& movement,
     std::shared_ptr<const DuelRules> rules, std::shared_ptr<const std::vector<DuelSetup>> setups,
     std::uint32_t seed, std::string_view weapon = "vandal");
+[[nodiscard]] std::unique_ptr<RoomSimulation> make_duel_simulation(
+    DuelMap map, const sim::MovementRules& movement, std::shared_ptr<const DuelRules> rules,
+    std::uint32_t seed, std::string_view weapon, std::string_view name, LoadDuelMap load);
 
 } // namespace av::net

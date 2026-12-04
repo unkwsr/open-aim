@@ -1,6 +1,6 @@
 #pragma once
 
-#include "av/net/transport.hpp"
+#include "av/net/duel_state.hpp"
 #include "av/sim/player_input.hpp"
 
 namespace av::net {
@@ -25,6 +25,7 @@ struct MoveBatch {
     std::uint8_t count = 0;
     std::array<ShotViews, moveRedundancy> views{};
     std::uint64_t eventAck = 0;
+    DuelControl control = DuelControl::none;
 };
 
 [[nodiscard]] std::string encode_moves(const MoveBatch& batch);

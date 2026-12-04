@@ -23,6 +23,7 @@
 #include <deque>
 #include <exception>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -360,7 +361,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::RoundPriority priority;
     av::ViewAngles view;
     Results results(settings.trace_frames);
-    std::optional<av::StaticMap> map;
+    std::unique_ptr<av::StaticMap> map;
     std::optional<FreeCamera> free_camera;
     av::MapEnvironment map_environment;
     av::MapDrawStats map_stats;
@@ -376,6 +377,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<OnlineSession> online;
     std::optional<av::sim::DrillBodies> online_bodies;
     std::optional<av::MapCamera> online_wait_camera;
+    std::unique_ptr<av::StaticMap> staged_online_map;
+    std::optional<MapPose> staged_online_pose;
+    std::string staged_online_name;
+    std::uint32_t attempted_online_load = 0;
     std::future<RoomConnection> connecting;
     std::future<nlohmann::json> party_request;
     std::string party_operation;
@@ -401,8 +406,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto root = av::executable_folder();
         const auto data = root / "data";
         const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
-        map.emplace(renderer.device(), map_pack(root, options.map),
-                    map_sky(root, options.map));
+        map = std::make_unique<av::StaticMap>(renderer.device(), map_pack(root, options.map),
+                                              map_sky(root, options.map));
         free_camera.emplace(data, binds, pose.camera);
         map_environment = pose.environment;
         constexpr double degrees = 180 / std::numbers::pi;
@@ -687,13 +692,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // The worker owns the D3D device and the loaded state until it returns; this thread does not
     // draw or touch them meanwhile. Audio stays on the window thread (COM and device ownership).
     bool quit_during_load = false;
-    const auto load_off_window_thread = [&](auto work) {
+    const auto load_off_window_thread = [&](auto work, std::function<void()> keepalive = {}) {
         auto done = std::async(std::launch::async, std::move(work));
         while (done.wait_for(std::chrono::milliseconds(15)) != std::future_status::ready) {
             if (!window.pump_messages()) {
                 quit_during_load = true;
             }
             input.drain(false);
+            if (keepalive) keepalive();
         }
         done.get();
     };
@@ -896,8 +902,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto skin = menus->ui_prefs().equipped_skin(connection.weapon);
                         DrillSkin equipped;
                         load_off_window_thread([&] {
-                            map.emplace(renderer.device(), map_pack(root, map_id),
-                                        map_sky(root, map_id));
+                            map = std::make_unique<av::StaticMap>(renderer.device(),
+                                map_pack(root, map_id), map_sky(root, map_id));
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
                             drill_draw->reset(connection.map);
                             online_bodies.emplace(av::sim::DrillBodies::load(
@@ -922,6 +928,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     }
                     online.emplace(std::move(connection), root);
+                    attempted_online_load = 0;
+                    staged_online_map.reset();
                     if (!ingame_hud) {
                         ingame_hud.emplace(renderer.device(), root);
                     }
@@ -974,8 +982,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             if (!map_id.empty()) {
                                 const auto pose = map_poses(root / "data", map_id,
                                                             settings.fov_16_9).front();
-                                map.emplace(renderer.device(), map_pack(root, map_id),
-                                            map_sky(root, map_id));
+                                map = std::make_unique<av::StaticMap>(renderer.device(),
+                                    map_pack(root, map_id), map_sky(root, map_id));
                                 map_environment = pose.environment;
                             }
                             drill_skin = select_drill_skin(root,
@@ -1117,6 +1125,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (online) {
                 const auto screen = online->preview() ? Screen::duel_setups : Screen::online;
                 online.reset();
+                staged_online_map.reset();
                 menus->set_screen(screen);
             } else {
                 menus->escape();
@@ -1304,12 +1313,64 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (client.status() == av::net::Client::Status::timedOut) {
                 stop_render_thread();
                 online.reset();
+                staged_online_map.reset();
                 menus->set_screen(Screen::online);
                 menus->error("Game server connection timed out");
                 if (options.smoke || (solo && !options.capture)) {
                     throw std::runtime_error("Game server connection timed out");
                 }
                 continue;
+            }
+            if (staged_online_map && online->map() == staged_online_name) {
+                stop_render_thread();
+                map = std::move(staged_online_map);
+                map_environment = staged_online_pose->environment;
+                online_wait_camera = staged_online_pose->camera;
+                drill_draw->reset(online->map());
+                (void)audio->start_ambience(online->map());
+                {
+                    std::scoped_lock lock(displayed_mutex);
+                    displayed.reset();
+                }
+                if (options.threaded) {
+                    render_thread.emplace(settings.lag, draw, id - 1);
+                    if (!pace_online) render_thread->begin(id);
+                }
+            }
+            if (const auto& duel = client.latest().duel; duel &&
+                duel->phase == av::net::DuelPhase::loading && duel->loadId != attempted_online_load) {
+                attempted_online_load = duel->loadId;
+                staged_online_map.reset();
+                staged_online_name = duel->loadingMap;
+                if (staged_online_name == online->map()) {
+                    online->stage_map(attempted_online_load, staged_online_name, {});
+                } else {
+                    stop_render_thread();
+                    auto terrain = std::make_shared<av::net::MovementMap>();
+                    try {
+                        const std::wstring map_id(staged_online_name.begin(), staged_online_name.end());
+                        load_off_window_thread([&] {
+                            terrain->collision = av::sim::CollisionWorld::load_map(
+                                map_collision_path(root, staged_online_name));
+                            staged_online_pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
+                            staged_online_map = std::make_unique<av::StaticMap>(renderer.device(),
+                                map_pack(root, map_id), map_sky(root, map_id));
+                        }, [&] {
+                            const auto update = av::monotonic_ns();
+                            online->step({}, menus->settings(), settings,
+                                static_cast<double>(update - previous_frame_time) / 1e9, {}, false);
+                            previous_frame_time = update;
+                        });
+                        if (quit_during_load) break;
+                        online->stage_map(attempted_online_load, staged_online_name, std::move(terrain));
+                    } catch (const std::exception&) {
+                        staged_online_map.reset();
+                    }
+                    if (options.threaded) render_thread.emplace(settings.lag, draw, id - 1);
+                    continue;
+                }
+            } else if (staged_online_map && (!duel || duel->phase != av::net::DuelPhase::loading)) {
+                staged_online_map.reset();
             }
             if (pace_online) {
                 if (minimized || now < next_background_frame) continue;
@@ -1322,8 +1383,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
             const auto& snapshot = client.latest();
-            const auto ready = client.snapshot_count() &&
-                (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::waiting);
+            const auto ready = client.snapshot_count() && (!snapshot.duel ||
+                (snapshot.duel->phase != av::net::DuelPhase::waiting && snapshot.duel->round));
             frame.room_ready = ready;
             const double alpha = online->alpha();
             frame.map_camera = ready ? online->camera(settings.fov_16_9, alpha)

@@ -54,9 +54,13 @@ public:
     [[nodiscard]] int magazine() const { return gun_.magazine; }
     [[nodiscard]] int reserve() const { return weapon_.reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
+    void stage_map(std::uint32_t loadId, std::string map,
+                   std::shared_ptr<av::net::MovementMap> terrain);
 
 private:
     RoomConnection connection_;
+    std::string staged_map_;
+    std::shared_ptr<av::net::MovementMap> staged_terrain_;
     av::sim::MovementRules rules_;
     av::sim::WeaponRules weapons_;
     const av::sim::WeaponDefinition& weapon_;

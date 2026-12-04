@@ -72,6 +72,7 @@ struct Settings {
     std::filesystem::path collisionPath = "assets-local/server-maps";
     bool fetchCollision = true;
     std::size_t maxLoadedMaps = 1;
+    std::string duelSceneUrl;
 };
 
 std::string read_secret_file(const std::string& name)
@@ -115,6 +116,14 @@ Settings load_config()
         const auto json = av::read_json(path);
         config.name = json.value("name", config.name);
         settings.adminOnGamePort = json.value("adminOnGamePort", false);
+        settings.duelSceneUrl = json.value("duelSceneUrl", std::string{});
+        if (!settings.duelSceneUrl.empty()) {
+            if (!settings.duelSceneUrl.starts_with("https://")
+                || settings.duelSceneUrl.find_first_of("?#\r\n") != std::string::npos) {
+                throw std::runtime_error("duelSceneUrl must name an HTTPS directory");
+            }
+            if (settings.duelSceneUrl.ends_with('/')) settings.duelSceneUrl.pop_back();
+        }
         if (json.contains("collisionPath")) {
             settings.collisionPath = std::filesystem::u8path(
                 json.at("collisionPath").get<std::string>());
@@ -201,7 +210,7 @@ int serve(std::uint16_t port, bool loopback, bool profileRoomTicks, bool draftDu
     auto settings = load_config();
     const bool roomsEnabled = !settings.lobbySecret.empty();
     av::server::MapCache maps(settings.collisionPath, settings.fetchCollision,
-                              settings.maxLoadedMaps, draftDuels);
+                              settings.maxLoadedMaps, draftDuels, std::move(settings.duelSceneUrl));
     std::ofstream history;
     bool historyError = false;
     av::net::Rooms rooms(settings.status.maxRooms, std::move(settings.lobbySecret),
@@ -225,8 +234,10 @@ int serve(std::uint16_t port, bool loopback, bool profileRoomTicks, bool draftDu
                 roomId += hex[byte & 15];
             }
             const auto& result = state.result;
+            constexpr std::array reasons{"timeout", "elimination", "skipped"};
             const nlohmann::json entry{{"room", roomId}, {"map", map}, {"setup", setup},
                 {"round", result.round}, {"winner", result.winner}, {"score", state.score},
+                {"reason", reasons[static_cast<std::size_t>(result.reason)]},
                 {"damageHundredths", result.damage}, {"durationTicks", result.duration},
                 {"reactionTicks", result.reaction}};
             history << entry.dump() << std::endl;
@@ -234,7 +245,7 @@ int serve(std::uint16_t port, bool loopback, bool profileRoomTicks, bool draftDu
                 historyError = true;
                 std::cerr << "Could not append duel-history.jsonl\n";
             }
-        });
+        }, [&](std::string_view map) { return maps.refresh_scenes(map); });
     UdpSocket socket;
     socket.bind(port, loopback);
     std::optional<UdpSocket> admin;
@@ -310,6 +321,7 @@ int serve(std::uint16_t port, bool loopback, bool profileRoomTicks, bool draftDu
                 rooms.admin(from, packet, tick, adminSend);
             });
         }
+        maps.poll_scenes();
         if (profileRoomTicks && rooms.peer_count() > 0) {
             const auto start = av::server::RoomProfile::sample();
             const auto active = rooms.step(tick, gameSend);

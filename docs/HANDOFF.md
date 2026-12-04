@@ -56,6 +56,17 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Checks: fast 14 of 14 at `fb6e19e`, slow 10 of 10 at `557ff85`. Captures: solo Duel at 8 ms (`solo-duel-rtt.png`) and a drill with no RTT line, copied out of the run's capture folder.
 - Audit: pass. Open: the Creator duel preview takes the online branch and shows RTT; P1 adds the Network RTT and Packet loss rows to `docs/MODES.md`; a D14 reconnect that reuses a `Client` must reset the RTT ring and loss baseline.
 
+### A4 Duel scene state
+
+- Game UDP is AV4. The server owns scene phases, map acknowledgments and skipped
+  results. Same-map elimination goes to the next freeze after 256 unpaused ticks.
+  A staged map changes the session generation after both seats acknowledge.
+- The scene feed format and authenticated refresh helper are in
+  [Lobby room API](../tools/server/rooms.md#duel-scene-feed). The website must
+  expose that feed and call the helper on save. The live server's current
+  draft-only configuration predates this feed. The worker did not deploy it
+  or verify a live website edit, two-client map capture or death fade.
+
 ### Capture harness
 
 - Commit `437a725`: `--lobby`, `--solo-duel`, `--weapon`, `--bot-rank` and `tools\server\local-duel.ps1` (section above).
@@ -528,7 +539,7 @@ Done:
   `docs/TRACES.md`. Upstream simulates at a fixed 128 Hz.
 - F1 PvP uses Online to host and join code rooms in the Windows client. The launcher forwards
   invite links. Rooms use 128 Hz movement, client prediction, delta snapshots and rewind against
-  the rendered opponent. The client and server use AV2 authenticated UDP. The encrypted transport
+  the rendered opponent. The client and server use AV4 authenticated UDP. The encrypted transport
   and a two-human playtest remain open. See `tools/server/rooms.md`.
 - Lobby: systemd unit `aimval-lobby` on `minecraft-server` (`/opt/aimval`, port 7410), public at
   `https://bambooz.dev/aimval/lobby/`. Its secret is in `/etc/aimval/lobby.env` and in

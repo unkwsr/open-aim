@@ -13,21 +13,25 @@ namespace av::net {
 
 inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
-inline constexpr std::string_view gameUdpVersion = "AV3";
+inline constexpr std::string_view gameUdpVersion = "AV4";
 inline constexpr std::string_view adminProtocolVersion = "AV1";
+inline constexpr std::size_t sealedOverhead = gameUdpVersion.size() + sizeof(std::uint8_t)
+    + 3 * sizeof(std::uint64_t) + 16;
+inline constexpr std::size_t maxSealedBody = maxDatagram - sealedOverhead;
 using Tick = std::uint64_t;
 using Tag = std::array<char, 16>;
 
 enum class Kind : std::uint8_t {
     hello = 1, challenge, connect, welcome, input, snapshot, leave,
     adminHello, adminChallenge, createRoom, roomCreated, lookupRoom, roomStatus,
-    sessionStatus, sessionReport, endSession,
+    sessionStatus, sessionReport, endSession, loadRoomMap, refreshScenes,
 };
 
 inline bool is_admin_request(std::optional<Kind> kind)
 {
     return kind == Kind::adminHello || kind == Kind::createRoom || kind == Kind::lookupRoom
-        || kind == Kind::sessionStatus || kind == Kind::endSession;
+        || kind == Kind::sessionStatus || kind == Kind::endSession || kind == Kind::loadRoomMap
+        || kind == Kind::refreshScenes;
 }
 
 inline std::string_view bytes(const Tag& tag) { return {tag.data(), tag.size()}; }

@@ -52,7 +52,8 @@ private:
 [[nodiscard]] std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
                                           const SnapshotHistory& history,
                                           std::uint64_t eventThrough = 0,
-                                          std::span<const RoomEvent> events = {});
+                                          std::span<const RoomEvent> events = {},
+                                          std::size_t* eventsWritten = nullptr);
 [[nodiscard]] std::optional<Snapshot> decode_snapshot(Reader& body,
                                                      const SnapshotHistory& history,
                                                      EventBatch* events = nullptr);

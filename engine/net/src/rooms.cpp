@@ -93,12 +93,16 @@ struct Room {
     {
         const auto* duel = simulation->duel_state();
         if (!duel) return;
-        if (duel->round != lastState.round) ++generation;
+        if (duel->round != lastState.round || (lastState.mapGeneration != 0
+            && duel->mapGeneration != lastState.mapGeneration)) ++generation;
+        if (duel->mapGeneration != 0) report.mapGeneration = duel->mapGeneration;
+        if (!duel->map.empty()) map = duel->map;
         if (duel->phase != lastState.phase || duel->round != lastState.round)
             add_event(now, PhaseEvent{duel->phase});
         if (duel->paused != lastState.paused) add_event(now, PauseEvent{duel->paused});
         if (duel->votes != lastState.votes) add_event(now, VoteEvent{duel->votes});
-        if (duel->flags != lastState.flags) add_event(now, FlagEvent{duel->flags});
+        if (duel->flags != lastState.flags)
+            add_event(now, FlagEvent{duel->flags, std::string(simulation->setup_id())});
         lastState = *duel;
     }
 
@@ -191,6 +195,7 @@ struct Rooms::State {
     RewindMode rewind;
     SoloBotFactory soloBot;
     DuelHistory history;
+    std::function<bool(std::string_view)> refreshScenes;
     Cookies cookies;
     std::map<Tag, Room> rooms;
     std::map<std::uint64_t, std::pair<Room*, Peer*>> sessions;
@@ -202,9 +207,11 @@ struct Rooms::State {
     std::uint64_t hits = 0;
 
     State(std::size_t limit, std::string secret, SimulationFactory simulation, RewindMode rewind,
-          SoloBotFactory soloBot, DuelHistory history)
+          SoloBotFactory soloBot, DuelHistory history,
+          std::function<bool(std::string_view)> refreshScenes)
         : limit(limit), secret(std::move(secret)), simulation(std::move(simulation)), rewind(rewind),
-          soloBot(std::move(soloBot)), history(std::move(history)) {}
+          soloBot(std::move(soloBot)), history(std::move(history)),
+          refreshScenes(std::move(refreshScenes)) {}
 
     void remove(Room& room, Peer& peer, Tick now)
     {
@@ -343,9 +350,10 @@ std::string create_room_request(const Challenge& proof, std::string_view secret,
 }
 
 Rooms::Rooms(std::size_t limit, std::string secret, SimulationFactory simulation, RewindMode rewind,
-             SoloBotFactory soloBot, DuelHistory history)
+             SoloBotFactory soloBot, DuelHistory history,
+             std::function<bool(std::string_view)> refreshScenes)
     : state_(std::make_unique<State>(limit, std::move(secret), std::move(simulation), rewind,
-                                     std::move(soloBot), std::move(history)))
+                                     std::move(soloBot), std::move(history), std::move(refreshScenes)))
 {
     if (!state_->simulation || limit == 0 || limit > 1024 || state_->secret.size() > 1024
         || (!state_->secret.empty() && state_->secret.size() < 32)) {
@@ -397,6 +405,7 @@ void Rooms::receive(UdpEndpoint from, std::string_view packet, Tick now,
             return;
         }
         auto batch = decode_moves(body);
+        const bool newest = header.sequence > peer->received.newest();
         if (!batch || !peer->received.accept(header.sequence)) {
             return;
         }
@@ -406,6 +415,11 @@ void Rooms::receive(UdpEndpoint from, std::string_view packet, Tick now,
         const auto* ack = peer->snapshots.find(header.ack);
         if (header.ack > peer->snapshotAck && ack) {
             peer->snapshotAck = header.ack;
+        }
+        if (newest && ack && ack->duel && batch->control != DuelControl::none) {
+            room->simulation->duel_control(static_cast<std::size_t>(peer - room->players.data()),
+                                           batch->control, *ack->duel, now);
+            room->record_controls(now);
         }
         for (auto& views : batch->views) {
             for (auto& view : views) {
@@ -445,10 +459,33 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
         || !body.get(proof.nonce) || !body.get(proof.cookie)
         || (kind == Kind::createRoom && (!read_label(body, map) || !read_label(body, mode)))
         || (kind == Kind::createRoom && !read_room_options(body, mode, botRank, seats))
-        || (kind != Kind::createRoom && !body.get(roomId))
+        || (kind != Kind::createRoom && kind != Kind::refreshScenes && !body.get(roomId))
+        || ((kind == Kind::loadRoomMap || kind == Kind::refreshScenes) && !read_label(body, map))
         || !body.get(signature) || !body.rest.empty()
         || !state.cookies.verify(from, proof, now, Kind::adminHello)
         || !same_tag(signature, mac(state.secret, packet.substr(0, packet.size() - 16)))) {
+        return;
+    }
+    if (kind == Kind::loadRoomMap || kind == Kind::refreshScenes) {
+        std::erase_if(state.adminResults, [&](const auto& entry) { return entry.second.expires <= now; });
+        auto prior = state.adminResults.find(proof.nonce);
+        if (prior == state.adminResults.end() && state.adminResults.size() < maxAdminRequests) {
+            Tag response{};
+            if (kind == Kind::refreshScenes) {
+                if (state.refreshScenes && state.refreshScenes(map)) response = proof.nonce;
+            } else if (const auto found = state.rooms.find(roomId);
+                       found != state.rooms.end() && !found->second.endedAt
+                       && found->second.simulation->request_map(map)) {
+                response = roomId;
+            }
+            prior = state.adminResults.emplace(proof.nonce,
+                AdminResult{now + adminRetention, response}).first;
+        }
+        auto reply = message(Kind::roomStatus);
+        reply.put(proof.nonce);
+        reply.put(prior != state.adminResults.end() ? prior->second.room : Tag{});
+        reply.put(mac(state.secret, reply.data));
+        send(from, reply.data);
         return;
     }
     if (kind == Kind::sessionStatus || kind == Kind::endSession) {
@@ -565,6 +602,8 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
                         [](PlayerState p, const sim::PlayerInput&) { return p; });
                 }
                 auto& client = *room.botClient;
+                if (const auto& duel = client.latest().duel; duel && duel->phase == DuelPhase::loading)
+                    client.map_ready(duel->loadId);
                 const auto packet = client.step(now, room.bot->input(client, now));
                 if (!packet.empty()) receive(soloEndpoint, packet, now, state.unixSeconds, sendPeer);
             }
@@ -622,6 +661,7 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
             duel && duel->result.round > room.recordedRound) {
             room.recordedRound = duel->result.round;
             for (std::size_t i = 0; i < room.report.results.size(); ++i) {
+                if (duel->result.reason == DuelEnd::skipped) break;
                 const auto winner = duel->result.winner;
                 auto& results = room.report.results[i];
                 if (winner == 0) ++results.draws;
@@ -645,10 +685,11 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
             const auto count = std::min(events.size(), room.events.size() - start);
             for (std::size_t event = 0; event < count; ++event)
                 events[event] = room.events[start + event];
-            peer.lastEventSent = std::max(peer.lastEventSent, through + count);
             const auto baseline = peer.eventAck < retiredThrough ? 0 : peer.snapshotAck;
+            std::size_t written = 0;
             const auto body = encode_snapshot(view, baseline, peer.snapshots, through,
-                                              std::span(events).first(count));
+                                              std::span(events).first(count), &written);
+            peer.lastEventSent = std::max(peer.lastEventSent, through + written);
             peer.snapshots.save(sequence, view);
             const Header header{peer.session, sequence, peer.received.newest()};
             sendPeer(peer.endpoint, seal(Kind::snapshot, header, body, peer.key));

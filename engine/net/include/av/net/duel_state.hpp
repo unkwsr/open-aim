@@ -4,7 +4,11 @@
 
 namespace av::net {
 
-enum class DuelPhase : std::uint8_t { waiting, freeze, fight, result, complete };
+enum class DuelPhase : std::uint8_t { waiting, loading, freeze, fight, death, result, paused, complete };
+enum class DuelEnd : std::uint8_t { timeout, elimination, skipped };
+enum class DuelControl : std::uint8_t { none, mapReady, pause, resume, skip, flag };
+inline constexpr std::size_t maxDuelSceneId = 64;
+inline constexpr std::size_t maxDuelMapId = 32;
 
 struct DuelResult {
     std::uint32_t round = 0;
@@ -13,6 +17,8 @@ struct DuelResult {
     std::array<std::uint16_t, 2> damage{}; // Hundredths of a health point.
     std::array<std::uint16_t, 2> reaction{}; // Ticks from sight to first shot.
     std::uint16_t duration = 0; // Fight ticks, including time to kill on a win.
+    DuelEnd reason = DuelEnd::timeout;
+    std::string scene;
     bool operator==(const DuelResult&) const = default;
 };
 
@@ -27,6 +33,9 @@ struct DuelState {
     DuelResult result;
     bool paused = false;
     std::uint8_t votes = 0, flags = 0; // One bit per seat.
+    std::uint32_t mapGeneration = 0, loadId = 0;
+    Tick deathTick = 0, nextFreeze = 0;
+    std::string map, loadingMap;
     bool operator==(const DuelState&) const = default;
 };
 

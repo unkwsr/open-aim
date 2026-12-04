@@ -80,7 +80,7 @@ std::optional<Kind> read_kind(Reader& reader)
     reader.rest.remove_prefix(gameUdpVersion.size());
     std::uint8_t kind = 0;
     if (!reader.get(kind) || kind < static_cast<unsigned>(Kind::hello)
-        || kind > static_cast<unsigned>(Kind::endSession)) {
+        || kind > static_cast<unsigned>(Kind::refreshScenes)) {
         return std::nullopt;
     }
     const auto type = static_cast<Kind>(kind);
@@ -126,15 +126,15 @@ bool Cookies::verify(UdpEndpoint peer, const Challenge& proof, Tick now, Kind ki
 
 std::string seal(Kind kind, Header header, std::string_view body, const Tag& key)
 {
+    if (body.size() > maxSealedBody) {
+        throw std::length_error("AimVal datagram exceeds the wire limit");
+    }
     auto writer = message(kind);
     writer.put(header.session);
     writer.put(header.sequence);
     writer.put(header.ack);
     writer.data.append(body);
     writer.put(mac(bytes(key), writer.data));
-    if (writer.data.size() > maxDatagram) {
-        throw std::length_error("AimVal datagram exceeds the wire limit");
-    }
     return writer.data;
 }
 

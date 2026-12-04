@@ -46,7 +46,7 @@ public:
     Rooms(std::size_t limit, std::string secret,
           SimulationFactory simulation = make_placeholder_simulation,
           RewindMode rewind = RewindMode::enabled, SoloBotFactory soloBot = {},
-          DuelHistory history = {});
+          DuelHistory history = {}, std::function<bool(std::string_view)> refreshScenes = {});
     ~Rooms();
 
     void receive(UdpEndpoint from, std::string_view packet, Tick now, std::uint64_t unixSeconds,

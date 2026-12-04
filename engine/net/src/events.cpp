@@ -1,7 +1,6 @@
 #include "av/net/events.hpp"
 
 #include <cmath>
-#include <stdexcept>
 
 namespace av::net {
 namespace {
@@ -25,17 +24,17 @@ bool read_point(Reader& r, EventPoint& point)
     return true;
 }
 
-void write_identity(Writer& w, const std::string& id)
+void write_identity(Writer& w, std::string_view id, std::size_t limit = maxIdentity)
 {
-    if (id.size() > maxIdentity) throw std::length_error("Event identity exceeds the wire limit");
+    id = id.substr(0, limit);
     w.put(static_cast<std::uint8_t>(id.size()));
     w.data.append(id);
 }
 
-bool read_identity(Reader& r, std::string& id)
+bool read_identity(Reader& r, std::string& id, std::size_t limit = maxIdentity)
 {
     std::uint8_t length = 0;
-    if (!r.get(length) || length > maxIdentity || length > r.rest.size()) return false;
+    if (!r.get(length) || length > limit || length > r.rest.size()) return false;
     id.assign(r.rest.substr(0, length));
     r.rest.remove_prefix(length);
     return true;
@@ -108,6 +107,7 @@ void write_payload(Writer& w, const FlagEvent& f)
 {
     w.put(static_cast<std::uint8_t>(WireEvent::flag));
     w.put(f.seats);
+    write_identity(w, f.scene, maxDuelSceneId);
 }
 
 void write_payload(Writer& w, const FoleyEvent& f)
@@ -159,8 +159,8 @@ bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
         return r.get(seats) && seats <= 3;
     }
     case WireEvent::flag: {
-        auto& seats = payload.emplace<FlagEvent>().seats;
-        return r.get(seats) && seats <= 3;
+        auto& flag = payload.emplace<FlagEvent>();
+        return r.get(flag.seats) && flag.seats <= 3 && read_identity(r, flag.scene, maxDuelSceneId);
     }
     case WireEvent::foley: {
         auto& f = payload.emplace<FoleyEvent>();
@@ -176,18 +176,31 @@ bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
 
 } // namespace
 
-void write_events(Writer& writer, std::uint64_t through, std::span<const RoomEvent> events)
+std::size_t write_events(Writer& writer, std::uint64_t through,
+                         std::span<const RoomEvent> events, std::size_t eventBytes)
 {
-    if (events.size() > maxEventsPerSnapshot) throw std::length_error("Too many snapshot events");
     writer.put(through);
-    writer.put(static_cast<std::uint8_t>(events.size()));
+    const auto countIndex = writer.data.size();
+    writer.put(std::uint8_t{0});
+    std::size_t count = 0;
     for (const auto& event : events) {
+        if (count == maxEventsPerSnapshot || eventBytes == 0) break;
+        const auto start = writer.data.size();
         writer.put(event.id);
         writer.put(event.tick);
         writer.put(event.generation);
         writer.put(event.expiry);
         std::visit([&](const auto& payload) { write_payload(writer, payload); }, event.payload);
+        const auto size = writer.data.size() - start;
+        if (size > eventBytes) {
+            writer.data.resize(start);
+            break;
+        }
+        eventBytes -= size;
+        ++count;
     }
+    writer.data[countIndex] = static_cast<char>(count);
+    return count;
 }
 
 bool read_events(Reader& reader, Tick tick, std::uint32_t generation, EventBatch& batch)
