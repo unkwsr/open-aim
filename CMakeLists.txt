@@ -109,6 +109,7 @@ if(NOT AIMVAL_HEADLESS)
     target_sources(av_render PRIVATE
         engine/render/agents/agent_data.cpp
         engine/render/agents/agent_renderer.cpp
+        engine/render/agents/kayo_face.cpp
         engine/render/agents/kayo_tints.cpp
         engine/render/agents/ground_shadows.cpp
         engine/render/src/map_data.cpp

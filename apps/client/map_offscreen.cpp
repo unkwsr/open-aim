@@ -498,6 +498,10 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             instance = av::agents::Instance{1, 0, {pos[0], pos[1], pos[2]},
                 agent.at("yaw"), agent.value("scale", 1.f), agent.value("crouch", 0.f),
                 look, motion, weapon, agent.value("ads", false), agent.value("outline", true)};
+            instance->firing = agent.value("firing", false);
+            instance->hit = agent.value("hit", false);
+            instance->dead = agent.value("dead", false);
+            instance->face_vfx = agent.value("face_vfx", true);
             agent_shadows.emplace(root);
             agent_shadows->prepare(output.context.Get(),
                 options.agent_shadows.value_or(av::AgentShadowMode::capsules), {&*instance, 1},

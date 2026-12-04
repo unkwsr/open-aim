@@ -1,5 +1,12 @@
 # Handoff
 
+## Visual parity sections 4 and 5 checks
+
+- Audit on `b641eab`: both pass on code. Captures and scripts are outside the repo in the run's `captures\vp-check` folder.
+- Section 5: Yellow (Deuteranopia) exact mode samples RGB (255, 236, 3) over 245 outline pixels at 1920x1080, matching `#FFEC03`. HDR mode samples (247, 232, 157). Not sampled: Protanopia and both 2560x1440 captures (no opponent in view).
+- Section 4: measured at 1920x1080, pitch 113, slot 93, icon 45, charge 96x20, row left 734, icon center y 1018, charge top y 1042, key center y 1066; at 2560x1440 the same layout scaled by 4/3. All match the spec table, and the key labels do not overlap the charge bar.
+- Open lows: `render.yellow_outline_hdr` and `hud.ability_layout` are environment switches only; HDR on applies ACES to the whole body.
+
 ## Visual parity section 1 shadow audit
 
 - `c197170` gates drill and Creator agent instances on a loaded agent pack. Primitive targets keep their fallback geometry and no longer cast humanoid capsule shadows.
@@ -111,6 +118,15 @@ secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network R
 ## Overnight run on 2026-12-03
 
 Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
+
+### Local skin pack import
+
+- Landed the design in `docs/DISTRIBUTION.md` ("Local skin packs"), `apps/import/skin_plan.hpp` and `skin_plan.cpp` (`plan_registry_skins`), `aimval_import --skins` (with `--defer-for-valorant` and automatic inclusion in `--all`), and unit tests in `apps/tests/assets_pack_tests.cpp` and `apps/tests/installer_tests.cpp` covering the import plan, V1 coexistence deferral, and `CollectionCatalog` unlock.
+- The no-hosting decision must name where the AES key and `.usmap` come from before the C++ port starts. Neither is present in any local Riot file, so the extractor cannot discover them from the install alone. The coexistence guard only scans `apps`, `engine`, `game` and `services`; the port must live under `apps/` or the guard must add `tools/skins`.
+- Remaining for full clean-machine end-to-end skin extraction on installs:
+  1. Discover the player's VALORANT `Paks` directory from Riot Client metadata (`%PROGRAMDATA%\Riot Games\Metadata\valorant.live\valorant.live.product_settings.yaml`) and resolve UE version, AES key, and `.usmap` in `Extract.csproj` without FModel's `AppSettings.json`.
+  2. Port the `tools/skins/import-demonstone-vandal.cjs` transform to C++ inside `aimval_import` (or a self-contained helper) and decide how the CUE4Parse extractor is packaged or invoked on machines without Node.js or a `.NET 10` SDK.
+  3. Wire `aimval_import --skins --defer-for-valorant` into `apps/installer_common/distribution.cpp` (or an explicit launcher action) and store locally built skin packs in a commit-independent layer if they should survive `upstreamCommit` updates.
 
 ### D9 first audio slice
 

@@ -1540,6 +1540,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         remote->weapon.fireAge <= av::net::fireAgeBias + av::net::tickRate / 10;
                     agent.reloading = remote->weapon.reload > 0;
                     agent.equipping = remote->weapon.equip > 0;
+                    // A Duel has one target, so a confirmed hit means this agent was hit.
+                    agent.hit = presentation && presentation->crosshair.hit;
+                    if (is_duel) {
+                        const auto& duel = *snapshot.duel;
+                        agent.dead = (duel.phase == av::net::DuelPhase::death ||
+                                      duel.phase == av::net::DuelPhase::result) &&
+                            duel.result.round == duel.round && duel.result.winner == duel.slot + 1;
+                    }
                     agent.stock_weapon = remote_weapon;
                     agent.outline_color = static_cast<unsigned>(
                         options.online.highlight.value_or(menus->settings().enemy_highlight));
