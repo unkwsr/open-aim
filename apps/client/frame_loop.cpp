@@ -1422,6 +1422,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             } else if (staged_online_map && (!duel || duel->phase != av::net::DuelPhase::loading)) {
                 staged_online_map.reset();
+                staged_online_name.clear();
             }
             if (pace_online) {
                 if (minimized || now < next_background_frame) continue;

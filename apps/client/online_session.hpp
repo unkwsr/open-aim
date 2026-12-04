@@ -68,6 +68,7 @@ public:
     [[nodiscard]] int reserve() const { return weapon_.reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
     [[nodiscard]] bool minimap_enemy_visible() const { return enemy_visible_on_minimap_; }
+    [[nodiscard]] bool has_staged_map() const { return staged_map_.has_value(); }
     void stage_map(std::uint32_t loadId, std::string map,
                    std::shared_ptr<av::net::MovementMap> terrain);
     void fail_map_load(std::uint32_t load_id);

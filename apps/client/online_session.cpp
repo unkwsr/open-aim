@@ -694,6 +694,9 @@ void OnlineSession::fail_map_load(std::uint32_t load_id)
 {
     const auto& duel = client_.latest().duel;
     if (duel && duel->phase == av::net::DuelPhase::loading && duel->loadId == load_id) {
+        if (staged_map_ && staged_map_->load_id == load_id) {
+            staged_map_.reset();
+        }
         client_.map_ready(load_id, false);
     }
 }

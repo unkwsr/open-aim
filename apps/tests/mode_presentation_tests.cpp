@@ -286,3 +286,41 @@ TEST_CASE("OnlineSession maps lobby weapon to its loadout slot")
         CHECK(session.presentation({}, {}).slot == expected_slot);
     }
 }
+
+TEST_CASE("OnlineSession clears staged map name and terrain on load failure")
+{
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    RoomRequest request;
+    request.map = "ascent";
+    request.mode = "duels";
+    request.weapon = "vandal";
+    request.bot = "iron";
+    request.preview = json::parse(R"({
+        "map": "ascent", "setups": [{
+            "id": "stage", "freezeSeconds": 0.25, "timeLimit": 15, "weight": 1,
+            "sides": {
+                "attacker": {"spawn":{"area":[[0,0,2],[0,0,2]],"yaw":[0,0]}},
+                "defender": {"spawn":{"area":[[0,0,-8],[0,0,-8]],"yaw":[3.14159,3.14159]}}
+            }
+        }]
+    })");
+    OnlineSession session(connect_local_duel(root, std::move(request),
+        std::make_shared<av::net::MovementMap>(), 105), root);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    for (int i = 0; i < 16 && !session.client().latest().duel; ++i) {
+        session.step({}, player, settings, tick_seconds, {}, true);
+    }
+    const auto& duel = session.client().latest().duel;
+    REQUIRE(duel);
+    if (duel->phase == av::net::DuelPhase::loading) {
+        session.stage_map(duel->loadId, duel->loadingMap, std::make_shared<av::net::MovementMap>());
+        CHECK(session.has_staged_map());
+        session.fail_map_load(duel->loadId);
+        CHECK_FALSE(session.has_staged_map());
+    }
+}

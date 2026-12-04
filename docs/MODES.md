@@ -23,7 +23,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | `bot-strafe` Strafing targets | Shared | Shared | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
 | `bot-replay` Scripted Copycat actors | Shared | Shared | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
 | `bot-creator-kinds` Holder, peeker, runner, rusher, Dot, triggers and wave controller | Missing (M7.3, waves) | Missing (M7.3, waves) | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
-| `bot-visibility` Actor occlusion | Shared | Shared | Missing (D6, opponent visibility and reveal) | Missing (D6, opponent visibility and reveal) | Shared |
+| `bot-visibility` Actor occlusion | Shared | Shared | Shared | Shared | Shared |
 | `bot-models` Third-person models and enemy outlines | Shared | Shared | Shared | Shared | Shared |
 | `map-render` Map rendering | Shared | Shared | Shared | Shared | Shared |
 | `map-lightmaps` Packed map lightmaps | Shared | Shared | Shared | Shared | Shared |
@@ -105,7 +105,7 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Enemy movement and positioned Foley | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) |
 | Duel countdown, scene result stingers and announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9) | Missing (D9) | N/A (no Duel scene) |
 | Duel opponent animations and visible third-person weapons | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D5) | Missing (D5) | N/A (no Duel scene) |
-| Duel minimap sight filter and scene spawn pulses | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D6) | Missing (D6) | N/A (no Duel scene) |
+| Duel minimap sight filter and scene spawn pulses | N/A (no Duel scene) | N/A (no Duel scene) | Shared | Shared | N/A (no Duel scene) |
 | Duel host overlay, change map, pause/resume and end session | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D11) | Missing (D11) | N/A (no Duel scene) |
 | Duel scene flags and skip vote | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D12) | Missing (D12) | N/A (no Duel scene) |
 | Duel reconnect and leave summary | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D14) | Missing (D14) | N/A (no Duel scene) |
