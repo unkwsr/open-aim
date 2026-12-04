@@ -1,5 +1,6 @@
 #include "av/ui/rml_context.hpp"
 #include "collection_catalog.hpp"
+#include "combat_report.hpp"
 #include "crosshair.hpp"
 #include "i18n.hpp"
 #include "sens_tools.hpp"
@@ -319,4 +320,19 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     ui.process_message(nullptr, WM_LBUTTONUP, 0, empty_pt);
     CHECK(input_events.blurs == 1);
     input_doc->Close();
+}
+
+TEST_CASE("combat_report_fixture")
+{
+    const auto report = aimval::combat_report_fixture();
+    CHECK(report.active);
+    CHECK(report.killer_name == "KAY/O");
+    CHECK(report.killer_agent == "kayo");
+    CHECK(report.killer_weapon == "Vandal");
+    CHECK(report.killer_health == 64);
+    CHECK(report.killer_armor == 25);
+    CHECK(report.damage_dealt == 120);
+    CHECK(report.damage_taken == 160);
+    CHECK(report.hits_dealt.total_hits() == 3);
+    CHECK(report.hits_taken.total_hits() == 1);
 }

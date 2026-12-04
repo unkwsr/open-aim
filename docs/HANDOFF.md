@@ -91,6 +91,13 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Commit `437a725`: `--lobby`, `--solo-duel`, `--weapon`, `--bot-rank` and `tools\server\local-duel.ps1` (section above).
 - Seen in its capture, not investigated: ragged black edges on the wall left of the Ascent spawn.
 
+### D8 combat report screen (step 26)
+
+- Blocked on VALORANT pak extraction and client capture: `node tools\game-guard.mjs` exited 1 (`GAME RUNNING: VALORANT-Win64-Shipping.exe (pid 19888). Do not launch or close windows.`).
+- Because the spec requires copying anchors, offsets, sizes, fonts, colors and textures from the game's HUD widget export rather than eyeballing, the 1:1 widget layout and `content-src` asset export wait until VALORANT is closed and `tools\skins\extract` can run.
+- No reference capture of Valorant's death screen exists in the repo. SSIM comparison against Valorant's death screen waits for a reference capture.
+- Landed the shared `CombatReport` struct and `combat_report_fixture()` in `game/screens/combat_report.hpp` for D7/D8, added a unit test in `apps/tests/ui_rml_screens2_tests.cpp`, and added the `Death combat report panel` row to `docs/MODES.md`.
+
 ## M10 parity sweep on 2026-12-03
 
 Audit result: `docs/parity/parity.json` has 61 rows, 36 `done`, 16 `in-progress`, 5 `todo`,

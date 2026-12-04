@@ -100,6 +100,7 @@ The same HUD field can display different rules. For example, the arena drill kee
 | Active weapon skin from Collection | Shared | Shared | Shared | Shared | Shared |
 | Ammo, timer, score and minimap HUD fields | Shared | Shared | Shared | Shared | Shared |
 | Confirmed damage-direction and death presentation | Missing (D7, D8) | Missing (D7, D8) | Missing (D7, D8) | Missing (D7, D8) | Missing (D7, D8) |
+| Death combat report panel | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) |
 | Enemy gunfire | Shared | Shared | Missing (D9) | Missing (D9) | Missing (D9) |
 | Enemy movement and positioned Foley | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) |
 | Duel countdown, scene result stingers and announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9) | Missing (D9) | N/A (no Duel scene) |
