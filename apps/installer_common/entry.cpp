@@ -320,8 +320,11 @@ int distribution_main(bool setup) {
                 result = launch(options.root / L"AimValLauncher.exe", convert_args(options), true);
             }
             else if (options.play) play(options);
-        } else {
-            result = run_window(options, setup);
+        } else if (run_window(options, setup)) {
+            // Release the old window's mutex before the replacement can forward to it.
+            if (single) CloseHandle(single);
+            single = nullptr;
+            open_launcher(options);
         }
     } catch (const std::exception& error) {
         if (options.headless) std::wcerr << wide(error.what()) << L'\n';

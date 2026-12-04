@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, createPrivateKey } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { checkReleaseFiles } from './deploy.mjs';
@@ -17,11 +17,20 @@ const payload = Buffer.alloc(2 * 65536, 65);
 payload.fill(66, 65536);
 const version = '0.1.0';
 let requests = 0;
+let resumeBuildRequests = 0;
 const repairFiles = new Map();
 const server = createServer((request, response) => {
-    if (request.headers['x-aimval-key'] !== 'fixture-access-key') {
+    const access = request.headers['x-aimval-key'];
+    if (access !== 'fixture-access-key' && access !== 'fixture-resume-key') {
         response.writeHead(403).end();
         return;
+    }
+    if (access === 'fixture-resume-key' && request.url.startsWith('/blobs/')) {
+        ++resumeBuildRequests;
+        if (existsSync(join(root, 'deny-resume-blobs'))) {
+            response.writeHead(503).end();
+            return;
+        }
     }
     if (repairFiles.has(request.url)) {
         response.writeHead(200).end(repairFiles.get(request.url));
@@ -75,14 +84,21 @@ try {
     const testBinary = readFileSync(exe);
     const hash = createHash('sha256').update(testBinary).digest('hex');
     const testFile = { size: testBinary.length, sha256: hash };
-    repairFiles.set('/channels.json', seal({ live: 'repair-fixture' }, key));
-    repairFiles.set('/live/manifest.json', seal({
+    repairFiles.set('/channels.json', seal({ live: 'repair-fixture', dev: 'resume-fixture' }, key));
+    const repair = {
         version: 'repair-fixture',
         launcher: { ...testFile, path: 'AimValLauncher.exe' },
         files: ['aimval.exe', 'aimval_import.exe'].map(path => ({ ...testFile, path })),
         content: { upstreamCommit: 'a'.repeat(40), files: [] },
         notes: '',
+    };
+    repairFiles.set('/live/manifest.json', seal(repair, key));
+    repairFiles.set('/dev/manifest.json', seal({
+        ...repair,
+        version: 'resume-fixture',
+        content: { ...doc.content, upstreamCommit: 'b'.repeat(40) },
     }, key));
+    writeFileSync(join(root, 'content-fixture'), payload);
     repairFiles.set(`/blobs/${hash}`, testBinary);
     for (const [name, path] of Object.entries({
         traversal: 'data/../escape', doubleDot: 'data/bad..name', absolute: '/root', drive: 'C:/x',
@@ -107,6 +123,7 @@ try {
     const [code] = await once(child, 'exit');
     assert.equal(code, 0);
     assert.equal(requests, 4);
+    assert.equal(resumeBuildRequests, 1);
 } finally {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     rmSync(root, { recursive: true });

@@ -45,6 +45,7 @@ void fill(HDC dc, const RECT& rect, COLORREF color) {
 struct Window {
     Options options;
     bool setup;
+    std::string_view verification_key;
     HWND hwnd{};
     HWND controls[dev_check - channel + 1]{};
     HFONT body{}, heading{};
@@ -56,9 +57,10 @@ struct Window {
     bool busy{};
     bool waiting{};
     bool closing{};
+    bool playable{};
+    bool reopen{};
     UpdateControl update_control;
     bool error{};
-    // A join can use the installed version if the update worker has to wait.
     bool pending_join{};
     bool shortcut{true};
     std::thread worker;
@@ -148,7 +150,13 @@ struct Window {
             }
             SetWindowTextW(control(notes), message.c_str());
         }
-        EnableWindow(control(primary), setup ? (!busy || waiting) : !state.slot.empty());
+        playable = !state.slot.empty();
+        if (setup) EnableWindow(control(primary), !busy || waiting);
+        else enable_play();
+    }
+
+    void enable_play() const {
+        EnableWindow(control(primary), playable && !(busy && update_control.shared_import));
     }
 
     // Starts the game for the invite stored in options and clears it on success. Returns the
@@ -165,15 +173,15 @@ struct Window {
     }
 
     void play_current() {
-        options.play = false;
         try {
             if (options.invite.empty()) play(options);
             else {
-                pending_join = false;
                 if (const auto problem = play_invite(); !problem.empty()) {
                     throw std::runtime_error(utf8(problem));
                 }
             }
+            options.play = false;
+            pending_join = false;
         } catch (const std::exception& problem) {
             error = true;
             SetWindowTextW(control(status), wide(problem.what()).c_str());
@@ -220,9 +228,8 @@ struct Window {
             SetForegroundWindow(hwnd);
         }
         if (joined) {
-            if (busy && !waiting) {
-                pending_join = true;
-            } else play_current();
+            if (busy) pending_join = true;
+            else play_current();
         }
     }
 
@@ -285,15 +292,11 @@ struct Window {
         SetTimer(hwnd, 1, 90, nullptr);
         worker = std::thread([this, update_options = options] {
             auto result = std::make_unique<Result>();
-            auto last = GetTickCount64() - 100;
             try {
                 result->restart = apply_release(update_options, [&](std::wstring text, int amount) {
-                    const auto now = GetTickCount64();
-                    if (now - last < 70 && amount >= 0) return;
-                    last = now;
                     auto update = std::make_unique<Update>(std::move(text), amount);
                     if (PostMessageW(hwnd, refresh, 0, LPARAM(update.get()))) update.release();
-                }, &update_control);
+                }, &update_control, verification_key);
             } catch (const std::exception& problem) {
                 result->error = wide(problem.what());
             }
@@ -322,20 +325,27 @@ struct Window {
             try {
                 if (setup) finish_setup(options);
                 if ((setup || result.restart) && options.capture.empty()) {
-                    open_launcher(options);
+                    reopen = true;
                     DestroyWindow(hwnd);
                     return;
-                }
-                if (!options.invite.empty()) {
-                    pending_join = false;
-                    result.error = play_invite();
-                } else if (options.play) {
-                    play(options);
                 }
             } catch (const std::exception& problem) {
                 result.error = wide(problem.what());
             }
         }
+        if (!setup && (pending_join || options.play)) {
+            try {
+                if (!options.invite.empty()) {
+                    const auto problem = play_invite();
+                    if (result.error.empty()) result.error = problem;
+                } else if (result.error.empty() || playable) {
+                    play(options);
+                }
+            } catch (const std::exception& problem) {
+                if (result.error.empty()) result.error = wide(problem.what());
+            }
+        }
+        pending_join = false;
         options.play = false;
         error = !result.error.empty();
         SetWindowTextW(control(status), result.error.c_str());
@@ -344,16 +354,6 @@ struct Window {
         }
         display();
         InvalidateRect(hwnd, nullptr, TRUE);
-        // A join accepted during the update check still runs after it, even when the check
-        // failed or reported an unrelated error.
-        if (pending_join) {
-            pending_join = false;
-            if (const auto problem = play_invite(); !problem.empty()) {
-                error = true;
-                SetWindowTextW(control(status), problem.c_str());
-                InvalidateRect(hwnd, nullptr, FALSE);
-            }
-        }
     }
 
     void paint(HDC dc) const {
@@ -388,7 +388,10 @@ struct Window {
             const int width = percent < 0 ? 96 : 482 * std::clamp(percent, 0, 100) / 100;
             fill(dc, {px(24 + left), px(316), px(24 + left + width), px(320)}, theme::accent);
         }
-        const auto message = waiting ? std::wstring(update_wait_message) : value(control(status));
+        const auto message = waiting ? std::wstring(update_wait_message) :
+            update_control.waiting_for_aimval ? std::wstring(aimval_wait_message) :
+            !setup && update_control.shared_import ? std::wstring(import_wait_message) :
+            value(control(status));
         if (!message.empty()) {
             RECT line{px(24), px(327), px(506), px(372)};
             SetTextColor(dc, error ? theme::accent_hover : theme::text);
@@ -629,7 +632,9 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                      SendMessageW(window->control(dev_check), BM_GETCHECK, 0, 0) == BST_CHECKED) {
                 window->start(false, true);
             }
-            else window->play_current();
+            else if (window->playable && !window->update_control.shared_import) {
+                window->play_current();
+            }
         }
         return 0;
     case WM_DPICHANGED: {
@@ -653,11 +658,7 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_TIMER:
         window->show_waiting(window->update_control.waiting && !window->update_control.override_wait);
-        if (!window->setup && window->waiting &&
-            (window->options.play || window->pending_join) &&
-            IsWindowEnabled(window->control(primary))) {
-            window->play_current();
-        }
+        if (!window->setup) window->enable_play();
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_CLOSE:
@@ -685,18 +686,19 @@ BOOL CALLBACK secondary(HMONITOR monitor, HDC, LPRECT, LPARAM output) {
 }
 }
 
-int run_window(Options options, bool setup) {
+bool run_window(Options& options, bool setup, std::string_view verification_key) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    Window window{std::move(options), setup};
+    Window window{std::move(options), setup, verification_key};
     const auto instance = GetModuleHandleW(nullptr);
     WNDCLASSW style{};
     style.hInstance = instance;
     style.lpszClassName = setup ? L"AimValDistributionSetup" : L"AimValDistribution";
     style.lpfnWndProc = dispatch;
     style.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    RegisterClassW(&style);
+    if (!RegisterClassW(&style)) throw std::runtime_error("Could not register the AimVal window.");
     RECT area{};
-    if (window.options.test) {
+    const bool hidden = window.options.test && window.options.capture == L"hidden";
+    if (window.options.test && !hidden) {
         EnumDisplayMonitors(nullptr, nullptr, secondary, reinterpret_cast<LPARAM>(&area));
         if (IsRectEmpty(&area)) throw std::runtime_error("Secondary display is unavailable.");
     }
@@ -724,7 +726,7 @@ int run_window(Options options, bool setup) {
     for (const auto item : window.controls) {
         if (item) SetWindowSubclass(item, child, 1, reinterpret_cast<DWORD_PTR>(&window));
     }
-    ShowWindow(hwnd, window.options.test ? SW_SHOWNOACTIVATE : SW_SHOW);
+    if (!hidden) ShowWindow(hwnd, window.options.test ? SW_SHOWNOACTIVATE : SW_SHOW);
     // A notes-only protocol launch shows saved notes and must not check for, install or
     // restart an update. Channel changes and Repair still call start() explicitly.
     const bool notes_only = notes_only_launch(window.options, setup);
@@ -740,6 +742,7 @@ int run_window(Options options, bool setup) {
             DispatchMessageW(&message);
         }
     }
-    return static_cast<int>(message.wParam);
+    if (window.reopen) options = std::move(window.options);
+    return window.reopen;
 }
 }

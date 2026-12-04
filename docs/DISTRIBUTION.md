@@ -43,8 +43,22 @@ Both small exes share one library (`apps/installer_common`: HTTP download with r
 - Download only files whose hash changed into `versions\<new>\` (unchanged files are copied from the current version), verify everything, then switch `current.json` in one atomic rename. Keep the previous version for rollback; delete older ones.
 - Content: if the manifest pins a new upstream commit, download only changed upstream files (Git blob hashes differ) and re-run the importer for what changed.
 - Launcher self-update: download the new launcher next to itself, rename the running exe to `.old` (allowed on Windows), move the new one in place, restart, delete `.old` on the next start.
-- Play is disabled while an update is applying. A failed update leaves the current version untouched and shows the actionable error (which file, which step).
 - Switching Live to Dev or back is the same flow; both channels can stay installed side by side so switching back is instant.
+
+### Installer states
+
+| State | What Play does |
+|---|---|
+| Idle | Starts the installed build. With the Dev Play check enabled, one click checks first and queues launch. |
+| Checking | A direct click starts the installed build while signed manifests are fetched. |
+| Downloading | A direct click starts the installed build while files are verified or downloaded. |
+| Waiting for VALORANT | A direct click starts the installed build. Updates resume when VALORANT closes. Update now skips this wait for the rest of this attempt, including any later downloads and import. |
+| Importing | Play stays available for new content. If the importer writes content used by an installed build, Play waits and the launcher explains why. If AimVal already runs, the update waits for it to close before writing. |
+| Installing | Play starts the current build. The launcher switches versions only after verifying the build and preparing the content. |
+| Done | Play starts the updated build. Any queued automatic launch runs after the update, including after a launcher restart. |
+| Failed | Play uses the previous installed build. The launcher shows the error. |
+
+Play requires an installed build. Automatic Play and join requests queued during an update wait until the worker finishes. Closing the window cancels the attempt at the next download or wait checkpoint, or after the current importer exits. A cancelled attempt, a 30 second headless wait or an import error preserves verified staged build files, partial downloads and completed content. On relaunch the installer checks the signed manifest again, verifies staged files and resumes work. Update now applies only to the current attempt.
 
 ## Server layout (Ryan's VPS, served by the existing site)
 
