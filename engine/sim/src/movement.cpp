@@ -70,8 +70,9 @@ void MovementRules::ground_velocity(PlayerState& player, Vec3 wish, bool moving,
     const double friction = base_.friction * mode.friction;
     const double minFriction = base_.frictionMin * mode.frictionMin * multiplier;
     const double braking = moving ? 0 : base_.braking * mode.braking * multiplier;
+    const double floor = moving && !minFrictionWhileMoving_ ? 0.0 : minFriction;
     const double speed = length(player.velocity.x, player.velocity.z);
-    const double drag = std::max(friction * speed, minFriction);
+    const double drag = std::max(friction * speed, floor);
     const double slowed = std::max(0.0, speed - (drag + braking) * tick_seconds);
     double x = 0;
     double z = 0;

@@ -14,6 +14,7 @@ using namespace av::sim;
 namespace fs = std::filesystem;
 
 const auto upstreamRules = fs::path(AV_TEST_SOURCE) / "data/rulesets/upstream.json";
+const auto valorantRules = fs::path(AV_TEST_SOURCE) / "data/rulesets/valorant.json";
 
 CollisionWorld flat_world()
 {
@@ -23,6 +24,23 @@ CollisionWorld flat_world()
     const glm::vec3 d{10, 0, -10};
     const std::array<Triangle, 2> floor{{{a, b, c}, {a, c, d}}};
     return CollisionWorld(floor);
+}
+
+double ground_speed(const PlayerState& player)
+{
+    return std::hypot(player.velocity.x, player.velocity.z);
+}
+
+PlayerState run_from_rest(const MovementRules& rules, int ticks, const CollisionWorld& world)
+{
+    PlayerState player;
+    MovementInput input;
+    input.forward = 1;
+    const MovementModifiers modifiers{rules.weapon_run_speed("vandal")};
+    for (int tick = 0; tick < ticks; ++tick) {
+        rules.step(player, input, world, modifiers);
+    }
+    return player;
 }
 
 }
@@ -135,6 +153,160 @@ TEST_CASE("Releasing WASD follows the pinned run stopping curve")
             }
         }
     }
+}
+
+TEST_CASE("Valorant ruleset reaches the Vandal run speed on the calibrated ramp")
+{
+    const auto upstream = MovementRules::load(upstreamRules);
+    const auto rules = MovementRules::load(upstreamRules, valorantRules);
+    for (const auto weapon : {"melee", "bladestorm", "classic", "spectre", "stinger", "frenzy",
+                              "ghost", "vandal", "phantom", "bulldog", "headhunter", "sheriff",
+                              "guardian", "marshal", "outlaw", "shorty", "tourdeforce", "operator",
+                              "ares", "odin", "bucky", "judge"}) {
+        CHECK(rules.weapon_run_speed(weapon) == upstream.weapon_run_speed(weapon));
+    }
+    const double vandal = rules.weapon_run_speed("vandal");
+    CHECK(tick_rate == 128);
+    CHECK(vandal == 5.4);
+
+    const auto world = flat_world();
+    const MovementModifiers modifiers{vandal};
+    PlayerState player;
+    MovementInput input;
+    input.forward = 1;
+    int ninety = 0;
+    for (int tick = 1; tick <= 42; ++tick) {
+        rules.step(player, input, world, modifiers);
+        if (ninety == 0 && ground_speed(player) >= 0.9 * vandal) {
+            ninety = tick;
+        }
+        CHECK(ground_speed(player) < vandal);
+    }
+    CHECK(ninety == 34);
+    rules.step(player, input, world, modifiers);
+    CHECK(ground_speed(player) == doctest::Approx(vandal).epsilon(1e-12));
+    CHECK(43 * tick_seconds * 1000 == doctest::Approx(335.9375).epsilon(1e-12));
+    for (int tick = 0; tick < 100; ++tick) {
+        rules.step(player, input, world, modifiers);
+    }
+    CHECK(ground_speed(player) == doctest::Approx(vandal).epsilon(1e-12));
+
+    PlayerState walker;
+    MovementInput walk;
+    walk.forward = 1;
+    walk.walk = true;
+    for (int tick = 0; tick < 200; ++tick) {
+        rules.step(walker, walk, world, modifiers);
+    }
+    CHECK(ground_speed(walker) == doctest::Approx(0.6 * vandal).epsilon(1e-12));
+
+    PlayerState croucher;
+    MovementInput crouch;
+    crouch.forward = 1;
+    crouch.crouch = true;
+    for (int tick = 0; tick < 200; ++tick) {
+        rules.step(croucher, crouch, world, modifiers);
+    }
+    CHECK(ground_speed(croucher) == doctest::Approx(0.35 * vandal).epsilon(1e-12));
+}
+
+TEST_CASE("Valorant passive release and counter-strafe stop on the calibrated ticks")
+{
+    const auto rules = MovementRules::load(upstreamRules, valorantRules);
+    const auto world = flat_world();
+    const double vandal = rules.weapon_run_speed("vandal");
+    const MovementModifiers modifiers{vandal};
+    const auto full_speed = [&] {
+        PlayerState player = run_from_rest(rules, 60, world);
+        REQUIRE(ground_speed(player) == doctest::Approx(vandal).epsilon(1e-12));
+        return player;
+    };
+
+    PlayerState passive = full_speed();
+    const MovementInput idle;
+    int passive_ticks = 0;
+    while (ground_speed(passive) > 0 && passive_ticks < 100) {
+        rules.step(passive, idle, world, modifiers);
+        ++passive_ticks;
+    }
+    CHECK(passive_ticks == 21);
+    CHECK(passive_ticks * tick_seconds * 1000 == doctest::Approx(164.0625).epsilon(1e-12));
+    CHECK(ground_speed(passive) == 0);
+
+    PlayerState counter = full_speed();
+    REQUIRE(counter.velocity.z < 0);
+    MovementInput reverse;
+    reverse.forward = -1;
+    int counter_ticks = 0;
+    while (counter.velocity.z < 0 && counter_ticks < 100) {
+        rules.step(counter, reverse, world, modifiers);
+        ++counter_ticks;
+    }
+    CHECK(counter_ticks == 16);
+    CHECK(counter_ticks * tick_seconds * 1000 == doctest::Approx(125.0).epsilon(1e-12));
+    CHECK(counter.velocity.z > 0);
+    CHECK((passive_ticks - counter_ticks) * tick_seconds * 1000
+          == doctest::Approx(39.0625).epsilon(1e-12));
+}
+
+TEST_CASE("Valorant edge peek reaches 3 m/s inside the first 150 ms")
+{
+    const auto rules = MovementRules::load(upstreamRules, valorantRules);
+    const auto world = flat_world();
+    const double vandal = rules.weapon_run_speed("vandal");
+    const MovementModifiers modifiers{vandal};
+    PlayerState player;
+    MovementInput input;
+    input.forward = 1;
+    double distance = 0;
+    for (int tick = 1; tick <= 19; ++tick) {
+        rules.step(player, input, world, modifiers);
+        distance += ground_speed(player) * tick_seconds;
+        if (tick == 15) {
+            CHECK(ground_speed(player) == doctest::Approx(2.9164).epsilon(1e-3));
+        }
+        if (tick == 16) {
+            CHECK(ground_speed(player) > 3.0);
+        }
+        CHECK(ground_speed(player) < vandal);
+    }
+    CHECK(distance == doctest::Approx(0.3001).epsilon(1e-3));
+    for (int tick = 19; tick < 43; ++tick) {
+        rules.step(player, input, world, modifiers);
+        distance += ground_speed(player) * tick_seconds;
+    }
+    CHECK(ground_speed(player) == doctest::Approx(vandal).epsilon(1e-12));
+    CHECK(distance == doctest::Approx(1.1660).epsilon(1e-3));
+}
+
+TEST_CASE("Valorant min friction switch keeps the upstream floor by default")
+{
+    const auto valorant = MovementRules::load(upstreamRules, valorantRules);
+    const auto world = flat_world();
+    const fs::path dir = AV_TEST_SCRATCH;
+    fs::create_directories(dir);
+    const auto patch = dir / "valorant-default-friction-floor.json";
+    std::ofstream(patch) << R"({"base":{"accel":40.0,"braking":25.0}})";
+    const auto defaultFloor = MovementRules::load(upstreamRules, patch);
+
+    const auto early = [&](const MovementRules& rules) {
+        return run_from_rest(rules, 2, world);
+    };
+    CHECK(ground_speed(early(defaultFloor)) == doctest::Approx(0.44375).epsilon(1e-6));
+    CHECK(ground_speed(early(valorant)) == doctest::Approx(0.490723).epsilon(1e-6));
+    CHECK(ground_speed(early(defaultFloor)) < ground_speed(early(valorant)));
+
+    int default_ticks = 0;
+    PlayerState default_player;
+    MovementInput input;
+    input.forward = 1;
+    const double vandal = defaultFloor.weapon_run_speed("vandal");
+    const MovementModifiers modifiers{vandal};
+    while (ground_speed(default_player) < vandal && default_ticks < 100) {
+        defaultFloor.step(default_player, input, world, modifiers);
+        ++default_ticks;
+    }
+    CHECK(default_ticks == 44);
 }
 
 TEST_CASE("Replaying the same packed inputs gives bit-identical player state")
