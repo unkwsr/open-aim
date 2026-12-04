@@ -5,6 +5,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/sim/drill_history.hpp"
 #include "crosshair.hpp"
+#include "ingame_hud.hpp"
 #include "viewmodel/procedural.hpp"
 
 #include <array>
@@ -115,6 +116,7 @@ public:
 
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
+    void clear();
     void expire(double seconds);
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds);
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
@@ -132,6 +134,22 @@ private:
     int previous_burst_{-1};
 };
 
+struct SessionPresentation {
+    struct Result {
+        std::string_view id;
+        const av::sim::DrillResult& stats;
+    };
+
+    SessionPresentation(const av::sim::WeaponDefinition&, const av::sim::WeaponState&, int slot);
+
+    IngameHudData hud;
+    av::CrosshairInput crosshair;
+    int slot;
+    const DrillShotEffects* effects{};
+    std::span<const DrillKillEvent> kills;
+    std::optional<Result> result;
+};
+
 class DrillSession {
 public:
     DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
@@ -146,9 +164,11 @@ public:
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
     [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
     [[nodiscard]] av::CrosshairInput crosshair(unsigned height) const;
+    [[nodiscard]] SessionPresentation presentation() const;
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
     [[nodiscard]] const av::sim::DrillResult& result() const { return round_.result(); }
+    [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
@@ -217,7 +237,7 @@ private:
     std::optional<double> script_target_since_;
 };
 
-DrillResult save_drill_result(const Drill&, const av::sim::DrillResult&,
+DrillResult save_drill_result(std::string_view id, const av::sim::DrillResult&,
                               const std::filesystem::path& history_dir);
 
 }

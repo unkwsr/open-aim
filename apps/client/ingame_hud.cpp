@@ -664,11 +664,12 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     }
 
     // Bottom readouts: health right edge, armor shield left, ammo right edge.
-    const auto hp_str = std::format("{}", std::max(0, data.health));
-    draw_right_text(dl, f_big, 36.f * scale,
-                    {cx - 320.f * scale, readout_y},
-                    data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
-                    hp_str.c_str());
+    if (data.health) {
+        const auto hp_str = std::format("{}", std::max(0, *data.health));
+        draw_right_text(dl, f_big, 36.f * scale, {cx - 320.f * scale, readout_y},
+                        *data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
+                        hp_str.c_str());
+    }
     if (data.armor > 0) {
         const auto ar_str = std::format("{}", data.armor);
         draw_centered_text(dl, f_small, 14.f * scale,

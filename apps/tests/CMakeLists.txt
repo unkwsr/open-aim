@@ -63,7 +63,8 @@ if(NOT AIMVAL_HEADLESS)
     target_sources(aimval_tests PRIVATE playfix_tests.cpp ../client/drill_session.cpp
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
         creator_map_tests.cpp player_data_tests.cpp)
-    target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32)
+    target_sources(aimval_tests PRIVATE mode_presentation_tests.cpp ../client/online_session.cpp)
+    target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32 winhttp)
 endif()
 target_compile_definitions(aimval_tests PRIVATE
     AV_TEST_SOURCE_ROOT="${PROJECT_SOURCE_DIR}"
@@ -78,6 +79,7 @@ if(NOT AIMVAL_HEADLESS)
     add_test(NAME aimval_raw_input_focus_release
         COMMAND aimval_tests --test-case=Raw*input*releases*mouse*clipping*)
     add_test(NAME aimval_online_launch COMMAND aimval_tests --test-case=online_launch)
+    add_test(NAME aimval_mode_presentation COMMAND aimval_tests --test-case=mode_presentation)
 endif()
 add_test(NAME aimval_map_collision COMMAND aimval_tests --check-map-collision)
 set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain

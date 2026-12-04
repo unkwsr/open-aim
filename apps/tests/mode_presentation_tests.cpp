@@ -1,0 +1,206 @@
+#include "../client/online_session.hpp"
+
+#include "av/core/json.hpp"
+#include "av/net/simulation.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <doctest/doctest.h>
+#include <numbers>
+#include <set>
+
+namespace {
+
+using namespace aimval;
+using namespace av::sim;
+using av::audio::Cue;
+using nlohmann::json;
+
+constexpr std::array cue_names{"fire", "alternate", "enemy", "equip", "reload",
+                               "body", "head", "kill", "step", "land", "grid"};
+static_assert(cue_names.size() == static_cast<unsigned>(Cue::count));
+
+struct PresentationLog {
+    std::vector<std::pair<std::string, std::string>> cues;
+    std::set<std::string> effects;
+    bool moved_crosshair{}, fired_crosshair{}, hit{};
+};
+
+void log_presentation(PresentationLog& log, const SessionPresentation& frame)
+{
+    CHECK(frame.hud.active);
+    CHECK(frame.hud.reserve > 0);
+    CHECK(std::isfinite(frame.hud.player_x));
+    CHECK(std::isfinite(frame.hud.player_z));
+    CHECK(std::isfinite(frame.hud.player_yaw));
+    CHECK(std::isfinite(frame.hud.timer_seconds));
+    CHECK(frame.hud.show_scores);
+    CHECK_FALSE(frame.crosshair.ads);
+    CHECK(frame.crosshair.scope == 0);
+    log.moved_crosshair |= frame.crosshair.movement_error_px > 0;
+    log.fired_crosshair |= frame.crosshair.firing_error_px > 0;
+    log.hit |= frame.crosshair.hit;
+    REQUIRE(frame.effects);
+    if (!frame.effects->tracers().empty()) log.effects.insert("tracer");
+    if (!frame.effects->decals().empty()) log.effects.insert("decal");
+    if (!frame.effects->bursts().empty()) log.effects.insert("headshot burst");
+    if (!frame.kills.empty()) log.effects.insert("kill banner");
+}
+
+av::InputSample aim_at(const av::MapCamera& camera, Vec3 target, double degrees_per_count)
+{
+    const auto delta = target - Vec3(camera.eye[0], camera.eye[1], camera.eye[2]);
+    const auto yaw = std::atan2(-delta.x, -delta.z);
+    const auto pitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
+    constexpr auto degrees = 180 / std::numbers::pi;
+    av::InputSample input;
+    input.dx = std::lround(std::remainder(camera.yaw - yaw, 2 * std::numbers::pi)
+                          * degrees / degrees_per_count);
+    input.dy = std::lround((camera.pitch - pitch) * degrees / degrees_per_count);
+    return input;
+}
+
+}
+
+TEST_CASE("mode_presentation")
+{
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    DrillSession drill(root, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+    const auto geometry = drill.blocks();
+    std::vector<ProjectileTriangle> walls;
+    for (const auto& triangle : geometry) walls.push_back({triangle, ShotSurface::impenetrable});
+    auto terrain = std::make_shared<av::net::MovementMap>(
+        av::net::MovementMap{CollisionWorld(geometry), {}, ProjectileWorld(walls)});
+    RoomRequest request;
+    request.map = "ascent";
+    request.mode = "duels";
+    request.weapon = "vandal";
+    request.bot = "iron";
+    request.preview = json::parse(R"({
+        "map": "ascent", "setups": [{
+            "id": "parity", "freezeSeconds": 0.25, "timeLimit": 15, "weight": 1,
+            "sides": {
+                "attacker": {"spawn":{"area":[[0,0,2],[0,0,2]],"yaw":[0,0]}},
+                "defender": {"spawn":{"area":[[0,0,-8],[0,0,-8]],"yaw":[3.14159,3.14159]}}
+            }
+        }]
+    })");
+    OnlineSession duel(connect_local_duel(root, std::move(request), std::move(terrain), 105), root);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    DrillAudio drill_audio(root, false), duel_audio(root, false);
+    using av::net::DuelPhase;
+    const auto& snapshot = duel.client().latest();
+    for (int i = 0; i < 128 && (!snapshot.duel || snapshot.duel->phase != DuelPhase::fight); ++i) {
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    }
+    REQUIRE(snapshot.duel);
+    REQUIRE(snapshot.duel->phase == DuelPhase::fight);
+
+    const auto key = [&](const char* name, bool down) {
+        return av::KeyEdge{player.binds.at(name).at(0).get<unsigned>(), down, 0};
+    };
+    PresentationLog drill_log, duel_log;
+    bool drill_switched = false;
+    bool duel_moved = false, duel_jumped = false, duel_landed = false, duel_crouched = false;
+    const auto phase = [&](const char* name, int ticks, av::InputSample input = {},
+                           std::optional<av::InputSample> duel_input = {}) {
+        auto new_duel_input = duel_input.value_or(input);
+        const auto drill_before = drill_audio.requested;
+        const auto duel_before = duel_audio.requested;
+        for (int i = 0; i < ticks; ++i) {
+            drill.apply_input(input, player, settings);
+            drill.advance(tick_seconds, &drill_audio);
+            duel.step(new_duel_input, player, settings, tick_seconds, {}, true, &duel_audio);
+            input = {};
+            new_duel_input = {};
+            log_presentation(drill_log, drill.presentation());
+            log_presentation(duel_log, duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()));
+            drill_switched |= drill.active_slot() == 1;
+            const auto& movement = duel.client().predicted().movement;
+            duel_moved |= std::hypot(movement.velocity.x, movement.velocity.z) > 1;
+            if (std::string_view(name) == "jump") duel_jumped |= !movement.grounded;
+            if (std::string_view(name) == "land") duel_landed |= movement.grounded;
+            duel_crouched |= movement.crouchAmount > .5;
+        }
+        for (std::size_t cue = 0; cue < cue_names.size(); ++cue) {
+            // MODES.md: hit/kill/enemy cues and extra slot equip are D7.
+            if (cue == unsigned(Cue::grid) || cue == unsigned(Cue::head) ||
+                cue == unsigned(Cue::body) || cue == unsigned(Cue::kill) ||
+                cue == unsigned(Cue::enemy) ||
+                (cue == unsigned(Cue::equip) && std::string_view(name) == "switch")) continue;
+            if (drill_audio.requested[cue] != drill_before[cue])
+                drill_log.cues.emplace_back(name, cue_names[cue]);
+            if (duel_audio.requested[cue] != duel_before[cue])
+                duel_log.cues.emplace_back(name, cue_names[cue]);
+        }
+    };
+    phase("equip", 1);
+    phase("walk", 20, {0, 0, {key("moveRight", true), key("walk", true)}});
+    phase("run", 56, {0, 0, {key("walk", false)}});
+    phase("jump", 16, {0, 0, {key("moveRight", false), key("jump", true)}});
+    phase("land", 96, {0, 0, {key("jump", false)}});
+    phase("crouch", 28, {0, 0, {key("crouch", true)}});
+    phase("stand", 28, {0, 0, {key("crouch", false)}});
+    const int full_magazine = drill.presentation().hud.magazine;
+    CHECK(duel.presentation({}, {}).hud.magazine == full_magazine);
+    phase("fire", 1, {0, 4000, {key("fire", true)}});
+    // Both modes show the magazine. This drill has unlimited ammo.
+    CHECK(drill.presentation().hud.magazine == full_magazine);
+    CHECK(duel.presentation({}, {}).hud.magazine == full_magazine - 1);
+    phase("reload", 335, {0, -4000, {key("fire", false), key("reload", true)}});
+    CHECK(drill.presentation().hud.magazine == full_magazine);
+    CHECK(duel.presentation({}, {}).hud.magazine == full_magazine);
+    phase("switch", 280, {0, 0, {key("reload", false),
+        key("equipSecondary", true), key("equipSecondary", false)}});
+    phase("switch", 148, {0, 0, {key("equipPrimary", true), key("equipPrimary", false)}});
+
+    REQUIRE(snapshot.duel->phase == DuelPhase::fight);
+    const auto other = 1 - snapshot.duel->slot;
+    const auto enemy = snapshot.players[other];
+    REQUIRE(enemy.id != 0);
+    // Use the center sphere's authored position and the server's current opponent pose.
+    auto drill_hit = aim_at(drill.camera(settings.fov_16_9, 1), {0, 1.7, -8}, settings.yaw_per_count);
+    auto duel_hit = aim_at(duel.camera(settings.fov_16_9, 1),
+        enemy.movement.position + Vec3(0, 1.15, 0), settings.yaw_per_count);
+    drill_hit.edges = duel_hit.edges = {key("fire", true), key("fire", false)};
+    phase("hit", 10, drill_hit, duel_hit);
+
+    const decltype(drill_log.cues) expected_cues{
+        {"equip", "equip"}, {"run", "step"}, {"land", "land"},
+        {"fire", "fire"}, {"reload", "reload"}, {"hit", "fire"}
+    };
+    REQUIRE(drill_log.cues.size() == expected_cues.size());
+    REQUIRE(duel_log.cues.size() == expected_cues.size());
+    for (std::size_t i = 0; i < expected_cues.size(); ++i) {
+        CAPTURE(i);
+        CHECK(drill_log.cues[i].first == expected_cues[i].first);
+        CHECK(drill_log.cues[i].second == expected_cues[i].second);
+        CHECK(duel_log.cues[i].first == drill_log.cues[i].first);
+        CHECK(duel_log.cues[i].second == drill_log.cues[i].second);
+    }
+    CHECK(drill_log.moved_crosshair);
+    CHECK(duel_log.moved_crosshair);
+    CHECK(drill_log.fired_crosshair);
+    CHECK(duel_log.fired_crosshair);
+    CHECK(drill_switched);
+    CHECK(duel_moved);
+    CHECK(duel_jumped);
+    CHECK(duel_landed);
+    CHECK(duel_crouched);
+    CHECK(drill_log.hit);
+    CHECK(snapshot.players[other].weapon.health + snapshot.players[other].weapon.armor
+          < enemy.weapon.health + enemy.weapon.armor);
+    CHECK_FALSE(duel_log.hit);
+    CHECK_FALSE(duel.presentation({}, {}).hud.health);
+    CHECK_FALSE(duel.presentation({}, {}).result);
+    drill_log.effects.erase("kill banner"); // D7
+    drill_log.effects.erase("headshot burst"); // D7
+    const std::set<std::string> expected{"decal", "tracer"};
+    CHECK(drill_log.effects == expected);
+    CHECK(duel_log.effects == expected);
+}

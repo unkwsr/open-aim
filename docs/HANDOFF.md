@@ -56,6 +56,25 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Checks: fast 14 of 14 at `fb6e19e`, slow 10 of 10 at `557ff85`. Captures: solo Duel at 8 ms (`solo-duel-rtt.png`) and a drill with no RTT line, copied out of the run's capture folder.
 - Audit: pass. Open: the Creator duel preview takes the online branch and shows RTT; P1 adds the Network RTT and Packet loss rows to `docs/MODES.md`; a D14 reconnect that reuses a `Client` must reset the RTT ring and loss baseline.
 
+### A2 Session lifecycle
+
+- Commit `1c8b546`, merged in `7b9e688`; follow-ups `1cfa356`. Seats are lobby tickets and survive a reconnect from a new endpoint for 60 s; the lobby renews from the game server `status` (active, map generation, per seat wins, losses, draws) instead of the 180 s lease; rooms where only one seat ever connects close after 60 s; a leave after close returns that seat's summary.
+- Checks on `7b9e688`: build passed, fast 15 of 15, slow 10 of 10, lobby 8 of 8. Captures: a solo Duel in progress; after killing and relaunching the client, the server kept the session active, but the relaunched client still showed "Connecting to room..." at 12 s (a cold Ascent load took 36 s earlier, so this is not proven a hang).
+- Audit: pass. Client rejoin and "Waiting for" are D14; a reconnect is refused until the old session times out (up to 5 s), so the D14 client must retry.
+
+### A3 Event wire format
+
+- Commit `668ed6c`; follow-ups `ea6338c`. AV3, then AV4 with A4. Stance and weapon in snapshot deltas; shot, hit, kill, phase, pause, vote and flag events with IDs, acks, bounded resend, dedupe, 32 tick expiry for shot and Foley, full state resume. Event packing is byte aware with carry-over; worst case leaves 32 bytes of headroom.
+- Checks on `7977e6e`: fast 18 of 18, slow 10 of 10, lobby 8 of 8, netbot simulator at 0, 40, 80 and 150 ms one way with 2 percent loss. Live capture skipped because VALORANT was running; it moved to the A4 pass.
+- Audit: pass.
+
+### V1 VALORANT coexistence
+
+- Commits `997b1a2`, `8819ef9`, `8224968`, `531ff0c` (redesign of the update wait; states in [DISTRIBUTION.md](DISTRIBUTION.md)). Three audit rounds failed on the launcher wait before the redesign passed.
+- Checks: fast 18 of 18 and slow 10 of 10 on `749408c`; fast 18 of 18 on `cebb41d`; background cap 30 FPS unfocused, p50 33.7 ms, p99 33.9 ms; launcher idle with Play enabled and the waiting line with Update now against a stand-in process.
+- Open (minor): a content-only update holds the files lock for the whole import, so Play waits although the doc says it stays available; a join or auto Play queued during the VALORANT wait now waits for it to close or Update now (documented); the guard does not match `std::basic_fstream` opened for writing; a Play click in the short gap before `shared_import` is set shows the import message as an error.
+- Morning: the real VALORANT side by side check from the morning list.
+
 ### A4 Duel scene state
 
 - Game UDP is AV4. The server owns scene phases, map acknowledgments and skipped
