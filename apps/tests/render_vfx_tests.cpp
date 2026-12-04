@@ -250,7 +250,7 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
             CHECK(flash->texture_emission);
             CHECK(flash->layers[0].clamp);
             CHECK(flash->layers[0].srgb);
-            CHECK(flash->layers[0].rotate == doctest::Approx(0.5));
+            CHECK(flash->layers[0].rotate == doctest::Approx(0));
             CHECK(flash->location.x == doctest::Approx(2));
             CHECK(flash->location.z == doctest::Approx(-0.8));
             CHECK(flash->rotation.y == doctest::Approx(-4));

@@ -646,7 +646,7 @@
       "textureEmission": true,
       "flipbook": [5, 2],
       "layers": [
-        { "texture": "prelude-chaos-vandal-vfx-mflash-orm.png", "rotate": 0.5, "clamp": true, "srgb": true }
+        { "texture": "prelude-chaos-vandal-vfx-mflash-orm.png", "clamp": true, "srgb": true }
       ],
       "color": {
         "standard": {
