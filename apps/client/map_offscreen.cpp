@@ -65,27 +65,34 @@ Offscreen::Offscreen(bool debug)
     require(device->CreateRenderTargetView(color_.Get(), nullptr, &target), "Create offscreen RTV");
 }
 
-std::vector<unsigned char> Offscreen::pixels() const
+std::vector<unsigned char> read_pixels(ID3D11Device* device, ID3D11DeviceContext* context,
+                                       ID3D11Texture2D* color)
 {
     D3D11_TEXTURE2D_DESC desc;
-    color_->GetDesc(&desc);
+    color->GetDesc(&desc);
     desc.Usage = D3D11_USAGE_STAGING;
     desc.BindFlags = 0;
     desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     ComPtr<ID3D11Texture2D> staging;
     require(device->CreateTexture2D(&desc, nullptr, &staging), "Create readback texture");
-    std::vector<unsigned char> bytes(static_cast<std::size_t>(width) * height * 4);
+    const auto stride = static_cast<std::size_t>(desc.Width) * 4;
+    std::vector<unsigned char> bytes(stride * desc.Height);
     context->OMSetRenderTargets(0, nullptr, nullptr);
-    context->CopyResource(staging.Get(), color_.Get());
+    context->CopyResource(staging.Get(), color);
     D3D11_MAPPED_SUBRESOURCE mapped{};
     require(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read offscreen texture");
     const auto* data = static_cast<const unsigned char*>(mapped.pData);
-    for (unsigned row = 0; row < height; ++row) {
-        std::copy_n(data + static_cast<std::size_t>(row) * mapped.RowPitch, width * 4,
-                    bytes.data() + static_cast<std::size_t>(row) * width * 4);
+    for (unsigned row = 0; row < desc.Height; ++row) {
+        std::copy_n(data + static_cast<std::size_t>(row) * mapped.RowPitch, stride,
+                    bytes.data() + row * stride);
     }
     context->Unmap(staging.Get(), 0);
     return bytes;
+}
+
+std::vector<unsigned char> Offscreen::pixels() const
+{
+    return read_pixels(device.Get(), context.Get(), color_.Get());
 }
 
 void Offscreen::check_debug() const
@@ -117,7 +124,7 @@ public:
     ~ComApartment() { CoUninitialize(); }
 };
 
-void save_png(const fs::path& file, std::vector<unsigned char> pixels)
+void save_png(const fs::path& file, std::vector<unsigned char> pixels, unsigned w, unsigned h)
 {
     ComApartment apartment;
     ComPtr<IWICImagingFactory> wic;
@@ -132,7 +139,7 @@ void save_png(const fs::path& file, std::vector<unsigned char> pixels)
     ComPtr<IWICBitmapFrameEncode> frame;
     require(encoder->CreateNewFrame(&frame, nullptr), "Create PNG frame");
     require(frame->Initialize(nullptr), "Initialize PNG frame");
-    require(frame->SetSize(width, height), "Set PNG size");
+    require(frame->SetSize(w, h), "Set PNG size");
     WICPixelFormatGUID pixel_format = GUID_WICPixelFormat32bppBGRA;
     require(frame->SetPixelFormat(&pixel_format), "Set PNG format");
     if (pixel_format != GUID_WICPixelFormat32bppBGRA) {
@@ -141,7 +148,7 @@ void save_png(const fs::path& file, std::vector<unsigned char> pixels)
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
         std::swap(pixels[i], pixels[i + 2]);
     }
-    require(frame->WritePixels(height, width * 4, static_cast<UINT>(pixels.size()), pixels.data()),
+    require(frame->WritePixels(h, w * 4, static_cast<UINT>(pixels.size()), pixels.data()),
             "Write PNG pixels");
     require(frame->Commit(), "Finish PNG frame");
     require(encoder->Commit(), "Finish PNG");
@@ -468,8 +475,23 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
         auto pixels = output.pixels();
         output.check_debug();
         save_png(options.output.value_or(fs::path(label + "-" + std::to_string(options.pose) +
-                                                  ".png")), std::move(pixels));
+                                                  ".png")), std::move(pixels), width, height);
     }
+}
+
+void save_render_target_png(const fs::path& file, ID3D11Device* device,
+                            ID3D11DeviceContext* context, ID3D11RenderTargetView* target)
+{
+    ComPtr<ID3D11Resource> resource;
+    target->GetResource(&resource);
+    ComPtr<ID3D11Texture2D> color;
+    require(resource.As(&color), "Get capture texture");
+    D3D11_TEXTURE2D_DESC desc;
+    color->GetDesc(&desc);
+    if (desc.Format != format || desc.SampleDesc.Count != 1) {
+        throw std::runtime_error("PNG capture requires a single-sample RGBA8 render target");
+    }
+    save_png(file, read_pixels(device, context, color.Get()), desc.Width, desc.Height);
 }
 
 }

@@ -1,5 +1,44 @@
 # Handoff
 
+## Online captures
+
+From the repository root, open `powershell -NoProfile -ExecutionPolicy Bypass`.
+Build the Dev client and server with `.\tools\launch-aimval.ps1 -Preset dev -NoLaunch`.
+Run the local stack and launch the built client using the same asset roots as the launcher.
+
+```powershell
+node tools/game-guard.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked the capture.' }
+$stack = .\tools\server\local-duel.ps1
+$env:AIMVAL_PACK_ROOT = Join-Path $PWD.Path 'assets-local/content'
+$env:AIMVAL_UPSTREAM = Join-Path $PWD.Path '.upstream/open-aim'
+$env:AIMVAL_ASSETS = Join-Path $PWD.Path 'assets-local'
+$output = Join-Path $PWD.Path 'build/validation/solo-duel-rtt.png'
+$client = Start-Process .\build\dev\apps\client\aimval.exe -PassThru -ArgumentList @(
+    '--lobby', $stack.LobbyUrl, '--solo-duel', 'ascent', '--weapon', 'vandal',
+    '--bot-rank', '0', '--monitor', 'secondary', '--no-capture',
+    '--view-seconds', '2', '--out', ('"' + $output + '"')
+)
+"Client PID $($client.Id)"
+```
+
+The stack prints both service PIDs and log locations are available in `$stack.Logs`.
+`--lobby` takes precedence over `AIMVAL_LOBBY_URL`. Omitting both uses the production lobby.
+Solo starts with the lobby's default weapon and Iron unless you supply `--weapon` and
+`--bot-rank` (0 for Iron through 8 for Radiant). With `--out`, the client is muted and
+opens without taking focus, like the window in `tools\weapon-switch-capture.ps1`.
+The delay starts once a round has a Network RTT sample. A cold Dev map can take over
+a minute to load. If the client exits early, check `client-error.txt` beside the executable
+and the logs in `$stack.Logs`. After the PNG appears, stop the three exact PIDs from this run.
+
+```powershell
+Stop-Process -Id $client.Id,$stack.LobbyPid,$stack.ServerPid
+```
+
+Verified on 2026-12-04 with the Dev client and server on loopback. The cold Ascent collision load
+took 36.6 seconds, so loopback room creation uses the lobby's longer wait. The 1920 x 1080
+secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network RTT: 8 ms`.
+
 ## M10 parity sweep on 2026-12-03
 
 Audit result: `docs/parity/parity.json` has 61 rows, 36 `done`, 16 `in-progress`, 5 `todo`,
