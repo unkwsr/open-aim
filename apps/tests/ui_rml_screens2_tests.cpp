@@ -355,28 +355,130 @@ TEST_CASE("combat_report_layout_matches_export")
     REQUIRE(rml_stream.is_open());
     const std::string rml((std::istreambuf_iterator<char>(rml_stream)),
                           std::istreambuf_iterator<char>());
-    const auto& layout = spec.at("layout");
-    const auto& fonts = spec.at("fonts");
-    const auto has = [&](std::string_view token) {
-        CHECK_MESSAGE(rml.find(token) != std::string::npos, "Missing in combat_report.rml: ", token);
+    const auto trim = [](std::string_view s) {
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+        return std::string(s);
     };
-    has(std::format("padding-right: {}px", layout.at("offsetRight").get<int>()));
-    has(std::format("width: {}px", layout.at("hudWidth").get<int>()));
-    has(std::format("height: {}px", layout.at("killedByHeaderHeight").get<int>()));
-    has(std::format("height: {}px", layout.at("columnHeaderHeight").get<int>()));
-    has(std::format("height: {}px", layout.at("rowHeight").get<int>()));
-    has(std::format("width: {}px", layout.at("portraitSize").get<int>()));
-    has(std::format("max-width: {}px", layout.at("weaponIconMax").at(0).get<int>()));
-    has(std::format("max-height: {}px", layout.at("weaponIconMax").at(1).get<int>()));
-    has(std::format("width: {}px", layout.at("damageTotalBoxWidth").get<int>()));
-    has(std::format("width: {}px", layout.at("paperDollWidth").get<int>()));
-    has(std::format("height: {}px", layout.at("paperDollHeight").get<int>()));
-    has(std::format("width: {}px", layout.at("damageBarWidth").get<int>()));
-    has(std::format("width: {}px", layout.at("headerBarSize").at(0).get<int>()));
-    has(std::format("padding: {}px", layout.at("footerPaddingY").get<int>()));
-    has(std::format("font-size: {}pt", fonts.at("titleSizePt").get<int>()));
-    has(std::format("font-size: {}pt", fonts.at("killerNameSizePt").get<int>()));
-    has(std::format("font-size: {}pt", fonts.at("labelSizePt").get<int>()));
-    has(std::format("font-size: {}pt", fonts.at("opponentNameSizePt").get<int>()));
-    has(std::format("font-size: {}pt", fonts.at("hitCountSizePt").get<int>()));
+    const auto rule_for = [&](std::string_view selector) {
+        std::size_t pos = 0;
+        while ((pos = rml.find(selector, pos)) != std::string::npos) {
+            const auto open = rml.find('{', pos + selector.size());
+            if (open == std::string::npos) break;
+            if (trim(std::string_view(rml).substr(pos + selector.size(), open - (pos + selector.size()))).empty()) {
+                const auto close = rml.find('}', open);
+                REQUIRE(close != std::string::npos);
+                return rml.substr(open + 1, close - open - 1);
+            }
+            pos = open + 1;
+        }
+        FAIL("Selector not found: " << selector);
+        return std::string();
+    };
+    const auto prop_in = [&](std::string_view block, std::string_view prop) {
+        const auto needle = std::string(prop) + ":";
+        std::size_t pos = 0;
+        while ((pos = block.find(needle, pos)) != std::string::npos) {
+            const bool boundary = pos == 0 || std::isspace(static_cast<unsigned char>(block[pos - 1])) || block[pos - 1] == ';';
+            if (boundary) {
+                const auto start = pos + needle.size();
+                const auto end = block.find(';', start);
+                REQUIRE(end != std::string::npos);
+                return trim(block.substr(start, end - start));
+            }
+            pos += needle.size();
+        }
+        FAIL("Property not found: " << prop);
+        return std::string();
+    };
+
+    const auto& L = spec.at("layout");
+    const auto& C = spec.at("colors");
+    const auto& F = spec.at("fonts");
+    const auto px = [](int v) { return std::format("{}px", v); };
+    const auto px2 = [](double v) { return std::format("{:.2f}px", v); };
+    const auto pt = [](int v) { return std::format("{}pt", v); };
+
+    const auto body = rule_for("body");
+    CHECK(prop_in(body, "padding-right") == px(L.at("offsetRight").get<int>()));
+    const auto panel = rule_for("#combat-report-panel");
+    CHECK(prop_in(panel, "width") == px(L.at("hudWidth").get<int>()));
+
+    const auto kb_hdr = rule_for("#killed-by-header");
+    CHECK(prop_in(kb_hdr, "height") == px(L.at("killedByHeaderHeight").get<int>()));
+    CHECK(prop_in(kb_hdr, "background-color") == C.at("panelBg60").get<std::string>());
+    const auto kb_sub = rule_for("#killed-by-sub");
+    CHECK(prop_in(kb_sub, "font-size") == pt(F.at("labelSizePt").get<int>()));
+    CHECK(prop_in(kb_sub, "color") == C.at("cream75").get<std::string>());
+    const auto kb_name = rule_for("#cr-killer-name");
+    CHECK(prop_in(kb_name, "font-size") == pt(F.at("killerNameSizePt").get<int>()));
+    CHECK(prop_in(kb_name, "color") == C.at("cream").get<std::string>());
+
+    const auto col_hdr = rule_for("#cr-column-header");
+    CHECK(prop_in(col_hdr, "height") == px(L.at("columnHeaderHeight").get<int>()));
+    CHECK(prop_in(col_hdr, "background-color") == C.at("panelBg60").get<std::string>());
+    const auto decal = rule_for(".cr-decal-corner");
+    CHECK(prop_in(decal, "width") == px(L.at("decalCornerSize").at(0).get<int>()));
+    CHECK(prop_in(decal, "height") == px(L.at("decalCornerSize").at(1).get<int>()));
+    const auto bar = rule_for(".cr-decal-bar");
+    CHECK(prop_in(bar, "width") == px(L.at("headerBarSize").at(0).get<int>()));
+    CHECK(prop_in(bar, "height") == px(L.at("headerBarSize").at(1).get<int>()));
+    CHECK(prop_in(bar, "background-color") == C.at("cream").get<std::string>());
+    const auto col_side = rule_for(".cr-col-side");
+    CHECK(prop_in(col_side, "font-size") == pt(F.at("labelSizePt").get<int>()));
+    CHECK(prop_in(col_side, "color") == C.at("cream65").get<std::string>());
+    const auto col_ctr = rule_for(".cr-col-center");
+    CHECK(prop_in(col_ctr, "font-size") == pt(F.at("titleSizePt").get<int>()));
+    CHECK(prop_in(col_ctr, "color") == C.at("cream").get<std::string>());
+
+    CHECK(prop_in(rule_for("#cr-body"), "background-color") == C.at("bodyBg25").get<std::string>());
+    const auto row = rule_for(".cr-row");
+    CHECK(prop_in(row, "height") == px(L.at("rowHeight").get<int>()));
+    CHECK(prop_in(row, "background-color") == C.at("rowBg40").get<std::string>());
+
+    for (const char* sel : {".cr-bar-out", ".cr-bar-in"}) {
+        const auto b = rule_for(sel);
+        CHECK(prop_in(b, "width") == px(L.at("damageBarWidth").get<int>()));
+        CHECK(prop_in(b, "height") == px(L.at("rowHeight").get<int>()));
+        CHECK(prop_in(b, "background-color") == C.at("damageBar").get<std::string>());
+    }
+    for (const char* sel : {".cr-dmg-out", ".cr-dmg-in"}) {
+        const auto d = rule_for(sel);
+        CHECK(prop_in(d, "width") == px(L.at("damageTotalBoxWidth").get<int>()));
+        CHECK(prop_in(d, "font-size") == pt(F.at("damageTotalSizePt").get<int>()));
+        CHECK(prop_in(d, "color") == C.at("cream").get<std::string>());
+    }
+    const auto nums = rule_for(".cr-hit-nums");
+    CHECK(prop_in(nums, "font-size") == pt(F.at("hitCountSizePt").get<int>()));
+    CHECK(prop_in(nums, "color") == C.at("cream").get<std::string>());
+
+    const auto doll = rule_for(".cr-doll");
+    CHECK(prop_in(doll, "width") == px(L.at("paperDollWidth").get<int>()));
+    CHECK(prop_in(doll, "height") == px(L.at("paperDollHeight").get<int>()));
+    const auto d_head = rule_for(".cr-doll-head");
+    CHECK(prop_in(d_head, "width") == px2(L.at("paperDollScaledHead").at(0).get<double>()));
+    CHECK(prop_in(d_head, "height") == px2(L.at("paperDollScaledHead").at(1).get<double>()));
+    const auto d_body = rule_for(".cr-doll-body");
+    CHECK(prop_in(d_body, "width") == px2(L.at("paperDollScaledBody").at(0).get<double>()));
+    CHECK(prop_in(d_body, "height") == px2(L.at("paperDollScaledBody").at(1).get<double>()));
+    const auto d_legs = rule_for(".cr-doll-legs");
+    CHECK(prop_in(d_legs, "width") == px2(L.at("paperDollScaledLegs").at(0).get<double>()));
+    CHECK(prop_in(d_legs, "height") == px2(L.at("paperDollScaledLegs").at(1).get<double>()));
+
+    const auto portrait = rule_for(".cr-opp-portrait");
+    CHECK(prop_in(portrait, "width") == px(L.at("portraitSize").get<int>()));
+    CHECK(prop_in(portrait, "height") == px(L.at("portraitSize").get<int>()));
+    const auto weapon = rule_for(".cr-opp-weapon");
+    CHECK(prop_in(weapon, "width") == px(L.at("weaponIconSize").at(0).get<int>()));
+    CHECK(prop_in(weapon, "height") == px(L.at("weaponIconSize").at(1).get<int>()));
+    CHECK(prop_in(weapon, "max-width") == px(L.at("weaponIconMax").at(0).get<int>()));
+    CHECK(prop_in(weapon, "max-height") == px(L.at("weaponIconMax").at(1).get<int>()));
+    const auto opp_name = rule_for(".cr-opp-name");
+    CHECK(prop_in(opp_name, "font-size") == pt(F.at("opponentNameSizePt").get<int>()));
+    CHECK(prop_in(opp_name, "color") == C.at("cream75").get<std::string>());
+
+    const auto footer = rule_for("#cr-footer");
+    CHECK(prop_in(footer, "padding") == std::format("{}px 8px", L.at("footerPaddingY").get<int>()));
+    CHECK(prop_in(footer, "font-size") == pt(F.at("labelSizePt").get<int>()));
+    CHECK(prop_in(footer, "color") == C.at("cream50").get<std::string>());
 }

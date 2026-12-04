@@ -1,4 +1,6 @@
 #include "player_screens.hpp"
+
+#include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/net/map_assets.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -125,35 +127,56 @@ void PlayerScreens::update_combat_report()
     }
     set_text(document_, "cr-killer-weapon", markup(r.killer_weapon_name));
 
+    const auto content_layers = av::FileLayers::from_content(data_);
+    const auto has_asset = [&](std::string_view virtual_path) {
+        if (virtual_path.empty()) {
+            return false;
+        }
+        const auto rel = virtual_path.front() == '/' ? virtual_path.substr(1) : virtual_path;
+        return content_layers.resolve(std::filesystem::path(rel)).has_value();
+    };
+    const bool has_decal = has_asset("/ui/hud/combat_report/decal_corner.png");
+    for (const char* id : {"cr-decal-left", "cr-decal-right"}) {
+        if (auto* el = document_->GetElementById(id)) {
+            el->SetProperty("display", has_decal ? "inline-block" : "none");
+        }
+    }
+    const bool has_doll = has_asset("/ui/hud/combat_report/paperdoll_head.png") &&
+                          has_asset("/ui/hud/combat_report/paperdoll_body.png") &&
+                          has_asset("/ui/hud/combat_report/paperdoll_legs.png");
+
     std::string rows;
     for (const auto& opp : r.opponents) {
         const auto portrait = combat_report_agent_texture(opp.agent_id);
         const auto weapon = combat_report_weapon_texture(opp.weapon_id);
-        const auto portrait_rml = portrait.empty()
+        const auto portrait_rml = !has_asset(portrait)
             ? std::string()
             : std::format("<img class='cr-opp-portrait' src='{}'/>", portrait);
-        const auto weapon_rml = weapon.empty()
+        const auto weapon_rml = !has_asset(weapon)
             ? std::string()
             : std::format("<img class='cr-opp-weapon' src='{}'/>", weapon);
         const auto hit_class = [](int hits) { return hits > 0 ? " cr-doll-hit" : ""; };
+        const auto doll_rml = [&](const char* side_cls, const CombatHitBreakdown& hits) {
+            if (!has_doll) {
+                return std::string();
+            }
+            return std::format(
+                "<div class='cr-doll {}'>"
+                "<img class='cr-doll-head{}' src='/ui/hud/combat_report/paperdoll_head.png'/>"
+                "<img class='cr-doll-body{}' src='/ui/hud/combat_report/paperdoll_body.png'/>"
+                "<img class='cr-doll-legs{}' src='/ui/hud/combat_report/paperdoll_legs.png'/>"
+                "</div>",
+                side_cls, hit_class(hits.head), hit_class(hits.body), hit_class(hits.legs));
+        };
         rows += std::format(
             "<div class='cr-row'>"
             "<div class='cr-bar-out'></div>"
             "<div class='cr-dmg-out'>{}</div>"
             "<div class='cr-hits-group'>"
             "<div class='cr-hit-nums'><span>{}</span><span>{}</span><span>{}</span></div>"
-            "<div class='cr-doll cr-doll-out'>"
-            "<img class='cr-doll-head{}' src='/ui/hud/combat_report/paperdoll_head.png'/>"
-            "<img class='cr-doll-body{}' src='/ui/hud/combat_report/paperdoll_body.png'/>"
-            "<img class='cr-doll-legs{}' src='/ui/hud/combat_report/paperdoll_legs.png'/>"
-            "</div></div>"
+            "{}</div>"
             "<div class='cr-center'>{}<div class='cr-opp-meta'>{}<span class='cr-opp-name'>{}</span></div></div>"
-            "<div class='cr-hits-group'>"
-            "<div class='cr-doll cr-doll-in'>"
-            "<img class='cr-doll-head{}' src='/ui/hud/combat_report/paperdoll_head.png'/>"
-            "<img class='cr-doll-body{}' src='/ui/hud/combat_report/paperdoll_body.png'/>"
-            "<img class='cr-doll-legs{}' src='/ui/hud/combat_report/paperdoll_legs.png'/>"
-            "</div>"
+            "<div class='cr-hits-group'>{}"
             "<div class='cr-hit-nums'><span>{}</span><span>{}</span><span>{}</span></div>"
             "</div>"
             "<div class='cr-dmg-in'>{}</div>"
@@ -161,9 +184,9 @@ void PlayerScreens::update_combat_report()
             "</div>",
             opp.damage_dealt,
             opp.hits_dealt.head, opp.hits_dealt.body, opp.hits_dealt.legs,
-            hit_class(opp.hits_dealt.head), hit_class(opp.hits_dealt.body), hit_class(opp.hits_dealt.legs),
+            doll_rml("cr-doll-out", opp.hits_dealt),
             portrait_rml, weapon_rml, markup(opp.player_name),
-            hit_class(opp.hits_taken.head), hit_class(opp.hits_taken.body), hit_class(opp.hits_taken.legs),
+            doll_rml("cr-doll-in", opp.hits_taken),
             opp.hits_taken.head, opp.hits_taken.body, opp.hits_taken.legs,
             opp.damage_taken);
     }

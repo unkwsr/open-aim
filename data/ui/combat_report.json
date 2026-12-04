@@ -35,12 +35,14 @@
     "damageTotalBoxWidth": 60,
     "paperDollWidth": 20,
     "paperDollHeight": 45,
+    "paperDollUnscaledHeight": 81.6,
+    "paperDollScale": 0.5515,
     "paperDollRawHead": [11, 11],
     "paperDollRawBody": [36, 36],
     "paperDollRawLegs": [20.8, 41.6],
-    "paperDollScaledHead": [6, 6],
-    "paperDollScaledBody": [20, 20],
-    "paperDollScaledLegs": [11.5, 23],
+    "paperDollScaledHead": [6.07, 6.07],
+    "paperDollScaledBody": [19.85, 19.85],
+    "paperDollScaledLegs": [11.47, 22.94],
     "damageBarWidth": 3,
     "decalCornerSize": [3, 3],
     "headerBarSize": [250, 3],
@@ -66,6 +68,6 @@
     "labelSizePt": 9,
     "opponentNameSizePt": 10,
     "hitCountSizePt": 9,
-    "damageTotalBoxDefaultPt": 24
+    "damageTotalSizePt": 24
   }
 }
