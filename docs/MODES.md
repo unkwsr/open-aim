@@ -118,6 +118,12 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 
 ## Settings controls
 
+Cascaded sun shadows and Ambient occlusion start on. Imported maps use the full-map sun
+shadow when cascades are off. Unlit arenas use ambient occlusion and agent shadows.
+Agent shadows default to Capsules. Blob draws a soft ground shadow, and Off disables
+agent shadows. Use `--no-shadow-cascades`, `--no-ssao` and
+`--agent-shadows off|blob|capsules` for A/B captures.
+
 Keybind rows cover both binding slots. Primary, ADS and sniper controls are evaluated for a weapon with the relevant mode or scope. Ability bind behavior depends on the selected agent's kit.
 
 | Feature | Drills | Creator play | Solo Duels | Online Duels | PvP rooms |
@@ -216,7 +222,7 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | Valorant lighting | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models |
 | Skybox | Shared | Shared | Shared | Shared | Shared |
 | Cascaded sun shadows | Map geometry | Map geometry | Shared | Shared | Shared |
-| Ambient occlusion | Map geometry | Map geometry | Shared | Shared | Shared |
+| Ambient occlusion | Shared | Shared | Shared | Shared | Shared |
 | Agent shadows (Off, Blob, Capsules) | Shared for humanoid targets | Shared for humanoid targets | Shared | Shared | Shared |
 | Kill banner | Shared | Shared | Shared | Shared | Shared |
 | Network RTT | N/A (no server) | N/A (no server) | Shared | Shared | Shared |

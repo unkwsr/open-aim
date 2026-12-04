@@ -25,12 +25,14 @@ using namespace av::sim;
 
 constexpr char shader[] =
 #include "agents/ground_shadow_shader.inc"
+#include "src/ssao_shader.inc"
 #include "drill_geometry_shader.inc"
 ;
 
 struct GeometryConstants {
     XMFLOAT4X4 view_projection;
     av::agents::GroundShadowParams shadows;
+    av::map_detail::SsaoParams ssao;
 };
 
 // The blind overlay. Upstream's own whiteout shader is not in the pinned bundles (the
@@ -127,6 +129,12 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
 {
     const auto vs = compile("vs", "vs_5_0");
     const auto ps = compile("ps", "ps_5_0");
+    const auto ao_vs = compile("screen_vs", "vs_5_0");
+    const auto ao_ps = compile("ssao_ps", "ps_5_0");
+    require(device->CreateVertexShader(ao_vs->GetBufferPointer(), ao_vs->GetBufferSize(),
+                                       nullptr, &ao_vs_), "Create arena SSAO vertex shader");
+    require(device->CreatePixelShader(ao_ps->GetBufferPointer(), ao_ps->GetBufferSize(),
+                                      nullptr, &ao_ps_), "Create arena SSAO pixel shader");
     require(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(),
                                        nullptr, &vs_), "Create drill vertex shader");
     require(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(),
@@ -307,7 +315,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      double seconds, std::span<const av::agents::Instance> agents,
                      std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
                      std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
-                     const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy)
+                     const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
+                     bool ssao)
 {
     const bool mapped = depth != nullptr;
     if (!depth) {
@@ -376,7 +385,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
     }
     if (!mesh_.empty()) {
-        draw_geometry(context, target, depth, width, height, camera, false);
+        draw_geometry(context, target, depth, width, height, camera, false, ssao && !mapped);
     }
     agents_.draw(context, target, depth, width, height, camera, environment, mapped, seconds,
                  agents, anisotropy, &ground_shadows_);
@@ -602,7 +611,7 @@ void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView
 
 void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                               ID3D11DepthStencilView* depth, unsigned width, unsigned height,
-                              const av::MapCamera& camera, bool effects)
+                              const av::MapCamera& camera, bool effects, bool ssao)
 {
     if (mesh_.size() > vertex_capacity_) {
         vertex_capacity_ = static_cast<unsigned>(mesh_.size() * 2);
@@ -631,12 +640,14 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     if (!effects) {
         constants.shadows = ground_shadows_.parameters(.6f, .8f, 0.f);
     }
+    if (ssao) {
+        arena_ao_.reset(device_.Get(), (width + 1) / 2, (height + 1) / 2);
+        XMFLOAT4X4 proj;
+        XMStoreFloat4x4(&proj, projection);
+        constants.ssao = arena_ao_.parameters(proj, width, height);
+    }
     context->UpdateSubresource(transform_.Get(), 0, nullptr, &constants, 0, 0);
-    context->OMSetRenderTargets(1, &target, depth);
     context->OMSetBlendState(effects ? effect_blend_.Get() : nullptr, nullptr, UINT_MAX);
-    context->OMSetDepthStencilState(effects ? effect_depth_.Get() : nullptr, 0);
-    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
-    context->RSSetViewports(1, &viewport);
     context->RSSetState(raster_.Get());
     constexpr UINT stride = sizeof(Vertex), offset = 0;
     context->IASetVertexBuffers(0, 1, vertices_.GetAddressOf(), &stride, &offset);
@@ -645,12 +656,40 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     context->VSSetShader(vs_.Get(), nullptr, 0);
     context->VSSetConstantBuffers(0, 1, transform_.GetAddressOf());
     context->PSSetConstantBuffers(0, 1, transform_.GetAddressOf());
+    const auto count = static_cast<UINT>(mesh_.size());
+    ID3D11ShaderResourceView* views[3]{};
+    if (ssao) {
+        const D3D11_VIEWPORT half_viewport{0, 0, float(arena_ao_.width), float(arena_ao_.height), 0, 1};
+        context->RSSetViewports(1, &half_viewport);
+        context->PSSetShaderResources(12, 3, views);
+        context->OMSetRenderTargets(0, nullptr, arena_ao_.depth.Get());
+        context->OMSetDepthStencilState(nullptr, 0);
+        context->ClearDepthStencilView(arena_ao_.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+        context->PSSetShader(nullptr, nullptr, 0);
+        context->Draw(count, 0);
+        auto* ao_target = arena_ao_.target.Get();
+        context->OMSetRenderTargets(1, &ao_target, nullptr);
+        context->OMSetDepthStencilState(flash_depth_.Get(), 0);
+        context->IASetInputLayout(nullptr);
+        context->VSSetShader(ao_vs_.Get(), nullptr, 0);
+        context->PSSetShader(ao_ps_.Get(), nullptr, 0);
+        views[0] = arena_ao_.depth_view.Get();
+        context->PSSetShaderResources(12, 1, views);
+        context->Draw(3, 0);
+        views[1] = arena_ao_.view.Get();
+        context->IASetInputLayout(layout_.Get());
+        context->VSSetShader(vs_.Get(), nullptr, 0);
+    }
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->OMSetRenderTargets(1, &target, depth);
+    context->OMSetDepthStencilState(effects ? effect_depth_.Get() : nullptr, 0);
     context->PSSetShader(ps_.Get(), nullptr, 0);
-    auto* shadow_view = constants.shadows.count ? ground_shadows_.view() : nullptr;
-    context->PSSetShaderResources(14, 1, &shadow_view);
-    context->Draw(static_cast<UINT>(mesh_.size()), 0);
-    shadow_view = nullptr;
-    context->PSSetShaderResources(14, 1, &shadow_view);
+    views[2] = constants.shadows.count ? ground_shadows_.view() : nullptr;
+    context->PSSetShaderResources(12, 3, views);
+    context->Draw(count, 0);
+    ID3D11ShaderResourceView* unbind[3]{};
+    context->PSSetShaderResources(12, 3, unbind);
 }
 
 // Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c

@@ -4,6 +4,7 @@
 #include "av/sim/hitscan.hpp"
 #include "agents/agent_renderer.hpp"
 #include "agents/ground_shadows.hpp"
+#include "src/ssao_targets.hpp"
 #include "drill_session.hpp"
 
 #include <unordered_map>
@@ -38,7 +39,7 @@ public:
               std::span<const DrillTracer>, std::span<const DrillDecal>,
               std::span<const av::sim::DrillFlashThrow>,
               const av::sim::FlashRules&, const av::sim::DrillBlind&,
-              std::span<const DrillHitBurst>, unsigned anisotropy = 1);
+              std::span<const DrillHitBurst>, unsigned anisotropy = 1, bool ssao = true);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -46,7 +47,8 @@ public:
 
 private:
     void draw_geometry(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
-                       unsigned width, unsigned height, const av::MapCamera&, bool effects);
+                       unsigned width, unsigned height, const av::MapCamera&, bool effects,
+                       bool ssao = false);
     void draw_bursts(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                      unsigned width, unsigned height, const av::MapCamera&, double seconds,
                      std::span<const DrillHitBurst>);
@@ -65,9 +67,12 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::agents::Renderer agents_;
     av::agents::GroundShadows ground_shadows_;
+    av::map_detail::SsaoTargets arena_ao_;
     unsigned arena_samples_{};
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> ps_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> ao_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> ao_ps_;
     Microsoft::WRL::ComPtr<ID3D11VertexShader> flash_vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> flash_ps_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> flash_constants_;

@@ -26,8 +26,7 @@ cbuffer Frame : register(b0) {
     row_major float4x4 cascadeMatrices[3];
     float4 cascadeSplits;
     float4 cascadeBlends;
-    float4 aoProjection;
-    float4 aoExtent;
+    SsaoParams ssaoParams;
     AgentShadowParams agentShadows;
 };
 
@@ -57,8 +56,6 @@ Texture2D layerNormal : register(t8);
 Texture2D screenTexture : register(t9);
 Texture2D shadowMap : register(t10);
 Texture2DArray cascadeMaps : register(t11);
-Texture2D<float> aoDepth : register(t12);
-Texture2D<float> aoImage : register(t13);
 SamplerComparisonState shadowSampler : register(s7);
 SamplerState colorSampler : register(s0);
 SamplerState normalSampler : register(s1);
@@ -242,31 +239,6 @@ float sun_shadow(Pixel input, float3 normal) {
     return shadow;
 }
 
-float linear_depth(float depth) {
-    return aoProjection.w / (depth + aoProjection.z);
-}
-
-float map_ao(Pixel input) {
-    if (aoExtent.x == 0 || input.depth >= 60) {
-        return 1;
-    }
-    float2 sampleUV = input.position.xy * aoExtent.zw * aoExtent.xy - .5;
-    int2 origin = int2(floor(sampleUV));
-    float2 blend = frac(sampleUV);
-    float sum = 0, weights = 0;
-    [unroll] for (int y = 0; y < 2; ++y) {
-        [unroll] for (int x = 0; x < 2; ++x) {
-            int2 p = clamp(origin + int2(x, y), int2(0, 0), int2(aoExtent.xy) - 1);
-            float raw = aoDepth.Load(int3(p, 0));
-            float diff = abs(linear_depth(raw) - input.depth);
-            float weight = (x ? blend.x : 1 - blend.x) * (y ? blend.y : 1 - blend.y);
-            weight *= raw < 1 ? 1 - smoothstep(.035, .3, diff) : 0;
-            sum += weight * aoImage.Load(int3(p, 0));
-            weights += weight;
-        }
-    }
-    return weights > .001 ? sum / weights : 1;
-}
 
 float3 illuminate(Pixel input, float3 normal, float3 geometric) {
     float3 direct = sunColor.rgb * saturate(dot(normal, sunDirection.xyz)) *
@@ -441,7 +413,9 @@ float4 shade(Pixel input, bool front, bool masked) {
         }
         rgb += glow;
     }
-    rgb = aces(rgb * map_ao(input) * agent_ground_visibility(input.world, geometric, agentShadows));
+    float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams) *
+                       agent_ground_visibility(input.world, geometric, agentShadows);
+    rgb = aces(rgb * visibility);
     if (valorant) {
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
@@ -466,78 +440,8 @@ float4 cutout_ps(Pixel input, bool front : SV_IsFrontFace) : SV_Target {
     return shade(input, front, true);
 }
 
-struct ScreenVertex {
-    float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
-};
-
-ScreenVertex screen_vs(uint vertex : SV_VertexID) {
-    ScreenVertex output;
-    output.uv = float2((vertex << 1) & 2, vertex & 2);
-    output.position = float4(output.uv * float2(2, -2) + float2(-1, 1), 1, 1);
-    return output;
-}
-
-float3 ao_position(int2 p, float raw) {
-    float2 ndc = ((float2(p) + .5) / aoExtent.xy) * float2(2, -2) + float2(-1, 1);
-    return float3(ndc * aoProjection.xy, 1) * linear_depth(raw);
-}
-
-float3 ao_neighbor(int2 p) {
-    p = clamp(p, int2(0, 0), int2(aoExtent.xy) - 1);
-    return ao_position(p, aoDepth.Load(int3(p, 0)));
-}
-
 float ssao_ps(ScreenVertex input) : SV_Target {
-    static const float radius = .6, thickness = .3, intensity = .7, power = 1.5, fade = 60;
-    static const float2 directions[8] = {
-        float2(1, 0), float2(.7071, .7071), float2(0, 1), float2(-.7071, .7071),
-        float2(-1, 0), float2(-.7071, -.7071), float2(0, -1), float2(.7071, -.7071)
-    };
-    int2 pixel = int2(input.position.xy);
-    float raw = aoDepth.Load(int3(pixel, 0));
-    float3 center = ao_position(pixel, raw);
-    if (raw >= 1 || center.z >= fade) {
-        return 1;
-    }
-    float3 left = center - ao_neighbor(pixel - int2(1, 0));
-    float3 right = ao_neighbor(pixel + int2(1, 0)) - center;
-    float3 up = center - ao_neighbor(pixel - int2(0, 1));
-    float3 down = ao_neighbor(pixel + int2(0, 1)) - center;
-    float3 dx = abs(left.z) < abs(right.z) ? left : right;
-    float3 dy = abs(up.z) < abs(down.z) ? up : down;
-    if (dot(dx, dx) == 0) dx = left + right;
-    if (dot(dy, dy) == 0) dy = up + down;
-    float3 normal = cross(dx, dy);
-    float normalSq = dot(normal, normal);
-    if (normalSq < 1e-16) {
-        return 1;
-    }
-    normal *= rsqrt(normalSq);
-    float2 pixelRadius = radius * aoExtent.xy / (2 * aoProjection.xy * center.z);
-    float occlusion = 0;
-    [loop] for (uint direction = 0; direction < 8; ++direction) {
-        float horizon = 0;
-        [unroll] for (uint step = 1; step <= 4; ++step) {
-            int2 p = pixel + int2(round(directions[direction] * pixelRadius * (step * .25)));
-            if (any(p < 0) || any(p >= aoExtent.xy) || all(p == pixel)) {
-                continue;
-            }
-            float sampleDepth = aoDepth.Load(int3(p, 0));
-            if (sampleDepth >= 1) {
-                continue;
-            }
-            float3 delta = ao_position(p, sampleDepth) - center;
-            float distanceSq = dot(delta, delta);
-            float angle = dot(delta, normal) * rsqrt(max(distanceSq, 1e-8));
-            float weight = saturate(1 - distanceSq / (radius * radius));
-            weight *= 1 - smoothstep(thickness, radius, abs(delta.z));
-            horizon = max(horizon, (angle - .025) * weight);
-        }
-        occlusion += horizon;
-    }
-    float visibility = pow(saturate(1 - intensity * (occlusion / 8)), power);
-    return lerp(visibility, 1, smoothstep(.8 * fade, fade, center.z));
+    return horizon_ssao(input.position.xy, ssaoParams);
 }
 
 float4 copy_ps(ScreenVertex input) : SV_Target {
