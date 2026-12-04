@@ -1394,6 +1394,9 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                     m.far_eye = camera.eye;
                 }
                 if (profiler) {
+                    static_assert(static_cast<unsigned>(MapPass::cascade0) + 3 ==
+                                  static_cast<unsigned>(MapPass::ssao_depth),
+                        "Profiler cascade passes assume three cascades");
                     profiler->begin_pass(context, static_cast<MapPass>(
                         static_cast<unsigned>(MapPass::cascade0) + i));
                 }
