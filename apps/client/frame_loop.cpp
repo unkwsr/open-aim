@@ -1304,8 +1304,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 const auto shapes = online_bodies->place(av::sim::ActorBody{},
                     {{p.x, p.y, p.z}, yaw, 1, remote->crouch}, storage);
                 if (drill_draw->has_agents()) {
+                    // The agent rig uses the drill actor's +Z forward convention.
+                    const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
                     av::agents::Instance agent{1, snapshot.duel ? snapshot.duel->round : 0,
-                        glm::vec3(p.x, p.y, p.z), float(yaw), 1.f, float(remote->crouch), {},
+                        glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch), {},
                         "stand", online->weapon()};
                     agent.outline_color = static_cast<unsigned>(menus->settings().enemy_highlight);
                     place_agent_head(agent, shapes);
