@@ -40,6 +40,7 @@
     "paperDollRawHead": [11, 11],
     "paperDollRawBody": [36, 36],
     "paperDollRawLegs": [20.8, 41.6],
+    "paperDollRawPaddings": [-1, -2, -4],
     "paperDollScaledHead": [6.07, 6.07],
     "paperDollScaledBody": [19.85, 19.85],
     "paperDollScaledLegs": [11.47, 22.94],

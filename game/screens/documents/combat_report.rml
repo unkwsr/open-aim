@@ -3,9 +3,7 @@
     <title>Combat report</title>
     <link type="text/rcss" href="/ui/theme.rcss"/>
     <style>
-        /* Font sizes use UE Slate pt directly (1pt in UE = 1pt in RmlUi).
-           Paper doll ScaleBox fits unscaled height 81.6 (11 + 33 + 37.6) into 45px:
-           uniform scale = 45 / 81.6 = 0.55147. */
+        /* Layout measurements are recorded in data/ui/combat_report.json. */
         body {
             width: 100%;
             height: 100%;
@@ -183,10 +181,9 @@
             justify-content: center;
             margin-left: 4px;
         }
-        /* opponentWeaponIcon.Brush.ImageSize 102x32 inside SizeBox_1.MaxDesiredWidth/Height 120x28 */
         .cr-opp-weapon {
-            width: 102px;
-            height: 32px;
+            width: auto;
+            height: 28px;
             max-width: 120px;
             max-height: 28px;
             transform: scaleX(-1);
