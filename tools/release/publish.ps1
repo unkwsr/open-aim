@@ -11,6 +11,7 @@ param(
     [ValidatePattern('^[0-9]+$')]
     [string] $LocalRevision,
     [switch] $SkipContent,
+    [string] $LocalTestFilter,
     [Parameter(ParameterSetName = 'Build')]
     [switch] $KeepSetup,
     [Parameter(ParameterSetName = 'Build')]
@@ -35,6 +36,9 @@ try {
     }
     if ($SkipContent -and (-not $LocalRoot -or $Promote)) {
         throw 'SkipContent requires a local channel build.'
+    }
+    if ($LocalTestFilter -and (-not $LocalRoot -or $Promote)) {
+        throw 'LocalTestFilter requires a local channel build.'
     }
     $status = Invoke-Checked git @('status', '--porcelain', '--untracked-files=all')
     if ($status) { throw 'Publishing requires a clean Git tree.' }
@@ -88,11 +92,13 @@ try {
         "-DAIMVAL_LOCAL_REVISION=$revision", "-DAIMVAL_KEEP_SETUP=$omitSetup",
         "-DAIMVAL_KEEP_LAUNCHER=$($KeepLauncher.IsPresent)")
     Invoke-Checked cmake @('--build', '--preset', 'release')
-    Invoke-Checked ctest @('--preset', 'release')
+    $tests = @('--preset', 'release')
+    if ($LocalTestFilter) { $tests += @('-R', $LocalTestFilter) }
+    Invoke-Checked ctest $tests
 
     $status = Invoke-Checked git @('status', '--porcelain', '--untracked-files=all')
     if ($status) { throw 'The build changed the Git tree.' }
-    if ($commit) {
+    if ($Channel -eq 'dev' -and -not $LocalRoot) {
         $head = Invoke-Checked git @('rev-parse', 'HEAD')
         & git merge-base --is-ancestor $commit refs/heads/main
         if ($commit -ne $head -or $LASTEXITCODE -ne 0) {

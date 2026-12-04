@@ -1,5 +1,33 @@
 # Handoff
 
+## D1 local Dev install
+
+From the clean, committed worktree being tested, run the following command.
+The check uses the secondary monitor and the pinned upstream mirror and cached
+Ascent map pack prepared by the usual worktree setup and asset tools.
+
+~~~powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/test-installed-duel.ps1
+~~~
+
+The local publisher signs Dev binaries with its test key and writes the site under
+`build/tmp/install-test/duel-<id>`. Setup installs into two separate roots without
+registering a shortcut or protocol handler. The signed test release omits content
+downloads. Each install uses the local upstream and pack caches through junctions.
+
+The script starts the loopback stack with `tools/server/local-duel.ps1` and invokes
+each installed launcher's `--headless --play` entry point. The host creates an
+Ascent lobby. The guest lists it and joins by code. Both ready up through the
+normal Duel menu actions and report after playing five seconds of a fight. The
+script prints live client PIDs and executable paths for capture, then reports
+the shared room code and log paths and stops the processes it started.
+
+The commit in the signed version must match the worktree HEAD. The installer
+verifies the signature, and the script checks the installed executable against
+the signed hash and verifies the path and version selected by Play. Use the
+two client reports under the install roots and the local stack logs for evidence.
+The hosted Dev and lobby deployment checks remain on the morning list.
+
 ## Online captures
 
 From the repository root, open `powershell -NoProfile -ExecutionPolicy Bypass`.

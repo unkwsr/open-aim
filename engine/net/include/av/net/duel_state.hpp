@@ -6,7 +6,7 @@ namespace av::net {
 
 enum class DuelPhase : std::uint8_t { waiting, loading, freeze, fight, death, result, paused, complete };
 enum class DuelEnd : std::uint8_t { timeout, elimination, skipped };
-enum class DuelControl : std::uint8_t { none, mapReady, pause, resume, skip, flag };
+enum class DuelControl : std::uint8_t { none, mapReady, pause, resume, skip, flag, mapFailed };
 inline constexpr std::size_t maxDuelSceneId = 64;
 inline constexpr std::size_t maxDuelMapId = 32;
 

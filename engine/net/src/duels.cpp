@@ -306,9 +306,9 @@ public:
     {
         if (seat >= roomCapacity) return;
         const auto bit = static_cast<std::uint8_t>(1u << seat);
-        if (command == DuelControl::mapReady && state_.phase == loading
-            && seen.phase == loading && seen.loadId == state_.loadId) {
-            mapReady_ |= bit;
+        if (state_.phase == loading && seen.phase == loading && seen.loadId == state_.loadId) {
+            if (command == DuelControl::mapReady) mapReady_ |= bit;
+            if (command == DuelControl::mapFailed) state_.deadline = now;
         }
         if (seen.round == 0 || seen.round != state_.round || seen.mapGeneration != state_.mapGeneration)
             return;

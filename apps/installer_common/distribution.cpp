@@ -762,19 +762,40 @@ void play(const Options& options) {
     const auto state = installed(options);
     if (state.slot.empty()) throw std::runtime_error("Install AimVal before pressing Play.");
     std::wstring args;
+    bool wait = options.test && options.headless;
     if (options.test) args = L"--smoke --monitor secondary --no-capture --frames 30";
+#ifdef AIMVAL_DISTRIBUTION_TEST
+    if (options.test && options.headless) {
+        if (const auto* value = _wgetenv(L"AIMVAL_INSTALL_DUEL_ROLE"); value && *value) {
+            const std::wstring_view role(value);
+            const auto* lobby = _wgetenv(L"AIMVAL_LOBBY_URL");
+            if ((role != L"host" && role != L"guest") || !lobby ||
+                std::wstring_view(lobby).find_first_of(L" \\\"\t\r\n") != std::wstring_view::npos) {
+                throw std::runtime_error("Invalid installed Duel smoke arguments.");
+            }
+            args = L"--monitor secondary --no-capture --fps-cap 60 --duel-smoke ";
+            args += role;
+            args += L" --lobby ";
+            args += lobby;
+            // The other launcher must acquire the same lock while this client runs.
+            wait = false;
+        }
+    }
+#endif
     if (!options.invite.empty()) {
         args += L" --join " + options.invite.substr(std::wstring_view(L"aimval://join/").size());
     }
     const auto content = options.root / L"content" / state.content;
     const auto result = start(options.root / L"versions" / state.slot / L"aimval.exe",
-                              args, options.test && options.headless, content);
-    if (options.test && options.headless && result != 0) {
+                              args, wait, content);
+    if (wait && result != 0) {
         throw std::runtime_error("Game smoke run failed with exit " + std::to_string(result));
     }
 #ifdef AIMVAL_DISTRIBUTION_TEST
     if (options.headless) {
-        write(options.root / L"played.json", {{"version", state.version}, {"slot", state.slot}});
+        Json played{{"version", state.version}, {"slot", state.slot}};
+        if (!wait) played["pid"] = result;
+        write(options.root / L"played.json", played);
     }
 #endif
 }
