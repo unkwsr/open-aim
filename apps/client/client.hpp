@@ -42,6 +42,8 @@ struct Options {
     std::optional<std::array<float, 3>> eye;
     std::optional<float> yaw_degrees;
     std::optional<float> pitch_degrees;
+    // Output size for --shot; 2560x1440 when unset.
+    std::optional<std::array<unsigned, 2>> shot_size;
     bool pvs{true};
     bool d3d_debug{};
     std::optional<Screen> menu_capture;

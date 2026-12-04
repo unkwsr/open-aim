@@ -164,6 +164,25 @@ Options parse(int argc, wchar_t** argv)
             result.map_video.cache_far_shadow = false;
         } else if (flag == L"--no-ssao") {
             result.map_video.ssao = false;
+        } else if (flag == L"--no-map-vfx") {
+            result.map_video.map_vfx = false;
+        } else if (flag == L"--map-seconds") {
+            const auto value = real(arg());
+            if (!std::isfinite(value) || value < 0 || value > 3600) {
+                throw std::runtime_error("--map-seconds must be between 0 and 3600");
+            }
+            result.map_video.vfx_seconds = value;
+        } else if (flag == L"--shot-size") {
+            const auto value = arg();
+            const auto x = value.find(L'x');
+            if (x == value.npos) throw std::runtime_error("--shot-size expects WIDTHxHEIGHT");
+            const auto width = number(value.substr(0, x));
+            const auto height = number(value.substr(x + 1));
+            if (width < 640 || width > 7680 || height < 480 || height > 4320) {
+                throw std::runtime_error("--shot-size is outside the supported capture range");
+            }
+            result.shot_size = std::array{static_cast<unsigned>(width),
+                                          static_cast<unsigned>(height)};
         } else if (flag == L"--agent-shadows") {
             const auto value = arg();
             if (value == L"off") result.agent_shadows = av::AgentShadowMode::off;
@@ -284,6 +303,9 @@ Options parse(int argc, wchar_t** argv)
     }
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
+    }
+    if (result.shot_size && result.map_mode != MapMode::shot) {
+        throw std::runtime_error("--shot-size requires --shot");
     }
     if (result.viewmodel_state) {
         const bool solo_capture = !result.online.solo.map.empty() && result.output.has_value();
