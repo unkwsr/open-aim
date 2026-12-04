@@ -1,4 +1,5 @@
 #include "menus.hpp"
+#include "online_session.hpp"
 #include "player_screens.hpp"
 
 #include "../installer_common/theme.hpp"
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <random>
 #include <stdexcept>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -32,6 +34,9 @@ constexpr const char* ranks[]{
 constexpr const char* types[]{"All types", "Aim", "Hold", "Flash", "Moment"};
 constexpr std::string_view type_ids[]{"", "aim", "hold", "flash", "moment"};
 constexpr float control_height = 32;
+std::wstring duel_lobby_override;
+bool capture_duel_panel{};
+std::optional<std::array<int, 2>> menu_capture_size;
 
 ImVec4 ink(COLORREF value)
 {
@@ -128,6 +133,14 @@ bool Menus::button(const char* text, float width, bool primary)
     return clicked;
 }
 
+void Menus::configure_duel_panel(std::wstring lobby, bool capture,
+                                 std::optional<std::array<int, 2>> capture_size)
+{
+    duel_lobby_override = std::move(lobby);
+    capture_duel_panel = capture;
+    menu_capture_size = capture_size;
+}
+
 Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::path file,
              PlayerSettings settings, Screen initial, int initial_tab, bool use_rml)
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
@@ -136,6 +149,21 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
       settings_tab_(initial_tab), use_rml_(use_rml && !has_imgui_preference(path_))
 {
     const auto data = av::executable_folder() / "data";
+    settings_.profile_directory = default_settings_.profile_directory = path_.parent_path();
+    const auto duel_rules = av::read_json(data / "rulesets/duels.json");
+    for (const auto& tier : duel_rules.at("loadouts")) {
+        duel_weapon_tiers_.emplace_back(tier.at("name").get<std::string>(),
+                                       tier.at("weapons").get<std::vector<std::string>>());
+    }
+    if (settings_.duel_map != "random" && !av::sim::is_upstream_map(settings_.duel_map)) {
+        settings_.duel_map = "ascent";
+    }
+    if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
+            return settings_.duel_weapon == "random-" + tier.first ||
+                   std::ranges::find(tier.second, settings_.duel_weapon) != tier.second.end();
+        })) {
+        settings_.duel_weapon = "vandal";
+    }
     const auto catalog = av::read_json(data / "ui/drills.json");
     for (const auto& row : catalog) {
         drills_.push_back({row.at("id"), row.at("name"), row.at("map"), row.at("type"),
@@ -167,6 +195,11 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     set_theme();
     const auto hwnd = static_cast<HWND>(window_);
+    if (menu_capture_size && !SetWindowPos(hwnd, nullptr, 0, 0, (*menu_capture_size)[0],
+        (*menu_capture_size)[1], SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER)) {
+        ImGui::DestroyContext(context_);
+        throw std::runtime_error("Cannot size the AimVal menu capture");
+    }
     const bool win32 = ImGui_ImplWin32_Init(hwnd);
     const bool dx11 = win32 && ImGui_ImplDX11_Init(renderer.device(), renderer.context());
     if (!dx11 || !SetWindowSubclass(hwnd, menu_proc, 1, reinterpret_cast<DWORD_PTR>(this))) {
@@ -284,6 +317,16 @@ void Menus::open_agent_picker()
 
 void Menus::set_screen(Screen next)
 {
+    if (next == Screen::online && duel_return_to_drills_ &&
+        (screen_ == Screen::duel_lobby || screen_ == Screen::playing)) {
+        next = Screen::drills;
+        duel_return_to_drills_ = false;
+    }
+    if ((next == Screen::duel_lobby && screen_ != next) ||
+        (next == Screen::playing && connecting && screen_ != Screen::duel_lobby)) {
+        duel_return_to_drills_ = screen_ == Screen::drills;
+    }
+    if (next == Screen::drills && next != screen_) duel_list_at_ = {};
     if (next == Screen::duel_lobby && screen_ != next) {
         std::snprintf(duel_name_input_.data(), duel_name_input_.size(), "%s", duel_name.c_str());
     }
@@ -534,6 +577,74 @@ void Menus::refresh_party()
     if (player_screens_) player_screens_->invalidate();
 }
 
+MenuAction Menus::launch_panel_duel(bool solo)
+{
+    if (connecting || party_busy || !party_command.is_null()) return MenuAction::none;
+    std::mt19937 random(std::random_device{}());
+    auto map = settings_.duel_map;
+    auto weapon = settings_.duel_weapon;
+    if (map == "random") {
+        const auto maps = av::sim::upstream_map_ids();
+        map = maps[std::uniform_int_distribution<std::size_t>(0, maps.size() - 1)(random)];
+    }
+    for (const auto& [tier, weapons] : duel_weapon_tiers_) {
+        if (weapon == "random-" + tier && !weapons.empty()) {
+            weapon = weapons[std::uniform_int_distribution<std::size_t>(0, weapons.size() - 1)(random)];
+            break;
+        }
+    }
+    room_request = {{}, std::move(map), "duels",
+                    solo ? std::string(rank_ids.at(settings_.duel_bot_rank)) : std::string{},
+                    std::move(weapon)};
+    if (solo) return MenuAction::connect;
+    duel_lobby_action("host");
+    return MenuAction::none;
+}
+
+void Menus::refresh_duel_panel()
+{
+    duel_refresh_pending_ = true;
+    poll_duel_panel();
+}
+
+void Menus::poll_duel_panel()
+{
+    using namespace std::chrono;
+    if (duel_list_request_.valid() &&
+        duel_list_request_.wait_for(seconds(0)) == std::future_status::ready) {
+        auto result = duel_list_request_.get();
+        duel_list_failed_ = result.list.is_null();
+        duel_list_ = std::move(result.list);
+        if (result.stats) duel_stats_ = *result.stats;
+        if (player_screens_) player_screens_->invalidate_duel_panel();
+    }
+    const auto window = static_cast<HWND>(window_);
+    const auto now = steady_clock::now();
+    if (screen_ != Screen::drills || connecting || IsIconic(window) ||
+        (!capture_duel_panel && GetForegroundWindow() != window) ||
+        duel_list_request_.valid() || (!duel_refresh_pending_ && now < duel_list_at_)) return;
+    duel_refresh_pending_ = false;
+    duel_list_at_ = now + seconds(5);
+    duel_list_request_ = std::async(std::launch::async, [root = av::executable_folder(),
+        endpoint = duel_lobby_override, profile = path_.parent_path()] {
+        DuelPanelUpdate update;
+        try {
+            auto response = duel_lobby_request(root, {{"op", "list"}}, endpoint);
+            if (response.at("rooms").is_array()) update.list = std::move(response);
+        } catch (const std::exception&) {
+            // The panel owns this failure state.
+        }
+        if (!profile.empty()) {
+            try {
+                update.stats = av::sim::DrillHistory(profile).duel_stats();
+            } catch (const std::exception&) {
+                // A local history failure does not hide the lobby response.
+            }
+        }
+        return update;
+    });
+}
+
 void Menus::copy_match_code()
 {
     ImGui::SetClipboardText(party_state.at("code").get_ref<const std::string&>().c_str());
@@ -546,6 +657,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
             if (!player_screens_) {
                 player_screens_ = std::make_unique<PlayerScreens>(*this, renderer);
             }
+            poll_duel_panel();
             return player_screens_->draw(renderer, screen_, std::exchange(escape_, false),
                                          fov, reflex_available);
         } catch (const std::exception& failure) {

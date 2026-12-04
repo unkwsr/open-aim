@@ -378,6 +378,7 @@ private:
                 map_ = std::move(*pendingMap_);
                 state_.map = state_.loadingMap;
                 ++state_.mapGeneration;
+                state_.result = {};
                 list_.reset();
                 deck_.clear();
                 used_.clear();

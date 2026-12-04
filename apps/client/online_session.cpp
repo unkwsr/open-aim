@@ -2,6 +2,7 @@
 #include "map_session.hpp"
 
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
 #include "av/net/map_assets.hpp"
 #include "av/net/duel_bot.hpp"
 #include "av/net/duels.hpp"
@@ -129,7 +130,7 @@ private:
                                  WINHTTP_NO_HEADER_INDEX)) {
             throw std::runtime_error("Invalid lobby response");
         }
-        std::array<char, 4097> response;
+        std::array<char, 8193> response;
         DWORD used = 0;
         while (used < response.size()) {
             DWORD count = 0;
@@ -243,7 +244,7 @@ nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohm
 {
     Lobby lobby(root, lobby_override);
     const auto& operation = command.at("op");
-    if (operation != "poll" && operation != "leave") lobby.check_protocols();
+    if (operation != "list" && operation != "poll" && operation != "leave") lobby.check_protocols();
     return lobby.post(L"/party", command);
 }
 
@@ -282,7 +283,7 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
     }
     if (!terrain) terrain = load_online_terrain(root, map);
     return {std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain), {},
-            std::move(request.ticket)};
+            std::move(request.ticket), join.contains("bot") || !request.bot.empty()};
 }
 
 RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection,
@@ -382,6 +383,36 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     }
     const auto& snapshot = client_.latest();
     const auto& duel = snapshot.duel;
+    if (history_write_.valid() && history_write_.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+        try {
+            history_write_.get();
+        } catch (const std::exception& error) {
+            av::log(av::LogLevel::warning, std::string("Could not record Duel scene: ") + error.what());
+        }
+    }
+    if (duel && duel->mapGeneration != recorded_map_generation_) {
+        recorded_map_generation_ = duel->mapGeneration;
+        recorded_round_ = 0;
+    }
+    if (!player.profile_directory.empty() && !preview() && !history_write_.valid() &&
+        duel && duel->result.round > recorded_round_) {
+        recorded_round_ = duel->result.round;
+        const auto& room = connection_.token.room;
+        history_write_ = std::async(std::launch::async,
+            [directory = player.profile_directory, session = std::string(room.begin(), room.end()),
+             generation = duel->mapGeneration, result = duel->result,
+             slot = duel->slot, bot = connection_.bot] {
+                const bool won = result.winner == slot + 1;
+                const bool skipped = result.reason == av::net::DuelEnd::skipped;
+                constexpr double tick_ms = av::sim::tick_seconds * 1000;
+                std::optional<double> reaction, ttk;
+                if (result.reaction[slot] != UINT16_MAX) reaction = result.reaction[slot] * tick_ms;
+                if (won && result.reason == av::net::DuelEnd::elimination) ttk = result.duration * tick_ms;
+                av::sim::DrillHistory(directory).append_duel(session, generation, result.round,
+                                                           bot, won, skipped, reaction, ttk);
+            });
+    }
     if (staged_map_ && (!duel || duel->phase != av::net::DuelPhase::loading ||
                         duel->loadId != staged_map_->load_id)) {
         if (duel && duel->loadId == staged_map_->load_id && duel->map == staged_map_->name &&

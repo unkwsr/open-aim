@@ -220,6 +220,7 @@ TEST_CASE("Duel clients acknowledge staged maps over UDP and skipped scenes leav
     deliver(4);
     REQUIRE(state().phase == DuelPhase::result);
     CHECK(state().result.reason == DuelEnd::skipped);
+    CHECK(state().result.round == 1);
     const auto [active, initialGeneration, results] = net.status(room, 4);
     CHECK(active);
     CHECK(initialGeneration == 1);
@@ -257,6 +258,7 @@ TEST_CASE("Duel clients acknowledge staged maps over UDP and skipped scenes leav
         CHECK(state().mapGeneration == 2);
         CHECK(std::get<1>(net.status(room, now)) == 2);
         CHECK(state().round == 2);
+        CHECK(state().result.round == 0);
         std::vector<DuelPhase> phases;
         for (const auto& event : clients[0].take_events(now)) {
             if (const auto* phase = std::get_if<PhaseEvent>(&event.payload)) phases.push_back(phase->phase);

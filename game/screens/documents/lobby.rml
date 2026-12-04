@@ -2,9 +2,10 @@
 <head>
     <title>Valorant Training</title>
     <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="duel_lobby.rcss"/>
     <link type="text/rcss" href="player.rcss"/>
 </head>
-<body class="es-bg es-text es-head">
+<body class="lobby-screen es-bg es-text es-head">
     <!-- openVaim app/theme-esports.css:267-866 and app/lobby-bar.js:275-305 @ f74986c5 -->
     <div class="bar es-chrome es-red-bottom">
         <div class="brand">
@@ -22,19 +23,56 @@
         </div>
     </div>
     <div class="content">
-        <div id="error" class="error-banner es-red-2"></div>
-        <div id="maps" class="maps"></div>
-        <div class="filters">
-            <div id="types" class="filter-group"></div>
-            <button id="favorites" action="favorites" class="es-control">Favorites</button>
-            <div class="rank-picker">
-                <span id="rank-label" class="rank-label es-muted">Enemy rank</span>
-                <button id="rank-prev" action="rank-prev" class="rank-step es-control">&lt;</button>
-                <button id="rank" action="rank" class="rank-pill es-control"></button>
-                <button id="rank-next" action="rank-next" class="rank-step es-control">&gt;</button>
+        <div class="drill-library">
+            <div id="error" class="error-banner es-red-2"></div>
+            <div id="maps" class="maps"></div>
+            <div class="filters">
+                <div id="types" class="filter-group"></div>
+                <button id="favorites" action="favorites" class="es-control">Favorites</button>
+                <div class="rank-picker">
+                    <span id="rank-label" class="rank-label es-muted">Enemy rank</span>
+                    <button id="rank-prev" action="rank-prev" class="rank-step es-control">&lt;</button>
+                    <button id="rank" action="rank" class="rank-pill es-control"></button>
+                    <button id="rank-next" action="rank-next" class="rank-step es-control">&gt;</button>
+                </div>
             </div>
+            <div id="drills" class="drills"></div>
         </div>
-        <div id="drills" class="drills"></div>
+        <div id="duels" class="es-panel es-line">
+            <section class="duel-panel-section">
+                <h2>Duels</h2>
+                <label for="panel-map">Map</label>
+                <select id="panel-map" class="es-control"></select>
+                <label for="panel-weapon">Weapon</label>
+                <select id="panel-weapon" class="es-control"></select>
+                <label for="panel-bot-rank">Bot rank</label>
+                <select id="panel-bot-rank" class="es-control"></select>
+                <div class="duel-panel-actions">
+                    <button action="panel-host" class="es-primary">Host duel</button>
+                    <button action="panel-solo" class="es-control">Solo duel</button>
+                </div>
+                <label for="panel-code">Room code</label>
+                <div class="duel-panel-actions duel-code-actions">
+                    <input id="panel-code" class="es-input" type="text" maxlength="6"/>
+                    <button action="panel-join" class="es-control">Join</button>
+                </div>
+            </section>
+            <section class="duel-panel-section es-line">
+                <div class="duel-panel-heading">
+                    <h2>Open lobbies</h2>
+                    <button action="panel-refresh" class="es-control">Refresh</button>
+                </div>
+                <div id="panel-lobbies"></div>
+            </section>
+            <section class="duel-panel-section es-line">
+                <h2>Stats</h2>
+                <div id="panel-stats"></div>
+            </section>
+            <section class="duel-panel-section es-line">
+                <h2>Leaderboard</h2>
+                <div id="panel-leaderboard"></div>
+            </section>
+        </div>
     </div>
 </body>
 </rml>

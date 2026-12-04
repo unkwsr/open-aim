@@ -28,6 +28,9 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.ads_toggle = false;
     settings.volume = 0;
     settings.rank = 8;
+    settings.duel_map = "random";
+    settings.duel_weapon = "random-Mid";
+    settings.duel_bot_rank = 6;
     settings.enemy_highlight = 1;
     settings.favorites = {"drill-one"};
     settings.crosshair["centerDot"] = true;
@@ -50,6 +53,9 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.ads_toggle);
     CHECK(loaded.volume == 0);
     CHECK(loaded.rank == 8);
+    CHECK(loaded.duel_map == "random");
+    CHECK(loaded.duel_weapon == "random-Mid");
+    CHECK(loaded.duel_bot_rank == 6);
     CHECK(loaded.enemy_highlight == 1);
     CHECK(loaded.favorites == settings.favorites);
     CHECK(loaded.crosshair == settings.crosshair);
@@ -59,6 +65,9 @@ TEST_CASE("Player settings persist independently of application defaults")
     const auto damaged = load_player_settings(path, defaults);
     CHECK(damaged.sensitivity == defaults.sensitivity);
     CHECK(damaged.cap == defaults.cap);
+    CHECK(damaged.duel_map == defaults.duel_map);
+    CHECK(damaged.duel_weapon == defaults.duel_weapon);
+    CHECK(damaged.duel_bot_rank == defaults.duel_bot_rank);
     CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
 }

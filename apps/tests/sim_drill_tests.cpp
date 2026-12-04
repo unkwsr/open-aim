@@ -382,3 +382,35 @@ TEST_CASE("Drill history persists the best completed result per rank")
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);
 }
+
+TEST_CASE("Duel history counts each map generation scene once and separates opponents")
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH)
+        / ("duel-history-" + std::to_string(suffix));
+    {
+        DrillHistory history(path);
+        history.append_duel("first", 1, 1, false, true, false, 180, 400);
+        history.append_duel("first", 1, 1, false, true, false, 100, 500);
+        history.append_duel("first", 1, 2, false, false, false, 220, {});
+        history.append_duel("first", 1, 3, false, true, true, 500, 550);
+        history.append_duel("first", 2, 1, false, true, false, 160, 200);
+        history.append_duel("second", 1, 1, true, true, false, {}, 300);
+    }
+    {
+        DrillHistory history(path);
+        const auto [players, bots] = history.duel_stats();
+        // The two wins in four played scenes include a skip in the 50% win rate.
+        CHECK(players.scenes == 4);
+        CHECK(players.won == 2);
+        CHECK(static_cast<double>(players.won) / players.scenes == 0.5);
+        CHECK(players.reactionMs.value_or(0) == doctest::Approx(560.0 / 3));
+        CHECK(players.timeToKillMs == 300);
+        CHECK(bots.scenes == 1);
+        CHECK(bots.won == 1);
+        CHECK_FALSE(bots.reactionMs);
+        CHECK(bots.timeToKillMs == 300);
+    }
+    std::filesystem::remove(path / "drills.sqlite3");
+    std::filesystem::remove(path);
+}

@@ -180,3 +180,54 @@ TEST_CASE("RmlUi loads all player screen documents, theme tokens and transitions
     CHECK(ui.process_message(nullptr, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), 0));
     CHECK_FALSE(ui.process_message(nullptr, WM_USER, 0, 0));
 }
+
+TEST_CASE("RmlUi main menu fits the Duel panel and four drill columns")
+{
+    auto rt = make_target(64, 64);
+    av::RmlContext ui(rt.device.Get(), rt.gpu.Get(), stage_ui_data("rml-duel-panel"));
+    auto* document = ui.context().LoadDocument("ui/screens/lobby.rml");
+    REQUIRE(document);
+    document->Show();
+    auto* drills = document->GetElementById("drills");
+    auto* panel = document->GetElementById("duels");
+    auto* host = document->QuerySelector("[action='panel-host']");
+    auto* solo = document->QuerySelector("[action='panel-solo']");
+    auto* join = document->QuerySelector("[action='panel-join']");
+    auto* code = document->GetElementById("panel-code");
+    REQUIRE(drills);
+    REQUIRE(panel);
+    REQUIRE(host);
+    REQUIRE(solo);
+    REQUIRE(join);
+    REQUIRE(code);
+    std::string cards;
+    for (int row = 0; row < 20; ++row) {
+        cards += "<div class='drill-row'>";
+        for (int column = 0; column < 4; ++column) {
+            cards += "<div class='drill es-line'><div class='drill-art'></div></div>";
+        }
+        cards += "</div>";
+    }
+    drills->SetInnerRML(cards);
+    for (const auto size : {Rml::Vector2i{2560, 1440}, Rml::Vector2i{1920, 1080}}) {
+        CAPTURE(size.x);
+        ui.context().SetDimensions(size);
+        ui.context().Update();
+        const auto bounds = [](Rml::Element* el) { return el->GetBox().GetSize(Rml::BoxArea::Border); };
+        const auto position = [](Rml::Element* el) { return el->GetAbsoluteOffset(Rml::BoxArea::Border); };
+        CHECK(bounds(panel).x == 420);
+        CHECK(position(panel).x + bounds(panel).x == size.x);
+        CHECK(position(panel).y + bounds(panel).y == size.y);
+        CHECK(drills->GetScrollHeight() > drills->GetClientHeight());
+        CHECK(bounds(host).y == bounds(solo).y);
+        CHECK(bounds(code).y == bounds(join).y);
+        auto* first = drills->GetChild(0)->GetChild(0);
+        auto* fourth = drills->GetChild(0)->GetChild(3);
+        auto* fifth = drills->GetChild(1)->GetChild(0);
+        CHECK(position(first).y == position(fourth).y);
+        CHECK(position(fifth).y > position(first).y);
+        const auto left = position(first).x;
+        const auto right = position(panel).x - (position(fourth).x + bounds(fourth).x);
+        CHECK(left == doctest::Approx(right));
+    }
+}
