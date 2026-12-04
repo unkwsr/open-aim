@@ -10,8 +10,6 @@
 namespace av::net {
 namespace {
 
-constexpr std::string_view gameMagic = "AV2";
-constexpr std::string_view adminMagic = "AV1";
 constexpr Tick cookiePeriod = tickRate * 4;
 
 void fill_random(char* buffer, int size)
@@ -67,25 +65,28 @@ bool same_tag(const Tag& a, const Tag& b)
 Writer message(Kind kind)
 {
     Writer writer;
-    writer.data = kind >= Kind::adminHello ? adminMagic : gameMagic;
+    writer.data = kind >= Kind::adminHello ? adminProtocolVersion : gameUdpVersion;
     writer.put(static_cast<std::uint8_t>(kind));
     return writer;
 }
 
 std::optional<Kind> read_kind(Reader& reader)
 {
-    if (reader.rest.size() > maxDatagram || reader.rest.size() < gameMagic.size() + 1) {
+    static_assert(gameUdpVersion.size() == adminProtocolVersion.size());
+    if (reader.rest.size() > maxDatagram || reader.rest.size() < gameUdpVersion.size() + 1) {
         return std::nullopt;
     }
-    const auto prefix = reader.rest.substr(0, gameMagic.size());
-    reader.rest.remove_prefix(gameMagic.size());
+    const auto prefix = reader.rest.substr(0, gameUdpVersion.size());
+    reader.rest.remove_prefix(gameUdpVersion.size());
     std::uint8_t kind = 0;
     if (!reader.get(kind) || kind < static_cast<unsigned>(Kind::hello)
         || kind > static_cast<unsigned>(Kind::roomStatus)) {
         return std::nullopt;
     }
     const auto type = static_cast<Kind>(kind);
-    if (prefix != (type >= Kind::adminHello ? adminMagic : gameMagic)) return std::nullopt;
+    if (prefix != (type >= Kind::adminHello ? adminProtocolVersion : gameUdpVersion)) {
+        return std::nullopt;
+    }
     return type;
 }
 

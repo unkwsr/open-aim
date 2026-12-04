@@ -38,6 +38,8 @@ inline nlohmann::json status_json(const Config& config, std::string_view version
         {"tickRate", tickRate},
         {"rooms", rooms},
         {"maxRooms", config.maxRooms},
+        {"gameUdpVersion", net::gameUdpVersion},
+        {"adminProtocolVersion", net::adminProtocolVersion},
     };
 }
 

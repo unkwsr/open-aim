@@ -6,12 +6,15 @@
 #include <bit>
 #include <concepts>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 namespace av::net {
 
 inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
+inline constexpr std::string_view gameUdpVersion = "AV2";
+inline constexpr std::string_view adminProtocolVersion = "AV1";
 using Tick = std::uint64_t;
 using Tag = std::array<char, 16>;
 

@@ -36,7 +36,14 @@ On the lobby host, import `createRoom` and `issueRoomToken` from
   overwrites `X-Real-IP` before proxying.
 - Under `/aimval/lobby/`, send `POST rooms` with `{map, mode}` to receive
   `{code}`, then send `POST join` with `{code}` to receive
-  `{address, port, token, map, mode, weapon}`. `GET health` reports process liveness.
+  `{address, port, token, map, mode, weapon}`. `GET health` reports
+  `{ok, lobbyApiVersion, gameUdpVersion, adminProtocolVersion}`. The lobby
+  reads the game server's UDP status at its advertised endpoint. A missing
+  wire version or an admin version the lobby cannot speak is reported as
+  `null`. An unreachable game server returns HTTP 503. Version-aware clients
+  check health before downloading game assets or requesting a token.
+  This covers online and hosted solo Duels and PvP rooms. Drills and local
+  Creator previews have no lobby connection.
 - Codes live in memory. Authenticated room lookups retire codes after the
   server closes their room and precede every token issuance.
 - The Windows client stages two-player Duels through `POST /aimval/lobby/party`.

@@ -98,7 +98,9 @@ async function main() {
             if (stdout.includes(secret)) throw new Error('Status disclosed the lobby secret');
             return JSON.parse(stdout).rooms;
         };
-        assert.deepEqual(await request('health'), { status: 200, body: { ok: true } });
+        assert.deepEqual(await request('health'), { status: 200, body: {
+            ok: true, lobbyApiVersion: 1, gameUdpVersion: 'AV2', adminProtocolVersion: 'AV1'
+        } });
         assert.equal(await roomCount(), 0);
         const created = await request('rooms', { map: 'ascent', mode: 'duel' });
         assert.equal(created.status, 201);

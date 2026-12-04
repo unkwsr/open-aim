@@ -1,8 +1,9 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
+import { queryGameStatus } from '../../tools/server/game-status.mjs';
 import {
-    createRoom, issueRoomToken, roomExists, validRoomBot, validRoomWeapon
+    adminProtocolVersion, createRoom, issueRoomToken, roomExists, validRoomBot, validRoomWeapon
 } from '../../tools/server/rooms.mjs';
 
 const loopback = '127.0.0.1';
@@ -16,6 +17,7 @@ const maxAddresses = 2048;
 const maxPending = 32;
 const seatLeaseMs = 45_000;
 const matchLeaseMs = 180_000;
+const lobbyApiVersion = 1;
 
 class RequestError extends Error {
     constructor(status, message) {
@@ -74,15 +76,16 @@ export function createLobby({
     const codes = new Map();
     const addresses = new Map();
     const lookups = new Map();
+    let statusRequest;
     let pending = 0;
     let creating = 0;
     let cursor = codes.entries();
 
-    function rateAllowed(request, partyRoute) {
+    function rateAllowed(request, route) {
         const peer = request.socket.remoteAddress;
         const real = request.headers['x-real-ip'];
         const address = peer === loopback && typeof real === 'string' && isIP(real) ? real : peer;
-        const ip = partyRoute ? `party:${address}` : address;
+        const ip = `${route}:${address}`;
         const now = Date.now();
         let limit = addresses.get(ip);
         if (!limit || limit.until <= now) {
@@ -90,7 +93,7 @@ export function createLobby({
             limit = { until: now + rateWindowMs, requests: 0 };
             addresses.set(ip, limit);
         }
-        return ++limit.requests <= (partyRoute ? rateLimit * 4 : rateLimit);
+        return ++limit.requests <= (route === 'room' ? rateLimit : rateLimit * 4);
     }
 
     function nextCode() {
@@ -242,11 +245,26 @@ export function createLobby({
         connectionsCheckingInterval: 1000
     }, async (request, response) => {
         const partyRoute = request.url === '/aimval/lobby/party';
-        if (!rateAllowed(request, partyRoute)) {
+        const healthRoute = request.method === 'GET' && request.url === '/aimval/lobby/health';
+        if (!rateAllowed(request, healthRoute ? 'health' : partyRoute ? 'party' : 'room')) {
             return reply(response, 429, { error: 'Too many requests' });
         }
-        if (request.method === 'GET' && request.url === '/aimval/lobby/health') {
-            return reply(response, 200, { ok: true });
+        if (healthRoute) {
+            statusRequest ??= queryGameStatus(address, gamePort).then(JSON.parse)
+                .finally(() => { statusRequest = undefined; });
+            try {
+                const status = await statusRequest;
+                return reply(response, 200, {
+                    ok: true, lobbyApiVersion,
+                    gameUdpVersion: typeof status?.gameUdpVersion === 'string'
+                        ? status.gameUdpVersion : null,
+                    adminProtocolVersion: status?.adminProtocolVersion === adminProtocolVersion
+                        ? adminProtocolVersion : null
+                });
+            } catch {
+                return reply(response, 503, { ok: false, lobbyApiVersion, gameUdpVersion: null,
+                    adminProtocolVersion: null, error: 'Game server unavailable' });
+            }
         }
         const createRoute = request.url === '/aimval/lobby/rooms';
         if (request.method !== 'POST'

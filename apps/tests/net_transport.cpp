@@ -1,4 +1,5 @@
 #include "av/net/transport.hpp"
+#include "av/net/lobby_protocol.hpp"
 #include "../server/status.hpp"
 
 #include <doctest/doctest.h>
@@ -7,6 +8,44 @@
 #include <vector>
 
 using namespace av::net;
+
+TEST_CASE("lobby preflight requires all three matching protocol versions")
+{
+    const nlohmann::json current{{"ok", true}, {"lobbyApiVersion", 1},
+        {"gameUdpVersion", "AV2"}, {"adminProtocolVersion", "AV1"}};
+    CHECK_NOTHROW(require_lobby_protocols(current));
+
+    const char* message = "Update AimVal to join";
+    CHECK_THROWS_WITH(require_lobby_protocols(nullptr), message);
+    CHECK_THROWS_WITH(require_lobby_protocols({{"ok", true}}), message);
+    const nlohmann::json mismatches{
+        {"lobbyApiVersion", 2}, {"gameUdpVersion", "AV1"}, {"adminProtocolVersion", "AV2"}};
+    for (const auto& [field, value] : mismatches.items()) {
+        auto health = current;
+        health[field] = value;
+        CHECK_THROWS_WITH(require_lobby_protocols(health), message);
+        health[field] = nullptr;
+        CHECK_THROWS_WITH(require_lobby_protocols(health), message);
+    }
+}
+
+TEST_CASE("UDP transport keeps the legacy AV2 game and AV1 admin wire prefixes")
+{
+    const auto status = av::server::status_json({}, "0.1.0", "abc123", 0, std::chrono::seconds(0));
+    CHECK(status.at("gameUdpVersion") == "AV2");
+    CHECK(status.at("adminProtocolVersion") == "AV1");
+    for (const auto [prefix, kind] : {std::pair{"AV2", Kind::hello},
+                                      std::pair{"AV1", Kind::adminHello}}) {
+        std::string legacy(prefix);
+        legacy.push_back(static_cast<char>(kind));
+        CHECK(message(kind).data == legacy);
+        Reader current(legacy);
+        CHECK(read_kind(current) == kind);
+        legacy[2] = legacy[2] == '1' ? '2' : '1';
+        Reader mismatch(legacy);
+        CHECK_FALSE(read_kind(mismatch).has_value());
+    }
+}
 
 TEST_CASE("UDP cookie is bound to datagram source, purpose, server and lifetime")
 {

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createSocket } = require('node:dgram');
 const { once } = require('node:events');
 const { request } = require('node:http');
 const { test } = require('node:test');
@@ -42,7 +43,6 @@ async function fixture(t, settings = {}) {
 test('creates codes, issues fresh scoped tokens, and frees closed room slots', async t => {
     const { call, active } = await fixture(t, { maxCodes: 1, sweepMs: 10 });
     const room = { map: 'ascent', mode: 'duel' };
-    assert.deepEqual(await call('/health'), [200, { ok: true }]);
     const [created, { code }] = await call('/rooms', room);
     assert.equal(created, 201);
     assert.match(code, /^[2-9A-HJ-NP-Z]{6}$/);
@@ -70,6 +70,47 @@ test('creates codes, issues fresh scoped tokens, and frees closed room slots', a
     assert.equal((await call('/rooms', room))[0], 201);
 });
 
+test('health reports the running game and shared admin protocols alongside the HTTP version',
+    async t => {
+        const server = createSocket('udp4');
+        t.after(() => new Promise(resolve => server.close(resolve)));
+        server.bind(0, '127.0.0.1');
+        await once(server, 'listening');
+        const statusRequest = Buffer.alloc(1024);
+        statusRequest.write('AIMVAL_STATUS v1', 'ascii');
+        let status;
+        server.on('message', (packet, from) => {
+            assert.deepEqual(packet, statusRequest);
+            server.send(typeof status === 'string' ? status : JSON.stringify(status),
+                from.port, from.address);
+        });
+        const { call } = await fixture(t, { address: '127.0.0.1', gamePort: server.address().port });
+        const room = { map: 'ascent', mode: 'duel' };
+        const combinations = [
+            [{ version: '0.1.0' }, null, null],
+            [{ gameUdpVersion: 'AV2', adminProtocolVersion: 'AV1' }, 'AV2', 'AV1'],
+            [{ gameUdpVersion: 'AV1', adminProtocolVersion: 'AV1' }, 'AV1', 'AV1'],
+            [{ gameUdpVersion: 'AV2', adminProtocolVersion: 'AV2' }, 'AV2', null]
+        ];
+        for (const [advertised, gameUdpVersion, adminProtocolVersion] of combinations) {
+            status = advertised;
+            assert.deepEqual(await call('/health'), [200, {
+                ok: true, lobbyApiVersion: 1, gameUdpVersion, adminProtocolVersion
+            }]);
+            if (advertised.version || (gameUdpVersion === 'AV2' && adminProtocolVersion === 'AV1')) {
+                // Old clients use the same unversioned routes with either compatible server.
+                const [created, { code }] = await call('/rooms', room);
+                assert.equal(created, 201);
+                assert.equal((await call('/join', { code }))[0], 200);
+            }
+        }
+        status = 'Invalid status response';
+        assert.deepEqual(await call('/health'), [503, {
+            ok: false, lobbyApiVersion: 1, gameUdpVersion: null,
+            adminProtocolVersion: null, error: 'Game server unavailable'
+        }]);
+    });
+
 test('checks request shapes and limits fixed and chunked bodies', async t => {
     const { call, base } = await fixture(t);
     assert.equal((await call('/rooms', { map: '../map', mode: 'duel' }))[0], 400);
@@ -96,13 +137,14 @@ test('checks request shapes and limits fixed and chunked bodies', async t => {
 
 test('rate limits proxy addresses independently and shares the fallback bucket', async t => {
     const { call } = await fixture(t, { rateLimit: 2 });
-    assert.equal((await call('/health', undefined, '192.0.2.1'))[0], 200);
-    assert.equal((await call('/health', undefined, '192.0.2.1'))[0], 200);
-    assert.equal((await call('/health', undefined, '192.0.2.1'))[0], 429);
-    assert.equal((await call('/health', undefined, '192.0.2.2'))[0], 200);
-    assert.equal((await call('/health', undefined, '192.0.2.1, 192.0.2.3'))[0], 200);
-    assert.equal((await call('/health'))[0], 200);
-    assert.equal((await call('/health'))[0], 429);
+    const join = ip => call('/join', { code: 'ABCDE2' }, ip);
+    assert.equal((await join('192.0.2.1'))[0], 404);
+    assert.equal((await join('192.0.2.1'))[0], 404);
+    assert.equal((await join('192.0.2.1'))[0], 429);
+    assert.equal((await join('192.0.2.2'))[0], 404);
+    assert.equal((await join('192.0.2.1, 192.0.2.3'))[0], 404);
+    assert.equal((await join())[0], 404);
+    assert.equal((await join())[0], 429);
 });
 
 test('keeps codes on a failed probe and sends a generic error', async t => {

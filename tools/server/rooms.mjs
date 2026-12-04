@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 
-const prefix = kind => Buffer.from([0x41, 0x56, 0x31, kind]);
+export const adminProtocolVersion = 'AV1';
+const prefix = kind => Buffer.from(adminProtocolVersion + String.fromCharCode(kind), 'ascii');
 const tag = (secret, message) => createHmac('sha256', secret).update(message).digest().subarray(0, 16);
 const emptyId = Buffer.alloc(16);
 const ranks = new Set([

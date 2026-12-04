@@ -5,6 +5,7 @@
 #include "av/net/map_assets.hpp"
 #include "av/net/duel_bot.hpp"
 #include "av/net/duels.hpp"
+#include "av/net/lobby_protocol.hpp"
 
 #include <winhttp.h>
 
@@ -94,16 +95,28 @@ public:
 
     nlohmann::json post(std::wstring_view route, const nlohmann::json& payload)
     {
+        return exchange(route, &payload);
+    }
+
+    void check_protocols()
+    {
+        av::net::require_lobby_protocols(exchange(L"/health", nullptr));
+    }
+
+private:
+    nlohmann::json exchange(std::wstring_view route, const nlohmann::json* payload)
+    {
         const auto path = path_ + std::wstring(route);
-        Http request(WinHttpOpenRequest(connection_.get(), L"POST", path.c_str(),
+        Http request(WinHttpOpenRequest(connection_.get(), payload ? L"POST" : L"GET", path.c_str(),
             nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
             secure_ ? WINHTTP_FLAG_SECURE : 0));
         DWORD disable = WINHTTP_DISABLE_REDIRECTS;
-        auto body = payload.dump();
+        auto body = payload ? payload->dump() : std::string{};
         const auto size = static_cast<DWORD>(body.size());
         if (!request || !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE,
                                           &disable, sizeof(disable)) ||
-            !WinHttpSendRequest(request.get(), headers_.c_str(), DWORD(-1), body.data(), size, size, 0)
+            !WinHttpSendRequest(request.get(), headers_.c_str(), DWORD(-1),
+                                payload ? body.data() : nullptr, size, size, 0)
             || !WinHttpReceiveResponse(request.get(), nullptr)) {
             throw std::runtime_error("Lobby connection failed");
         }
@@ -128,20 +141,20 @@ public:
         auto json = nlohmann::json::parse(response.data(), response.data() + used, nullptr, false);
         if (status >= 300) {
             if (status == 401 || status == 403) throw std::runtime_error("Lobby access denied");
+            if (!payload && status == 404) return nullptr;
             if (json.is_object() && json.contains("error") && json["error"].is_string()) {
-                if (status == 404 && route == L"/party" && payload.at("op") == "join" &&
+                if (status == 404 && route == L"/party" && payload && payload->at("op") == "join" &&
                     json["error"] == "Route not found") {
-                    return {{"legacy", true}, {"code", payload.at("code")}};
+                    return {{"legacy", true}, {"code", payload->at("code")}};
                 }
                 throw std::runtime_error(json["error"].get<std::string>());
             }
             throw std::runtime_error(std::format("Lobby request failed ({})", status));
         }
-        if (!json.is_object()) throw std::runtime_error("Invalid lobby response");
+        if (payload && !json.is_object()) throw std::runtime_error("Invalid lobby response");
         return json;
     }
 
-private:
     Http session_, connection_;
     std::wstring path_, headers_;
     bool secure_{};
@@ -216,7 +229,10 @@ RoomConnection preview_room(const std::filesystem::path& root, RoomRequest reque
 
 nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohmann::json& command)
 {
-    return Lobby(root).post(L"/party", command);
+    Lobby lobby(root);
+    const auto& operation = command.at("op");
+    if (operation != "poll" && operation != "leave") lobby.check_protocols();
+    return lobby.post(L"/party", command);
 }
 
 RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request)
@@ -224,6 +240,7 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
     if (!request.preview.is_null()) return preview_room(root, std::move(request));
     auto terrain = std::make_shared<av::net::MovementMap>();
     Lobby lobby(root);
+    lobby.check_protocols();
     if (request.code.empty()) {
         if (!av::net::map_assets(request.map)) throw std::runtime_error("Unsupported room map");
         terrain->collision = av::sim::CollisionWorld::load_map(map_collision_path(root, request.map));
@@ -260,6 +277,7 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
 RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection)
 {
     Lobby lobby(root);
+    lobby.check_protocols();
     const auto join = lobby.post(L"/join", {{"code", connection.code}, {"ticket", connection.ticket}});
     if (join.value("map", connection.map) != connection.map ||
         join.value("mode", connection.mode) != connection.mode ||
