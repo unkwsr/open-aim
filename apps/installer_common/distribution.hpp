@@ -29,6 +29,13 @@ struct Installed {
     std::string notes;
 };
 
+struct UpdateControl {
+    std::atomic<bool> override_wait{};
+    std::atomic<bool> cancelled{};
+    std::atomic<bool> waiting{};
+};
+
+inline constexpr auto update_wait_message = L"VALORANT is running. Updates wait until it closes.";
 using Progress = std::function<void(std::wstring, int)>;
 std::wstring wide(std::string_view value);
 std::string utf8(std::wstring_view value);
@@ -57,7 +64,8 @@ bool forward_launcher_request(const Options& options);
 // True when a duplicate launcher process must exit and let the open window handle the launch.
 // False for headless channel work and uninstall, which keep their own process.
 bool hand_off_launcher_request(const Options& options);
-bool apply_release(const Options& options, const Progress& progress);
+bool apply_release(const Options& options, const Progress& progress,
+                   UpdateControl* control = nullptr);
 void play(const Options& options);
 void finish_setup(const Options& options);
 void open_launcher(const Options& options);

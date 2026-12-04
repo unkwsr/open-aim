@@ -1,4 +1,5 @@
 #include "distribution.hpp"
+#include "av/platform/valorant_running.hpp"
 #include "protocol.hpp"
 #include <nlohmann/json.hpp>
 #define WIN32_LEAN_AND_MEAN
@@ -15,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <thread>
+#include <iostream>
 #include <vector>
 
 namespace av::installer {
@@ -161,7 +163,7 @@ struct DownloadItem {
 };
 
 void obtain_one(const Options& options, DownloadSession& session, const DownloadItem& item,
-                BatchProgress& batch, const std::atomic<bool>& cancel) {
+                BatchProgress& batch, const std::atomic<bool>& cancel, const UpdatePause& pause) {
     const auto& file = *item.file;
     const bool blob = !item.commit.empty();
     std::uint64_t accounted = 0;
@@ -203,7 +205,7 @@ void obtain_one(const Options& options, DownloadSession& session, const Download
                                  credit(written);
                                  batch.emit();
                              },
-                             &cancel);
+                             &cancel, pause);
         }
         if (!matches(partial, file, blob)) {
             fs::remove(partial);
@@ -218,7 +220,8 @@ void obtain_one(const Options& options, DownloadSession& session, const Download
     batch.emit();
 }
 
-void obtain_batch(const Options& options, const std::vector<DownloadItem>& items, BatchProgress& batch) {
+void obtain_batch(const Options& options, const std::vector<DownloadItem>& items,
+                  BatchProgress& batch, const UpdatePause& pause) {
     if (items.empty()) return;
     fs::create_directories(options.root / L"downloads");
     for (const auto& item : items) {
@@ -238,7 +241,7 @@ void obtain_batch(const Options& options, const std::vector<DownloadItem>& items
                 const auto index = next.fetch_add(1, std::memory_order_relaxed);
                 if (index >= items.size()) break;
                 try {
-                    obtain_one(options, session, items[index], batch, cancel);
+                    obtain_one(options, session, items[index], batch, cancel, pause);
                 } catch (const std::exception& error) {
                     throw std::runtime_error(items[index].file->path + ": " + error.what());
                 }
@@ -250,7 +253,7 @@ void obtain_batch(const Options& options, const std::vector<DownloadItem>& items
         }
     };
 
-    std::vector<std::thread> threads;
+    std::vector<std::jthread> threads;
     threads.reserve(workers);
     for (std::size_t i = 0; i < workers; ++i) threads.emplace_back(run);
     for (auto& thread : threads) thread.join();
@@ -259,23 +262,23 @@ void obtain_batch(const Options& options, const std::vector<DownloadItem>& items
 }
 
 void obtain(const Options& options, const File& file, const fs::path& target,
-            const Progress& progress, const fs::path& reuse = {},
-            std::string_view commit = {}) {
+            const Progress& progress, const UpdatePause& pause) {
     BatchProgress batch{progress, file.size};
     batch.label = L"Downloading " + wide(file.path);
     DownloadSession session;
     std::atomic<bool> cancel{false};
     fs::create_directories(options.root / L"downloads");
     fs::create_directories(target.parent_path());
-    obtain_one(options, session, DownloadItem{&file, target, reuse, commit}, batch, cancel);
+    obtain_one(options, session, DownloadItem{&file, target, {}, {}}, batch, cancel, pause);
     batch.emit(true);
 }
 
-Manifest fetch(const Options& options) {
+Manifest fetch(const Options& options, const UpdatePause& pause) {
     const auto partial = options.root / L"manifest.partial";
     const auto get = [&](std::wstring_view name) {
         fs::remove(partial);
-        download(options.server + std::wstring(name), options.key, partial);
+        DownloadSession session;
+        session.download(options.server + std::wstring(name), options.key, partial, {}, nullptr, pause);
         auto bytes = read(partial);
         fs::remove(partial);
         return bytes;
@@ -363,7 +366,28 @@ Installed installed(const Options& options) {
     return state;
 }
 
-bool apply_release(const Options& options, const Progress& progress) {
+bool apply_release(const Options& options, const Progress& progress, UpdateControl* control) {
+    UpdateControl headless;
+    auto& update = control ? *control : headless;
+    std::mutex scan_mutex;
+    ULONGLONG next_scan{};
+    const UpdatePause pause = [&] {
+        if (update.cancelled) throw std::runtime_error("Update cancelled.");
+        if (update.override_wait) return false;
+        std::scoped_lock lock(scan_mutex);
+        const auto now = GetTickCount64();
+        if (now >= next_scan) {
+            const bool running = av::valorant_running();
+            if (running && !update.waiting && !control) std::wcerr << update_wait_message << L'\n';
+            update.waiting = running;
+            next_scan = now + 250;
+        }
+        return update.waiting.load();
+    };
+    const auto wait_for_valorant = [&] {
+        while (pause()) std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    };
+    wait_for_valorant();
     check_install_root(options.root);
     fs::create_directories(options.root);
     InstallLock lock(options.root);
@@ -373,7 +397,7 @@ bool apply_release(const Options& options, const Progress& progress) {
     fs::create_directories(versions);
     const auto old_dir = versions / old.slot;
     progress(L"Checking for updates", -1);
-    const auto manifest = fetch(options);
+    const auto manifest = fetch(options, pause);
     if (!component(manifest.version) || !manifest.launcher || !std::ranges::any_of(manifest.files,
         [](const File& file) { return file.path == "aimval.exe"; })) {
         throw std::runtime_error("The signed release is missing the launcher or game.");
@@ -430,7 +454,8 @@ bool apply_release(const Options& options, const Progress& progress) {
             });
         }
         batch.set_label(L"Downloading AimVal");
-        obtain_batch(options, items, batch);
+        wait_for_valorant();
+        obtain_batch(options, items, batch, pause);
         fs::remove_all(target);
         install_directory(staging, target);
     }
@@ -448,7 +473,8 @@ bool apply_release(const Options& options, const Progress& progress) {
             });
         }
         batch.set_label(L"Downloading content");
-        obtain_batch(options, items, batch);
+        wait_for_valorant();
+        obtain_batch(options, items, batch, pause);
         fs::create_directories(content / L"packs");
         progress(L"Importing content", -1);
         const auto importer = target / L"aimval_import.exe";
@@ -458,6 +484,8 @@ bool apply_release(const Options& options, const Progress& progress) {
         if (!options.test || !manifest.content.empty()) {
             const auto log = options.root / L"logs" / L"content-import.log";
             fs::create_directories(log.parent_path());
+            next_scan = 0;
+            wait_for_valorant();
             const auto code = start(importer, L"--all", true, content, log);
             if (code != 0) {
                 std::istringstream output(read(log));
@@ -481,7 +509,8 @@ bool apply_release(const Options& options, const Progress& progress) {
     const bool self = executable() == launcher;
     bool restart = false;
     if (!matches(launcher, *manifest.launcher)) {
-        obtain(options, *manifest.launcher, next, progress);
+        wait_for_valorant();
+        obtain(options, *manifest.launcher, next, progress, pause);
         if (self) replace_file(launcher, previous);
         try {
             replace_file(next, launcher);

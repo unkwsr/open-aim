@@ -1,5 +1,6 @@
 #include "av/input/raw_input.hpp"
 
+#include <commctrl.h>
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -33,11 +34,46 @@ void add_angle(double& angle, double& error, double delta)
 
 }
 
+void detail::MouseClip::on_window_message(UINT message, WPARAM state,
+                                          decltype(&ClipCursor) apply) noexcept
+{
+    if ((message == WM_ACTIVATE && LOWORD(state) == WA_INACTIVE) ||
+        (message == WM_SIZE && state == SIZE_MINIMIZED)) {
+        update(nullptr, apply);
+    }
+}
+
+void detail::MouseClip::update(const RECT* bounds, decltype(&ClipCursor) apply) noexcept
+{
+    if (!bounds) {
+        if (clipped_ && apply(nullptr)) clipped_ = false;
+    } else if ((!clipped_ || !EqualRect(&bounds_, bounds)) && apply(bounds)) {
+        bounds_ = *bounds;
+        clipped_ = true;
+    }
+}
+
+RawInput::RawInput(const Window* window) : window_(window)
+{
+    if (window_ && !SetWindowSubclass(window_->handle(), window_message, 0,
+                                      reinterpret_cast<DWORD_PTR>(this))) {
+        throw std::runtime_error("Could not register raw input window notifications");
+    }
+}
+
+LRESULT CALLBACK RawInput::window_message(HWND window, UINT message, WPARAM state,
+                                          LPARAM data, UINT_PTR, DWORD_PTR self)
+{
+    reinterpret_cast<RawInput*>(self)->clip_.on_window_message(message, state);
+    return DefSubclassProc(window, message, state, data);
+}
+
 RawInput::~RawInput()
 {
+    if (window_) RemoveWindowSubclass(window_->handle(), window_message, 0);
+    clip_.update(nullptr);
     if (captured_) {
         register_devices(nullptr);
-        ClipCursor(nullptr);
         while (hidden_ != 0) {
             ShowCursor(TRUE);
             --hidden_;
@@ -47,6 +83,7 @@ RawInput::~RawInput()
 
 void RawInput::set_capture(bool capture)
 {
+    if (!capture) clip_.update(nullptr);
     if (capture != captured_) {
         if (!register_devices(capture ? window_->handle() : nullptr)) {
             input_error("RegisterRawInputDevices");
@@ -57,8 +94,6 @@ void RawInput::set_capture(bool capture)
                 ++hidden_;
             } while (ShowCursor(FALSE) >= 0);
         } else {
-            ClipCursor(nullptr);
-            clip_ = {};
             while (hidden_ != 0) {
                 ShowCursor(TRUE);
                 --hidden_;
@@ -72,15 +107,13 @@ void RawInput::set_capture(bool capture)
             }
         }
     }
-    if (captured_) {
+    if (capture) {
         RECT rect{};
         POINT origin{};
         if (GetClientRect(window_->handle(), &rect) &&
             ClientToScreen(window_->handle(), &origin)) {
             OffsetRect(&rect, origin.x, origin.y);
-            if (!EqualRect(&clip_, &rect) && ClipCursor(&rect)) {
-                clip_ = rect;
-            }
+            clip_.update(&rect);
         }
     }
 }

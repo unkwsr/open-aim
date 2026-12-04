@@ -20,7 +20,7 @@ set_property(TARGET av_distribution PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_definitions(av_distribution PRIVATE UNICODE _UNICODE)
 target_link_libraries(av_distribution PUBLIC av_installer_common
-    PRIVATE nlohmann_json::nlohmann_json ole32 shell32 advapi32 uuid comctl32 dwmapi
+    PRIVATE av_platform nlohmann_json::nlohmann_json ole32 shell32 advapi32 uuid comctl32 dwmapi
     user32 gdi32)
 if(AIMVAL_TEST_PUBLIC_KEY)
     set(AIMVAL_LOCAL_REVISION "0" CACHE STRING "Local distribution build revision")

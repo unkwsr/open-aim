@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
@@ -39,7 +40,80 @@ std::string read(const fs::path& path) {
     return {std::istreambuf_iterator<char>(file), {}};
 }
 
+void coexistence_test() {
+    const auto folder = fs::temp_directory_path() /
+        (L"aimval-coexistence-" + std::to_wstring(GetCurrentProcessId()));
+    fs::create_directory(folder);
+    const auto stand_in = folder / L"VALORANT-Win64-Shipping.exe";
+    const auto source = executable();
+    try {
+        fs::copy_file(source, stand_in);
+        std::wstring command = L"\"" + stand_in.wstring() + L"\" --coexistence-stand-in --short";
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        PROCESS_INFORMATION child{};
+        require(CreateProcessW(stand_in.c_str(), command.data(), nullptr, nullptr, FALSE,
+                               CREATE_NO_WINDOW, nullptr, folder.c_str(), &startup, &child),
+                "Cannot start the temporary coexistence test executable");
+        CloseHandle(child.hThread);
+        const std::unique_ptr<void, decltype(&CloseHandle)> process(child.hProcess, CloseHandle);
+
+        // This existing file stops apply_release before any download or install write.
+        Options options;
+        options.root = source;
+        const auto try_update = [&](UpdateControl& control) {
+            return std::async(std::launch::async, [&] {
+                rejects([&] { apply_release(options, [](std::wstring, int) {}, &control); });
+            });
+        };
+        const auto await_waiting = [](const UpdateControl& control) {
+            for (int i = 0; i < 60 && !control.waiting; ++i) Sleep(20);
+            return control.waiting.load();
+        };
+        UpdateControl automatic;
+        auto waiting = try_update(automatic);
+        const bool deferred = await_waiting(automatic);
+
+        UpdateControl manual;
+        auto overridden = try_update(manual);
+        const bool offered_override = await_waiting(manual);
+        manual.override_wait = true;
+        const bool resumed_early = overridden.wait_for(std::chrono::seconds(1)) ==
+                                   std::future_status::ready;
+        const bool still_running = WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT;
+        const bool child_closed = WaitForSingleObject(process.get(), 6000) == WAIT_OBJECT_0;
+        const bool resumed_automatically = waiting.wait_for(std::chrono::seconds(2)) ==
+                                           std::future_status::ready;
+        automatic.cancelled = true;
+        overridden.get();
+        waiting.get();
+
+        require(deferred && offered_override, "The launcher and setup update gate must wait");
+        require(resumed_early && still_running, "Update now must bypass the wait");
+        require(child_closed && resumed_automatically, "Automatic updates must resume after exit");
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove(stand_in, ignored);
+        fs::remove(folder, ignored);
+        throw;
+    }
+    fs::remove(stand_in);
+    fs::remove(folder);
+}
+
 int wmain(int argc, wchar_t** argv) {
+    if (argc >= 2 && std::wstring_view(argv[1]) == L"--coexistence-stand-in") {
+        Sleep(argc == 3 && std::wstring_view(argv[2]) == L"--short" ? 4000 : 60'000);
+        return 0;
+    }
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--test-coexistence") {
+        try {
+            coexistence_test();
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
     if (argc != 3) return 2;
     try {
         {
@@ -205,6 +279,10 @@ int wmain(int argc, wchar_t** argv) {
             rejects([&] { read_manifest(read(root / name), key); }, "manifest path");
         }
 
+        for (const auto* name : {"driver", "extractor", "tools"}) {
+            rejects([&] { read_manifest(read(root / name), key); }, "Disallowed release file");
+        }
+
         const auto partial = root / "payload.part";
         DownloadSession session;
         rejects([&] { session.download(argv[2], L"fixture-access-key", partial); });
@@ -216,6 +294,17 @@ int wmain(int argc, wchar_t** argv) {
         verify_file(partial, manifest.files.front());
         const auto& content = manifest.content.front();
         verify_file(partial, content, true);
+
+        const auto paused = root / "paused.part";
+        int pause_checks = 0;
+        bool began = false;
+        session.download(argv[2], L"fixture-access-key", paused,
+            [&](std::uint64_t written, std::uint64_t) {
+                if (!began && written == 65536) began = true;
+            }, nullptr, [&] { return began && ++pause_checks <= 2; });
+        require(began && pause_checks > 2, "Download did not wait before resuming");
+        verify_file(paused, manifest.files.front());
+
         auto wrong = manifest.files.front();
         wrong.hash.assign(64, '0');
         rejects([&] { verify_file(partial, wrong); }, "mismatch");

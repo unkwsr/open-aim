@@ -48,9 +48,12 @@ Latency::~Latency()
     }
 }
 
-void Latency::configure(ReflexMode mode, unsigned cap_fps, unsigned spin_us) noexcept
+void Latency::configure(ReflexMode mode, unsigned cap_fps, unsigned spin_us,
+                        bool foreground) noexcept
 {
-    mode_ = mode;
+    foreground_ = foreground;
+    mode_ = foreground ? mode : ReflexMode::off;
+    mode = mode_;
     cap_fps_ = cap_fps;
     spin_us_ = spin_us;
     driver_sleep_failed_ = false;
@@ -85,7 +88,7 @@ unsigned Latency::driver_interval_us() const noexcept
 void Latency::sleep()
 {
     // Even Off lets the driver apply its own control-panel pacing.
-    if (available_ && !driver_sleep_failed_ && NvAPI_D3D_Sleep(device_) != NVAPI_OK) {
+    if (foreground_ && available_ && !driver_sleep_failed_ && NvAPI_D3D_Sleep(device_) != NVAPI_OK) {
         ++sleep_errors_;
         driver_sleep_failed_ = true;
     }
@@ -113,7 +116,7 @@ void Latency::sleep()
 
 void Latency::mark(std::uint64_t frame, LatencyMarker marker) noexcept
 {
-    if (available_) {
+    if (foreground_ && available_) {
         NV_LATENCY_MARKER_PARAMS params{};
         params.version = NV_LATENCY_MARKER_PARAMS_VER;
         params.frameID = frame;

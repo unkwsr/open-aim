@@ -12,6 +12,8 @@ struct PlayerSettings {
     int dpi{800};
     int monitor{1};
     int cap{};
+    bool limit_fps_background{true};
+    int max_fps_background{30};
     int reflex{1};
     bool show_network_rtt{true};
     bool show_packet_loss{false};

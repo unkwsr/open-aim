@@ -54,6 +54,9 @@ struct Window {
     UINT dpi{96};
     int percent{-1};
     bool busy{};
+    bool waiting{};
+    bool closing{};
+    UpdateControl update_control;
     bool error{};
     // A join that arrives during the update check starts after the worker releases busy.
     bool pending_join{};
@@ -253,6 +256,9 @@ struct Window {
         }
         if (worker.joinable()) worker.join();
         busy = true;
+        update_control.override_wait = false;
+        update_control.cancelled = false;
+        update_control.waiting = false;
         error = false;
         percent = -1;
         ShowWindow(control(dev_check), !setup && options.channel == "dev" ?
@@ -272,7 +278,7 @@ struct Window {
                     last = now;
                     auto update = std::make_unique<Update>(std::move(text), amount);
                     if (PostMessageW(hwnd, refresh, 0, LPARAM(update.get()))) update.release();
-                });
+                }, &update_control);
             } catch (const std::exception& problem) {
                 result->error = wide(problem.what());
             }
@@ -280,9 +286,21 @@ struct Window {
         });
     }
 
+    void show_waiting(bool value) {
+        if (waiting == value) return;
+        waiting = value;
+        SetWindowTextW(control(primary), waiting ? L"Update now" : setup ? L"Install" : L"Play");
+        EnableWindow(control(primary), waiting && !update_control.override_wait);
+    }
+
     void done(Result& result) {
         worker.join();
         busy = false;
+        if (closing) {
+            DestroyWindow(hwnd);
+            return;
+        }
+        show_waiting(false);
         KillTimer(hwnd, 1);
         if (result.error.empty()) {
             try {
@@ -348,13 +366,13 @@ struct Window {
             label(24, 102, L"Patch notes", theme::muted);
             fill(dc, {px(24), px(102 + label_to_panel), px(506), px(252)}, theme::panel);
         }
-        if (busy) {
+        if (busy && !waiting) {
             fill(dc, {px(24), px(316), px(506), px(320)}, theme::border);
             const int left = percent < 0 ? (GetTickCount64() / 8) % 385 : 0;
             const int width = percent < 0 ? 96 : 482 * std::clamp(percent, 0, 100) / 100;
             fill(dc, {px(24 + left), px(316), px(24 + left + width), px(320)}, theme::accent);
         }
-        const auto message = value(control(status));
+        const auto message = waiting ? std::wstring(update_wait_message) : value(control(status));
         if (!message.empty()) {
             RECT line{px(24), px(327), px(506), px(372)};
             SetTextColor(dc, error ? theme::accent_hover : theme::text);
@@ -585,6 +603,9 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SetWindowTextW(window->control(status), L"Could not save the Dev update setting.");
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
+        } else if (LOWORD(wp) == primary && window->waiting) {
+            window->update_control.override_wait = true;
+            window->show_waiting(false);
         } else if (LOWORD(wp) == primary && !window->busy) {
             if (window->setup) window->start(false);
             else if (window->options.channel == "dev" &&
@@ -622,10 +643,17 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_TIMER:
+        window->show_waiting(window->update_control.waiting && !window->update_control.override_wait);
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_CLOSE:
-        if (window->busy) return 0;
+        if (window->busy) {
+            if (window->waiting) {
+                window->closing = true;
+                window->update_control.cancelled = true;
+            }
+            return 0;
+        }
         break;
     case WM_DESTROY:
         PostQuitMessage(0);

@@ -71,6 +71,12 @@ target_compile_definitions(aimval_tests PRIVATE
     AV_UPSTREAM_DIR="${PROJECT_SOURCE_DIR}/.upstream/open-aim"
 )
 add_test(NAME aimval_tests COMMAND aimval_tests)
+if(NOT AIMVAL_HEADLESS)
+    add_test(NAME aimval_valorant_file_share
+        COMMAND aimval_tests --test-case=VALORANT*settings*file*sharing*)
+    add_test(NAME aimval_raw_input_focus_release
+        COMMAND aimval_tests --test-case=Raw*input*releases*mouse*clipping*)
+endif()
 add_test(NAME aimval_map_collision COMMAND aimval_tests --check-map-collision)
 set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain
     LABELS slow)
@@ -146,3 +152,5 @@ add_test(NAME aimval_installer_tests
     COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/release/test-installer.mjs"
         "$<TARGET_FILE:aimval_installer_tests>" "${PROJECT_SOURCE_DIR}/build/tmp")
 set_tests_properties(aimval_installer_tests PROPERTIES TIMEOUT 60)
+add_test(NAME aimval_installer_coexistence COMMAND aimval_installer_tests --test-coexistence)
+set_tests_properties(aimval_installer_coexistence PROPERTIES TIMEOUT 15)

@@ -541,6 +541,11 @@ void PlayerScreens::update_settings()
         }
         body += "</div></div>";
 
+        body += toggle_row("vid-background-limit", "", "Limit FPS in background",
+                           menus_.settings_.limit_fps_background);
+        body += num_row("background-cap", "Max FPS in background",
+                        std::format("{}", menus_.settings_.max_fps_background),
+                        std::format("{}", menus_.settings_.max_fps_background), -1, 1);
         body += num_row("cap", "FPS cap (0 for unlimited)",
                         menus_.settings_.cap == 0 ? tr("Unlimited") : std::format("{}", menus_.settings_.cap),
                         std::format("{}", menus_.settings_.cap), -60, 60);
@@ -751,6 +756,8 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         } else if (field == "other-sens") {
             sens_other_value_ = std::clamp(sens_other_value_ + delta, 0.001, 100.0);
             return true;
+        } else if (field == "background-cap") {
+            s.max_fps_background = std::clamp(s.max_fps_background + int(std::lround(delta)), 1, 10000);
         } else if (field == "cap") {
             s.cap = std::clamp(s.cap + int(std::lround(delta)), 0, 10000);
         } else if (field == "vol-master") {
@@ -872,6 +879,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-monitor" && index >= 1) {
         s.monitor = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-background-limit") {
+        s.limit_fps_background = !s.limit_fps_background;
         menus_.save();
         return true;
     }
@@ -1073,6 +1085,8 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
         num_edit_field_.clear();
         update_ = true;
         return;
+    } else if (field == "background-cap") {
+        s.max_fps_background = std::clamp(int(std::lround(val)), 1, 10000);
     } else if (field == "cap") {
         s.cap = std::clamp(int(std::lround(val)), 0, 10000);
     } else if (field == "vol-master") {

@@ -38,7 +38,7 @@ add_library(av_player_settings STATIC
     ../../game/services/updates.cpp)
 target_include_directories(av_player_settings PUBLIC ../../game/services)
 target_link_libraries(av_player_settings PUBLIC av_core)
-target_link_libraries(av_player_settings PRIVATE unofficial::sqlite3::sqlite3 bcrypt)
+target_link_libraries(av_player_settings PRIVATE unofficial::sqlite3::sqlite3 bcrypt av_platform)
 target_link_libraries(aimval PRIVATE imgui::imgui av_player_settings comctl32 comdlg32)
 
 add_custom_target(aimval_data

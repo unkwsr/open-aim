@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classify } from '../upstream/rules.mjs';
 import { loadLock, upstreamDir } from '../upstream/lib.mjs';
-import { deploy, hash, metadata, readOptional } from './deploy.mjs';
+import { checkReleaseFiles, deploy, hash, metadata, readOptional } from './deploy.mjs';
 import { generate, publicHex } from './keygen.mjs';
 import { open, seal } from './signatures.mjs';
 
@@ -269,7 +269,9 @@ function publish(stage) {
             }
             bytes = collect(stage, key, previousLauncher);
         }
-        const version = open(bytes, publicKey).version;
+        const manifest = open(bytes, publicKey);
+        checkReleaseFiles(manifest);
+        const { version } = manifest;
         index[channel] = version;
         writeFileSync(join(stage, 'manifest.json'), bytes);
         const signedIndex = seal(index, key);

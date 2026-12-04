@@ -3,13 +3,13 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <tlhelp32.h>
+#include "av/platform/valorant_running.hpp"
 
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
 #include <cwctype>
-#include <fstream>
+#include <memory>
 #include <map>
 #include <set>
 #include <sstream>
@@ -259,24 +259,22 @@ fs::path valorant_config_root()
 
 bool valorant_running()
 {
-    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("Could not check if VALORANT is running.");
+    return av::running_executable(L"VALORANT-Win64-Shipping.exe", L"VALORANT.exe");
+}
+
+// The test holds this same read handle while a second process renames and deletes the file.
+HANDLE open_valorant_settings(const fs::path& file)
+{
+    const auto handle = CreateFileW(file.c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        if (GetLastError() == ERROR_SHARING_VIOLATION) {
+            throw std::runtime_error("The settings file is locked by another application. Close it and retry.");
+        }
+        throw std::runtime_error("Could not open the settings file.");
     }
-    PROCESSENTRY32W process{};
-    process.dwSize = sizeof(process);
-    bool running = false;
-    for (BOOL found = Process32FirstW(snapshot, &process); found && !running;
-         found = Process32NextW(snapshot, &process)) {
-        running = _wcsicmp(process.szExeFile, L"VALORANT.exe") == 0 ||
-            _wcsicmp(process.szExeFile, L"VALORANT-Win64-Shipping.exe") == 0;
-    }
-    const auto error = GetLastError();
-    CloseHandle(snapshot);
-    if (!running && error != ERROR_NO_MORE_FILES) {
-        throw std::runtime_error("Could not check if VALORANT is running.");
-    }
-    return running;
+    return handle;
 }
 
 bool import_valorant(const std::vector<fs::path>& files, PlayerSettings& settings)
@@ -302,16 +300,18 @@ bool import_valorant(const std::vector<fs::path>& files, PlayerSettings& setting
             throw std::runtime_error("Choose files from one account.");
         }
         account = folder;
-        if (!fs::is_regular_file(file) || fs::file_size(file) > max_size) {
-            throw std::runtime_error("Choose settings files under 2 MB.");
-        }
-        std::ifstream stream(file, std::ios::binary);
         std::string text(max_size + 1, '\0');
-        stream.read(text.data(), text.size());
-        text.resize(static_cast<std::size_t>(stream.gcount()));
-        if (!stream.eof() || stream.bad() || text.size() > max_size) {
-            throw std::runtime_error("Could not read the settings file.");
+        DWORD count{};
+        {
+            const std::unique_ptr<void, decltype(&CloseHandle)> handle(
+                open_valorant_settings(file), CloseHandle);
+            if (GetFileType(handle.get()) != FILE_TYPE_DISK ||
+                !ReadFile(handle.get(), text.data(), static_cast<DWORD>(text.size()), &count, nullptr)) {
+                throw std::runtime_error("Could not read the settings file.");
+            }
         }
+        if (count > max_size) throw std::runtime_error("Choose settings files under 2 MB.");
+        text.resize(count);
         if (text.starts_with("\xef\xbb\xbf")) {
             text.erase(0, 3);
         }

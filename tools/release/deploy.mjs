@@ -33,10 +33,20 @@ export function readOptional(root, path) {
     return existsSync(full) ? readFileSync(full) : undefined;
 }
 
+export function checkReleaseFiles(doc) {
+    for (const file of [...doc.files, ...doc.content.files, ...(doc.launcher ? [doc.launcher] : [])]) {
+        const path = file.path.toLowerCase();
+        if (/\.sys$|(?:^|\/)tools\/|(?:^|\/)(?:extract-|extract\.(?:dll|exe)$|cue4parse)/.test(path)) {
+            throw new Error(`Disallowed release file: ${file.path}`);
+        }
+    }
+}
+
 function fromManifests(manifests, publicKey) {
     const blobs = new Map();
     for (const envelope of manifests.filter(Boolean)) {
         const doc = open(envelope, publicKey);
+        checkReleaseFiles(doc);
         for (const file of [...doc.files, ...(doc.launcher ? [doc.launcher] : [])]) {
             if (!/^[a-f0-9]{64}$/.test(file.sha256) ||
                 !Number.isSafeInteger(file.size) || file.size < 0) {

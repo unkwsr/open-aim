@@ -40,13 +40,15 @@ private:
 
 class RoundPriority {
 public:
-    explicit RoundPriority(bool active) noexcept;
+    RoundPriority() noexcept;
+    void update(bool active) noexcept;
     ~RoundPriority();
     RoundPriority(const RoundPriority&) = delete;
     RoundPriority& operator=(const RoundPriority&) = delete;
 
 private:
-    int previous_{THREAD_PRIORITY_ERROR_RETURN};
+    int previous_;
+    bool changed_{};
 };
 
 [[nodiscard]] std::filesystem::path executable_folder();

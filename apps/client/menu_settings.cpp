@@ -163,6 +163,8 @@ void Menus::settings_page(double fov, bool reflex_available)
                 ImGui::EndCombo();
             }
             changed |= slider("FPS cap (0 for unlimited)", settings_.cap, 0, 10000, "%d");
+            changed |= ImGui::Checkbox("Limit FPS in background", &settings_.limit_fps_background);
+            changed |= slider("Max FPS in background", settings_.max_fps_background, 1, 10000, "%d");
             if (reflex_available) {
                 ImGui::SetNextItemWidth(260);
                 changed |= ImGui::Combo("Reflex", &settings_.reflex, "Off\0On\0On + boost\0");

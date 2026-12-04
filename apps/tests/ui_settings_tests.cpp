@@ -1,8 +1,10 @@
 #include "player_settings.hpp"
 #include "valorant_import.hpp"
+#include "av/platform/window.hpp"
 
 #include <doctest/doctest.h>
 #include <fstream>
+#include <memory>
 
 namespace fs = std::filesystem;
 using namespace aimval;
@@ -108,8 +110,61 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     CHECK(old.anisotropic_filtering == 1);
     CHECK_FALSE(old.valorant_lighting);
     CHECK(old.skybox);
+    CHECK(old.limit_fps_background);
+    CHECK(old.max_fps_background == 30);
+    auto changed = old;
+    changed.limit_fps_background = false;
+    changed.max_fps_background = 60;
+    save_player_settings(path, changed);
+    const auto saved = load_player_settings(path, {});
+    CHECK_FALSE(saved.limit_fps_background);
+    CHECK(saved.max_fps_background == 60);
     CHECK(old.show_network_rtt);
     CHECK_FALSE(old.show_packet_loss);
+}
+
+namespace aimval { HANDLE open_valorant_settings(const fs::path& file); }
+
+TEST_CASE("VALORANT settings file sharing permits another process to rename and delete")
+{
+    const auto folder = fs::path(AV_TEST_SCRATCH) / ("settings-import-share-" + std::to_string(GetCurrentProcessId()));
+    fs::create_directories(folder);
+    const auto source = folder / "RiotUserSettings.ini";
+    const auto renamed = folder / "moved.ini";
+    fs::remove(renamed);
+    std::ofstream(source) << "[Settings]\n";
+    const std::unique_ptr<void, decltype(&CloseHandle)> held(
+        aimval::open_valorant_settings(source), CloseHandle);
+
+    // A child performs the rename and deletion while the import's read handle is open.
+    std::wstring command = L"cmd.exe /d /c move /y RiotUserSettings.ini moved.ini && del moved.ini";
+    STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+    PROCESS_INFORMATION child{};
+    REQUIRE(CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                           nullptr, folder.c_str(), &startup, &child));
+    CloseHandle(child.hThread);
+    const std::unique_ptr<void, decltype(&CloseHandle)> process(child.hProcess, CloseHandle);
+    REQUIRE(WaitForSingleObject(process.get(), 5000) == WAIT_OBJECT_0);
+    DWORD result{};
+    REQUIRE(GetExitCodeProcess(process.get(), &result));
+    CHECK(result == 0);
+    CHECK_FALSE(fs::exists(source));
+    CHECK_FALSE(fs::exists(renamed));
+}
+
+TEST_CASE("VALORANT settings file sharing reports an exclusive lock")
+{
+    const auto folder = fs::path(AV_TEST_SCRATCH) / ("settings-import-exclusive-" + std::to_string(GetCurrentProcessId()));
+    fs::create_directories(folder);
+    const auto source = folder / "RiotUserSettings.ini";
+    std::ofstream(source) << "[Settings]\nEAresFloatSettingName::MouseSensitivity=0.39\n";
+    const auto handle = CreateFileW(source.c_str(), GENERIC_WRITE, 0, nullptr,
+                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(handle != INVALID_HANDLE_VALUE);
+    const std::unique_ptr<void, decltype(&CloseHandle)> held(handle, CloseHandle);
+    PlayerSettings settings;
+    CHECK_THROWS_WITH(import_valorant({source}, settings),
+        "The settings file is locked by another application. Close it and retry.");
 }
 
 TEST_CASE("VALORANT import reads copies from a single fixture account")
