@@ -17,15 +17,10 @@ cbuffer Frame : register(b0) {
     float4 cameraRight;
     float4 cameraUp;
     float4 cameraForward;
-    row_major float4x4 shadowMatrix;
-    float4 shadowParams;
     LocalLight lights[14];
     float4 lightingParams;
     float4 skyParams;
     float4 skyTint;
-    row_major float4x4 cascadeMatrices[3];
-    float4 cascadeSplits;
-    float4 cascadeBlends;
     SsaoParams ssaoParams;
     AgentShadowParams agentShadows;
 };
@@ -56,9 +51,6 @@ Texture2D bakedSH : register(t6);
 Texture2D layerColor : register(t7);
 Texture2D layerNormal : register(t8);
 Texture2D screenTexture : register(t9);
-Texture2D shadowMap : register(t10);
-Texture2DArray cascadeMaps : register(t11);
-SamplerComparisonState shadowSampler : register(s7);
 SamplerState colorSampler : register(s0);
 SamplerState normalSampler : register(s1);
 SamplerState propertySampler : register(s2);
@@ -186,69 +178,9 @@ float3 wall_detail(Pixel input, float3 geometric, inout float3 albedoColor) {
     return mapped_normal(input, geometric, uv, float3(-.16 * gradient, 1));
 }
 
-// openVaim app/site/next/js/BiMsX6Xn.js:4164 (f74986c), UL and three.js PCF directional
-// shadows: bias, normal bias and a 3x3 compare filter. Outside the shadow frustum is lit.
-float full_map_shadow(float3 world, float3 normal) {
-    float4 p = mul(float4(world + normal * shadowParams.y, 1), shadowMatrix);
-    float3 c = p.xyz / p.w;
-    float2 uv = c.xy * float2(.5, -.5) + .5;
-    if (any(uv < 0) || any(uv > 1) || c.z > 1) {
-        return 1;
-    }
-    float z = c.z + shadowParams.x;
-    float sum = 0;
-    [unroll] for (int y = -1; y <= 1; ++y) {
-        [unroll] for (int x = -1; x <= 1; ++x) {
-            sum += shadowMap.SampleCmpLevelZero(shadowSampler,
-                                                uv + float2(x, y) * shadowParams.z, z);
-        }
-    }
-    return sum / 9;
-}
-
-float cascade_shadow(uint index, float3 world, float3 normal) {
-    float3 c = mul(float4(world + normal * .03, 1), cascadeMatrices[index]).xyz;
-    float2 uv = c.xy * float2(.5, -.5) + .5;
-    float cosine = saturate(dot(normal, sunDirection.xyz));
-    float slope = sqrt(1 - cosine * cosine) / max(cosine, .2);
-    float z = c.z - (.00008 + .00006 * slope);
-    static const float2 poisson[25] = {
-        float2(0.00, 0.00), float2(-2.44, 0.52), float2(-0.64, -2.36), float2(-0.13, 2.49), float2(2.48, -0.32),
-        float2(1.21, -1.86), float2(1.80, 1.55), float2(-1.69, -0.96), float2(-1.13, 1.37), float2(1.20, -0.49),
-        float2(0.07, -1.29), float2(0.40, 1.31), float2(-1.38, 0.12), float2(1.13, 0.54), float2(0.92, 2.22),
-        float2(2.15, 0.63), float2(1.92, -1.14), float2(0.38, -2.35), float2(-0.88, -0.88), float2(-1.52, -1.86),
-        float2(-0.38, 0.77), float2(-2.09, -0.32), float2(-1.06, 2.23), float2(-1.92, 1.60), float2(-0.52, 1.75)
-    };
-    float sum = 0;
-    [unroll] for (uint i = 0; i < 25; ++i) {
-        sum += cascadeMaps.SampleCmpLevelZero(shadowSampler,
-            float3(uv + poisson[i] * cascadeSplits.w, index), z);
-    }
-    return sum / 25;
-}
-
-float sun_shadow(Pixel input, float3 normal) {
-    if (shadowParams.w == 0) {
-        return 1;
-    }
-    if (cascadeSplits.w == 0 || input.depth >= cascadeSplits.z) {
-        return full_map_shadow(input.world, normal);
-    }
-    uint index = input.depth < cascadeSplits.x ? 0 : input.depth < cascadeSplits.y ? 1 : 2;
-    float shadow = cascade_shadow(index, input.world, normal);
-    if (input.depth > cascadeBlends[index]) {
-        float next = index < 2 ? cascade_shadow(min(index + 1, 2), input.world, normal)
-                              : full_map_shadow(input.world, normal);
-        shadow = lerp(shadow, next, smoothstep(cascadeBlends[index], cascadeSplits[index],
-                                             input.depth));
-    }
-    return shadow;
-}
-
-
 float3 illuminate(Pixel input, float3 normal, float3 geometric) {
     float3 direct = sunColor.rgb * saturate(dot(normal, sunDirection.xyz)) *
-                    sun_shadow(input, geometric);
+                    sun_shadow(input.world, input.depth, geometric);
     [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
         LocalLight light = lights[i];
         float3 toLight = light.positionRadius.xyz - input.world;
@@ -310,7 +242,7 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
         skyLight.rgb * (.5 + .5 * normal.y);
     float3 rgb = diffuseColor * (light * ao / pi);
     rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
-           sunColor.rgb * sun_shadow(input, geometric);
+           sunColor.rgb * sun_shadow(input.world, input.depth, geometric);
     [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
         LocalLight local = lights[i];
         float3 toLight = local.positionRadius.xyz - input.world;
@@ -387,10 +319,12 @@ float4 shade(Pixel input, bool front, bool masked) {
     float ao = (flags.x & 8)
         ? lerp(1, occlusion.Sample(occlusionSampler, uv_for(input, 3)).r, surface.w) : 1;
     float3 rgb;
+    float3 glow = 0;
+    bool texturedGlow = (flags.x & 16) && (lightmap.x <= 0 || emissionParams.y > 0);
     [branch] if (valorant) {
         rgb = valorant_light(input, normal, geometric, color.rgb, ao);
-        if (lightmap.x > 0 && !(flags.x & 16)) {
-            rgb += color.rgb * emissive.rgb;
+        if (lightmap.x > 0 && !texturedGlow) {
+            glow = color.rgb * emissive.rgb;
         }
     } else {
         float3 diffuse = color.rgb;
@@ -408,18 +342,21 @@ float4 shade(Pixel input, bool front, bool masked) {
         float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
         float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
-        rgb = diffuse * (lit + (lightmap.x > 0 && !(flags.x & 16) ? emissive.rgb : 0));
+        rgb = diffuse * lit;
+        if (lightmap.x > 0 && !texturedGlow) {
+            glow = diffuse * emissive.rgb;
+        }
     }
-    if (flags.x & 16) {
-        rgb += emission.Sample(emissionSampler, uv_for(input, 4)).rgb *
+    if (texturedGlow) {
+        glow = emission.Sample(emissionSampler, uv_for(input, 4)).rgb *
                emissive.rgb * emissionParams.x;
     } else if (lightmap.x <= 0) {
-        rgb += emissive.rgb * ((flags.x & 1) ?
+        glow = emissive.rgb * ((flags.x & 1) ?
             albedo.Sample(colorSampler, uv_for(input, 0)).rgb : float3(1, 1, 1));
     }
     float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams) *
                        agent_ground_visibility(input.world, geometric, agentShadows);
-    rgb = aces(rgb * visibility);
+    rgb = aces(rgb * visibility + glow);
     if (valorant) {
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));

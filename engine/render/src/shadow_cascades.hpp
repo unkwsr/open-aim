@@ -22,19 +22,24 @@ inline float cascade_blend_start(unsigned index)
 
 struct ShadowCascade {
     XMFLOAT4X4 matrix;
-    BoundingOrientedBox casters;
+    BoundingBox casters;
 };
 
+inline XMMATRIX shadow_light_view(FXMVECTOR sun)
+{
+    const auto up = std::abs(XMVectorGetY(sun)) > .95f ? XMVectorSet(0, 0, 1, 0)
+                                                       : XMVectorSet(0, 1, 0, 0);
+    return XMMatrixLookToRH(XMVectorZero(), XMVectorNegate(sun), up);
+}
+
 inline ShadowCascade fit_shadow_cascade(unsigned index, FXMMATRIX view, CXMMATRIX projection,
-                                         FXMVECTOR sun, const BoundingBox& map_bounds)
+                                         CXMMATRIX light, const BoundingBox& map_bounds,
+                                         float margin = 2)
 {
     BoundingFrustum slice;
     BoundingFrustum::CreateFromMatrix(slice, projection, true);
     slice.Near = index == 0 ? camera_near : cascade_blend_start(index - 1);
     slice.Far = cascade_splits[index];
-    const auto up = std::abs(XMVectorGetY(sun)) > .95f ? XMVectorSet(0, 0, 1, 0)
-                                                       : XMVectorSet(0, 1, 0, 0);
-    const auto light = XMMatrixLookToRH(XMVectorZero(), XMVectorNegate(sun), up);
     const auto camera_to_light = XMMatrixInverse(nullptr, view) * light;
     std::array<XMFLOAT3, 8> corners;
     slice.GetCorners(corners.data());
@@ -45,7 +50,6 @@ inline ShadowCascade fit_shadow_cascade(unsigned index, FXMMATRIX view, CXMMATRI
         low = XMVectorMin(low, p);
         high = XMVectorMax(high, p);
     }
-    constexpr float margin = 2;
     XMFLOAT3 lo, hi;
     XMStoreFloat3(&lo, low - XMVectorReplicate(margin));
     XMStoreFloat3(&hi, high + XMVectorReplicate(margin));
@@ -66,10 +70,8 @@ inline ShadowCascade fit_shadow_cascade(unsigned index, FXMMATRIX view, CXMMATRI
     const auto light_view = light * XMMatrixTranslation(0, 0, -hi.z - 1);
     XMStoreFloat4x4(&result.matrix, light_view *
         XMMatrixOrthographicOffCenterRH(lo.x, hi.x, lo.y, hi.y, 1, hi.z - lo.z + 1));
-    BoundingOrientedBox light_box;
-    light_box.Center = {(lo.x + hi.x) * .5f, (lo.y + hi.y) * .5f, (lo.z + hi.z) * .5f};
-    light_box.Extents = {(hi.x - lo.x) * .5f, (hi.y - lo.y) * .5f, (hi.z - lo.z) * .5f};
-    light_box.Transform(result.casters, XMMatrixInverse(nullptr, light));
+    result.casters.Center = {(lo.x + hi.x) * .5f, (lo.y + hi.y) * .5f, (lo.z + hi.z) * .5f};
+    result.casters.Extents = {(hi.x - lo.x) * .5f, (hi.y - lo.y) * .5f, (hi.z - lo.z) * .5f};
     return result;
 }
 

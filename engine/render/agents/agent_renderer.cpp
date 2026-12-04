@@ -29,6 +29,7 @@ using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
 
 constexpr char shader[] =
+#include "src/sun_shadow_shader.inc"
 #include "agent_shader.inc"
 ;
 
@@ -342,7 +343,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
                     ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                     const MapCamera& camera, const MapEnvironment& environment, bool mapped,
                     double seconds, std::span<const Instance> instances, unsigned anisotropy,
-                    const GroundShadows* ground_shadows)
+                    const GroundShadows* ground_shadows, bool map_shadows_bound)
 {
     if (!data_ || instances.empty()) {
         return;
@@ -379,7 +380,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     SceneConstants scene{{}, {camera.eye[0], camera.eye[1], camera.eye[2], 1},
         rgba(light.sun.direction, 1, 0), rgba(light.sun.color, sun_gain, gain),
         rgba(light.sky.color, hemi, mapped ? .32f : 1.15f), {},
-        rgba(light.sky.color, 1, mapped ? 1.f : 0.f), rgba(light.sun.color, 1, 0)};
+        rgba(light.sky.color, 1, mapped ? 1.f : 0.f), rgba(light.sun.color, 1, map_shadows_bound ? 1.f : 0.f)};
     XMStoreFloat4x4(&scene.view_projection, view * projection);
     context->UpdateSubresource(d.scene_cb.Get(), 0, nullptr, &scene, 0, 0);
 

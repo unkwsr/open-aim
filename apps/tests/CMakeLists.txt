@@ -81,6 +81,8 @@ if(NOT AIMVAL_HEADLESS)
         COMMAND aimval_tests --test-case=VALORANT*settings*file*sharing*)
     add_test(NAME aimval_raw_input_focus_release
         COMMAND aimval_tests --test-case=Raw*input*releases*mouse*clipping*)
+    add_test(NAME aimval_shadow_rendering
+        COMMAND aimval_tests "--test-case=Map*shadow*shaders*,Map*VFX*cards*,Map*without*visual*sidecar*,Shadow*cascade*projections*,Arena*SSAO*,Agent*shadow*config*,Agent*enemy*highlight*")
     add_test(NAME aimval_online_launch COMMAND aimval_tests --test-case=online_launch)
     add_test(NAME aimval_mode_presentation COMMAND aimval_tests --test-case=mode_presentation)
 endif()
