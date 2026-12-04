@@ -187,7 +187,8 @@ av::net::RoomToken parse_token(std::string_view hex)
 }
 
 RoomConnection connect_local_duel(const std::filesystem::path& root, RoomRequest request,
-    std::shared_ptr<av::net::MovementMap> terrain, std::optional<std::uint32_t> seed)
+    std::shared_ptr<av::net::MovementMap> terrain, std::optional<std::uint32_t> seed,
+    av::net::LoadDuelMap load_map)
 {
     using namespace av::net;
     if (!map_assets(request.map)) throw std::runtime_error("Unsupported Duel map");
@@ -202,7 +203,16 @@ RoomConnection connect_local_duel(const std::filesystem::path& root, RoomRequest
     const auto profile = BotProfile::load(data / "duels/bot-ranks.json", request.bot);
     const auto secret = random_secret();
     const auto weapon = request.weapon.empty() ? std::string("vandal") : request.weapon;
-    const auto factory = [terrain, movement, duel_rules, setups, weapon, seed](std::string_view, std::string_view) {
+    const auto factory = [terrain, movement, duel_rules, setups, weapon, seed,
+                          map_name = request.map, load_map = std::move(load_map)](
+                             std::string_view, std::string_view) {
+        if (load_map) {
+            auto lists = std::make_shared<DuelSceneLists>();
+            lists->publish(std::make_shared<DuelSceneList>(DuelSceneList{1, *setups}));
+            return make_duel_simulation(DuelMap{terrain, std::move(lists)}, *movement, duel_rules,
+                                        seed ? *seed : std::random_device{}(), weapon,
+                                        map_name, load_map);
+        }
         return make_duel_simulation(terrain, *movement, duel_rules, setups,
                                     seed ? *seed : std::random_device{}(), weapon);
     };
@@ -385,7 +395,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     for (int i = 0; socket_ && i < av::net::tickRate; ++i) {
         const auto packet = socket_->receive(buffer, sender);
         if (!packet) break;
-        if (sender == connection_.server) client_.receive(*packet, tick_);
+        // Packets received before ticks_.advance belong to the upcoming tick_ + 1 step.
+        if (sender == connection_.server) client_.receive(*packet, tick_ + 1);
     }
     const auto& snapshot = client_.latest();
     const auto& duel = snapshot.duel;

@@ -168,6 +168,67 @@ TEST_CASE("Client remote_view interpolates ring snapshots, wraps yaw, buffers an
     CHECK(extrap->player.x == doctest::Approx(45.0 + 128.0 * maxExtrapolationSeconds));
 }
 
+TEST_CASE("Client remote_view in OnlineSession call order interpolates Minimum, Moderate, Maximum and avoids backward jumps")
+{
+    const auto secret = random_secret();
+    const auto room = random_tag();
+    Tag key{};
+    auto [client, _] = connect_client(secret, room, 1, key);
+
+    SnapshotHistory serverHistory;
+    auto push_snapshot = [&](std::uint64_t seq, Tick serverTick, Tick localTick, double remoteX) {
+        PlayerState remote(2, {{remoteX, 0, 0}, {128.0, 0, 0}, {0, 0}, 0, true});
+        Snapshot snap{serverTick, {PlayerState{1, 0, 0}, remote}};
+        snap.generation = 1;
+        const auto body = encode_snapshot(snap, 0, serverHistory);
+        serverHistory.save(seq, snap);
+        client.receive(seal(Kind::snapshot, {1, seq, 0}, body, key), localTick);
+    };
+
+    Tick localTick = 0;
+    for (Tick s = 1; s <= 12; ++s) {
+        push_snapshot(s + 1, s, localTick + 1, static_cast<double>(s));
+        static_cast<void>(client.step(++localTick, {}));
+    }
+
+    constexpr std::uint16_t fraction = 16384; // 0.25 tick
+    for (const Tick buffer : {Tick{1}, Tick{2}, Tick{4}}) {
+        client.set_remote_buffer_ticks(buffer);
+        const auto view = client.remote_view(fraction);
+        REQUIRE(view);
+        CHECK(view->time.tick == 12 - buffer);
+        CHECK(view->time.fraction == fraction);
+        CHECK(view->time.snapshotSequence != view->time.previousSequence);
+        CHECK(view->time.snapshotSequence == 13 - buffer + 1);
+        CHECK(view->time.previousSequence == 13 - buffer);
+        CHECK(view->player.x == doctest::Approx(static_cast<double>(12 - buffer) + 0.25));
+    }
+
+    // Missed snapshot on tick 13, then late arrival on tick 14 must not jump backwards.
+    client.set_remote_buffer_ticks(1);
+    const auto beforeDrop = client.remote_view(fraction);
+    REQUIRE(beforeDrop);
+    static_cast<void>(client.step(++localTick, {}));
+    const auto duringDrop = client.remote_view(fraction);
+    REQUIRE(duringDrop);
+    CHECK(duringDrop->player.x >= beforeDrop->player.x);
+
+    push_snapshot(14, 13, localTick + 1, 13.0);
+    const auto afterLate = client.remote_view(fraction);
+    REQUIRE(afterLate);
+    CHECK(afterLate->player.x >= duringDrop->player.x - 1e-9);
+    CHECK(afterLate->time.tick == 12);
+    CHECK(afterLate->time.fraction == fraction);
+
+    push_snapshot(15, 14, localTick + 1, 14.0);
+    static_cast<void>(client.step(++localTick, {}));
+    const auto recovered = client.remote_view(fraction);
+    REQUIRE(recovered);
+    CHECK(recovered->player.x >= afterLate->player.x);
+    CHECK(recovered->time.tick == 13);
+    CHECK(recovered->time.fraction == fraction);
+}
+
 TEST_CASE("Client correction mode defaults to snap and supports 8-tick blend A/B switch")
 {
     const auto secret = random_secret();

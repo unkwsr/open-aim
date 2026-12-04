@@ -290,12 +290,7 @@ TEST_CASE("OnlineSession maps lobby weapon to its loadout slot")
 TEST_CASE("OnlineSession clears staged map name and terrain on load failure")
 {
     const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
-    RoomRequest request;
-    request.map = "ascent";
-    request.mode = "duels";
-    request.weapon = "vandal";
-    request.bot = "iron";
-    request.preview = json::parse(R"({
+    const auto preview = json::parse(R"({
         "map": "ascent", "setups": [{
             "id": "stage", "freezeSeconds": 0.25, "timeLimit": 15, "weight": 1,
             "sides": {
@@ -304,23 +299,73 @@ TEST_CASE("OnlineSession clears staged map name and terrain on load failure")
             }
         }]
     })");
-    OnlineSession session(connect_local_duel(root, std::move(request),
-        std::make_shared<av::net::MovementMap>(), 105), root);
+    auto initial_terrain = std::make_shared<av::net::MovementMap>();
+    auto staged_terrain = std::make_shared<av::net::MovementMap>();
+    auto load_map = [&](std::string_view) -> std::optional<av::net::DuelMap> {
+        return std::nullopt;
+    };
     PlayerSettings player;
     player.binds = av::read_json(root / "data/input/default-binds.json");
     Settings settings{};
     settings.yaw_per_count = .01;
     settings.pitch_limit = 89;
     settings.fov_16_9 = 103;
-    for (int i = 0; i < 16 && !session.client().latest().duel; ++i) {
-        session.step({}, player, settings, tick_seconds, {}, true);
-    }
-    const auto& duel = session.client().latest().duel;
-    REQUIRE(duel);
-    if (duel->phase == av::net::DuelPhase::loading) {
-        session.stage_map(duel->loadId, duel->loadingMap, std::make_shared<av::net::MovementMap>());
+
+    // Immediate load failure clears staged map and falls back to the initial map and terrain.
+    {
+        RoomRequest request;
+        request.map = "ascent";
+        request.mode = "duels";
+        request.weapon = "vandal";
+        request.bot = "iron";
+        request.preview = preview;
+        OnlineSession session(connect_local_duel(root, std::move(request),
+            initial_terrain, 105, load_map), root);
+        for (int i = 0; i < 32 && (!session.client().latest().duel
+             || session.client().latest().duel->phase == av::net::DuelPhase::waiting); ++i) {
+            session.step({}, player, settings, tick_seconds, {}, true);
+        }
+        const auto& duel = session.client().latest().duel;
+        REQUIRE(duel);
+        REQUIRE(duel->phase == av::net::DuelPhase::loading);
+        session.stage_map(duel->loadId, duel->loadingMap, staged_terrain);
         CHECK(session.has_staged_map());
         session.fail_map_load(duel->loadId);
         CHECK_FALSE(session.has_staged_map());
+        for (int i = 0; i < 16 && session.client().latest().duel->phase == av::net::DuelPhase::loading; ++i) {
+            session.step({}, player, settings, tick_seconds, {}, true);
+        }
+        CHECK(session.client().latest().duel->phase == av::net::DuelPhase::freeze);
+        CHECK_FALSE(session.has_staged_map());
+        CHECK(session.map() == "ascent");
+        CHECK(session.terrain() == initial_terrain);
+    }
+
+    // 90 s load timeout also clears staged map and falls back without applying staged terrain.
+    {
+        RoomRequest request;
+        request.map = "ascent";
+        request.mode = "duels";
+        request.weapon = "vandal";
+        request.bot = "iron";
+        request.preview = preview;
+        OnlineSession session(connect_local_duel(root, std::move(request),
+            initial_terrain, 105, load_map), root);
+        for (int i = 0; i < 32 && (!session.client().latest().duel
+             || session.client().latest().duel->phase == av::net::DuelPhase::waiting); ++i) {
+            session.step({}, player, settings, tick_seconds, {}, true);
+        }
+        const auto& duel = session.client().latest().duel;
+        REQUIRE(duel);
+        REQUIRE(duel->phase == av::net::DuelPhase::loading);
+        for (int i = 0; i < av::net::duelLoadTimeout + 16
+             && session.client().latest().duel->phase == av::net::DuelPhase::loading; ++i) {
+            session.step({}, player, settings, tick_seconds, {}, true);
+        }
+        session.step({}, player, settings, tick_seconds, {}, true);
+        CHECK(session.client().latest().duel->phase == av::net::DuelPhase::freeze);
+        CHECK_FALSE(session.has_staged_map());
+        CHECK(session.map() == "ascent");
+        CHECK(session.terrain() == initial_terrain);
     }
 }

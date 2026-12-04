@@ -155,3 +155,147 @@ TEST_CASE("Duel bots finish 30 deterministic network rounds at 40 ms and 2 perce
     const auto second = simulate();
     CHECK(first == second);
 }
+
+TEST_CASE("Duel wide and jiggle peek stay smooth without jumps and match shared LOS minimap")
+{
+    const std::filesystem::path data = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data";
+    const std::vector<sim::Triangle> collisionTriangles{
+        {{{-20, 0, -20}, {-20, 0, 20}, {20, 0, -20}}},
+        {{{-20, 0, 20}, {20, 0, 20}, {20, 0, -20}}},
+        {{{0, 0, -20}, {0, 4, -20}, {0, 0, 0}}},
+        {{{0, 4, -20}, {0, 4, 0}, {0, 0, 0}}},
+    };
+    std::vector<sim::ProjectileTriangle> projectileTriangles;
+    projectileTriangles.reserve(collisionTriangles.size());
+    for (const auto& tri : collisionTriangles) {
+        projectileTriangles.push_back({tri, sim::ShotSurface::concrete});
+    }
+    const auto map = std::make_shared<const MovementMap>(MovementMap{
+        sim::CollisionWorld(collisionTriangles), {}, sim::ProjectileWorld(projectileTriangles)});
+    auto rules = std::make_shared<DuelRules>(data / "rulesets");
+    const auto movement = network_movement_rules();
+    const double holdYawRad = std::atan2(-6.0, -3.5);
+    const auto holdYawUnits = static_cast<std::uint16_t>(
+        std::lround(std::fmod(holdYawRad + 2 * std::numbers::pi, 2 * std::numbers::pi)
+                    * 65536.0 / (2 * std::numbers::pi)));
+    const sim::Vec3 holderPos{-3.0, 0.0, -1.5};
+    const sim::Vec3 peekerPos{3.0, 0.0, -2.5};
+    auto setups = std::make_shared<std::vector<DuelSetup>>();
+    setups->push_back({"peek",
+        {{{holderPos, holderPos, holdYawRad, holdYawRad, holderPos},
+          {peekerPos, peekerPos, 0.0, 0.0, peekerPos}}},
+        tickRate / 4, tickRate * 10, 1});
+
+    for (const int latencyMs : {0, 40, 80, 150}) {
+        CAPTURE(latencyMs);
+        const auto secret = random_secret();
+        Rooms rooms(1, secret, [&](std::string_view, std::string_view) {
+            return make_duel_simulation(map, movement, rules, setups, 105, "vandal", 1);
+        });
+        const auto room = create_test_room(rooms, secret);
+        auto make_client = [&] {
+            return Client(issue_token(secret, room, 1030),
+                [&](PlayerState p, const sim::PlayerInput& in) {
+                    return predict_movement(p, in, movement, map->collision);
+                });
+        };
+        std::array clients{make_client(), make_client()};
+        constexpr std::array<UdpEndpoint, 2> endpoints{{{10, 9000}, {10, 9001}}};
+        netbot::SimulatedLink link(latencyMs * 1000);
+
+        constexpr Tick wideOut = 120, wideHold = 20, wideBack = 120, settle = 80;
+        constexpr Tick jiggleOut = 105, jiggleBack = 105;
+        constexpr Tick jiggleStart = wideOut + wideHold + wideBack + settle;
+        constexpr Tick totalPeekTicks = jiggleStart + 2 * (jiggleOut + jiggleBack + settle);
+
+        auto peeker_input = [&](Tick elapsed) {
+            sim::PlayerInput in;
+            in.yaw = 0;
+            if (elapsed < wideOut) in.moveAxes[0] = -127;
+            else if (elapsed < wideOut + wideHold) {}
+            else if (elapsed < wideOut + wideHold + wideBack) in.moveAxes[0] = 127;
+            else if (elapsed < jiggleStart) {}
+            else {
+                const Tick j = elapsed - jiggleStart;
+                const Tick cycle = jiggleOut + jiggleBack + settle;
+                const Tick phase = j % cycle;
+                if (phase < jiggleOut) in.moveAxes[0] = -127;
+                else if (phase < jiggleOut + jiggleBack) in.moveAxes[0] = 127;
+            }
+            return in;
+        };
+
+        SightTracker tracker;
+        std::optional<Tick> fightStart;
+        std::optional<sim::Vec3> prevPos;
+        int wideSightFrames = 0, jiggleSightFrames = 0, occludedFrames = 0;
+        std::optional<Tick> lastDirectSightTick;
+
+        for (Tick now = 0; now <= tickRate * 8; ++now) {
+            const SendPacket serverSend = [&](UdpEndpoint to, std::string_view bytes) {
+                link.send(now, to.port - endpoints.front().port, false, bytes);
+            };
+            const auto receive = [&](const netbot::Delivery& delivery) {
+                if (delivery.toServer) {
+                    rooms.receive(endpoints[delivery.player], delivery.packet, now, 1000, serverSend);
+                } else {
+                    clients[delivery.player].receive(delivery.packet, now);
+                }
+            };
+            link.deliver(now, receive);
+
+            const auto& duel0 = clients[0].latest().duel;
+            const auto& duel1 = clients[1].latest().duel;
+            const bool fighting = duel0 && duel0->phase == DuelPhase::fight
+                && duel1 && duel1->phase == DuelPhase::fight;
+            if (fighting && !fightStart) fightStart = now;
+            if (fightStart && now - *fightStart >= totalPeekTicks) break;
+
+            const std::size_t holderIdx = (duel0 && duel0->slot == 0) ? 0 : 1;
+            const std::size_t peekerIdx = 1 - holderIdx;
+
+            std::array<sim::PlayerInput, 2> inputs{};
+            inputs[holderIdx].yaw = holdYawUnits;
+            if (fightStart) inputs[peekerIdx] = peeker_input(now - *fightStart);
+
+            for (std::size_t i = 0; i < 2; ++i) {
+                const auto pkt = clients[i].step(now, inputs[i]);
+                if (!pkt.empty()) link.send(now, i, true, pkt);
+            }
+            link.deliver(now, receive);
+            rooms.step(now, serverSend);
+            link.deliver(now, receive);
+
+            if (!fightStart) continue;
+            const auto view = clients[holderIdx].remote_view();
+            REQUIRE(view);
+            const sim::Vec3 cur{view->player.x, view->player.y, view->player.z};
+            if (prevPos) {
+                CHECK(glm::length(cur - *prevPos) <= 0.05);
+            }
+            prevPos = cur;
+
+            sim::PlayerState viewer = clients[holderIdx].predicted().movement;
+            viewer.view = {holdYawRad, 0.0};
+            sim::PlayerState target;
+            target.position = cur;
+            target.crouchAmount = view->crouch;
+            const Tick snapTick = clients[holderIdx].latest().tick;
+            const bool directSight = duel_can_see(&map->projectiles, movement, viewer, target);
+            if (directSight) lastDirectSightTick = snapTick;
+            const bool expectedMarker = lastDirectSightTick
+                && snapTick >= *lastDirectSightTick
+                && snapTick - *lastDirectSightTick <= defaultSightConfig.lingerTicks;
+            CHECK(tracker.update(snapTick, directSight) == expectedMarker);
+            if (directSight) {
+                if (now - *fightStart < jiggleStart) ++wideSightFrames;
+                else ++jiggleSightFrames;
+            } else {
+                ++occludedFrames;
+            }
+        }
+        CHECK(wideSightFrames > 0);
+        CHECK(jiggleSightFrames > 0);
+        CHECK(occludedFrames > 0);
+    }
+}
