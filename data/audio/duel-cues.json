@@ -8,7 +8,8 @@
     "below_pitch": 0.92,
     "occlusion_enabled": false,
     "occluded_gain": 0.55,
-    "enemy_equip_enabled": false
+    "enemy_equip_enabled": false,
+    "drill_gunfire_linear_falloff": false
   },
   "fallback": {
     "status": "provisional: existing bank clips used until matching stock and third-person sounds are available",

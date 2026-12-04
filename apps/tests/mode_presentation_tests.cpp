@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <doctest/doctest.h>
+#include <fstream>
 #include <numbers>
 #include <set>
 #include <thread>
@@ -102,6 +103,192 @@ TEST_CASE("Ingame HUD ability bar uses the scaled bottom-center anchors")
     CHECK(legacy.charge_top == 994.f);
     CHECK(legacy.pip_cy == 1016.f);
     CHECK(legacy.key_cy == 1031.f);
+}
+
+TEST_CASE("D8 combat report from a scripted Duel exchange")
+{
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    const std::array floor{
+        Triangle{{{-20, 0, -20}, {20, 0, 20}, {20, 0, -20}}},
+        Triangle{{{-20, 0, -20}, {-20, 0, 20}, {20, 0, 20}}}};
+    auto terrain = std::make_shared<av::net::MovementMap>(
+        av::net::MovementMap{CollisionWorld(floor), {}, ProjectileWorld{}});
+    RoomRequest request;
+    request.map = "ascent";
+    request.mode = "duels";
+    request.weapon = "vandal";
+    request.bot = "radiant";
+    request.preview = json::parse(R"({
+        "map": "ascent", "setups": [{
+            "id": "report", "freezeSeconds": 0.25, "timeLimit": 15, "weight": 1,
+            "sides": {
+                "attacker": {"spawn":{"area":[[0,0,2],[0,0,2]],"yaw":[0,0]}},
+                "defender": {"spawn":{"area":[[0,0,-8],[0,0,-8]],"yaw":[3.14159,3.14159]}}
+            }
+        }]
+    })");
+    OnlineSession duel(connect_local_duel(root, std::move(request), terrain, 105), root);
+    duel.set_opponent_name("Test opponent");
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    const auto& snapshot = duel.client().latest();
+    for (int i = 0; i < 128 && (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::fight); ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::fight);
+    const auto opponent = snapshot.players[1 - snapshot.duel->slot].movement.position;
+    auto aim = aim_at(duel.camera(settings.fov_16_9), opponent + Vec3{0, 1.2, 0}, settings.yaw_per_count);
+    const auto fire = player.binds.at("fire").at(0).get<unsigned>();
+    aim.edges.push_back({fire, true, 0});
+    duel.step(aim, player, settings, tick_seconds, {}, true);
+    av::InputSample release;
+    release.edges.push_back({fire, false, 0});
+    duel.step(release, player, settings, tick_seconds, {}, true);
+    for (int i = 0; i < 1280 && snapshot.duel->phase == av::net::DuelPhase::fight; ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::death);
+    for (int i = 0; i < 8; ++i) duel.step({}, player, settings, tick_seconds, {}, true);
+    const auto frame = duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view());
+    REQUIRE(frame.combat_report);
+    REQUIRE(frame.death_age);
+    CHECK(*frame.death_age < 1.2);
+    CHECK(frame.fade == 0);
+    const auto& report = *frame.combat_report;
+    REQUIRE(report.opponents.size() == 1);
+    const auto& row = report.opponents.front();
+    CHECK(row.is_killer);
+    CHECK(report.killer_player_name == "Test opponent");
+    CHECK(report.killer_agent_name == "KAY/O");
+    CHECK(report.killer_weapon_name == "Vandal");
+    CHECK(report.killer_health > 0);
+    CHECK(row.damage_dealt > 0);
+    CHECK(row.hits_dealt.body == 1);
+    CHECK(row.damage_taken == 150);
+    CHECK(row.hits_taken.total_hits() > 0);
+
+    const auto freeze = snapshot.duel->nextFreeze;
+    CHECK(freeze - snapshot.duel->deathTick == 256);
+    for (int i = 0; i < 256 && snapshot.tick < freeze - 1; ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.tick == freeze - 1);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::result);
+    CHECK(snapshot.players[0].id != 0);
+    CHECK(snapshot.players[1].id != 0);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade > .98);
+    duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::freeze);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade == 1);
+    duel.step({}, player, settings, tick_seconds, {}, true);
+    const auto reveal = duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view());
+    CHECK(reveal.fade < 1);
+    CHECK_FALSE(reveal.combat_report);
+}
+
+TEST_CASE("D8 timeout shows Time and fades into the next freeze")
+{
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    const std::array floor{
+        Triangle{{{-20, 0, -20}, {20, 0, 20}, {20, 0, -20}}},
+        Triangle{{{-20, 0, -20}, {-20, 0, 20}, {20, 0, 20}}}};
+    auto terrain = std::make_shared<av::net::MovementMap>(
+        av::net::MovementMap{CollisionWorld(floor), {}, ProjectileWorld{}});
+    RoomRequest request;
+    request.map = "ascent";
+    request.mode = "duels";
+    request.weapon = "vandal";
+    request.bot = "iron";
+    request.preview = json::parse(R"({
+        "map": "ascent", "setups": [{
+            "id": "timeout", "freezeSeconds": 0.05, "timeLimit": 0.1, "weight": 1,
+            "sides": {
+                "attacker": {"spawn":{"area":[[0,0,2],[0,0,2]],"yaw":[0,0]}},
+                "defender": {"spawn":{"area":[[0,0,-8],[0,0,-8]],"yaw":[3.14159,3.14159]}}
+            }
+        }]
+    })");
+    OnlineSession duel(connect_local_duel(root, std::move(request), terrain, 105), root);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    const auto& snapshot = duel.client().latest();
+    for (int i = 0; i < 64 && (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::fight); ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::fight);
+    for (int i = 0; i < 64 && snapshot.duel->phase == av::net::DuelPhase::fight; ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::result);
+    CHECK(snapshot.duel->result.reason == av::net::DuelEnd::timeout);
+    CHECK(snapshot.duel->result.winner == 0);
+    CHECK(snapshot.duel->nextFreeze != 0);
+    CHECK(duel.status().find("Time") != std::string::npos);
+    const auto freeze = snapshot.duel->nextFreeze;
+    REQUIRE(freeze == snapshot.duel->deadline);
+    CHECK_FALSE(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).combat_report);
+    for (int i = 0; i < 256 && snapshot.tick < freeze - 1; ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.tick == freeze - 1);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade > .98);
+    duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::freeze);
+    CHECK(snapshot.duel->nextFreeze == 0);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade == 1);
+    duel.step({}, player, settings, tick_seconds, {}, true);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade < 1);
+}
+
+TEST_CASE("D8 combat report uses the lethal drill shooter")
+{
+    namespace fs = std::filesystem;
+    const fs::path source = AV_TEST_SOURCE_ROOT;
+    const auto root = fs::path(AV_TEST_SCRATCH) / "d8-drill";
+    fs::create_directories(root / "data/drills");
+    fs::create_directories(root / "data/rulesets");
+    for (const auto* file : {"upstream-drills.json", "upstream.json", "upstream-weapons.json",
+                             "player-loadout.json"}) {
+        fs::copy_file(source / "data/rulesets" / file, root / "data/rulesets" / file,
+                      fs::copy_options::overwrite_existing);
+    }
+    auto arena = av::read_json(source / "data/drills/arena.json");
+    arena["spawners"] = json::array({arena["spawners"][1]});
+    arena["spawners"][0]["position"]["y"] = 0;
+    auto& actor = arena["actors"][0];
+    actor["name"] = "Training bot";
+    actor["body"] = {{"shape", "humanoid"}, {"headSize", 1}, {"bodyWidth", .44},
+                     {"bodyHeight", 1.8}, {"look", "kayo"}, {"weapon", "vandal"}};
+    actor["health"] = 200;
+    actor["behaviors"] = json::parse(R"([{
+        "kind": "shooter", "difficulty": "hard", "reaction": [0.2, 0.5],
+        "fireInterval": [0.35, 0.5], "aimErrorDeg": 4, "maxRangeM": 40
+    }])");
+    arena["rules"]["playerDeath"] = "endRound";
+    std::ofstream(root / "data/drills/arena.json") << arena.dump();
+    DrillSession drill(root, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 8);
+    for (int i = 0; i < 1280 && !drill.result().complete; ++i)
+        drill.advance(tick_seconds, nullptr);
+    REQUIRE(drill.result().playerDied);
+    const auto frame = drill.presentation();
+    REQUIRE(frame.combat_report);
+    REQUIRE(frame.death_age == 0);
+    REQUIRE(frame.killer_id != 0);
+    const auto& report = *frame.combat_report;
+    REQUIRE(report.opponents.size() == 1);
+    CHECK(report.killer_player_name == "Training bot");
+    CHECK(report.killer_health > 0);
+    CHECK(report.killer_armor == 0);
+    CHECK(report.killer_agent_name == "KAY/O");
+    CHECK(report.killer_weapon_name == "Vandal");
+    const auto& row = report.opponents.front();
+    CHECK(row.is_killer);
+    CHECK(row.damage_taken == doctest::Approx(drill.result().damageTaken));
+    CHECK(row.hits_taken.total_hits() == drill.result().enemyShotsHit);
 }
 
 TEST_CASE("mode_presentation")

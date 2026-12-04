@@ -473,7 +473,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         }
         const auto& pose = animate(animation, bot, std::move(clip), d.rig, seconds);
         const auto& model = d.model(context, bot.look);
-        d.actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground);
+        d.actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
         std::array<glm::mat4, max_bones> joints{};
         d.rig.matrices(pose, joints);
         if (bot.aim_pitch_enabled && bot.snapshot_gait) {

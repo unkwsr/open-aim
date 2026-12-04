@@ -24,7 +24,7 @@ class PlayerScreens final : private Rml::EventListener {
 public:
     PlayerScreens(Menus&, const av::D3D11Renderer&);
     MenuAction draw(const av::D3D11Renderer&, Screen, bool escape, double fov,
-                    bool reflex_available);
+                    bool reflex_available, float combat_report_opacity = 1);
     bool message(unsigned, std::uintptr_t, std::intptr_t);
     void draw_online_hud(const av::D3D11Renderer&, const std::string&);
     [[nodiscard]] std::string creator_place() const;

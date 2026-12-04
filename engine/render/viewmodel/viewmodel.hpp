@@ -55,6 +55,7 @@ struct ViewmodelInput {
     bool tint_enabled{true};
     // A/B switch for KAY/O 1P arms model in Duels.
     bool kayo_arms_enabled{true};
+    float death_drop{};
 };
 
 class Viewmodel {

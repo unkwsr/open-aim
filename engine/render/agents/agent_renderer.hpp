@@ -39,6 +39,7 @@ struct Instance {
     bool snapshot_gait{true};
     bool aim_pitch_enabled{true};
     std::array<HeadCapsule, 3> head{};
+    float death_roll{};
 };
 
 class Renderer {

@@ -67,6 +67,8 @@ public:
     [[nodiscard]] const std::string& weapon() const { return loadout_.weapon().id; }
     [[nodiscard]] std::string_view start_weapon() const { return loadout_.start_weapon(); }
     [[nodiscard]] std::string_view slot_weapon(int slot) const;
+    void set_opponent_name(std::string name) { opponent_name_ = std::move(name); }
+    [[nodiscard]] std::optional<double> opponent_death_age() const;
     [[nodiscard]] std::string skin_key(int slot) const;
     [[nodiscard]] std::string viewmodel_weapon(int slot) const;
     void set_skins(av::net::SlotSkins skins) { client_.set_skins(std::move(skins)); }
@@ -117,6 +119,16 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     DrillShotEffects shot_effects_;
+    CombatParticipantReport combat_participant_;
+    std::optional<av::net::KillEvent> death_kill_;
+    std::array<std::optional<av::net::Tick>, 2> dead_since_;
+    std::optional<av::net::Tick> reveal_tick_;
+    bool scene_fade_hold_{};
+    av::net::Tick combat_life_ended_{};
+    std::uint64_t combat_opponent_{};
+    std::uint32_t combat_generation_{};
+    std::optional<av::net::Tick> paused_death_tick_;
+    std::string opponent_name_;
     std::vector<DrillKillEvent> kills_;
     double confirmed_hit_until_{}, last_kill_time_{-10};
     unsigned kill_streak_{};

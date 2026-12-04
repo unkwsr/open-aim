@@ -102,7 +102,7 @@ struct GaitState {
 };
 
 // In actor space, +Z is forward and -X is right.
-[[nodiscard]] glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground);
+[[nodiscard]] glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground, float roll = 0);
 [[nodiscard]] std::string_view motion(std::string_view base, bool moving, bool running,
                                       std::string_view direction);
 [[nodiscard]] std::string_view direction(glm::vec2 velocity, float yaw, std::string_view prior);

@@ -406,23 +406,42 @@ TEST_CASE("combat_report_layout_matches_export")
         while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
         return std::string(s);
     };
+    const auto style = rml.find("<style>");
+    REQUIRE(style != std::string::npos);
+    const auto end_style = rml.find("</style>", style);
+    REQUIRE(end_style != std::string::npos);
+    auto css = rml.substr(style + 7, end_style - style - 7);
+    for (auto comment = css.find("/*"); comment != std::string::npos;
+         comment = css.find("/*")) {
+        const auto end = css.find("*/", comment);
+        REQUIRE(end != std::string::npos);
+        css.erase(comment, end + 2 - comment);
+    }
     const auto rule_for = [&](std::string_view selector) {
-        std::size_t pos = 0;
-        while ((pos = rml.find(selector, pos)) != std::string::npos) {
-            const auto open = rml.find('{', pos + selector.size());
-            if (open == std::string::npos) break;
-            if (trim(std::string_view(rml).substr(pos + selector.size(), open - (pos + selector.size()))).empty()) {
-                const auto close = rml.find('}', open);
-                REQUIRE(close != std::string::npos);
-                return rml.substr(open + 1, close - open - 1);
+        std::string declarations;
+        std::size_t start = 0;
+        for (auto open = css.find('{'); open != std::string::npos;
+             open = css.find('{', start)) {
+            const auto close = css.find('}', open);
+            REQUIRE(close != std::string::npos);
+            auto selectors = std::string_view(css).substr(start, open - start);
+            while (!selectors.empty()) {
+                const auto comma = selectors.find(',');
+                if (trim(selectors.substr(0, comma)) == selector) {
+                    declarations += css.substr(open + 1, close - open - 1);
+                    break;
+                }
+                if (comma == std::string_view::npos) break;
+                selectors.remove_prefix(comma + 1);
             }
-            pos = open + 1;
+            start = close + 1;
         }
-        FAIL("Selector not found: " << selector);
-        return std::string();
+        REQUIRE_MESSAGE(!declarations.empty(), selector);
+        return declarations;
     };
     const auto prop_in = [&](std::string_view block, std::string_view prop) {
         const auto needle = std::string(prop) + ":";
+        std::string value;
         std::size_t pos = 0;
         while ((pos = block.find(needle, pos)) != std::string::npos) {
             const bool boundary = pos == 0 || std::isspace(static_cast<unsigned char>(block[pos - 1])) || block[pos - 1] == ';';
@@ -430,12 +449,12 @@ TEST_CASE("combat_report_layout_matches_export")
                 const auto start = pos + needle.size();
                 const auto end = block.find(';', start);
                 REQUIRE(end != std::string::npos);
-                return trim(block.substr(start, end - start));
+                value = trim(block.substr(start, end - start));
             }
             pos += needle.size();
         }
-        FAIL("Property not found: " << prop);
-        return std::string();
+        REQUIRE_MESSAGE(!value.empty(), prop);
+        return value;
     };
 
     const auto& L = spec.at("layout");
@@ -510,13 +529,27 @@ TEST_CASE("combat_report_layout_matches_export")
     const auto d_legs = rule_for(".cr-doll-legs");
     CHECK(prop_in(d_legs, "width") == px2(L.at("paperDollScaledLegs").at(0).get<double>()));
     CHECK(prop_in(d_legs, "height") == px2(L.at("paperDollScaledLegs").at(1).get<double>()));
+    const double scale = L.at("paperDollScale").get<double>();
+    CHECK(scale == doctest::Approx(L.at("paperDollHeight").get<double>() /
+                                  L.at("paperDollUnscaledHeight").get<double>()).epsilon(.0001));
+    for (const auto* part : {"Head", "Body", "Legs"}) {
+        const auto& raw = L.at(std::string("paperDollRaw") + part);
+        const auto& scaled = L.at(std::string("paperDollScaled") + part);
+        for (std::size_t i = 0; i < 2; ++i)
+            CHECK(std::abs(scaled.at(i).get<double>() - raw.at(i).get<double>() * scale) < .005);
+    }
+    const auto& paddings = L.at("paperDollRawPaddings");
+    CHECK(prop_in(d_body, "margin-top") == px2(paddings.at(0).get<double>() * scale));
+    CHECK(prop_in(d_body, "margin-bottom") == px2(paddings.at(1).get<double>() * scale));
+    CHECK(prop_in(d_legs, "margin-top") == px2(paddings.at(2).get<double>() * scale));
 
     const auto portrait = rule_for(".cr-opp-portrait");
     CHECK(prop_in(portrait, "width") == px(L.at("portraitSize").get<int>()));
     CHECK(prop_in(portrait, "height") == px(L.at("portraitSize").get<int>()));
     const auto weapon = rule_for(".cr-opp-weapon");
-    CHECK(prop_in(weapon, "width") == px(L.at("weaponIconSize").at(0).get<int>()));
-    CHECK(prop_in(weapon, "height") == px(L.at("weaponIconSize").at(1).get<int>()));
+    const auto height = L.at("weaponIconMax").at(1).get<int>();
+    CHECK(prop_in(weapon, "width") == "auto");
+    CHECK(prop_in(weapon, "height") == px(height));
     CHECK(prop_in(weapon, "max-width") == px(L.at("weaponIconMax").at(0).get<int>()));
     CHECK(prop_in(weapon, "max-height") == px(L.at("weaponIconMax").at(1).get<int>()));
     const auto opp_name = rule_for(".cr-opp-name");

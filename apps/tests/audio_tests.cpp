@@ -242,6 +242,9 @@ TEST_CASE("Positioned footstep mixer pans and fades to silence at the configured
     CHECK(bank.spatial_mix(Cue::equip, {}, {0, 0, -1}, false).gain == 0);
     CHECK(bank.spatial_mix(Cue::enemy, {}, {0, 0, -60}, false, "phantom").gain == 0);
     CHECK(bank.spatial_mix(Cue::enemy, {}, {0, 0, -60}, false, "vandal").gain > 0);
+    const auto drill = bank.spatial_mix(Cue::enemy, {}, {0, 0, -112}, false, "phantom", true);
+    CHECK(drill.gain == doctest::Approx(1.f / 9.f));
+    CHECK(drill.pitch == 1.f);
 }
 
 TEST_CASE("Map ambience matches extracted clips and stays outside gameplay voices")

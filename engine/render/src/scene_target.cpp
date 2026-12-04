@@ -16,30 +16,36 @@ void require(HRESULT hr)
 constexpr char shader[] = R"(
 Texture2D image : register(t0);
 SamplerState linearClamp : register(s0);
+cbuffer Post : register(b0) { float fxaa; float deathTint; float fade; float pad; }
 struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
 Vertex vs(uint id : SV_VertexID) {
     Vertex v; v.uv = float2((id << 1) & 2, id & 2);
     v.position = float4(v.uv * float2(2,-2) + float2(-1,1), 0, 1); return v;
 }
 float luma(float3 c) { return dot(c, float3(.299,.587,.114)); }
-float4 ps(Vertex v) : SV_TARGET {
+float3 antiAlias(float2 uv, float3 c) {
     uint w,h; image.GetDimensions(w,h); float2 px = 1.0 / float2(w,h);
-    float3 c = image.Sample(linearClamp,v.uv).rgb;
-    float3 nw = image.Sample(linearClamp,v.uv+float2(-1,-1)*px).rgb;
-    float3 ne = image.Sample(linearClamp,v.uv+float2(1,-1)*px).rgb;
-    float3 sw = image.Sample(linearClamp,v.uv+float2(-1,1)*px).rgb;
-    float3 se = image.Sample(linearClamp,v.uv+float2(1,1)*px).rgb;
+    float3 nw = image.Sample(linearClamp,uv+float2(-1,-1)*px).rgb;
+    float3 ne = image.Sample(linearClamp,uv+float2(1,-1)*px).rgb;
+    float3 sw = image.Sample(linearClamp,uv+float2(-1,1)*px).rgb;
+    float3 se = image.Sample(linearClamp,uv+float2(1,1)*px).rgb;
     float m=luma(c), a=luma(nw), b=luma(ne), d=luma(sw), e=luma(se);
     float low=min(m,min(min(a,b),min(d,e))), high=max(m,max(max(a,b),max(d,e)));
-    if (high-low < max(.0312,high*.125)) return float4(c,1);
+    if (high-low < max(.0312,high*.125)) return c;
     float2 dir=float2(-((a+b)-(d+e)), (a+d)-(b+e));
     float reduce=max((a+b+d+e)*(.25*.125),1.0/128.0);
     dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce),-8,8)*px;
-    float3 ca=.5*(image.Sample(linearClamp,v.uv+dir*(1.0/3.0-.5)).rgb+
-                    image.Sample(linearClamp,v.uv+dir*(2.0/3.0-.5)).rgb);
-    float3 cb=ca*.5+.25*(image.Sample(linearClamp,v.uv-dir*.5).rgb+
-                           image.Sample(linearClamp,v.uv+dir*.5).rgb);
-    float lb=luma(cb); return float4(lb<low || lb>high ? ca : cb,1);
+    float3 ca=.5*(image.Sample(linearClamp,uv+dir*(1.0/3.0-.5)).rgb+
+                  image.Sample(linearClamp,uv+dir*(2.0/3.0-.5)).rgb);
+    float3 cb=ca*.5+.25*(image.Sample(linearClamp,uv-dir*.5).rgb+
+                           image.Sample(linearClamp,uv+dir*.5).rgb);
+    float lb=luma(cb); return lb<low || lb>high ? ca : cb;
+}
+float4 ps(Vertex v) : SV_TARGET {
+    float3 c = image.Sample(linearClamp,v.uv).rgb;
+    if (fxaa > 0) c = antiAlias(v.uv, c);
+    c = lerp(c, luma(c).xxx, .8 * deathTint) * (1.0 - .42 * deathTint);
+    return float4(c * (1.0 - fade), 1);
 })";
 } // namespace
 
@@ -103,7 +109,7 @@ void SceneTarget::reset(ID3D11Device *device, unsigned w, unsigned h, unsigned s
     }
     require(device->CreateShaderResourceView(resolved_ ? resolved_.Get() : color_.Get(), nullptr,
                                              &view_));
-    if (fxaa && !vs_)
+    if (!vs_)
     {
         ComPtr<ID3DBlob> code;
         require(D3DCompile(shader, sizeof(shader), nullptr, nullptr, nullptr, "vs", "vs_5_0", 0, 0,
@@ -120,16 +126,21 @@ void SceneTarget::reset(ID3D11Device *device, unsigned w, unsigned h, unsigned s
         sampling.AddressU = sampling.AddressV = sampling.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         sampling.MaxLOD = D3D11_FLOAT32_MAX;
         require(device->CreateSamplerState(&sampling, &sampler_));
+        D3D11_BUFFER_DESC post{};
+        post.ByteWidth = 4 * sizeof(float);
+        post.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        require(device->CreateBuffer(&post, nullptr, &post_constants_));
     }
 }
 
-void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *output)
+void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *output,
+                         float death_tint, float fade)
 {
     context->OMSetRenderTargets(0, nullptr, nullptr);
     if (resolved_)
         context->ResolveSubresource(resolved_.Get(), 0, color_.Get(), 0,
                                     DXGI_FORMAT_R8G8B8A8_UNORM);
-    if (!fxaa_)
+    if (!fxaa_ && death_tint == 0 && fade == 0)
     {
         ComPtr<ID3D11Resource> resource;
         output->GetResource(&resource);
@@ -147,6 +158,9 @@ void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *o
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs_.Get(), nullptr, 0);
         context->PSSetShader(ps_.Get(), nullptr, 0);
+        const float post[]{fxaa_ ? 1.f : 0.f, death_tint, fade, 0};
+        context->UpdateSubresource(post_constants_.Get(), 0, nullptr, post, 0, 0);
+        context->PSSetConstantBuffers(0, 1, post_constants_.GetAddressOf());
         context->PSSetSamplers(0, 1, sampler_.GetAddressOf());
         context->PSSetShaderResources(0, 1, view_.GetAddressOf());
         context->Draw(3, 0);

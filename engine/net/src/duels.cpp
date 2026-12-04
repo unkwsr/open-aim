@@ -76,6 +76,7 @@ public:
                     stepTime_[i] = 0;
                     continue;
                 }
+                if (players_[i].id == id && health_[i] <= 0 && now < respawnAt_[i]) continue;
                 if (players_[i].id != id || health_[i] <= 0) {
                     players_[i] = {id, map_.movement->spawns[i]};
                     loadouts_[i].reset(loadoutChoice_);
@@ -172,7 +173,7 @@ public:
     {
         Hitboxes result{};
         for (std::size_t i = 0; i < players.size(); ++i) {
-            if (players[i].id != 0 && state_.phase == DuelPhase::fight) {
+            if (players[i].id != 0 && health_[i] > 0 && state_.phase == DuelPhase::fight) {
                 result[i].id = players[i].id;
                 result[i].pose = players[i].movement;
             }
@@ -184,7 +185,7 @@ public:
     {
         if (state_.phase != DuelPhase::fight) return 0;
         const std::size_t i = shooter.id == players_[0].id ? 0 : 1;
-        if (!shooter.id || fired_[i] || shooter.id != players_[i].id) return 0;
+        if (!shooter.id || fired_[i] || shooter.id != players_[i].id || health_[i] <= 0) return 0;
         fired_[i] = true;
         const auto shot = advance_weapon(i, true);
         if (!shot) return 0;
@@ -196,7 +197,7 @@ public:
         const auto& target = targets[other];
         sim::DrillBodies::Shapes storage;
         std::span<const sim::HitShape> shapes;
-        if (target.pose && target.id == players_[other].id) {
+        if (target.pose && target.id == players_[other].id && health_[other] > 0) {
             const auto& p = *target.pose;
             shapes = rules_->bodies.place(body_, {p.position, p.view.yaw, 1, p.crouchAmount}, storage);
         }
@@ -251,7 +252,7 @@ public:
         if (state_.phase != fight && state_.phase != freeze) return;
         std::array<bool, roomCapacity> dead{}, lethalHit{}, headshots{};
         for (std::size_t i = 0; i < players_.size(); ++i) {
-            if (!players_[i].id) continue;
+            if (!players_[i].id || health_[i] <= 0) continue;
             if (!fired_[i]) static_cast<void>(advance_weapon(i, false));
             if (state_.phase == freeze) continue;
             for (const auto& hit : pendingHits_[i]) {
@@ -272,6 +273,7 @@ public:
         }
         for (std::size_t victim = 0; victim < players_.size(); ++victim) {
             if (!dead[victim]) continue;
+            if (freePlay_) respawnAt_[victim] = now_ + sceneTransition;
             const auto killer = 1 - victim;
             if (!players_[killer].id) continue;
             const auto& loadout = loadouts_[killer];
@@ -681,6 +683,7 @@ private:
     std::array<CombatLoadout, roomCapacity> loadouts_;
     std::array<SlotSkins, roomCapacity> skins_;
     std::array<double, roomCapacity> health_{}, armor_{}, damage_{};
+    std::array<Tick, roomCapacity> respawnAt_{};
     std::array<double, roomCapacity> stepTime_{};
     std::array<std::vector<PendingHit>, roomCapacity> pendingHits_;
     std::vector<EventPayload> events_;
