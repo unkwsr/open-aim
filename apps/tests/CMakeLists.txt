@@ -40,6 +40,7 @@ if(NOT AIMVAL_HEADLESS)
     )
     target_include_directories(aimval_tests PRIVATE ../../game/screens)
     target_sources(aimval_tests PRIVATE ui_settings_tests.cpp)
+    target_sources(aimval_tests PRIVATE online_launch_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_player_settings)
     target_sources(aimval_tests PRIVATE
         assets_image_tests.cpp
@@ -71,6 +72,9 @@ target_compile_definitions(aimval_tests PRIVATE
     AV_UPSTREAM_DIR="${PROJECT_SOURCE_DIR}/.upstream/open-aim"
 )
 add_test(NAME aimval_tests COMMAND aimval_tests)
+if(NOT AIMVAL_HEADLESS)
+    add_test(NAME aimval_online_launch COMMAND aimval_tests --test-case=online_launch)
+endif()
 add_test(NAME aimval_map_collision COMMAND aimval_tests --check-map-collision)
 set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain
     LABELS slow)

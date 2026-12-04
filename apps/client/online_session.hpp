@@ -22,10 +22,13 @@ struct RoomConnection {
 };
 
 [[nodiscard]] nlohmann::json duel_lobby_request(const std::filesystem::path& root,
-                                                const nlohmann::json& command);
-[[nodiscard]] RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request);
+                                                const nlohmann::json& command,
+                                                std::wstring_view lobby_override);
+[[nodiscard]] RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request,
+                                          std::wstring_view lobby_override);
 [[nodiscard]] RoomConnection renew_room_token(const std::filesystem::path& root,
-                                              RoomConnection connection);
+                                              RoomConnection connection,
+                                              std::wstring_view lobby_override);
 
 class OnlineSession {
 public:
