@@ -112,10 +112,24 @@ meshes in `Levels/AK_Ninja_Lv3_Skin.json` under `VFX Meshes`:
   before packing (`boneLocal` in `tools/skins/lib/ninja-vfx.cjs`). Without that the skeleton root
   transform rotates the mesh away from the gun.
 
-Two things still separate the port from the reference: the FXC timelines are not decoded, so the
-water appear, dissolve, scan and wave direction curves are not sampled, and the parent
-`_Core/Materials/SpecialMaterials/Ninja` materials are needed for the exact liquid and crystal
-math. The profile now extracts that folder and `_Core/Materials/SpecialMaterials/Tiger`.
+One-shot effects accept two timing fields from the cooked FXC timeline:
+
+```json
+{ "on": ["equip"], "lifetime": 1.35, "delay": 0.42,
+  "fade": { "in": [0.42, 0.55], "out": [0.82, 0.98] } }
+```
+
+`delay` is seconds after the event. The fade windows are seconds relative to the delay and shape
+the effect alpha with a smoothstep. `body-water` uses the equip `Water_Appear` and `Water_Dissolve`
+keys from `FXC_AK_Ninja_Equip_Lv3.json`. The rest of that timeline (`Water_Scan_UV`,
+`Water_Scan_Width`, `Water_Dir`, `Decal_Opacity`) is extracted but not sampled yet.
+
+The old camera-facing water cards were removed from the level list. The inspect waves are mesh
+particles with a first-pass 1.2 s delay; the exact inspect timeline keys are still to be wired.
+Two things still separate the port from the reference: the FXC material timelines are only partly
+sampled, and the parent `_Core/Materials/SpecialMaterials/Ninja` materials are needed for the exact
+liquid and crystal math. The profile now extracts that folder and
+`_Core/Materials/SpecialMaterials/Tiger`.
 
 When iterating on a descriptor, remember that the client reads `data/skins` from its build output,
 not from the repository root. Rebuild, or copy `data/skins/<family>.vfx.json` and `registry.json`

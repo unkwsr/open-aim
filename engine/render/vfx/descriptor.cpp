@@ -230,6 +230,12 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         }
         effect.no_depth = read(spec, "noDepth", false);
         effect.lifetime = read(spec, "lifetime", 0.f);
+        effect.delay = read(spec, "delay", 0.f);
+        if (spec.contains("fade")) {
+            const auto& fade = spec.at("fade");
+            effect.fade_in = vec2(fade, "in", {0, 0});
+            effect.fade_out = vec2(fade, "out", {0, 0});
+        }
         effect.extent = vec2(spec, "extent", {1, 1});
         effect.pivot = read(spec, "pivot", 0.f);
         effect.axis = read<std::string>(spec, "axis", "");

@@ -80,21 +80,6 @@ function source(actorx, relative) {
   return file;
 }
 
-const water = {
-  type: 'sprite',
-  bone: 'Muzzle',
-  location: [-48, 0, 0],
-  extent: [44, 30],
-  alpha: 0.42,
-  layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.55, 0.95], scroll: [-0.5, 0.15], power: 1 }],
-  distort: { texture: prefix + 'water-noise.png', scale: [0.55, 0.55], scroll: [0.3, 0.2], strength: 0.05 },
-  color: {
-    standard: { rgb: [0.6, 1.2, 2.0], lut: prefix + 'lut03.png', exponent: 1.2, rampFloor: false }
-  },
-  on: ['equip'],
-  lifetime: 0.62
-};
-
 const descriptor = {
   skin: 'kuronami-vandal',
   bloom: { threshold: 1.0, strength: 0.45, smoothness: 0.1, size: 0.4 },
@@ -103,11 +88,10 @@ const descriptor = {
     vfx: [
       'body-water', 'equip-wave-02', 'equip-wave-05', 'equip-trail-01',
       'idle-shimmer',
-      'equip-water', 'equip-water-back', 'equip-glow', 'equip-charge', 'equip-mag', 'equip-reflex',
+      'equip-glow', 'equip-charge', 'equip-mag', 'equip-reflex',
       'muzzle-flash', 'muzzle-splash', 'muzzle-glow',
       'reload-impact', 'reload-shuriken', 'reload-mag', 'reload-charge',
-      'inspect-wave-01', 'inspect-wave-02', 'inspect-wave-03',
-      'inspect-swirl', 'inspect-shuriken'
+      'inspect-wave-01', 'inspect-wave-02', 'inspect-wave-03', 'inspect-shuriken'
     ],
     finisher: []
   },
@@ -117,8 +101,8 @@ const descriptor = {
       // attached to Root at Pitch 90 / Yaw -90 / Roll -180. This is the water volume that
       // wraps the cosmetic body, separate from the AK_Ninja_Water_MI primitives in the gun mesh.
       type: 'mesh', mesh: 'water-shell', bone: 'Root',
-      location: [0, 0, 0], rotation: [0, 0, 0], size: [1.06, 1.06, 1.06],
-      alpha: 0.3, cull: 'back',
+      location: [0, 0, 0], rotation: [0, 0, 0], size: [1.04, 1.04, 1.04],
+      alpha: 0.42, cull: 'back',
       layers: [
         { texture: prefix + 'liquid-mask.png', scale: [2.5, 1.8], scroll: [0.05, 0.25], power: 1.1 },
         { texture: prefix + 'liquid-wave.png', scale: [4, 3], scroll: [-0.1, 0.9], power: 0.5, multiply: false }
@@ -132,7 +116,8 @@ const descriptor = {
           rampFloor: false
         }
       },
-      on: ['equip'], lifetime: 1.35
+      on: ['equip'], lifetime: 1.35,
+      fade: { in: [0.42, 0.55], out: [0.82, 0.98] }
     },
     'equip-wave-02': {
       type: 'mesh', mesh: 'equip-wave-02', bone: 'Root', size: [1, 1, 1],
@@ -142,7 +127,7 @@ const descriptor = {
         { texture: prefix + 'mage-water.png', scale: [0.4, 0.8], scroll: [1, 0], power: 0.8, multiply: false }
       ],
       color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['equip'], lifetime: 0.5
+      on: ['equip'], lifetime: 0.5, fade: { in: [0.05, 0.15], out: [0.35, 0.5] }
     },
     'equip-wave-05': {
       type: 'mesh', mesh: 'equip-wave-05', bone: 'Root', size: [1, 1, 1],
@@ -152,7 +137,7 @@ const descriptor = {
         { texture: prefix + 'mage-water.png', scale: [0.4, 0.8], scroll: [1, 0], power: 0.8, multiply: false }
       ],
       color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['equip'], lifetime: 0.5
+      on: ['equip'], lifetime: 0.5, fade: { in: [0.05, 0.15], out: [0.35, 0.5] }
     },
     'equip-trail-01': {
       type: 'mesh', mesh: 'equip-trail-01', bone: 'Root', size: [1, 1, 1],
@@ -162,28 +147,28 @@ const descriptor = {
         { texture: prefix + 'mage-water.png', scale: [0.4, 0.8], scroll: [1, 0], power: 0.7, multiply: false }
       ],
       color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['equip'], lifetime: 0.6
+      on: ['equip'], lifetime: 0.6, fade: { in: [0.05, 0.15], out: [0.4, 0.6] }
     },
     'inspect-wave-01': {
       type: 'mesh', mesh: 'inspect-wave-01', bone: 'Root', size: [1, 1, 1],
       alpha: 0.55,
       layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [0.6, 0], power: 1 }],
       color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['inspect'], lifetime: 3.4
+      on: ['inspect'], lifetime: 1.0, delay: 1.2, fade: { in: [0, 0.12], out: [0.6, 1.0] }
     },
     'inspect-wave-02': {
       type: 'mesh', mesh: 'inspect-wave-02', bone: 'Root', size: [1, 1, 1],
       alpha: 0.5,
       layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [0.5, 0], power: 1 }],
       color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['inspect'], lifetime: 3.4
+      on: ['inspect'], lifetime: 1.0, delay: 1.2, fade: { in: [0, 0.12], out: [0.6, 1.0] }
     },
     'inspect-wave-03': {
       type: 'mesh', mesh: 'inspect-wave-03', bone: 'Root', size: [1, 1, 1],
       alpha: 0.5,
       layers: [{ texture: prefix + 'gradient3soft.png', scale: [0.54, 1], scroll: [0.7, 0], power: 1 }],
       color: { standard: { rgb: [1.33, 1.84, 2.2] } },
-      on: ['inspect'], lifetime: 3.4
+      on: ['inspect'], lifetime: 1.0, delay: 1.2, fade: { in: [0, 0.12], out: [0.6, 1.0] }
     },
     'idle-shimmer': {
       type: 'sprite', bone: 'Muzzle', location: [-46, 0, 0], extent: [32, 22], alpha: 0.10,
@@ -191,15 +176,6 @@ const descriptor = {
       distort: { texture: prefix + 'water-noise.png', scale: [0.5, 0.5], scroll: [0.2, 0.1], strength: 0.03 },
       color: { standard: { rgb: [0.35, 0.7, 1.1], lut: prefix + 'lut03.png', exponent: 1.2, rampFloor: false } },
       on: ['idle']
-    },
-    'equip-water': water,
-    'equip-water-back': {
-      ...water,
-      location: [-32, 0, 0],
-      extent: [38, 26],
-      alpha: 0.28,
-      layers: [{ texture: prefix + 'trailmask4.png', scale: [0.8, 1.0], scroll: [-0.6, 0.0] }],
-      lifetime: 0.7
     },
     'equip-glow': {
       type: 'sprite', bone: 'Muzzle', location: [-28, 0, 0], extent: [18, 18], alpha: 0.28,
@@ -275,13 +251,6 @@ const descriptor = {
       alpha: 0.9, cull: 'back', vertexColor: true, noDepth: true,
       layers: [{ texture: prefix + 'trailmask4.png', scale: [1, 1], scroll: [0.2, 0.1] }],
       color: { standard: { rgb: [2.5, 5.0, 8.0], lut: prefix + 'lut06.png', exponent: 1.0, rampFloor: false } },
-      on: ['inspect'], lifetime: 2.5
-    },
-    'inspect-swirl': {
-      type: 'sprite', bone: 'Muzzle', location: [-40, 0, 6], extent: [22, 34], alpha: 0.28,
-      layers: [{ texture: prefix + 'gradient3soft.png', scale: [1.2, 1.8], rotate: 0.25, scroll: [-0.8, 0.1] }],
-      distort: { texture: prefix + 'water-noise.png', scale: [0.5, 0.5], scroll: [0.3, 0.2], strength: 0.06 },
-      color: { standard: { rgb: [0.7, 1.5, 2.6], lut: prefix + 'lut03.png', exponent: 1.1, rampFloor: false } },
       on: ['inspect'], lifetime: 2.5
     }
   }

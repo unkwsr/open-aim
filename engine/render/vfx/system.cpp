@@ -217,6 +217,38 @@ glm::vec3 axis_vector(std::string_view axis)
          : axis == "z" ? glm::vec3{0, 0, 1} : glm::vec3{0};
 }
 
+float smooth_window(float edge0, float edge1, float x)
+{
+    if (edge1 <= edge0) {
+        return 1.f;
+    }
+    const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
+bool timed_active(const Effect& effect, float seconds)
+{
+    if (seconds < 0) {
+        return false;
+    }
+    return seconds >= effect.delay && seconds <= effect.delay + effect.lifetime;
+}
+
+// The remaining fraction of a one-shot effect after its delay, shaped by the optional fade
+// windows from the cooked FXC timeline.
+float timed_life(const Effect& effect, float seconds)
+{
+    const float local = seconds - effect.delay;
+    float life = 1.f - local / (std::max)(effect.lifetime, 1e-4f);
+    if (effect.fade_in.y > effect.fade_in.x) {
+        life *= smooth_window(effect.fade_in.x, effect.fade_in.y, local);
+    }
+    if (effect.fade_out.y > effect.fade_out.x) {
+        life *= 1.f - smooth_window(effect.fade_out.x, effect.fade_out.y, local);
+    }
+    return std::clamp(life, 0.f, 1.f);
+}
+
 
 }
 
@@ -462,25 +494,17 @@ std::vector<Placement> System::placements(const Frame& frame) const
             placement.active = frame.ads > 0;
             placement.life = frame.ads;
         } else if (effect.on_fire && !effect.on_idle) {
-            placement.active =
-                frame.fire_seconds >= 0 && frame.fire_seconds <= effect.lifetime;
-            placement.life =
-                1 - frame.fire_seconds / (std::max)(effect.lifetime, 1e-4f);
+            placement.active = timed_active(effect, frame.fire_seconds);
+            placement.life = timed_life(effect, frame.fire_seconds);
         } else if (effect.on_equip && !effect.on_idle) {
-            placement.active =
-                frame.equip_seconds >= 0 && frame.equip_seconds <= effect.lifetime;
-            placement.life =
-                1 - frame.equip_seconds / (std::max)(effect.lifetime, 1e-4f);
+            placement.active = timed_active(effect, frame.equip_seconds);
+            placement.life = timed_life(effect, frame.equip_seconds);
         } else if (effect.on_reload && !effect.on_idle) {
-            placement.active =
-                frame.reload_seconds >= 0 && frame.reload_seconds <= effect.lifetime;
-            placement.life =
-                1 - frame.reload_seconds / (std::max)(effect.lifetime, 1e-4f);
+            placement.active = timed_active(effect, frame.reload_seconds);
+            placement.life = timed_life(effect, frame.reload_seconds);
         } else if (effect.on_inspect && !effect.on_idle) {
-            placement.active =
-                frame.inspect_seconds >= 0 && frame.inspect_seconds <= effect.lifetime;
-            placement.life =
-                1 - frame.inspect_seconds / (std::max)(effect.lifetime, 1e-4f);
+            placement.active = timed_active(effect, frame.inspect_seconds);
+            placement.life = timed_life(effect, frame.inspect_seconds);
         }
         const int bone = find_effect_bone(frame.bones, effect.bone);
         if (bone < 0) {
@@ -545,25 +569,25 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             }
             life = frame.ads;
         } else if (effect.on_fire && !effect.on_idle) {
-            if (frame.fire_seconds < 0 || frame.fire_seconds > effect.lifetime) {
+            if (!timed_active(effect, frame.fire_seconds)) {
                 continue;
             }
-            life = 1 - frame.fire_seconds / (std::max)(effect.lifetime, 1e-4f);
+            life = timed_life(effect, frame.fire_seconds);
         } else if (effect.on_equip && !effect.on_idle) {
-            if (frame.equip_seconds < 0 || frame.equip_seconds > effect.lifetime) {
+            if (!timed_active(effect, frame.equip_seconds)) {
                 continue;
             }
-            life = 1 - frame.equip_seconds / (std::max)(effect.lifetime, 1e-4f);
+            life = timed_life(effect, frame.equip_seconds);
         } else if (effect.on_reload && !effect.on_idle) {
-            if (frame.reload_seconds < 0 || frame.reload_seconds > effect.lifetime) {
+            if (!timed_active(effect, frame.reload_seconds)) {
                 continue;
             }
-            life = 1 - frame.reload_seconds / (std::max)(effect.lifetime, 1e-4f);
+            life = timed_life(effect, frame.reload_seconds);
         } else if (effect.on_inspect && !effect.on_idle) {
-            if (frame.inspect_seconds < 0 || frame.inspect_seconds > effect.lifetime) {
+            if (!timed_active(effect, frame.inspect_seconds)) {
                 continue;
             }
-            life = 1 - frame.inspect_seconds / (std::max)(effect.lifetime, 1e-4f);
+            life = timed_life(effect, frame.inspect_seconds);
         }
         const auto bone = find_effect_bone(frame.bones, effect.bone);
         if (bone < 0) {

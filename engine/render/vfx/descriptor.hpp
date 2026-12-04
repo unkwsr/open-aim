@@ -128,6 +128,10 @@ struct Effect {
     bool on_inspect{};
     bool no_depth{};        // draw over the gun, for a water orb held in front of it
     float lifetime{};       // seconds, for fire, equip, reload and inspect effects
+    float delay{};          // seconds after the event before the effect becomes active
+    // Fade windows in seconds relative to delay. Zero width leaves that end unfaded.
+    glm::vec2 fade_in{0};
+    glm::vec2 fade_out{0};
     // Sprite and beam only. A beam is a strip of `length` by `width` cm, pivoting at one end and
     // turning about its axis to face the camera. A sprite faces the camera.
     glm::vec2 extent{1};
