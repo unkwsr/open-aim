@@ -84,7 +84,8 @@ struct EventBatch {
     std::vector<RoomEvent> events;
 };
 
-void write_events(Writer& writer, std::uint64_t through, std::span<const RoomEvent> events);
+std::size_t write_events(Writer& writer, std::uint64_t through, std::span<const RoomEvent> events,
+                         std::size_t eventBytes);
 [[nodiscard]] bool read_events(Reader& reader, Tick tick, std::uint32_t generation,
                                EventBatch& batch);
 

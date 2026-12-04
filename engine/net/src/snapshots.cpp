@@ -53,7 +53,7 @@ const Snapshot* SnapshotHistory::find(std::uint64_t sequence) const
 
 std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
                             const SnapshotHistory& history, std::uint64_t eventThrough,
-                            std::span<const RoomEvent> events)
+                            std::span<const RoomEvent> events, std::size_t* eventsWritten)
 {
     const auto* prior = history.find(baseline);
     if (!prior || prior->generation != snapshot.generation) {
@@ -64,7 +64,6 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
     writer.put(snapshot.tick);
     writer.put(baseline);
     writer.put(snapshot.generation);
-    write_events(writer, eventThrough, events);
     const auto maskIndex = writer.data.size();
     writer.put(Mask{});
     Mask bit = 1;
@@ -112,6 +111,16 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         writer.put(d.votes);
         writer.put(d.flags);
     }
+    constexpr auto eventHeader = sizeof(eventThrough) + sizeof(std::uint8_t);
+    constexpr std::size_t reservedBytes = 32;
+    const auto baseSize = writer.data.size() + eventHeader;
+    const auto eventBytes = baseSize < maxSealedBody - reservedBytes
+        ? maxSealedBody - reservedBytes - baseSize : 0;
+    Writer encodedEvents;
+    const auto count = write_events(encodedEvents, eventThrough, events, eventBytes);
+    if (eventsWritten) *eventsWritten = count;
+    writer.data.insert(sizeof(snapshot.tick) + sizeof(baseline) + sizeof(snapshot.generation),
+                       encodedEvents.data);
     return writer.data;
 }
 

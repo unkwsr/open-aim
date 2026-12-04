@@ -15,6 +15,9 @@ inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
 inline constexpr std::string_view gameUdpVersion = "AV3";
 inline constexpr std::string_view adminProtocolVersion = "AV1";
+inline constexpr std::size_t sealedOverhead = gameUdpVersion.size() + sizeof(std::uint8_t)
+    + 3 * sizeof(std::uint64_t) + 16;
+inline constexpr std::size_t maxSealedBody = maxDatagram - sealedOverhead;
 using Tick = std::uint64_t;
 using Tag = std::array<char, 16>;
 

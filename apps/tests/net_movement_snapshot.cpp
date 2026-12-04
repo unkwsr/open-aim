@@ -45,7 +45,7 @@ TEST_CASE("movement snapshots preserve replay fields and one-bit position change
     CHECK_FALSE(decode_snapshot(nonfinite, history));
 }
 
-TEST_CASE("Two full player deltas and the largest event burst fit the UDP budget")
+TEST_CASE("Two full player deltas pack the largest event burst across the UDP budget")
 {
     Snapshot snapshot{90};
     snapshot.generation = 5;
@@ -62,20 +62,29 @@ TEST_CASE("Two full player deltas and the largest event burst fit the UDP budget
     std::array<RoomEvent, maxEventsPerSnapshot> events;
     for (std::size_t i = 0; i < events.size(); ++i) {
         events[i] = {10 + i, 90, 0, 5, KillEvent{1, 0, 10000, 5000, true,
-                                               std::string(32, 'w'), std::string(32, 's')}};
+                                               std::string(33, 'w'), std::string(32, 's')}};
     }
     const SnapshotHistory history;
-    const auto payload = encode_snapshot(snapshot, 0, history, 9, events);
+    std::size_t written = 0;
+    const auto payload = encode_snapshot(snapshot, 0, history, 9, events, &written);
     const auto datagram = seal(Kind::snapshot, {1, 2, 0}, payload, random_tag());
     CAPTURE(datagram.size());
-    CHECK(datagram.size() <= 1024);
+    CHECK(datagram.size() <= maxDatagram - 32);
 
     Reader reader(payload);
     EventBatch batch;
     CHECK(decode_snapshot(reader, history, &batch) == snapshot);
-    REQUIRE(batch.events.size() == events.size());
-    CHECK(batch.events == std::vector<RoomEvent>(events.begin(), events.end()));
+    REQUIRE(written == events.size() - 1);
+    REQUIRE(batch.events.size() == written);
+    for (auto& event : events) std::get<KillEvent>(event.payload).weapon.resize(32);
+    CHECK(batch.events == std::vector<RoomEvent>(events.begin(), events.begin() + written));
     CHECK(batch.through == 9);
+
+    const auto next = encode_snapshot(snapshot, 0, history, 9 + written,
+                                      std::span(events).subspan(written));
+    Reader nextReader(next);
+    CHECK(decode_snapshot(nextReader, history, &batch) == snapshot);
+    CHECK(batch.events == std::vector<RoomEvent>{events.back()});
 
     reader = Reader(payload);
     Tick tick = 0;

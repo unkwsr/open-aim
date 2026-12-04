@@ -645,10 +645,11 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
             const auto count = std::min(events.size(), room.events.size() - start);
             for (std::size_t event = 0; event < count; ++event)
                 events[event] = room.events[start + event];
-            peer.lastEventSent = std::max(peer.lastEventSent, through + count);
             const auto baseline = peer.eventAck < retiredThrough ? 0 : peer.snapshotAck;
+            std::size_t written = 0;
             const auto body = encode_snapshot(view, baseline, peer.snapshots, through,
-                                              std::span(events).first(count));
+                                              std::span(events).first(count), &written);
+            peer.lastEventSent = std::max(peer.lastEventSent, through + written);
             peer.snapshots.save(sequence, view);
             const Header header{peer.session, sequence, peer.received.newest()};
             sendPeer(peer.endpoint, seal(Kind::snapshot, header, body, peer.key));

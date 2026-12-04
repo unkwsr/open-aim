@@ -126,15 +126,15 @@ bool Cookies::verify(UdpEndpoint peer, const Challenge& proof, Tick now, Kind ki
 
 std::string seal(Kind kind, Header header, std::string_view body, const Tag& key)
 {
+    if (body.size() > maxSealedBody) {
+        throw std::length_error("AimVal datagram exceeds the wire limit");
+    }
     auto writer = message(kind);
     writer.put(header.session);
     writer.put(header.sequence);
     writer.put(header.ack);
     writer.data.append(body);
     writer.put(mac(bytes(key), writer.data));
-    if (writer.data.size() > maxDatagram) {
-        throw std::length_error("AimVal datagram exceeds the wire limit");
-    }
     return writer.data;
 }
 

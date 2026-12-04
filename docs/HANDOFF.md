@@ -528,7 +528,7 @@ Done:
   `docs/TRACES.md`. Upstream simulates at a fixed 128 Hz.
 - F1 PvP uses Online to host and join code rooms in the Windows client. The launcher forwards
   invite links. Rooms use 128 Hz movement, client prediction, delta snapshots and rewind against
-  the rendered opponent. The client and server use AV2 authenticated UDP. The encrypted transport
+  the rendered opponent. The client and server use AV3 authenticated UDP. The encrypted transport
   and a two-human playtest remain open. See `tools/server/rooms.md`.
 - Lobby: systemd unit `aimval-lobby` on `minecraft-server` (`/opt/aimval`, port 7410), public at
   `https://bambooz.dev/aimval/lobby/`. Its secret is in `/etc/aimval/lobby.env` and in

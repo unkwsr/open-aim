@@ -6,6 +6,31 @@
 using namespace av::net;
 using av::sim::MoveButton;
 
+TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
+{
+    MoveBatch batch;
+    batch.count = moveRedundancy;
+    batch.eventAck = 0x100000000ULL;
+    for (std::size_t i = 0; i < batch.count; ++i) {
+        auto& move = batch.moves[i];
+        move.tick = 100 - i;
+        move.shotCount = static_cast<std::uint8_t>(move.shots.size());
+        for (auto& view : batch.views[i]) view = ShotView{81, 2, 3, 4};
+    }
+    const Header header{1, 2, 3};
+    const Tag key{};
+    const auto packet = seal(Kind::input, header, encode_moves(batch), key);
+    CHECK(packet.size() <= maxDatagram - 32);
+    Header opened;
+    Reader payload("");
+    REQUIRE(open(Kind::input, packet, key, opened, payload));
+    const auto decoded = decode_moves(payload);
+    REQUIRE(decoded);
+    CHECK(decoded->eventAck == batch.eventAck);
+    CHECK(decoded->count == batch.count);
+    CHECK(decoded->views == batch.views);
+}
+
 TEST_CASE("redundant inputs fill gaps and only continue held inputs on missing moves")
 {
     MoveQueue queue;
