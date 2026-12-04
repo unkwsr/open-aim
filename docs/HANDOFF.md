@@ -57,6 +57,10 @@ Upstream sync: `node tools/upstream/sync.mjs --fetch` printed `Up to date at f74
 Commands and results:
 
 - `node tools/upstream/sync.mjs --fetch`: `Up to date at f74986c5b7`.
+- `node tools/upstream/sync.mjs --from 673db92 --to f74986c`: 19 commits, 438 files,
+  5 drills (0 problems), 3 maps and 8 bundle changes. The new removed path section rendered,
+  the unclassified and weak pair sections stayed empty, and the temporary report was deleted
+  after the read so `docs/sync` keeps only the real 1.4.0 to 1.4.3 example.
 - `node tools/upstream/sync.mjs --accept --to 6892af2`: exit 1, `not a descendant of the lock`;
   `upstream.lock.json` unchanged.
 - `node tools/parity/check.mjs`: 61 rows (36 done, 16 in-progress, 5 todo, 3 provisional,
