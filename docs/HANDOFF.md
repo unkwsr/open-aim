@@ -1,5 +1,12 @@
 # Handoff
 
+## Visual parity sections 4 and 5 checks
+
+- Audit on `b641eab`: both pass on code. Captures and scripts are outside the repo in the run's `captures\vp-check` folder.
+- Section 5: Yellow (Deuteranopia) exact mode samples RGB (255, 236, 3) over 245 outline pixels at 1920x1080, matching `#FFEC03`. HDR mode samples (247, 232, 157). Not sampled: Protanopia and both 2560x1440 captures (no opponent in view).
+- Section 4: measured at 1920x1080, pitch 113, slot 93, icon 45, charge 96x20, row left 734, icon center y 1018, charge top y 1042, key center y 1066; at 2560x1440 the same layout scaled by 4/3. All match the spec table, and the key labels do not overlap the charge bar.
+- Open lows: `render.yellow_outline_hdr` and `hud.ability_layout` are environment switches only; HDR on applies ACES to the whole body.
+
 ## Visual parity section 1 shadow audit
 
 - `c197170` gates drill and Creator agent instances on a loaded agent pack. Primitive targets keep their fallback geometry and no longer cast humanoid capsule shadows.
