@@ -6,6 +6,7 @@
         body {
             width: 100%;
             height: 100%;
+            box-sizing: border-box;
             display: flex;
             align-items: center;
             justify-content: flex-end;
@@ -31,14 +32,14 @@
             flex-direction: row;
             align-items: center;
             justify-content: center;
-            font-size: 10px;
+            font-size: 9pt;
             color: #ECE8E1BF;
         }
         #cr-killer-agent {
             margin-left: 5px;
         }
         #cr-killer-name {
-            font-size: 14px;
+            font-size: 14pt;
             font-weight: bold;
             color: #ECE8E1;
             letter-spacing: 1px;
@@ -68,7 +69,7 @@
             transform: scaleX(-1);
         }
         .cr-decal-bar {
-            width: 230px;
+            width: 250px;
             height: 3px;
             background-color: #ECE8E1;
         }
@@ -80,8 +81,8 @@
             flex: 1;
         }
         .cr-col-side {
-            width: 88px;
-            font-size: 10px;
+            width: 80px;
+            font-size: 9pt;
             color: #ECE8E1A6;
         }
         .cr-col-left { text-align: left; }
@@ -89,19 +90,22 @@
         .cr-col-center {
             flex: 1;
             text-align: center;
-            font-size: 12px;
+            font-size: 12pt;
             font-weight: bold;
             color: #ECE8E1;
         }
         #cr-body {
             background-color: #1E23283F;
+            display: flex;
+            flex-direction: column;
         }
-        #cr-row {
+        .cr-row {
             height: 59px;
             background-color: #0F192366;
             display: flex;
             flex-direction: row;
             align-items: center;
+            margin-bottom: 2px;
         }
         .cr-bar-out {
             width: 3px;
@@ -114,16 +118,16 @@
             background-color: #FF4655D9;
         }
         .cr-dmg-out {
-            width: 42px;
+            width: 60px;
             text-align: center;
-            font-size: 15px;
+            font-size: 16pt;
             font-weight: bold;
             color: #ECE8E1;
         }
         .cr-dmg-in {
-            width: 42px;
+            width: 60px;
             text-align: center;
-            font-size: 15px;
+            font-size: 16pt;
             font-weight: bold;
             color: #FF4655;
         }
@@ -138,23 +142,23 @@
             justify-content: center;
             width: 14px;
             text-align: center;
-            font-size: 10px;
+            font-size: 9pt;
             color: #ECE8E1;
-            line-height: 1.25;
+            line-height: 1.2;
         }
         .cr-doll {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            width: 24px;
+            width: 20px;
             height: 45px;
         }
         .cr-doll-out { margin-left: 3px; }
         .cr-doll-in { margin-right: 3px; }
-        .cr-doll-head { width: 7px; height: 7px; image-color: #ECE8E1; }
-        .cr-doll-body { width: 22px; height: 14px; margin-top: 1px; image-color: #ECE8E1; }
-        .cr-doll-legs { width: 13px; height: 22px; margin-top: 1px; image-color: #ECE8E1; }
+        .cr-doll-head { width: 6px; height: 6px; image-color: #ECE8E1; }
+        .cr-doll-body { width: 20px; height: 20px; margin-top: 0px; image-color: #ECE8E1; }
+        .cr-doll-legs { width: 11.5px; height: 23px; margin-top: -2px; image-color: #ECE8E1; }
         .cr-doll-hit { image-color: #FF4655; }
         .cr-center {
             flex: 1;
@@ -162,38 +166,38 @@
             flex-direction: row;
             align-items: center;
             justify-content: center;
-            padding: 0 4px;
+            padding: 0 2px;
         }
-        #cr-opp-portrait {
-            width: 46px;
-            height: 46px;
+        .cr-opp-portrait {
+            width: 58px;
+            height: 58px;
         }
         .cr-opp-meta {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            margin-left: 6px;
+            margin-left: 4px;
         }
-        #cr-opp-weapon {
-            height: 22px;
-            max-width: 92px;
+        .cr-opp-weapon {
+            max-width: 120px;
+            max-height: 28px;
             transform: scaleX(-1);
         }
-        #cr-opp-name {
-            font-size: 10px;
+        .cr-opp-name {
+            font-size: 10pt;
             color: #ECE8E1BF;
             margin-top: 2px;
         }
         #cr-footer {
             background-color: #0F192399;
-            padding: 4px 10px;
+            padding: 4px 8px;
             margin-top: 2px;
             display: flex;
             flex-direction: row;
             justify-content: space-between;
             align-items: center;
-            font-size: 10px;
+            font-size: 9pt;
             color: #ECE8E180;
         }
     </style>
@@ -203,9 +207,9 @@
         <div id="killed-by-header">
             <div id="killed-by-sub">
                 <span>KILLED BY</span>
-                <span id="cr-killer-agent">KAY/O</span>
+                <span id="cr-killer-agent"></span>
             </div>
-            <div id="cr-killer-name">KAY/O</div>
+            <div id="cr-killer-name"></div>
         </div>
         <div id="cr-column-header">
             <div id="cr-decal-row">
@@ -219,48 +223,10 @@
                 <span class="cr-col-side cr-col-right">INCOMING</span>
             </div>
         </div>
-        <div id="cr-body">
-            <div id="cr-row">
-                <div class="cr-bar-out"></div>
-                <div id="cr-dealt-total" class="cr-dmg-out">120</div>
-                <div class="cr-hits-group">
-                    <div class="cr-hit-nums">
-                        <span id="cr-dealt-head">0</span>
-                        <span id="cr-dealt-body">3</span>
-                        <span id="cr-dealt-legs">0</span>
-                    </div>
-                    <div class="cr-doll cr-doll-out">
-                        <img id="cr-dealt-head-img" class="cr-doll-head" src="/ui/hud/combat_report/paperdoll_head.png"/>
-                        <img id="cr-dealt-body-img" class="cr-doll-body" src="/ui/hud/combat_report/paperdoll_body.png"/>
-                        <img id="cr-dealt-legs-img" class="cr-doll-legs" src="/ui/hud/combat_report/paperdoll_legs.png"/>
-                    </div>
-                </div>
-                <div class="cr-center">
-                    <img id="cr-opp-portrait" src="/ui/hud/combat_report/agent_kayo.png"/>
-                    <div class="cr-opp-meta">
-                        <img id="cr-opp-weapon" src="/ui/hud/combat_report/weapon_vandal.png"/>
-                        <span id="cr-opp-name">KAY/O</span>
-                    </div>
-                </div>
-                <div class="cr-hits-group">
-                    <div class="cr-doll cr-doll-in">
-                        <img id="cr-taken-head-img" class="cr-doll-head" src="/ui/hud/combat_report/paperdoll_head.png"/>
-                        <img id="cr-taken-body-img" class="cr-doll-body" src="/ui/hud/combat_report/paperdoll_body.png"/>
-                        <img id="cr-taken-legs-img" class="cr-doll-legs" src="/ui/hud/combat_report/paperdoll_legs.png"/>
-                    </div>
-                    <div class="cr-hit-nums">
-                        <span id="cr-taken-head">1</span>
-                        <span id="cr-taken-body">0</span>
-                        <span id="cr-taken-legs">0</span>
-                    </div>
-                </div>
-                <div id="cr-taken-total" class="cr-dmg-in">160</div>
-                <div class="cr-bar-in"></div>
-            </div>
-        </div>
+        <div id="cr-body"></div>
         <div id="cr-footer">
-            <span id="cr-killer-hp">64 HP / 25 Armor left</span>
-            <span id="cr-killer-weapon">Vandal</span>
+            <span id="cr-killer-hp"></span>
+            <span id="cr-killer-weapon"></span>
         </div>
     </div>
 </body>

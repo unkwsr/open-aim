@@ -115,31 +115,59 @@ void PlayerScreens::update_combat_report()
         return;
     }
     const auto& r = menus_.combat_report();
-    set_text(document_, "cr-killer-agent", markup(r.killer_agent.empty() ? "KAY/O" : r.killer_agent));
-    set_text(document_, "cr-killer-name", markup(r.killer_name.empty() ? "KAY/O" : r.killer_name));
-    set_text(document_, "cr-opp-name", markup(r.killer_name.empty() ? "KAY/O" : r.killer_name));
-    set_text(document_, "cr-killer-hp",
-             std::format("{} HP / {} Armor left", r.killer_health, r.killer_armor));
-    set_text(document_, "cr-killer-weapon", markup(r.killer_weapon.empty() ? "Vandal" : r.killer_weapon));
-    set_text(document_, "cr-dealt-total", std::to_string(r.damage_dealt));
-    set_text(document_, "cr-dealt-head", std::to_string(r.hits_dealt.head));
-    set_text(document_, "cr-dealt-body", std::to_string(r.hits_dealt.body));
-    set_text(document_, "cr-dealt-legs", std::to_string(r.hits_dealt.legs));
-    set_text(document_, "cr-taken-total", std::to_string(r.damage_taken));
-    set_text(document_, "cr-taken-head", std::to_string(r.hits_taken.head));
-    set_text(document_, "cr-taken-body", std::to_string(r.hits_taken.body));
-    set_text(document_, "cr-taken-legs", std::to_string(r.hits_taken.legs));
-    const auto set_hit_class = [&](const char* id, int hits) {
-        if (auto* el = document_->GetElementById(id)) {
-            el->SetClass("cr-doll-hit", hits > 0);
-        }
-    };
-    set_hit_class("cr-dealt-head-img", r.hits_dealt.head);
-    set_hit_class("cr-dealt-body-img", r.hits_dealt.body);
-    set_hit_class("cr-dealt-legs-img", r.hits_dealt.legs);
-    set_hit_class("cr-taken-head-img", r.hits_taken.head);
-    set_hit_class("cr-taken-body-img", r.hits_taken.body);
-    set_hit_class("cr-taken-legs-img", r.hits_taken.legs);
+    set_text(document_, "cr-killer-agent", markup(r.killer_agent_name));
+    set_text(document_, "cr-killer-name", markup(r.killer_player_name));
+    if (r.active) {
+        set_text(document_, "cr-killer-hp",
+                 std::format("{} HP / {} Armor left", r.killer_health, r.killer_armor));
+    } else {
+        set_text(document_, "cr-killer-hp", "");
+    }
+    set_text(document_, "cr-killer-weapon", markup(r.killer_weapon_name));
+
+    std::string rows;
+    for (const auto& opp : r.opponents) {
+        const auto portrait = combat_report_agent_texture(opp.agent_id);
+        const auto weapon = combat_report_weapon_texture(opp.weapon_id);
+        const auto portrait_rml = portrait.empty()
+            ? std::string()
+            : std::format("<img class='cr-opp-portrait' src='{}'/>", portrait);
+        const auto weapon_rml = weapon.empty()
+            ? std::string()
+            : std::format("<img class='cr-opp-weapon' src='{}'/>", weapon);
+        const auto hit_class = [](int hits) { return hits > 0 ? " cr-doll-hit" : ""; };
+        rows += std::format(
+            "<div class='cr-row'>"
+            "<div class='cr-bar-out'></div>"
+            "<div class='cr-dmg-out'>{}</div>"
+            "<div class='cr-hits-group'>"
+            "<div class='cr-hit-nums'><span>{}</span><span>{}</span><span>{}</span></div>"
+            "<div class='cr-doll cr-doll-out'>"
+            "<img class='cr-doll-head{}' src='/ui/hud/combat_report/paperdoll_head.png'/>"
+            "<img class='cr-doll-body{}' src='/ui/hud/combat_report/paperdoll_body.png'/>"
+            "<img class='cr-doll-legs{}' src='/ui/hud/combat_report/paperdoll_legs.png'/>"
+            "</div></div>"
+            "<div class='cr-center'>{}<div class='cr-opp-meta'>{}<span class='cr-opp-name'>{}</span></div></div>"
+            "<div class='cr-hits-group'>"
+            "<div class='cr-doll cr-doll-in'>"
+            "<img class='cr-doll-head{}' src='/ui/hud/combat_report/paperdoll_head.png'/>"
+            "<img class='cr-doll-body{}' src='/ui/hud/combat_report/paperdoll_body.png'/>"
+            "<img class='cr-doll-legs{}' src='/ui/hud/combat_report/paperdoll_legs.png'/>"
+            "</div>"
+            "<div class='cr-hit-nums'><span>{}</span><span>{}</span><span>{}</span></div>"
+            "</div>"
+            "<div class='cr-dmg-in'>{}</div>"
+            "<div class='cr-bar-in'></div>"
+            "</div>",
+            opp.damage_dealt,
+            opp.hits_dealt.head, opp.hits_dealt.body, opp.hits_dealt.legs,
+            hit_class(opp.hits_dealt.head), hit_class(opp.hits_dealt.body), hit_class(opp.hits_dealt.legs),
+            portrait_rml, weapon_rml, markup(opp.player_name),
+            hit_class(opp.hits_taken.head), hit_class(opp.hits_taken.body), hit_class(opp.hits_taken.legs),
+            opp.hits_taken.head, opp.hits_taken.body, opp.hits_taken.legs,
+            opp.damage_taken);
+    }
+    set_text(document_, "cr-body", rows);
 }
 
 void PlayerScreens::set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml)

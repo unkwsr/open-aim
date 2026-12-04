@@ -1,3 +1,4 @@
+#include "av/core/json.hpp"
 #include "av/ui/rml_context.hpp"
 #include "collection_catalog.hpp"
 #include "combat_report.hpp"
@@ -326,13 +327,56 @@ TEST_CASE("combat_report_fixture")
 {
     const auto report = aimval::combat_report_fixture();
     CHECK(report.active);
-    CHECK(report.killer_name == "KAY/O");
-    CHECK(report.killer_agent == "kayo");
-    CHECK(report.killer_weapon == "Vandal");
+    CHECK(report.killer_player_name == "AcePlayer");
+    CHECK(report.killer_agent_id == "kayo");
+    CHECK(report.killer_agent_name == "KAY/O");
+    CHECK(report.killer_weapon_id == "vandal");
+    CHECK(report.killer_weapon_name == "Vandal");
     CHECK(report.killer_health == 64);
     CHECK(report.killer_armor == 25);
-    CHECK(report.damage_dealt == 120);
-    CHECK(report.damage_taken == 160);
-    CHECK(report.hits_dealt.total_hits() == 3);
-    CHECK(report.hits_taken.total_hits() == 1);
+    REQUIRE(report.opponents.size() == 1);
+    const auto& opp = report.opponents[0];
+    CHECK(opp.is_killer);
+    CHECK(opp.damage_dealt == 120);
+    CHECK(opp.damage_taken == 160);
+    CHECK(opp.hits_dealt.total_hits() == 3);
+    CHECK(opp.hits_taken.total_hits() == 1);
+    CHECK(aimval::combat_report_agent_texture("kayo") == "/ui/hud/combat_report/agent_kayo.png");
+    CHECK(aimval::combat_report_agent_texture("unknown").empty());
+    CHECK(aimval::combat_report_weapon_texture("vandal") == "/ui/hud/combat_report/weapon_vandal.png");
+    CHECK(aimval::combat_report_weapon_texture("unknown").empty());
+}
+
+TEST_CASE("combat_report_layout_matches_export")
+{
+    const auto root = fs::path(AV_TEST_SOURCE_ROOT);
+    const auto spec = av::read_json(root / "data" / "ui" / "combat_report.json");
+    std::ifstream rml_stream(root / "game" / "screens" / "documents" / "combat_report.rml");
+    REQUIRE(rml_stream.is_open());
+    const std::string rml((std::istreambuf_iterator<char>(rml_stream)),
+                          std::istreambuf_iterator<char>());
+    const auto& layout = spec.at("layout");
+    const auto& fonts = spec.at("fonts");
+    const auto has = [&](std::string_view token) {
+        CHECK_MESSAGE(rml.find(token) != std::string::npos, "Missing in combat_report.rml: ", token);
+    };
+    has(std::format("padding-right: {}px", layout.at("offsetRight").get<int>()));
+    has(std::format("width: {}px", layout.at("hudWidth").get<int>()));
+    has(std::format("height: {}px", layout.at("killedByHeaderHeight").get<int>()));
+    has(std::format("height: {}px", layout.at("columnHeaderHeight").get<int>()));
+    has(std::format("height: {}px", layout.at("rowHeight").get<int>()));
+    has(std::format("width: {}px", layout.at("portraitSize").get<int>()));
+    has(std::format("max-width: {}px", layout.at("weaponIconMax").at(0).get<int>()));
+    has(std::format("max-height: {}px", layout.at("weaponIconMax").at(1).get<int>()));
+    has(std::format("width: {}px", layout.at("damageTotalBoxWidth").get<int>()));
+    has(std::format("width: {}px", layout.at("paperDollWidth").get<int>()));
+    has(std::format("height: {}px", layout.at("paperDollHeight").get<int>()));
+    has(std::format("width: {}px", layout.at("damageBarWidth").get<int>()));
+    has(std::format("width: {}px", layout.at("headerBarSize").at(0).get<int>()));
+    has(std::format("padding: {}px", layout.at("footerPaddingY").get<int>()));
+    has(std::format("font-size: {}pt", fonts.at("titleSizePt").get<int>()));
+    has(std::format("font-size: {}pt", fonts.at("killerNameSizePt").get<int>()));
+    has(std::format("font-size: {}pt", fonts.at("labelSizePt").get<int>()));
+    has(std::format("font-size: {}pt", fonts.at("opponentNameSizePt").get<int>()));
+    has(std::format("font-size: {}pt", fonts.at("hitCountSizePt").get<int>()));
 }
