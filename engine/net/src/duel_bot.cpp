@@ -1,5 +1,5 @@
 #include "av/net/duel_bot.hpp"
-
+#include "av/net/duels.hpp"
 #include "av/core/json.hpp"
 #include "av/net/map_assets.hpp"
 
@@ -97,7 +97,8 @@ void DuelBot::move_toward(sim::PlayerInput& input, sim::Vec3 delta, double yaw) 
                       axis(std::cos(yaw) * direction.x - std::sin(yaw) * direction.z)};
 }
 
-sim::PlayerInput DuelBot::input(const Client& client, Tick now)
+sim::PlayerInput DuelBot::input(const Client& client, Tick now,
+                                  const sim::ProjectileWorld* world)
 {
     constexpr double radians = pi / 180;
     constexpr double units = 65536 / (2 * pi);
@@ -122,11 +123,16 @@ sim::PlayerInput DuelBot::input(const Client& client, Tick now)
             fighting_ = true;
             fightStart_ = now;
         }
-        if (const auto view = client.remote_view()) {
-            static const auto rules = network_movement_rules();
-            sim::PlayerState opponent;
+        static const auto rules = network_movement_rules();
+        const auto view = client.remote_view();
+        sim::PlayerState opponent;
+        bool canSee = false;
+        if (view) {
             opponent.position = {view->player.x, view->player.y, view->player.z};
             opponent.crouchAmount = view->crouch;
+            canSee = duel_can_see(world, rules, self, opponent);
+        }
+        if (canSee) {
             auto target = rules.interpolate(opponent, opponent, 1).eye;
             target.y -= profile_.headBelowEye;
             const auto wanted = look(target - rules.interpolate(self, self, 1).eye);

@@ -444,6 +444,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             last_spring_pitch_ = view_.pitch;
             ads_toggled_ = false;
             shot_effects_.clear();
+            sight_tracker_.reset();
+            enemy_visible_on_minimap_ = false;
+            round_spawn_ = self->movement.position;
+            round_start_tick_ = snapshot.tick;
             if (audio) audio->reset_equip();
             round_ = round;
         }
@@ -525,6 +529,19 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         }
     }
     shot_effects_.expire(seconds());
+    const auto active_remote = remote_view();
+    bool direct_sight = false;
+    if (active_remote && (!duel || duel->phase == av::net::DuelPhase::fight)) {
+        av::sim::PlayerState viewer = client_.predicted().movement;
+        viewer.view = {view_.yaw * radians, view_.pitch * radians};
+        av::sim::PlayerState target;
+        target.position = {active_remote->player.x, active_remote->player.y,
+                           active_remote->player.z};
+        target.crouchAmount = active_remote->crouch;
+        const auto* world = connection_.terrain ? &connection_.terrain->projectiles : nullptr;
+        direct_sight = av::net::duel_can_see(world, rules_, viewer, target);
+    }
+    enemy_visible_on_minimap_ = sight_tracker_.update(snapshot.tick, direct_sight);
     return fired;
 }
 
@@ -638,8 +655,18 @@ SessionPresentation OnlineSession::presentation(
         h.right_score = duel.score[1 - duel.slot];
         h.timer_seconds = duel.deadline > snapshot.tick
             ? std::ceil((duel.deadline - snapshot.tick) * av::sim::tick_seconds) : 0;
+        const double age = snapshot.tick >= round_start_tick_
+            ? (snapshot.tick - round_start_tick_) * av::sim::tick_seconds : 0.0;
+        if (duel.round != 0 && (duel.phase == av::net::DuelPhase::freeze
+            || (duel.phase == av::net::DuelPhase::fight && age < 2.5))) {
+            h.pulses.push_back({static_cast<float>(round_spawn_.x),
+                                static_cast<float>(round_spawn_.z), 0.f,
+                                static_cast<float>(age), false});
+            h.pulses.push_back({duel.enemyPulse[0] / 1000.f, duel.enemyPulse[1] / 1000.f,
+                                6.0f, static_cast<float>(age), true});
+        }
     }
-    if (remote) {
+    if (remote && enemy_visible_on_minimap_) {
         h.markers.push_back({static_cast<float>(remote->player.x),
                              static_cast<float>(remote->player.z), true});
     }

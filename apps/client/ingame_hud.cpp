@@ -627,6 +627,31 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         constexpr float view_radius_meters = 90.f;
         const float cos_y = std::cos(data.player_yaw);
         const float sin_y = std::sin(data.player_yaw);
+        for (const auto& p : data.pulses) {
+            const float dx = p.x - data.player_x;
+            const float dz = p.z - data.player_z;
+            const float right_m = dx * cos_y - dz * sin_y;
+            const float fwd_m = -dx * sin_y - dz * cos_y;
+            float nx = right_m / view_radius_meters;
+            float ny = -fwd_m / view_radius_meters;
+            const float len = std::hypot(nx, ny);
+            if (len > 0.92f && len > 1e-4f) {
+                nx = nx / len * 0.92f;
+                ny = ny / len * 0.92f;
+            }
+            const ImVec2 pt(mm_cx + nx * radius_px, mm_cy + ny * radius_px);
+            const float phase = std::fmod(std::max(0.f, p.age_seconds), 1.0f);
+            const float fade = 1.0f - phase;
+            const auto alpha = static_cast<int>(std::clamp(fade * 200.f, 0.f, 255.f));
+            const ImU32 col = p.enemy ? IM_COL32(255, 70, 85, alpha) : IM_COL32(86, 232, 184, alpha);
+            if (p.radius_meters > 0.f) {
+                const float area_px = (p.radius_meters / view_radius_meters) * radius_px;
+                dl->AddCircleFilled(pt, area_px, IM_COL32(255, 70, 85, 36), 32);
+                dl->AddCircle(pt, area_px * (0.65f + 0.5f * phase), col, 32, 1.5f * scale);
+            } else {
+                dl->AddCircle(pt, (4.f + 12.f * phase) * scale, col, 24, 1.6f * scale);
+            }
+        }
         for (const auto& m : data.markers) {
             const float dx = m.x - data.player_x;
             const float dz = m.z - data.player_z;

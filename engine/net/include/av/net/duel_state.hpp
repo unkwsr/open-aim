@@ -29,6 +29,7 @@ struct DuelState {
     std::uint8_t slot = 0;
     bool attacker = false;
     std::array<std::int32_t, 2> peek{}; // Own waypoint x/z in millimeters.
+    std::array<std::int32_t, 2> enemyPulse{}; // Rough enemy spawn circle x/z in millimeters.
     std::array<std::uint32_t, 2> score{};
     DuelResult result;
     bool paused = false;

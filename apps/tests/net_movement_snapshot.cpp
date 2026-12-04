@@ -56,7 +56,7 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
         }};
         snapshot.players[i].weapon = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10000, 5000};
     }
-    snapshot.duel = DuelState{DuelPhase::result, 5, 128, 1, true, {20, -60}, {1, 2},
+    snapshot.duel = DuelState{DuelPhase::result, 5, 128, 1, true, {20, -60}, {30, -40}, {1, 2},
         {5, 4, 2, {1800, 15000}, {12, 9}, 23}, true, 3, 3};
     snapshot.duel->result.scene.assign(maxDuelSceneId, 's');
     snapshot.duel->map.assign(maxDuelMapId, 'm');

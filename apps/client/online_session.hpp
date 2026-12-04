@@ -4,6 +4,7 @@
 #include "drill_session.hpp"
 #include "av/input/raw_input.hpp"
 #include "av/net/client.hpp"
+#include "av/net/duels.hpp"
 #include "av/net/udp_socket.hpp"
 #include "viewmodel/procedural.hpp"
 
@@ -66,6 +67,7 @@ public:
     [[nodiscard]] int magazine() const { return gun_.magazine; }
     [[nodiscard]] int reserve() const { return weapon_.reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
+    [[nodiscard]] bool minimap_enemy_visible() const { return enemy_visible_on_minimap_; }
     void stage_map(std::uint32_t loadId, std::string map,
                    std::shared_ptr<av::net::MovementMap> terrain);
     void fail_map_load(std::uint32_t load_id);
@@ -98,6 +100,10 @@ private:
     av::ViewAngles view_;
     std::bitset<257> held_;
     std::optional<std::uint32_t> round_;
+    av::net::SightTracker sight_tracker_;
+    bool enemy_visible_on_minimap_{false};
+    av::sim::Vec3 round_spawn_{};
+    av::net::Tick round_start_tick_{0};
     std::future<void> history_write_;
     std::uint32_t recorded_map_generation_{}, recorded_round_{};
     bool jump_{}, click_{}, reload_{}, ads_toggled_{}, walk_held_{}, crouch_held_{};

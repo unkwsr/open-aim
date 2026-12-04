@@ -26,7 +26,8 @@ struct BotProfile {
 class DuelBot {
 public:
     DuelBot(BotProfile profile, std::uint32_t seed);
-    [[nodiscard]] sim::PlayerInput input(const Client& client, Tick now);
+    [[nodiscard]] sim::PlayerInput input(const Client& client, Tick now,
+                                         const sim::ProjectileWorld* world = nullptr);
 
 private:
     [[nodiscard]] double uniform();

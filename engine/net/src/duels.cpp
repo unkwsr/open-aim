@@ -131,12 +131,11 @@ public:
             }
         }
         if (state_.phase == DuelPhase::fight) {
-            const bool visible = duel_visible(map_.movement->projectiles, eye(0), eye(1));
-            visible_.fill(visible);
-            if (visible) {
-                for (auto& sight : firstSight_) {
-                    if (!sight) sight = now;
-                }
+            for (std::size_t i = 0; i < roomCapacity; ++i) {
+                const bool visible = duel_can_see(&map_.movement->projectiles, movement_,
+                                                  players_[i].movement, players_[1 - i].movement);
+                visible_[i] = visible;
+                if (visible && !firstSight_[i]) firstSight_[i] = now;
             }
         }
         return players_;
@@ -256,6 +255,7 @@ public:
             const auto peek = scene_.sides[view.attacker ? 0 : 1].peek;
             view.peek = {static_cast<std::int32_t>(std::lround(peek.x * 1000)),
                          static_cast<std::int32_t>(std::lround(peek.z * 1000))};
+            view.enemyPulse = enemyPulse_[i];
         }
         if (state_.round == 0)
             snapshot.players[1 - i] = {};
@@ -340,6 +340,10 @@ public:
     void set_solo(bool solo) override { solo_ = solo; }
     std::size_t duel_storage_bytes() const override { return sizeof(*this); }
     std::string_view setup_id() const override { return scene_.id; }
+    const sim::ProjectileWorld* projectile_world() const override
+    {
+        return &map_.movement->projectiles;
+    }
 
 private:
     bool transition(DuelPhase next)
@@ -500,6 +504,15 @@ private:
             foley(i, FoleyCue::equip);
             spread_[i] = sim::ShotRandom(static_cast<std::uint32_t>(random_()));
         }
+        constexpr double pulseScatterMeters = 4.5;
+        for (std::size_t i = 0; i < players_.size(); ++i) {
+            const double radius = pulseScatterMeters * std::sqrt(sample(0.0, 1.0));
+            const double angle = sample(0.0, 2.0 * std::numbers::pi);
+            const auto& enemyPos = players_[1 - i].movement.position;
+            enemyPulse_[i] = {
+                static_cast<std::int32_t>(std::lround((enemyPos.x + radius * std::cos(angle)) * 1000)),
+                static_cast<std::int32_t>(std::lround((enemyPos.z + radius * std::sin(angle)) * 1000))};
+        }
     }
 
     sim::Vec3 eye(std::size_t i) const
@@ -591,6 +604,7 @@ private:
     std::array<std::vector<PendingHit>, roomCapacity> pendingHits_;
     std::vector<EventPayload> events_;
     std::array<bool, roomCapacity> visible_{}, fired_{};
+    std::array<std::array<std::int32_t, 2>, roomCapacity> enemyPulse_{};
     std::array<std::optional<Tick>, roomCapacity> firstSight_;
     std::array<std::optional<std::uint16_t>, roomCapacity> reaction_;
 };

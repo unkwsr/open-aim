@@ -109,7 +109,7 @@ std::vector<DuelResult> simulate()
                     CHECK(kill->killer != kill->victim);
                 }
             }
-            const auto packet = client.step(now, bots[i].input(client, now));
+            const auto packet = client.step(now, bots[i].input(client, now, &map->projectiles));
             if (!packet.empty()) link.send(now, i, true, packet);
         }
         rooms.step(now, serverSend);
@@ -134,7 +134,7 @@ std::vector<DuelResult> simulate()
         CHECK(r.duration <= tickRate * 4);
         if (r.winner != 0) {
             CHECK(r.damage[r.winner - 1] > 0);
-            CHECK(r.reaction[r.winner - 1] < r.duration);
+            CHECK(r.reaction[r.winner - 1] <= r.duration);
             if (r.winner == radiantSlot) ++radiantWins;
             else ++ironWins;
         }

@@ -3,6 +3,8 @@
 #include "av/net/simulation.hpp"
 #include "av/sim/drill_body.hpp"
 
+#include <numbers>
+
 namespace av::net {
 
 struct DuelSide {
@@ -65,6 +67,37 @@ struct DuelRules {
 [[nodiscard]] std::vector<DuelSetup> parse_duel_setups(const nlohmann::json& doc,
                                                      std::string_view map);
 [[nodiscard]] bool duel_visible(const sim::ProjectileWorld& world, sim::Vec3 a, sim::Vec3 b);
+
+struct SightConfig {
+    double maxRangeMeters = 90.0;
+    double coneHalfAngleRadians = 51.5 * std::numbers::pi / 180.0;
+    Tick lingerTicks = tickRate / 2;
+};
+
+inline constexpr SightConfig defaultSightConfig{};
+
+[[nodiscard]] bool duel_can_see(const sim::ProjectileWorld* world,
+                                const sim::MovementRules& rules,
+                                const sim::PlayerState& viewer,
+                                const sim::PlayerState& target,
+                                const SightConfig& config = defaultSightConfig);
+
+class SightTracker {
+public:
+    void reset() { lastSeen_.reset(); }
+    [[nodiscard]] bool update(Tick now, bool directSight,
+                              Tick lingerTicks = defaultSightConfig.lingerTicks)
+    {
+        if (directSight) {
+            lastSeen_ = now;
+            return true;
+        }
+        return lastSeen_ && now >= *lastSeen_ && now - *lastSeen_ <= lingerTicks;
+    }
+
+private:
+    std::optional<Tick> lastSeen_;
+};
 void find_duel_peeks(std::span<DuelSetup> setups, const MovementMap& map,
                      const sim::MovementRules& rules);
 [[nodiscard]] std::unique_ptr<RoomSimulation> make_duel_simulation(

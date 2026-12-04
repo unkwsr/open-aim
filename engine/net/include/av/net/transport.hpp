@@ -13,7 +13,7 @@ namespace av::net {
 
 inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
-inline constexpr std::string_view gameUdpVersion = "AV5";
+inline constexpr std::string_view gameUdpVersion = "AV6";
 inline constexpr std::string_view adminProtocolVersion = "AV2";
 inline constexpr std::size_t sealedOverhead = gameUdpVersion.size() + sizeof(std::uint8_t)
     + 3 * sizeof(std::uint64_t) + 16;

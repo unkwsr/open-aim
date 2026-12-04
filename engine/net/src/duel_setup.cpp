@@ -240,6 +240,33 @@ bool duel_visible(const sim::ProjectileWorld& world, sim::Vec3 a, sim::Vec3 b)
         });
 }
 
+bool duel_can_see(const sim::ProjectileWorld* world,
+                  const sim::MovementRules& rules,
+                  const sim::PlayerState& viewer,
+                  const sim::PlayerState& target,
+                  const SightConfig& config)
+{
+    const auto viewerEye = rules.interpolate(viewer, viewer, 1).eye;
+    const auto targetHead = rules.interpolate(target, target, 1).eye;
+    const auto targetFeet = target.position + sim::Vec3(0.0, 0.1, 0.0);
+    const auto targetChest = (targetFeet + targetHead) * 0.5;
+    const double cosPitch = std::cos(viewer.view.pitch);
+    const sim::Vec3 forward{
+        -std::sin(viewer.view.yaw) * cosPitch,
+        std::sin(viewer.view.pitch),
+        -std::cos(viewer.view.yaw) * cosPitch};
+    const double cosHalfAngle = std::cos(config.coneHalfAngleRadians);
+    for (const auto& point : {targetHead, targetChest, targetFeet}) {
+        const auto delta = point - viewerEye;
+        const double distance = glm::length(delta);
+        if (distance == 0) return true;
+        if (distance > config.maxRangeMeters) continue;
+        if (glm::dot(delta / distance, forward) < cosHalfAngle) continue;
+        if (!world || duel_visible(*world, viewerEye, point)) return true;
+    }
+    return false;
+}
+
 void find_duel_peeks(std::span<DuelSetup> setups, const MovementMap& map,
                      const sim::MovementRules& rules)
 {

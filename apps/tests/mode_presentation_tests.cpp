@@ -137,7 +137,7 @@ TEST_CASE("mode_presentation")
         CHECK(b.left_score == round.score[round.slot]);
         CHECK(b.right_score == round.score[1 - round.slot]);
         CHECK_FALSE(a.markers.empty());
-        if (remote) {
+        if (remote && duel.minimap_enemy_visible()) {
             REQUIRE(b.markers.size() == 1);
             CHECK(b.markers.front().x == float(remote->player.x));
             CHECK(b.markers.front().z == float(remote->player.z));

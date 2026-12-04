@@ -23,6 +23,14 @@ struct MinimapMarker {
     bool enemy{true};
 };
 
+struct MinimapPulse {
+    float x{};
+    float z{};
+    float radius_meters{0.f};
+    float age_seconds{0.f};
+    bool enemy{false};
+};
+
 struct AbilitySlotHud {
     int charges{};
     int max_charges{1};
@@ -39,6 +47,7 @@ struct IngameHudData {
     float player_z{};
     float player_yaw{};
     std::vector<MinimapMarker> markers;
+    std::vector<MinimapPulse> pulses;
 
     std::optional<int> health;
     int armor{};

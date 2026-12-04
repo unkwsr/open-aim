@@ -697,6 +697,82 @@ TEST_CASE("Duel snapshot preserves 32-bit score fields and sceneLimit")
     CHECK(decoded->duel->score == std::array<std::uint32_t, 2>{70000u, 123456u});
 }
 
+TEST_CASE("Duel per-viewer sight check checks cone, range, glass, sample points and linger")
+{
+    const auto rules = net::network_movement_rules();
+    // Wall blocking eye-level and chest-level, leaving feet visible (gap at bottom).
+    const std::vector<sim::ProjectileTriangle> gapWall{
+        {{{ {-2, 1.2, -2}, {2, 1.2, -2}, {2, 2.2, -2} }}, sim::ShotSurface::impenetrable},
+        {{{ {-2, 1.2, -2}, {2, 2.2, -2}, {-2, 2.2, -2} }}, sim::ShotSurface::impenetrable},
+    };
+    const sim::ProjectileWorld gapWorld(gapWall);
+    sim::PlayerState viewer{{0, 0, 0}, {}, {0, 0}, 0, true};
+    sim::PlayerState target{{0, 0, -5}, {}, {std::numbers::pi, 0}, 0, true};
+    CHECK(net::duel_can_see(&gapWorld, rules, viewer, target));
+
+    // Solid wall blocking head, chest, and feet.
+    const std::vector<sim::ProjectileTriangle> solidWall{
+        {{{ {-2, 0.0, -2}, {2, 0.0, -2}, {2, 2.5, -2} }}, sim::ShotSurface::impenetrable},
+        {{{ {-2, 0.0, -2}, {2, 2.5, -2}, {-2, 2.5, -2} }}, sim::ShotSurface::impenetrable},
+    };
+    const sim::ProjectileWorld solidWorld(solidWall);
+    CHECK_FALSE(net::duel_can_see(&solidWorld, rules, viewer, target));
+
+    // Glass wall allows sight.
+    const std::vector<sim::ProjectileTriangle> glassWall{
+        {{{ {-2, 0.0, -2}, {2, 0.0, -2}, {2, 2.5, -2} }}, sim::ShotSurface::glass},
+        {{{ {-2, 0.0, -2}, {2, 2.5, -2}, {-2, 2.5, -2} }}, sim::ShotSurface::glass},
+    };
+    const sim::ProjectileWorld glassWorld(glassWall);
+    CHECK(net::duel_can_see(&glassWorld, rules, viewer, target));
+
+    // Outside vision cone.
+    sim::PlayerState behind{{0, 0, 5}, {}, {0, 0}, 0, true};
+    CHECK_FALSE(net::duel_can_see(&glassWorld, rules, viewer, behind));
+
+    // Outside range.
+    sim::PlayerState farTarget{{0, 0, -95}, {}, {0, 0}, 0, true};
+    CHECK_FALSE(net::duel_can_see(&glassWorld, rules, viewer, farTarget));
+
+    // Linger time keeps target visible for lingerTicks after losing LOS.
+    net::SightTracker tracker;
+    CHECK_FALSE(tracker.update(10, false, 4));
+    CHECK(tracker.update(11, true, 4));
+    CHECK(tracker.update(15, false, 4));
+    CHECK_FALSE(tracker.update(16, false, 4));
+}
+
+TEST_CASE("Duel scene start pulse picks one random offset per seat and scene")
+{
+    const std::filesystem::path data = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data";
+    const auto rules = std::make_shared<net::DuelRules>(data / "rulesets");
+    const auto movement = net::network_movement_rules();
+    const auto map = std::make_shared<net::MovementMap>();
+    auto setups = std::make_shared<std::vector<net::DuelSetup>>();
+    setups->push_back({"pulse",
+        {{{ {0, 0, 5}, {0, 0, 5}, 0, 0, {0, 0, 5} },
+          { {0, 0, -5}, {0, 0, -5}, std::numbers::pi, std::numbers::pi, {0, 0, -5} }}},
+        4, 10, 1});
+    auto room = net::make_duel_simulation(map, movement, rules, setups, 77);
+    std::array<net::PlayerMove, 2> moves{{{1, {}}, {2, {}}}};
+    const auto p1 = room->step(1, moves);
+    net::Snapshot s1a{1, p1}, s1b{1, p1};
+    room->personalize(s1a, 0);
+    room->personalize(s1b, 1);
+    const auto p2 = room->step(2, moves);
+    net::Snapshot s2a{2, p2};
+    room->personalize(s2a, 0);
+    REQUIRE(s1a.duel);
+    REQUIRE(s1b.duel);
+    REQUIRE(s2a.duel);
+    // Repeated packets for the same seat and scene carry the exact same pulse offset.
+    CHECK(s2a.duel->enemyPulse == s1a.duel->enemyPulse);
+    // Rough circle center stays within 4.5 m of enemy spawn for seat 0.
+    const double dx = s1a.duel->enemyPulse[0] / 1000.0 - p1[1].movement.position.x;
+    const double dz = s1a.duel->enemyPulse[1] / 1000.0 - p1[1].movement.position.z;
+    CHECK(std::hypot(dx, dz) <= 4.51);
+}
+
 TEST_CASE("All 143 draft duel scenes pass C++ spawn validation" * doctest::skip(true))
 {
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);

@@ -116,6 +116,7 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         writer.put(d.slot);
         writer.put(static_cast<std::uint8_t>(d.attacker));
         for (auto value : d.peek) writer.put(value);
+        for (auto value : d.enemyPulse) writer.put(value);
         for (auto value : d.score) writer.put(value);
         writer.put(d.result.round);
         writer.put(d.result.setup);
@@ -201,6 +202,7 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             || !body.get(d.round) || !body.get(d.deadline) || !body.get(d.slot)
             || d.slot >= roomCapacity || !body.get(attacker) || attacker > 1
             || !body.get(d.peek[0]) || !body.get(d.peek[1])
+            || !body.get(d.enemyPulse[0]) || !body.get(d.enemyPulse[1])
             || !body.get(d.score[0]) || !body.get(d.score[1])
             || !body.get(d.result.round) || d.result.round > d.round
             || !body.get(d.result.setup) || !body.get(d.result.winner)
