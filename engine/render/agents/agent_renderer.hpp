@@ -17,8 +17,13 @@ struct Instance {
     float yaw{}, scale{1}, crouch{};
     std::string_view look, motion, weapon;
     bool ads{}, outline{true};
-    // 0 = the game's default red, 1 = the colorblind yellow upstream ships. Actor option z.
+    // 0 = Red (Default), 1 = Purple (Tritanopia), 2 = Yellow (Deuteranopia), 3 = Yellow (Protanopia).
     unsigned outline_color{};
+    // -1 = untinted model, 0..7 = Glitched (Vulcan) team index.
+    int team_tint{-1};
+    // A/B switches: team emissive tinting and game-file highlight colors.
+    bool tint_enabled{true};
+    bool upstream_highlight{false};
     std::array<HeadCapsule, 3> head{};
 };
 

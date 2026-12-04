@@ -31,8 +31,10 @@ struct PlayerSettings {
     std::string duel_map{"ascent"};
     std::string duel_weapon{"vandal"};
     int duel_bot_rank{};
+    int duel_color{};
+    bool kayo_tint{true};
     std::filesystem::path profile_directory;
-    // 0 = the game's default red, 1 = the colorblind yellow upstream ships.
+    // 0 = Red (Default), 1 = Purple (Tritanopia), 2 = Yellow (Deuteranopia), 3 = Yellow (Protanopia).
     int enemy_highlight{};
     std::vector<std::string> favorites;
     nlohmann::json crosshair = nlohmann::json::object();

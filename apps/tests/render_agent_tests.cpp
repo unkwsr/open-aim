@@ -1,4 +1,5 @@
 #include "agents/agent_data.hpp"
+#include "agents/kayo_tints.hpp"
 
 #include "av/core/file_layers.hpp"
 #include "av/sim/drill_body.hpp"
@@ -154,4 +155,34 @@ TEST_CASE("agent idle and crouch head roots match drill head volumes")
             CHECK(closest == doctest::Approx(0).epsilon(.005));
         }
     }
+}
+
+TEST_CASE("KAY/O Vulcan tint table loads 8 teams with 1P and 3P values and 4 enemy highlights")
+{
+    const auto table = av::agents::load_kayo_tints(AV_TEST_SOURCE_ROOT);
+    REQUIRE(table.teams.size() == 8);
+    REQUIRE(table.highlights.size() == 4);
+
+    const std::array<std::string_view, 8> expected_ids{
+        "purple", "blue", "cyan", "green", "yellow", "orange", "pink", "red"};
+    for (int i = 0; i < 8; ++i) {
+        const auto* team = table.find_team(i);
+        REQUIRE(team != nullptr);
+        CHECK(team->id == expected_ids[i]);
+        CHECK(table.find_team(expected_ids[i]) == team);
+        CHECK_FALSE(team->source_1p.empty());
+        CHECK_FALSE(team->source_3p.empty());
+    }
+    // Teams 2, 6 and 7 (1-based: Blue, Orange, Pink) differ between 1P and 3P.
+    CHECK(table.find_team("blue")->tint_1p != table.find_team("blue")->tint_3p);
+    CHECK(table.find_team("orange")->tint_1p != table.find_team("orange")->tint_3p);
+    CHECK(table.find_team("pink")->tint_1p != table.find_team("pink")->tint_3p);
+    // Other 5 teams share 1P and 3P tint values.
+    CHECK(table.find_team("purple")->tint_1p == table.find_team("purple")->tint_3p);
+    CHECK(table.find_team("red")->tint_1p == table.find_team("red")->tint_3p);
+
+    CHECK(table.find_highlight(0)->id == "red");
+    CHECK(table.find_highlight(1)->id == "purple");
+    CHECK(table.find_highlight(2)->id == "yellow-deuteranopia");
+    CHECK(table.find_highlight(3)->id == "yellow-protanopia");
 }

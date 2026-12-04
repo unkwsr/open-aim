@@ -1,6 +1,7 @@
 #include "agent_renderer.hpp"
 #include "av/render/scene_target.hpp"
 #include "agent_data.hpp"
+#include "kayo_tints.hpp"
 #include "src/map_data.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -44,6 +45,8 @@ struct ActorConstants {
     glm::mat4 model;
     std::array<glm::mat4, max_bones> bones{};
     glm::vec4 options;
+    glm::vec4 outline_rgb;
+    glm::vec4 team_tint;
 };
 
 struct Model {
@@ -203,6 +206,7 @@ struct Renderer::Data {
     fs::path folder;
     fs::path root;
     map_detail::Lighting light = default_lighting();
+    std::optional<KayoTintTable> tints;
     Rig rig;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> vs;
@@ -301,6 +305,9 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
     if (!folder.empty() && fs::is_regular_file(folder / "default.pack")) {
         data_ = std::make_unique<Data>(device, folder);
         data_->root = root;
+        if (find_kayo_tints_file(root)) {
+            data_->tints = load_kayo_tints(root);
+        }
         return;
     }
     // Without the rig and default packs every humanoid bot falls back to hitbox shapes.
@@ -425,6 +432,18 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             d.actor.bones[i] = joints[i] * model.inverse_bind[i];
         }
         d.actor.options = {bot.outline ? 1.f : 0.f, 0, float(bot.outline_color), 0};
+        d.actor.outline_rgb = {0, 0, 0, 0};
+        if (!bot.upstream_highlight && d.tints) {
+            if (const auto* hl = d.tints->find_highlight(static_cast<int>(bot.outline_color))) {
+                d.actor.outline_rgb = {hl->linear[0], hl->linear[1], hl->linear[2], 1.f};
+            }
+        }
+        d.actor.team_tint = {0, 0, 0, 0};
+        if (bot.tint_enabled && bot.team_tint >= 0 && d.tints) {
+            if (const auto* team = d.tints->find_team(bot.team_tint)) {
+                d.actor.team_tint = {team->tint_3p[0], team->tint_3p[1], team->tint_3p[2], 1.f};
+            }
+        }
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
@@ -432,6 +451,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         if (!gun.empty()) {
             d.actor.bones = joints;
             d.actor.options = {0, 1.f, 0, 0};
+            d.actor.outline_rgb = {0, 0, 0, 0};
+            d.actor.team_tint = {0, 0, 0, 0};
             context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
             context->PSSetSamplers(0, 1, d.gun_sampler.GetAddressOf());
             for (const auto& part : gun) {

@@ -13,6 +13,8 @@ cbuffer Actor : register(b1) {
     column_major float4x4 model;
     column_major float4x4 bones[128];
     float4 actorOptions;
+    float4 outlineRgb;
+    float4 teamTint;
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
@@ -76,6 +78,13 @@ static const float outlineRamp[32] = {
 float4 ps(Pixel input) : SV_TARGET {
     float3 base = albedo.Sample(atlas, input.uv).rgb;
     float3 packed = orm.Sample(atlas, input.uv).rgb;
+    float emissiveMask = 0;
+    if (teamTint.w > 0) {
+        float greenLead = base.g - base.r;
+        float notBlue = smoothstep(0.0, 0.12, base.g - base.b * 0.72);
+        emissiveMask = smoothstep(0.035, 0.14, greenLead) * notBlue;
+        base = lerp(base, teamTint.rgb, emissiveMask);
+    }
     float3 normal = normalize(input.normal);
     float diffuseT = saturate(dot(normal, sunDirection.xyz) * .5 + .5) * 32 - .5;
     int band = clamp((int)floor(diffuseT), 0, 30);
@@ -110,6 +119,9 @@ float4 ps(Pixel input) : SV_TARGET {
     // diffuse through RE_IndirectSpecular_Physical at its normal strength.
     color += environmentSky.w * packed.r * (indirect * base * (1 - packed.b) *
              (1 - .12 * (1 - roughness)) + reflection * specular * (1 - .5 * roughness));
+    if (teamTint.w > 0) {
+        color += teamTint.rgb * emissiveMask * .85;
+    }
     color = environmentSky.w > 0 ? aces(color) : saturate(color);
     if (actorOptions.x > 0) {
         float dist = distance(eye.xyz, input.world);
@@ -121,11 +133,8 @@ float4 ps(Pixel input) : SV_TARGET {
         float alpha = lerp(outlineRamp[k], outlineRamp[k + 1], saturate(x - k)) / 255;
         alpha *= (1 + .6 * widen) * lerp(.25, 1, smoothstep(-.95, -.35, normal.y));
         alpha *= lerp(.5, 1, smoothstep(.14, .56, input.height));
-        // Enemy highlight colours: upstream BiMsX6Xn.js enemyHighlightColor table @f74986c,
-        // #ff1b00 "The game's default red" and #ffec03 yellow through its sRGB to linear
-        // conversion. Actor option z selects the row.
-        float3 highlight = lerp(float3(1, .0109601, 0), float3(1, .838799, .00091),
-                                saturate(actorOptions.z));
+        float3 highlight = outlineRgb.w > 0 ? outlineRgb.rgb :
+            lerp(float3(1, .0109601, 0), float3(1, .838799, .00091), saturate(actorOptions.z));
         color = lerp(color, highlight, saturate(alpha));
     }
     return float4(srgb(color), 1);

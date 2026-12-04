@@ -1,0 +1,155 @@
+{
+  "sourceDataSet": "/Game/GameModes/AbilityDraftArena/Factions/Factions_Vulcan_VisualDataSet",
+  "teams": [
+    {
+      "index": 0,
+      "teamKey": "Team_1",
+      "id": "purple",
+      "name": "Purple",
+      "faction": "Purple Corgis",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Purple_VisualsData",
+      "tint1p": [0.447059, 0.109804, 1.0],
+      "hex1p": "#B35DFF",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T7_P1_MI",
+      "tint3p": [0.447059, 0.109804, 1.0],
+      "hex3p": "#B35DFF",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T7_P1_MI"
+    },
+    {
+      "index": 1,
+      "teamKey": "Team_2",
+      "id": "blue",
+      "name": "Blue",
+      "faction": "Blue Penguins",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Blue_VisualsData",
+      "tint1p": [0.0, 0.282353, 1.0],
+      "hex1p": "#0091FF",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T6_P1_MI",
+      "tint3p": [0.047059, 0.368627, 0.921569],
+      "hex3p": "#3DA4F6",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T6_P1_MI"
+    },
+    {
+      "index": 2,
+      "teamKey": "Team_3",
+      "id": "cyan",
+      "name": "Cyan",
+      "faction": "Cyan Sloths",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Cyan_VisualsData",
+      "tint1p": [0.027451, 0.560784, 0.65098],
+      "hex1p": "#2EC6D3",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T5_P1_MI",
+      "tint3p": [0.027451, 0.560784, 0.65098],
+      "hex3p": "#2EC6D3",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T5_P1_MI"
+    },
+    {
+      "index": 3,
+      "teamKey": "Team_4",
+      "id": "green",
+      "name": "Green",
+      "faction": "Green Octopi",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Green_VisualsData",
+      "tint1p": [0.25098, 0.588235, 0.12549],
+      "hex1p": "#89CA63",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T4_P1_MI",
+      "tint3p": [0.25098, 0.588235, 0.12549],
+      "hex3p": "#89CA63",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T4_P1_MI"
+    },
+    {
+      "index": 4,
+      "teamKey": "Team_5",
+      "id": "yellow",
+      "name": "Yellow",
+      "faction": "Yellow Squirrels",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Yellow_VisualsData",
+      "tint1p": [0.72549, 0.592157, 0.039216],
+      "hex1p": "#DECB37",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T2_P1_MI",
+      "tint3p": [0.72549, 0.592157, 0.039216],
+      "hex3p": "#DECB37",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T2_P1_MI"
+    },
+    {
+      "index": 5,
+      "teamKey": "Team_6",
+      "id": "orange",
+      "name": "Orange",
+      "faction": "Orange Bears",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Orange_VisualsData",
+      "tint1p": [1.0, 0.345098, 0.113725],
+      "hex1p": "#FF9F5F",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T3_P1_MI",
+      "tint3p": [0.819608, 0.27451, 0.105882],
+      "hex3p": "#EA8F5B",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T3_P1_MI"
+    },
+    {
+      "index": 6,
+      "teamKey": "Team_7",
+      "id": "pink",
+      "name": "Pink",
+      "faction": "Pink Rabbits",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Pink_VisualsData",
+      "tint1p": [0.945098, 0.25098, 1.0],
+      "hex1p": "#F989FF",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T1_P1_MI",
+      "tint3p": [0.67451, 0.215686, 0.713726],
+      "hex3p": "#D780DC",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T1_P1_MI"
+    },
+    {
+      "index": 7,
+      "teamKey": "Team_8",
+      "id": "red",
+      "name": "Red",
+      "faction": "Red Elephants",
+      "visualsData": "/Game/GameModes/AbilityDraftArena/Factions/Faction_Vulcan_Red_VisualsData",
+      "tint1p": [0.843137, 0.066667, 0.337255],
+      "hex1p": "#ED499D",
+      "source1p": "/Game/Characters/Grenadier/S0/1P/Materials/TeamColors/FP_Grenadier_S0_Vulcan_T8_P1_MI",
+      "tint3p": [0.843137, 0.066667, 0.337255],
+      "hex3p": "#ED499D",
+      "source3p": "/Game/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Vulcan_T8_P1_MI"
+    }
+  ],
+  "enemyHighlights": [
+    {
+      "index": 0,
+      "id": "red",
+      "label": "Red (Default)",
+      "linear": [1.0, 0.1, 0.1],
+      "hex": "#FF5959",
+      "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Red",
+      "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
+    },
+    {
+      "index": 1,
+      "id": "purple",
+      "label": "Purple (Tritanopia)",
+      "linear": [0.42, 0.07, 0.7],
+      "hex": "#AE4BDA",
+      "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Purple",
+      "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
+    },
+    {
+      "index": 2,
+      "id": "yellow-deuteranopia",
+      "label": "Yellow (Deuteranopia)",
+      "linear": [0.348958, 0.19019, 0.011042],
+      "hex": "#A0791B",
+      "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Yellow",
+      "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
+    },
+    {
+      "index": 3,
+      "id": "yellow-protanopia",
+      "label": "Yellow (Protanopia)",
+      "linear": [0.348958, 0.19019, 0.011042],
+      "hex": "#A0791B",
+      "source": "/Game/VFX/ShaderPreset_Function/TeamColorCollection.Yellow",
+      "settingSource": "/Game/Settings/DataAssets/Int/SDA_Int_ColorBlindMode"
+    }
+  ]
+}
