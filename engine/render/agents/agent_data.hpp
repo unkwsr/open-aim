@@ -8,6 +8,7 @@
 
 #include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <set>
 
 namespace av::agents {
@@ -31,6 +32,7 @@ struct Mesh {
     // Skin decals use a masked texture and can face either way.
     float alpha_cutoff{};
     bool double_sided{};
+    std::optional<glm::mat4> head_effect;
 };
 
 struct Joint {

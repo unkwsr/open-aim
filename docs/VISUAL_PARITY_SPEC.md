@@ -99,7 +99,15 @@ Checked against the installed VALORANT 13.09 packages on 2026-12-04. The earlier
 | Fidget | `ps_fidget_faceExpression` | 25 | `tex_fidget_face` | 1 x 1 |
 | Downed | `ps_downed_faceExpression` | 29 | 12 | 5 x 6 |
 
-The numbered textures use the prefix `tex_CSfaceExpression_`. `TP_Grenadier_S0_Face_Death` has no face notify. The downed particle is a separate state. The enabled idle emitter has a three-second particle life and sends the `Frames` and `GltichIntensity` distributions to the material. The clip duration, particle life and shader frame clock are separate values. The final shader math and the fit on AimVal's retargeted helmet still need a render check.
+The numbered textures use the prefix `tex_CSfaceExpression_`. `TP_Grenadier_S0_Face_Death` has no face notify. The downed particle is a separate state. The enabled idle emitter has a three-second particle life and sends the `Frames` and `GltichIntensity` distributions to the material. The clip duration, particle life and shader frame clock are separate values.
+
+### Local renderer
+
+AimVal loads the optional local body pack from `assets-local/content/agents/kayo.pack` and the face descriptor from `assets-local/agent-effects/kayo-face.json`. With no local assets it uses the stock body and leaves the old generated face out. The curved mesh uses UV1 for the flipbooks. The source visor offset and rotation go through the same Unreal coordinate conversion as weapon effects, followed by the retargeted head attachment. Idle, hip fire, ADS, ADS fire and hit reactions have independent textures and grids. Death hides the LED layer. The overlay uses the texture channels and source colors with a simplified pixel shader and frame clock.
+
+Build the local pack with `node tools/agents/import-kayo-rig.cjs --work <body-exports> --out <staging>` and run `aimval_import --agent-rig <staging>` from the repo. The body importer uses the PSK and the three team textures in `actorx`, and the body GLB in `gltf`. Use `node tools/agents/stage-kayo-face.cjs <face-exports> assets-local` for the face. It resolves the animation, Cascade and material links from `json`, then stages the linked textures and mesh from `gltf`.
+
+The third-person body samples the imported panel mask for its steady glow. First-person Duel arms keep their existing masked emission. Animated ability nanogel needs KAY/O ability events, which no-utility Duels do not emit.
 
 ### State before the placeholder
 

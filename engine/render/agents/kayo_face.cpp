@@ -1,8 +1,11 @@
 #include "kayo_face.hpp"
+#include "vfx/descriptor.hpp"
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
+
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +59,15 @@ FaceStateSpec read_state_spec(const nlohmann::json& entry)
     spec.hold_seconds = std::max(0.f, entry.value("holdSeconds", 0.f));
     spec.glitch_min = std::max(0.f, entry.value("glitchMin", 0.f));
     spec.glitch_max = std::max(spec.glitch_min, entry.value("glitchMax", 0.f));
+    spec.atlas_path = entry.value("atlas", std::string{});
+    spec.columns = entry.value("columns", 0u);
+    spec.rows = entry.value("rows", 0u);
+    spec.visible = entry.value("visible", true);
+    spec.pixel_blue = entry.value("pixelBlue", 0.f);
+    if (entry.contains("colorA")) {
+        spec.color_a = read_vec3(entry, "colorA");
+        spec.color_b = read_vec3(entry, "colorB");
+    }
     return spec;
 }
 
@@ -93,21 +105,35 @@ KayoFaceConfig load_kayo_face_config(const std::filesystem::path& root)
     if (!file) {
         throw std::runtime_error("Missing data/render/agents/kayo-face.json");
     }
-    const auto doc = read_json(*file);
+    return read_kayo_face_config(*file);
+}
+
+KayoFaceConfig read_kayo_face_config(const std::filesystem::path& file)
+{
+    const auto doc = read_json(file);
     KayoFaceConfig config;
-    config.atlas_path = doc.at("atlas").get<std::string>();
-    config.columns = std::max(1u, doc.at("columns").get<unsigned>());
-    config.rows = std::max(1u, doc.at("rows").get<unsigned>());
-    config.visor_uv_seed = read_vec2(doc, "visorUvSeed");
-    config.visor_triangles = std::max(1u, doc.at("visorTriangles").get<unsigned>());
-    config.visor_vertices = std::max(1u, doc.at("visorVertices").get<unsigned>());
-    config.sphere_center = read_vec3(doc, "sphereCenter");
-    config.sphere_radius = std::max(0.01f, doc.at("sphereRadius").get<float>());
-    config.face_arc = read_vec2(doc, "faceArc");
-    if (config.face_arc.x <= 0.f || config.face_arc.y <= 0.f) {
-        throw std::runtime_error("kayo-face.json faceArc must be positive");
+    config.atlas_path = doc.value("atlas", std::string{});
+    config.mesh_path = doc.value("mesh", std::string{});
+    config.pixel_mask_path = doc.value("pixelMask", std::string{});
+    config.columns = std::max(1u, doc.value("columns", 1u));
+    config.rows = std::max(1u, doc.value("rows", 1u));
+    if (!config.mesh_path.empty()) {
+        // Local VALORANT visor mesh with per-state flipbooks (assets-local/agent-effects).
+        config.local_offset = read_vec3(doc, "localOffset");
+        config.local_rotation_deg = read_vec3(doc, "localRotationDeg");
+    } else {
+        // Stock face projected onto the helmet's visor triangles (data/render/agents).
+        config.visor_uv_seed = read_vec2(doc, "visorUvSeed");
+        config.visor_triangles = std::max(1u, doc.at("visorTriangles").get<unsigned>());
+        config.visor_vertices = std::max(1u, doc.at("visorVertices").get<unsigned>());
+        config.sphere_center = read_vec3(doc, "sphereCenter");
+        config.sphere_radius = std::max(0.01f, doc.at("sphereRadius").get<float>());
+        config.face_arc = read_vec2(doc, "faceArc");
+        if (config.face_arc.x <= 0.f || config.face_arc.y <= 0.f) {
+            throw std::runtime_error("kayo-face.json faceArc must be positive");
+        }
+        config.face_center = read_vec2(doc, "faceCenter");
     }
-    config.face_center = read_vec2(doc, "faceCenter");
     config.emissive_gain = std::max(0.f, doc.value("emissiveGain", 1.6f));
     config.glitch_hz = std::max(0.1f, doc.value("glitchHz", 10.f));
     config.glitch_uv_scale = std::max(0.f, doc.value("glitchUvScale", 0.015f));
@@ -118,10 +144,24 @@ KayoFaceConfig load_kayo_face_config(const std::filesystem::path& root)
     config.states[static_cast<std::size_t>(FaceState::ads)] = read_state_spec(states.at("ads"));
     config.states[static_cast<std::size_t>(FaceState::hit_react)] = read_state_spec(states.at("hit_react"));
     config.states[static_cast<std::size_t>(FaceState::death)] = read_state_spec(states.at("death"));
+    config.has_ads_fire = states.contains("ads_fire");
+    if (config.has_ads_fire) {
+        config.states[static_cast<std::size_t>(FaceState::ads_fire)] = read_state_spec(states.at("ads_fire"));
+    } else {
+        config.states[static_cast<std::size_t>(FaceState::ads_fire)].visible = false;
+    }
 
-    const unsigned total_cells = config.columns * config.rows;
-    for (const auto& spec : config.states) {
-        if (spec.start_frame + spec.frame_count > total_cells) {
+    for (auto& spec : config.states) {
+        if (!spec.visible) {
+            continue;
+        }
+        if (spec.atlas_path.empty()) {
+            spec.atlas_path = config.atlas_path;
+        }
+        spec.columns = spec.columns ? spec.columns : config.columns;
+        spec.rows = spec.rows ? spec.rows : config.rows;
+        const auto total_cells = std::uint64_t(spec.columns) * spec.rows;
+        if (spec.atlas_path.empty() || std::uint64_t(spec.start_frame) + spec.frame_count > total_cells) {
             throw std::runtime_error("kayo-face.json state frame range exceeds atlas grid");
         }
     }
@@ -156,7 +196,7 @@ FaceState step_face_state(FaceRuntime& runtime, const KayoFaceConfig& config,
         if (seconds < runtime.hit_until) {
             next = FaceState::hit_react;
         } else if (seconds < runtime.fire_until) {
-            next = FaceState::fire;
+            next = ads && config.has_ads_fire ? FaceState::ads_fire : FaceState::fire;
         } else if (ads) {
             next = FaceState::ads;
         } else {
@@ -332,6 +372,22 @@ std::optional<VisorFace> build_visor_face(
         return std::nullopt;
     }
     return result;
+}
+
+glm::mat4 face_local_transform(const KayoFaceConfig& config) noexcept
+{
+    if (!config.mesh_path.empty()) {
+        vfx::Effect effect;
+        effect.location = config.local_offset;
+        effect.rotation = config.local_rotation_deg;
+        return vfx::local_matrix(effect);
+    }
+    glm::mat4 m(1.f);
+    m = glm::translate(m, config.local_offset);
+    m = glm::rotate(m, glm::radians(config.local_rotation_deg.z), glm::vec3(0, 0, 1));
+    m = glm::rotate(m, glm::radians(config.local_rotation_deg.y), glm::vec3(0, 1, 0));
+    m = glm::rotate(m, glm::radians(config.local_rotation_deg.x), glm::vec3(1, 0, 0));
+    return m;
 }
 
 bool face_vfx_enabled(bool instance_flag) noexcept

@@ -187,19 +187,56 @@ function targetBone(name) {
 }
 
 const mapped = psk.map(bone => targetBone(bone.name));
-// Bake each vertex from the extracted rest pose into the runtime rig's armed idle pose.
-const transforms = mapped.map((target, source) =>
-  multiply(targetWorld[target], inverseRigid(sourceWorld[source])));
+const nextBone = {
+  Splitter: 'Spine1', Pelvis: 'Spine1', Spine1: 'Spine2', Spine2: 'Spine3',
+  Spine3: 'Spine4', Spine4: 'Neck', Neck: 'Head',
+};
+for (const side of ['L', 'R']) {
+  for (const [from, to] of [['Clavicle', 'Shoulder'], ['Shoulder', 'Elbow'],
+    ['Elbow', 'Hand'], ['Hip', 'Knee'], ['Knee', 'Foot'], ['Foot', 'Toe']]) {
+    nextBone[side + '_' + from] = side + '_' + to;
+  }
+}
 
-function determinant3(m) {
-  return m[0] * (m[5] * m[10] - m[9] * m[6]) -
-    m[4] * (m[1] * m[10] - m[9] * m[2]) +
-    m[8] * (m[1] * m[6] - m[5] * m[2]);
+function unitDirection(matrix, child) {
+  const direction = child.slice(12, 15).map((v, i) => v - matrix[12 + i]);
+  const length = Math.hypot(...direction);
+  return length > 0.001 ? direction.map(v => v / length) : null;
 }
-let orientation = 0;
-for (const matrix of transforms) {
-  if (Math.abs(determinant3(matrix)) > .5) orientation += Math.sign(determinant3(matrix));
+
+// Bone names match, but the local axes and rest poses differ. Align anatomical segments
+// in world space so a 180 degree difference in a joint basis cannot turn the helmet inside out.
+const transforms = [];
+// Both rigs face +X. Their semantic left sides have opposite signs on Y.
+const facing = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+for (let source = 0; source < psk.length; source++) {
+  const { name, parent } = psk[source];
+  const target = mapped[source];
+  if (targetNames[target] !== name && parent >= 0) {
+    transforms.push(transforms[parent]);
+    continue;
+  }
+  let rotation = facing;
+  const next = nextBone[name];
+  if (next && sourceIndex.has(next) && targetIndex.has(next)) {
+    const from = unitDirection(sourceWorld[source], sourceWorld[sourceIndex.get(next)]);
+    const direction = unitDirection(targetWorld[target], targetWorld[targetIndex.get(next)]);
+    if (from && direction) {
+      const [x, y, z] = applyNormal(facing, from);
+      const [u, v, w] = direction;
+      const swing = [y * w - z * v, z * u - x * w, x * v - y * u, 1 + x * u + y * v + z * w];
+      if (Math.hypot(...swing) > 0.001) rotation = multiply(qmatrix(qnormalize(swing)), facing);
+    }
+  } else if (parent >= 0 && name !== 'Head') {
+    rotation = transforms[parent];
+  }
+  const transform = rotation.slice();
+  const moved = applyNormal(rotation, sourceWorld[source].slice(12, 15));
+  for (let axis = 0; axis < 3; axis++) transform[12 + axis] = targetWorld[target][12 + axis] - moved[axis];
+  transforms.push(transform);
 }
+const head = sourceIndex.get('Head');
+const headEffect = multiply(inverseRigid(targetWorld[mapped[head]]), multiply(transforms[head], sourceWorld[head]));
 
 const inverseBind = Buffer.alloc(targetNames.length * 64);
 targetWorld.forEach((matrix, i) => {
@@ -297,7 +334,7 @@ for (let i = 0; i < mesh.indices.length; i += 3) {
   }
 }
 const finalIndices = mesh.indices.slice();
-if (agreement < 0 || orientation < 0) {
+if (agreement < 0) {
   for (let i = 0; i < finalIndices.length; i += 3) {
     const swap = finalIndices[i + 1];
     finalIndices[i + 1] = finalIndices[i + 2];
@@ -313,15 +350,18 @@ for (let i = 0; i < finalIndices.length; i += 3) {
 }
 for (let i = 0; i < count; i++) {
   const length = Math.hypot(...bakedNormals[i]) || 1;
-  // The extracted mesh's baked triangles point inward at the runtime rest frame; flip the
-  // rebuilt normals so the outline pass sees the outside of the body.
   for (let k = 0; k < 3; k++) {
-    normal.writeInt8(Math.max(-127, Math.min(127, Math.round(-bakedNormals[i][k] / length * 127))),
+    normal.writeInt8(Math.max(-127, Math.min(127, Math.round(bakedNormals[i][k] / length * 127))),
       i * 3 + k);
   }
 }
 const indices = Buffer.alloc(finalIndices.length * 2);
-finalIndices.forEach((value, i) => indices.writeUInt16LE(value, i * 2));
+// The agent pack decoder reverses winding for the mirrored actor transform.
+for (let i = 0; i < finalIndices.length; i += 3) {
+  indices.writeUInt16LE(finalIndices[i], i * 2);
+  indices.writeUInt16LE(finalIndices[i + 2], (i + 1) * 2);
+  indices.writeUInt16LE(finalIndices[i + 1], (i + 2) * 2);
+}
 
 const chunks = [position, normal, uv, joints, weights, indices];
 const layout = [];
@@ -337,6 +377,7 @@ const meshJson = {
   albedo: 'kayo-albedo.png',
   orm: 'kayo-orm.png',
   mask: 'kayo-mask.png',
+  headEffect,
   layout,
   verts: count,
   tris: mesh.indices.length / 3,
@@ -356,8 +397,6 @@ function convertTexture(file, kind) {
       rgba[i + 2] = r;
       rgba[i + 3] = 255;
     }
-  } else if (kind === 'mask') {
-    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
   }
   return encodePng({ width: png.width, height: png.height, rgba });
 }

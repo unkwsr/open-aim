@@ -476,17 +476,18 @@ TEST_CASE("melee follows the visible 3P weapon pack into the armed gait clip")
         "stand", "melee", false, true, 1, 1, 1.0, rig) == "stand");
 }
 
-TEST_CASE("extracted KAY/O mesh retargets onto the runtime rig and carries a team mask")
+TEST_CASE("local KAY/O pack loads on the runtime rig and carries a team mask")
 {
     using namespace av::agents;
     namespace fs = std::filesystem;
     const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
-    if (!fs::is_regular_file(content / "kayo-local.pack")) {
+    const auto local = fs::path(AV_TEST_SOURCE_ROOT) / "assets-local/content/agents/kayo.pack";
+    if (!fs::is_regular_file(local)) {
         MESSAGE("Extracted mesh check requires aimval_import --agent-rig");
         return;
     }
     const auto rig = Rig(content / "rig.pack");
-    const auto kayo_pack = av::assets::read_pack(content / "kayo-local.pack");
+    const auto kayo_pack = av::assets::read_pack(local);
     const auto parse_blob = [](const std::vector<std::byte>& bytes) {
         const auto* text = reinterpret_cast<const char*>(bytes.data());
         return nlohmann::json::parse(text, text + bytes.size());
@@ -498,7 +499,7 @@ TEST_CASE("extracted KAY/O mesh retargets onto the runtime rig and carries a tea
         MESSAGE("Staged kayo.pack is the upstream mesh without a tint mask");
         return;
     }
-    const auto mesh = rig.mesh(content / "kayo-local.pack");
+    const auto mesh = rig.mesh(local);
     CHECK(mesh.vertices.size() > 8000);
     CHECK_FALSE(mesh.mask.mips.empty());
     CHECK(mesh.mask.mips.front().width > 1);
@@ -628,4 +629,31 @@ TEST_CASE("KAY/O face visor projection extracts 67-triangle island and maps sphe
     CHECK(visor->vertices[nearest].uv.y == doctest::Approx(0.5f).epsilon(0.05f));
     CHECK(visor->vertices[right_most].uv.x > visor->vertices[left_most].uv.x);
     CHECK(visor->vertices[bottom_most].uv.y > visor->vertices[top_most].uv.y);
+}
+
+TEST_CASE("KAY/O face supports separate flipbooks for ADS fire and hides on death")
+{
+    using namespace av::agents;
+    const auto file = std::filesystem::temp_directory_path() / "aimval-face-state-test.json";
+    const auto state = nlohmann::json{{"startFrame", 0}, {"frameCount", 6}, {"fps", 12},
+        {"loop", true}, {"atlas", "idle.png"}, {"columns", 3}, {"rows", 2}, {"holdSeconds", .3}};
+    auto states = nlohmann::json{{"idle", state}, {"fire", state}, {"ads", state},
+        {"ads_fire", state}, {"hit_react", state}, {"death", state}};
+    states["ads_fire"]["atlas"] = "scoped-fire.png";
+    states["death"]["visible"] = false;
+    {
+        std::ofstream output(file);
+        output << nlohmann::json{{"mesh", "visor.glb"}, {"localOffset", {0, -4.5, 11}},
+            {"localRotationDeg", {0, 0, 0}}, {"states", states}};
+    }
+    const auto config = read_kayo_face_config(file);
+    std::filesystem::remove(file);
+    CHECK(config.state(FaceState::idle).columns == 3);
+    CHECK(config.state(FaceState::idle).rows == 2);
+    CHECK(config.state(FaceState::ads_fire).atlas_path == "scoped-fire.png");
+    CHECK_FALSE(config.state(FaceState::death).visible);
+    FaceRuntime runtime;
+    CHECK(step_face_state(runtime, config, 0, 1, true, true, false, false) == FaceState::ads_fire);
+    CHECK(step_face_state(runtime, config, 1, 1, false, true, false, false) == FaceState::fire);
+    CHECK(step_face_state(runtime, config, 2, 1, false, false, false, true) == FaceState::death);
 }

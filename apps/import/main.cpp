@@ -260,7 +260,7 @@ int run(int argc, char** argv)
     }
     if (command == "--agent-rig") {
         const fs::path folder(argv[2]);
-        import(sources.staged_agent(folder), pack_path(packs, "agents", "kayo-local"));
+        import(sources.staged_agent(folder), pack_path(root / "assets-local/content", "agents", "kayo"));
         return 0;
     }
     if (command == "--skins") {

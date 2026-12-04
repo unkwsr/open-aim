@@ -88,17 +88,25 @@ float4 ps(Pixel input) : SV_TARGET {
     float armorMask = 0;
     float accentMask = 0;
     if (teamTint.w > 0) {
-        // TP_Grenadier_S0_Team01_PO_Mask: red is the armour plate group, green the accent
-        // group. Both take Color Tint A in the Glitched (Vulcan) set.
-        float3 ids = saturate(teamMask.Sample(atlas, input.uv).rgb);
-        armorMask = ids.r;
-        accentMask = ids.g;
-        float greenLead = base.g - base.r;
-        float notBlue = smoothstep(0.0, 0.12, base.g - base.b * 0.72);
-        emissiveMask = smoothstep(0.035, 0.14, greenLead) * notBlue;
-        float maxTint = max(.01, max(teamTint.r, max(teamTint.g, teamTint.b)));
-        float tintCoverage = saturate(armorMask * .65 + accentMask * .4);
-        base = lerp(base, base * teamTint.rgb / maxTint, tintCoverage);
+        if (contact.w > 0) {
+            // Local Grenadier pack: its own team mask drives tint and panel glow.
+            float4 ids = teamMask.Sample(atlas, input.uv);
+            base = lerp(base, base * teamTint.rgb, ids.r);
+            base = lerp(base, base * teamTint.rgb, ids.g);
+            emissiveMask = ids.g * (1 - ids.a);
+        } else {
+            // TP_Grenadier_S0_Team01_PO_Mask: red is the armour plate group, green the accent
+            // group. Both take Color Tint A in the Glitched (Vulcan) set.
+            float3 ids = saturate(teamMask.Sample(atlas, input.uv).rgb);
+            armorMask = ids.r;
+            accentMask = ids.g;
+            float greenLead = base.g - base.r;
+            float notBlue = smoothstep(0.0, 0.12, base.g - base.b * 0.72);
+            emissiveMask = smoothstep(0.035, 0.14, greenLead) * notBlue;
+            float maxTint = max(.01, max(teamTint.r, max(teamTint.g, teamTint.b)));
+            float tintCoverage = saturate(armorMask * .65 + accentMask * .4);
+            base = lerp(base, base * teamTint.rgb / maxTint, tintCoverage);
+        }
     }
     float3 normal = normalize(input.normal);
     // StaticMap binds the shadow resources through its opaque callback.
@@ -178,12 +186,22 @@ float4 ps_face(Pixel input) : SV_TARGET {
     float2 uv = clamp(actorOptions.xy + input.uv * actorOptions.zw + teamTint.xy,
         actorOptions.xy + halfTexel, actorOptions.xy + actorOptions.zw - halfTexel);
     float4 sampleColor = albedo.Sample(atlas, uv);
-    float edge = min(min(input.uv.x, 1 - input.uv.x), min(input.uv.y, 1 - input.uv.y));
-    sampleColor.a *= saturate(edge / .06);
+    float3 color = sampleColor.rgb;
+    if (teamTint.w > 0) {
+        // Local mask atlases supply independent core and halo channels.
+        const float pixels = orm.Sample(atlas, input.uv).r;
+        color = sampleColor.r * outlineRgb.rgb + sampleColor.g * contact.rgb +
+                float3(0, 0, pixels * outlineRgb.w);
+        sampleColor.a = 1;
+    } else {
+        // The projected stock face fades out at the visor edge.
+        float edge = min(min(input.uv.x, 1 - input.uv.x), min(input.uv.y, 1 - input.uv.y));
+        sampleColor.a *= saturate(edge / .06);
+    }
     if (sampleColor.a <= 0.004) {
         discard;
     }
-    float3 color = sampleColor.rgb * teamTint.z;
+    color *= teamTint.z;
     color = environmentSky.w > 0 ? aces(color) : saturate(color);
     return float4(srgb(color), sampleColor.a);
 }
