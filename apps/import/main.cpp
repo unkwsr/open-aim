@@ -27,8 +27,7 @@ struct ImportDeferred {};
 
 bool valid_id(std::string_view id)
 {
-    return !id.empty() && id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") ==
-                              std::string_view::npos;
+    return av::import::valid_id(id);
 }
 
 fs::path find_data_root()
@@ -207,8 +206,13 @@ bool import_registry_skins(const fs::path& root, const fs::path& packs, const So
             checkpoint();
             require_id(variant.id);
             if (!variant.sources_available) {
-                ++skipped;
-                std::cout << "Skin sources unavailable: " << variant.id << '\n';
+                if (variant.pack_exists) {
+                    ++imported;
+                    std::cout << "Skin pack ready: " << variant.id << '\n';
+                } else {
+                    ++skipped;
+                    std::cout << "Skin sources unavailable: " << variant.id << '\n';
+                }
                 continue;
             }
             import(sources.viewmodel(variant.id), pack_path(packs, "viewmodels", variant.id));

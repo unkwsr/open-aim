@@ -166,3 +166,147 @@ TEST_CASE("registry skin import plan tracks sources and Collection unlocks once 
 
     fs::remove_all(root, ignored);
 }
+
+namespace {
+
+struct SkinPlanDir {
+    std::filesystem::path root;
+    std::filesystem::path data_dir;
+    std::filesystem::path packs_dir;
+    std::filesystem::path assets_dir;
+    ScopedEnv guard_assets;
+
+    explicit SkinPlanDir(const char* name)
+        : root(std::filesystem::path(AV_TEST_SCRATCH) / name),
+          data_dir(root / "data"),
+          packs_dir(root / "content"),
+          assets_dir(root / "assets-local"),
+          guard_assets("AIMVAL_ASSETS", assets_dir.string())
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+        std::filesystem::create_directories(data_dir / "skins");
+        std::filesystem::create_directories(packs_dir / "viewmodels");
+        std::filesystem::create_directories(assets_dir / "aim-viewmodel");
+    }
+
+    ~SkinPlanDir()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+
+    void write_registry(const std::string& text) const
+    {
+        std::ofstream(data_dir / "skins" / "registry.json") << text;
+    }
+};
+
+} // namespace
+
+TEST_CASE("registry skin import plan ignores malformed registry JSON")
+{
+    const SkinPlanDir dir("skin-import-malformed");
+    dir.write_registry(R"({"skins": [)");
+
+    const auto plan = av::import::plan_registry_skins(dir.root, dir.packs_dir);
+    CHECK(plan.families.empty());
+    CHECK(plan.ready_variants == 0);
+    CHECK(plan.buildable_variants == 0);
+    CHECK(plan.missing_source_variants == 0);
+}
+
+TEST_CASE("registry skin import plan skips entries with non-string fields")
+{
+    const SkinPlanDir dir("skin-import-non-string");
+    dir.write_registry(R"({
+        "skins": [
+            {
+                "family": 7,
+                "weapon": "vandal",
+                "name": "Bad family",
+                "variants": [{"id": "bad-family-standard"}]
+            },
+            {
+                "family": "bad-name",
+                "weapon": "vandal",
+                "name": ["Bad name"],
+                "variants": [{"id": "bad-name-standard"}]
+            },
+            {
+                "family": "bad-id",
+                "weapon": "vandal",
+                "name": "Bad id",
+                "variants": [{"id": 5}]
+            },
+            {
+                "family": "good",
+                "weapon": "vandal",
+                "name": "Good",
+                "variants": [{"id": "good-standard"}]
+            }
+        ]
+    })");
+
+    const auto plan = av::import::plan_registry_skins(dir.root, dir.packs_dir);
+    REQUIRE(plan.families.size() == 1);
+    CHECK(plan.families[0].family == "good");
+    REQUIRE(plan.families[0].variants.size() == 1);
+    CHECK(plan.families[0].variants[0].id == "good-standard");
+    CHECK(plan.ready_variants == 0);
+    CHECK(plan.buildable_variants == 0);
+    CHECK(plan.missing_source_variants == 1);
+}
+
+TEST_CASE("registry skin import plan skips ids that escape the pack root")
+{
+    const SkinPlanDir dir("skin-import-escape");
+    std::ofstream(dir.packs_dir / "x.pack") << "outside";
+    dir.write_registry(R"({
+        "skins": [{
+            "family": "escape",
+            "weapon": "vandal",
+            "name": "Escape",
+            "variants": [
+                {"id": "../x"},
+                {"id": "safe-standard"}
+            ]
+        }]
+    })");
+
+    const auto plan = av::import::plan_registry_skins(dir.root, dir.packs_dir);
+    REQUIRE(plan.families.size() == 1);
+    REQUIRE(plan.families[0].variants.size() == 1);
+    CHECK(plan.families[0].variants[0].id == "safe-standard");
+    CHECK(plan.ready_variants == 0);
+    CHECK(plan.buildable_variants == 0);
+    CHECK(plan.missing_source_variants == 1);
+}
+
+TEST_CASE("registry skin import plan reports existing packs without staged sources")
+{
+    const SkinPlanDir dir("skin-import-pack-only");
+    std::ofstream(dir.packs_dir / "viewmodels" / "ready-standard.pack") << "pack";
+    dir.write_registry(R"({
+        "skins": [{
+            "family": "pack-only",
+            "weapon": "vandal",
+            "name": "Pack Only",
+            "variants": [
+                {"id": "ready-standard"},
+                {"id": "missing-standard"}
+            ]
+        }]
+    })");
+
+    const auto plan = av::import::plan_registry_skins(dir.root, dir.packs_dir);
+    REQUIRE(plan.families.size() == 1);
+    REQUIRE(plan.families[0].variants.size() == 2);
+    CHECK(plan.ready_variants == 1);
+    CHECK(plan.buildable_variants == 0);
+    CHECK(plan.missing_source_variants == 1);
+    CHECK(plan.families[0].variants[0].pack_exists);
+    CHECK_FALSE(plan.families[0].variants[0].sources_available);
+    CHECK_FALSE(plan.families[0].variants[1].pack_exists);
+    CHECK_FALSE(plan.families[0].variants[1].sources_available);
+}

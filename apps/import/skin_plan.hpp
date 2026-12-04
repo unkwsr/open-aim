@@ -3,9 +3,13 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace av::import {
+
+// Same rule as the importer's require_id: lowercase letters, digits, '-' and '_'.
+[[nodiscard]] bool valid_id(std::string_view id);
 
 struct SkinVariantPlan {
     std::string id;
