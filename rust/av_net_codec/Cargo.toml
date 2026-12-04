@@ -1,0 +1,15 @@
+[package]
+name = "av_net_codec"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+bytes = "1"
+hmac = "0.12"
+sha2 = "0.10"
+subtle = "2.6"

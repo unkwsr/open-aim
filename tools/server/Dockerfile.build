@@ -6,7 +6,12 @@ RUN dnf -y install zip make pkgconf-pkg-config perl-IPC-Cmd perl-Time-Piece perl
     && dnf clean all \
     && /opt/python/cp312-cp312/bin/pip install --no-cache-dir cmake==3.31.10 ninja==1.13.0
 
-ENV PATH=/opt/python/cp312-cp312/bin:$PATH
+ENV RUSTUP_HOME=/opt/rustup \
+    CARGO_HOME=/opt/cargo \
+    PATH=/opt/cargo/bin:/opt/python/cp312-cp312/bin:$PATH
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+    | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable --default-host aarch64-unknown-linux-gnu
 
 ENV VCPKG_ROOT=/opt/vcpkg \
     VCPKG_FORCE_SYSTEM_BINARIES=1 \

@@ -1,13 +1,28 @@
 #include "av/net/moves.hpp"
 #include "av/sim/movement.hpp"
+#include "av_net_codec.h"
 
-#include <limits>
+#include <algorithm>
+#include <cstring>
 #include <stdexcept>
 
 namespace av::net {
 namespace {
 
-constexpr Tick noView = std::numeric_limits<Tick>::max();
+template <typename AvStr>
+void copy_to_av_str(std::string_view src, AvStr& dst)
+{
+    const auto n = std::min(src.size(), sizeof(dst.data));
+    std::memcpy(dst.data, src.data(), n);
+    dst.len = static_cast<std::uint8_t>(n);
+}
+
+template <typename AvStr>
+std::string from_av_str(const AvStr& src)
+{
+    const auto n = std::min<std::size_t>(src.len, sizeof(src.data));
+    return std::string(reinterpret_cast<const char*>(src.data), n);
+}
 
 } // namespace
 
@@ -16,98 +31,99 @@ std::string encode_moves(const MoveBatch& batch)
     if (batch.count == 0 || batch.count > moveRedundancy) {
         throw std::invalid_argument("Invalid move batch count");
     }
-    Writer writer;
-    writer.put(batch.eventAck);
-    writer.put(static_cast<std::uint8_t>(batch.control));
-    writer.put(batch.count);
-    writer.put(batch.moves.front().tick);
-    writer.put(static_cast<std::uint8_t>(batch.skins.has_value()));
+    AvMoveBatch avBatch{};
+    avBatch.count = batch.count;
+    avBatch.event_ack = batch.eventAck;
+    avBatch.control = static_cast<std::uint8_t>(batch.control);
+    avBatch.has_skins = batch.skins.has_value();
     if (batch.skins) {
-        write_slot_skins(writer, *batch.skins);
-    }
-    for (std::size_t i = 0; i < batch.count; ++i) {
-        const auto& move = batch.moves[i];
-        if (move.shotCount > move.shots.size()) {
-            throw std::invalid_argument("Invalid shot count");
-        }
-        writer.put(move.buttons);
-        writer.put(move.moveAxes[0]);
-        writer.put(move.moveAxes[1]);
-        writer.put(move.yaw);
-        writer.put(move.pitch);
-        writer.put(move.shotCount);
-        for (std::size_t shot = 0; shot < move.shotCount; ++shot) {
-            writer.put(move.shots[shot].fraction);
-            const auto& view = batch.views[i][shot];
-            writer.put(view ? view->tick : noView);
-            if (view) {
-                writer.put(view->fraction);
-                writer.put(view->snapshotSequence);
-                writer.put(view->previousSequence);
-            }
+        for (std::size_t i = 0; i < 3; ++i) {
+            copy_to_av_str((*batch.skins)[i], avBatch.skins[i]);
         }
     }
     if (batch.control == DuelControl::changeMap) {
         if (batch.map.empty() || batch.map.size() > maxDuelMapId) {
             throw std::invalid_argument("Invalid map change");
         }
-        writer.put(static_cast<std::uint8_t>(batch.map.size()));
-        writer.data.append(batch.map);
+        copy_to_av_str(batch.map, avBatch.map);
     }
-    return writer.data;
+    for (std::size_t i = 0; i < batch.count; ++i) {
+        const auto& m = batch.moves[i];
+        if (m.shotCount > m.shots.size()) {
+            throw std::invalid_argument("Invalid shot count");
+        }
+        auto& dst = avBatch.moves[i];
+        dst.tick = m.tick;
+        dst.buttons = m.buttons;
+        dst.move_axes[0] = m.moveAxes[0];
+        dst.move_axes[1] = m.moveAxes[1];
+        dst.yaw = m.yaw;
+        dst.pitch = m.pitch;
+        dst.shot_count = m.shotCount;
+        for (std::size_t shot = 0; shot < m.shotCount; ++shot) {
+            dst.shot_fractions[shot] = m.shots[shot].fraction;
+            if (const auto& view = batch.views[i][shot]) {
+                avBatch.views[i][shot] = {
+                    view->tick, view->fraction, view->snapshotSequence,
+                    view->previousSequence, true
+                };
+            }
+        }
+    }
+    AvBytes encoded{};
+    if (!av_net_encode_moves(&avBatch, &encoded)) {
+        throw std::invalid_argument("Invalid move batch");
+    }
+    std::string out;
+    if (encoded.data && encoded.len > 0) {
+        out.assign(reinterpret_cast<const char*>(encoded.data), encoded.len);
+    }
+    av_net_bytes_free(encoded);
+    return out;
 }
 
 std::optional<MoveBatch> decode_moves(Reader& body)
 {
+    AvMoveBatch avBatch{};
+    std::size_t consumed = 0;
+    const AvSlice slice{reinterpret_cast<const std::uint8_t*>(body.rest.data()), body.rest.size()};
+    if (!av_net_decode_moves(slice, &avBatch, &consumed)) {
+        return std::nullopt;
+    }
+    body.rest.remove_prefix(consumed);
     MoveBatch batch;
-    Tick newest = 0;
-    std::uint8_t control = 0;
-    if (!body.get(batch.eventAck) || !body.get(control)
-        || control > static_cast<std::uint8_t>(DuelControl::endSession)
-        || !body.get(batch.count) || batch.count == 0 || batch.count > moveRedundancy
-        || !body.get(newest) || newest < batch.count - 1u) {
-        return std::nullopt;
-    }
-    batch.control = static_cast<DuelControl>(control);
-    std::uint8_t hasSkins = 0;
-    if (!body.get(hasSkins) || hasSkins > 1) {
-        return std::nullopt;
-    }
-    if (hasSkins) {
+    batch.eventAck = avBatch.event_ack;
+    batch.control = static_cast<DuelControl>(avBatch.control);
+    batch.count = avBatch.count;
+    if (avBatch.has_skins) {
         auto& skins = batch.skins.emplace();
-        if (!read_slot_skins(body, skins)) {
-            return std::nullopt;
-        }
-    }
-    for (std::size_t i = 0; i < batch.count; ++i) {
-        auto& move = batch.moves[i];
-        move.tick = newest - i;
-        if (!body.get(move.buttons) || !body.get(move.moveAxes[0])
-            || !body.get(move.moveAxes[1]) || move.moveAxes[0] < -127 || move.moveAxes[1] < -127
-            || !body.get(move.yaw) || !body.get(move.pitch)
-            || !body.get(move.shotCount) || move.shotCount > move.shots.size()) {
-            return std::nullopt;
-        }
-        for (std::size_t shot = 0; shot < move.shotCount; ++shot) {
-            ShotView view;
-            if (!body.get(move.shots[shot].fraction) || !body.get(view.tick)
-                || (view.tick != noView && (!body.get(view.fraction)
-                    || !body.get(view.snapshotSequence) || !body.get(view.previousSequence)))) {
-                return std::nullopt;
-            }
-            if (view.tick != noView) batch.views[i][shot] = view;
+        for (std::size_t i = 0; i < 3; ++i) {
+            skins[i] = from_av_str(avBatch.skins[i]);
         }
     }
     if (batch.control == DuelControl::changeMap) {
-        std::uint8_t length = 0;
-        if (!body.get(length) || length == 0 || length > maxDuelMapId
-            || length > body.rest.size()) {
-            return std::nullopt;
-        }
-        batch.map.assign(body.rest.substr(0, length));
-        body.rest.remove_prefix(length);
+        batch.map = from_av_str(avBatch.map);
     }
-    return body.rest.empty() ? std::optional(batch) : std::nullopt;
+    for (std::size_t i = 0; i < batch.count; ++i) {
+        const auto& src = avBatch.moves[i];
+        auto& dst = batch.moves[i];
+        dst.tick = src.tick;
+        dst.buttons = src.buttons;
+        dst.moveAxes = {src.move_axes[0], src.move_axes[1]};
+        dst.yaw = src.yaw;
+        dst.pitch = src.pitch;
+        dst.shotCount = src.shot_count;
+        for (std::size_t shot = 0; shot < dst.shotCount; ++shot) {
+            dst.shots[shot].fraction = src.shot_fractions[shot];
+            const auto& v = avBatch.views[i][shot];
+            if (v.present) {
+                batch.views[i][shot] = ShotView{
+                    v.tick, v.fraction, v.snapshot_sequence, v.previous_sequence
+                };
+            }
+        }
+    }
+    return batch;
 }
 
 void MoveQueue::insert(Tick now, const MoveBatch& batch)
