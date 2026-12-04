@@ -176,6 +176,17 @@ void coexistence_test(const wchar_t* importer) {
                 GetExitCodeProcess(import_process.get(), &code) && code == 3,
                 "The importer must defer before reading its inputs");
 
+        command = L"\"" + std::wstring(importer) + L"\" --skins --defer-for-valorant";
+        require(CreateProcessW(importer, command.data(), nullptr, nullptr, FALSE,
+                               CREATE_NO_WINDOW, nullptr, folder.c_str(), &startup, &child),
+                "Cannot start the guarded skin importer");
+        CloseHandle(child.hThread);
+        const std::unique_ptr<void, decltype(&CloseHandle)> skin_import_process(child.hProcess, CloseHandle);
+        code = 0;
+        require(WaitForSingleObject(skin_import_process.get(), 3000) == WAIT_OBJECT_0 &&
+                GetExitCodeProcess(skin_import_process.get(), &code) && code == 3,
+                "The skin importer must defer before reading its inputs");
+
         require(WaitForSingleObject(process.get(), 6000) == WAIT_OBJECT_0,
                 "Temporary coexistence test executable did not exit");
         Sleep(250);

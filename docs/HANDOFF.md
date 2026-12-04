@@ -74,6 +74,14 @@ secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network R
 
 Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
 
+### Local skin pack import
+
+- Landed the design in `docs/DISTRIBUTION.md` ("Local skin packs"), `apps/import/skin_plan.hpp` and `skin_plan.cpp` (`plan_registry_skins`), `aimval_import --skins` (with `--defer-for-valorant` and automatic inclusion in `--all`), and unit tests in `apps/tests/assets_pack_tests.cpp` and `apps/tests/installer_tests.cpp` covering the import plan, V1 coexistence deferral, and `CollectionCatalog` unlock.
+- Remaining for full clean-machine end-to-end skin extraction on installs:
+  1. Discover the player's VALORANT `Paks` directory from Riot Client metadata (`%PROGRAMDATA%\Riot Games\Metadata\valorant.live\valorant.live.product_settings.yaml`) and resolve UE version, AES key, and `.usmap` in `Extract.csproj` without FModel's `AppSettings.json`.
+  2. Port the `tools/skins/import-demonstone-vandal.cjs` transform to C++ inside `aimval_import` (or a self-contained helper) and decide how the CUE4Parse extractor is packaged or invoked on machines without Node.js or a `.NET 10` SDK.
+  3. Wire `aimval_import --skins --defer-for-valorant` into `apps/installer_common/distribution.cpp` (or an explicit launcher action) and store locally built skin packs in a commit-independent layer if they should survive `upstreamCommit` updates.
+
 ### D9 first audio slice
 
 - Master and Effects settings apply before ambience and during playback. Drills, Creator play, Duels and PvP use the same cue bank and local playback path. Online opponents use positioned D7 shot and Foley events. The room emits running footsteps from movement input and suppresses them during walk and crouch. Drill and Creator shooter actors use their sim pose and weapon state.
