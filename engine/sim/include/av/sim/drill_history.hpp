@@ -22,8 +22,8 @@ public:
     void append(std::string_view drillId, const DrillResult& result);
     [[nodiscard]] std::optional<DrillResult> record(std::string_view drillId,
                                                     std::string_view rank) const;
-    void append_duel(std::string_view session, std::uint32_t scene, bool bot, bool won,
-                     bool skipped, std::optional<double> reactionMs,
+    void append_duel(std::string_view session, std::uint32_t mapGeneration, std::uint32_t scene,
+                     bool bot, bool won, bool skipped, std::optional<double> reactionMs,
                      std::optional<double> timeToKillMs);
     [[nodiscard]] std::array<DuelStats, 2> duel_stats() const;
 

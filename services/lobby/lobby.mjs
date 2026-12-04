@@ -85,9 +85,22 @@ export function createLobby({
     let totals = new Map();
     if (leaderboardFile) {
         try {
-            totals = new Map(Object.entries(JSON.parse(readFileSync(leaderboardFile, 'utf8'))));
+            const stored = JSON.parse(readFileSync(leaderboardFile, 'utf8'));
+            if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+                throw new SyntaxError('Expected leaderboard totals by name');
+            }
+            const entries = Object.entries(stored);
+            if (entries.some(([, total]) => !total || ['wins', 'losses', 'draws'].some(key =>
+                !Number.isSafeInteger(total[key]) || total[key] < 0))) {
+                throw new SyntaxError('Invalid leaderboard counters');
+            }
+            totals = new Map(entries);
         } catch (error) {
-            if (error.code !== 'ENOENT') throw error;
+            if (error instanceof SyntaxError) {
+                const backup = `${leaderboardFile}.corrupt.${randomBytes(8).toString('hex')}`;
+                renameSync(leaderboardFile, backup);
+                console.error(`Corrupt leaderboard moved to ${backup}: ${error.message}`);
+            } else if (error.code !== 'ENOENT') throw error;
         }
     }
     let statusRequest;

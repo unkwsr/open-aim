@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
 const { createSocket } = require('node:dgram');
 const { once } = require('node:events');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const { request } = require('node:http');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -252,6 +252,24 @@ test('lists authoritative leader totals once and restores them after restart', a
     const restarted = await fixture(t, { stateDirectory });
     assert.deepEqual(await restarted.call('/party', { op: 'list' }),
         [200, { rooms: [], leaderboard: expected }]);
+});
+
+test('quarantines a corrupt leaderboard and lists empty totals at startup', async t => {
+    for (const contents of ['{"Broken":', '{"Broken":null}']) {
+        const stateDirectory = mkdtempSync(join(tmpdir(), 'aimval-leaderboard-'));
+        t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+        const file = join(stateDirectory, 'leaderboard.json');
+        writeFileSync(file, contents);
+
+        const lobby = await fixture(t, { stateDirectory });
+        assert.deepEqual(await lobby.call('/party', { op: 'list' }),
+            [200, { rooms: [], leaderboard: [] }]);
+        assert.equal(existsSync(file), false);
+        const backups = readdirSync(stateDirectory);
+        assert.equal(backups.length, 1);
+        assert.match(backups[0], /^leaderboard\.json\.corrupt\./);
+        assert.equal(readFileSync(join(stateDirectory, backups[0]), 'utf8'), contents);
+    }
 });
 
 test('moves the host role in the lobby and follows server status past 180 seconds', async t => {

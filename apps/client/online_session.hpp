@@ -96,7 +96,7 @@ private:
     std::bitset<257> held_;
     std::optional<std::uint32_t> round_;
     std::future<void> history_write_;
-    std::uint32_t recorded_round_{};
+    std::uint32_t recorded_map_generation_{}, recorded_round_{};
     bool jump_{}, click_{}, reload_{}, ads_toggled_{}, walk_held_{}, crouch_held_{};
 };
 

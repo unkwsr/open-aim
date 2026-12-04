@@ -322,6 +322,10 @@ void Menus::set_screen(Screen next)
         next = Screen::drills;
         duel_return_to_drills_ = false;
     }
+    if ((next == Screen::duel_lobby && screen_ != next) ||
+        (next == Screen::playing && connecting && screen_ != Screen::duel_lobby)) {
+        duel_return_to_drills_ = screen_ == Screen::drills;
+    }
     if (next == Screen::drills && next != screen_) duel_list_at_ = {};
     if (next == Screen::duel_lobby && screen_ != next) {
         std::snprintf(duel_name_input_.data(), duel_name_input_.size(), "%s", duel_name.c_str());
@@ -543,7 +547,6 @@ void Menus::duel_lobby_action(std::string_view action, const std::string& value)
         }
         party_command = {{"op", "list"}};
     } else if (action == "host") {
-        duel_return_to_drills_ = screen_ == Screen::drills;
         party_command = {{"op", "host"}, {"map", room_request.map}, {"name", duel_name}};
         if (!room_request.weapon.empty()) party_command["weapon"] = room_request.weapon;
     } else if (action == "join") {
@@ -551,7 +554,6 @@ void Menus::duel_lobby_action(std::string_view action, const std::string& value)
             error("Enter a room code");
             return;
         }
-        duel_return_to_drills_ = screen_ == Screen::drills;
         party_command = {{"op", "join"}, {"code", value}, {"name", duel_name}};
     } else {
         if (party_state.is_null()) return;
@@ -594,10 +596,7 @@ MenuAction Menus::launch_panel_duel(bool solo)
     room_request = {{}, std::move(map), "duels",
                     solo ? std::string(rank_ids.at(settings_.duel_bot_rank)) : std::string{},
                     std::move(weapon)};
-    if (solo) {
-        duel_return_to_drills_ = true;
-        return MenuAction::connect;
-    }
+    if (solo) return MenuAction::connect;
     duel_lobby_action("host");
     return MenuAction::none;
 }

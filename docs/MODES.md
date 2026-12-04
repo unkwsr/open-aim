@@ -72,6 +72,16 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | `updater` Updates button and release notes | Shared | Shared | Shared | Shared | Shared |
 | `port-flag` Upstream local web server port | N/A (native client has no web server) | N/A (native client has no web server) | N/A (native client has no web server) | N/A (native client has no web server) | N/A (native client has no web server) |
 
+## Duels panel
+
+| Feature | Drills | Creator play | Solo Duels | Online Duels | PvP rooms |
+|---|---|---|---|---|---|
+| Main menu Duels panel, map and weapon selection | Shared | N/A (starts from the editor) | Shared | Shared | N/A (starts from the Online menu) |
+| Open Duel lobbies list | N/A (no room) | N/A (no room list for Creator play) | N/A (solo room uses a bot) | Shared | N/A (PvP rooms use the Online menu) |
+| Duel scene stats | N/A (uses drill stats) | N/A (uses drill stats) | Shared | Shared | N/A (no Duel scenes) |
+| Duel leaderboard standings | N/A (no online match) | N/A (no online match) | N/A (bot matches do not rank) | Shared | N/A (no Duel results) |
+| Local Duel scene history recording | N/A (uses drill history) | N/A (uses drill history) | Shared | Shared | N/A (no Duel scenes) |
+
 ## In-match presentation
 
 The same HUD field can display different rules. For example, the arena drill keeps a full magazine while a Duel consumes ammo, and a timed drill and a Duel scene read different clocks. The local Duel parity test compares the common cue and effect output and checks actual authoritative damage separately from the D7 presentation for that damage.

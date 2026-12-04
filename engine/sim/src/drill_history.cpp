@@ -79,9 +79,10 @@ DrillHistory::DrillHistory(std::filesystem::path directory)
             "CREATE INDEX IF NOT EXISTS drill_records"
             " ON runs(drill, rank, score DESC, time ASC, id ASC);"
             "CREATE TABLE IF NOT EXISTS duel_rounds ("
-            " session TEXT NOT NULL, scene INTEGER NOT NULL, bot INTEGER NOT NULL,"
+            " session TEXT NOT NULL, map_generation INTEGER NOT NULL,"
+            " scene INTEGER NOT NULL, bot INTEGER NOT NULL,"
             " won INTEGER NOT NULL, skipped INTEGER NOT NULL, reaction_ms REAL, ttk_ms REAL,"
-            " PRIMARY KEY(session, scene));",
+            " PRIMARY KEY(session, map_generation, scene));",
             nullptr, nullptr, nullptr));
     } catch (...) {
         sqlite3_close(db_);
@@ -91,27 +92,32 @@ DrillHistory::DrillHistory(std::filesystem::path directory)
 
 DrillHistory::~DrillHistory() { sqlite3_close(db_); }
 
-void DrillHistory::append_duel(std::string_view session, std::uint32_t scene, bool bot,
-                               bool won, bool skipped, std::optional<double> reactionMs,
+void DrillHistory::append_duel(std::string_view session, std::uint32_t mapGeneration,
+                               std::uint32_t scene, bool bot, bool won, bool skipped,
+                               std::optional<double> reactionMs,
                                std::optional<double> timeToKillMs)
 {
-    Query query(db_, "INSERT INTO duel_rounds(session, scene, bot, won, skipped, reaction_ms, ttk_ms)"
-                     " VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)"
-                     " ON CONFLICT(session, scene) DO NOTHING");
+    Query query(db_, "INSERT INTO duel_rounds(session, map_generation, scene, bot, won, skipped,"
+                     " reaction_ms, ttk_ms) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
+                     " ON CONFLICT(session, map_generation, scene) DO NOTHING");
     query.text(1, session);
-    query.integer(2, scene);
-    query.integer(3, bot);
-    query.integer(4, won);
-    query.integer(5, skipped);
-    query.optional_real(6, reactionMs);
-    query.optional_real(7, timeToKillMs);
+    query.integer(2, mapGeneration);
+    query.integer(3, scene);
+    query.integer(4, bot);
+    query.integer(5, won && !skipped);
+    query.integer(6, skipped);
+    query.optional_real(7, reactionMs);
+    query.optional_real(8, timeToKillMs);
     if (sqlite3_step(query.statement) != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_));
 }
 
 std::array<DuelStats, 2> DrillHistory::duel_stats() const
 {
-    Query query(db_, "SELECT bot,COUNT(*),SUM(won),AVG(reaction_ms),AVG(ttk_ms)"
-                     " FROM duel_rounds WHERE skipped=0 GROUP BY bot");
+    // Win rate uses all played scenes, including skips. Timing averages exclude skips.
+    Query query(db_, "SELECT bot,COUNT(*),SUM(won),"
+                     " AVG(CASE WHEN skipped=0 THEN reaction_ms END),"
+                     " AVG(CASE WHEN skipped=0 THEN ttk_ms END)"
+                     " FROM duel_rounds GROUP BY bot");
     std::array<DuelStats, 2> stats{};
     int code;
     while ((code = sqlite3_step(query.statement)) == SQLITE_ROW) {

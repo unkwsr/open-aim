@@ -391,21 +391,26 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             av::log(av::LogLevel::warning, std::string("Could not record Duel scene: ") + error.what());
         }
     }
+    if (duel && duel->mapGeneration != recorded_map_generation_) {
+        recorded_map_generation_ = duel->mapGeneration;
+        recorded_round_ = 0;
+    }
     if (!player.profile_directory.empty() && !preview() && !history_write_.valid() &&
         duel && duel->result.round > recorded_round_) {
         recorded_round_ = duel->result.round;
         const auto& room = connection_.token.room;
         history_write_ = std::async(std::launch::async,
             [directory = player.profile_directory, session = std::string(room.begin(), room.end()),
-             result = duel->result, slot = duel->slot, bot = connection_.bot] {
+             generation = duel->mapGeneration, result = duel->result,
+             slot = duel->slot, bot = connection_.bot] {
                 const bool won = result.winner == slot + 1;
                 const bool skipped = result.reason == av::net::DuelEnd::skipped;
                 constexpr double tick_ms = av::sim::tick_seconds * 1000;
                 std::optional<double> reaction, ttk;
                 if (result.reaction[slot] != UINT16_MAX) reaction = result.reaction[slot] * tick_ms;
                 if (won && result.reason == av::net::DuelEnd::elimination) ttk = result.duration * tick_ms;
-                av::sim::DrillHistory(directory).append_duel(session, result.round, bot, won,
-                                                           skipped, reaction, ttk);
+                av::sim::DrillHistory(directory).append_duel(session, generation, result.round,
+                                                           bot, won, skipped, reaction, ttk);
             });
     }
     if (staged_map_ && (!duel || duel->phase != av::net::DuelPhase::loading ||
