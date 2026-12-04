@@ -79,7 +79,29 @@ Captures at 1920x1080 and 2560x1440 on Ascent and Bind, same pose, with the swit
 
 ## 2. KAY/O 3P head shader
 
-### Current state
+### Verified asset chain
+
+Checked against the installed VALORANT 13.09 packages on 2026-12-04. The earlier plan and captures below predate this trace. The current AimVal face uses `tools/agents/generate-kayo-face-atlas.mjs` and a quad in `engine/render/agents/agent_renderer.cpp`. The old idle capture shows its rectangle below the visor.
+
+- Helmet: `Characters/Grenadier/S0/3P/Models/TP_Grenadier_S0_Skelmesh`. The local Grenadier body importer exists at commit `b2d8e64` on `t3/d5-rig-tint-captures`.
+- Placement: `Shared/Comp_Grenadier_FaceTracking` calls `SpawnEmitterAttached` on the 3P cosmetic mesh at `Head`, with zero relative translation and rotation and unit scale. Read Blueprint bytecode with CUE4Parse `provider.ReadScriptData = true` to see the arguments. The enabled idle Cascade LOD supplies the mesh offset `(0, -4.5, 11)` cm and rotation distribution `(0.255, 0.5, -0.5)` turns. Preserve that local transform and the baked mesh UVs when checking the fit.
+- Face surface: `VFX/Meshes/geo_faceExpressionMesh_03` for idle, fidget, ADS, ADS fire, hip fire, hit react and melee. The idle dispatch is `3P/Anims/TP_Grenadier_S0_Face_Idle` -> `AnimNotifyState_Grenadier_PlayFace` -> `VFX/ps_Idle_faceExpression_02` -> `VFX/Materials/m_faceExpressions_12` -> `VFX/Textures/tex_CSfaceExpression_07`. The 10 by 10 texture contains the nested triangle from the reference image. The common material `m_faceExpressions_flipbook` combines the flipbook with `tex_pixels_01` and its own emissive color and opacity logic.
+- `VFX/CS` contains the character-select sequences and shares the visor mesh. `ps_CS_faceExpression_01` uses materials 21, 22, 23 and 26, and `ps_CS_idle_faceExpression` uses 27, 28, 30, 31 and 32. The `CS` prefix on a texture is insufficient to identify where it plays.
+
+| Gameplay state | Particle system under VFX | Material suffix | Flipbook suffix | Columns x rows |
+| --- | --- | --- | --- | --- |
+| Idle | `ps_Idle_faceExpression_02` | 12 | 07 | 10 x 10 |
+| ADS | `ps_ADS_faceExpression` | 10 | 06 | 4 x 4 |
+| ADS fire | `ps_ADSfiring_faceExpression` | 13 | 08 | 4 x 4 |
+| Hip fire | `ps_hipFire_faceExpression` | 14 | 09 | 8 x 5 |
+| Hit react | `ps_hitReaction_faceExpression` | 15 | 10 | 5 x 5 |
+| Melee | `ps_Melee_faceExpression` | 16 | 11 | 7 x 7 |
+| Fidget | `ps_fidget_faceExpression` | 25 | `tex_fidget_face` | 1 x 1 |
+| Downed | `ps_downed_faceExpression` | 29 | 12 | 5 x 6 |
+
+The numbered textures use the prefix `tex_CSfaceExpression_`. `TP_Grenadier_S0_Face_Death` has no face notify. The downed particle is a separate state. The enabled idle emitter has a three-second particle life and sends the `Frames` and `GltichIntensity` distributions to the material. The clip duration, particle life and shader frame clock are separate values. The final shader math and the fit on AimVal's retargeted helmet still need a render check.
+
+### State before the placeholder
 
 - `content/agents/kayo.pack` is the upstream AimLab-style agent, not the VALORANT Grenadier mesh. Its manifest has albedo and ORM JPGs, 8078 vertices, 7749 triangles, and 7 layout parts. It has no face mesh, no expression atlas, no head material, and no face animation.
 - The 3P renderer draws the body only (`engine/render/agents/agent_renderer.cpp:334` to `:438`). The head is part of the single body material, so it renders as a smooth dark dome with no visor or expression.
@@ -139,6 +161,14 @@ Files: `tools/skins/extract/Program.cs`, a new `tools/agents/extract-kayo-face.p
 Captures at 2560x1440 of the opponent at 3 m under each of the four states: idle, firing, ADS, death. The face is visible, changes between states, and does not z-fight with the head. An A/B capture with `agents.face_vfx` off shows the blank dome for comparison.
 
 ## 3. Proper 1P KAY/O arms model
+
+### Forearm glow and nanogel
+
+AimVal's optional 1P Duel arms already emit through a UV0 mask derived from the team texture. The 3P agent shader on the current checkout derives the glow mask from albedo green. Use the imported Grenadier material inputs for the baseline panels on both views. The source T2 Vulcan materials set `Emissive Brightness` to 20 in both 1P variants and 20 and 22 in the 3P variants. The exact source mask composition still needs a parent-material check.
+
+The moving nanogel is an additional mesh effect. In VALORANT 13.09, `FXC_CharacterSelect_Grenadier` attaches `VFX/CS/ps_nanogel_L_3P` to `L_Elbow` and `ps_nanogel_R_3P` to `R_Elbow`. Both have a `geo_R_forearmGel_03` mesh and use `mi_nanogel_forearm_R`, which inherits `m_nanogel_01`. Read each effect's own local transform.
+
+For gameplay, start with the ability's FXC. `FXC_Grenadier_E_Equip_MaterialSwap` references four distinct nanogel systems in `VFX/Ability_E`, with the left and right systems on the matching elbow for each perspective. The Q equip FXC uses `L_Elbow_Gren_Twst2` in 1P and `L_Elbow` in 3P. Preserve these view-specific attachments and event timing. For a no-utility Duel, the baseline panels cover the ordinary arm glow.
 
 ### Current state
 
