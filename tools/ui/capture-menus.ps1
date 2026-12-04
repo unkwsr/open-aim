@@ -90,7 +90,7 @@ $captureSpecs = if ($ImGui) {
         @{ Name = 'lobby-ko'; Args = '--menu-screen lobby --lang ko' }
     )
 } else {
-    @('lobby', 'online', 'duel-setups', 'loading', 'pause', 'results', 'settings', 'video') |
+    @('lobby', 'online', 'duel-setups', 'loading', 'connecting', 'pause', 'results', 'settings', 'video') |
         ForEach-Object { @{ Name = $_; Args = "--menu-screen $_" } }
 }
 if ($Only.Count -gt 0) {

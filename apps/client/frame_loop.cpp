@@ -363,6 +363,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (options.language) {
             menus->set_language(*options.language);
         }
+        if (options.menu_capture == Screen::connecting) {
+            menus->room_request.map = menus->selected().map;
+        }
     }
     if (options.play_test) {
         menus->select_drill(*options.play_test);
@@ -371,6 +374,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::ViewAngles view;
     Results results(settings.trace_frames);
     std::unique_ptr<av::StaticMap> map;
+    std::string loaded_map;
     std::optional<FreeCamera> free_camera;
     av::MapEnvironment map_environment;
     av::MapDrawStats map_stats;
@@ -398,6 +402,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::string staged_online_name;
     std::uint32_t attempted_online_load = 0;
     std::future<RoomConnection> connecting;
+    std::future<std::unique_ptr<av::StaticMap>> map_preload;
+    std::string map_preload_name;
+    std::optional<std::uint64_t> connect_started;
     std::future<nlohmann::json> party_request;
     std::string party_operation;
     auto next_party_refresh = std::chrono::steady_clock::now();
@@ -427,6 +434,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
         map = std::make_unique<av::StaticMap>(renderer.device(), map_pack(root, options.map),
                                               map_sky(root, options.map));
+        loaded_map.clear();
+        for (const wchar_t ch : options.map) loaded_map.push_back(static_cast<char>(ch));
         free_camera.emplace(data, binds, pose.camera);
         map_environment = pose.environment;
         constexpr double degrees = 180 / std::numbers::pi;
@@ -462,6 +471,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
             renderer.wait_for_frame();
         }
         if (!renderer.resize()) {
+            return;
+        }
+        // Do not reveal the map until the server has every player's map-ready acknowledgement.
+        if (online && menus && !frame.room_ready) {
+            menus->draw_connecting(renderer);
             return;
         }
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
@@ -844,67 +858,72 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 Sleep(25);
                 continue;
             }
-            if (!drill) {
-                const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
-                renderer.clear(bg);
-            }
-            auto action = menus->draw(renderer, settings.fov_16_9, latency.available());
-            update_audio_volume();
-            if (std::exchange(duel_smoke_begin, false)) {
-                menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
-                if (duel_smoke_host) {
-                    menus->room_request = {{}, "ascent", "duels", {}, "vandal"};
-                    menus->duel_lobby_action("host");
-                } else {
-                    menus->duel_lobby_action("servers");
+            MenuAction action = MenuAction::none;
+            // The map preload worker owns the D3D immediate context while connecting. Keep pumping
+            // messages but leave the connecting screen on screen until the worker returns.
+            if (!menus->connecting) {
+                if (!drill) {
+                    const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
+                    renderer.clear(bg);
                 }
-            }
-            if (menus->screen() == Screen::creator && !drill && !online) {
-                const auto map_id = menus->creator_map();
-                if (map_id != creator_ambience_map) {
-                    creator_ambience_map = map_id;
-                    if (audio->start_ambience(map_id)) {
-                        const std::wstring map_wide(map_id.begin(), map_id.end());
-                        const auto camera = map_poses(root / "data", map_wide,
-                                                      settings.fov_16_9).front().camera;
-                        const auto forward = av::map_forward(camera.yaw, camera.pitch);
-                        audio->mixer.listener({camera.eye[0], camera.eye[1], camera.eye[2]},
-                            glm::vec3{forward[0], forward[1], forward[2]});
+                action = menus->draw(renderer, settings.fov_16_9, latency.available());
+                update_audio_volume();
+                if (std::exchange(duel_smoke_begin, false)) {
+                    menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
+                    if (duel_smoke_host) {
+                        menus->room_request = {{}, "ascent", "duels", {}, "vandal"};
+                        menus->duel_lobby_action("host");
+                    } else {
+                        menus->duel_lobby_action("servers");
                     }
                 }
-            } else if (!creator_ambience_map.empty()) {
-                audio->stop_ambience();
-                creator_ambience_map.clear();
-            }
-            if (std::exchange(join_pending, false)) {
-                if (solo) {
-                    menus->room_request = options.online.solo;
-                    action = MenuAction::connect;
-                } else if (options.duel_preview) {
-                    auto setup = av::read_json(*options.duel_preview);
-                    menus->room_request = {{}, setup.at("map").get<std::string>(),
-                        "duels", setup.value("bot", std::string("iron")), "vandal", std::move(setup)};
-                    action = MenuAction::connect;
-                } else {
-                    menus->set_screen(Screen::online);
-                    menus->duel_lobby_action("join", *options.join_code);
+                if (menus->screen() == Screen::creator && !drill && !online) {
+                    const auto map_id = menus->creator_map();
+                    if (map_id != creator_ambience_map) {
+                        creator_ambience_map = map_id;
+                        if (audio->start_ambience(map_id)) {
+                            const std::wstring map_wide(map_id.begin(), map_id.end());
+                            const auto camera = map_poses(root / "data", map_wide,
+                                                          settings.fov_16_9).front().camera;
+                            const auto forward = av::map_forward(camera.yaw, camera.pitch);
+                            audio->mixer.listener({camera.eye[0], camera.eye[1], camera.eye[2]},
+                                glm::vec3{forward[0], forward[1], forward[2]});
+                        }
+                    }
+                } else if (!creator_ambience_map.empty()) {
+                    audio->stop_ambience();
+                    creator_ambience_map.clear();
                 }
-            }
-            if (options.rml_ui && (options.menu_flow || options.play_test) &&
-                !menus->using_rml()) {
-                throw std::runtime_error("RmlUi menu harness fell back to ImGui");
-            }
-            if (options.play_test && !drill) {
-                action = MenuAction::start;
-            }
-            if (options.menu_flow) {
-                constexpr MenuAction sequence[]{MenuAction::start, MenuAction::resume,
-                    MenuAction::finish, MenuAction::leave, MenuAction::quit};
-                if (flow_step < std::size(sequence)) {
-                    action = sequence[flow_step++];
+                if (std::exchange(join_pending, false)) {
+                    if (solo) {
+                        menus->room_request = options.online.solo;
+                        action = MenuAction::connect;
+                    } else if (options.duel_preview) {
+                        auto setup = av::read_json(*options.duel_preview);
+                        menus->room_request = {{}, setup.at("map").get<std::string>(),
+                            "duels", setup.value("bot", std::string("iron")), "vandal", std::move(setup)};
+                        action = MenuAction::connect;
+                    } else {
+                        menus->set_screen(Screen::online);
+                        menus->duel_lobby_action("join", *options.join_code);
+                    }
                 }
+                if (options.rml_ui && (options.menu_flow || options.play_test) &&
+                    !menus->using_rml()) {
+                    throw std::runtime_error("RmlUi menu harness fell back to ImGui");
+                }
+                if (options.play_test && !drill) {
+                    action = MenuAction::start;
+                }
+                if (options.menu_flow) {
+                    constexpr MenuAction sequence[]{MenuAction::start, MenuAction::resume,
+                        MenuAction::finish, MenuAction::leave, MenuAction::quit};
+                    if (flow_step < std::size(sequence)) {
+                        action = sequence[flow_step++];
+                    }
+                }
+                (void)renderer.present(false);
             }
-            (void)renderer.present(false);
             if (options.play_test && drill && drill->result().complete && !options.smoke) {
                 if (!results_started) {
                     results_started = av::monotonic_ns();
@@ -952,7 +971,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 }
                             }
                             menus->party_command = nullptr;
-                            menus->room_request = {response.at("code").get<std::string>()};
+                            menus->room_request = {response.at("code").get<std::string>(),
+                                response.value("map", std::string{}),
+                                response.value("mode", std::string{}), {},
+                                response.value("weapon", std::string{})};
                             menus->room_request.ticket = response.value("ticket", std::string{});
                             menus->room_request.opponent_name = std::move(opponent_name);
                             action = MenuAction::connect;
@@ -1013,7 +1035,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             if (action == MenuAction::connect && !connecting.valid()) {
                 menus->connecting = true;
-                menus->error("Connecting to room...");
+                menus->connecting_map = menus->room_request.map;
+                menus->error({});
+                menus->draw_connecting(renderer);
+                connect_started = av::monotonic_ns();
+                const auto hinted_map = menus->connecting_map;
+                if (!hinted_map.empty() && (loaded_map != hinted_map || !map)) {
+                    const std::wstring map_id(hinted_map.begin(), hinted_map.end());
+                    map_preload_name = hinted_map;
+                    map_preload = std::async(std::launch::async, [&, map_id] {
+                        return std::make_unique<av::StaticMap>(renderer.device(),
+                            map_pack(root, map_id), map_sky(root, map_id));
+                    });
+                }
                 connecting = std::async(std::launch::async, connect_room, root, menus->room_request,
                                         options.online.lobby);
             }
@@ -1042,22 +1076,38 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto loadout_rules = DrillLoadoutRules::load(
                             root / "data/rulesets/player-loadout.json");
                         const DrillLoadout loadout(weapons, loadout_rules, loaded_online_weapon);
+                        const auto waited_from = connect_started.value_or(av::monotonic_ns());
                         load_off_window_thread([&] {
-                            map = std::make_unique<av::StaticMap>(renderer.device(),
-                                map_pack(root, map_id), map_sky(root, map_id));
+                            if (map_preload.valid()) {
+                                auto preloaded = map_preload.get();
+                                if (map_preload_name == connection.map) {
+                                    map = std::move(preloaded);
+                                    loaded_map = connection.map;
+                                }
+                            }
+                            if (!map || loaded_map != connection.map) {
+                                map = std::make_unique<av::StaticMap>(renderer.device(),
+                                    map_pack(root, map_id), map_sky(root, map_id));
+                                loaded_map = connection.map;
+                            }
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
                             drill_draw->reset(connection.map);
-                            kill_banner.emplace(renderer.device(), root);
-                            online_bodies.emplace(av::sim::DrillBodies::load(
-                                root / "data/rulesets/upstream-drills.json"));
+                            if (!kill_banner) kill_banner.emplace(renderer.device(), root);
+                            if (!online_bodies) {
+                                online_bodies.emplace(av::sim::DrillBodies::load(
+                                    root / "data/rulesets/upstream-drills.json"));
+                            }
                             preload_slot_viewmodels(
                                 [&](int slot) -> std::string_view { return loadout.weapon(slot); },
                                 [&](int slot) { return loadout.skin_key(slot); },
                                 [&](int slot) { return loadout.viewmodel_weapon(slot); },
                                 -1, preferences);
-                            crosshair.emplace(renderer.device(), root, true);
+                            if (!crosshair) crosshair.emplace(renderer.device(), root, true);
                         });
                         if (quit_during_load) break;
+                        av::log(av::LogLevel::info, std::format(
+                            "Room {} ready in {:.0f} ms (map {})", connection.code,
+                            (av::monotonic_ns() - waited_from) / 1'000'000.0, connection.map));
                         profile = menus->settings().crosshair;
                         drill_skin = slot_skins[loadout.active()];
                         viewmodel = slot_viewmodels[loadout.active()];
@@ -1095,6 +1145,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 } catch (const std::exception& error) {
                     if (options.smoke || duel_smoke || (solo && !options.capture)) throw;
                     online.reset();
+                    if (map_preload.valid()) {
+                        load_off_window_thread([&] {
+                            try {
+                                (void)map_preload.get();
+                            } catch (const std::exception&) {
+                            }
+                        });
+                    }
                     if (menus->screen() == Screen::duel_lobby) {
                         menus->party_state = nullptr;
                         menus->set_screen(Screen::online);
@@ -1102,6 +1160,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     menus->error(error.what());
                 }
                 menus->connecting = false;
+                menus->connecting_map.clear();
+                map_preload_name.clear();
+                connect_started.reset();
                 continue;
             }
             if (action == MenuAction::finish) {
@@ -1120,6 +1181,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto weapon = std::wstring(chosen.weapon.begin(), chosen.weapon.end());
                         if (audio) audio->stop_ambience();
                         map.reset();
+                        loaded_map.clear();
                         map_environment = {};
                         free_camera.reset();
                         viewmodel.reset();
@@ -1134,6 +1196,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                                             settings.fov_16_9).front();
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
                                     map_pack(root, map_id), map_sky(root, map_id));
+                                loaded_map.clear();
+                                for (const wchar_t ch : map_id) loaded_map.push_back(static_cast<char>(ch));
                                 map_environment = pose.environment;
                             }
                             drill_skin = select_drill_skin(root,

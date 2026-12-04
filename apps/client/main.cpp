@@ -236,6 +236,9 @@ Options parse(int argc, wchar_t** argv)
             } else if (value == L"loading") {
                 result.menu_capture = Screen::loading;
                 result.rml_ui = true;
+            } else if (value == L"connecting") {
+                result.menu_capture = Screen::connecting;
+                result.rml_ui = true;
             } else if (value == L"combat-report") {
                 result.menu_capture = Screen::combat_report;
                 result.rml_ui = true;

@@ -14,11 +14,11 @@
             </div>
             <div class="loading-foot">
                 <div id="loading-map" class="loading-map es-red"></div>
-                <div class="loading-row">
+                <div id="loading-row" class="loading-row">
                     <span id="loading-status" class="es-soft">Loading map and drill</span>
                     <span id="loading-phase" class="es-muted">Preparing</span>
                 </div>
-                <div class="loading-track es-raised-2">
+                <div id="loading-track" class="loading-track es-raised-2">
                     <div class="loading-fill es-red-bg"></div>
                 </div>
             </div>

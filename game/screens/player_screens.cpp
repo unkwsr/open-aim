@@ -95,6 +95,7 @@ const char* document_name(Screen screen)
     case Screen::pause: return "ui/screens/pause.rml";
     case Screen::results: return "ui/screens/results.rml";
     case Screen::loading: return "ui/screens/loading.rml";
+    case Screen::connecting: return "ui/screens/loading.rml";
     case Screen::online: return "ui/screens/online.rml";
     case Screen::duel_lobby: return "ui/screens/duel_lobby.rml";
     case Screen::servers: return "ui/screens/servers.rml";
@@ -762,6 +763,32 @@ void PlayerScreens::update_content()
     }
     if (screen_ == Screen::combat_report) {
         update_combat_report();
+        return;
+    }
+
+    if (screen_ == Screen::connecting) {
+        set_text(document_, "drill-name", t("Connecting to room..."));
+        const auto map = menus_.connecting_map.empty() ? menus_.room_request.map
+                                                        : menus_.connecting_map;
+        const auto image = cover(map);
+        auto* art = document_->GetElementById("cover");
+        auto* fallback = document_->GetElementById("cover-fallback");
+        if (art) {
+            if (!image.empty()) {
+                art->SetAttribute("src", image);
+                art->SetProperty("display", "block");
+            } else {
+                art->SetProperty("display", "none");
+            }
+        }
+        if (fallback) {
+            fallback->SetProperty("display", "none");
+        }
+        for (const char* id : {"loading-map", "loading-row", "loading-track"}) {
+            if (auto* element = document_->GetElementById(id)) {
+                element->SetProperty("display", "none");
+            }
+        }
         return;
     }
 
