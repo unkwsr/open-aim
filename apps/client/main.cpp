@@ -346,7 +346,7 @@ Options parse(int argc, wchar_t** argv)
     result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
                        result.join_code || result.duel_preview || solo || duel_smoke ||
-                       result.movement_ruleset.has_value();
+                       (argc == 3 && result.movement_ruleset.has_value());
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
         if (!menu_size || !monitor_specified) result.window.monitor.reset();
@@ -501,10 +501,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         if (options.player) {
             if (options.anti_aliasing) options.player->anti_aliasing = *options.anti_aliasing;
             if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
-        }
-        if (options.movement_ruleset) {
-            if (!options.player) options.player = aimval::PlayerSettings{};
-            options.player->movement_ruleset = *options.movement_ruleset;
         }
         const auto report = aimval::run(options, settings, binds);
         if (options.smoke || options.latency_report || options.menu_flow || options.play_test ||

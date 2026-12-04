@@ -78,6 +78,24 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(damaged.binds == defaults.binds);
 }
 
+TEST_CASE("CLI movement ruleset override stays out of saved settings")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "movement-override/settings.json";
+    PlayerSettings saved;
+    saved.movement_ruleset = "upstream";
+    save_player_settings(path, saved);
+    const auto loaded = load_player_settings(path, {});
+
+    // The launch flag changes this session only.
+    CHECK(movement_ruleset_for_session(loaded, "valorant") == "valorant");
+    CHECK(movement_ruleset_for_session(loaded, std::nullopt) == "upstream");
+    CHECK(movement_ruleset_for_session(loaded, "bogus") == "upstream");
+
+    // Menus saves its own settings, which the override never changes.
+    save_player_settings(path, loaded);
+    CHECK(load_player_settings(path, {}).movement_ruleset == "upstream");
+}
+
 TEST_CASE("Video settings accept only supported modes and preserve older defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-settings/settings.json";

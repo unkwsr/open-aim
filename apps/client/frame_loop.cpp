@@ -354,7 +354,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                       options.menu_capture.value_or(options.duel_preview ? Screen::duel_setups
                           : (options.join_code || solo || duel_smoke) ? Screen::online : Screen::drills),
                       options.menu_tab,
-                      options.rml_ui);
+                      options.rml_ui,
+                      options.movement_ruleset);
         if (options.language) {
             menus->set_language(*options.language);
         }
@@ -1153,7 +1154,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const int rank = menus->settings().rank;
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
-                                          player_settings().movement_ruleset);
+                                          menus->movement_ruleset());
                             preload_viewmodels(*drill);
                             active_skin = drill_skin.id;
                             if (!drill_draw) {

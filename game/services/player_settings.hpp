@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string_view>
 
 namespace aimval {
@@ -60,6 +61,14 @@ inline constexpr int network_buffering_ticks(int mode)
 [[nodiscard]] inline bool valid_movement_ruleset(std::string_view name)
 {
     return name == "valorant" || name == "upstream";
+}
+
+// A launch flag can pick a movement ruleset for this session. It never joins
+// the saved settings, so the next launch keeps the player's own choice.
+[[nodiscard]] inline std::string movement_ruleset_for_session(
+    const PlayerSettings& saved, const std::optional<std::string>& session = {})
+{
+    return session && valid_movement_ruleset(*session) ? *session : saved.movement_ruleset;
 }
 
 std::filesystem::path player_settings_path();
