@@ -34,9 +34,8 @@ struct UpdateControl {
     std::atomic<bool> override_wait{};
     std::atomic<bool> cancelled{};
     std::atomic<bool> waiting{};
-    std::atomic<bool> import_waiting{};
 
-    bool pause_for_valorant(bool downloading, bool headless = false);
+    bool pause_for_valorant(bool headless = false);
 
 private:
     std::mutex scan_mutex;
@@ -75,7 +74,8 @@ bool forward_launcher_request(const Options& options);
 // False for headless channel work and uninstall, which keep their own process.
 bool hand_off_launcher_request(const Options& options);
 bool apply_release(const Options& options, const Progress& progress,
-                   UpdateControl* control = nullptr);
+                   UpdateControl* control = nullptr,
+                   std::string_view verification_key = public_key());
 void play(const Options& options);
 void finish_setup(const Options& options);
 void open_launcher(const Options& options);

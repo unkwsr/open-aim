@@ -52,6 +52,33 @@ struct InstallLock {
     ~InstallLock() { CloseHandle(handle); }
 };
 
+class InstalledFilesLock {
+public:
+    explicit InstalledFilesLock(DWORD timeout = INFINITE)
+        : handle(CreateMutexW(nullptr, FALSE, L"Local\\AimValInstalledFiles"), CloseHandle) {
+        if (!handle) {
+            throw std::system_error(GetLastError(), std::system_category(), "Open AimVal files lock");
+        }
+        const auto result = WaitForSingleObject(handle.get(), timeout);
+        if (result == WAIT_TIMEOUT) {
+            throw std::runtime_error("AimVal is updating installed content. Try Play again shortly.");
+        }
+        if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED) {
+            throw std::system_error(GetLastError(), std::system_category(), "Lock AimVal files");
+        }
+    }
+    ~InstalledFilesLock() { ReleaseMutex(handle.get()); }
+
+    void require_game_closed() const {
+        if (av::running_executable(L"aimval.exe")) {
+            throw std::runtime_error("Close AimVal and retry to update installed content.");
+        }
+    }
+
+private:
+    std::unique_ptr<void, decltype(&CloseHandle)> handle;
+};
+
 void prepare_root(const fs::path& root) {
     fs::create_directories(root);
     const auto marker = root / L".aimval-install";
@@ -160,6 +187,7 @@ struct DownloadItem {
     fs::path target;
     fs::path reuse;
     std::string_view commit;
+    bool shared_content{};
 };
 
 void obtain_one(const Options& options, DownloadSession& session, const DownloadItem& item,
@@ -179,11 +207,19 @@ void obtain_one(const Options& options, DownloadSession& session, const Download
         batch.emit();
         return;
     }
+    const auto install_copy = [&](const fs::path& source) {
+        std::optional<InstalledFilesLock> lock;
+        if (item.shared_content) {
+            lock.emplace();
+            lock->require_game_closed();
+        }
+        fs::copy_file(source, item.target, fs::copy_options::overwrite_existing);
+    };
     const auto cache = options.root / L"downloads";
     const auto complete = cache / file.hash;
     const auto partial = cache / (file.hash + ".partial");
     if (!item.reuse.empty() && matches(item.reuse, file, blob)) {
-        fs::copy_file(item.reuse, item.target, fs::copy_options::overwrite_existing);
+        install_copy(item.reuse);
         verify_file(item.target, file, blob);
         credit(file.size);
         batch.emit();
@@ -213,7 +249,7 @@ void obtain_one(const Options& options, DownloadSession& session, const Download
         }
         replace_file(partial, complete);
     }
-    fs::copy_file(complete, item.target, fs::copy_options::overwrite_existing);
+    install_copy(complete);
     verify_file(item.target, file, blob);
     fs::remove(complete);
     credit(file.size);
@@ -273,7 +309,7 @@ void obtain(const Options& options, const File& file, const fs::path& target,
     batch.emit(true);
 }
 
-Manifest fetch(const Options& options, const UpdatePause& pause) {
+Manifest fetch(const Options& options, const UpdatePause& pause, std::string_view key) {
     const auto partial = options.root / L"manifest.partial";
     const auto get = [&](std::wstring_view name) {
         fs::remove(partial);
@@ -284,12 +320,12 @@ Manifest fetch(const Options& options, const UpdatePause& pause) {
         return bytes;
     };
     for (int attempt = 0; attempt != 3; ++attempt) {
-        const auto channels = read_channels(get(L"channels.json"));
+        const auto channels = read_channels(get(L"channels.json"), key);
         const auto version = channels.find(options.channel);
         if (version == channels.end()) {
             throw std::runtime_error("This channel has no published build. Select another channel.");
         }
-        auto manifest = read_manifest(get(wide(options.channel) + L"/manifest.json"));
+        auto manifest = read_manifest(get(wide(options.channel) + L"/manifest.json"), key);
         if (manifest.version == version->second) return manifest;
     }
     throw std::runtime_error("The channel is being published. Retry in a moment.");
@@ -374,7 +410,7 @@ Installed installed(const Options& options) {
     return state;
 }
 
-bool UpdateControl::pause_for_valorant(bool downloading, bool headless) {
+bool UpdateControl::pause_for_valorant(bool headless) {
     if (cancelled) throw std::runtime_error("Update cancelled.");
     const std::scoped_lock lock(scan_mutex);
     if (override_wait) {
@@ -386,10 +422,10 @@ bool UpdateControl::pause_for_valorant(bool downloading, bool headless) {
         game_running = av::valorant_running();
         next_scan = now + 250;
     }
-    waiting = downloading && game_running;
+    waiting = game_running;
     if (headless && game_running) {
         if (!wait_started) {
-            std::wcerr << L"VALORANT is running. Waiting up to 30 seconds for it to close.\n";
+            std::wcerr << update_wait_message << L"\nWaiting up to 30 seconds.\n";
             wait_started = now;
         }
         if (now - wait_started >= 30'000) {
@@ -401,14 +437,15 @@ bool UpdateControl::pause_for_valorant(bool downloading, bool headless) {
     return game_running;
 }
 
-bool apply_release(const Options& options, const Progress& progress, UpdateControl* control) {
+bool apply_release(const Options& options, const Progress& progress, UpdateControl* control,
+                   std::string_view verification_key) {
     UpdateControl headless;
     auto& update = control ? *control : headless;
     const UpdatePause cancel_only = [&] {
         if (update.cancelled) throw std::runtime_error("Update cancelled.");
         return false;
     };
-    const UpdatePause pause = [&] { return update.pause_for_valorant(true, !control); };
+    const UpdatePause pause = [&] { return update.pause_for_valorant(!control); };
     check_install_root(options.root);
     fs::create_directories(options.root);
     InstallLock lock(options.root);
@@ -418,7 +455,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     fs::create_directories(versions);
     const auto old_dir = versions / old.slot;
     progress(L"Checking for updates", -1);
-    const auto manifest = fetch(options, cancel_only);
+    const auto manifest = fetch(options, cancel_only, verification_key);
     if (!component(manifest.version) || !manifest.launcher || !std::ranges::any_of(manifest.files,
         [](const File& file) { return file.path == "aimval.exe"; })) {
         throw std::runtime_error("The signed release is missing the launcher or game.");
@@ -439,6 +476,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     const bool need_build = (options.repair || old.version != manifest.version ||
                              !fs::exists(target / "aimval.exe")) && !valid();
     const auto content = options.root / L"content" / manifest.upstream_commit;
+    const bool shared_content = old.content == manifest.upstream_commit || fs::exists(content);
     const auto ready = content / L"ready.json";
     Json inputs = Json::object();
     for (const auto& file : manifest.content) {
@@ -448,6 +486,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         Json::parse(read(ready), nullptr, false) != inputs;
 
     std::uint64_t total_bytes = 0;
+    const auto staging = versions / L".staging";
     if (need_build) {
         for (const auto& file : manifest.files) total_bytes += file.size;
     }
@@ -457,11 +496,11 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     BatchProgress batch{progress, total_bytes};
 
     if (need_build) {
-        if (slot == old.slot) {
-            slot = slot == manifest.version ? manifest.version + "-repair" : manifest.version;
+        // A retained slot can still be serving a game started before a channel switch.
+        for (unsigned suffix = 1; slot == old.slot || fs::exists(target); ++suffix) {
+            slot = manifest.version + "-repair-" + std::to_string(suffix);
             target = versions / slot;
         }
-        const auto staging = versions / L".staging";
         fs::remove_all(staging);
         fs::create_directory(staging);
         std::vector<DownloadItem> items;
@@ -477,8 +516,6 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         batch.set_label(L"Downloading AimVal");
         obtain_batch(options, items, batch, pause);
         update.waiting = false;
-        fs::remove_all(target);
-        install_directory(staging, target);
     }
 
     if (need_content) {
@@ -491,6 +528,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
                 old.content.empty() ? fs::path{} :
                     options.root / L"content" / old.content / L"upstream" / file.path,
                 manifest.upstream_commit,
+                shared_content,
             });
         }
         batch.set_label(L"Downloading content");
@@ -498,28 +536,33 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         update.waiting = false;
         fs::create_directories(content / L"packs");
         progress(L"Importing content", -1);
-        const auto importer = target / L"aimval_import.exe";
+        const auto& import_dir = need_build ? staging : target;
+        const auto importer = import_dir / L"aimval_import.exe";
         if (!fs::is_regular_file(importer)) {
             throw std::runtime_error("The signed release is missing aimval_import.exe.");
         }
         if (!options.test || !manifest.content.empty()) {
             const auto log = options.root / L"logs" / L"content-import.log";
             fs::create_directories(log.parent_path());
-            DWORD code;
             // The importer exits between files and reuses the packs it already completed.
-            do {
-                if (update.pause_for_valorant(false, !control)) {
-                    update.import_waiting = true;
-                    progress(L"Content import will resume when VALORANT closes.", -1);
-                    while (update.pause_for_valorant(false, !control)) Sleep(250);
-                    update.import_waiting = false;
+            for (;;) {
+                while (pause()) Sleep(250);
+                std::optional<InstalledFilesLock> import_guard;
+                if (shared_content || !need_build) {
+                    import_guard.emplace();
+                    import_guard->require_game_closed();
                 }
                 progress(L"Importing content", -1);
-                code = start(importer, update.override_wait ? L"--all" : L"--all --defer-for-valorant",
-                             true, content, log);
+                const auto code = start(importer,
+                    update.override_wait ? L"--all" : L"--all --defer-for-valorant",
+                    true, content, log);
                 cancel_only();
-            } while (code == av::valorant_import_deferred);
-            if (code != 0) {
+                if (code == av::valorant_import_deferred) continue;
+                if (code == 0) {
+                    collect_packs(import_dir, content / L"packs");
+                    write(ready, inputs);
+                    break;
+                }
                 std::istringstream output(read(log));
                 std::string line;
                 while (std::getline(output, line)) {
@@ -530,10 +573,11 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
                 throw std::runtime_error("Content import exited with code " +
                     std::to_string(code) + ". See logs/content-import.log.");
             }
-            collect_packs(target, content / L"packs");
+        } else {
+            write(ready, inputs);
         }
-        write(ready, inputs);
     }
+    if (need_build) install_directory(staging, target);
 
     const auto launcher = options.root / L"AimValLauncher.exe";
     const auto next = options.root / L"AimValLauncher.new.exe";
@@ -564,7 +608,9 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     else if (fs::exists(current)) {
         keep = Json::parse(read(current)).value("previous", std::string{});
     }
-    write(target / L"version.json", {{"version", manifest.version}});
+    if (need_build || !fs::exists(target / L"version.json")) {
+        write(target / L"version.json", {{"version", manifest.version}});
+    }
     write(current, {{"version", manifest.version}, {"slot", slot}, {"previous", keep},
           {"content", manifest.upstream_commit}, {"notes", manifest.notes}});
     try {
@@ -576,13 +622,20 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     } catch (const std::exception&) {
         // The version match against current.json still serves notes for the active build.
     }
-    std::error_code scan;
-    for (fs::directory_iterator it(versions, scan), end; !scan && it != end; it.increment(scan)) {
-        const auto& entry = *it;
-        const auto name = entry.path().filename().string();
-        if (component(name) && name != slot && name != keep) {
-            std::error_code error;
-            fs::remove_all(entry.path(), error);
+    {
+        const InstalledFilesLock launch_guard;
+        // An older launcher or a direct launch may have started any retained slot.
+        if (!av::running_executable(L"aimval.exe")) {
+            std::error_code scan;
+            for (fs::directory_iterator it(versions, scan), end; !scan && it != end; it.increment(scan)) {
+                const auto& entry = *it;
+                const auto name = entry.path().filename().string();
+                if (component(name) && _stricmp(name.c_str(), slot.c_str()) != 0 &&
+                    _stricmp(name.c_str(), keep.c_str()) != 0) {
+                    std::error_code error;
+                    fs::remove_all(entry.path(), error);
+                }
+            }
         }
     }
     if (!restart && self) {
@@ -593,6 +646,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
 }
 
 void play(const Options& options) {
+    const InstalledFilesLock launch_guard(0);
     const auto state = installed(options);
     if (state.slot.empty()) throw std::runtime_error("Install AimVal before pressing Play.");
     std::wstring args;

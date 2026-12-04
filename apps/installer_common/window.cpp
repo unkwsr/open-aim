@@ -220,7 +220,7 @@ struct Window {
             SetForegroundWindow(hwnd);
         }
         if (joined) {
-            if (busy && !waiting && !update_control.import_waiting) {
+            if (busy && !waiting) {
                 pending_join = true;
             } else play_current();
         }
@@ -273,7 +273,6 @@ struct Window {
         update_control.override_wait = false;
         update_control.cancelled = false;
         update_control.waiting = false;
-        update_control.import_waiting = false;
         error = false;
         percent = -1;
         ShowWindow(control(dev_check), !setup && options.channel == "dev" ?
@@ -313,7 +312,6 @@ struct Window {
     void done(Result& result) {
         worker.join();
         busy = false;
-        update_control.import_waiting = false;
         if (closing) {
             DestroyWindow(hwnd);
             return;
@@ -384,7 +382,7 @@ struct Window {
             label(24, 102, L"Patch notes", theme::muted);
             fill(dc, {px(24), px(102 + label_to_panel), px(506), px(252)}, theme::panel);
         }
-        if (busy && !waiting && !update_control.import_waiting) {
+        if (busy && !waiting) {
             fill(dc, {px(24), px(316), px(506), px(320)}, theme::border);
             const int left = percent < 0 ? (GetTickCount64() / 8) % 385 : 0;
             const int width = percent < 0 ? 96 : 482 * std::clamp(percent, 0, 100) / 100;
@@ -655,7 +653,7 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_TIMER:
         window->show_waiting(window->update_control.waiting && !window->update_control.override_wait);
-        if (!window->setup && (window->waiting || window->update_control.import_waiting) &&
+        if (!window->setup && window->waiting &&
             (window->options.play || window->pending_join) &&
             IsWindowEnabled(window->control(primary))) {
             window->play_current();
