@@ -9,6 +9,7 @@
     "stinger": "aim-ads/stinger.fpgraph.6a67d8abc4",
     "viewmodel": "aim-ads/viewmodel.fpgraph.f955f486d1"
   },
+  "kayo_arms": "kayo-player-arms",
   "locomotion": {
     "ares": "aim-viewmodel/ares.loco.3f7909cdb2",
     "bucky": "aim-viewmodel/bucky.loco.c9635a3aa2",

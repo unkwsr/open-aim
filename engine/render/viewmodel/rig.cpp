@@ -131,4 +131,27 @@ void Clip::sample(float time, bool loop, Pose& pose) const
     }
 }
 
+std::vector<int> map_arm_bones(const Rig& target, const Rig& source)
+{
+    std::vector<int> map;
+    map.reserve(target.names.size());
+    for (const auto& name : target.names) {
+        map.push_back(source.index(name));
+    }
+    return map;
+}
+
+Pose remap_arm_pose(const Rig& target, const Pose& source_pose, std::span<const int> bone_map)
+{
+    Pose pose = target.bind;
+    const auto count = std::min(pose.size(), bone_map.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        const int src = bone_map[i];
+        if (src >= 0 && static_cast<std::size_t>(src) < source_pose.size()) {
+            pose[i] = source_pose[static_cast<std::size_t>(src)];
+        }
+    }
+    return pose;
+}
+
 }

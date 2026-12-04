@@ -52,6 +52,8 @@ struct ViewmodelInput {
     int team_tint{-1};
     // A/B switch for 1P arms team tinting.
     bool tint_enabled{true};
+    // A/B switch for KAY/O 1P arms model in Duels.
+    bool kayo_arms_enabled{true};
 };
 
 class Viewmodel {

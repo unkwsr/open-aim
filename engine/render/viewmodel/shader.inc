@@ -24,6 +24,7 @@ cbuffer Model : register(b0) {
     float4 shadowParams;
     ViewmodelLocalLight locals[4];
     float4 armTint;
+    float4 armMaskInfo; // x = channel (0..3), y = mask strength (0 = off)
 };
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
@@ -32,6 +33,7 @@ Texture2D glowMap : register(t3);
 Texture2D iridescenceMask : register(t4);
 Texture2D iridescenceGradient : register(t5);
 Texture2D shadowMap : register(t6);
+Texture2D armMask : register(t7);
 SamplerState materialSampler : register(s0);
 SamplerState clampedSampler : register(s1);
 SamplerComparisonState shadowSampler : register(s2);
@@ -152,11 +154,22 @@ float sun_shadow(float3 world, float3 worldNormal) {
     return sum / 9;
 }
 
+float sample_arm_mask(float2 uv) {
+    if (armMaskInfo.y <= 0) {
+        return 0;
+    }
+    float4 m = armMask.Sample(materialSampler, uv);
+    int ch = (int)armMaskInfo.x;
+    float value = ch == 1 ? m.g : (ch == 2 ? m.b : (ch == 3 ? m.a : m.r));
+    return saturate(value * armMaskInfo.y);
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
     color.rgb = pow(max(color.rgb, 0), surface.x);
-    if (armTint.w > 0) {
+    float mask = sample_arm_mask(i.uv);
+    if (armTint.w > 0 && armMaskInfo.y <= 0) {
         color.rgb = lerp(color.rgb, color.rgb * armTint.rgb * 1.4, .45);
     }
     float3 n = sample_normal(i);
@@ -229,9 +242,10 @@ float4 ps_main(Pixel i) : SV_Target {
                 glow *= blend_iridescence_grad(n, i.p);
             }
             float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
-            rgb += emissive.rgb * emitTint * glow;
+            float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
+            rgb += emissive.rgb * emitTint * emitMask;
         }
-        if (armTint.w > 0) {
+        if (armTint.w > 0 && armMaskInfo.y <= 0) {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
             rgb += armTint.rgb * armRim * .35;
         }
@@ -263,9 +277,10 @@ float4 ps_main(Pixel i) : SV_Target {
             glow *= blend_iridescence_grad(n, i.p);
         }
         float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
-        lit += emissive.rgb * emitTint * glow;
+        float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
+        lit += emissive.rgb * emitTint * emitMask;
     }
-    if (armTint.w > 0) {
+    if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
         lit += armTint.rgb * armRim * .35;
     }
@@ -284,6 +299,9 @@ float4 ps_emissive(Pixel i) : SV_Target {
         glow *= blend_iridescence_grad(n, i.p);
     }
     float3 emitTint = armTint.a > 0.5 ? armTint.rgb : float3(1, 1, 1);
-    return float4(emissive.rgb * emitTint * glow, 0);
+    float3 emitMask = armMaskInfo.y > 0
+        ? (armTint.a > 0.5 ? sample_arm_mask(i.uv).xxx : float3(0, 0, 0))
+        : glow;
+    return float4(emissive.rgb * emitTint * emitMask, 0);
 }
 )HLSL"
