@@ -64,6 +64,8 @@ Options parse(int argc, wchar_t** argv)
             for (const auto character : code) result.join_code->push_back(static_cast<char>(character));
         } else if (flag == L"--duel-preview") {
             result.duel_preview = std::filesystem::path(arg());
+        } else if (OnlineLaunch::accepts(flag)) {
+            result.online.set(flag, arg());
         } else if (flag == L"--shot" || flag == L"--bench" || flag == L"--verify-pvs" ||
             flag == L"--free-camera") {
             if (result.map_mode != MapMode::none) {
@@ -287,8 +289,21 @@ Options parse(int argc, wchar_t** argv)
                             result.map_mode == MapMode::verify_pvs)) {
         throw std::runtime_error("--crosshair requires --shot or a windowed session");
     }
-    result.use_menus = argc == 1 || result.menu_capture || result.menu_flow || result.play_test ||
-                       result.join_code.has_value() || result.duel_preview.has_value();
+    result.online.validate();
+    const bool solo = !result.online.solo.map.empty();
+    if (solo && (result.join_code || result.duel_preview || result.play_test ||
+                 result.menu_capture || result.menu_flow || result.map_mode != MapMode::none)) {
+        throw std::runtime_error("--solo-duel requires its own session");
+    }
+    if (solo && result.output) {
+        if (result.smoke || result.latency_report || result.weapon_view.seconds < 0) {
+            throw std::runtime_error("Solo Duel PNG capture requires a nonnegative delay and no report flags");
+        }
+        result.capture = false;
+    }
+    result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
+                       result.menu_capture || result.menu_flow || result.play_test ||
+                       result.join_code || result.duel_preview || solo;
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
         result.window.monitor.reset();
@@ -393,12 +408,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         }
         const auto binds = av::read_json(data / "input" / "default-binds.json");
         if (options.use_menus) {
+            const bool solo = !options.online.solo.map.empty();
             aimval::PlayerSettings defaults;
             defaults.sensitivity = settings.sens;
             defaults.cap = static_cast<int>(settings.cap_fps);
             defaults.binds = binds;
             if (options.menu_capture || options.menu_flow || options.play_test ||
-                ((options.join_code || options.duel_preview) && options.smoke)) {
+                ((options.join_code || options.duel_preview) && options.smoke) ||
+                (solo && !options.capture)) {
                 defaults.volume = 0;
                 if (options.play_test) {
                     defaults.rank = 1;
@@ -421,7 +438,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.player = aimval::load_player_settings(options.settings_file, defaults);
                 const auto& player = *options.player;
                 const int count = GetSystemMetrics(SM_CMONITORS);
-                if ((!options.join_code && !options.duel_preview) || options.capture) {
+                if (!solo && ((!options.join_code && !options.duel_preview) || options.capture)) {
                     options.window.monitor = player.monitor <= count ? player.monitor : 1;
                     options.window.borderless = player.borderless;
                 }

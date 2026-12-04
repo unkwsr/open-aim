@@ -1,6 +1,6 @@
 #pragma once
 
-#include "menus.hpp"
+#include "online_launch.hpp"
 
 #include "av/latency/latency.hpp"
 #include "av/platform/window.hpp"
@@ -46,6 +46,7 @@ struct Options {
     std::optional<std::string> play_test;
     std::optional<std::string> join_code;
     std::optional<std::filesystem::path> duel_preview;
+    OnlineLaunch online;
     bool play_test_fixed_step{};
     int menu_tab{};
     bool use_menus{};

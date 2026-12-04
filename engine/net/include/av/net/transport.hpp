@@ -21,11 +21,13 @@ using Tag = std::array<char, 16>;
 enum class Kind : std::uint8_t {
     hello = 1, challenge, connect, welcome, input, snapshot, leave,
     adminHello, adminChallenge, createRoom, roomCreated, lookupRoom, roomStatus,
+    sessionStatus, sessionReport, endSession,
 };
 
 inline bool is_admin_request(std::optional<Kind> kind)
 {
-    return kind == Kind::adminHello || kind == Kind::createRoom || kind == Kind::lookupRoom;
+    return kind == Kind::adminHello || kind == Kind::createRoom || kind == Kind::lookupRoom
+        || kind == Kind::sessionStatus || kind == Kind::endSession;
 }
 
 inline std::string_view bytes(const Tag& tag) { return {tag.data(), tag.size()}; }

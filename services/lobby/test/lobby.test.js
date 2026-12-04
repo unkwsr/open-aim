@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHmac } = require('node:crypto');
 const { createSocket } = require('node:dgram');
 const { once } = require('node:events');
 const { request } = require('node:http');
@@ -17,7 +18,7 @@ async function fixture(t, settings = {}) {
             active.add(room);
             return room;
         },
-        exists: async ({ room }) => active.has(room),
+        status: async ({ room }) => ({ active: active.has(room), mapGeneration: 1 }),
         ...settings
     });
     lobby.listen(0);
@@ -150,9 +151,9 @@ test('rate limits proxy addresses independently and shares the fallback bucket',
 test('keeps codes on a failed probe and sends a generic error', async t => {
     let available = false;
     const { call } = await fixture(t, {
-        exists: async () => {
+        status: async () => {
             if (!available) throw new Error('internal detail');
-            return true;
+            return { active: true, mapGeneration: 1 };
         }
     });
     const [, { code }] = await call('/rooms', { map: 'ascent', mode: 'duel' });
@@ -200,7 +201,101 @@ test('stages a discoverable duel and opens the game room only after both seats a
     assert.equal(game.weapon, 'ghost');
     const [, renewed] = await call('/join', { code, ticket: second.ticket });
     const [, other] = await call('/join', { code, ticket: host.ticket });
-    assert.equal(game.token.slice(32, 64), renewed.token.slice(32, 64));
+    assert.notEqual(game.token.slice(32, 64), renewed.token.slice(32, 64));
     assert.notEqual(game.token.slice(32, 64), second.ticket);
     assert.notEqual(game.token.slice(32, 64), other.token.slice(32, 64));
+});
+
+test('moves the host role in the lobby and follows server status past 180 seconds', async t => {
+    let time = 0;
+    let registered;
+    let closed = false;
+    const room = '1'.padStart(32, '0');
+    const seats = [{ wins: 4, losses: 2, draws: 1 }, { wins: 2, losses: 4, draws: 1 }];
+    const report = () => ({ active: !closed, mapGeneration: 2, seats });
+    const { call } = await fixture(t, {
+        now: () => time,
+        create: async ({ seats }) => {
+            registered = seats;
+            return room;
+        },
+        status: async () => report(),
+        end: async () => {
+            closed = true;
+            return report();
+        }
+    });
+    const [, host] = await call('/party', { op: 'host', map: 'ascent', name: 'Host' });
+    const { code } = host;
+    const party = (op, fields) => call('/party', { op, code, ...fields });
+    const [, guest] = await party('join', { name: 'Guest' });
+    assert.equal(host.host, true);
+    assert.equal(guest.host, false);
+    await party('leave', { ticket: host.ticket });
+    assert.equal((await party('poll', { ticket: guest.ticket }))[1].host, true);
+    const [, other] = await party('join', { name: 'Other' });
+    await party('update', { ticket: guest.ticket, name: 'Guest', ready: true });
+    await party('update', { ticket: other.ticket, name: 'Other', ready: true });
+    assert.deepEqual(registered, [guest.ticket, other.ticket]);
+
+    time += 181_000;
+    assert.equal((await party('poll', { ticket: guest.ticket }))[1].host, true);
+    assert.equal((await party('poll', { ticket: other.ticket }))[1].host, false);
+    assert.equal((await call('/join', { code, ticket: other.ticket }))[0], 200);
+    time += 181_000;
+    assert.equal((await call('/join', { code, ticket: guest.ticket }))[0], 200);
+    assert.equal((await party('join', { name: 'Third' }))[0], 409);
+    assert.deepEqual(await party('leave', { ticket: guest.ticket }), [200, {
+        ok: true, closed: true, mapGeneration: 2, results: seats[0]
+    }]);
+    assert.deepEqual(await party('poll', { ticket: other.ticket }), [200, {
+        closed: true, mapGeneration: 2, results: seats[1]
+    }]);
+    assert.deepEqual(await party('poll', { ticket: host.ticket }), [200, { closed: true }]);
+    assert.equal((await call('/join', { code, ticket: other.ticket }))[0], 404);
+});
+
+test('AV1 signs session status, end and legacy existence exchanges', async t => {
+    const { roomSessionStatus, endRoomSession, roomExists } = await import('../../../tools/server/rooms.mjs');
+    const server = createSocket('udp4');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    server.bind(0, '127.0.0.1');
+    await once(server, 'listening');
+    const secret = 'test fixture secret used only in this process';
+    const room = Buffer.alloc(16, 1);
+    const cookie = Buffer.alloc(16, 2);
+    const signature = data => createHmac('sha256', secret).update(data).digest().subarray(0, 16);
+    let active = true;
+    server.on('message', (request, from) => {
+        const kind = request[3];
+        const nonce = request.subarray(4, 20);
+        const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
+        assert.equal(request.subarray(0, 3).toString(), 'AV1');
+        if (kind === 8) {
+            send(Buffer.from([65, 86, 49, 9]), nonce, cookie);
+            return;
+        }
+        assert.deepEqual(request.subarray(20, 36), cookie);
+        assert.deepEqual(request.subarray(36, 52), room);
+        assert.deepEqual(request.subarray(52), signature(request.subarray(0, 52)));
+        if (kind === 16) active = false;
+        assert.ok([12, 14, 16].includes(kind));
+        const body = Buffer.alloc(29);
+        body[0] = Number(active);
+        [3, 10, 2, 1, 2, 10, 1].forEach((count, i) => body.writeUInt32LE(count, 1 + i * 4));
+        const claims = Buffer.concat([
+            Buffer.from([65, 86, 49, kind === 12 ? 13 : 15]), nonce,
+            kind === 12 ? (active ? room : Buffer.alloc(16)) : body
+        ]);
+        send(claims, signature(claims));
+    });
+    const options = { host: '127.0.0.1', port: server.address().port, secret, room: room.toString('hex') };
+    const report = {
+        active: true, mapGeneration: 3,
+        seats: [{ wins: 10, losses: 2, draws: 1 }, { wins: 2, losses: 10, draws: 1 }]
+    };
+    assert.equal(await roomExists(options), true);
+    assert.deepEqual(await roomSessionStatus(options), report);
+    assert.deepEqual(await endRoomSession(options), { ...report, active: false });
+    assert.equal(await roomExists(options), false);
 });

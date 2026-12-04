@@ -4,6 +4,7 @@
 #include "drill_draw.hpp"
 #include "ingame_hud.hpp"
 #include "kill_banner.hpp"
+#include "map_offscreen.hpp"
 #include "map_session.hpp"
 #include "online_session.hpp"
 
@@ -70,6 +71,7 @@ struct Frame {
     unsigned visible_bots{};
     bool script_target{};
     std::string room_status;
+    bool room_ready{};
     OverlayNetworkStats network_stats;
     std::optional<av::net::ShotView> remote_view;
 };
@@ -340,11 +342,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
     Overlay overlay(renderer, settings.trace_frames);
+    const bool solo = !options.online.solo.map.empty();
     std::optional<Menus> menus;
     if (options.use_menus) {
         menus.emplace(renderer, window.handle(), options.settings_file, *options.player,
                       options.menu_capture.value_or(options.duel_preview ? Screen::duel_setups
-                          : options.join_code ? Screen::online : Screen::drills),
+                          : (options.join_code || solo) ? Screen::online : Screen::drills),
                       options.menu_tab,
                       options.rml_ui);
         if (options.language) {
@@ -426,6 +429,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool signaled_play = false, signaled_hit = false, signaled_impact = false;
     bool signaled_flash = false, signaled_kill = false;
     unsigned peak_visible_bots = 0;
+    std::optional<double> capture_started;
+    bool captured = false;
 
     const auto draw = [&](Frame& frame) {
         if (options.threaded) {
@@ -521,6 +526,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               frame.kill_skin);
         }
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy, frame.network_stats);
+        if (solo && options.output && !captured && frame.room_ready && frame.network_stats.rtt_ms) {
+            if (!capture_started) capture_started = frame.drill_seconds;
+            if (frame.drill_seconds - *capture_started >= options.weapon_view.seconds) {
+                auto temporary = *options.output;
+                temporary += L".tmp";
+                save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
+                std::filesystem::rename(temporary, *options.output);
+                captured = true;
+            }
+        }
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
         frame.trace.record(FrameStep::present);
@@ -665,7 +680,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool first_game_frame = false;
     std::uint64_t previous_frame_time{};
     std::uint64_t round_started{}, results_started{};
-    bool join_pending = options.join_code || options.duel_preview;
+    bool join_pending = options.join_code || options.duel_preview || solo;
     // Map, viewmodel and collision loads take seconds. On the window thread they stop message
     // dispatch, so Windows marks the window "Not responding" after 5 s and tabbing out or
     // clicking freezes it. The work runs on a worker while this thread keeps dispatching messages.
@@ -746,7 +761,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 creator_ambience_map.clear();
             }
             if (std::exchange(join_pending, false)) {
-                if (options.duel_preview) {
+                if (solo) {
+                    menus->room_request = options.online.solo;
+                    action = MenuAction::connect;
+                } else if (options.duel_preview) {
                     auto setup = av::read_json(*options.duel_preview);
                     menus->room_request = {{}, setup.at("map").get<std::string>(),
                         "duels", "iron", "vandal", std::move(setup)};
@@ -850,13 +868,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     party_operation = command.at("op").get<std::string>();
                     menus->party_busy = party_operation != "poll" && party_operation != "list";
                     party_request = std::async(std::launch::async, duel_lobby_request, root,
-                                               std::move(command));
+                                               std::move(command), options.online.lobby);
                 }
             }
             if (action == MenuAction::connect && !connecting.valid()) {
                 menus->connecting = true;
                 menus->error("Connecting to room...");
-                connecting = std::async(std::launch::async, connect_room, root, menus->room_request);
+                connecting = std::async(std::launch::async, connect_room, root, menus->room_request,
+                                        options.online.lobby);
             }
             if (connecting.valid() && connecting.wait_for(std::chrono::seconds(0)) ==
                                       std::future_status::ready) {
@@ -898,7 +917,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         // A cold map can outlast the short join token.
                         if (!connection.local) {
                             connecting = std::async(std::launch::async, renew_room_token, root,
-                                                    std::move(connection));
+                                                    std::move(connection), options.online.lobby);
                             continue;
                         }
                     }
@@ -914,7 +933,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     previous_frame_time = av::monotonic_ns();
                     first_game_frame = true;
                 } catch (const std::exception& error) {
-                    if (options.smoke) throw;
+                    if (options.smoke || (solo && !options.capture)) throw;
                     online.reset();
                     if (menus->screen() == Screen::duel_lobby) {
                         menus->party_state = nullptr;
@@ -1287,7 +1306,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 online.reset();
                 menus->set_screen(Screen::online);
                 menus->error("Game server connection timed out");
-                if (options.smoke) throw std::runtime_error("Game server connection timed out");
+                if (options.smoke || (solo && !options.capture)) {
+                    throw std::runtime_error("Game server connection timed out");
+                }
                 continue;
             }
             if (pace_online) {
@@ -1303,6 +1324,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& snapshot = client.latest();
             const auto ready = client.snapshot_count() &&
                 (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::waiting);
+            frame.room_ready = ready;
             const double alpha = online->alpha();
             frame.map_camera = ready ? online->camera(settings.fov_16_9, alpha)
                                      : *online_wait_camera;
@@ -1399,6 +1421,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
 
     if (render_thread) {
         render_thread->flush();
+    }
+    if (solo && options.output && !captured) {
+        throw std::runtime_error("Solo Duel ended before the PNG capture");
     }
     auto report = make_report(results, options, settings, latency, renderer, cap);
     const bool device_open = audio && audio->mixer.playback_device_open();

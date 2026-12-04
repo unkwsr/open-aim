@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <numbers>
 #include <stdexcept>
@@ -16,6 +17,25 @@ constexpr std::size_t maxRedemptions = 4096;
 constexpr std::size_t maxAdminRequests = 4096;
 constexpr Tick adminRetention = 8 * tickRate;
 constexpr UdpEndpoint soloEndpoint{};
+constexpr std::size_t credentialSaltSize = Tag{}.size() / 2;
+struct SeatResults {
+    std::uint32_t wins = 0;
+    std::uint32_t losses = 0;
+    std::uint32_t draws = 0;
+};
+
+struct SessionReport {
+    std::uint32_t mapGeneration = 0;
+    std::array<SeatResults, roomCapacity> results{};
+};
+
+Tag seat_nonce(const Tag& seat, Tag nonce)
+{
+    // Preserve the AV2 token size while giving each seat credential a fresh nonce.
+    const auto proof = mac(bytes(seat), bytes(nonce).substr(0, credentialSaltSize));
+    std::copy_n(proof.begin(), credentialSaltSize, nonce.begin() + credentialSaltSize);
+    return nonce;
+}
 
 Tag token_signature(std::string_view secret, const RoomToken& token)
 {
@@ -43,6 +63,10 @@ struct Peer {
 
 struct Room {
     Tick emptySince = 0;
+    std::optional<Tick> reconnectUntil;
+    std::optional<Tick> endedAt;
+    std::array<Tag, roomCapacity> seats{};
+    SessionReport report;
     std::array<Peer, roomCapacity> players{};
     std::unique_ptr<RoomSimulation> simulation;
     std::unique_ptr<DuelBot> bot;
@@ -50,11 +74,33 @@ struct Room {
     std::string map;
     std::uint32_t recordedRound = 0;
     HitboxHistory hitboxes;
+
+    void load(std::unique_ptr<RoomSimulation> next)
+    {
+        simulation = std::move(next);
+        ++report.mapGeneration;
+        recordedRound = 0;
+        hitboxes = {};
+    }
+
+    void end(Tick now)
+    {
+        if (endedAt) return;
+        endedAt = now;
+        reconnectUntil.reset();
+        simulation->end_session();
+    }
 };
 
 struct AdminResult {
     Tick expires;
     Tag room;
+};
+
+struct ClosedSession {
+    Tag id;
+    Tick expires;
+    SessionReport report;
 };
 
 bool read_label(Reader& reader, std::string_view& label)
@@ -69,6 +115,22 @@ bool read_label(Reader& reader, std::string_view& label)
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
             || (c >= '0' && c <= '9') || c == '_' || c == '-';
     });
+}
+
+bool read_room_options(Reader& reader, std::string_view mode, std::string_view& bot,
+                       std::array<Tag, roomCapacity>& seats)
+{
+    if (reader.rest.size() == Tag{}.size()) return true;
+    if (reader.rest.empty()) return false;
+    if (reader.rest.front() != 0) {
+        if (!read_label(reader, bot) || (mode != "duels" && !mode.starts_with("duels-"))
+            || !duel_bot_rank(bot)) return false;
+    }
+    if (reader.rest.size() == Tag{}.size()) return true;
+    std::uint8_t marker = 0;
+    return reader.get(marker) && marker == 0 && reader.get(seats[0]) && reader.get(seats[1])
+        && seats[0] != Tag{} && seats[0] != seats[1]
+        && (bot.empty() ? seats[1] != Tag{} : seats[1] == Tag{});
 }
 
 void send_challenge(const Cookies& cookies, UdpEndpoint from, Kind kind, Reader& body,
@@ -105,6 +167,7 @@ struct Rooms::State {
     std::map<std::uint64_t, std::pair<Room*, Peer*>> sessions;
     std::map<Tag, std::uint64_t> redeemed;
     std::map<Tag, AdminResult> adminResults;
+    std::deque<ClosedSession> closedSessions;
     std::uint64_t unixSeconds = 0;
     std::uint64_t nextSession = 1;
     std::uint64_t hits = 0;
@@ -140,6 +203,7 @@ struct Rooms::State {
             return;
         }
         auto& room = found->second;
+        if (room.endedAt || (room.reconnectUntil && now >= *room.reconnectUntil)) return;
         for (const auto& peer : room.players) {
             if (peer.session != 0 && peer.endpoint == from && peer.joinNonce == token->nonce
                 && peer.handshakeNonce == proof.nonce
@@ -148,18 +212,27 @@ struct Rooms::State {
                 return;
             }
         }
-        if (room.simulation->finished()) return;
+        if (room.simulation->finished() && !room.reconnectUntil) return;
         if (redeemed.size() >= maxRedemptions || redeemed.contains(token->nonce)) {
             return;
         }
         auto slot = std::ranges::find_if(room.players, [](const Peer& p) {
             return p.session == 0;
         });
-        if (room.bot) {
-            slot = room.players.begin() + (from == soloEndpoint ? 1 : 0);
-            if (slot->session != 0 || (from == soloEndpoint && !room.botClient)) return;
+        if (room.bot && from == soloEndpoint) {
+            if (!room.botClient) return;
+            slot = room.players.begin() + 1;
+        } else if (room.seats[0] != Tag{}) {
+            const auto seat = std::ranges::find_if(room.seats, [&](const Tag& seat) {
+                return seat != Tag{} && same_tag(token->nonce, seat_nonce(seat, token->nonce));
+            });
+            if (seat == room.seats.end()) return;
+            slot = room.players.begin() + (seat - room.seats.begin());
+        } else if (room.bot) {
+            slot = room.players.begin();
         }
-        if (slot == room.players.end() || std::ranges::any_of(room.players, [&](const Peer& p) {
+        if (slot == room.players.end() || slot->session != 0
+            || std::ranges::any_of(room.players, [&](const Peer& p) {
                 return p.session != 0 && p.endpoint == from;
             })) {
             return;
@@ -172,6 +245,10 @@ struct Rooms::State {
         slot->key = session_key(proof, *token);
         slot->lastPacket = slot->joined = now;
         sessions.emplace(slot->session, std::pair(&room, &*slot));
+        if ((room.bot && from != soloEndpoint)
+            || std::ranges::all_of(room.players, [](const Peer& p) { return p.session != 0; })) {
+            room.reconnectUntil.reset();
+        }
         welcome(*slot, send);
     }
 };
@@ -194,9 +271,11 @@ std::optional<RoomToken> read_token(Reader& reader)
     return std::nullopt;
 }
 
-RoomToken issue_token(std::string_view secret, const Tag& room, std::uint64_t expires)
+RoomToken issue_token(std::string_view secret, const Tag& room, std::uint64_t expires,
+                     const Tag& seat)
 {
     RoomToken token{room, random_tag(), expires, {}};
+    if (seat != Tag{}) token.nonce = seat_nonce(seat, token.nonce);
     token.signature = token_signature(secret, token);
     return token;
 }
@@ -210,7 +289,8 @@ Tag session_key(const Challenge& proof, const RoomToken& token)
 }
 
 std::string create_room_request(const Challenge& proof, std::string_view secret,
-                                std::string_view map, std::string_view mode, std::string_view bot)
+                                std::string_view map, std::string_view mode, std::string_view bot,
+                                const std::array<Tag, roomCapacity>& seats)
 {
     auto request = message(Kind::createRoom);
     request.put(proof.nonce);
@@ -223,6 +303,10 @@ std::string create_room_request(const Challenge& proof, std::string_view secret,
         }
         request.put(static_cast<std::uint8_t>(label.size()));
         request.data.append(label);
+    }
+    if (seats[0] != Tag{}) {
+        request.put(std::uint8_t{0});
+        for (const auto& seat : seats) request.put(seat);
     }
     request.put(mac(secret, request.data));
     return request.data;
@@ -276,6 +360,8 @@ void Rooms::receive(UdpEndpoint from, std::string_view packet, Tick now,
         }
         if (kind == Kind::leave) {
             if (body.rest.empty() && header.sequence > peer->received.newest()) {
+                if (room->simulation->duel_state() || room->seats[0] != Tag{} || room->bot)
+                    room->end(now);
                 state.remove(*room, *peer, now);
             }
             return;
@@ -320,24 +406,48 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
     std::string_view map;
     std::string_view mode;
     std::string_view botRank;
-    Tag roomId;
+    std::array<Tag, roomCapacity> seats{};
+    Tag roomId{};
     Tag signature;
-    if ((kind != Kind::createRoom && kind != Kind::lookupRoom)
+    if (!is_admin_request(kind)
         || !body.get(proof.nonce) || !body.get(proof.cookie)
         || (kind == Kind::createRoom && (!read_label(body, map) || !read_label(body, mode)))
-        || (kind == Kind::createRoom && body.rest.size() > signature.size()
-            && (!read_label(body, botRank) ||
-                (mode != "duels" && !mode.starts_with("duels-")) || !duel_bot_rank(botRank)))
-        || (kind == Kind::lookupRoom && !body.get(roomId))
+        || (kind == Kind::createRoom && !read_room_options(body, mode, botRank, seats))
+        || (kind != Kind::createRoom && !body.get(roomId))
         || !body.get(signature) || !body.rest.empty()
         || !state.cookies.verify(from, proof, now, Kind::adminHello)
         || !same_tag(signature, mac(state.secret, packet.substr(0, packet.size() - 16)))) {
         return;
     }
+    if (kind == Kind::sessionStatus || kind == Kind::endSession) {
+        const auto found = state.rooms.find(roomId);
+        Room* room = found == state.rooms.end() ? nullptr : &found->second;
+        if (room && kind == Kind::endSession) room->end(now);
+        SessionReport report;
+        if (room) {
+            report = room->report;
+        } else {
+            const auto closed = std::ranges::find(state.closedSessions, roomId, &ClosedSession::id);
+            if (closed != state.closedSessions.end()) report = closed->report;
+        }
+        auto reply = message(Kind::sessionReport);
+        reply.put(proof.nonce);
+        reply.put(static_cast<std::uint8_t>(room && !room->endedAt));
+        reply.put(report.mapGeneration);
+        for (const auto& seat : report.results) {
+            reply.put(seat.wins);
+            reply.put(seat.losses);
+            reply.put(seat.draws);
+        }
+        reply.put(mac(state.secret, reply.data));
+        send(from, reply.data);
+        return;
+    }
     if (kind == Kind::lookupRoom) {
         auto reply = message(Kind::roomStatus);
         reply.put(proof.nonce);
-        reply.put(state.rooms.contains(roomId) ? roomId : Tag{});
+        const auto found = state.rooms.find(roomId);
+        reply.put(found != state.rooms.end() && !found->second.endedAt ? roomId : Tag{});
         reply.put(mac(state.secret, reply.data));
         send(from, reply.data);
         return;
@@ -363,12 +473,15 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
         if (simulation && (botRank.empty() || bot)) {
             do {
                 roomId = random_tag();
-            } while (roomId == Tag{} || state.rooms.contains(roomId));
+            } while (roomId == Tag{} || state.rooms.contains(roomId)
+                || std::ranges::find(state.closedSessions, roomId, &ClosedSession::id)
+                       != state.closedSessions.end());
             auto [room, inserted] = state.rooms.try_emplace(roomId);
             room->second.emptySince = now;
-            room->second.simulation = std::move(simulation);
+            room->second.load(std::move(simulation));
             room->second.map = map;
             room->second.bot = std::move(bot);
+            room->second.seats = seats;
         }
         state.adminResults.emplace(proof.nonce, AdminResult{now + adminRetention, roomId});
     }
@@ -384,14 +497,32 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
     auto& state = *state_;
     std::size_t activeRooms = 0;
     for (auto& [id, room] : state.rooms) {
+        if (room.endedAt && !room.simulation->duel_state()) {
+            for (auto& peer : room.players) state.remove(room, peer, now);
+            continue;
+        }
         const SendPacket sendPeer = [&](UdpEndpoint to, std::string_view packet) {
             if (to == soloEndpoint && room.botClient) room.botClient->receive(packet, now);
             else send(to, packet);
         };
+        for (auto& peer : room.players) {
+            if (!peer.session || now - peer.lastPacket < peerTimeout) continue;
+            state.remove(room, peer, now);
+            if (!room.endedAt && (room.seats[0] != Tag{} || room.bot)) {
+                if (!room.reconnectUntil) room.reconnectUntil = now + emptyRoomTimeout;
+                room.simulation->wait_for_reconnect();
+                for (auto& member : room.players) member.moves = {};
+                room.hitboxes = {};
+            } else if (room.simulation->duel_state()) {
+                room.end(now);
+            }
+        }
+        if (room.reconnectUntil && now >= *room.reconnectUntil) room.end(now);
         if (room.bot) {
-            if (room.players[0].session == 0) {
+            if (room.endedAt || room.players[0].session == 0) {
                 if (room.players[1].session != 0) state.remove(room, room.players[1], now);
                 room.botClient.reset();
+                if (room.endedAt) room.bot.reset();
             } else {
                 if (!room.botClient) {
                     auto token = issue_token(state.secret, id, state.unixSeconds + maxTokenLifetime);
@@ -408,9 +539,6 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
         bool active = false;
         for (std::size_t i = 0; i < room.players.size(); ++i) {
             auto& peer = room.players[i];
-            if (peer.session != 0 && now - peer.lastPacket >= peerTimeout) {
-                state.remove(room, peer, now);
-            }
             if (peer.session != 0) {
                 moves[i] = {peer.session, peer.moves.take(now, &views[i])};
                 active = true;
@@ -449,6 +577,18 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
         }
         room.simulation->finish_tick();
         room.hitboxes.save(now, current);
+        if (const auto* duel = room.simulation->duel_state();
+            duel && duel->result.round > room.recordedRound) {
+            room.recordedRound = duel->result.round;
+            for (std::size_t i = 0; i < room.report.results.size(); ++i) {
+                const auto winner = duel->result.winner;
+                auto& results = room.report.results[i];
+                if (winner == 0) ++results.draws;
+                else if (winner == i + 1) ++results.wins;
+                else ++results.losses;
+            }
+            if (state.history) state.history(id, room.map, room.simulation->setup_id(), *duel);
+        }
         for (std::size_t i = 0; i < room.players.size(); ++i) {
             auto& peer = room.players[i];
             if (peer.session == 0) {
@@ -457,20 +597,25 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
             const auto sequence = peer.nextSnapshot++;
             auto view = snapshot;
             room.simulation->personalize(view, i);
-            if (state.history && view.duel && view.duel->result.round > room.recordedRound) {
-                room.recordedRound = view.duel->result.round;
-                state.history(id, room.map, room.simulation->setup_id(), *view.duel);
-            }
             const auto body = encode_snapshot(view, peer.snapshotAck, peer.snapshots);
             peer.snapshots.save(sequence, view);
             const Header header{peer.session, sequence, peer.received.newest()};
             sendPeer(peer.endpoint, seal(Kind::snapshot, header, body, peer.key));
         }
     }
+    while (!state.closedSessions.empty() && state.closedSessions.front().expires <= now)
+        state.closedSessions.pop_front();
     std::erase_if(state.rooms, [&](const auto& entry) {
         const auto& room = entry.second;
-        return now - room.emptySince >= emptyRoomTimeout
-            && std::ranges::all_of(room.players, [](const Peer& p) { return p.session == 0; });
+        const bool empty = std::ranges::all_of(room.players, [](const Peer& p) { return !p.session; });
+        if (room.endedAt && (empty || now - *room.endedAt >= emptyRoomTimeout)) {
+            for (const auto& peer : room.players) state.sessions.erase(peer.session);
+            if (state.closedSessions.size() == maxAdminRequests) state.closedSessions.pop_front();
+            state.closedSessions.push_back({entry.first, now + emptyRoomTimeout, room.report});
+            return true;
+        }
+        return !room.endedAt && !room.reconnectUntil && now - room.emptySince >= emptyRoomTimeout
+            && empty;
     });
     return activeRooms;
 }

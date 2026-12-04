@@ -31,11 +31,12 @@ struct RoomToken {
 void write_token(Writer& writer, const RoomToken& token);
 [[nodiscard]] std::optional<RoomToken> read_token(Reader& reader);
 [[nodiscard]] RoomToken issue_token(std::string_view secret, const Tag& room,
-                                    std::uint64_t expires);
+                                    std::uint64_t expires, const Tag& seat = {});
 [[nodiscard]] Tag session_key(const Challenge& proof, const RoomToken& token);
 [[nodiscard]] std::string create_room_request(const Challenge& proof, std::string_view secret,
                                               std::string_view map, std::string_view mode,
-                                              std::string_view bot = {});
+                                              std::string_view bot = {},
+                                              const std::array<Tag, roomCapacity>& seats = {});
 
 using SendPacket = std::function<void(UdpEndpoint, std::string_view)>;
 enum class RewindMode { enabled, disabled };

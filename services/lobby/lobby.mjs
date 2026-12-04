@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { queryGameStatus } from '../../tools/server/game-status.mjs';
 import {
-    adminProtocolVersion, createRoom, issueRoomToken, roomExists, validRoomBot, validRoomWeapon
+    adminProtocolVersion, createRoom, endRoomSession, issueRoomToken, roomSessionStatus,
+    validRoomBot, validRoomWeapon
 } from '../../tools/server/rooms.mjs';
 
 const loopback = '127.0.0.1';
@@ -16,7 +17,7 @@ const rateWindowMs = 60_000;
 const maxAddresses = 2048;
 const maxPending = 32;
 const seatLeaseMs = 45_000;
-const matchLeaseMs = 180_000;
+const summaryRetentionMs = 60_000;
 const lobbyApiVersion = 1;
 
 class RequestError extends Error {
@@ -59,7 +60,7 @@ function reply(response, status, body) {
 export function createLobby({
     secret, address, gamePort, adminHost = address, adminPort = gamePort,
     maxCodes = 128, rateLimit = 30, sweepMs = 1000,
-    create = createRoom, exists = roomExists
+    create = createRoom, status = roomSessionStatus, end = endRoomSession, now = Date.now
 }) {
     if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32
         || Buffer.byteLength(secret) > 1024) {
@@ -74,6 +75,7 @@ export function createLobby({
 
     const admin = { secret, host: adminHost, port: adminPort };
     const codes = new Map();
+    const summaries = new Map();
     const addresses = new Map();
     const lookups = new Map();
     let statusRequest;
@@ -86,11 +88,11 @@ export function createLobby({
         const real = request.headers['x-real-ip'];
         const address = peer === loopback && typeof real === 'string' && isIP(real) ? real : peer;
         const ip = `${route}:${address}`;
-        const now = Date.now();
+        const time = now();
         let limit = addresses.get(ip);
-        if (!limit || limit.until <= now) {
+        if (!limit || limit.until <= time) {
             if (addresses.size >= maxAddresses && !addresses.has(ip)) return false;
-            limit = { until: now + rateWindowMs, requests: 0 };
+            limit = { until: time + rateWindowMs, requests: 0 };
             addresses.set(ip, limit);
         }
         return ++limit.requests <= (route === 'room' ? rateLimit : rateLimit * 4);
@@ -101,7 +103,7 @@ export function createLobby({
         do {
             code = Array.from({ length: 6 },
                 () => alphabet[randomInt(alphabet.length)]).join('');
-        } while (codes.has(code));
+        } while (codes.has(code) || summaries.has(code));
         return code;
     }
 
@@ -112,15 +114,11 @@ export function createLobby({
         return body.code.toUpperCase();
     }
 
-    function expireParty(code, entry, now = Date.now()) {
-        if (entry.launching) return;
-        if (entry.room) {
-            if (entry.expires <= now) codes.delete(code);
-            return;
-        }
+    function expireParty(code, entry, time = now()) {
+        if (entry.launching || entry.room) return;
         const before = entry.players.size;
         for (const [ticket, player] of entry.players) {
-            if (player.until <= now) entry.players.delete(ticket);
+            if (player.until <= time) entry.players.delete(ticket);
         }
         if (entry.players.size === 0) codes.delete(code);
         if (before !== entry.players.size) {
@@ -130,8 +128,16 @@ export function createLobby({
 
     function addPlayer(entry, name) {
         const ticket = randomBytes(16).toString('hex');
-        entry.players.set(ticket, { name, ready: false, until: Date.now() + seatLeaseMs });
+        entry.players.set(ticket, { name, ready: false, until: now() + seatLeaseMs });
         return ticket;
+    }
+
+    function closedParty(code, ticket) {
+        const summary = summaries.get(code);
+        if (!summary || summary.until <= now()) return { closed: true };
+        const seat = summary.tickets.indexOf(ticket);
+        return seat === -1 ? { closed: true } : { closed: true,
+            mapGeneration: summary.report.mapGeneration, results: summary.report.seats[seat] };
     }
 
     async function party(body) {
@@ -173,7 +179,7 @@ export function createLobby({
             entry = codes.get(code);
             if (entry?.players) expireParty(code, entry);
             if (!codes.has(code)) {
-                if (op === 'poll') return { closed: true };
+                if (op === 'poll') return closedParty(code, body.ticket);
                 throw new RequestError(404, 'Room closed or code unknown');
             }
             if (!entry.players && op === 'join') return { legacy: true, code };
@@ -190,7 +196,12 @@ export function createLobby({
                     throw new RequestError(404, 'Duel lobby seat expired');
                 }
                 if (op === 'leave') {
-                    if (!entry.room && !entry.launching) {
+                    if (entry.launching) throw new RequestError(409, 'Duel is starting');
+                    if (entry.room) {
+                        const report = await end({ ...admin, room: entry.room });
+                        updateRoom(code, entry, report);
+                        return { ok: true, ...closedParty(code, ticket) };
+                    } else {
                         entry.players.delete(ticket);
                         for (const remaining of entry.players.values()) remaining.ready = false;
                         expireParty(code, entry);
@@ -200,7 +211,11 @@ export function createLobby({
                 if (op !== 'poll' && op !== 'update') {
                     throw new RequestError(400, 'Invalid lobby action');
                 }
-                player.until = Date.now() + seatLeaseMs;
+                if (entry.room) {
+                    if (!await checkRoom(code, entry)) return closedParty(code, ticket);
+                } else {
+                    player.until = now() + seatLeaseMs;
+                }
                 if (op === 'update' && !entry.launching && !entry.room) {
                     if (typeof body.ready !== 'boolean') {
                         throw new RequestError(400, 'Invalid ready state');
@@ -211,8 +226,8 @@ export function createLobby({
                         const { map, mode, weapon } = entry;
                         entry.launching = true;
                         try {
-                            entry.room = await create({ ...admin, map, mode, weapon });
-                            entry.expires = Date.now() + matchLeaseMs;
+                            entry.room = await create({ ...admin, map, mode, weapon,
+                                seats: [...entry.players.keys()] });
                         } catch (error) {
                             for (const member of entry.players.values()) member.ready = false;
                             throw error;
@@ -224,17 +239,33 @@ export function createLobby({
             }
         }
         return { code, ticket, map: entry.map, weapon: entry.weapon, started: !!entry.room,
+            host: entry.players.keys().next().value === ticket,
             players: [...entry.players].map(([seat, p]) =>
                 ({ name: p.name, ready: p.ready, you: seat === ticket })) };
+    }
+
+    function updateRoom(code, entry, report) {
+        if (codes.get(code) !== entry) return false;
+        if (report.active) {
+            entry.report = report;
+            return true;
+        }
+        codes.delete(code);
+        if (entry.players) {
+            if (summaries.size >= maxCodes) summaries.delete(summaries.keys().next().value);
+            summaries.set(code, { tickets: [...entry.players.keys()],
+                report: report.mapGeneration ? report : entry.report ?? report,
+                until: now() + summaryRetentionMs });
+        }
+        return false;
     }
 
     function checkRoom(code, entry) {
         const { room } = entry;
         if (!lookups.has(room)) {
-            const lookup = exists({ ...admin, room }).then(active => {
-                if (!active && codes.get(code) === entry) codes.delete(code);
-                return active;
-            }).finally(() => lookups.delete(room));
+            const lookup = status({ ...admin, room })
+                .then(report => updateRoom(code, entry, report))
+                .finally(() => lookups.delete(room));
             lookups.set(room, lookup);
         }
         return lookups.get(room);
@@ -308,8 +339,7 @@ export function createLobby({
             } else {
                 const code = roomCode(body);
                 const entry = codes.get(code);
-                if (entry?.players && (!entry.players.has(body.ticket) || !entry.room
-                    || entry.expires <= Date.now())) {
+                if (entry?.players && (!entry.players.has(body.ticket) || !entry.room)) {
                     throw new RequestError(409, 'Join the duel lobby and ready up first');
                 }
                 if (!entry || !await checkRoom(code, entry)) {
@@ -339,9 +369,12 @@ export function createLobby({
     });
     server.maxConnections = 128;
     const sweep = setInterval(() => {
-        const now = Date.now();
+        const time = now();
         for (const [ip, limit] of addresses) {
-            if (limit.until <= now) addresses.delete(ip);
+            if (limit.until <= time) addresses.delete(ip);
+        }
+        for (const [code, summary] of summaries) {
+            if (summary.until <= time) summaries.delete(code);
         }
         for (let i = 0; i < 8 && lookups.size < maxPending; ++i) {
             const entry = cursor.next();
@@ -351,7 +384,7 @@ export function createLobby({
             }
             // A failed probe is inconclusive. The next pass checks it again.
             const [code, room] = entry.value;
-            if (room.players) expireParty(code, room, now);
+            if (room.players) expireParty(code, room, time);
             if (codes.has(code) && room.room) checkRoom(code, room).catch(() => {});
         }
     }, sweepMs).unref();

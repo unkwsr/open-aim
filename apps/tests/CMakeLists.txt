@@ -40,6 +40,7 @@ if(NOT AIMVAL_HEADLESS)
     )
     target_include_directories(aimval_tests PRIVATE ../../game/screens)
     target_sources(aimval_tests PRIVATE ui_settings_tests.cpp)
+    target_sources(aimval_tests PRIVATE online_launch_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_player_settings)
     target_sources(aimval_tests PRIVATE
         assets_image_tests.cpp
@@ -76,6 +77,7 @@ if(NOT AIMVAL_HEADLESS)
         COMMAND aimval_tests --test-case=VALORANT*settings*file*sharing*)
     add_test(NAME aimval_raw_input_focus_release
         COMMAND aimval_tests --test-case=Raw*input*releases*mouse*clipping*)
+    add_test(NAME aimval_online_launch COMMAND aimval_tests --test-case=online_launch)
 endif()
 add_test(NAME aimval_map_collision COMMAND aimval_tests --check-map-collision)
 set_tests_properties(aimval_map_collision PROPERTIES SKIP_RETURN_CODE 77 RESOURCE_LOCK map_terrain

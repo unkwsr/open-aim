@@ -62,10 +62,9 @@ std::wstring lobby_key(const std::filesystem::path& root)
 
 class Lobby {
 public:
-    explicit Lobby(const std::filesystem::path& root)
+    Lobby(const std::filesystem::path& root, std::wstring_view lobby_override)
     {
-        const auto* configured = _wgetenv(L"AIMVAL_LOBBY_URL");
-        const std::wstring url = configured ? configured : L"https://bambooz.dev/aimval/lobby";
+        const auto url = lobby_url(lobby_override, _wgetenv(L"AIMVAL_LOBBY_URL"));
         URL_COMPONENTS parts{sizeof(parts)};
         parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = DWORD(-1);
         if (!WinHttpCrackUrl(url.c_str(), 0, ICU_REJECT_USERPWD, &parts) ||
@@ -113,12 +112,16 @@ private:
         DWORD disable = WINHTTP_DISABLE_REDIRECTS;
         auto body = payload ? payload->dump() : std::string{};
         const auto size = static_cast<DWORD>(body.size());
+        // A cold local Debug server can take longer than 30 seconds to load collision.
+        // The lobby waits up to 240 seconds for room creation, including the map load.
+        const bool local_create = !secure_ && route == L"/rooms";
         if (!request || !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE,
                                           &disable, sizeof(disable)) ||
+            (local_create && !WinHttpSetTimeouts(request.get(), 5000, 5000, 5000, 245000)) ||
             !WinHttpSendRequest(request.get(), headers_.c_str(), DWORD(-1),
                                 payload ? body.data() : nullptr, size, size, 0)
             || !WinHttpReceiveResponse(request.get(), nullptr)) {
-            throw std::runtime_error("Lobby connection failed");
+            throw std::runtime_error(std::format("Lobby connection failed (WinHTTP {})", GetLastError()));
         }
         DWORD status = 0, length = sizeof(status);
         if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -227,19 +230,21 @@ RoomConnection preview_room(const std::filesystem::path& root, RoomRequest reque
 
 }
 
-nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohmann::json& command)
+nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohmann::json& command,
+                                 std::wstring_view lobby_override)
 {
-    Lobby lobby(root);
+    Lobby lobby(root, lobby_override);
     const auto& operation = command.at("op");
     if (operation != "poll" && operation != "leave") lobby.check_protocols();
     return lobby.post(L"/party", command);
 }
 
-RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request)
+RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request,
+                            std::wstring_view lobby_override)
 {
     if (!request.preview.is_null()) return preview_room(root, std::move(request));
     auto terrain = std::make_shared<av::net::MovementMap>();
-    Lobby lobby(root);
+    Lobby lobby(root, lobby_override);
     lobby.check_protocols();
     if (request.code.empty()) {
         if (!av::net::map_assets(request.map)) throw std::runtime_error("Unsupported room map");
@@ -274,9 +279,10 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
             std::move(request.ticket)};
 }
 
-RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection)
+RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection,
+                                std::wstring_view lobby_override)
 {
-    Lobby lobby(root);
+    Lobby lobby(root, lobby_override);
     lobby.check_protocols();
     const auto join = lobby.post(L"/join", {{"code", connection.code}, {"ticket", connection.ticket}});
     if (join.value("map", connection.map) != connection.map ||

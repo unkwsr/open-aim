@@ -44,14 +44,23 @@ On the lobby host, import `createRoom` and `issueRoomToken` from
   check health before downloading game assets or requesting a token.
   This covers online and hosted solo Duels and PvP rooms. Drills and local
   Creator previews have no lobby connection.
-- Codes live in memory. Authenticated room lookups retire codes after the
-  server closes their room and precede every token issuance.
+- Codes live in memory. The lobby polls authenticated game session status and
+  checks it before issuing a token. A staged Duel code stays active through
+  scene changes and the result screen until the game server closes the session.
 - The Windows client stages two-player Duels through `POST /aimval/lobby/party`.
   Hosting reserves a seat and returns a match code. The Servers screen lists
   parties with one open seat, and either that screen or the code can join one.
   The service creates the UDP room when both seats are ready. The client then
-  sends the seat ticket to `POST join` for room metadata and game credentials.
-  PvP and Solo Duels still use the direct room flow.
+  sends the same seat ticket to `POST join` for a fresh 30-second credential
+  on each connection. The game server gives the same slot back after a
+  disconnect, even from a new IP or port. It waits up to 60 seconds after
+  detecting a drop before closing the session. Rejoining restarts the scene.
+  A player can leave through either UDP or the party route. Both tickets can
+  poll for their own final wins, losses and draws for up to 60 seconds after
+  the lobby observes closure. The first remaining ticket becomes host when
+  the host leaves or expires before launch. PvP and hosted Solo Duels still
+  use the direct room flow. Local drills, Creator play and Duel previews have
+  no online session or ticket.
 
 The underlying UDP helpers can also be used directly:
 
@@ -73,7 +82,18 @@ Admin creation first obtains a stateless cookie bound to the source IPv4 address
 UDP port and request nonce. The signed create request includes the cookie, map
 and mode. Retries for the same nonce within the cookie lifetime return the same
 room ID. Cookies expire within eight seconds and a restart invalidates them.
-Keep both halves of the exchange on one UDP socket.
+Keep both halves of the exchange on one UDP socket. For staged Duels the
+request registers two derived seat keys in host and guest order. Each
+credential has its own nonce and is redeemed at most once, including when
+multiple credentials are requested in the same second.
+
+The AV1 `roomSessionStatus` helper returns `{ active, mapGeneration, seats }`
+with `{ wins, losses, draws }` in registered seat order. Map generation starts
+at 1 after the first load and advances on each map load. Scene changes on the
+same map keep the current generation. The counters describe completed scenes
+only, and are accumulated by the game server. `endRoomSession` returns the
+same report after ending play. Deploy the game server before the lobby.
+Older lobbies can still send the legacy `roomExists` and create requests.
 
 Game packets use raw UDP with authenticated headers and a source-bound handshake.
 The wire format has no encryption or protection against a party that observes
