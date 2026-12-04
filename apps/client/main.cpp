@@ -343,10 +343,12 @@ Options parse(int argc, wchar_t** argv)
         }
         result.capture = false;
     }
+    const bool non_menu_mode = result.smoke || result.latency_report ||
+                               result.map_mode != MapMode::none;
     result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
                        result.join_code || result.duel_preview || solo || duel_smoke ||
-                       (argc == 3 && result.movement_ruleset.has_value());
+                       (result.movement_ruleset && !non_menu_mode);
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
         if (!menu_size || !monitor_specified) result.window.monitor.reset();
