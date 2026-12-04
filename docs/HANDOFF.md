@@ -244,7 +244,7 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 
 #### Step 14 audit fixes (2026-12-04)
 
-- Commits `8a6128d`, `a7a7058`, `dbd7255`, `b7568a7`, `96eae7f`, `296034d`, `277cfc5`. Stale hit events are dropped by generation, and Duel hit totals use the same current-life filter as PvP. The reconnect test replays retained hit history from the previous scene.
+- Commits `8a6128d`, `a7a7058`, `dbd7255`, `b7568a7`, `96eae7f`, `296034d`, `277cfc5`, `7d733dc`. Stale hit events are dropped by generation, and Duel hit totals use the same current-life filter as PvP. The reconnect test replays retained hit history from the previous scene.
 - The last scene keeps its fade through `complete` until the D13 summary replaces the world. Tests cover the fade through `DuelEnd::skipped`, a map change, a load timeout and the final complete snapshot.
 - Drill actors accept an optional `armor` value. The drill report reads the bot health and armor and asserts both hit totals. Environmental deaths show `Environment` in the killer footer instead of hiding the block.
 - Duel tests assert the killed-by health and armor from the kill event plus head, body and leg zones. A PvP test covers the current-life filter and clearing the report when the opponent changes. Killer health rounds to the nearest point and a simultaneous kill shows 1 HP, never 0. The Duel opponent agent id comes from `duel_agent_id`, shared with the renderer.
