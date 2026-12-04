@@ -17,9 +17,14 @@ const payload = Buffer.alloc(2 * 65536, 65);
 payload.fill(66, 65536);
 const version = '0.1.0';
 let requests = 0;
+const repairFiles = new Map();
 const server = createServer((request, response) => {
     if (request.headers['x-aimval-key'] !== 'fixture-access-key') {
         response.writeHead(403).end();
+        return;
+    }
+    if (repairFiles.has(request.url)) {
+        response.writeHead(200).end(repairFiles.get(request.url));
         return;
     }
     ++requests;
@@ -67,6 +72,18 @@ try {
     writeFileSync(join(root, 'public'), keyHex);
     writeFileSync(join(root, 'manifest'), seal(doc, key));
     writeFileSync(join(root, 'channels'), seal({ dev: version }, key));
+    const testBinary = readFileSync(exe);
+    const hash = createHash('sha256').update(testBinary).digest('hex');
+    const testFile = { size: testBinary.length, sha256: hash };
+    repairFiles.set('/channels.json', seal({ live: 'repair-fixture' }, key));
+    repairFiles.set('/live/manifest.json', seal({
+        version: 'repair-fixture',
+        launcher: { ...testFile, path: 'AimValLauncher.exe' },
+        files: ['aimval.exe', 'aimval_import.exe'].map(path => ({ ...testFile, path })),
+        content: { upstreamCommit: 'a'.repeat(40), files: [] },
+        notes: '',
+    }, key));
+    repairFiles.set(`/blobs/${hash}`, testBinary);
     for (const [name, path] of Object.entries({
         traversal: 'data/../escape', doubleDot: 'data/bad..name', absolute: '/root', drive: 'C:/x',
         backslash: 'data\\escape', reserved: 'data/COM1.txt',

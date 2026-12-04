@@ -1,3 +1,4 @@
+# Checks path literals in recognized operations. Paths held in variables are beyond this text check.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $forbiddenApi = '\b(?:OpenProcess|ReadProcessMemory|WriteProcessMemory|VirtualAllocEx|' +
@@ -11,8 +12,8 @@ $snapshotLines = @(
     'for (BOOL found = Process32FirstW(snapshot, &process); found;',
     'found = Process32NextW(snapshot, &process)) {'
 )
-$writeOperation = '(?:\b(?:ofstream|fstream|fopen|_wfopen|_wopen|CreateFile(?:[AW]|2)?|WriteFile|' +
-    'WriteAll(?:Text|Bytes)|writeFile(?:Sync)?|copyFile(?:Sync)?|copy_file|resize_file|' +
+$writeOperation = '(?:\b(?:w?ofstream|w?fstream|_?w?fopen(?:_s)?|_wopen|CreateFile(?:[AW]|2)?|WriteFile|' +
+    'WriteAll(?:Text|Bytes)|writeFile(?:Sync)?|copyFile(?:Sync)?|CopyFile(?:Ex)?[AW]|CopyFile2|copy_file|resize_file|' +
     'MoveFile(?:Ex)?[AW]?|DeleteFile[AW]?|rename(?:Sync)?|remove(?:_all|Sync)?|unlink(?:Sync)?|' +
     'appendFile(?:Sync)?|createWriteStream|create_director(?:y|ies)|mkdir(?:Sync)?|' +
     '(?:fs|filesystem)::copy)\b[^;]{0,600}|(?:Set|Add|Out)-Content[^\r\n]*|' +
@@ -30,7 +31,7 @@ function Assert-CoexistenceSource([string]$Path, [string]$Source) {
         if ($operation.Value -notmatch $protectedPath) { continue }
         $riotPath = $Matches[0]
         $readOnly = $operation.Value -match '^CreateFile[AW]?\s*\([^,]+,\s*GENERIC_READ\s*,[^,]+,[^,]+,\s*OPEN_EXISTING\s*,' -and
-            $operation.Value -notmatch '\bGENERIC_WRITE\b'
+            $operation.Value -notmatch '\b(?:GENERIC_WRITE|FILE_FLAG_DELETE_ON_CLOSE)\b'
         if (-not $readOnly) {
             throw "Disallowed write to a Riot path in ${Path}: $riotPath"
         }
@@ -38,6 +39,11 @@ function Assert-CoexistenceSource([string]$Path, [string]$Source) {
 }
 
 $reject = @(
+    'std::wofstream file{L"VALORANT/Saved/test"};'
+    '_wfopen_s(&file, L"VALORANT/file", L"wb");'
+    'fopen_s(&file, "Riot Games/file", "wb");'
+    'CopyFileW(source, L"Riot Games/target", FALSE);'
+    'CreateFileW(L"VALORANT/file", GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);'
     'fs::copy(source, "Riot Games/target");'
     'std::fstream file{L"VALORANT/Saved/test", std::ios::out};'
     '_wopen(L"VALORANT/file", _O_WRONLY);'

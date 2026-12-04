@@ -19,6 +19,10 @@ files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, he
 | `engine/render/vfx/` | Descriptor parser, placement math and the D3D11 effect renderer |
 | `apps/tests/render_vfx_tests.cpp` | Descriptor and placement tests |
 
+Use CUE4Parse commit `099b91b3b673d59f83026abeb1a4a10746513d3b` with `tools/skins/extract`.
+Its `FRandomAccessFileStreamArchive` reopens clones with read access and read, write and
+delete sharing. Keep that behavior when moving to a newer commit.
+
 ## Steps
 
 1. **Find the internal name.** The skin folder under `ShooterGame/Content/Equippables/Guns/<class>/<gun>/<Name>`

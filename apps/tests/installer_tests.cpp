@@ -9,7 +9,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
+#include <thread>
 
 namespace fs = std::filesystem;
 using namespace av::installer;
@@ -77,19 +79,26 @@ void coexistence_test(const wchar_t* importer) {
                 "The installed game must start while the stand-in is running");
 
         UpdateControl automatic;
-        require(automatic.pause_for_valorant(true) && automatic.waiting,
+        require(automatic.pause_for_valorant() && automatic.waiting,
                 "A pending download must wait");
 
+        std::wostringstream messages;
+        auto* previous = std::wcerr.rdbuf(messages.rdbuf());
+        UpdateControl headless;
+        const auto headless_paused = headless.pause_for_valorant(true);
+        std::wcerr.rdbuf(previous);
+        require(headless_paused && messages.str() ==
+                    std::wstring(update_wait_message) + L"\nWaiting up to 30 seconds.\n",
+                "Headless mode must print the same wait message before the timeout note");
+
         UpdateControl manual;
-        require(manual.pause_for_valorant(true) && manual.waiting,
-                "A pending download must offer the override");
+        require(manual.pause_for_valorant() && manual.waiting,
+                "A pending download or import must offer the override");
         manual.override_wait = true;
-        require(!manual.pause_for_valorant(true) && !manual.waiting,
+        require(!manual.pause_for_valorant() && !manual.waiting,
                 "Update now must bypass the wait");
         manual.cancelled = true;
-        rejects([&] { manual.pause_for_valorant(true); }, "Update cancelled");
-        require(automatic.pause_for_valorant(false) && !automatic.waiting,
-                "An import must wait without showing the download override");
+        rejects([&] { manual.pause_for_valorant(); }, "Update cancelled");
 
         command = L"\"" + std::wstring(importer) + L"\" --all --defer-for-valorant";
         require(CreateProcessW(importer, command.data(), nullptr, nullptr, FALSE,
@@ -105,7 +114,7 @@ void coexistence_test(const wchar_t* importer) {
         require(WaitForSingleObject(process.get(), 6000) == WAIT_OBJECT_0,
                 "Temporary coexistence test executable did not exit");
         Sleep(250);
-        require(!automatic.pause_for_valorant(true) && !automatic.waiting,
+        require(!automatic.pause_for_valorant() && !automatic.waiting,
                 "Automatic updates must resume after the game exits");
     } catch (...) {
         std::error_code ignored;
@@ -115,8 +124,113 @@ void coexistence_test(const wchar_t* importer) {
     fs::remove_all(folder);
 }
 
+void repair_test(const fs::path& fixture, std::wstring_view server) {
+    Options options;
+    options.root = fixture / L"repair-install";
+    options.server = server;
+    options.key = L"fixture-access-key";
+    const auto versions = options.root / L"versions";
+    const auto old = versions / L"repair-fixture";
+    const auto active = versions / L"active-fixture";
+    const auto content = options.root / L"content" / std::string(40, 'a');
+    fs::create_directories(old);
+    fs::create_directory(active);
+    fs::create_directories(content / L"packs");
+    fs::copy_file(executable(), old / L"aimval.exe");
+    fs::copy_file(executable(), active / L"aimval.exe");
+    std::ofstream(options.root / L".aimval-install") << "AimVal";
+    std::ofstream(active / L"aimval_import.exe") << "damaged";
+    std::ofstream(old / L"data.txt") << "running version data";
+    std::ofstream(content / L"packs" / L"fixture.pack") << "running content";
+    std::ofstream(content / L"ready.json") << "{}";
+    std::ofstream(options.root / L"current.json")
+        << "{\"version\":\"repair-fixture\",\"slot\":\"active-fixture\",\"content\":\""
+        << std::string(40, 'a') << "\"}";
+
+    const auto stop = CreateEventW(nullptr, TRUE, FALSE, L"Local\\AimValInstallerRepairFixture");
+    require(stop != nullptr, "Cannot create repair fixture event");
+    const std::unique_ptr<void, decltype(&CloseHandle)> stop_guard(stop, CloseHandle);
+    const auto start_stand_in = [&](const fs::path& exe) {
+        std::wstring command = L"\"" + exe.wstring() + L"\" --repair-stand-in";
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        PROCESS_INFORMATION child{};
+        require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+                               CREATE_NO_WINDOW, nullptr, fixture.c_str(), &startup, &child),
+                "Cannot start repair fixture");
+        CloseHandle(child.hThread);
+        return std::unique_ptr<void, decltype(&CloseHandle)>(child.hProcess, CloseHandle);
+    };
+    const auto process = start_stand_in(old / L"aimval.exe");
+
+    const auto key = read(fixture / L"public");
+    const auto apply = [&] { apply_release(options, [](std::wstring, int) {}, nullptr, key); };
+    options.repair = true;
+    try {
+        rejects(apply, "Close AimVal and retry to update installed content.");
+        require(installed(options).slot == "active-fixture", "Deferred repair changed the active slot");
+        require(read(old / L"data.txt") == "running version data",
+                "Repair replaced files in a retained slot with the same version");
+        require(read(content / L"packs" / L"fixture.pack") == "running content",
+                "Deferred repair touched the running game's packs");
+
+        options.repair = false;
+        apply();
+        require(read(old / L"data.txt") == "running version data",
+                "Cleanup removed files from a running version");
+    } catch (...) {
+        SetEvent(stop);
+        WaitForSingleObject(process.get(), 3000);
+        throw;
+    }
+    SetEvent(stop);
+    require(WaitForSingleObject(process.get(), 3000) == WAIT_OBJECT_0,
+            "Repair fixture did not exit");
+    options.repair = true;
+    apply();
+    require(!fs::exists(old) && read(content / L"packs" / L"fixture.pack") == "repaired",
+            "Repair and cleanup must proceed after AimVal exits");
+
+    const auto valorant_fixture = fixture / L"VALORANT-Win64-Shipping.exe";
+    fs::copy_file(executable(), valorant_fixture);
+    ResetEvent(stop);
+    const auto valorant_process = start_stand_in(valorant_fixture);
+    UpdateControl update;
+    std::jthread click([&](std::stop_token done) {
+        while (!done.stop_requested() && !update.waiting) Sleep(20);
+        if (!done.stop_requested()) update.override_wait = true;
+    });
+    try {
+        apply_release(options, [](std::wstring, int) {}, &update, key);
+        require(update.override_wait &&
+                    read(content / L"packs" / L"fixture.pack") == "forced" &&
+                    WaitForSingleObject(valorant_process.get(), 0) == WAIT_TIMEOUT,
+                "Update now must start the import while the stand-in is still running");
+    } catch (...) {
+        SetEvent(stop);
+        WaitForSingleObject(valorant_process.get(), 3000);
+        throw;
+    }
+    SetEvent(stop);
+    require(WaitForSingleObject(valorant_process.get(), 3000) == WAIT_OBJECT_0,
+            "Temporary import wait fixture did not exit");
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc >= 2 && std::wstring_view(argv[1]) == L"--smoke") return 0;
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--repair-stand-in") {
+        const auto event = OpenEventW(SYNCHRONIZE, FALSE, L"Local\\AimValInstallerRepairFixture");
+        if (!event) return 1;
+        const auto result = WaitForSingleObject(event, 15'000);
+        CloseHandle(event);
+        return result == WAIT_OBJECT_0 ? 0 : 1;
+    }
+    if (argc >= 2 && std::wstring_view(argv[1]) == L"--all") {
+        const auto root = _wgetenv(L"AIMVAL_PACK_ROOT");
+        if (!root) return 1;
+        std::ofstream pack(fs::path(root) / L"fixture.pack");
+        pack << (argc == 2 ? "forced" : "repaired");
+        return pack ? 0 : 1;
+    }
     if (argc >= 2 && std::wstring_view(argv[1]) == L"--coexistence-stand-in") {
         Sleep(argc == 3 && std::wstring_view(argv[2]) == L"--short" ? 4000 : 60'000);
         return 0;
@@ -344,6 +458,8 @@ int wmain(int argc, wchar_t** argv) {
         require(read(pointer) == "next" && read(root / "next" / "new") == "new",
             "Version activation failed");
         std::cout << "Installer signature, path, download, hash and swap checks passed\n";
+        const std::wstring_view url = argv[2];
+        repair_test(root, url.substr(0, url.find_last_of(L'/') + 1));
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
