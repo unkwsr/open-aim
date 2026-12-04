@@ -244,11 +244,11 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 
 #### Step 14 audit fixes (2026-12-04)
 
-- Commits `8a6128d`, `a7a7058`, `dbd7255`, `b7568a7`, `96eae7f`, `296034d`. Stale hit events are dropped by generation, and Duel hit totals use the same current-life filter as PvP. The reconnect test replays retained hit history from the previous scene.
+- Commits `8a6128d`, `a7a7058`, `dbd7255`, `b7568a7`, `96eae7f`, `296034d`, `277cfc5`. Stale hit events are dropped by generation, and Duel hit totals use the same current-life filter as PvP. The reconnect test replays retained hit history from the previous scene.
 - The last scene keeps its fade through `complete` until the D13 summary replaces the world. Tests cover the fade through `DuelEnd::skipped`, a map change, a load timeout and the final complete snapshot.
 - Drill actors accept an optional `armor` value. The drill report reads the bot health and armor and asserts both hit totals. Environmental deaths show `Environment` in the killer footer instead of hiding the block.
 - Duel tests assert the killed-by health and armor from the kill event plus head, body and leg zones. A PvP test covers the current-life filter and clearing the report when the opponent changes. Killer health rounds to the nearest point and a simultaneous kill shows 1 HP, never 0. The Duel opponent agent id comes from `duel_agent_id`, shared with the renderer.
-- Checks: `cmake --build --preset dev` passed. Focused `aimval_tests.exe -tc="*D8*,*combat_report*,*Scene AA*,*lethal hits*"` passed 17 of 17 cases (1,609 assertions). `aimval_tests.exe -tc=mode_presentation` passed 1 of 1 case (35,452 assertions). `aimval_tests` passed 269 of 269 cases inside `ctest --preset dev-fast`. `ctest --preset dev-fast` passed 18 of 19 tests in 140.28 s; `aimval_installer_tests` failed during its repair fixture while other worktree AimVal processes were running, and the failure is outside the D8 files.
+- Checks: `cmake --build --preset dev` passed. Focused `aimval_tests.exe -tc="*D8*,*combat_report*,*Scene AA*,*lethal hits*"` passed 17 of 17 cases (1,609 assertions). `aimval_tests.exe -tc=mode_presentation` passed 1 of 1 case (35,452 assertions). `aimval_tests` passed 269 of 269 cases inside `ctest --preset dev-fast`. `ctest --preset dev-fast` passed 19 of 19 tests in 149.41 s.
 - Open: the complete-phase fade needs the D13 summary path to release it. Live death captures remain with the test worker.
 
 ## M10 parity sweep on 2026-12-03
