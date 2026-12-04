@@ -3,6 +3,7 @@
 Written 2026-12-03 after Ryan's first human Duel test with a friend on Dev `0.1.0-dev.354272c1da30`.
 It extends [NETCODE_DUELS.md](NETCODE_DUELS.md) and the Duels entries in [DECISIONS.md](DECISIONS.md).
 Where this file and those disagree, this file wins for Duels. Ryan's answers are in Decisions at the end.
+The build order, the contracts that come first and the AimVal-wide items are in [OVERNIGHT_2026-12-03.md](OVERNIGHT_2026-12-03.md).
 
 ## Playtest findings
 
@@ -22,7 +23,7 @@ Each cause was checked against the code at `ecb3c46` or against the live hosts o
 
 Other gaps found in the same code:
 
-- The opponent always plays the `stand` clip (`frame_loop.cpp:1315`) and slides while moving. The rig has only `stand`, `crouch`, `walk`, `run` and `crouchWalk` clips (four directions, armed and ADS variants) and no jump, fall, land, fire, reload, equip, switch, flinch or death clips.
+- The online opponent passes `stand` as its base motion (`frame_loop.cpp:1315`), and the shared agent renderer turns that into walk, run and crouch walk blends from the speed between frames (`agent_renderer.cpp:117` to `:145`). It also draws the stock gun when `weapon-<id>.pack` exists (`agent_renderer.cpp:283` to `:295`, `:431`). The rig has only `stand`, `crouch`, `walk`, `run` and `crouchWalk` clips (four directions, armed and ADS variants) and no jump, fall, land, fire, reload, equip, switch, flinch or death clips.
 - Opponent yaw comes from the latest snapshot without interpolation, and pitch is not used, so the body never aims up or down.
 - Tracers, impact decals, hit bursts, the headshot sprite and the kill banner run only in drills (`frame_loop.cpp:1142` to `:1152`). `frame.hud.hit` (`:1139`) and the kill banner (`:967`) are never set or created online.
 - Only the lobby weapon exists online. Drills have `1`, `2` and `3` for primary, Classic and knife.
@@ -58,7 +59,8 @@ Each item lists what done means. Item order is the build order.
 
 - Publish Dev from GitHub main with the lobby, agent and facing commits.
 - Deploy the lobby service to `/opt/aimval` on `minecraft-server` and restart only `aimval-lobby`.
-- The lobby `health` route and the room join return a protocol version. A client that does not match shows "Update AimVal to join" instead of a broken menu.
+- Three separate protocol versions: the lobby HTTP API, the game UDP protocol (`AV2` today) and the lobby to game server admin protocol (`AV1` today, `tools/server/rooms.mjs:4`). The lobby `health` route returns all three (it returns only `ok` today, `lobby.mjs:248`). The client checks them before it downloads a map or asks for a token, and a mismatch shows "Update AimVal to join" instead of a broken menu.
+- Test every old and new combination of client, lobby and game server once, and confirm the signed Dev manifest names the commit the installed launcher actually starts.
 - Done when an installed Dev client on a second PC (or a separate install root) can host, list, join and ready a lobby against the live service, checked through the installed launcher's Play.
 
 ### D1b Own skin in Duels
@@ -80,10 +82,12 @@ Each item lists what done means. Item order is the build order.
 ### D3 Scene deck, sides and session length
 
 - Shuffle every playable scene of the map into a deck, play it through with no repeats, then reshuffle. The first scene of a new cycle never equals the last of the previous one.
-- Sides are random each scene but balanced: when one player has been attacker more than once more than the other, the next attacker is the other player.
-- Host setting Scenes: 50, 100, 200 or Unlimited. Default Unlimited. `targetScore` goes away for Duels. Draws and skipped scenes count as played.
+- Sides are random but balanced in pairs: the first scene of each pair picks the attacker at random and the second reverses it, so attacker counts never differ by more than one.
+- Host setting Scenes: 50, 100, 200 or Unlimited. Default Unlimited. `targetScore` goes away for Duels. Draws and skipped scenes count as played. The score fields widen from 16 to 32 bits (`duel_state.hpp:26`).
+- Scenes are tracked by their stable website ID, not by list index, in the deck, in results and in flags.
+- Edge cases with a defined result: one playable scene (it repeats), every scene removed mid-session (the session keeps the last valid list), a cold start with no valid list (the host sees "No playable scenes on this map").
 - The HUD shows the running record and `Scene 37 / 100` (or `Scene 37`).
-- Done when a 300 scene bot session on a 14 scene map shows every scene once per cycle, no back-to-back repeat and attacker counts within one of each other in the server log.
+- Done when the seeded `duel_round` test draws 300 scenes on a 14 scene map with exact deck membership per cycle, no back-to-back repeat, attacker counts within one, the single-scene case and an edit in the middle of a cycle. The UDP smoke stays short.
 
 ### D4 KAY/O colors on both models
 
@@ -94,7 +98,7 @@ Each item lists what done means. Item order is the build order.
 - Third person: the opponent's model in the color they picked. The outline fresnel uses the viewer's own Enemy highlight color setting with Valorant's four options: Red (default), Purple (Tritanopia), Yellow (Deuteranopia) and Yellow (Protanopia), with the values from the game files.
 - You see your own model in your color in the lobby preview.
 - The color is part of the lobby seat and reaches the other client with the join.
-- Done when captures show each of the 8 colors on 1P arms and the 3P model with each of the 3 highlight colors, and two clients each see the other's pick.
+- Done when captures show each of the 8 colors on 1P arms and on the 3P model under each of the 4 highlight options, and two clients each see their own and the other's pick on the installed build.
 
 ### D5 Opponent rendering and third-person animation
 
@@ -104,7 +108,9 @@ The opponent plays a proper third-person animation for every action, not a slidi
 - Lower body: idle, walk, run and crouch walk in at least four directions per weapon class (rifle, pistol, sniper, knife), crouch enter and exit, jump start, in air, fall and land (soft and hard), all blended from interpolated velocity.
 - Upper body: aim offset from yaw and pitch, ADS and scoped stance, fire with recoil kick per weapon class, reload, equip and weapon switch, knife swing.
 - Reactions: hit flinch by zone and direction, death by hit direction and headshot (D8).
-- Source: KAY/O (`Grenadier`) 3P animation sequences extracted from the installed paks with the existing CUE4Parse tooling. The first step is a feasibility check that exports one jump and one reload clip onto `kayo.pack`'s rig. The current upstream clips stay as the fallback for anything not extracted.
+- Keep the existing gait path and the stock gun attachment, and feed them the interpolated velocity, crouch, pitch and aiming state instead of frame-to-frame position deltas.
+- Source: KAY/O (`Grenadier`) 3P animation sequences extracted from the installed paks with the existing CUE4Parse tooling. The first step is a separate feasibility check that exports one jump and one reload clip onto `kayo.pack`'s rig and proves the bones match. The current upstream clips stay as the fallback for anything not extracted.
+- Audit the agent packs for a 3P gun for every weapon a Duel can hand out, and keep the stock mesh when a skin's 3P mesh is missing.
 - The opponent always holds a visible 3P weapon, with fire animation, muzzle flash and shell ejection on each enemy shot (needs D7 events).
 - Opponent weapon skin: send skin and chroma in the lobby seat. The 3P skin mesh is a separate extraction per skin, so the stock 3P gun is the fallback.
 - Done when a scripted netbot run (walk, run, strafe, crouch, crouch walk, jump, fall off a ledge, ADS, fire, reload, switch weapons, die) produces one capture strip per action on the other client, each matching the action with the body facing and aiming at the camera.
@@ -114,9 +120,12 @@ The opponent plays a proper third-person animation for every action, not a slidi
 Ryan chose to always send the opponent (no server-side hiding) because Duels are for trusted friends. Hiding with an early reveal can return if Duels go public.
 
 - The server stops stripping the opponent from snapshots in every phase after the first spawn, so there is no reveal and no snap.
-- The client keeps a ring of 32 snapshots, renders at the buffer delay (Valorant style Network buffering setting: Minimum 1 tick, Moderate, Maximum), interpolates position, yaw, pitch and crouch, and extrapolates at most 50 ms when packets are late.
+- The client keeps a ring of 32 snapshots, renders at the buffer delay, interpolates position, yaw (with wrap), pitch and crouch, and extrapolates at most 50 ms when packets are late. Network buffering setting with Valorant's names: Minimum 1 tick (Riot's stated target of one buffered frame), Moderate 2 ticks, Maximum 4 ticks. Riot does not publish its Moderate and Maximum values, so 2 and 4 are ours.
+- The render buffer and hit rewind are one contract: each shot carries the displayed snapshot pair and fraction, the server rewinds to that time, and the rewind window (32 ticks, 250 ms today, `rewind.hpp:8`) is an explicit limit that covers the largest buffer plus RTT. Today `HitboxHistory::sample` silently uses current hitboxes when the shot time is outside the pair or history (`rewind.cpp:20`); it rejects or clamps with a logged reason instead. Render, prediction and rewind samples flush at a scene or map change.
+- Own movement corrections snap at once, as Riot states Valorant does, instead of the 8 tick blend (`client.hpp:12`). The blend stays behind a switch for an A/B test.
+- Always sending both players removes the bot's sight gate, because the bot reads `client.remote_view()` (`duel_bot.cpp:125`). Bot acquisition, minimap marking and first-sight stats all use one per-viewer sight check: sample points on head, chest and feet, the vision cone, range, glass and a linger time, run on the server for the bot and stats and on the client for the minimap.
 - Minimap: the enemy shows only while they are inside your vision cone and in direct line of sight, as in Valorant. Cone angle, range and linger time come from the Valorant reference section.
-- Scene start pulse: the minimap pulses your own spawn and a rough circle around the enemy's spawn area, so neither player is lost after the teleport. The circle is offset at random so it does not give the exact spot.
+- Scene start pulse: the minimap pulses your own spawn and a rough circle around the enemy's spawn area, so neither player is lost after the teleport. The server picks the circle's random offset once per seat and scene, so repeated packets cannot narrow the spot.
 - Done when the netbot peek test at 0, 40, 80 and 150 ms with 2 percent loss shows the opponent on the holder's screen in every frame of a wide and a jiggle peek, with no position jump over 5 cm, and the minimap marker appears only in frames where the line of sight test passes.
 
 ### D7 Combat events and drill feedback parity
@@ -125,8 +134,11 @@ Ryan chose to always send the opponent (no server-side hiding) because Duels are
 - Armor follows the weapon, as `data/rulesets/duels.json` already sets it: 25 for Early (Classic, Ghost, Sheriff) and Mid (Stinger, Spectre, Bulldog, Guardian), 50 for End (Vandal, Phantom, Operator). When the weapon is random from a tier, the armor follows the weapon drawn.
 - Weapons: the host picks one weapon or Random from tier. Both players get the same weapon each scene.
 - Weapon slots like drills: `1` primary, `2` Classic, `3` knife, with the slot shown to the opponent (D5).
-- A reliable event channel per tick: shot (shooter, origin, direction, impact point, surface), hit (zone, damage, armor absorbed), kill (killer, victim, weapon, headshot, killer HP and armor left).
-- Clients reuse the drill code: tracers, impact decals, hit bursts, headshot sprite, kill banner with the killer's skin family, hit and headshot sounds, the damage direction indicator. Tracers and decals come from server shot events, since the client's spread seed does not match the server's.
+- Early tier puts the lobby pistol in slot 2 and leaves slot 1 empty, the way `DrillLoadout` already does (`drill_session.cpp:171`), so a Ghost round has no Classic. Classic alternate fire needs a shared weapon rule, because its `altFire` is null in `upstream-weapons.json`. Predicted weapon state (reload, zoom lock, freeze, switches) reconciles with the server like movement.
+- A reliable event channel with the wire rules of the overnight contract (A3): shot (shot ID, shooter, firing slot, origin, direction, impact point, contact normal, surface), hit (shot ID, zone, damage, armor absorbed), kill (killer, victim, weapon and skin, headshot, killer HP and armor left).
+- The server keeps the resolver's per-pellet hit zones and wall contacts (`hitscan.hpp:67`) through armor and round settlement instead of returning only a target ID from `fire()` (`duels.cpp:114`).
+- Feedback follows Riot's split: the client predicts its own muzzle flash, tracer and a small impact spark at once (Patch 1.07), and the hit-confirm effect, hit sounds, damage and kill feedback wait for the server's hit event ("shot results are entirely server authoritative", Riot, The State of Hit Registration). Predicted effects are deduped against the server's shot ID.
+- Clients reuse the drill code (`DrillShotEffects`): tracers, impact decals, hit bursts, headshot sprite, kill banner with the killer's skin family, hit and headshot sounds, the damage direction indicator. The enemy's tracers and decals come from server shot events.
 - The online loop fills `frame.hud.hit`, the crosshair movement and firing error, and creates the kill banner like the drill path.
 - Client zoom movement prediction uses the same `weapon_movement_ratio` as the server.
 - ADS, scope and alternate fire (Classic burst) work online, including ADS and scope during freeze.
@@ -134,16 +146,20 @@ Ryan chose to always send the opponent (no server-side hiding) because Duels are
 
 ### D8 Death and scene transition
 
-- Victim: the camera drops to the floor with a roll, the viewmodel falls away, the screen desaturates and darkens, and the killer stays drawn and highlighted. A strip shows the killer's name, weapon, headshot and HP and armor left, plus damage dealt and taken with hits by zone.
+- Victim: the camera drops to the floor with a roll, the viewmodel falls away, the screen desaturates and darkens, and the killer stays drawn and highlighted.
+- Combat report on the right of the screen, 1:1 with Valorant's own death screen: the killer's name, agent, weapon and HP and armor left, then damage dealt and damage taken with the hits by head, body and legs shown on the body figure. Build it from the game's own HUD widget, found in the paks with FModel or the CUE4Parse tooling (search widget blueprints for names like `CombatReport`, `DeathRecap`, `KillerInfo` and `Damage`). Copy the widget's anchors, offsets, sizes, fonts, colors and textures from the export instead of eyeballing a screenshot. The same panel shows in every mode where the player can die (the all-modes rule in SPEC.md).
+- The combat report is checked against a reference capture of Valorant's death screen at the same resolution with `tools/render/compare-shots.mjs` style SSIM plus a side by side image Ryan can judge.
 - Killer: KAY/O death animation (or a fall and fade if no death clip can be extracted), kill banner and kill sound.
 - The server keeps both players in the snapshot through the result phase, so the killer stays visible to the victim and the body stays visible to the killer.
 - Timeout draw: both see Time.
-- Timing: 1.2 s death view, then a 0.8 s fade to black. The next scene's freeze starts under the fade, and the fade lifts with the countdown.
+- Timing: 1.2 s death view, then a 0.8 s fade to black. The next scene's freeze starts under the fade, and the fade lifts with the countdown. The server sends an authoritative death tick and a freeze tick 256 ticks (2.0 s) later. The last scene of a session plays its death presentation before the summary; today the score cap jumps straight to `complete` (`duels.cpp:237`).
 - Done when captures show the victim's death frames and the fade, the gap from kill to next freeze measures 2.0 s plus or minus one tick, and the scene change is never visible as a teleport.
 
 ### D9 Audio
 
-- Apply the master and effects volume when the online session starts and whenever settings change, not only on the first shot.
+- Build in two slices: basic audio first (volume, own cues, enemy gunfire and footsteps), then the announcer and the spatial reference work.
+- Apply the master and effects volume when the online session starts and whenever settings change, not only on the first shot. Apply it before ambience starts.
+- Values that are not measured from the game files are marked provisional in `data/` next to the value. Checks use timestamped cue logs and the no-device mixer for gain, left and right and silence during walk and crouch; height, occlusion and announcer fit need a listening pass.
 - Own: fire (with skin sounds), footsteps, landing, reload, equip, hit, headshot and kill cues, reusing `DrillAudio` and the `Cue` bank.
 - Enemy: positioned gunfire, footsteps, jump, landing, reload and equip, with Valorant's audible ranges, which movement is silent, distance falloff, occlusion and above or below cues. Values come from the Valorant reference section.
 - Round cues: countdown ticks during freeze, fight start, win and loss stingers, using the official Valorant sounds of the same modes below.
@@ -159,6 +175,7 @@ Ryan chose to always send the opponent (no server-side hiding) because Duels are
 - Rematch from the summary keeps the lobby and settings.
 - Leave, host leave (the other player becomes host) and kick.
 - The lobby service gains a host ticket, a settings update op and a kick op, and its body limit grows to fit the settings payload.
+- Settings, ready, kick and launch requests carry the lobby revision. An accepted settings change bumps the revision and clears both ready flags, so a stale ready sent before the change is rejected. Tests: stale ready after a change, host expiry during launch, joining by invite link, rematch keeping settings.
 - Done when two installed clients change every setting and the other client shows the change within one second.
 
 ### D11 In-match overlay and host tools
@@ -179,13 +196,16 @@ Ryan chose to always send the opponent (no server-side hiding) because Duels are
 
 - Per scene: winner, damage both ways, hits by zone, time to kill, reaction time from first sight to first shot, first shot accuracy, counter strafe state on the first shot.
 - Session summary screen and local history next to drill history, plus the server copy.
+- Stats come from the same authoritative scene record as D8 and D12, with explicit timeout, skip and abandon outcomes, and are stored once per session and scene even when a reconnect delivers the summary twice.
 - Later, not in the first pass: head-to-head record per friend across sessions, per scene win rate and reaction trends across sessions, spectators in a lobby.
 
 ### D14 Connection handling
 
-- Ping and packet loss on the HUD (toggle).
-- If a player drops, the room pauses for up to 60 s, shows "Waiting for <name>" and resumes with a new scene on reconnect. After 60 s the session ends with the summary.
-- Leaving ends the session for both, with the summary.
+- Network RTT and packet loss next to Client FPS, in every online mode (overnight item M2 defines the measurement).
+- The server owns the session (overnight contract A2): stable seat IDs from the lobby ticket, and the lobby entry stays alive for the whole session, Unlimited and rematch included (today it expires 180 s after start, `lobby.mjs:18`).
+- If a player drops, the room pauses for up to 60 s, shows "Waiting for <name>" and resumes with a new scene on reconnect, also when the drop happened during freeze. Reconnect uses a short-lived credential bound to the reserved seat and a new UDP connection. After 60 s the session ends with the summary.
+- Leaving ends the session for both, with a summary both can still open.
+- Tests: both players dropping, reconnect from a different endpoint, solo bot teardown, and a telemetry check with injected loss and reordering.
 
 ## Valorant reference
 
@@ -204,6 +224,15 @@ Researched 2026-12-03. Riot publishes few numbers, so most values come from the 
 | Reload, equip, scope | Reload is audible to nearby enemies; equip is silent to allies (Riot) and reported silent to enemies; scoping reported silent | [Patch 7.08](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-7-08/), 2023-10-31, Riot for allies; community for the rest |
 | Minimap | Enemies show when seen; cone angle, range and linger time are not published | [Patch 6.07](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-6-07/), 2023-04-11, Riot bug fix only. Measure in game or read from the game files |
 | 3P animations | Weapons have distinct reload and handling beats and third-person muzzle flashes; no full list published | Riot arsenal article. The animation set comes from the paks (D5) |
+| Tick and buffering | Clients and servers update movement at exactly 128 Hz; target one buffered frame of movement data on clients and an average of half a frame on servers | [Peeking into VALORANT's Netcode](https://www.riotgames.com/en/news/peeking-valorants-netcode), 2020-07-28, Riot (quotes checked) |
+| Corrections | The server corrects a player when it disagrees, which "usually means instantly adjusting" the mispredicted state | Same article, Riot (quote checked) |
+| Peeker's advantage | About 141 ms baseline, about 40 ms less after 128 Hz and Riot Direct, about 71 ms at 144 FPS; in playtests 10 ms of advantage swung an Operator hold to 90 percent either way | Same article, Riot model and playtest, not live measurements |
+| Rewind | The server rewinds to the client's rendered timestamp, "including rewinding player positions and animation poses"; no rewind limit published | [The State of Hit Registration](https://playvalorant.com/en-gb/news/dev/the-state-of-hit-registration/), 2020-08-06, Riot (quotes checked) |
+| Hit confirm | Shot results are server authoritative; the client predicts muzzle flash and tracer, and waits for the server before the hit-confirm | Same article, Riot (quotes checked) |
+| Impact spark | A client-predicted small spark spawns at once at the hit; the server hit effect then attaches to the character; the spark does not mean the shot registered | [Patch 1.07](https://playvalorant.com/en-gb/news/game-updates/valorant-patch-notes-1-07/), 2020-09-01, Riot (quotes checked) |
+| Move queue | A backlog of 5 extra moves used to take up to 5 s to drain; after the 2022 update it takes under 1 s | [Gameplay Consistency Update 2](https://playvalorant.com/en-gb/news/game-updates/valorant-gameplay-consistency-update-2/), 2022-05-24, Riot (quotes checked) |
+| Ping stat | "Network Round Trip Time (Network RTT)", with separate Network RTT Jitter and Network RTT + Processing Delays graphs | Same update, Riot. The overlay label next to Client FPS is not published |
+| Trades | Same-tick ordering, trade guarantees and any damage window after death are not published | Not found. AimVal keeps same-tick trades (`duels.cpp:123` to `:142`) |
 
 Consequences for this spec:
 
@@ -249,4 +278,6 @@ Ryan, 2026-12-03. The questionnaire was reviewed by a second model before it wen
 | Pause | Immediate for both, 3 s resume countdown | D11 |
 | First pass extras | Flag scene, skip vote, weapon slots, reconnect within 60 s | D7, D12, D14 |
 | Later extras | Head-to-head record, scene trends, spectators | D13 |
+| Combat report | On death, Valorant's combat report on the right: damage dealt and taken, hits by head, body and legs, 1:1 from the game's HUD assets | D8 |
+| Netcode feel | Hit registration and server to client behavior match Valorant's published rules | D6, D7 |
 | Not planned | Kill replay | |

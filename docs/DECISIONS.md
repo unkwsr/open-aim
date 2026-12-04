@@ -62,6 +62,16 @@ Duels loadouts are chosen live in the player Duels room setup screen (alongside 
 
 Ryan's answers after the first friend test are in [DUELS_POLISH.md](DUELS_POLISH.md) under Decisions. They replace the No utility toggle above (every Duel player is now KAY/O in one of 8 Glitched colors), the first to 7 match length (endless or 50, 100, 200 scenes) and server-side hiding of the opponent (always sent).
 
+## AimVal-wide (2026-12-03)
+
+Ryan, recorded in [OVERNIGHT_2026-12-03.md](OVERNIGHT_2026-12-03.md):
+
+- Duels get their own panel on the main menu: host, solo, join by code, open lobbies with a Refresh button and a 5 s auto refresh, local stats and a leaderboard (M1).
+- Network RTT shows next to Client FPS in online sessions (M2).
+- AimVal never touches VALORANT, the Riot Client or Vanguard, and stays light when it runs or updates next to the game (V1).
+- On death, Valorant's combat report shows on the right, 1:1 from the game's HUD assets (D8).
+- Hit registration and server to client behavior follow Riot's published rules (D6, D7).
+
 ## Still open
 
 - Whether upstream's Workshop API accepts outside clients (checked in M9.3 before any code).
