@@ -10,7 +10,13 @@ param(
     [string] $LocalRoot,
     [ValidatePattern('^[0-9]+$')]
     [string] $LocalRevision,
-    [switch] $SkipContent
+    [switch] $SkipContent,
+    [Parameter(ParameterSetName = 'Build')]
+    [switch] $KeepSetup,
+    [Parameter(ParameterSetName = 'Build')]
+    [switch] $KeepLauncher,
+    [Parameter(ParameterSetName = 'Build')]
+    [string] $GitHubRemote
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -35,6 +41,8 @@ try {
     if ($Promote) { $Channel = 'live' }
     $promotion = if ($Promote) { $Promote } else { '-' }
     $Channel = $Channel.ToLowerInvariant()
+    if ($KeepLauncher -and $Channel -ne 'dev') { throw 'KeepLauncher requires Dev.' }
+    $omitSetup = $KeepSetup -or $KeepLauncher
     if ($Channel -eq 'dev' -and -not $LocalRoot) {
         $commit = Invoke-Checked git @('rev-parse', 'HEAD')
         $main = Invoke-Checked git @('rev-parse', 'refs/heads/main')
@@ -77,7 +85,8 @@ try {
     . "$repo/tools/devshell.ps1"
     $revision = if ($LocalRevision) { $LocalRevision } else { '0' }
     Invoke-Checked cmake @('--preset', 'release', "-DAIMVAL_TEST_PUBLIC_KEY=$testKey",
-        "-DAIMVAL_LOCAL_REVISION=$revision")
+        "-DAIMVAL_LOCAL_REVISION=$revision", "-DAIMVAL_KEEP_SETUP=$omitSetup",
+        "-DAIMVAL_KEEP_LAUNCHER=$($KeepLauncher.IsPresent)")
     Invoke-Checked cmake @('--build', '--preset', 'release')
     Invoke-Checked ctest @('--preset', 'release')
 
@@ -90,10 +99,19 @@ try {
             throw 'The build checkout changed or its commit was removed from main.'
         }
     }
+    if ($GitHubRemote) {
+        $expected = Invoke-Checked git @('ls-remote', '--exit-code', $GitHubRemote, 'refs/heads/main')
+        $head = Invoke-Checked git @('rev-parse', 'HEAD')
+        if (($expected -split '\s+')[0] -ne $head) {
+            throw 'GitHub main advanced during the build. Run the Dev publisher again.'
+        }
+    }
     $arguments = @($publish, $Channel, $promotion)
     if ($LocalRoot) { $arguments += $LocalRoot }
     if ($LocalRoot) { $arguments += $(if ($LocalRevision) { $LocalRevision } else { '-' }) }
     if ($SkipContent) { $arguments += '--skip-content' }
+    if ($omitSetup) { $arguments += '--keep-setup' }
+    if ($KeepLauncher) { $arguments += '--keep-launcher' }
     Invoke-Checked node $arguments
 } finally {
     Pop-Location

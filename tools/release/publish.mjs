@@ -12,9 +12,12 @@ import { deploy, hash, metadata, readOptional } from './deploy.mjs';
 import { generate, publicHex } from './keygen.mjs';
 import { open, seal } from './signatures.mjs';
 
-const [, , channel, promote, localRoot, revisionArg, contentArg] = process.argv;
+const args = process.argv.slice(2);
+const [channel, promote, localRoot, revisionArg] = args.filter(arg => !arg.startsWith('--'));
 const localRevision = revisionArg === '-' ? undefined : revisionArg;
-const skipContent = Boolean(localRoot && contentArg === '--skip-content');
+const skipContent = Boolean(localRoot && args.includes('--skip-content'));
+const keepLauncher = args.includes('--keep-launcher');
+const keepSetup = keepLauncher || args.includes('--keep-setup');
 const repo = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
 const release = join(repo, 'build', 'release');
 const scratch = join(repo, 'build', 'tmp');
@@ -89,16 +92,14 @@ function artifact(name) {
     return matches[0];
 }
 
-function collect(stage, key) {
+function collect(stage, key, previousLauncher) {
     const client = artifact('aimval.exe');
     const importer = artifact('aimval_import.exe');
-    const launcher = artifact('AimValLauncher.exe');
-    const setup = artifact('AimValSetup.exe');
-    for (const path of [setup, launcher, client, importer]) {
-        console.log(`${relative(release, path)}: ${statSync(path).size} bytes`);
+    if (!keepSetup) {
+        const setup = artifact('AimValSetup.exe');
+        if (statSync(setup).size >= 2_000_000) throw new Error('Setup exceeds 2 MB');
+        copyFileSync(setup, join(stage, 'AimValSetup.exe'));
     }
-    if (statSync(setup).size >= 2_000_000) throw new Error('Setup exceeds 2 MB');
-    copyFileSync(setup, join(stage, 'AimValSetup.exe'));
 
     const blobs = join(stage, 'blobs');
     mkdirSync(blobs);
@@ -149,7 +150,7 @@ function collect(stage, key) {
     const version = channel === 'dev' ? `${base}-dev.${id}${revision}` : `${base}+${id}${revision}`;
     return seal({
         version,
-        launcher: add('AimValLauncher.exe', launcher),
+        launcher: previousLauncher ?? add('AimValLauncher.exe', artifact('AimValLauncher.exe')),
         files,
         content: content(inventory),
         notes: notes[1].trim(),
@@ -246,7 +247,27 @@ function publish(stage) {
             bytes = stored.find(envelope => open(envelope, publicKey).version === promote);
             if (!bytes) throw new Error(`No retained Dev manifest for ${promote}`);
         } else {
-            bytes = collect(stage, key);
+            let previousLauncher;
+            if (keepLauncher) {
+                const existingDev = destination.read('dev/manifest.json');
+                if (channel !== 'dev' || !existingDev) {
+                    throw new Error('Publish the Dev launcher before keeping it.');
+                }
+                const previous = open(existingDev, publicKey);
+                previousLauncher = previous.launcher;
+                if (!previousLauncher) throw new Error('Dev manifest lacks a launcher.');
+                if (!localRoot) {
+                    const publishedCommit = /-dev\.([a-f0-9]{12})$/.exec(previous.version)?.[1];
+                    if (!publishedCommit) throw new Error('Dev version lacks a Git commit.');
+                    const head = git(repo, ['rev-parse', '--short=12', 'HEAD']);
+                    if (head === publishedCommit) {
+                        console.log(`Dev ${previous.version} is already published.`);
+                        return;
+                    }
+                    git(repo, ['merge-base', '--is-ancestor', publishedCommit, 'HEAD']);
+                }
+            }
+            bytes = collect(stage, key, previousLauncher);
         }
         const version = open(bytes, publicKey).version;
         index[channel] = version;

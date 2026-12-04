@@ -18,7 +18,7 @@ namespace av::installer {
 namespace {
 constexpr UINT refresh = WM_APP + 1;
 constexpr UINT complete = WM_APP + 2;
-enum Id { channel = 101, primary, repair, folder, key, desktop, notes, version, status };
+enum Id { channel = 101, primary, repair, folder, key, desktop, notes, version, status, dev_check };
 
 struct Result {
     std::wstring error;
@@ -46,7 +46,7 @@ struct Window {
     Options options;
     bool setup;
     HWND hwnd{};
-    HWND controls[9]{};
+    HWND controls[dev_check - channel + 1]{};
     HFONT body{}, heading{};
     HBRUSH panel{CreateSolidBrush(theme::panel)};
     HBRUSH raised{CreateSolidBrush(theme::raised)};
@@ -116,6 +116,7 @@ struct Window {
         } else {
             place(version, 230, 102, 276, 20);
             place(notes, 34, 134, 460, 109);
+            place(dev_check, 24, 270, 218, 38);
             place(repair, 254, 270, 108, 38);
             place(primary, 374, 270, 132, 38);
         }
@@ -125,6 +126,8 @@ struct Window {
     void display() {
         const auto state = installed(options);
         if (!setup) {
+            ShowWindow(control(dev_check), options.channel == "dev" ?
+                SW_SHOWNOACTIVATE : SW_HIDE);
             auto shown = state.version;
             auto message_text = state.notes;
             if (options.notes_requested) {
@@ -221,6 +224,10 @@ struct Window {
             add(version, L"STATIC", L"", SS_RIGHT);
             add(notes, L"EDIT", L"", WS_TABSTOP | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL);
             add(repair, L"BUTTON", L"Repair", WS_TABSTOP | BS_OWNERDRAW);
+            add(dev_check, L"BUTTON", L"Check for updates on Play", WS_TABSTOP | BS_AUTOCHECKBOX);
+            SendMessageW(control(dev_check), BM_SETCHECK,
+                std::filesystem::exists(options.root / L".skip-dev-play-check") ?
+                    BST_UNCHECKED : BST_CHECKED, 0);
         }
         add(primary, L"BUTTON", setup ? L"Install" : L"Play", WS_TABSTOP | BS_OWNERDRAW);
         add(status, L"STATIC", L"", SS_NOPREFIX);
@@ -229,10 +236,11 @@ struct Window {
         display();
     }
 
-    void start(bool fix) {
+    void start(bool fix, bool play_after = false) {
         if (busy) return;
         options.channel = SendMessageW(control(channel), CB_GETCURSEL, 0, 0) == 1 ? "dev" : "live";
         options.repair = fix;
+        options.play = play_after;
         if (setup && !options.test) {
             const auto path = value(control(folder));
             if (path.empty() || !std::filesystem::path(path).is_absolute()) {
@@ -247,7 +255,9 @@ struct Window {
         busy = true;
         error = false;
         percent = -1;
-        for (const auto id : {primary, repair, channel, folder, key, desktop}) {
+        ShowWindow(control(dev_check), !setup && options.channel == "dev" ?
+            SW_SHOWNOACTIVATE : SW_HIDE);
+        for (const auto id : {primary, repair, channel, folder, key, desktop, dev_check}) {
             if (const auto item = control(id)) EnableWindow(item, FALSE);
         }
         SetWindowTextW(control(status), L"Checking for updates");
@@ -285,14 +295,17 @@ struct Window {
                 if (!options.invite.empty()) {
                     pending_join = false;
                     result.error = play_invite();
+                } else if (options.play) {
+                    play(options);
                 }
             } catch (const std::exception& problem) {
                 result.error = wide(problem.what());
             }
         }
+        options.play = false;
         error = !result.error.empty();
         SetWindowTextW(control(status), result.error.c_str());
-        for (const auto id : {repair, channel, folder, key, desktop}) {
+        for (const auto id : {repair, channel, folder, key, desktop, dev_check}) {
             if (const auto item = control(id)) EnableWindow(item, TRUE);
         }
         display();
@@ -533,6 +546,7 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_DRAWITEM:
         window->draw(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));
         return TRUE;
+    case WM_CTLCOLORBTN:
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT: {
         const auto dc = reinterpret_cast<HDC>(wp);
@@ -554,8 +568,29 @@ LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         } else if (LOWORD(wp) == desktop) {
             window->shortcut = !window->shortcut;
             InvalidateRect(window->control(desktop), nullptr, FALSE);
+        } else if (LOWORD(wp) == dev_check && HIWORD(wp) == BN_CLICKED && !window->busy) {
+            const auto item = window->control(dev_check);
+            const auto checked = SendMessageW(item, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            const auto marker = window->options.root / L".skip-dev-play-check";
+            std::error_code failure;
+            if (checked) std::filesystem::remove(marker, failure);
+            else {
+                std::ofstream output(marker);
+                output.close();
+                if (!output) failure = std::make_error_code(std::errc::io_error);
+            }
+            if (failure) {
+                SendMessageW(item, BM_SETCHECK, checked ? BST_UNCHECKED : BST_CHECKED, 0);
+                window->error = true;
+                SetWindowTextW(window->control(status), L"Could not save the Dev update setting.");
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
         } else if (LOWORD(wp) == primary && !window->busy) {
             if (window->setup) window->start(false);
+            else if (window->options.channel == "dev" &&
+                     SendMessageW(window->control(dev_check), BM_GETCHECK, 0, 0) == BST_CHECKED) {
+                window->start(false, true);
+            }
             else {
                 try {
                     play(window->options);
@@ -656,7 +691,7 @@ int run_window(Options options, bool setup) {
     if (!notes_only &&
         ((!setup && window.options.capture != L"idle") ||
          (setup && !window.options.capture.empty() && window.options.capture != L"idle"))) {
-        window.start(false);
+        window.start(false, window.options.play);
     }
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {

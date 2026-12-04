@@ -94,8 +94,8 @@ std::wstring convert_args(const Options& options) {
                 L" --server " + quote(options.server) + L" --no-shell";
         if (!options.mirror.empty()) args += L" --content-mirror " + quote(options.mirror.wstring());
         if (options.headless) args += L" --headless";
-        if (options.play) args += L" --play";
     }
+    if (options.play) args += L" --play";
     return args;
 }
 }
@@ -157,6 +157,8 @@ Options arguments(bool setup) {
         };
         if (flag == L"--uninstall" && setup) {
             options.uninstall = true;
+        } else if (flag == L"--play" && !setup) {
+            options.play = true;
         } else if (!setup && is_uri(flag)) {
             const auto request = parse_aimval_uri(flag);
             if (request.kind == ProtocolRequest::Kind::join) {
@@ -184,8 +186,6 @@ Options arguments(bool setup) {
             options.test = true;
         } else if (flag == L"--headless") {
             options.headless = true;
-        } else if (flag == L"--play") {
-            options.play = true;
         } else if (flag == L"--repair") {
             options.repair = true;
 #endif
@@ -263,7 +263,8 @@ void uninstall(const Options& options) {
     // Delete only installer-owned paths. The install folder may contain other user files.
     for (const auto* name : {L"versions", L"content", L"downloads", L"AimValLauncher.exe",
          L"AimValLauncher.old.exe", L"AimValLauncher.new.exe", L"launcher.json",
-         L"current.json", L".aimval-install", L"manifest.partial", L"played.json", L"logs"}) {
+         L"current.json", L".aimval-install", L".skip-dev-play-check", L"manifest.partial",
+         L"played.json", L"logs"}) {
         fs::remove_all(root / name);
     }
     if (options.test) return;
