@@ -58,6 +58,10 @@ In PvP Duels and future no-utility modes, enabling the **No utility** match togg
 
 Duels loadouts are chosen live in the player Duels room setup screen (alongside join code, no-utility toggle, and KAY/O emissive color) using Valorant TDM-style stage loadout tiers in a combobox (for example Early game: Classic/Ghost/Sheriff/Bandit with 25 armor; Mid game: SMG/Bulldog/Guardian; End game: Vandal/Phantom/Operator with full armor), rather than baked per-scene in the Duels Spawn Editor. Each Duel round also randomizes which player starts in Spawn A vs Spawn B on the selected scene so Player 1 does not always spawn on the same side.
 
+## Duels polish (2026-12-03)
+
+Ryan's answers after the first friend test are in [DUELS_POLISH.md](DUELS_POLISH.md) under Decisions. They replace the No utility toggle above (every Duel player is now KAY/O in one of 8 Glitched colors), the first to 7 match length (endless or 50, 100, 200 scenes) and server-side hiding of the opponent (always sent).
+
 ## Still open
 
 - Whether upstream's Workshop API accepts outside clients (checked in M9.3 before any code).

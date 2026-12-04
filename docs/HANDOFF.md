@@ -584,6 +584,8 @@ Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, 
 
 ## Next action
 
+Duels: build [DUELS_POLISH.md](DUELS_POLISH.md) items D1 to D14 in order. Ryan answered every question on 2026-12-03. D1 (publish Dev, deploy the lobby service, version check) comes before any new human test.
+
 M10: Ryan decides the 24 open parity rows listed in the M10 section, then plays the one-week
 routine gate. `node tools/parity/check.mjs --complete` is the M10.1 check. The M10.2 sync is
 complete at `f74986c` (1.4.3, newest tag `v1.4.3`).
