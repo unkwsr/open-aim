@@ -439,3 +439,90 @@ TEST_CASE("Duel scene validation skips invalid capsules and awards environmental
     f.at(next);
     CHECK(f.state().phase == complete);
 }
+
+TEST_CASE("Duel scene list disk fallback uses cache when primary is absent or corrupt")
+{
+    Scenes f;
+    const auto folder = std::filesystem::path(AV_TEST_SCRATCH) / "duel-disk-fallback";
+    std::filesystem::create_directories(folder);
+    const auto primary = folder / "test.json";
+    const auto cache = folder / "test.cache.json";
+    std::filesystem::remove(primary);
+    std::filesystem::remove(cache);
+
+    const nlohmann::json cachedDoc{
+        {"map", "test"},
+        {"revision", 4u},
+        {"setups", {{
+            {"id", "cached-scene"},
+            {"freezeSeconds", 0},
+            {"timeLimit", 3},
+            {"sides", {
+                {"attacker", {{"spawn", {{"area", {{-2, 0, 5}, {2, 0, 5}}}, {"yaw", {0, 0}}}}}},
+                {"defender", {{"spawn", {{"area", {{-2, 0, -5}, {2, 0, -5}}}, {"yaw", {0, 0}}}}}}
+            }}
+        }}}
+    };
+    std::ofstream(cache) << cachedDoc.dump();
+
+    std::vector<std::string> errors;
+    auto lists = net::load_duel_scene_lists(folder, "test", false, *f.map, f.movement,
+        [&](std::string_view, std::string_view) {},
+        [&](std::string_view err) { errors.emplace_back(err); });
+    REQUIRE(lists->latest());
+    CHECK(lists->latest()->revision == 4);
+    REQUIRE(lists->latest()->scenes.size() == 1);
+    CHECK(lists->latest()->scenes.front().id == "cached-scene");
+    CHECK(errors.empty());
+
+    std::ofstream(primary) << "{not valid json";
+    lists = net::load_duel_scene_lists(folder, "test", false, *f.map, f.movement,
+        [&](std::string_view, std::string_view) {},
+        [&](std::string_view err) { errors.emplace_back(err); });
+    REQUIRE(lists->latest());
+    CHECK(lists->latest()->revision == 4);
+    CHECK(lists->latest()->scenes.front().id == "cached-scene");
+    CHECK(errors.size() == 1);
+
+    std::filesystem::remove(primary);
+    std::filesystem::remove(cache);
+    std::filesystem::remove(folder);
+}
+
+TEST_CASE("Duel spawns sample randomly inside the box instead of only 27 fixed points")
+{
+    Scenes f;
+    const nlohmann::json doc{
+        {"map", "test"},
+        {"revision", 1u},
+        {"setups", {{
+            {"id", "box-scene"},
+            {"freezeSeconds", 1},
+            {"timeLimit", 1},
+            {"sides", {
+                {"attacker", {{"spawn", {{"area", {{-4, 0, 4}, {4, 0, 6}}}, {"yaw", {0, 0}}}}}},
+                {"defender", {{"spawn", {{"area", {{-4, 0, -6}, {4, 0, -4}}}, {"yaw", {0, 0}}}}}}
+            }}
+        }}}
+    };
+    const auto list = net::validate_duel_list(doc, "test", *f.map, f.movement,
+        [](std::string_view, std::string_view) {});
+    REQUIRE(list.scenes.size() == 1);
+    REQUIRE(f.publish(1, list.scenes));
+    f.start();
+    std::vector<double> xs;
+    for (int round = 0; round < 6; ++round) {
+        f.at(f.tick + 1);
+        const auto pos = f.players[0].movement.position;
+        CHECK(pos.x >= -4.0);
+        CHECK(pos.x <= 4.0);
+        xs.push_back(pos.x);
+        f.at(f.state().deadline);
+        f.at(f.state().deadline);
+        f.at(f.state().deadline);
+    }
+    const bool anyNonGrid = std::ranges::any_of(xs, [](double x) {
+        return std::abs(x - (-4.0)) > 1e-4 && std::abs(x) > 1e-4 && std::abs(x - 4.0) > 1e-4;
+    });
+    CHECK(anyNonGrid);
+}

@@ -87,7 +87,7 @@ request registers two derived seat keys in host and guest order. Each
 credential has its own nonce and is redeemed at most once, including when
 multiple credentials are requested in the same second.
 
-The AV1 `roomSessionStatus` helper returns `{ active, mapGeneration, seats }`
+The AV2 `roomSessionStatus` helper returns `{ active, mapGeneration, seats }`
 with `{ wins, losses, draws }` in registered seat order. Map generation starts
 at 1 after the first load and advances on each map load. Scene changes on the
 same map keep the current generation. The counters describe completed scenes
@@ -103,8 +103,8 @@ failed load resumes the previous map.
 
 Game packets use raw UDP with authenticated headers and a source-bound handshake.
 The wire format has no encryption or protection against a party that observes
-the entire game handshake. Use matching AV4 server and netbot builds. The lobby
-admin protocol remains AV1.
+the entire game handshake. Use matching AV5 server and netbot builds. The lobby
+admin protocol is AV2.
 
 ## Duel scene feed
 

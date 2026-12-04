@@ -11,7 +11,7 @@ namespace av::server {
 class MapCache {
 public:
     MapCache(std::filesystem::path root, bool fetch, std::size_t limit, bool draftDuels,
-             std::string sceneUrl);
+             std::string sceneUrl, std::filesystem::path scenesDir = "data/duels");
     [[nodiscard]] std::unique_ptr<net::RoomSimulation> create(std::string_view map,
                                                                std::string_view mode);
     void poll_scenes();
@@ -23,6 +23,7 @@ private:
     std::size_t limit_;
     bool draftDuels_;
     std::string sceneUrl_;
+    std::filesystem::path scenesDir_;
     sim::MovementRules rules_ = net::network_movement_rules();
     struct Loaded {
         std::shared_ptr<const net::MovementMap> movement;

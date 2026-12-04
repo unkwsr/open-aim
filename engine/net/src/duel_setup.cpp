@@ -205,6 +205,29 @@ DuelSceneList validate_duel_list(const nlohmann::json& doc, std::string_view map
     return list;
 }
 
+std::shared_ptr<DuelSceneLists> load_duel_scene_lists(
+    const std::filesystem::path& folder, std::string_view map, bool drafts,
+    const MovementMap& movement, const sim::MovementRules& rules,
+    const std::function<void(std::string_view, std::string_view)>& invalid,
+    const std::function<void(std::string_view)>& failed)
+{
+    auto lists = std::make_shared<DuelSceneLists>();
+    const auto local = folder / (std::string(map) + ".json");
+    const auto draft = folder / (std::string(map) + ".draft.json");
+    const auto cache = folder / (std::string(map) + ".cache.json");
+    for (const auto& file : {std::filesystem::exists(local) || !drafts ? local : draft, cache}) {
+        try {
+            if (std::filesystem::exists(file)) {
+                lists->publish(std::make_shared<DuelSceneList>(
+                    validate_duel_list(read_json(file), map, movement, rules, invalid)));
+            }
+        } catch (const std::exception& error) {
+            if (failed) failed(error.what());
+        }
+    }
+    return lists;
+}
+
 bool duel_visible(const sim::ProjectileWorld& world, sim::Vec3 a, sim::Vec3 b)
 {
     const auto delta = b - a;

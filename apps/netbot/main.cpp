@@ -65,6 +65,7 @@ int run(const char* host, std::uint16_t port, int script)
     socket.bind(0);
     server::TickScheduler<Clock> schedule(Clock::now());
     std::optional<Tick> joined;
+    std::uint32_t ackedLoadId = 0;
     std::uint64_t seenPeer = 0;
     std::optional<sim::PlayerState> spawn;
     while (true) {
@@ -82,11 +83,14 @@ int run(const char* host, std::uint16_t port, int script)
                 client.receive(*packet, now);
             }
         }
-        if (!joined && client.snapshot_count() > 0) {
-            const auto* selected = std::getenv("AIMVAL_MAP");
+        if (client.snapshot_count() > 0) {
             if (const auto& duel = client.latest().duel; duel && duel->phase == DuelPhase::loading
-                && duel->loadingMap == (selected && *selected ? selected : "ascent"))
+                && !duel->loadingMap.empty() && duel->loadId != ackedLoadId) {
                 client.map_ready(duel->loadId);
+                ackedLoadId = duel->loadId;
+            }
+        }
+        if (!joined && client.snapshot_count() > 0) {
             const auto initial = std::ranges::find(client.latest().players, client.id(),
                                                    &PlayerState::id);
             if (initial != client.latest().players.end()) {

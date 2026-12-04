@@ -11,10 +11,13 @@ extern char** environ;
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <fstream>
 #include <iostream>
 #include <random>
 #include <stdexcept>
+#include <vector>
 
 namespace av::server {
 namespace {
@@ -22,25 +25,26 @@ namespace {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
-bool download(const std::string& url, const fs::path& output, std::uintmax_t size)
+bool run_curl(const std::vector<std::string>& args)
 {
-    constexpr auto timeout = "40";
-    const auto bytes = std::to_string(size);
 #ifdef _WIN32
-    const std::wstring target = L"\"" + output.wstring() + L"\"";
-    const std::wstring source(url.begin(), url.end());
-    const std::wstring maxSize(bytes.begin(), bytes.end());
-    const std::wstring maxTime(timeout, timeout + std::char_traits<char>::length(timeout));
-    const wchar_t* const argv[]{L"curl.exe", L"-q", L"--fail", L"--silent", L"--show-error",
-        L"--proto", L"=https", L"--max-time", maxTime.c_str(), L"--max-filesize", maxSize.c_str(),
-        L"--output", target.c_str(), source.c_str(), nullptr};
-    return _wspawnvp(_P_WAIT, argv[0], argv) == 0;
+    std::vector<std::wstring> wide;
+    wide.reserve(args.size());
+    for (const auto& arg : args) wide.emplace_back(arg.begin(), arg.end());
+    std::vector<const wchar_t*> argv;
+    argv.reserve(wide.size() + 2);
+    argv.push_back(L"curl.exe");
+    for (const auto& arg : wide) argv.push_back(arg.c_str());
+    argv.push_back(nullptr);
+    return _wspawnvp(_P_WAIT, argv[0], argv.data()) == 0;
 #else
-    const char* argv[]{"curl", "-q", "--fail", "--silent", "--show-error", "--proto", "=https",
-        "--max-time", timeout, "--max-filesize", bytes.c_str(), "--output", output.c_str(),
-        url.c_str(), nullptr};
+    std::vector<const char*> argv;
+    argv.reserve(args.size() + 2);
+    argv.push_back("curl");
+    for (const auto& arg : args) argv.push_back(arg.c_str());
+    argv.push_back(nullptr);
     pid_t child;
-    if (posix_spawnp(&child, argv[0], nullptr, nullptr, const_cast<char**>(argv), environ) != 0) {
+    if (posix_spawnp(&child, argv[0], nullptr, nullptr, const_cast<char**>(argv.data()), environ) != 0) {
         return false;
     }
     int status;
@@ -50,6 +54,88 @@ bool download(const std::string& url, const fs::path& output, std::uintmax_t siz
     } while (waited < 0 && errno == EINTR);
     return waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 #endif
+}
+
+bool download(const std::string& url, const fs::path& output, std::uintmax_t size,
+              const fs::path* headersOut = nullptr, std::string_view ifNoneMatch = {})
+{
+    constexpr auto timeout = "40";
+    const auto bytes = std::to_string(size);
+    std::vector<std::string> args{
+        "-q", "--fail", "--silent", "--show-error", "--proto", "=https",
+        "--max-time", timeout, "--max-filesize", bytes
+    };
+    if (headersOut) {
+        args.push_back("--dump-header");
+#ifdef _WIN32
+        args.push_back("\"" + headersOut->string() + "\"");
+#else
+        args.push_back(headersOut->string());
+#endif
+    }
+    std::string etagHeader;
+    if (!ifNoneMatch.empty()) {
+        etagHeader = "If-None-Match: " + std::string(ifNoneMatch);
+        args.push_back("-H");
+#ifdef _WIN32
+        std::string quoted = "\"";
+        for (char c : etagHeader) quoted += c == '"' ? "\\\"" : std::string(1, c);
+        quoted += '"';
+        args.push_back(std::move(quoted));
+#else
+        args.push_back(etagHeader);
+#endif
+    }
+    args.push_back("--output");
+#ifdef _WIN32
+    args.push_back("\"" + output.string() + "\"");
+#else
+    args.push_back(output.string());
+#endif
+    args.push_back(url);
+    return run_curl(args);
+}
+
+std::string read_small_text(const fs::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    std::string line;
+    std::getline(in, line);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+    return line;
+}
+
+struct HttpResponse {
+    int status = 0;
+    std::string etag;
+};
+
+HttpResponse parse_headers(const fs::path& path)
+{
+    HttpResponse result;
+    std::ifstream in(path, std::ios::binary);
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+        if (line.starts_with("HTTP/")) {
+            const auto space = line.find(' ');
+            if (space != std::string::npos && space + 4 <= line.size()) {
+                result.status = std::atoi(line.substr(space + 1, 3).c_str());
+                result.etag.clear();
+            }
+        } else if (line.size() > 5) {
+            std::string lower(line.substr(0, 5));
+            for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (lower == "etag:") {
+                auto value = std::string_view(line).substr(5);
+                while (!value.empty() && (value.front() == ' ' || value.front() == '\t'))
+                    value.remove_prefix(1);
+                if (value.size() <= 256 && value.find_first_of("\r\n") == std::string_view::npos)
+                    result.etag = value;
+            }
+        }
+    }
+    return result;
 }
 
 void ensure_asset(const fs::path& root, const net::MapAsset& asset)
@@ -82,31 +168,53 @@ net::DuelSceneList scene_list(const nlohmann::json& doc, std::string_view map,
         });
 }
 
-fs::path cached_scenes(std::string_view map)
+fs::path cached_scenes(const fs::path& dir, std::string_view map)
 {
-    return fs::path("data/duels") / (std::string(map) + ".cache.json");
+    return dir / (std::string(map) + ".cache.json");
 }
 
-std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base, std::string_view map,
-    const net::MovementMap& movement, const sim::MovementRules& rules, std::uint64_t current)
+fs::path cached_etag(const fs::path& dir, std::string_view map)
+{
+    return dir / (std::string(map) + ".etag");
+}
+
+std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base,
+    const fs::path& scenesDir, std::string_view map, const net::MovementMap& movement,
+    const sim::MovementRules& rules, std::uint64_t current)
 {
     if (base.empty()) return {};
     constexpr auto maxSceneFile = 2 * 1024 * 1024;
-    const auto cache = cached_scenes(map);
+    const auto cache = cached_scenes(scenesDir, map);
+    const auto etagFile = cached_etag(scenesDir, map);
+    const auto stamp = std::to_string(Clock::now().time_since_epoch().count());
     auto staging = cache;
-    staging += "." + std::to_string(Clock::now().time_since_epoch().count()) + ".part";
+    staging += "." + stamp + ".part";
+    auto headers = cache;
+    headers += "." + stamp + ".hdr";
     std::shared_ptr<const net::DuelSceneList> next;
     try {
         fs::create_directories(cache.parent_path());
-        if (download(base + "/" + std::string(map) + ".json", staging, maxSceneFile)) {
-            const auto doc = read_json(staging);
-            const auto& revision = doc.at("revision");
-            if (!revision.is_number_unsigned()) throw std::runtime_error("Invalid scene revision");
-            if (revision > current) {
-                auto list = scene_list(doc, map, movement, rules);
-                if (!list.scenes.empty()) {
-                    next = std::make_shared<const net::DuelSceneList>(std::move(list));
-                    fs::rename(staging, cache);
+        const auto etag = fs::exists(etagFile) ? read_small_text(etagFile) : std::string{};
+        if (download(base + "/" + std::string(map) + ".json", staging, maxSceneFile, &headers, etag)) {
+            const auto response = parse_headers(headers);
+            if (response.status != 304) {
+                const auto doc = read_json(staging);
+                const auto& revision = doc.at("revision");
+                if (!revision.is_number_unsigned()) throw std::runtime_error("Invalid scene revision");
+                if (revision > current) {
+                    auto list = scene_list(doc, map, movement, rules);
+                    if (!list.scenes.empty()) {
+                        next = std::make_shared<const net::DuelSceneList>(std::move(list));
+                        fs::rename(staging, cache);
+                        if (!response.etag.empty()) {
+                            auto etagPart = etagFile;
+                            etagPart += "." + stamp + ".part";
+                            std::ofstream out(etagPart, std::ios::binary | std::ios::trunc);
+                            out << response.etag << '\n';
+                            out.close();
+                            if (out) fs::rename(etagPart, etagFile);
+                        }
+                    }
                 }
             }
         }
@@ -115,15 +223,16 @@ std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base, 
     }
     std::error_code ignored;
     fs::remove(staging, ignored);
+    fs::remove(headers, ignored);
     return next;
 }
 
 } // namespace
 
 MapCache::MapCache(fs::path root, bool fetch, std::size_t limit, bool draftDuels,
-                   std::string sceneUrl)
+                   std::string sceneUrl, fs::path scenesDir)
     : root_(std::move(root)), fetch_(fetch), limit_(limit), draftDuels_(draftDuels),
-      sceneUrl_(std::move(sceneUrl)) {}
+      sceneUrl_(std::move(sceneUrl)), scenesDir_(std::move(scenesDir)) {}
 
 std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std::string_view mode)
 {
@@ -192,9 +301,9 @@ MapCache::Loaded* MapCache::load(std::string_view map, bool staging)
                                             name = loadingName_]() mutable {
         previous = {};
         const auto start = Clock::now();
-        const auto local = fs::path("data/duels") / (name + ".json");
-        const auto draft = fs::path("data/duels") / (name + ".draft.json");
-        const auto cache = cached_scenes(name);
+        const auto local = scenesDir_ / (name + ".json");
+        const auto draft = scenesDir_ / (name + ".draft.json");
+        const auto cache = cached_scenes(scenesDir_, name);
         const bool hasScenes = !sceneUrl_.empty() || fs::exists(cache) || fs::exists(local)
             || (draftDuels_ && fs::exists(draft));
         if (fetch_) {
@@ -202,24 +311,22 @@ MapCache::Loaded* MapCache::load(std::string_view map, bool staging)
             for (const auto& asset : assets->spawns) ensure_asset(root_, asset);
         }
         auto loaded = net::load_movement_map(root_, *assets, hasScenes);
-        auto lists = std::make_shared<net::DuelSceneLists>();
-        for (const auto& file : {fs::exists(local) || !draftDuels_ ? local : draft, cache}) {
-            try {
-                if (fs::exists(file))
-                    lists->publish(std::make_shared<net::DuelSceneList>(
-                        scene_list(read_json(file), name, loaded, rules_)));
-            } catch (const std::exception& error) {
-                std::cerr << "Duel scene load failed for " << name << ": " << error.what() << '\n';
-            }
-        }
+        auto lists = net::load_duel_scene_lists(scenesDir_, name, draftDuels_, loaded, rules_,
+            [&](std::string_view id, std::string_view error) {
+                std::cerr << "Skipped Duel scene " << name << '/' << id << ": " << error << '\n';
+            },
+            [&](std::string_view error) {
+                std::cerr << "Duel scene load failed for " << name << ": " << error << '\n';
+            });
         const auto& current = lists->latest();
-        lists->publish(fetch_scenes(sceneUrl_, name, loaded, rules_, current ? current->revision : 0));
+        lists->publish(fetch_scenes(sceneUrl_, scenesDir_, name, loaded, rules_,
+            current ? current->revision : 0));
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             Clock::now() - start);
         std::cout << "Loaded collision for " << name << " in " << elapsed.count() << " ms ("
                   << loaded.collision.triangle_count() << " triangles)" << std::endl;
         return Loaded{std::make_shared<const net::MovementMap>(std::move(loaded)),
-                      std::move(lists), Clock::now() + std::chrono::seconds(5)};
+                      std::move(lists), Clock::now() + std::chrono::seconds(60)};
     });
     throw net::MapLoading{};
 }
@@ -252,12 +359,12 @@ void MapCache::poll_scenes()
     });
     if (found == maps_.end() || found->second.refreshAt > Clock::now()) return;
     refreshingName_ = found->first;
-    found->second.refreshAt = Clock::now() + 5s;
+    found->second.refreshAt = Clock::now() + 60s;
     const auto& current = found->second.lists->latest();
     const auto revision = current ? current->revision : 0;
     refreshing_ = std::async(std::launch::async, [this, name = found->first, revision,
                                                  movement = found->second.movement] {
-        return fetch_scenes(sceneUrl_, name, *movement, rules_, revision);
+        return fetch_scenes(sceneUrl_, scenesDir_, name, *movement, rules_, revision);
     });
 }
 

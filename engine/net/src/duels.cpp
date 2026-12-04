@@ -444,19 +444,51 @@ private:
         armor_.fill(startingArmor_);
         const auto& capsule = movement_.capsule();
         const sim::Vec3 lift(0, capsule.halfHeight, 0);
+        constexpr int maxSpawnAttempts = 32;
+        const auto separated = [&](std::size_t seat, sim::Vec3 stand) {
+            if (seat == 0) return true;
+            const auto delta = stand - players_[0].movement.position;
+            const auto vertical = std::max(0.0, std::abs(delta.y)
+                - 2 * (capsule.halfHeight - capsule.radius));
+            return std::hypot(delta.x, delta.z, vertical) >= 2 * capsule.radius;
+        };
         for (std::size_t i = 0; i < players_.size(); ++i) {
             const auto& side = scene_.sides[i == attacker_ ? 0 : 1];
             sim::PlayerState p;
-            if (side.checkedSpawns.empty()) {
-                p.position = {sample(side.low.x, side.high.x), sample(side.low.y, side.high.y),
-                              sample(side.low.z, side.high.z)};
-                const auto ground = map_.movement->collision.move(p.position + lift, {}, capsule, true);
-                p.position = ground.center - lift;
-                p.grounded = ground.grounded;
-            } else {
-                std::uniform_int_distribution<std::size_t> index(0, side.checkedSpawns.size() - 1);
-                p.position = side.checkedSpawns[index(random_)];
-                p.grounded = true;
+            bool spawned = false;
+            for (int attempt = 0; attempt < maxSpawnAttempts; ++attempt) {
+                const sim::Vec3 feet{sample(side.low.x, side.high.x),
+                                     sample(side.low.y, side.high.y),
+                                     sample(side.low.z, side.high.z)};
+                const auto landed = map_.movement->collision.move(feet + lift, {}, capsule, true);
+                const auto stand = landed.center - lift;
+                if (landed.grounded && !landed.hitWall && std::abs(stand.y - feet.y) <= 0.16
+                    && !map_.movement->collision.in_kill_volume(feet)
+                    && !map_.movement->collision.in_kill_volume(stand)
+                    && separated(i, stand)) {
+                    p.position = stand;
+                    p.grounded = true;
+                    spawned = true;
+                    break;
+                }
+            }
+            if (!spawned) {
+                if (!side.checkedSpawns.empty()) {
+                    std::vector<sim::Vec3> candidates;
+                    for (const auto& candidate : side.checkedSpawns) {
+                        if (separated(i, candidate)) candidates.push_back(candidate);
+                    }
+                    const auto& pool = candidates.empty() ? side.checkedSpawns : candidates;
+                    std::uniform_int_distribution<std::size_t> index(0, pool.size() - 1);
+                    p.position = pool[index(random_)];
+                    p.grounded = true;
+                } else {
+                    p.position = {sample(side.low.x, side.high.x), sample(side.low.y, side.high.y),
+                                  sample(side.low.z, side.high.z)};
+                    const auto ground = map_.movement->collision.move(p.position + lift, {}, capsule, true);
+                    p.position = ground.center - lift;
+                    p.grounded = ground.grounded;
+                }
             }
             p.view.yaw = sample(side.yawLow, side.yawHigh);
             players_[i] = {moves_[i].id, p};

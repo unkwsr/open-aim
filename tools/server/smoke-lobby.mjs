@@ -99,7 +99,7 @@ async function main() {
             return JSON.parse(stdout).rooms;
         };
         assert.deepEqual(await request('health'), { status: 200, body: {
-            ok: true, lobbyApiVersion: 1, gameUdpVersion: 'AV4', adminProtocolVersion: 'AV1'
+            ok: true, lobbyApiVersion: 1, gameUdpVersion: 'AV5', adminProtocolVersion: 'AV2'
         } });
         assert.equal(await roomCount(), 0);
         const created = await request('rooms', { map: 'ascent', mode: 'duel' });

@@ -94,16 +94,16 @@ test('health reports the running game and shared admin protocols alongside the H
         const room = { map: 'ascent', mode: 'duel' };
         const combinations = [
             [{ version: '0.1.0' }, null, null],
-            [{ gameUdpVersion: 'AV3', adminProtocolVersion: 'AV1' }, 'AV3', 'AV1'],
-            [{ gameUdpVersion: 'AV2', adminProtocolVersion: 'AV1' }, 'AV2', 'AV1'],
-            [{ gameUdpVersion: 'AV3', adminProtocolVersion: 'AV2' }, 'AV3', null]
+            [{ gameUdpVersion: 'AV5', adminProtocolVersion: 'AV2' }, 'AV5', 'AV2'],
+            [{ gameUdpVersion: 'AV4', adminProtocolVersion: 'AV2' }, 'AV4', 'AV2'],
+            [{ gameUdpVersion: 'AV5', adminProtocolVersion: 'AV1' }, 'AV5', null]
         ];
         for (const [advertised, gameUdpVersion, adminProtocolVersion] of combinations) {
             status = advertised;
             assert.deepEqual(await call('/health'), [200, {
                 ok: true, lobbyApiVersion: 1, gameUdpVersion, adminProtocolVersion
             }]);
-            if (advertised.version || (gameUdpVersion === 'AV3' && adminProtocolVersion === 'AV1')) {
+            if (advertised.version || (gameUdpVersion === 'AV5' && adminProtocolVersion === 'AV2')) {
                 // Old clients use the same unversioned routes with either compatible server.
                 const [created, { code }] = await call('/rooms', room);
                 assert.equal(created, 201);
@@ -324,7 +324,7 @@ test('moves the host role in the lobby and follows server status past 180 second
     assert.equal((await call('/join', { code, ticket: other.ticket }))[0], 404);
 });
 
-test('AV1 signs session status, end and legacy existence exchanges', async t => {
+test('AV2 signs session status, end and legacy existence exchanges', async t => {
     const { roomSessionStatus, endRoomSession, roomExists } = await import('../../../tools/server/rooms.mjs');
     const server = createSocket('udp4');
     t.after(() => new Promise(resolve => server.close(resolve)));
@@ -339,9 +339,9 @@ test('AV1 signs session status, end and legacy existence exchanges', async t => 
         const kind = request[3];
         const nonce = request.subarray(4, 20);
         const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
-        assert.equal(request.subarray(0, 3).toString(), 'AV1');
+        assert.equal(request.subarray(0, 3).toString(), 'AV2');
         if (kind === 8) {
-            send(Buffer.from([65, 86, 49, 9]), nonce, cookie);
+            send(Buffer.from([65, 86, 50, 9]), nonce, cookie);
             return;
         }
         assert.deepEqual(request.subarray(20, 36), cookie);
@@ -353,7 +353,7 @@ test('AV1 signs session status, end and legacy existence exchanges', async t => 
         body[0] = Number(active);
         [3, 10, 2, 1, 2, 10, 1].forEach((count, i) => body.writeUInt32LE(count, 1 + i * 4));
         const claims = Buffer.concat([
-            Buffer.from([65, 86, 49, kind === 12 ? 13 : 15]), nonce,
+            Buffer.from([65, 86, 50, kind === 12 ? 13 : 15]), nonce,
             kind === 12 ? (active ? room : Buffer.alloc(16)) : body
         ]);
         send(claims, signature(claims));
