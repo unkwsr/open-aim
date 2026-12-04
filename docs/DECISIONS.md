@@ -26,7 +26,7 @@ A pure Dear ImGui UI would save weeks. Ryan chose quick menus first, so the firs
 
 ## Rulesets
 
-Two layers so parity stays provable while feel moves toward the real game: `upstream.json` (ported values, used by golden traces) and `valorant.json` (calibrated values). Players get `upstream` until calibration passes (Ryan's answer below).
+Two layers so parity stays provable while feel moves toward the real game: `upstream.json` (ported values, used by golden traces) and `valorant.json` (calibrated values). Players get `valorant` by default (2026-12-04); `upstream` stays selectable for drills and Creator play, and online rooms compile `valorant` for both players.
 
 ## Movement step
 
@@ -41,7 +41,7 @@ Never committed. Repo stays private. Builds go to Ryan and his friends only; goi
 
 | Question | Answer | Where it landed |
 |---|---|---|
-| Default ruleset | openVaim values now, Valorant values once calibrated | SPEC Simulation and rulesets, PLAN F4 |
+| Default ruleset | openVaim values now, Valorant values once calibrated. Flipped to Valorant on 2026-12-04 with upstream still selectable offline | SPEC Simulation and rulesets, PLAN F4 |
 | Latency | Match Valorant's delay exactly, not lower | INPUT_LATENCY Pipeline modes (`valorant` default, measured `lag`) |
 | Menus | Quick working menus first, 1:1 look after | PLAN M6a and M6b |
 | Audience | Ryan and friends for now, maybe public later if people like it | SPEC Content model (engine must run with no Riot layer) |

@@ -1,5 +1,22 @@
 # Handoff
 
+## Movement calibration toggle on 2026-12-04
+
+Owner: Sim and settings. Branch `overnight/movement`, base `88305a1`.
+
+- `data/rulesets/valorant.json` is an overlay on `upstream.json`. `MovementRules::load_ruleset` selects `valorant` (default) or `upstream`, and rejects any other name.
+- The setting is `movementRuleset` in `%APPDATA%\AimVal\settings.json`, shown as Movement rules in both settings menus (Sensitivity tab), with the CLI flag `--movement-ruleset valorant|upstream`.
+- Drills and Creator play pass the selected ruleset into `DrillSession`. The only `apps/client/frame_loop.cpp` change is the two-line pass at the drill start.
+- Online choice: one fixed server ruleset, the permitted fallback. `engine/net` compiles `upstream.json` plus the `valorant.json` overlay into `network_movement_rules()`. The server room simulation (`apps/server/map_cache.cpp`) and every client (`OnlineSession`) call that function, so solo Duels, online Duels and PvP rooms stay on VALORANT and cannot disagree. The host room setting was not built tonight; the local setting does not change Duel movement.
+- Tests: named ruleset selection (sim_movement), setting persistence and invalid value fallback (ui_settings), drill ruleset selection (playfix), embedded network rules match the calibration and differ from upstream (net_duel), drill and Duel sessions share the calibration (mode_presentation), and the existing net, mode and movement cases.
+- Slow suites were not run: the change adds a named loader and moves app selection, and does not alter `MovementRules::step`.
+- Open: no capture of the two settings menus; the settings UI was built, not opened.
+- Audit fixes on 2026-12-04: the game UDP protocol is `AV8` and the game server status reply names `movementRuleset` (commit `8733381`); `--movement-ruleset` is a session override that is never saved (commit `1167dc8`) and opens the menu path only when no non-menu mode is selected (commit `42caafd`); drill bots read the selected ruleset instead of raw `upstream.json` (commit `50c7189`).
+- The F4 targets in `data/rulesets/valorant.json` (43 ticks to 5.4 m/s, 21 released ticks to stop, 3.06 m/s at tick 16) have no cited source. The values are simulation-fitted to those targets and stay provisional until Ryan's morning pass measures them in VALORANT. The values were not changed.
+- Open: the game server status carries the ruleset id, but the lobby HTTP `health` reply still forwards only the three versions; a room setup field with the ruleset id and content hash remains open.
+- Commits: `a67a752` setting, loader and drill path; `723f52d` compiled network ruleset and net tests; `e8ee00f` both settings menus, CLI flag and docs; `5e54de7` keeps the menu path when the flag is the only argument; `8733381`, `1167dc8`, `50c7189` audit fixes.
+
+
 ## Visual parity sections 4 and 5 checks
 
 - Audit on `b641eab`: both pass on code. Captures and scripts are outside the repo in the run's `captures\vp-check` folder.

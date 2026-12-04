@@ -134,7 +134,7 @@ All gameplay numbers live in data, never as literals in code. A ruleset is a JSO
 - `upstream.json`: values ported from openVaim's code. The golden trace tests always run with this ruleset so parity is provable.
 - `valorant.json`: values calibrated against the live game (run speeds, walk and crouch speeds, spread and movement error, tagging, recoil tables). Ryan's earlier VALTRAIN spec (`xBambooz/Valorant-Refrag-Practice`, `IMPLEMENTATION_SPEC.md`) has the starting table of verified and to-calibrate values.
 
-A ruleset may override only some keys; missing keys fall back to `upstream.json`. Players get `upstream` by default until the Valorant calibration track (F4) is done; then `valorant` becomes the default (Ryan, 2026-12-02).
+A ruleset may override only some keys; missing keys fall back to `upstream.json`. Players get `valorant` by default (Ryan, 2026-12-04), with `upstream` still selectable in Settings and with `--movement-ruleset upstream` for drills and Creator play. Solo and online Duels and PvP rooms always use the compiled `valorant` overlay. The F4 targets in `valorant.json` are provisional and need a live VALORANT measurement (see [research/10-f4-valorant-calibration.md](research/10-f4-valorant-calibration.md)).
 
 Sim time:
 

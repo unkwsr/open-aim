@@ -21,6 +21,18 @@ MovementRules MovementRules::load(const std::filesystem::path& upstream,
     return from_json(doc);
 }
 
+MovementRules MovementRules::load_ruleset(const std::filesystem::path& rulesets,
+                                          std::string_view name)
+{
+    if (name == "upstream") {
+        return load(rulesets / "upstream.json");
+    }
+    if (name == "valorant") {
+        return load(rulesets / "upstream.json", rulesets / "valorant.json");
+    }
+    throw std::invalid_argument("Unknown movement ruleset " + std::string(name));
+}
+
 MovementRules MovementRules::from_json(const nlohmann::json& doc)
 {
     const auto number = [](const nlohmann::json& value, std::string_view key) {
@@ -58,6 +70,7 @@ MovementRules MovementRules::from_json(const nlohmann::json& doc)
     };
 
     MovementRules rules;
+    rules.document_ = std::make_shared<const nlohmann::json>(doc);
     rules.base_ = mode(doc.at("base"));
     const auto& modes = doc.at("modes");
     rules.walk_ = mode(modes.at("walk"));

@@ -7,6 +7,7 @@
 #include <nlohmann/json_fwd.hpp>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,9 +87,18 @@ public:
     // An override recursively replaces only the keys it supplies.
     [[nodiscard]] static MovementRules load(const std::filesystem::path& upstream,
                                             const std::filesystem::path& overrides = {});
+    // "upstream" loads upstream.json. "valorant" applies valorant.json over it.
+    // Any other name is rejected so a damaged setting cannot change movement silently.
+    [[nodiscard]] static MovementRules load_ruleset(const std::filesystem::path& rulesets,
+                                                    std::string_view name);
     [[nodiscard]] static MovementRules from_json(const nlohmann::json& doc);
 
     [[nodiscard]] double weapon_run_speed(std::string_view id) const;
+    // Readable rule value so settings and tests can confirm the selected ruleset.
+    [[nodiscard]] bool min_friction_while_moving() const { return minFrictionWhileMoving_; }
+    // The merged document the rules were parsed from, for callers that need the
+    // same stance and jump values (drill bot tuning uses the selected ruleset).
+    [[nodiscard]] const nlohmann::json& document() const { return *document_; }
     [[nodiscard]] const Capsule& capsule() const { return capsule_; }
     [[nodiscard]] ViewAngles mouse_look(ViewAngles view, double dx, double dy,
                                         double sensitivity) const;
@@ -125,6 +135,7 @@ private:
 
     Mode base_, walk_, run_, air_, crouch_;
     Capsule capsule_;
+    std::shared_ptr<const nlohmann::json> document_;
     std::map<std::string, double, std::less<>> weaponSpeeds_;
     std::vector<Key> landIntensity_, landCurve_;
     // When false, the friction floor is skipped while movement input is held, so

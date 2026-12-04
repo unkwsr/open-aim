@@ -139,6 +139,7 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | ADS multiplier | Shared | Shared | Shared | Shared | Shared |
 | Scope multiplier | Shared | Shared | Shared | Shared | Shared |
 | ADS mode (Toggle or Hold) | Shared | Shared | Shared | Shared | Shared |
+| Movement rules (VALORANT or Upstream) | Shared (VALORANT default, Upstream A/B) | Shared (same setting) | Fixed VALORANT (server rules) | Fixed VALORANT (server rules) | Fixed VALORANT (server rules) |
 | Preview background (Dark, Mid, Light) | Shared | Shared | Shared | Shared | Shared |
 | Error preview | Shared | Shared | Shared | Shared | Shared |
 | Edit Primary, ADS or Sniper crosshair | Shared | Shared | Shared | Shared | Shared |

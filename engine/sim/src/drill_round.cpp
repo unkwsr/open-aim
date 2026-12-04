@@ -148,7 +148,7 @@ struct DrillRound::State {
           weapon(&weapons.weapon(drill.doc.rules.weapon)),
           gun(equip_weapon(*weapon)), baseWeapon(weapon), baseGun(gun), random(seed(options))
     {
-        tuning = settings(rules, av::read_json(drillRules.parent_path() / "upstream.json"));
+        tuning = settings(rules, movementRules.document());
         const auto scene = drill.doc.rules;
         const auto chosen = scene.agent ? agent_from_string(*scene.agent)
             : options.agent.value_or(AgentId::jett);

@@ -128,6 +128,8 @@ TEST_CASE("mode_presentation")
         }]
     })");
     OnlineSession duel(connect_local_duel(root, std::move(request), std::move(terrain), 105), root);
+    CHECK_FALSE(drill.movement().min_friction_while_moving());
+    CHECK_FALSE(duel.rules().min_friction_while_moving());
     PlayerSettings player;
     player.binds = av::read_json(root / "data/input/default-binds.json");
     Settings settings{};

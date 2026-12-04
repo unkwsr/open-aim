@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string_view>
 
 namespace aimval {
 
@@ -38,6 +40,8 @@ struct PlayerSettings {
     std::string duel_weapon{"vandal"};
     int duel_bot_rank{};
     int duel_color{};
+    // "valorant" applies data/rulesets/valorant.json over upstream movement.
+    std::string movement_ruleset{"valorant"};
     bool kayo_tint{true};
     bool kayo_arms{true};
     std::filesystem::path profile_directory;
@@ -53,6 +57,19 @@ inline constexpr int network_buffering_ticks(int mode)
     if (mode == 1) return 2;
     if (mode == 2) return 4;
     return 1;
+}
+
+[[nodiscard]] inline bool valid_movement_ruleset(std::string_view name)
+{
+    return name == "valorant" || name == "upstream";
+}
+
+// A launch flag can pick a movement ruleset for this session. It never joins
+// the saved settings, so the next launch keeps the player's own choice.
+[[nodiscard]] inline std::string movement_ruleset_for_session(
+    const PlayerSettings& saved, const std::optional<std::string>& session = {})
+{
+    return session && valid_movement_ruleset(*session) ? *session : saved.movement_ruleset;
 }
 
 std::filesystem::path player_settings_path();

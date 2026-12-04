@@ -302,11 +302,11 @@ void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
 }
 
 DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
-                           std::string agent)
+                           std::string agent, std::string movement_ruleset)
     : rules_(root / "data/rulesets"),
       drill_(load_client_drill(root, drill)),
       bodies_(DrillBodies::load(rules_ / "upstream-drills.json")),
-      movement_(MovementRules::load(rules_ / "upstream.json")),
+      movement_(MovementRules::load_ruleset(rules_, movement_ruleset)),
       weapons_(WeaponRules::load(rules_ / "upstream-weapons.json", rules_ / "upstream.json")),
       collision_path_(drill_.doc.environment.map
           ? map_collision_path(root, *drill_.doc.environment.map) : fs::path{}),

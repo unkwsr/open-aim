@@ -119,6 +119,12 @@ void Menus::settings_page(double fov, bool reflex_available)
             if (split) {
                 ImGui::EndTable();
             }
+            int movement = settings_.movement_ruleset == "upstream" ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Movement rules", &movement, "VALORANT\0Upstream\0")) {
+                settings_.movement_ruleset = movement == 1 ? "upstream" : "valorant";
+                changed = true;
+            }
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Keybinds", nullptr, tab(1))) {

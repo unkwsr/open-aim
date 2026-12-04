@@ -57,6 +57,8 @@ struct Options {
     // Scripted 2, 3, 1 slot test through the play harness; never the real keyboard.
     bool switch_test{};
     std::optional<PlayerSettings> player;
+    // Session-only override for drills and Creator play; never written to settings.
+    std::optional<std::string> movement_ruleset;
     std::filesystem::path settings_file;
     std::optional<std::string> language;
 };

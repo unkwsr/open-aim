@@ -57,7 +57,8 @@ public:
                                      std::optional<std::array<int, 2>> capture_size);
     static void configure_combat_report_fixture(bool enabled);
     Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
-          PlayerSettings, Screen initial, int initial_tab, bool use_rml);
+          PlayerSettings, Screen initial, int initial_tab, bool use_rml,
+          std::optional<std::string> movement_ruleset = {});
     ~Menus();
     Menus(const Menus&) = delete;
     Menus& operator=(const Menus&) = delete;
@@ -74,6 +75,11 @@ public:
     bool message(unsigned, std::uintptr_t, std::intptr_t);
     const Drill& selected() const { return drills_.at(selected_); }
     const PlayerSettings& settings() const { return settings_; }
+    // The launch flag applies to this session only; it is never saved.
+    [[nodiscard]] std::string movement_ruleset() const
+    {
+        return movement_ruleset_for_session(settings_, session_movement_ruleset_);
+    }
     const UiPreferences& ui_prefs() const { return ui_prefs_; }
     const CombatReport& combat_report() const { return combat_report_; }
     void set_combat_report(CombatReport value) { combat_report_ = std::move(value); }
@@ -115,6 +121,7 @@ private:
     std::filesystem::path ui_prefs_path_;
     PlayerSettings settings_;
     PlayerSettings default_settings_;
+    std::optional<std::string> session_movement_ruleset_;
     UiPreferences ui_prefs_;
     Screen screen_;
     Screen return_to_{Screen::drills};

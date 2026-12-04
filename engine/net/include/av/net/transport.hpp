@@ -13,7 +13,9 @@ namespace av::net {
 
 inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
-inline constexpr std::string_view gameUdpVersion = "AV7";
+// AV8: the movement calibration is compiled into both peers. A client from an
+// older movement build must not join and mispredict every tick.
+inline constexpr std::string_view gameUdpVersion = "AV8";
 inline constexpr std::string_view adminProtocolVersion = "AV2";
 inline constexpr std::size_t sealedOverhead = gameUdpVersion.size() + sizeof(std::uint8_t)
     + 3 * sizeof(std::uint64_t) + 16;

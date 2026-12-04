@@ -156,4 +156,4 @@ Gate: Ryan plays a week of his normal routine in AimVal without opening openVaim
 - F1 PvP server and join codes: NETCODE_DUELS.md.
 - F2 Duels mode with the rank-based duel bot: NETCODE_DUELS.md.
 - F3 VFX for upstream's 60 skins: SKINS_VFX.md.
-- F4 Valorant ruleset calibration: `data/rulesets/valorant.json` measured in the live game (Ryan's VALTRAIN spec section 10 method). Read `docs/research/10-f4-valorant-calibration.md` first; its proposed tolerances need Ryan's approval. When it passes, `valorant` becomes the default ruleset.
+- F4 Valorant ruleset calibration: `data/rulesets/valorant.json` measured in the live game (Ryan's VALTRAIN spec section 10 method). Read `docs/research/10-f4-valorant-calibration.md` first; its proposed tolerances need Ryan's approval. `valorant` became the default on 2026-12-04, before the gate; `upstream` remains selectable for drills and Creator play and stays the golden trace baseline. The provisional targets still need a live VALORANT measurement.

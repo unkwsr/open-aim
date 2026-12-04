@@ -248,6 +248,16 @@ void PlayerScreens::update_settings()
                                 markup(sens_status_));
         }
         body += "</div></div>";
+        body += std::format(
+            "<div class='st-row es-panel es-line'>"
+            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-seg'>"
+            "<button action='sens-movement' index='1' class='es-control {}'>VALORANT</button>"
+            "<button action='sens-movement' index='0' class='es-control {}'>Upstream</button>"
+            "</div></div>",
+            t("Movement rules"),
+            menus_.settings_.movement_ruleset == "valorant" ? "es-red-wash" : "",
+            menus_.settings_.movement_ruleset == "upstream" ? "es-red-wash" : "");
     } else if (active_tab == 1) {
         auto& root = menus_.settings_.crosshair;
         auto& cfg = active_crosshair_node(root, xh_scope_);
@@ -822,6 +832,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "sens-ads-mode" && (index == 0 || index == 1)) {
         s.ads_toggle = (index == 1);
+        menus_.save();
+        return true;
+    }
+    if (action == "sens-movement" && (index == 0 || index == 1)) {
+        s.movement_ruleset = index == 1 ? "valorant" : "upstream";
         menus_.save();
         return true;
     }

@@ -65,6 +65,12 @@ Options parse(int argc, wchar_t** argv)
             for (const auto character : code) result.join_code->push_back(static_cast<char>(character));
         } else if (flag == L"--duel-preview") {
             result.duel_preview = std::filesystem::path(arg());
+        } else if (flag == L"--movement-ruleset") {
+            const auto value = arg();
+            if (value != L"valorant" && value != L"upstream") {
+                throw std::runtime_error("--movement-ruleset must be valorant or upstream");
+            }
+            result.movement_ruleset = std::string(value.begin(), value.end());
         } else if (OnlineLaunch::accepts(flag)) {
             result.online.set(flag, arg());
         } else if (flag == L"--shot" || flag == L"--bench" || flag == L"--verify-pvs" ||
@@ -350,10 +356,13 @@ Options parse(int argc, wchar_t** argv)
         }
         result.capture = false;
     }
+    const bool non_menu_mode = result.smoke || result.latency_report ||
+                               result.map_mode != MapMode::none;
     const int menu_argc = argc - static_cast<int>(result.kayo_arms.has_value());
     result.use_menus = menu_argc == 1 || (menu_argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
-                       result.join_code || result.duel_preview || solo || duel_smoke;
+                       result.join_code || result.duel_preview || solo || duel_smoke ||
+                       (result.movement_ruleset && !non_menu_mode);
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
         if (!menu_size || !monitor_specified) result.window.monitor.reset();

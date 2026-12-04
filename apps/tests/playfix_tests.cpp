@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <fstream>
 #include <numbers>
+#include <stdexcept>
 
 namespace {
 
@@ -125,6 +126,19 @@ TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
     CHECK(sidearm.weapon(1) == "sheriff");
     CHECK_FALSE(sidearm.select(0, equip_weapon(weapons.weapon("sheriff"))));
     CHECK(sidearm.active() == static_cast<int>(DrillWeaponSlot::secondary));
+}
+
+TEST_CASE("Playfix drill sessions take the selected movement ruleset")
+{
+    DrillSession valorant(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1,
+                          "jett", "valorant");
+    DrillSession upstream(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1,
+                          "jett", "upstream");
+    CHECK_FALSE(valorant.movement().min_friction_while_moving());
+    CHECK(upstream.movement().min_friction_while_moving());
+    CHECK_THROWS_AS(DrillSession(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1,
+                                 "jett", "bogus"),
+                    std::invalid_argument);
 }
 
 TEST_CASE("Playfix drill session switches on bind edges, gates fire and cues once")
