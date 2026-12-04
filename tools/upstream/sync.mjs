@@ -36,7 +36,15 @@ const topVersion = (ref) => (showFile(dir, ref, 'CHANGELOG.md') || '').match(/^#
 // The lock only ever moves forward, including through --accept. A typo or a stale clone
 // must not move it to an older commit or to an unrelated branch.
 if (from !== to && !isAncestor(from, to)) {
-  console.error(`${to.slice(0, 10)} is not a descendant of the lock ${from.slice(0, 10)}. Remote ${remote} may be stale; run with --fetch.`);
+  const older = isAncestor(to, from);
+  console.error(older
+    ? `${to.slice(0, 10)} is older than ${from.slice(0, 10)}. The lock only moves forward.`
+    : `${to.slice(0, 10)} is not a descendant of ${from.slice(0, 10)}. Remote ${remote} may be stale; run with --fetch.`);
+  process.exit(1);
+}
+
+if (args.accept && !isAncestor(lock.commit, to)) {
+  console.error(`Refusing to move the lock to ${to.slice(0, 10)}: it does not descend from the locked ${lock.commit.slice(0, 10)}.`);
   process.exit(1);
 }
 
@@ -192,7 +200,7 @@ for (const m of maps.filter((x) => x.isNew)) md += `- [ ] New map ${m.id}: add i
 for (const [area, list] of Object.entries(byAction.port || {})) {
   md += `- [ ] Port area **${area}**: ${list.length} files. Read the changelog entries below first, then the diffs. Update parity.json rows for ${area}.\n`;
 }
-const unclassified = changes.filter((c) => !c.rule);
+const unclassified = changes.filter((c) => c.bucket === 'unclassified');
 if (unclassified.length) {
   md += `- [ ] Classify ${unclassified.length} unclassified paths in tools/upstream/rules.mjs before accepting the sync.\n`;
 }

@@ -74,6 +74,10 @@ export const RULES = [
   { glob: 'app/site/local/neon-*.mjs', bucket: 'agent-logic', action: 'port', area: 'agents' },
   { glob: 'app/site/local/chamber-*.mjs', bucket: 'agent-logic', action: 'port', area: 'agents' },
   { glob: 'app/site/local/weapon-loadout.mjs', bucket: 'agent-logic', action: 'port', area: 'agents' },
+  { glob: 'app/site/local/map-frustum-cache.mjs', bucket: 'render-logic', action: 'port', area: 'render' },
+  { glob: 'app/site/local/map-instance-visibility.mjs', bucket: 'render-logic', action: 'port', area: 'render' },
+  { glob: 'app/site/local/map-section-visibility.mjs', bucket: 'render-logic', action: 'port', area: 'render' },
+  { glob: 'app/site/local/map-performance-detail.mjs', bucket: 'render-logic', action: 'port', area: 'render' },
   { glob: 'app/site/local/*map*.mjs', bucket: 'map-logic', action: 'port', area: 'maps' },
   { glob: 'app/site/local/rope-attachment.mjs', bucket: 'map-logic', action: 'port', area: 'maps' },
   { glob: 'app/site/local/potato.mjs', bucket: 'render-logic', action: 'port', area: 'render' },
@@ -95,6 +99,7 @@ export const RULES = [
   { glob: 'site_meta.json', bucket: 'server-meta', action: 'ignore', area: 'services' },
 
   // Readable patches upstream applies to the minified bundle. These explain logic changes.
+  { glob: 'tools/patch-scope-zoom2.cjs', bucket: 'bundle-patch', action: 'port', area: 'weapons' },
   { glob: 'tools/patch-*.cjs', bucket: 'bundle-patch', action: 'port', area: 'game-core' },
   { glob: 'tools/perf_patch.py', bucket: 'bundle-patch', action: 'review', area: 'render' },
   { glob: 'tools/set-round-times.cjs', bucket: 'bundle-patch', action: 'port', area: 'drills' },
@@ -116,7 +121,7 @@ export const RULES = [
   { glob: 'app/backups.js', bucket: 'player-data', action: 'port', area: 'player-data' },
   { glob: 'app/valorant-import*', bucket: 'settings-import', action: 'port', area: 'settings' },
   { glob: 'app/video-settings.js', bucket: 'settings', action: 'port', area: 'settings' },
-  { glob: 'app/scope-zoom-setting.js', bucket: 'settings', action: 'port', area: 'settings' },
+  { glob: 'app/scope-zoom-setting.js', bucket: 'weapon-logic', action: 'port', area: 'weapons' },
   { glob: 'app/release-updates*', bucket: 'updater', action: 'review', area: 'shell' },
   { glob: 'app/community-*.js', bucket: 'workshop', action: 'port', area: 'workshop' },
 

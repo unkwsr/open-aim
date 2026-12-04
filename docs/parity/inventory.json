@@ -3129,7 +3129,7 @@
     {
       "path": "app/scope-zoom-setting.js",
       "bytes": 3830,
-      "area": "settings",
+      "area": "weapons",
       "note": "Settings › General › Mouse: \"2x zoom (toggle scope)\" row under Scope mode (13 Nov 2026, marker"
     },
     {
@@ -3414,8 +3414,8 @@
       "area": "shell"
     },
     "port:render-logic": {
-      "files": 5,
-      "bytes": 31543,
+      "files": 9,
+      "bytes": 52549,
       "area": "render"
     },
     "import:i18n": {
@@ -3424,8 +3424,8 @@
       "area": "i18n"
     },
     "port:settings": {
-      "files": 3,
-      "bytes": 27269,
+      "files": 2,
+      "bytes": 23439,
       "area": "settings"
     },
     "port:shell": {
@@ -3442,6 +3442,11 @@
       "files": 3,
       "bytes": 29636,
       "area": "shell"
+    },
+    "port:weapon-logic": {
+      "files": 5,
+      "bytes": 20959,
+      "area": "weapons"
     },
     "review:game-bundle-copy": {
       "files": 15,
@@ -3508,14 +3513,9 @@
       "bytes": 11421336,
       "area": "game-core"
     },
-    "port:weapon-logic": {
-      "files": 4,
-      "bytes": 17129,
-      "area": "weapons"
-    },
     "port:map-logic": {
-      "files": 6,
-      "bytes": 32925,
+      "files": 2,
+      "bytes": 11919,
       "area": "maps"
     },
     "port:workshop-logic": {
