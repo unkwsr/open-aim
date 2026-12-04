@@ -43,6 +43,11 @@ if (!profile.family || !ids.length || !Array.isArray(profile.variants) || !profi
   console.error('Profile needs family, ids and variants');
   process.exit(2);
 }
+if (process.argv.includes('--extract')) {
+  const run = spawnSync(process.execPath, [path.join(__dirname, 'extract-skin.cjs'),
+    '--profile', profileName, '--work', work, '--out', out], { cwd: repo, stdio: 'inherit' });
+  if (run.status !== 0) process.exit(run.status ?? 1);
+}
 const descriptorFile = path.join(repo, 'data/skins', profile.family + '.vfx.json');
 if (fs.existsSync(descriptorFile) && !force) {
   const existing = JSON.parse(fs.readFileSync(descriptorFile, 'utf8'));

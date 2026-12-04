@@ -3,6 +3,10 @@
   "name": "Kuronami Vandal",
   "weapon": "vandal",
   "work": "_work/ninja",
+  "extract": {
+    "packages": "Equippables/Guns/Rifles/AK/Ninja/",
+    "sounds": "Play_Wp_AK47_Ninja_|Play_UI_KillBanner_Ninja_"
+  },
   "generator": "lib/ninja-vfx.cjs",
   "killBannerKey": "ninja",
   "audio": {

@@ -42,6 +42,7 @@ function generate({ work, family, prefix, events }) {
   const packed = new Set();
   const colorOf = (mat, emitter) => {
     if (mat) {
+      if (mat.texture('Emissive Gradient')) return [1, 1, 1];
       for (const key of ['WhiteWaterColor', 'Bri Color', 'Param', 'Variant Color',
         'Trail Color', 'TopColor']) {
         const value = mat.vector(key);
@@ -54,6 +55,39 @@ function generate({ work, family, prefix, events }) {
   };
   const layerOf = (mat, emitter) => {
     if (!mat) return null;
+    const crystal = mat.texture('Crystal Inner');
+    if (crystal) {
+      const stem = textureStem(crystal);
+      const file = stem && findFile(actorx, stem + '.png');
+      if (file) {
+        const name = prefix + slug(stem) + '.png';
+        if (!packed.has(name)) {
+          textures[name] = { file, channel: 'r' };
+          packed.add(name);
+        }
+        const tiling = mat.scalar('Texture Tiling', 1);
+        return {
+          texture: name,
+          scale: [tiling, tiling],
+          scroll: [mat.scalar('Panner X', 0), mat.scalar('Panner Y', 0)],
+          power: 1
+        };
+      }
+    }
+    const strands = mat.texture('VFX_Tex');
+    if (strands) {
+      const stem = textureStem(strands);
+      const file = stem && findFile(actorx, stem + '.png');
+      if (file) {
+        const name = prefix + slug(stem) + '.png';
+        if (!packed.has(name)) {
+          textures[name] = { file, channel: 'r' };
+          packed.add(name);
+        }
+        const panner = mat.vector('Layer_tiling_panner', [1, 1, 0, 0]);
+        return { texture: name, scale: [panner[0], panner[1]], scroll: [panner[2], panner[3]], power: 1 };
+      }
+    }
     for (const key of ['TrailTex', 'MainTex', 'TextureA', 'Param', 'Tex', 'Mask']) {
       const object = mat.texture(key);
       if (!object) continue;
@@ -85,7 +119,7 @@ function generate({ work, family, prefix, events }) {
   };
   const lutOf = (mat) => {
     if (!mat) return null;
-    for (const key of ['WaterColor', 'ColorTex', 'Color Gradient', 'LUT']) {
+    for (const key of ['Emissive Gradient', 'WaterColor', 'ColorTex', 'Color Gradient', 'LUT']) {
       const object = mat.texture(key);
       if (!object) continue;
       const stem = textureStem(object);
@@ -99,6 +133,14 @@ function generate({ work, family, prefix, events }) {
       return name;
     }
     return null;
+  };
+
+  const boundsOf = (mat) => {
+    if (!mat) return null;
+    const size = mat.vector('Bounding_Size', [0, 0, 0, 0]);
+    if (!(size[0] > 1 || size[1] > 1 || size[2] > 1)) return null;
+    const offset = mat.vector('Bounding_Offest', mat.vector('Bounding_Offset', [0, 0, 0, 0]));
+    return { size, offset };
   };
 
   for (const [event, fxcName] of Object.entries(events)) {
@@ -121,13 +163,20 @@ function generate({ work, family, prefix, events }) {
         if (!layer) continue;
         const color = colorOf(mat, emitter);
         const name = slug(`${event}-${system.system}-${emitter.emitter || 'emitter'}`);
-        const size = Math.min(80, Math.max(4, Math.max(...emitter.size) * 1.5));
+        const bounds = boundsOf(mat);
+        const size = Math.min(160, Math.max(4, Math.max(...emitter.size) * 1.5));
+        const extent = bounds
+          ? [Math.min(160, Math.max(4, bounds.size[0])), Math.min(160, Math.max(4, bounds.size[2]))]
+          : [size, size];
+        const location = bounds
+          ? emitter.location.map((value, index) => value + bounds.offset[index])
+          : emitter.location;
         const lut = lutOf(mat);
         effects[name] = {
           type: 'sprite',
           bone: system.attach || 'Root',
-          location: emitter.location,
-          extent: [size, size],
+          location,
+          extent,
           alpha: Math.max(0.05, Math.min(1, emitter.alpha || 1)),
           layers: [layer],
           color: {
