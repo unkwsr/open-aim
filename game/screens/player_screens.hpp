@@ -29,6 +29,7 @@ public:
     void draw_online_hud(const av::D3D11Renderer&, const std::string&);
     [[nodiscard]] std::string creator_place() const;
     void invalidate() { update_ = true; }
+    void invalidate_duel_panel() { update_duel_panel_ = true; }
     void reload_locale();
 
     static std::string markup(std::string_view plain);
@@ -42,6 +43,10 @@ private:
 
     void update_content();
     void update_lobby();
+    void initialize_duel_panel();
+    void update_duel_panel();
+    void change_duel_panel_control(Rml::Element&);
+    std::string lobby_row(const nlohmann::json& entry) const;
     void update_online();
     void update_duel_lobby();
     void update_servers();
@@ -90,6 +95,9 @@ private:
     Screen screen_{Screen::playing};
     MenuAction action_{MenuAction::none};
     bool update_{true};
+    bool update_duel_panel_{true};
+    std::array<std::string, 3> duel_panel_markup_;
+    int drill_columns_{4};
     std::string error_;
     std::string room_status_;
     std::filesystem::path data_;

@@ -1,9 +1,11 @@
 #include "player_screens.hpp"
 #include "av/core/json.hpp"
 #include "av/net/map_assets.hpp"
+#include "av/sim/scene_doc.hpp"
 #include "updates.hpp"
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include "av/platform/window.hpp"
 #include "av/render/d3d11_renderer.hpp"
@@ -306,6 +308,7 @@ void PlayerScreens::update_lobby()
     }
 
     std::string cards;
+    int column = 0;
     const auto& favorites = menus_.settings_.favorites;
     for (size_t i = 0; i < menus_.drills_.size(); ++i) {
         const auto& drill = menus_.drills_[i];
@@ -319,6 +322,7 @@ void PlayerScreens::update_lobby()
         const auto type_text = t(type_label(drill.type));
         const auto weapon_text = t(title_case(drill.weapon));
 
+        if (column == 0) cards += "<div class='drill-row'>";
         cards += std::format(
             "<div class='drill es-panel {} {}'>"
             "<div class='drill-art es-raised'>",
@@ -343,6 +347,14 @@ void PlayerScreens::update_lobby()
             type_text, weapon_text, i, markup(drill.name), map_label, weapon_text,
             i, selected ? "es-primary" : "es-control", t("Play"),
             i, saved ? "es-red-wash" : "", t(saved ? "Saved" : "Favorite"));
+        if (++column == drill_columns_) {
+            cards += "</div>";
+            column = 0;
+        }
+    }
+    if (column != 0) {
+        for (; column < drill_columns_; ++column) cards += "<div class='drill-space'></div>";
+        cards += "</div>";
     }
     set_text(document_, "drills",
              cards.empty() ? std::format("<div class='empty-drills es-muted'>{}</div>",
@@ -425,14 +437,11 @@ void PlayerScreens::update_duel_lobby()
     set_text(document_, "party-ready", ready ? "Unready" : "Ready");
 }
 
-void PlayerScreens::update_servers()
+std::string PlayerScreens::lobby_row(const nlohmann::json& entry) const
 {
-    const auto& rooms = menus_.servers;
-    std::string rows;
-    for (const auto& entry : rooms) {
-        const auto map = entry.at("map").get<std::string>();
-        const auto image = cover(map);
-        rows += std::format(
+    const auto map = entry.at("map").get<std::string>();
+    const auto image = cover(map);
+    return std::format(
             "<div class='server-row es-raised'>{}<div class='server-map'><strong>{}</strong>"
             "<span class='es-muted'>{}</span></div>"
             "<span class='server-count es-soft'>{}/2</span>"
@@ -440,12 +449,142 @@ void PlayerScreens::update_servers()
             image.empty() ? "" : std::format("<img class='server-thumb' src='{}'/>", markup(image)),
             markup(menus_.map_name(map)), markup(title_case(entry.at("weapon").get<std::string>())),
             entry.at("count").get<int>(), markup(entry.at("code").get<std::string>()));
-    }
+}
+
+void PlayerScreens::update_servers()
+{
+    const auto& rooms = menus_.servers;
+    std::string rows;
+    for (const auto& entry : rooms) rows += lobby_row(entry);
     if (rows.empty()) {
         rows = rooms.is_null() ? "<div class='server-empty es-muted'>Finding lobbies...</div>"
                                : "<div class='server-empty es-muted'>No open duel lobbies</div>";
     }
     set_text(document_, "server-list", rows);
+}
+
+void PlayerScreens::initialize_duel_panel()
+{
+    const auto select = [&](const char* id) -> Rml::ElementFormControlSelect& {
+        return *static_cast<Rml::ElementFormControlSelect*>(document_->GetElementById(id));
+    };
+    auto& maps = select("panel-map");
+    maps.Add("Random", "random");
+    for (const auto id : av::sim::upstream_map_ids()) {
+        maps.Add(markup(menus_.map_name(std::string(id))), std::string(id));
+    }
+    maps.SetValue(menus_.settings_.duel_map);
+    auto& weapons = select("panel-weapon");
+    for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
+        for (const auto& weapon : list) weapons.Add(markup(title_case(weapon)), weapon);
+        weapons.Add(markup("Random from " + tier), "random-" + tier);
+    }
+    weapons.SetValue(menus_.settings_.duel_weapon);
+    auto& bots = select("panel-bot-rank");
+    for (const auto rank : rank_ids) bots.Add(title_case(rank), std::string(rank));
+    bots.SetValue(std::string(rank_ids.at(menus_.settings_.duel_bot_rank)));
+    static_cast<Rml::ElementFormControl*>(document_->GetElementById("panel-code"))
+        ->SetValue(menus_.duel_panel_code_);
+    duel_panel_markup_ = {};
+    update_duel_panel_ = true;
+}
+
+void PlayerScreens::change_duel_panel_control(Rml::Element& target)
+{
+    auto& field = static_cast<Rml::ElementFormControl&>(target);
+    auto value = field.GetValue();
+    if (target.GetId() == "panel-code") {
+        for (auto& c : value) {
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        }
+        menus_.duel_panel_code_ = value;
+        if (field.GetValue() != value) field.SetValue(value);
+        return;
+    }
+    if (value.empty()) return;
+    auto& settings = menus_.settings_;
+    if (target.GetId() == "panel-map") settings.duel_map = value;
+    if (target.GetId() == "panel-weapon") settings.duel_weapon = value;
+    if (target.GetId() == "panel-bot-rank") {
+        const auto rank = std::ranges::find(rank_ids, value);
+        if (rank == rank_ids.end()) return;
+        settings.duel_bot_rank = static_cast<int>(rank - rank_ids.begin());
+    }
+    menus_.save();
+}
+
+void PlayerScreens::update_duel_panel()
+{
+    const auto& result = menus_.duel_list_;
+    const auto empty = [](std::string_view value) {
+        return std::format("<div class='duel-panel-empty es-muted'>{}</div>", value);
+    };
+    std::string lobbies;
+    if (menus_.duel_list_failed_) {
+        lobbies = empty("Lobby service unavailable");
+    } else if (!result.is_null()) {
+        const auto& rooms = result.at("rooms");
+        for (std::size_t i = 0; i < std::min<std::size_t>(rooms.size(), 8); ++i) {
+            try {
+                lobbies += lobby_row(rooms[i]);
+            } catch (const nlohmann::json::exception&) {
+                // Ignore malformed rows.
+            }
+        }
+        if (lobbies.empty()) lobbies = empty("No open duel lobbies");
+    }
+
+    auto stats = std::string("<div class='duel-panel-stat-row es-muted'>"
+                             "<span></span><span>Players</span><span>Bots</span></div>");
+    const auto stat = [&](std::string_view label, auto format) {
+        stats += std::format("<div class='duel-panel-stat-row'><span class='es-soft'>{}</span>"
+                             "<span>{}</span><span>{}</span></div>", label,
+                             format(menus_.duel_stats_[0]), format(menus_.duel_stats_[1]));
+    };
+    const auto ms = [](std::optional<double> value) {
+        return value ? std::format("{:.0f}", *value) : std::string("-");
+    };
+    stat("Scenes", [](const auto& s) { return s.scenes; });
+    stat("Won", [](const auto& s) { return s.won; });
+    stat("Win rate", [](const auto& s) {
+        return s.scenes ? std::format("{:.0f}%", 100.0 * s.won / s.scenes) : std::string("-");
+    });
+    stat("Reaction (ms)", [&](const auto& s) { return ms(s.reactionMs); });
+    stat("Time to kill (ms)", [&](const auto& s) { return ms(s.timeToKillMs); });
+
+    std::string board;
+    const auto leaderboard = result.find("leaderboard");
+    if (leaderboard != result.end() && leaderboard->is_array()) {
+        board = "<div class='duel-panel-board-row es-muted'><span>Rank</span><span>Name</span>"
+                "<span>Wins</span><span>Losses</span><span>Win rate</span></div>";
+        for (std::size_t i = 0; i < std::min<std::size_t>(leaderboard->size(), 10); ++i) {
+            const auto& row = (*leaderboard)[i];
+            try {
+                const auto name = row.at("name").get<std::string>();
+                board += std::format("<div class='duel-panel-board-row {}'><span>{}</span>"
+                    "<span>{}</span><span>{}</span><span>{}</span><span>{:.0f}%</span></div>",
+                    name == menus_.duel_name ? "es-red-wash" : "", i + 1, markup(name),
+                    row.at("wins").get<std::uint64_t>(), row.at("losses").get<std::uint64_t>(),
+                    row.at("winRate").get<double>() * 100);
+            } catch (const nlohmann::json::exception&) {
+                // Ignore malformed rows.
+            }
+        }
+    } else if (!result.is_null() || menus_.duel_list_failed_) {
+        board = empty("Leaderboard unavailable");
+    }
+    const auto update = [&](std::size_t index, const char* id, std::string rml) {
+        if (duel_panel_markup_[index] != rml) {
+            auto* element = document_->GetElementById(id);
+            const auto scroll = element->GetScrollTop();
+            element->SetInnerRML(rml);
+            element->SetScrollTop(scroll);
+            duel_panel_markup_[index] = std::move(rml);
+        }
+    };
+    update(0, "panel-lobbies", std::move(lobbies));
+    update(1, "panel-stats", std::move(stats));
+    update(2, "panel-leaderboard", std::move(board));
 }
 
 void PlayerScreens::update_content()
@@ -571,6 +710,14 @@ void PlayerScreens::update_content()
 MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen, bool escape,
                                double fov, bool reflex_available)
 {
+    if (screen == Screen::drills) {
+        const auto width = renderer.width();
+        const int columns = width >= 1600 ? 4 : width >= 1200 ? 3 : width >= 960 ? 2 : 1;
+        if (drill_columns_ != columns) {
+            drill_columns_ = columns;
+            update_ = true;
+        }
+    }
     if (std::abs(fov_ - fov) > 1e-6 || reflex_available_ != reflex_available) {
         fov_ = fov;
         reflex_available_ = reflex_available;
@@ -588,6 +735,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         if (!document_) {
             throw std::runtime_error("Could not load AimVal's RmlUi screen");
         }
+        if (screen == Screen::drills) initialize_duel_panel();
         document_->AddEventListener("click", this);
         document_->AddEventListener("keydown", this);
         document_->AddEventListener("change", this);
@@ -635,6 +783,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     if (std::exchange(update_, false)) {
         update_content();
     }
+    if (screen == Screen::drills && std::exchange(update_duel_panel_, false)) update_duel_panel();
     if (error_ != menus_.error_) {
         error_ = menus_.error_;
         set_text(document_, "error", markup(error_));
@@ -673,6 +822,10 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
     if (event.GetId() == Rml::EventId::Change) {
         const bool linebreak = event.GetParameter<bool>("linebreak", false);
         auto* target = event.GetTargetElement();
+        if (screen_ == Screen::drills && target && target->GetId().starts_with("panel-")) {
+            change_duel_panel_control(*target);
+            return;
+        }
         handle_input_commit(target, !linebreak);
         if (linebreak && target && target->GetTagName() == "input") {
             suppress_blur_commit_ = true;
@@ -725,7 +878,11 @@ void PlayerScreens::handle_keydown(Rml::Event& event)
     auto* target = event.GetTargetElement();
     if (target && target->GetTagName() == "input") {
         if (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER) {
-            handle_input_commit(target, false);
+            if (screen_ == Screen::drills && target->GetId() == "panel-code") {
+                menus_.duel_lobby_action("join", menus_.duel_panel_code_);
+            } else {
+                handle_input_commit(target, false);
+            }
             event.StopPropagation();
         }
         return;
@@ -829,6 +986,12 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
         if (!menus_.party_busy) menus_.set_screen(Screen::online);
     } else if (action == "join-server") {
         menus_.duel_lobby_action("join", element->GetAttribute<Rml::String>("code", {}));
+    } else if (action == "panel-join") {
+        menus_.duel_lobby_action("join", menus_.duel_panel_code_);
+    } else if (action == "panel-refresh") {
+        menus_.refresh_duel_panel();
+    } else if (action == "panel-host" || action == "panel-solo") {
+        action_ = menus_.launch_panel_duel(action == "panel-solo");
     } else if (action == "copy-code") {
         if (!menus_.party_state.is_null()) menus_.copy_match_code();
     } else if (action == "leave-party") {

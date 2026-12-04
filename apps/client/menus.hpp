@@ -2,8 +2,11 @@
 
 #include "player_settings.hpp"
 #include "ui_preferences.hpp"
+#include "av/sim/drill_history.hpp"
 
 #include <array>
+#include <chrono>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -48,6 +51,8 @@ class PlayerScreens;
 
 class Menus {
 public:
+    static void configure_duel_panel(std::wstring lobby, bool capture,
+                                     std::optional<std::array<int, 2>> capture_size);
     Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
           PlayerSettings, Screen initial, int initial_tab, bool use_rml);
     ~Menus();
@@ -93,6 +98,9 @@ private:
     void settings_page(double fov, bool reflex_available);
     void keybinds();
     const char* map_name(const std::string&) const;
+    void poll_duel_panel();
+    void refresh_duel_panel();
+    MenuAction launch_panel_duel(bool solo);
 
     void* window_;
     ImGuiContext* context_{};
@@ -119,6 +127,17 @@ private:
     std::array<char, 7> room_code_{};
     std::array<char, 97> duel_name_input_{};
     int room_rank_{};
+    struct DuelPanelUpdate {
+        nlohmann::json list;
+        std::optional<std::array<av::sim::DuelStats, 2>> stats;
+    };
+    std::future<DuelPanelUpdate> duel_list_request_;
+    std::chrono::steady_clock::time_point duel_list_at_{};
+    nlohmann::json duel_list_;
+    std::array<av::sim::DuelStats, 2> duel_stats_{};
+    std::vector<std::pair<std::string, std::vector<std::string>>> duel_weapon_tiers_;
+    bool duel_list_failed_{}, duel_refresh_pending_{}, duel_return_to_drills_{};
+    std::string duel_panel_code_;
     std::string error_;
     DrillResult result_;
     std::unique_ptr<PlayerScreens> player_screens_;

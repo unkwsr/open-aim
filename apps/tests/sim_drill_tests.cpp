@@ -382,3 +382,32 @@ TEST_CASE("Drill history persists the best completed result per rank")
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);
 }
+
+TEST_CASE("Duel history counts each session scene once and separates opponents")
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH)
+        / ("duel-history-" + std::to_string(suffix));
+    {
+        DrillHistory history(path);
+        history.append_duel("first", 1, false, true, false, 180, 400);
+        history.append_duel("first", 1, false, true, false, 100, 500);
+        history.append_duel("first", 2, false, false, false, 220, {});
+        history.append_duel("first", 3, false, false, true, 500, {});
+        history.append_duel("second", 1, true, true, false, {}, 300);
+    }
+    {
+        DrillHistory history(path);
+        const auto [players, bots] = history.duel_stats();
+        CHECK(players.scenes == 2);
+        CHECK(players.won == 1);
+        CHECK(players.reactionMs == 200);
+        CHECK(players.timeToKillMs == 400);
+        CHECK(bots.scenes == 1);
+        CHECK(bots.won == 1);
+        CHECK_FALSE(bots.reactionMs);
+        CHECK(bots.timeToKillMs == 300);
+    }
+    std::filesystem::remove(path / "drills.sqlite3");
+    std::filesystem::remove(path);
+}

@@ -1,6 +1,8 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
+import { join } from 'node:path';
 import { queryGameStatus } from '../../tools/server/game-status.mjs';
 import {
     adminProtocolVersion, createRoom, endRoomSession, issueRoomToken, roomSessionStatus,
@@ -60,7 +62,8 @@ function reply(response, status, body) {
 export function createLobby({
     secret, address, gamePort, adminHost = address, adminPort = gamePort,
     maxCodes = 128, rateLimit = 30, sweepMs = 1000,
-    create = createRoom, status = roomSessionStatus, end = endRoomSession, now = Date.now
+    create = createRoom, status = roomSessionStatus, end = endRoomSession, now = Date.now,
+    stateDirectory = process.env.STATE_DIRECTORY
 }) {
     if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32
         || Buffer.byteLength(secret) > 1024) {
@@ -78,6 +81,15 @@ export function createLobby({
     const summaries = new Map();
     const addresses = new Map();
     const lookups = new Map();
+    const leaderboardFile = stateDirectory && join(stateDirectory, 'leaderboard.json');
+    let totals = new Map();
+    if (leaderboardFile) {
+        try {
+            totals = new Map(Object.entries(JSON.parse(readFileSync(leaderboardFile, 'utf8'))));
+        } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+        }
+    }
     let statusRequest;
     let pending = 0;
     let creating = 0;
@@ -152,7 +164,12 @@ export function createLobby({
                 }
                 if (rooms.length === 32) break;
             }
-            return { rooms };
+            const leaderboard = [...totals].sort(([a, left], [b, right]) =>
+                right.wins - left.wins || left.losses - right.losses || a.localeCompare(b))
+                .slice(0, 10).map(([name, { wins, losses, draws }]) => ({
+                    name, wins, losses, winRate: wins / (wins + losses + draws)
+                }));
+            return { rooms, leaderboard };
         }
 
         const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -250,6 +267,31 @@ export function createLobby({
 
     function updateRoom(code, entry, report) {
         if (codes.get(code) !== entry) return false;
+        if (entry.players && report.mapGeneration && report.seats?.length === 2) {
+            // Seats are assigned in insertion order when the room starts.
+            const next = new Map(totals);
+            const counted = [...entry.players.values()].map(({ name }, index) => {
+                const previous = entry.counted?.[index] ?? {};
+                const total = { ...(next.get(name) ?? { wins: 0, losses: 0, draws: 0 }) };
+                const seat = {};
+                for (const key of ['wins', 'losses', 'draws']) {
+                    seat[key] = Math.max(previous[key] ?? 0, report.seats[index][key]);
+                    total[key] += seat[key] - (previous[key] ?? 0);
+                }
+                if (total.wins + total.losses + total.draws) next.set(name, total);
+                return seat;
+            });
+            if (counted.some((seat, i) => Object.keys(seat).some(key =>
+                seat[key] !== (entry.counted?.[i]?.[key] ?? 0)))) {
+                if (leaderboardFile) {
+                    const temp = `${leaderboardFile}.tmp`;
+                    writeFileSync(temp, JSON.stringify(Object.fromEntries(next)), { mode: 0o600 });
+                    renameSync(temp, leaderboardFile);
+                }
+                totals = next;
+                entry.counted = counted;
+            }
+        }
         if (report.active) {
             entry.report = report;
             return true;
@@ -335,7 +377,7 @@ export function createLobby({
                     });
                     const code = nextCode();
                     codes.set(code, { room, map: body.map, mode: body.mode,
-                        weapon: body.weapon ?? 'vandal' });
+                        weapon: body.weapon ?? 'vandal', bot: body.bot });
                     reply(response, 201, { code });
                 } finally {
                     --creating;
@@ -349,8 +391,9 @@ export function createLobby({
                 if (!entry || !await checkRoom(code, entry)) {
                     throw new RequestError(404, 'Room closed or code unknown');
                 }
-                const { room, map, mode, weapon } = entry;
+                const { room, map, mode, weapon, bot } = entry;
                 reply(response, 200, { address, port: gamePort, map, mode, weapon,
+                    ...(bot && { bot }),
                     ...(body.describe === true ? {} : {
                         token: issueRoomToken({ secret, room,
                             ...(entry.players && { seat: body.ticket }) })

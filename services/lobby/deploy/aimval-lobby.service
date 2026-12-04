@@ -14,6 +14,7 @@ Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
 ProtectSystem=strict
+StateDirectory=aimval-lobby
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

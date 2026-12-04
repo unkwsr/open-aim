@@ -28,6 +28,10 @@ struct PlayerSettings {
     bool killBanner{true};
     float volume{1};
     int rank{};
+    std::string duel_map{"ascent"};
+    std::string duel_weapon{"vandal"};
+    int duel_bot_rank{};
+    std::filesystem::path profile_directory;
     // 0 = the game's default red, 1 = the colorblind yellow upstream ships.
     int enemy_highlight{};
     std::vector<std::string> favorites;

@@ -45,6 +45,7 @@ Options parse(int argc, wchar_t** argv)
     bool monitor_specified = false;
     bool view_seconds_set = false;
     std::wstring menu_screen_name;
+    std::optional<std::array<int, 2>> menu_size;
     for (int i = 1; i < argc; ++i) {
         const std::wstring_view flag = argv[i];
         const auto arg = [&]() -> std::wstring_view {
@@ -191,6 +192,16 @@ Options parse(int argc, wchar_t** argv)
             } else {
                 throw std::runtime_error("Unknown menu screen");
             }
+        } else if (flag == L"--menu-size") {
+            const auto value = arg();
+            const auto x = value.find(L'x');
+            if (x == value.npos) throw std::runtime_error("--menu-size expects WIDTHxHEIGHT");
+            const auto width = number(value.substr(0, x));
+            const auto height = number(value.substr(x + 1));
+            if (width < 640 || width > 7680 || height < 480 || height > 4320) {
+                throw std::runtime_error("--menu-size is outside the supported capture range");
+            }
+            menu_size = std::array{static_cast<int>(width), static_cast<int>(height)};
         } else if (flag == L"--frames") {
             result.frames = number(arg());
             if (!result.frames) {
@@ -306,9 +317,10 @@ Options parse(int argc, wchar_t** argv)
                        result.join_code || result.duel_preview || solo;
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
-        result.window.monitor.reset();
+        if (!menu_size || !monitor_specified) result.window.monitor.reset();
         result.window.borderless = false;
-        result.frames = result.menu_flow ? 0 : 180;
+        if (result.menu_flow) result.frames = 0;
+        else if (!result.frames) result.frames = 180;
     }
     if (result.play_test) {
         result.capture = false;
@@ -341,6 +353,12 @@ Options parse(int argc, wchar_t** argv)
                 menu_screen_name == L"import" ? 4 : 0;
         }
     }
+    if (menu_size && (!result.menu_capture || result.smoke)) {
+        throw std::runtime_error("--menu-size requires --menu-screen");
+    }
+    if (menu_size) result.window.borderless = true;
+    Menus::configure_duel_panel(result.online.lobby,
+        result.menu_capture == Screen::drills && !result.online.lobby.empty(), menu_size);
     return result;
 }
 

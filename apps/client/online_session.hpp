@@ -7,6 +7,7 @@
 #include "viewmodel/procedural.hpp"
 
 #include <bitset>
+#include <future>
 
 namespace aimval {
 
@@ -19,6 +20,7 @@ struct RoomConnection {
     std::shared_ptr<av::net::MovementMap> terrain;
     std::shared_ptr<LocalDuel> local;
     std::string ticket;
+    bool bot{};
 };
 
 [[nodiscard]] nlohmann::json duel_lobby_request(const std::filesystem::path& root,
@@ -78,6 +80,8 @@ private:
     av::ViewAngles view_;
     std::bitset<257> held_;
     std::optional<std::uint32_t> round_;
+    std::future<void> history_write_;
+    std::uint32_t recorded_round_{};
     bool jump_{}, click_{}, reload_{}, ads_toggled_{}, walk_held_{}, crouch_held_{};
 };
 

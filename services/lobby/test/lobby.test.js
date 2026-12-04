@@ -2,7 +2,10 @@ const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
 const { createSocket } = require('node:dgram');
 const { once } = require('node:events');
+const { mkdtempSync, rmSync } = require('node:fs');
 const { request } = require('node:http');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const { test } = require('node:test');
 
 async function fixture(t, settings = {}) {
@@ -25,10 +28,12 @@ async function fixture(t, settings = {}) {
     await once(lobby.server, 'listening');
     assert.equal(lobby.server.address().address, '127.0.0.1');
     const base = `http://127.0.0.1:${lobby.server.address().port}/aimval/lobby`;
-    t.after(() => new Promise(resolve => lobby.server.close(resolve)));
+    const close = () => new Promise(resolve => lobby.server.close(resolve));
+    t.after(close);
     return {
         active,
         base,
+        close,
         async call(route, body, ip) {
             const result = await fetch(base + route, {
                 method: body === undefined ? 'GET' : 'POST',
@@ -169,7 +174,7 @@ test('stages a discoverable duel and opens the game room only after both seats a
     const { code } = host;
     const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
     assert.deepEqual(await party({ op: 'list' }), [200, {
-        rooms: [{ code, map: 'ascent', weapon: 'ghost', count: 1 }]
+        rooms: [{ code, map: 'ascent', weapon: 'ghost', count: 1 }], leaderboard: []
     }]);
     assert.equal(active.size, 0);
     assert.equal((await call('/join', { code, ticket: host.ticket }))[0], 409);
@@ -204,6 +209,49 @@ test('stages a discoverable duel and opens the game room only after both seats a
     assert.notEqual(game.token.slice(32, 64), renewed.token.slice(32, 64));
     assert.notEqual(game.token.slice(32, 64), second.ticket);
     assert.notEqual(game.token.slice(32, 64), other.token.slice(32, 64));
+});
+
+test('lists authoritative leader totals once and restores them after restart', async t => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), 'aimval-leaderboard-'));
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const seats = [{ wins: 6, losses: 2, draws: 2 }, { wins: 2, losses: 6, draws: 2 }];
+    let active = true;
+    const report = () => ({ active, mapGeneration: 3, seats });
+    const lobby = await fixture(t, { stateDirectory, status: async () => report(),
+        end: async () => {
+            active = false;
+            return report();
+        } });
+    const party = body => lobby.call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', name: 'Beta' });
+    const { code } = host;
+    const [, guest] = await party({ op: 'join', code, name: 'Gamma' });
+    for (const [seat, name] of [[host, 'Beta'], [guest, 'Gamma']]) {
+        assert.equal((await party({ op: 'update', code, ticket: seat.ticket, name, ready: true }))[0],
+            200);
+    }
+    for (let i = 0; i < 2; i++) {
+        assert.equal((await party({ op: 'poll', code, ticket: host.ticket }))[0], 200);
+    }
+    const expected = [
+        { name: 'Beta', wins: 6, losses: 2, winRate: 0.6 },
+        { name: 'Gamma', wins: 2, losses: 6, winRate: 0.2 }
+    ];
+    assert.deepEqual(await party({ op: 'list' }), [200, { rooms: [], leaderboard: expected }]);
+
+    const [, solo] = await lobby.call('/rooms', { map: 'ascent', mode: 'duels', bot: 'iron' });
+    assert.equal((await lobby.call('/join', { code: solo.code, describe: true }))[1].bot, 'iron');
+    seats[0].wins += 1;
+    seats[1].losses += 1;
+    assert.equal((await party({ op: 'leave', code, ticket: host.ticket }))[0], 200);
+    expected[0] = { ...expected[0], wins: 7, winRate: 7 / 11 };
+    expected[1] = { ...expected[1], losses: 7, winRate: 2 / 11 };
+    assert.deepEqual(await party({ op: 'list' }), [200, { rooms: [], leaderboard: expected }]);
+    await lobby.close();
+
+    const restarted = await fixture(t, { stateDirectory });
+    assert.deepEqual(await restarted.call('/party', { op: 'list' }),
+        [200, { rooms: [], leaderboard: expected }]);
 });
 
 test('moves the host role in the lobby and follows server status past 180 seconds', async t => {
