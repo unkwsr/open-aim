@@ -13,6 +13,21 @@
     "fireLayers": ["Wp_AK47_Fire_LFE_1", "Wp_AK47_Fire_TP_CU_Front_1", "Wp_AK47_Fire_TP_CU_Side_1"]
   },
   "reticle": { "source": "Ninja_ADS_Tex03.png" },
+  "materials": {
+    "textures": {
+      "kuronami-vandal-crystal.png": "Ninja_Crystal_Smoke_MSK.png",
+      "kuronami-vandal-gradient.png": "Ninja_Grad.png"
+    },
+    "rules": [
+      {
+        "match": " water$",
+        "maps": {
+          "iridescenceMask": "kuronami-vandal-crystal.png",
+          "iridescenceGradient": "kuronami-vandal-gradient.png"
+        }
+      }
+    ]
+  },
   "meshFrom": {
     "kuronami-vandal-standard": "kuronami-vandal-white",
     "kuronami-vandal-purple": "kuronami-vandal-white"

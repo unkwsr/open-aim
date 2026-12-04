@@ -73,6 +73,25 @@ Renderer requirements this adds (planned in M2 and M4):
 3. Agent reads them and writes `data/skins/<id>.vfx.json`, starting from the closest existing effect.
 4. Ryan compares AimVal's inspect view against a recording of the in-game collection at the same pose and frame rate and notes what is off; the agent tunes numbers. This is a human judgment gate.
 
+## Kuronami body water
+
+The inner flow on the Kuronami Vandal is not a particle. It is the gun's crystal material, and the
+parameters come from the cooked instances in the paks:
+
+- `AK_Ninja_Water_MI`: `Crystal Inner = Ninja_Crystal_Smoke_MSK`, `Emissive Gradient = Ninja_Grad`,
+  `Texture Tiling = 1.3`, `Panner X = 0.02`, `Panner Y = 0.06`, `Emissive Crack Intensity = 1.75`,
+  `Smoke Emissive Intensity = 6.6`, `Mask Value 01 = 0.5`, `Mask Value 02 = 0.002`.
+- `AK_Ninja_MI`: `VFX_Tex = Wraith_Strand_Mask_Grayscale`, `Layer_tiling_panner = 1,1,0.05,0.35`,
+  `Emissive Color = 0,0.8,1`.
+- The crystal seams are the blue channel of `AK_Ninja_AEM`; the green channel drives the normal
+  body emissive mask.
+
+AimVal binds the crystal mask to texture slot 4 and the gradient to slot 5 for materials whose
+`kuronamiMaps` is `standard-water` or `black-water`, then scrolls the mask by the instance panner
+and adds the gradient at the smoke intensity. This is the flowing seam paths in
+`build/validation/kuronami-water4`. The exact parent shader math is still an approximation: the
+smoke/mask contrast and the bounding-box mapping are not read from bytecode yet.
+
 ## Performance gate
 
 With the heaviest skin equipped and every VFX level on, the frame time p99 in the range rises by less than 0.15 ms on Ryan's PC versus the default skin.

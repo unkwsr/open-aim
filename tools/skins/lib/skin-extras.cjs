@@ -214,6 +214,30 @@ function copyBlocks(json, bin) {
   return blocks;
 }
 
+function remapMaterials({ work, out, ids, upstream, materials }) {
+  if (!materials) return false;
+  for (const [target, sourceName] of Object.entries(materials.textures || {})) {
+    const source = find(path.join(work, 'actorx'), sourceName);
+    if (source) copy(source, path.join(out, 'aim-viewmodel', target));
+  }
+  const sources = [path.join(out, 'aim-viewmodel'), path.join(upstream, 'app/site/aim-viewmodel')];
+  for (const id of ids) {
+    const folder = sources.find(base => fs.existsSync(path.join(base, id + '.json')));
+    if (!folder) continue;
+    const json = JSON.parse(fs.readFileSync(path.join(folder, id + '.json'), 'utf8'));
+    for (const rule of materials.rules || []) {
+      const pattern = new RegExp(rule.match);
+      for (const entry of json.skinMaterials || []) {
+        if (!pattern.test(entry.name || '')) continue;
+        entry.materialMaps = { ...entry.materialMaps, ...rule.maps };
+      }
+    }
+    fs.mkdirSync(path.join(out, 'aim-viewmodel'), { recursive: true });
+    fs.writeFileSync(path.join(out, 'aim-viewmodel', id + '.json'), JSON.stringify(json));
+  }
+  return true;
+}
+
 function importAttachment({ work, out, ids, attachment, upstream }) {
   if (!attachment || !attachment.glb || !attachment.part) return false;
   const glbFile = find(path.join(work, 'gltf'), path.basename(attachment.glb));
@@ -262,4 +286,4 @@ function importAttachment({ work, out, ids, attachment, upstream }) {
   return true;
 }
 
-module.exports = { importKillBanner, importSounds, importReticle, importAttachment };
+module.exports = { importKillBanner, importSounds, importReticle, remapMaterials, importAttachment };

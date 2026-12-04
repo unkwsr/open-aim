@@ -58,6 +58,8 @@ struct Material {
     glm::vec4 emissive{0};
     // x = emissive mask source: 0 glow.rgb, 1 AEM green, 2 albedo alpha (Kuronami decals).
     glm::vec4 glow_mask{0};
+    // x = Kuronami material mode: 1 standard steel, 2 black steel, 3 standard water, 4 black water.
+    glm::vec4 kuronami{0};
     glm::vec4 surface{1, 0, 0, 0};
     // Iridescent body (1P_Iridescence3): diffuse offset, mask contrast, mask intensity. Zero
     // intensity is off.
@@ -92,6 +94,8 @@ struct Constants {
     glm::vec4 material;
     glm::vec4 emissive;
     glm::vec4 glow_mask;
+    glm::vec4 kuronami;
+    glm::vec4 view_time;
     glm::vec4 surface;
     glm::vec4 iridescence;
     glm::vec4 lighting_flags{0};
@@ -673,6 +677,10 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
                 ? optional_string(spec, "emissiveTexture") : "");
         const auto aem = optional_string(maps, "aoMap");
         const auto kuronami = optional_string(settings, "kuronamiMaps");
+        mat.kuronami.x = kuronami == "standard-steel" ? 1.f
+            : kuronami == "black-steel" ? 2.f
+            : kuronami == "standard-water" ? 3.f
+            : kuronami == "black-water" ? 4.f : 0.f;
         const bool decal_mask = kuronami == "decal";
         const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
             !aem.empty() && !kuronami.empty();
@@ -1374,6 +1382,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.material = group.material.values;
             cb.emissive = group.material.emissive;
             cb.glow_mask = group.material.glow_mask;
+            cb.kuronami = group.material.kuronami;
+            cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
             cb.surface = group.material.surface;
             cb.surface.z = effects ? 1.f : 0.f;
             cb.iridescence = group.material.iridescence;
@@ -1422,6 +1432,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.material = group.material.values;
                 cb.emissive = group.material.emissive;
                 cb.glow_mask = group.material.glow_mask;
+                cb.kuronami = group.material.kuronami;
+                cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
                 cb.surface = group.material.surface;
                 cb.iridescence = group.material.iridescence;
                 apply_arm_tint_and_mask(active_mesh, group);

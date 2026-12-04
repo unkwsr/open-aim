@@ -97,6 +97,10 @@ if (profile.sounds) {
 if (profile.reticle) {
   extrasReport.reticle = extras.importReticle({ work, out, family: profile.family, reticle: profile.reticle });
 }
+if (profile.materials) {
+  extrasReport.materials = extras.remapMaterials({ work, out, ids, upstream,
+    materials: profile.materials });
+}
 if (profile.attachment) {
   extrasReport.attachment = extras.importAttachment({ work, out, ids, upstream,
     attachment: profile.attachment });

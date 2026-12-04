@@ -13,6 +13,8 @@ cbuffer Model : register(b0) {
     float4 material;
     float4 emissive;
     float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha
+    float4 kuronami;  // x: 1 standard steel, 2 black steel, 3 standard water, 4 black water
+    float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
     float4 iridescence;  // mode 1: diffuse offset, contrast, intensity; mode 2: minU, maxU, sheen
     float4 lightingFlags;  // x = valorant_lighting, y = local_count, z = shadows
@@ -174,6 +176,18 @@ float3 display_emission(float3 emitTint, float3 emitMask) {
     return energy * emitMask;
 }
 
+float3 kuronami_water(float3 base, float3 aem, float2 uv) {
+    float crystal = pow(saturate(aem.b), .66);
+    float2 cuv = uv * 1.3 + viewTime.x * float2(.02, .06);
+    float raw = iridescenceMask.Sample(materialSampler, cuv).r;
+    float smoke = smoothstep(.002, .5, raw) * 6.6;
+    float3 grad = iridescenceGradient.Sample(materialSampler, float2(saturate(raw), .5)).rgb;
+    if (kuronami.x > 3.5) {
+        return base + crystal * float3(.10, .12, .16) + base * .34 + grad * smoke * .12;
+    }
+    return base + crystal * 1.75 * float3(.15, .65, 1.20) + base * .46 + grad * smoke;
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
@@ -263,6 +277,10 @@ float4 ps_main(Pixel i) : SV_Target {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
             rgb += armTint.rgb * armRim * .35;
         }
+        if (kuronami.x > 2.5 && kuronami.x < 4.5) {
+            float2 wuv = i.uv + float2(.030, .050) * viewTime.x;
+            rgb = kuronami_water(rgb, glowMap.Sample(materialSampler, wuv).rgb, i.uv);
+        }
         rgb = aces(rgb);
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
@@ -301,6 +319,15 @@ float4 ps_main(Pixel i) : SV_Target {
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
         lit += armTint.rgb * armRim * .35;
+    }
+    if (kuronami.x > .5 && kuronami.x < 2.5) {
+        float2 wuv = i.uv + float2(.015, .025) * viewTime.x;
+        float crystal = pow(saturate(glowMap.Sample(materialSampler, wuv).b), .66);
+        lit += crystal * (kuronami.x < 1.5 ? float3(.10, .38, .70) : float3(.04, .06, .09));
+    }
+    if (kuronami.x > 2.5 && kuronami.x < 4.5) {
+        float2 wuv = i.uv + float2(.030, .050) * viewTime.x;
+        lit = kuronami_water(lit, glowMap.Sample(materialSampler, wuv).rgb, i.uv);
     }
     return float4(srgb(lit), color.a);
 }
