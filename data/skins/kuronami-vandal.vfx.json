@@ -9,6 +9,10 @@
   "levels": {
     "base": [],
     "vfx": [
+      "body-water",
+      "equip-wave-02",
+      "equip-wave-05",
+      "equip-trail-01",
       "idle-shimmer",
       "equip-water",
       "equip-water-back",
@@ -23,12 +27,515 @@
       "reload-shuriken",
       "reload-mag",
       "reload-charge",
+      "inspect-wave-01",
+      "inspect-wave-02",
+      "inspect-wave-03",
       "inspect-swirl",
       "inspect-shuriken"
     ],
     "finisher": []
   },
   "effects": {
+    "body-water": {
+      "type": "mesh",
+      "mesh": "water-shell",
+      "bone": "Root",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        1.06,
+        1.06,
+        1.06
+      ],
+      "alpha": 0.3,
+      "cull": "back",
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2.5,
+            1.8
+          ],
+          "scroll": [
+            0.05,
+            0.25
+          ],
+          "power": 1.1
+        },
+        {
+          "texture": "kuronami-vandal-vfx-liquid-wave.png",
+          "scale": [
+            4,
+            3
+          ],
+          "scroll": [
+            -0.1,
+            0.9
+          ],
+          "power": 0.5,
+          "multiply": false
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-liquid-distort.png",
+        "scale": [
+          2,
+          1.5
+        ],
+        "scroll": [
+          0.15,
+          -0.3
+        ],
+        "strength": 0.05
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.7,
+            1.2,
+            2
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.385,
+            0.66,
+            2.7
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.19,
+            2.28,
+            5
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.21,
+            0.12,
+            0.18
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 1.35
+    },
+    "equip-wave-02": {
+      "type": "mesh",
+      "mesh": "equip-wave-02",
+      "bone": "Root",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.7,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.54,
+            1
+          ],
+          "scroll": [
+            1,
+            0
+          ],
+          "power": 1
+        },
+        {
+          "texture": "kuronami-vandal-vfx-mage-water.png",
+          "scale": [
+            0.4,
+            0.8
+          ],
+          "scroll": [
+            1,
+            0
+          ],
+          "power": 0.8,
+          "multiply": false
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1.33,
+            1.84,
+            2.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.7315000000000002,
+            1.0120000000000002,
+            2.9700000000000006
+          ]
+        },
+        "v2": {
+          "rgb": [
+            2.261,
+            3.496,
+            5.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.399,
+            0.18400000000000002,
+            0.198
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.5
+    },
+    "equip-wave-05": {
+      "type": "mesh",
+      "mesh": "equip-wave-05",
+      "bone": "Root",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.65,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.54,
+            1
+          ],
+          "scroll": [
+            1,
+            0
+          ],
+          "power": 1
+        },
+        {
+          "texture": "kuronami-vandal-vfx-mage-water.png",
+          "scale": [
+            0.4,
+            0.8
+          ],
+          "scroll": [
+            1,
+            0
+          ],
+          "power": 0.8,
+          "multiply": false
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1.33,
+            1.84,
+            2.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.7315000000000002,
+            1.0120000000000002,
+            2.9700000000000006
+          ]
+        },
+        "v2": {
+          "rgb": [
+            2.261,
+            3.496,
+            5.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.399,
+            0.18400000000000002,
+            0.198
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.5
+    },
+    "equip-trail-01": {
+      "type": "mesh",
+      "mesh": "equip-trail-01",
+      "bone": "Root",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.6,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.54,
+            1
+          ],
+          "scroll": [
+            1,
+            0
+          ],
+          "power": 1
+        },
+        {
+          "texture": "kuronami-vandal-vfx-mage-water.png",
+          "scale": [
+            0.4,
+            0.8
+          ],
+          "scroll": [
+            1,
+            0
+          ],
+          "power": 0.7,
+          "multiply": false
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1.33,
+            1.84,
+            2.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.7315000000000002,
+            1.0120000000000002,
+            2.9700000000000006
+          ]
+        },
+        "v2": {
+          "rgb": [
+            2.261,
+            3.496,
+            5.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.399,
+            0.18400000000000002,
+            0.198
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.6
+    },
+    "inspect-wave-01": {
+      "type": "mesh",
+      "mesh": "inspect-wave-01",
+      "bone": "Root",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.55,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.54,
+            1
+          ],
+          "scroll": [
+            0.6,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1.33,
+            1.84,
+            2.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.7315000000000002,
+            1.0120000000000002,
+            2.9700000000000006
+          ]
+        },
+        "v2": {
+          "rgb": [
+            2.261,
+            3.496,
+            5.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.399,
+            0.18400000000000002,
+            0.198
+          ]
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 3.4
+    },
+    "inspect-wave-02": {
+      "type": "mesh",
+      "mesh": "inspect-wave-02",
+      "bone": "Root",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.5,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.54,
+            1
+          ],
+          "scroll": [
+            0.5,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1.33,
+            1.84,
+            2.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.7315000000000002,
+            1.0120000000000002,
+            2.9700000000000006
+          ]
+        },
+        "v2": {
+          "rgb": [
+            2.261,
+            3.496,
+            5.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.399,
+            0.18400000000000002,
+            0.198
+          ]
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 3.4
+    },
+    "inspect-wave-03": {
+      "type": "mesh",
+      "mesh": "inspect-wave-03",
+      "bone": "Root",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.5,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.54,
+            1
+          ],
+          "scroll": [
+            0.7,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1.33,
+            1.84,
+            2.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.7315000000000002,
+            1.0120000000000002,
+            2.9700000000000006
+          ]
+        },
+        "v2": {
+          "rgb": [
+            2.261,
+            3.496,
+            5.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.399,
+            0.18400000000000002,
+            0.198
+          ]
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 3.4
+    },
     "idle-shimmer": {
       "type": "sprite",
       "bone": "Muzzle",

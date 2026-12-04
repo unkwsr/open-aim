@@ -92,6 +92,35 @@ and adds the gradient at the smoke intensity. This is the flowing seam paths in
 `build/validation/kuronami-water4`. The exact parent shader math is still an approximation: the
 smoke/mask contrast and the bounding-box mapping are not read from bytecode yet.
 
+## Kuronami skin VFX meshes
+
+The body water above is only the crystal material on the gun mesh. The skin also declares separate
+meshes in `Levels/AK_Ninja_Lv3_Skin.json` under `VFX Meshes`:
+
+- `AK_Ninja_VFXWater` with `AK_Ninja_Liquid_MI`, attached to `Root`, offset 0, rotation
+  Pitch 90 / Yaw -90 / Roll -180, scale 1. The extracted asset lives at
+  `Materials/Ninja_Water/AK_Ninja_VFXWater.glb`. It is a gun-length water volume, not a particle.
+  In AimVal it is packed as the `water-shell` VFX mesh and drawn on equip. The component rotation
+  from the skin JSON is not used because the glTF vertices are already in the gun's axes.
+- The equip and inspect water waves are Cascade mesh particles, not camera-facing cards. Their
+  models are named in `FXC_AK_Ninja_Equip_Lv3` and `FXC_AK_Ninja_Inspect_Lv3` and include
+  `Ninja_AK_Wave_Mesh2_G_01..05`, `Ninja_AK_WaveTrail_new_*` and
+  `Ninja_AK_Inspect_Second_Wave_Mesh*`. `tools/skins/lib/mesh-vfx.cjs` reads
+  `ParticleModuleTypeDataMesh`, resolves the exact `systemPath`, and packs those glTF meshes.
+  Cascade stores mesh rotation in turns, so multiply it by 360 before writing the descriptor.
+- A mesh extracted from the gun is in bind pose. Move its vertices into the effect bone's frame
+  before packing (`boneLocal` in `tools/skins/lib/ninja-vfx.cjs`). Without that the skeleton root
+  transform rotates the mesh away from the gun.
+
+Two things still separate the port from the reference: the FXC timelines are not decoded, so the
+water appear, dissolve, scan and wave direction curves are not sampled, and the parent
+`_Core/Materials/SpecialMaterials/Ninja` materials are needed for the exact liquid and crystal
+math. The profile now extracts that folder and `_Core/Materials/SpecialMaterials/Tiger`.
+
+When iterating on a descriptor, remember that the client reads `data/skins` from its build output,
+not from the repository root. Rebuild, or copy `data/skins/<family>.vfx.json` and `registry.json`
+into `build/dev/apps/client/data/skins` before taking a capture.
+
 ## Performance gate
 
 With the heaviest skin equipped and every VFX level on, the frame time p99 in the range rises by less than 0.15 ms on Ryan's PC versus the default skin.

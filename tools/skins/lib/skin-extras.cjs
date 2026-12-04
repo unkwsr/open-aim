@@ -286,4 +286,5 @@ function importAttachment({ work, out, ids, attachment, upstream }) {
   return true;
 }
 
-module.exports = { importKillBanner, importSounds, importReticle, remapMaterials, importAttachment };
+module.exports = { importKillBanner, importSounds, importReticle, remapMaterials, importAttachment,
+  worldOf };

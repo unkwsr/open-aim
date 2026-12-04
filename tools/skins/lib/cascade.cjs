@@ -57,6 +57,7 @@ function emitters(document) {
       };
       add(lod.Properties?.RequiredModule);
       add(lod.Properties?.SpawnModule);
+      add(lod.Properties?.TypeDataModule);
       for (const ref of lod.Properties?.Modules || []) add(ref);
 
       const required = modules.get('Required') || {};
@@ -132,10 +133,10 @@ function fxcParticles(document) {
       add(attach, system?.AssetPathName,
         vector(transform?.Translation), rotator(transform?.Rotation));
     }
-    if (properties.SmokeEffect?.ObjectName) {
-      const name = String(properties.SmokeEffect.ObjectName).split("'")[1] ||
-        properties.SmokeEffect.ObjectName;
-      add('Root', name);
+    if (properties.SmokeEffect?.ObjectPath || properties.SmokeEffect?.ObjectName) {
+      // Keep the package path so the caller can load the exact system instead of the first file
+      // with a matching name (which can be a chroma variant).
+      add('Root', properties.SmokeEffect.ObjectPath || properties.SmokeEffect.ObjectName);
     }
   }
   return result;

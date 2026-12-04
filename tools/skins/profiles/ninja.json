@@ -4,7 +4,11 @@
   "weapon": "vandal",
   "work": "_work/ninja",
   "extract": {
-    "packages": "Equippables/Guns/Rifles/AK/Ninja/",
+    "packages": [
+      "Equippables/Guns/Rifles/AK/Ninja/",
+      "Equippables/_Core/Materials/SpecialMaterials/Ninja/",
+      "Equippables/_Core/Materials/SpecialMaterials/Tiger/"
+    ],
     "sounds": "Play_Wp_AK47_Ninja_|Play_UI_KillBanner_Ninja_"
   },
   "generator": "lib/ninja-vfx.cjs",

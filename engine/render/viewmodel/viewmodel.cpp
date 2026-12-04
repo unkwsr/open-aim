@@ -371,9 +371,6 @@ void write_placement_diag(const char* path, const Rig& gun, const std::vector<gl
             << angle_degrees(axis, barrel) << '\n';
     }
     for (const auto& placement : placements) {
-        if (!placement.effect.starts_with("muzzle")) {
-            continue;
-        }
         const auto delta = placement.center - muzzle_origin;
         out << "diag effect=" << placement.effect << " bone=" << placement.bone
             << " active=" << (placement.active ? 1 : 0) << " life=" << std::fixed
@@ -381,6 +378,9 @@ void write_placement_diag(const char* path, const Rig& gun, const std::vector<gl
             << vector_text(placement.center) << " long_axis=" << vector_text(placement.long_axis)
             << " delta_from_muzzle=" << vector_text(delta) << " long_axis_barrel_angle="
             << std::setprecision(1) << angle_degrees(placement.long_axis, barrel) << '\n';
+        if (!placement.effect.starts_with("muzzle")) {
+            continue;
+        }
         // Reproduce the shader's billboard so the quad can be compared with the rendered flame.
         // A sprite projects an axis locked long axis into the camera facing plane; a beam does not.
         const auto eye = glm::normalize(placement.center);
