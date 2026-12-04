@@ -640,10 +640,33 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto skin = select_drill_skin(root, {weapon.begin(), weapon.end()},
                                                 {selected.begin(), selected.end()});
             if (skin.pack.empty()) continue;
-            slot_skins[slot] = skin;
-            slot_viewmodels[slot] = std::make_shared<av::Viewmodel>(
-                renderer.device(), skin.pack, root, skin.id);
-            slot_viewmodels[slot]->prepare(renderer.target(), renderer.width(), renderer.height());
+            const auto load_slot_pack = [&](const DrillSkin& candidate) {
+                slot_skins[slot] = candidate;
+                slot_viewmodels[slot] = std::make_shared<av::Viewmodel>(
+                    renderer.device(), candidate.pack, root, candidate.id);
+                slot_viewmodels[slot]->prepare(renderer.target(), renderer.width(), renderer.height());
+            };
+            try {
+                load_slot_pack(skin);
+            } catch (const std::exception& error) {
+                av::log(av::LogLevel::warning,
+                        std::format("Viewmodel pack {} failed to load for slot {}: {}",
+                                    skin.pack.string(), slot, error.what()));
+                slot_skins[slot] = {};
+                slot_viewmodels[slot].reset();
+                const auto fallback = select_drill_skin(root, {weapon.begin(), weapon.end()}, L"");
+                if (!fallback.pack.empty() && fallback.pack != skin.pack) {
+                    try {
+                        load_slot_pack(fallback);
+                    } catch (const std::exception& fallback_error) {
+                        av::log(av::LogLevel::warning,
+                                std::format("Default viewmodel pack {} failed to load for slot {}: {}",
+                                            fallback.pack.string(), slot, fallback_error.what()));
+                        slot_skins[slot] = {};
+                        slot_viewmodels[slot].reset();
+                    }
+                }
+            }
         }
     };
     const auto preload_viewmodels = [&](const DrillSession& session) {
@@ -1040,8 +1063,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill_skin = select_drill_skin(root,
                                 options.viewmodel.empty() ? weapon : selected, selected);
                             if (!drill_skin.pack.empty()) {
-                                viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
-                                    drill_skin.pack, root, drill_skin.id);
+                                try {
+                                    viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
+                                        drill_skin.pack, root, drill_skin.id);
+                                } catch (const std::exception& error) {
+                                    av::log(av::LogLevel::warning,
+                                            std::format("Viewmodel pack {} failed to load: {}",
+                                                        drill_skin.pack.string(), error.what()));
+                                    drill_skin = select_drill_skin(root,
+                                        options.viewmodel.empty() ? weapon : selected, L"");
+                                    viewmodel.reset();
+                                    if (!drill_skin.pack.empty()) {
+                                        try {
+                                            viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
+                                                drill_skin.pack, root, drill_skin.id);
+                                        } catch (const std::exception& fallback_error) {
+                                            av::log(av::LogLevel::warning,
+                                                    std::format("Default viewmodel pack {} failed to load: {}",
+                                                                drill_skin.pack.string(), fallback_error.what()));
+                                            drill_skin = {};
+                                            viewmodel.reset();
+                                        }
+                                    }
+                                }
                             }
                             crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
                         });

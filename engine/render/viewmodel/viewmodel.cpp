@@ -742,62 +742,109 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     };
 
     // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
+    const auto optional_string = [](const json& obj, std::string_view key,
+                                    std::string fallback = {}) -> std::string {
+        if (!obj.is_object()) {
+            return fallback;
+        }
+        const auto it = obj.find(key);
+        if (it == obj.end() || it->is_null()) {
+            return fallback;
+        }
+        return it->get<std::string>();
+    };
+    const auto optional_bool = [](const json& obj, std::string_view key, bool fallback) -> bool {
+        if (!obj.is_object()) {
+            return fallback;
+        }
+        const auto it = obj.find(key);
+        if (it == obj.end() || it->is_null()) {
+            return fallback;
+        }
+        return it->get<bool>();
+    };
+    const auto optional_float = [](const json& obj, std::string_view key, float fallback) -> float {
+        if (!obj.is_object()) {
+            return fallback;
+        }
+        const auto it = obj.find(key);
+        if (it == obj.end() || it->is_null()) {
+            return fallback;
+        }
+        return it->get<float>();
+    };
     const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
         std::vector<Material> result;
         for (const auto& settings : overrides) {
             Material& mat = result.emplace_back();
-            mat.transparent = settings.value("alphaMode", "") == "BLEND";
-            const auto emit = settings.value("emissiveFactor", std::array{0.f, 0.f, 0.f});
-            mat.emissive = {emit[0], emit[1], emit[2], settings.value("alphaCutoff", 0.f)};
-            if (settings.contains("baseColorFactor")) {
-                mat.tint = vector4(settings.at("baseColorFactor"));
+            mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
+            const auto emit_it = settings.find("emissiveFactor");
+            const auto emit = (emit_it != settings.end() && emit_it->is_array())
+                ? emit_it->get<std::array<float, 3>>()
+                : std::array{0.f, 0.f, 0.f};
+            mat.emissive = {emit[0], emit[1], emit[2], optional_float(settings, "alphaCutoff", 0.f)};
+            if (const auto base_it = settings.find("baseColorFactor");
+                base_it != settings.end() && !base_it->is_null()) {
+                mat.tint = vector4(*base_it);
             }
-            mat.values.x = settings.value("normalScale", 1.f);
-            mat.values.y = settings.value("normalScaleY", mat.values.x);
-            mat.values.z = settings.value("roughness", is_arms ? .85f : .52f);
-            mat.values.w = settings.value("metalness", is_arms ? 0.f : .15f);
+            mat.values.x = optional_float(settings, "normalScale", 1.f);
+            mat.values.y = optional_float(settings, "normalScaleY", mat.values.x);
+            mat.values.z = optional_float(settings, "roughness", is_arms ? .85f : .52f);
+            mat.values.w = optional_float(settings, "metalness", is_arms ? 0.f : .15f);
             if (!is_arms) {
                 mat.surface.x = settings.empty() ? .45f : 1.f;
                 mat.surface.y = .45f;
             }
-            const auto maps = settings.value("materialMaps", json::object());
+            const auto maps_it = settings.find("materialMaps");
+            const json maps = (maps_it != settings.end() && maps_it->is_object())
+                ? *maps_it
+                : json::object();
             const auto sigil = settings.find("sigilSurface");
-            if (sigil != settings.end()) {
+            const bool has_sigil = sigil != settings.end() && sigil->is_object();
+            if (has_sigil) {
                 mat.surface.w = 1.f;
                 const auto gain = sigil->at("emission").get<float>();
                 mat.emissive = {gain, gain, gain, mat.emissive.w};
-                mat.surface.y = settings.value("envMapIntensity", .45f);
+                mat.surface.y = optional_float(settings, "envMapIntensity", .45f);
             }
-            const auto color = maps.value("map", settings.value("colorMap",
-                settings.value("baseColorTexture", true) ? spec.value("texture", "") : ""));
-            const auto normal = maps.value("normalMap", settings.value("normalMap",
-                settings.value("normalTexture", true) ? spec.value("normalTexture", "") : ""));
-            const auto orm = maps.value("roughnessMap", settings.value("ormMap",
-                settings.value("ormTexture", true) ? spec.value("ormTexture", "") : ""));
-            const auto glow = sigil != settings.end() ? maps.at("aoMap").get<std::string>()
-                : maps.value("emissiveMap", settings.value("emissiveTexture", true)
-                    ? spec.value("emissiveTexture", "") : "");
-            if (settings.contains("iridescence")) {
-                const auto& iridescence = settings.at("iridescence");
+            const auto color = optional_string(maps, "map",
+                optional_string(settings, "colorMap",
+                    optional_bool(settings, "baseColorTexture", true)
+                        ? optional_string(spec, "texture") : ""));
+            const auto normal = optional_string(maps, "normalMap",
+                optional_string(settings, "normalMap",
+                    optional_bool(settings, "normalTexture", true)
+                        ? optional_string(spec, "normalTexture") : ""));
+            const auto orm = optional_string(maps, "roughnessMap",
+                optional_string(settings, "ormMap",
+                    optional_bool(settings, "ormTexture", true)
+                        ? optional_string(spec, "ormTexture") : ""));
+            const auto glow = has_sigil ? optional_string(maps, "aoMap")
+                : optional_string(maps, "emissiveMap",
+                    optional_bool(settings, "emissiveTexture", true)
+                        ? optional_string(spec, "emissiveTexture") : "");
+            if (const auto iri_it = settings.find("iridescence");
+                iri_it != settings.end() && iri_it->is_object()) {
+                const auto& iridescence = *iri_it;
                 if (iridescence.value("mode", 1) == 2) {
-                    mat.iridescence = {iridescence.value("minU", .77f),
-                                       iridescence.value("maxU", .83f),
-                                       iridescence.value("sheen", .03f), 2.f};
+                    mat.iridescence = {optional_float(iridescence, "minU", .77f),
+                                       optional_float(iridescence, "maxU", .83f),
+                                       optional_float(iridescence, "sheen", .03f), 2.f};
                 } else {
-                    const float intensity = iridescence.value("intensity", 0.f);
-                    mat.iridescence = {iridescence.value("diffuseOffset", 0.f),
-                                       iridescence.value("contrast", 1.f),
+                    const float intensity = optional_float(iridescence, "intensity", 0.f);
+                    mat.iridescence = {optional_float(iridescence, "diffuseOffset", 0.f),
+                                       optional_float(iridescence, "contrast", 1.f),
                                        intensity, intensity > 0 ? 1.f : 0.f};
                 }
             }
-            const bool linear_glow = sigil != settings.end() || glow.find("-orm.") != std::string::npos;
+            const bool linear_glow = has_sigil || glow.find("-orm.") != std::string::npos;
             const std::array<const ViewTexture*, 6> bound{
                 &texture(color, true, {255, 255, 255, 255}),
                 &texture(normal, false, {128, 128, 255, 255}),
                 &texture(orm, false, {255, 255, 255, 255}),
                 &texture(glow, !linear_glow, {255, 255, 255, 255}),
-                &texture(maps.value("iridescenceMask", ""), false, {0, 0, 0, 255}),
-                &texture(maps.value("iridescenceGradient", ""), true, {255, 255, 255, 255})};
+                &texture(optional_string(maps, "iridescenceMask"), false, {0, 0, 0, 255}),
+                &texture(optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
             for (std::size_t slot = 0; slot < bound.size(); ++slot) {
                 mat.textures[slot] = bound[slot]->legacy.Get();
                 mat.valorant_textures[slot] = bound[slot]->enhanced();

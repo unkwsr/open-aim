@@ -1,14 +1,19 @@
 #include "viewmodel/fpgraph.hpp"
 #include "viewmodel/procedural.hpp"
+#include "viewmodel/viewmodel.hpp"
 #include "../client/drill_session.hpp"
 
 #include "av/assets/pack.hpp"
 #include "av/core/json.hpp"
 
+#include <d3d11.h>
 #include <doctest/doctest.h>
+#include <wrl/client.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <numbers>
 
 TEST_CASE("fpgraph matches upstream bone transforms")
@@ -315,4 +320,69 @@ TEST_CASE("DrillSession interpolates sub-tick alpha between 0 and 1")
     const auto v1 = session.weapon_view(1.0);
     CHECK(v1.seconds > v0.seconds);
     CHECK(v_mid.seconds == doctest::Approx(0.5f * (v0.seconds + v1.seconds)));
+}
+
+TEST_CASE("Viewmodel treats null materialMaps entries as absent")
+{
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, &context)));
+
+    // 3 verts * (12 + 12 + 8 + 4 + 4) + 3 indices * 2 = 126 bytes per mesh.
+    constexpr std::size_t mesh_bytes = 3 * (12 + 12 + 8 + 4 + 4) + 6;
+    std::vector<std::byte> bin(mesh_bytes * 2);
+    const auto write_indices = [&](std::size_t offset) {
+        const std::array<std::uint16_t, 3> idx{0, 1, 2};
+        std::memcpy(bin.data() + offset + mesh_bytes - 6, idx.data(), sizeof(idx));
+    };
+    write_indices(0);
+    write_indices(mesh_bytes);
+
+    const nlohmann::json manifest = {
+        {"toViewQuat", {0.0, 0.0, 0.0, 1.0}},
+        {"camera", {0.0, 0.0, 0.0}},
+        {"attach", {{"bone", "R_WeaponPoint"}, {"q", {0.0, 0.0, 0.0, 1.0}}}},
+        {"gun", {
+            {"verts", 3}, {"tris", 1},
+            {"skeleton", {{"names", {"Root"}}, {"parents", {-1}}, {"t", {0, 0, 0}}, {"q", {0, 0, 0, 1}}}},
+            {"groups", {{{"start", 0}, {"count", 3}, {"materialIndex", 0}},
+                        {{"start", 0}, {"count", 3}, {"materialIndex", 1}}}}
+        }},
+        {"arms", {
+            {"verts", 3}, {"tris", 1},
+            {"skeleton", {{"names", {"R_WeaponPoint"}}, {"parents", {-1}}, {"t", {0, 0, 0}}, {"q", {0, 0, 0, 1}}}}
+        }},
+        {"anims", nlohmann::json::object()},
+        {"offsets", {{"gun.mesh", {0, mesh_bytes}}, {"arms.mesh", {mesh_bytes, mesh_bytes}}}},
+        {"skinMaterials", {
+            {{"alphaMode", "OPAQUE"}, {"materialMaps", {
+                {"map", nullptr}, {"normalMap", nullptr}, {"roughnessMap", nullptr},
+                {"metalnessMap", nullptr}, {"aoMap", nullptr}
+            }}},
+            {{"alphaMode", "BLEND"}, {"materialMaps", {
+                {"roughnessMap", nullptr}, {"metalnessMap", nullptr}, {"aoMap", nullptr},
+                {"emissiveMap", nullptr}, {"iridescenceMask", nullptr}, {"iridescenceGradient", nullptr}
+            }}}
+        }}
+    };
+    const auto text = manifest.dump();
+    std::vector<std::byte> json_bytes(text.size());
+    std::memcpy(json_bytes.data(), text.data(), text.size());
+
+    av::assets::Pack pack;
+    pack.blobs.push_back({"aim-viewmodel/null-maps-test.json", std::move(json_bytes)});
+    pack.blobs.push_back({"aim-viewmodel/null-maps-test.bin", std::move(bin)});
+
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto pack_path = std::filesystem::path(AV_TEST_SCRATCH) /
+        ("null-maps-viewmodel-" + std::to_string(suffix) + ".pack");
+    std::filesystem::create_directories(pack_path.parent_path());
+    av::assets::write_pack(pack_path, pack);
+
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    CHECK_NOTHROW(av::Viewmodel(gpu.Get(), pack_path, source, "null-maps-test"));
+
+    std::error_code ignored;
+    std::filesystem::remove(pack_path, ignored);
 }
