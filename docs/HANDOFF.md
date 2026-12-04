@@ -93,6 +93,7 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Added `scenes` (`0`, `50`, `100`, `200`) to `services/lobby/lobby.mjs`, `tools/server/rooms.mjs`, and `MapCache::create` (`duels-<weapon>-<scenes>`).
 - Fixed audit findings: pausing during `death` shifts `deathTick` alongside `nextFreeze` to preserve the 256-tick gap (`duels.cpp`); solo rooms commit a skip on seat 0's vote (`DuelRoom::set_solo`); `Rooms::step` keeps a room open past `emptyRoomTimeout` (60 s) up to `duelLoadTimeout` (90 s) while a joined client is in `DuelPhase::loading`.
 - Checks: `aimval_tests.exe -tc="*Duel*,*UDP*,*lobby*,*server*,*OnlineSession*,*mode_presentation*"` passed 42 of 42 (196,922 assertions), including 300-draw 14-scene deck/sides/single-scene/mid-cycle-edit, disk fallback, invalid scene skip by ID, 32-bit score snapshot roundtrip, death pause 256-tick gap, solo skip, and >60 s loading room retention. `node --test services/lobby/test/lobby.test.js` passed 10 of 10.
+- Audit: round 1 failed on cold-start error propagation (`"No playable scenes on this map"`), an ETag nit when `cache.json` is deleted while `.etag` remains, and three deck/edit test assertions. Fixed in `1326ab2` (`NoPlayableScenes` -> `Kind::roomError` -> `NO_PLAYABLE_SCENES` -> HTTP 503 `"No playable scenes on this map"`, ETag gated on both `cache` and `.etag` existing, final 6-draw membership, moved-scene coordinates, and empty-revision retention; 44/44 C++ tests and 11/11 lobby tests pass). Round 2 audit: pass.
 
 ### D1b Own skin in Duels
 
