@@ -13,7 +13,7 @@ The build plan for one unattended night on AimVal as a whole. Duels design detai
 
 - One worktree per worker (`tools\worktree-setup.ps1`), split by the file owners below. Merge each verified worker into `main` as soon as it finishes, copy its captures out, then remove its worktree, folder and branch.
 - `apps/client/frame_loop.cpp` is touched by several items. Only one worker edits it at a time, in run list order.
-- Workers run their build, the tests they touched, one inspected capture for a visible change and `tools\check.ps1 -Fast`. A change to `engine/sim`, movement, collision, netcode or traces also runs `ctest --preset dev -L slow`. The lead runs the full `tools\check.ps1` once on the merged tree at the end.
+- Implementation workers build and run only the unit tests they touched. A test worker on a cheap model runs everything else: `tools\check.ps1 -Fast`, `ctest --preset dev -L slow` after a change to `engine/sim`, movement, collision, netcode or traces, smoke runs, netbot matrices, captures and the inspection report for each capture. The final full `tools\check.ps1` on the merged tree also goes to a test worker, and the lead reads its report.
 - Every A/B choice sits behind a switch, and the lead picks from the measurement.
 - Never push, publish Dev, deploy the lobby service or restart a service unless the run prompt says so. Without that, D1 stops at a local install check and the deploy steps go on the morning list.
 - Never start VALORANT, the Riot Client or Vanguard.
@@ -26,15 +26,15 @@ The build plan for one unattended night on AimVal as a whole. Duels design detai
 |---|---|---|
 | Net | A1 to A4, D3, D6, server side of D7, D14 | `engine/net`, `apps/server`, `apps/netbot`, `tools/server` |
 | Lobby | Lobby side of A1, A2 and M1, D10 | `services/lobby` |
-| Online client | Client side of D7, D8, D9, D11, M2 | `apps/client/online_session.*`, the online branch of `frame_loop.cpp`, `engine/audio`, `apps/client/overlay.*` |
+| Online client | P1, client side of D7, D8, D9, D11, M2 | `apps/client/online_session.*`, `apps/client/drill_session.*`, `apps/client/drill_audio.*`, `frame_loop.cpp`, `engine/audio`, `apps/client/overlay.*`, `docs/MODES.md` |
 | Menus | Client side of M1, D10 and D11 screens, combat report screen | `game/screens`, `apps/client/menus.*` |
 | Render | D4, D5, combat report assets | `engine/render`, `tools/skins`, `content-src` |
 | Safety | V1 | `engine/platform`, `engine/input`, `engine/latency`, `apps/launcher`, `apps/setup`, `apps/installer_common`, `game/services/valorant_import.cpp`, `tools/check.ps1` |
 
 ## Workers and audits
 
-- Worker models: the lead's private routing rule for overnight runs sets the order of models, from best to last. A worker moves down one step only when the current model's usage is out, never for speed or cost. Every new item starts again at the top of the order, and the lead checks the usage of the higher models before each launch, so the run goes back to the best model as soon as its usage returns.
-- Audit gate: after each numbered item merges, a separate reviewer at high effort, the strongest model the lead has and never the worker that built the item, audits the diff, the checks and the captures against the item's Done line and the D item it implements. The lead fixes or re-delegates every confirmed finding, and the next item in that track starts only after the audit passes. The audit result goes into HANDOFF.md under the item.
+- Worker models: the lead's private routing rule for overnight runs sets the order of models, from best to last. A worker moves down one step only when the current model's usage is out, never for speed or cost. Every new item starts again at the top of the order, and the lead checks the usage of the higher models before each launch, so the run goes back to the best model as soon as its usage returns. The same rule names the cheap test models, so implementation usage goes to code.
+- Audit gate: after each numbered item merges, a separate reviewer at high effort, the strongest model the lead has and never the worker that built the item, audits the diff, the checks and the captures against the item's Done line, the D item it implements and the all-modes matrix from P1. The lead fixes or re-delegates every confirmed finding, and the next item in that track starts only after the audit passes. The audit result goes into HANDOFF.md under the item.
 - A worker commits after each finished item, so a usage limit never loses work. Before re-delegating after a limit, the lead checks the stopped worker's worktree for commits and reports.
 
 ## Run list
@@ -47,29 +47,54 @@ Items run in this order within each track. Track 2 runs in parallel with track 1
 | 2 | A2 Session lifecycle | 1 | Net, Lobby |
 | 3 | A3 Event wire format and packet budget | 1 | Net |
 | 4 | A4 Scene state machine and scene lists | 1 | Net |
-| 5 | D1 local part (versions in the client, local install check) | 1 | Online client |
-| 6 | D1b Own skin in Duels | 1 | Online client |
-| 7 | D2 and D3 Website scenes, deck, sides, session length | 1 | Net |
-| 8 | D4 KAY/O tints on the existing models | 1 | Render |
-| 9 | D5 on the existing gait and gun path | 1 | Render |
-| 10 | D6 Opponent sync, buffering, sight checks, minimap | 1 | Net, Online client |
-| 11 | D7 Combat events and feedback | 1 | Net, Online client |
-| 12 | D9 first slice: volume, own cues, enemy gunfire and footsteps | 1 | Online client |
-| 13 | D8 Death and transition with combat report data | 1 | Online client |
-| 14 | D11 basic overlay (Settings and Leave) | 1 | Menus |
-| 15 | D10 Lobby and host settings | 1 | Lobby, Menus |
-| 16 | D14 Reconnect and leave | 1 | Net |
-| 17 | D12 Flag scene and skip vote | 1 | Net, Menus |
-| 18 | D13 Stats and history | 1 | Net, Menus |
-| 19 | D11 host tools: map change, pause, back to lobby, end session | 1 | Net, Menus |
-| 20 | D9 announcer and spatial reference work | 1 | Online client |
-| 21 | D5 extracted rigs and every tint capture of D4 | 1 | Render |
-| 22 | M2 Network RTT next to Client FPS | 2 | Online client (overlay only) |
-| 23 | V1 VALORANT coexistence | 2 | Safety |
-| 24 | M1 Duels panel on the main menu | 2 | Menus, Lobby |
-| 25 | D8 combat report screen, 1:1 from the game's HUD assets | 2 | Menus, Render |
+| 5 | P1 All-modes parity: shared presentation, matrix and check | 1 | Online client |
+| 6 | D1 local part (versions in the client, local install check) | 1 | Online client |
+| 7 | D1b Own skin in Duels | 1 | Online client |
+| 8 | D2 and D3 Website scenes, deck, sides, session length | 1 | Net |
+| 9 | D4 KAY/O tints on the existing models | 1 | Render |
+| 10 | D5 on the existing gait and gun path | 1 | Render |
+| 11 | D6 Opponent sync, buffering, sight checks, minimap | 1 | Net, Online client |
+| 12 | D7 Combat events and feedback | 1 | Net, Online client |
+| 13 | D9 first slice: volume, own cues, enemy gunfire and footsteps | 1 | Online client |
+| 14 | D8 Death and transition with combat report data | 1 | Online client |
+| 15 | D11 basic overlay (Settings and Leave) | 1 | Menus |
+| 16 | D10 Lobby and host settings | 1 | Lobby, Menus |
+| 17 | D14 Reconnect and leave | 1 | Net |
+| 18 | D12 Flag scene and skip vote | 1 | Net, Menus |
+| 19 | D13 Stats and history | 1 | Net, Menus |
+| 20 | D11 host tools: map change, pause, back to lobby, end session | 1 | Net, Menus |
+| 21 | D9 announcer and spatial reference work | 1 | Online client |
+| 22 | D5 extracted rigs and every tint capture of D4 | 1 | Render |
+| 23 | M2 Network RTT next to Client FPS | 2 | Online client (overlay only) |
+| 24 | V1 VALORANT coexistence | 2 | Safety |
+| 25 | M1 Duels panel on the main menu | 2 | Menus, Lobby |
+| 26 | D8 combat report screen, 1:1 from the game's HUD assets | 2 | Menus, Render |
 
-Steps 1 to 14 plus M2 are the first friend test slice on one map. Steps 15 to 21 run if time is left.
+Steps 1 to 15 plus M2 are the first friend test slice on one map. Steps 16 to 22 run if time is left.
+
+## P1 All-modes parity
+
+Ryan (2026-12-03): every mode feels the same in every feature that makes sense there, movement, sounds, HUD, viewmodel, effects and settings included. This also covers every feature added later.
+
+- Shared presentation: drills and online sessions feed one presentation step (HUD values, crosshair movement and firing error, hit feedback, shot effects, kill banner, `DrillAudio` cues, weapon slots and per-slot skins, result recording) instead of the two copies in `frame_loop.cpp` (drill branch `:1113` to `:1236`, online branch `:1237` to `:1330`). A new feature lands there once and reaches every mode. D7, D9 and D13 build on this step instead of adding online-only code.
+- Matrix: `docs/MODES.md` lists every player-facing feature (the rows of `docs/parity/parity.json` plus every Settings control) against drills, Creator play, solo Duels, online Duels and PvP rooms, each cell shared, missing (with the item that adds it) or not applicable with the reason. Every audit gate checks the item against it, and a new feature adds its row.
+- Check: a ctest drives a drill and a solo Duel with the same short action script (walk, run, jump, land, crouch, reload, switch weapons, fire, hit) and compares their presentation logs. Both must show the same cue names, HUD fields and effect kinds, except the matrix's not-applicable rows.
+
+State at `e3ce3bd`, checked in code:
+
+| Feature | Drills | Online Duels and PvP | Item |
+|---|---|---|---|
+| Movement rules | `data/rulesets/upstream.json` | Same file, built in (`engine/net/CMakeLists.txt:7`) | Shared |
+| Landing shake, viewmodel bob, sway and aim springs | Yes | Yes (`online_session.cpp:409`, `:466` to `:500`) | Shared |
+| Map ambience | Yes (`frame_loop.cpp:961`) | Yes (`:943`) | Shared |
+| Step, land, reload and equip sounds | `DrillAudio::step` (`drill_audio.cpp:66` to `:110`) | Own fire sound only (`frame_loop.cpp:1252`) | P1, D9 |
+| Crosshair movement and firing error | `drill->crosshair` (`frame_loop.cpp:1138`) | ADS and scope only (`:1271`) | P1 |
+| Hit feedback, tracers, decals, kill banner | `:1139` to `:1152` | None | P1, D7 |
+| Health and armor | From the round | Health fixed at 100, no armor (`:1281`) | D7 |
+| Weapon slots with per-slot skins | Three slots (`:962`, `:1129`) | The lobby weapon only | D7 |
+| Results and history | Results screen and `drills.sqlite3` | None | D13 |
+| Video settings, Valorant lighting, skybox, AA and AF, Client FPS | Renderer wide | Renderer wide; the matrix confirms 3P agent models follow the lighting toggle | P1 |
+| Agent abilities and flash blindness | Jett, Neon, Chamber and flash drills | Not applicable: Duel players are KAY/O with no utility | |
 
 ## Contracts
 
@@ -171,7 +196,7 @@ Work:
 ## Morning list for Ryan
 
 - Publish Dev and deploy the lobby service (D1), unless the run prompt allowed the run to do it.
-- The friend test on the first slice (steps 1 to 14 and M2), with the Done lines of those items as the checklist.
+- The friend test on the first slice (steps 1 to 15 and M2), with the Done lines of those items as the checklist.
 - VALORANT next to AimVal: AimVal open in the background on the second monitor while VALORANT is in the Range, comparing VALORANT's Client FPS and Network RTT with AimVal closed and open, then the same during an AimVal update.
 - The combat report against Valorant's own death screen. If no reference capture was found, a 2560x1440 capture of a Valorant death screen.
 - The audio listening pass for footstep side and height and announcer fit.
