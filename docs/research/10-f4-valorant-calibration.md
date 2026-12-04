@@ -12,7 +12,7 @@
 | File | Line or beautified range | What it proves |
 |---|---|---|
 | `docs/SPEC.md` | 130-143 | Two rulesets, recursive fallback to upstream, simulation timing and golden trace isolation. |
-| `docs/DECISIONS.md` | 28-34, 42-47 | Ryan selected upstream until calibration passes; Valorant movement and PvP use 128 Hz. |
+| `docs/DECISIONS.md` | 28-34, 42-47 | Ryan selected upstream at the questionnaire; the default flipped to `valorant` on 2026-12-04 with upstream still selectable offline. Valorant movement and PvP use 128 Hz. |
 | `docs/PLAN.md` | 147-152 | F4 creates `data/rulesets/valorant.json` from live measurements and gates the default flip. |
 | `docs/INPUT_LATENCY.md` | 5-17, 21-52, 78-99 | Verified Valorant input facts, frame order, sensitivity equation, unresolved ADS scaling and latency method. |
 | `data/rulesets/upstream.json` | 1-67 | Current movement schema, imported openVaim numbers, units and embedded upstream source ranges. |
@@ -78,6 +78,8 @@ Omit unmeasured overrides. Use existing upstream object shapes and units; curve 
 - Golden trace fixtures and replay tests must explicitly load `upstream.json` and `upstream-weapons.json`, independent of the player default. This preserves the comparison baseline defined in `docs/SPEC.md:134, 172`.
 
 ## Current AimVal state
+
+These rows describe the tree when this research was written, before the movement toggle landed. The current overlay status is above, and the movement section in `docs/HANDOFF.md` records the shipped selection path.
 
 | State | Evidence |
 |---|---|
