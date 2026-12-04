@@ -1,4 +1,5 @@
 #include "av/net/rooms.hpp"
+#include "av/net/client.hpp"
 #include "av/core/rng.hpp"
 #include "av/net/moves.hpp"
 
@@ -80,6 +81,79 @@ struct Exchange {
         return header;
     }
 };
+
+TEST_CASE("Network stats use recent ack RTTs and count snapshot gaps after reordering")
+{
+    using namespace std::chrono_literals;
+    Exchange fixture;
+    const auto room = fixture.create(fixture.create_request(0), 0);
+    const auto token = issue_token(fixture.secret, room, 1030);
+    const UdpEndpoint endpoint{40, 9000};
+    Client::Clock::time_point now{};
+    Client client(token, [](auto state, const auto&) { return state; }, [&] { return now; });
+    const auto helloPacket = client.step(0, {});
+    fixture.replies.clear();
+    fixture.rooms.receive(endpoint, helloPacket, 0, 1000, fixture.send);
+    REQUIRE(fixture.replies.size() == 1);
+    Reader challengeBody(fixture.replies.front());
+    REQUIRE(read_kind(challengeBody) == Kind::challenge);
+    const auto proof = read_challenge(challengeBody);
+    REQUIRE(proof.has_value());
+    client.receive(fixture.replies.front(), 0);
+    const auto connectPacket = client.step(0, {});
+    fixture.replies.clear();
+    fixture.rooms.receive(endpoint, connectPacket, 0, 1000, fixture.send);
+    REQUIRE(fixture.replies.size() == 1);
+    client.receive(fixture.replies.front(), 0);
+    REQUIRE(client.status() == Client::Status::connected);
+    const auto key = session_key(*proof, token);
+
+    Tick tick = 0;
+    const auto send = [&](auto elapsed) {
+        now = Client::Clock::time_point{} + elapsed;
+        REQUIRE_FALSE(client.step(++tick, {}).empty());
+    };
+    const auto snapshot = [&](auto elapsed, std::uint64_t sequence, std::uint64_t ack) {
+        now = Client::Clock::time_point{} + elapsed;
+        const auto payload = encode_snapshot(Snapshot{sequence, {}}, 0, SnapshotHistory{});
+        client.receive(seal(Kind::snapshot, {client.id(), sequence, ack}, payload, key), tick);
+    };
+
+    send(0ms);
+    snapshot(20ms, 2, 1);
+    send(30ms);
+    snapshot(70ms, 4, 2);
+    snapshot(75ms, 3, 1);
+    send(100ms);
+    snapshot(180ms, 6, 3);
+    snapshot(190ms, 6, 3);
+    snapshot(350ms, 7, 3);
+    CHECK_FALSE(client.network_stats().rttMs.has_value());
+
+    send(500ms);
+    REQUIRE(client.network_stats().rttMs.has_value());
+    CHECK(*client.network_stats().rttMs == doctest::Approx(40));
+    REQUIRE(client.network_stats().packetLossPercent.has_value());
+    CHECK(*client.network_stats().packetLossPercent == doctest::Approx(100.0 / 6));
+    CHECK(client.snapshot_count() == 4);
+
+    send(1500ms);
+    CHECK_FALSE(client.network_stats().rttMs.has_value());
+    CHECK(client.network_stats().packetLossPercent.has_value());
+    snapshot(4900ms, 8, 3);
+    send(5500ms);
+    REQUIRE(client.network_stats().packetLossPercent.has_value());
+    CHECK(*client.network_stats().packetLossPercent == 0);
+    send(10000ms);
+    CHECK_FALSE(client.network_stats().packetLossPercent.has_value());
+
+    for (int i = 0; i < 256; ++i) {
+        send(10000ms + i * 1ms);
+    }
+    snapshot(10400ms, 9, 4);
+    send(10500ms);
+    CHECK_FALSE(client.network_stats().rttMs.has_value());
+}
 
 TEST_CASE("lobby create is authenticated, idempotent and limited")
 {

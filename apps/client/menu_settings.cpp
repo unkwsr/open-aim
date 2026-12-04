@@ -173,6 +173,9 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.threaded = pipeline == 0;
                 changed = true;
             }
+            ImGui::SeparatorText("Stats");
+            changed |= ImGui::Checkbox("Network RTT", &settings_.show_network_rtt);
+            changed |= ImGui::Checkbox("Packet loss", &settings_.show_packet_loss);
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Audio", nullptr, tab(3))) {

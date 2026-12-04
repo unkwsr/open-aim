@@ -68,13 +68,19 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
         PlayerSettings settings;
         settings.valorant_lighting = enabled;
         settings.skybox = enabled;
+        settings.show_network_rtt = enabled;
+        settings.show_packet_loss = enabled;
         save_player_settings(path, settings);
         PlayerSettings defaults;
         defaults.valorant_lighting = !enabled;
         defaults.skybox = !enabled;
+        defaults.show_network_rtt = !enabled;
+        defaults.show_packet_loss = !enabled;
         const auto loaded = load_player_settings(path, defaults);
         CHECK(loaded.valorant_lighting == enabled);
         CHECK(loaded.skybox == enabled);
+        CHECK(loaded.show_network_rtt == enabled);
+        CHECK(loaded.show_packet_loss == enabled);
     }
     for (int aa : {0, 1, 2, 3}) {
         for (int af : {1, 2, 4, 8, 16}) {
@@ -102,6 +108,8 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     CHECK(old.anisotropic_filtering == 1);
     CHECK_FALSE(old.valorant_lighting);
     CHECK(old.skybox);
+    CHECK(old.show_network_rtt);
+    CHECK_FALSE(old.show_packet_loss);
 }
 
 TEST_CASE("VALORANT import reads copies from a single fixture account")

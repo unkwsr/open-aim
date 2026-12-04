@@ -13,6 +13,8 @@ struct PlayerSettings {
     int monitor{1};
     int cap{};
     int reflex{1};
+    bool show_network_rtt{true};
+    bool show_packet_loss{false};
     int anti_aliasing{};
     int anisotropic_filtering{1};
     bool valorant_lighting{false};

@@ -4,7 +4,12 @@
 #include "av/net/rooms.hpp"
 #include "av/net/snapshots.hpp"
 
+#include <array>
+#include <chrono>
 #include <deque>
+#include <functional>
+#include <optional>
+#include <set>
 
 namespace av::net {
 
@@ -24,11 +29,18 @@ struct RemoteView {
     double crouch = 0;
 };
 
+struct NetworkStats {
+    std::optional<double> rttMs;
+    std::optional<double> packetLossPercent;
+};
+
 class Client {
 public:
+    using Clock = std::chrono::steady_clock;
     enum class Status { joining, connected, timedOut };
 
-    explicit Client(RoomToken token, PredictMove predict);
+    explicit Client(RoomToken token, PredictMove predict,
+                    std::function<Clock::time_point()> now = Clock::now);
     // Supply the actual displayed views if render and input sampling are separate.
     [[nodiscard]] std::string step(Tick localTick, sim::PlayerInput input,
                                    const ShotViews* shotViews = nullptr);
@@ -43,17 +55,40 @@ public:
     [[nodiscard]] PlayerPose local_pose() const;
     [[nodiscard]] std::optional<RemoteView> remote_view(std::uint16_t fraction = 0) const;
     [[nodiscard]] std::uint64_t correction_count() const { return corrections_; }
+    [[nodiscard]] const NetworkStats& network_stats() const { return networkStats_; }
 
 private:
     void reconcile(const Snapshot& snapshot);
+    void record_snapshot(const Header& header, Clock::time_point now);
+    void update_network_stats(Clock::time_point now);
 
     struct PredictedMove {
         sim::PlayerInput input;
         PlayerState state;
     };
 
+    struct PacketTime {
+        std::uint64_t sequence = 0;
+        Clock::time_point time;
+    };
+
+    struct RttSample {
+        Clock::time_point time;
+        double ms;
+    };
+
     RoomToken token_;
     PredictMove predict_;
+    std::function<Clock::time_point()> now_;
+    std::array<PacketTime, 256> inputSendTimes_{};
+    std::uint64_t newestMeasuredAck_ = 0;
+    std::deque<RttSample> rttSamples_;
+    std::uint64_t lossBaseline_ = 0;
+    std::uint64_t newestSnapshot_ = 0;
+    std::deque<PacketTime> snapshotHighs_;
+    std::set<std::uint64_t> receivedSnapshots_;
+    std::optional<Clock::time_point> nextStatsUpdate_;
+    NetworkStats networkStats_;
     Tag nonce_ = random_tag();
     std::optional<Challenge> proof_;
     Tag key_{};

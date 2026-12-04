@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 #include <cmath>
+#include <optional>
 
 struct ImGuiContext;
 struct ImFont;
@@ -36,6 +37,13 @@ private:
     int value_{};
 };
 
+struct OverlayNetworkStats {
+    std::optional<double> rtt_ms;
+    std::optional<double> packet_loss_percent;
+    bool show_rtt = false;
+    bool show_packet_loss = false;
+};
+
 class Overlay {
 public:
     Overlay(const av::D3D11Renderer& renderer, unsigned history_size);
@@ -44,7 +52,8 @@ public:
     Overlay& operator=(const Overlay&) = delete;
 
     void draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
-              double frame_ms, std::int64_t dx, std::int64_t dy);
+              double frame_ms, std::int64_t dx, std::int64_t dy,
+              const OverlayNetworkStats& network);
 
 private:
     ImGuiContext* context_{};

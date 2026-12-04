@@ -75,6 +75,8 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "enemy_highlight", value.enemy_highlight, 0, 1);
     read_range(doc, "volume", value.volume, 0.f, 1.f);
     read(doc, "borderless", value.borderless);
+    read(doc, "show_network_rtt", value.show_network_rtt);
+    read(doc, "show_packet_loss", value.show_packet_loss);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
     read(doc, "left_handed", value.left_handed);
@@ -105,6 +107,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
         {"reflex", value.reflex}, {"borderless", value.borderless},
+        {"show_network_rtt", value.show_network_rtt}, {"show_packet_loss", value.show_packet_loss},
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},

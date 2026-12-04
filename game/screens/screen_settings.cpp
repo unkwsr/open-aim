@@ -595,6 +595,9 @@ void PlayerScreens::update_settings()
                            menus_.settings_.skybox);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Display and pipeline changes require restart."));
+        body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
+        body += toggle_row("vid-network-rtt", "", "Network RTT", menus_.settings_.show_network_rtt);
+        body += toggle_row("vid-packet-loss", "", "Packet loss", menus_.settings_.show_packet_loss);
     } else if (active_tab == 4) {
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Audio"));
         const int master_pct = int(std::lround(menus_.settings_.volume * 100.0f));
@@ -914,6 +917,16 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-skybox") {
         s.skybox = !s.skybox;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-network-rtt") {
+        s.show_network_rtt = !s.show_network_rtt;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-packet-loss") {
+        s.show_packet_loss = !s.show_packet_loss;
         menus_.save();
         return true;
     }
