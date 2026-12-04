@@ -110,7 +110,11 @@ MovementMap load_movement_map(const std::filesystem::path& root, const MapAssets
 
 sim::MovementRules network_movement_rules()
 {
-    return sim::MovementRules::from_json(nlohmann::json::parse(movementRulesJson));
+    // The server and every client compile the same calibration in, so the room
+    // can never split its movement math. Online Duels use the VALORANT overlay.
+    auto doc = nlohmann::json::parse(movementRulesJson);
+    doc.update(nlohmann::json::parse(movementOverridesJson), true);
+    return sim::MovementRules::from_json(doc);
 }
 
 } // namespace av::net

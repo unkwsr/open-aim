@@ -2,3 +2,4 @@
 
 inline constexpr auto mapCatalogJson = R"AimValJson(@map_catalog@)AimValJson";
 inline constexpr auto movementRulesJson = R"AimValJson(@movement_rules@)AimValJson";
+inline constexpr auto movementOverridesJson = R"AimValJson(@movement_overrides@)AimValJson";
