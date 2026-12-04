@@ -68,6 +68,8 @@ std::vector<DuelResult> simulate()
     constexpr std::array<UdpEndpoint, 2> endpoints{{{10, 9000}, {10, 9001}}};
     netbot::SimulatedLink link(40'000);
     std::array<std::vector<DuelResult>, 2> history;
+    std::array<std::uint64_t, 2> lastEvent{};
+    std::array<unsigned, 2> shots{}, impacts{}, kills{};
     std::size_t radiantSlot = 0;
     for (Tick now = 0; now < tickRate * 240 && history[1].size() < roundCount; ++now) {
         const SendPacket serverSend = [&](UdpEndpoint to, std::string_view packet) {
@@ -90,10 +92,33 @@ std::vector<DuelResult> simulate()
                 if (history[i].size() < result.round) history[i].push_back(result);
                 if (i == 1) radiantSlot = duel->slot + 1;
             }
+            for (const auto& event : client.take_events(now)) {
+                CHECK(event.id > lastEvent[i]);
+                lastEvent[i] = event.id;
+                CHECK(event.generation > 0);
+                if (const auto* shot = std::get_if<ShotEvent>(&event.payload)) {
+                    ++shots[i];
+                    CHECK(shot->slot == 1);
+                    CHECK(shot->shot > 0);
+                } else if (const auto* hit = std::get_if<HitEvent>(&event.payload)) {
+                    ++impacts[i];
+                    CHECK(hit->absorbed <= hit->damage);
+                    CHECK(hit->shot > 0);
+                } else if (const auto* kill = std::get_if<KillEvent>(&event.payload)) {
+                    ++kills[i];
+                    CHECK(kill->weapon == "vandal");
+                    CHECK(kill->killer != kill->victim);
+                }
+            }
             const auto packet = client.step(now, bots[i].input(client, now));
             if (!packet.empty()) link.send(now, i, true, packet);
         }
         rooms.step(now, serverSend);
+    }
+    for (std::size_t i = 0; i < clients.size(); ++i) {
+        CHECK(shots[i] > 0);
+        CHECK(impacts[i] > 0);
+        CHECK(kills[i] > 0);
     }
     REQUIRE(link.dropped > 0);
     REQUIRE(rooms.hit_count() >= roundCount);

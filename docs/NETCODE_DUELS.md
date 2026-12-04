@@ -21,7 +21,7 @@ client (Windows)                VPS
 ```
 
 - Lobby service: `POST /rooms {map, mode}` returns a six-character code (no 0/O/1/I). `POST /join {code}` returns the map, mode, weapon, game endpoint and a short-lived room token. Rooms close when empty for 60 s.
-- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV2 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
+- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV3 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
 - Windows client: use Online to host a room or enter its code. The launcher forwards `aimval://join/<code>` to `aimval.exe --join <code>`. The HUD shows the code, phase, score and round results. Escape leaves the room.
 - Identity: a display name at first; Discord sign-in later if the Workshop question settles on Discord.
 
@@ -37,6 +37,14 @@ client (Windows)                VPS
 | Shots | Client sends shot with its tick and sub-tick fraction; server rewinds hitboxes to what the shooter saw (tick minus interpolation delay) and traces | Verified (Riot rewinds; no numeric limit published) |
 | Rewind limit | 250 ms, a design choice, tunable | Riot says limits exist, no number |
 | Snapshots | 128 Hz, delta compressed against the last acked snapshot | Design choice |
+
+Duel snapshots carry player stance, active slot, ammo, zoom, weapon timers, health and armor.
+The event stream shares the datagram and has its own cumulative acknowledgment. A room keeps up
+to 64 events for up to five seconds and sends up to six pending events per snapshot, ordered by ID.
+If the receiver falls behind retention, it gets a full snapshot and the remaining events.
+Reconnect starts from a full snapshot and a fresh event cursor. Snapshots are authoritative for
+the current scene, phase, scores and controls. Shot and Foley effects expire after 32 ticks and
+are discarded after a scene change.
 
 Tests before any human plays: a bot client with scripted inputs at 0, 40, 80 and 150 ms simulated latency and 2% loss; rewind tests that a shot at a strafing target registers with rewind and misses without it.
 

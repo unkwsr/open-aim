@@ -23,6 +23,7 @@ target_sources(av_net PRIVATE
     src/duel_bot.cpp
     src/duel_setup.cpp
     src/duels.cpp
+    src/events.cpp
     src/map_assets.cpp
     src/moves.cpp
     src/rewind.cpp

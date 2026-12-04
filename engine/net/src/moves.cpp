@@ -17,6 +17,7 @@ std::string encode_moves(const MoveBatch& batch)
         throw std::invalid_argument("Invalid move batch count");
     }
     Writer writer;
+    writer.put(batch.eventAck);
     writer.put(batch.count);
     writer.put(batch.moves.front().tick);
     for (std::size_t i = 0; i < batch.count; ++i) {
@@ -48,7 +49,7 @@ std::optional<MoveBatch> decode_moves(Reader& body)
 {
     MoveBatch batch;
     Tick newest = 0;
-    if (!body.get(batch.count) || batch.count == 0 || batch.count > moveRedundancy
+    if (!body.get(batch.eventAck) || !body.get(batch.count) || batch.count == 0 || batch.count > moveRedundancy
         || !body.get(newest) || newest < batch.count - 1u) {
         return std::nullopt;
     }

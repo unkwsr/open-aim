@@ -25,6 +25,8 @@ struct DuelState {
     std::array<std::int32_t, 2> peek{}; // Own waypoint x/z in millimeters.
     std::array<std::uint16_t, 2> score{};
     DuelResult result;
+    bool paused = false;
+    std::uint8_t votes = 0, flags = 0; // One bit per seat.
     bool operator==(const DuelState&) const = default;
 };
 

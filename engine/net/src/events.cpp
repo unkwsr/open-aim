@@ -1,0 +1,212 @@
+#include "av/net/events.hpp"
+
+#include <cmath>
+#include <stdexcept>
+
+namespace av::net {
+namespace {
+
+enum class WireEvent : std::uint8_t { shot, hit, kill, phase, pause, vote, flag, foley };
+constexpr std::size_t maxIdentity = 32;
+
+void write_point(Writer& w, const EventPoint& point)
+{
+    for (const auto value : point) w.put(std::bit_cast<std::uint32_t>(value));
+}
+
+bool read_point(Reader& r, EventPoint& point)
+{
+    for (auto& value : point) {
+        std::uint32_t bits = 0;
+        if (!r.get(bits)) return false;
+        value = std::bit_cast<float>(bits);
+        if (!std::isfinite(value)) return false;
+    }
+    return true;
+}
+
+void write_identity(Writer& w, const std::string& id)
+{
+    if (id.size() > maxIdentity) throw std::length_error("Event identity exceeds the wire limit");
+    w.put(static_cast<std::uint8_t>(id.size()));
+    w.data.append(id);
+}
+
+bool read_identity(Reader& r, std::string& id)
+{
+    std::uint8_t length = 0;
+    if (!r.get(length) || length > maxIdentity || length > r.rest.size()) return false;
+    id.assign(r.rest.substr(0, length));
+    r.rest.remove_prefix(length);
+    return true;
+}
+
+bool read_bool(Reader& r, bool& out)
+{
+    std::uint8_t b = 0;
+    if (!r.get(b) || b > 1) return false;
+    out = b != 0;
+    return true;
+}
+
+void write_payload(Writer& w, const ShotEvent& s)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::shot));
+    w.put(s.shot);
+    w.put(s.shooter);
+    w.put(s.slot);
+    write_point(w, s.origin);
+    write_point(w, s.direction);
+    write_point(w, s.impact);
+    write_point(w, s.normal);
+    w.put(s.surface);
+    w.put(static_cast<std::uint8_t>(s.contact));
+}
+
+void write_payload(Writer& w, const HitEvent& h)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::hit));
+    w.put(h.shot);
+    w.put(h.shooter);
+    w.put(h.victim);
+    w.put(h.zone);
+    w.put(h.damage);
+    w.put(h.absorbed);
+}
+
+void write_payload(Writer& w, const KillEvent& k)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::kill));
+    w.put(k.killer);
+    w.put(k.victim);
+    w.put(k.health);
+    w.put(k.armor);
+    w.put(static_cast<std::uint8_t>(k.headshot));
+    write_identity(w, k.weapon);
+    write_identity(w, k.skin);
+}
+
+void write_payload(Writer& w, const PhaseEvent& p)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::phase));
+    w.put(static_cast<std::uint8_t>(p.phase));
+}
+
+void write_payload(Writer& w, const PauseEvent& p)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::pause));
+    w.put(static_cast<std::uint8_t>(p.paused));
+}
+
+void write_payload(Writer& w, const VoteEvent& v)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::vote));
+    w.put(v.seats);
+}
+
+void write_payload(Writer& w, const FlagEvent& f)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::flag));
+    w.put(f.seats);
+}
+
+void write_payload(Writer& w, const FoleyEvent& f)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::foley));
+    w.put(f.seat);
+    w.put(static_cast<std::uint8_t>(f.cue));
+    write_point(w, f.position);
+}
+
+bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
+{
+    std::uint8_t type = 0;
+    if (!r.get(type)) return false;
+    const auto kind = static_cast<WireEvent>(type);
+    const bool shortLived = kind == WireEvent::shot || kind == WireEvent::foley;
+    if (shortLived ? (expiry <= tick || expiry - tick > effectLifetime) : expiry != 0) return false;
+    switch (kind) {
+    case WireEvent::shot: {
+        auto& s = payload.emplace<ShotEvent>();
+        return r.get(s.shot) && s.shot != 0 && r.get(s.shooter) && s.shooter < 2
+            && r.get(s.slot) && s.slot >= 1 && s.slot <= 3
+            && read_point(r, s.origin) && read_point(r, s.direction)
+            && read_point(r, s.impact) && read_point(r, s.normal)
+            && r.get(s.surface) && s.surface <= 7 && read_bool(r, s.contact);
+    }
+    case WireEvent::hit: {
+        auto& h = payload.emplace<HitEvent>();
+        return r.get(h.shot) && h.shot != 0 && r.get(h.shooter) && h.shooter < 2
+            && r.get(h.victim) && h.victim == 1 - h.shooter && r.get(h.zone) && h.zone <= 2
+            && r.get(h.damage) && r.get(h.absorbed) && h.absorbed <= h.damage;
+    }
+    case WireEvent::kill: {
+        auto& k = payload.emplace<KillEvent>();
+        return r.get(k.killer) && k.killer < 2 && r.get(k.victim) && k.victim == 1 - k.killer
+            && r.get(k.health) && r.get(k.armor) && read_bool(r, k.headshot)
+            && read_identity(r, k.weapon) && read_identity(r, k.skin);
+    }
+    case WireEvent::phase: {
+        std::uint8_t phase = 0;
+        if (!r.get(phase) || phase > static_cast<std::uint8_t>(DuelPhase::complete)) return false;
+        payload = PhaseEvent{static_cast<DuelPhase>(phase)};
+        return true;
+    }
+    case WireEvent::pause:
+        return read_bool(r, payload.emplace<PauseEvent>().paused);
+    case WireEvent::vote: {
+        auto& seats = payload.emplace<VoteEvent>().seats;
+        return r.get(seats) && seats <= 3;
+    }
+    case WireEvent::flag: {
+        auto& seats = payload.emplace<FlagEvent>().seats;
+        return r.get(seats) && seats <= 3;
+    }
+    case WireEvent::foley: {
+        auto& f = payload.emplace<FoleyEvent>();
+        std::uint8_t cue = 0;
+        if (!r.get(f.seat) || f.seat >= 2 || !r.get(cue)
+            || cue > static_cast<std::uint8_t>(FoleyCue::footstep)) return false;
+        f.cue = static_cast<FoleyCue>(cue);
+        return read_point(r, f.position);
+    }
+    }
+    return false;
+}
+
+} // namespace
+
+void write_events(Writer& writer, std::uint64_t through, std::span<const RoomEvent> events)
+{
+    if (events.size() > maxEventsPerSnapshot) throw std::length_error("Too many snapshot events");
+    writer.put(through);
+    writer.put(static_cast<std::uint8_t>(events.size()));
+    for (const auto& event : events) {
+        writer.put(event.id);
+        writer.put(event.tick);
+        writer.put(event.generation);
+        writer.put(event.expiry);
+        std::visit([&](const auto& payload) { write_payload(writer, payload); }, event.payload);
+    }
+}
+
+bool read_events(Reader& reader, Tick tick, std::uint32_t generation, EventBatch& batch)
+{
+    std::uint8_t count = 0;
+    if (!reader.get(batch.through) || !reader.get(count) || count > maxEventsPerSnapshot) return false;
+    batch.events.clear();
+    auto prior = batch.through;
+    for (std::uint8_t i = 0; i < count; ++i) {
+        RoomEvent event;
+        if (!reader.get(event.id) || event.id <= prior || event.id - prior != 1
+            || !reader.get(event.tick) || event.tick > tick
+            || !reader.get(event.generation) || event.generation > generation
+            || !reader.get(event.expiry)
+            || !read_payload(reader, event.tick, event.expiry, event.payload)) return false;
+        prior = event.id;
+        batch.events.push_back(std::move(event));
+    }
+    return true;
+}
+
+} // namespace av::net

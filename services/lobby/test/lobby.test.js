@@ -89,16 +89,16 @@ test('health reports the running game and shared admin protocols alongside the H
         const room = { map: 'ascent', mode: 'duel' };
         const combinations = [
             [{ version: '0.1.0' }, null, null],
+            [{ gameUdpVersion: 'AV3', adminProtocolVersion: 'AV1' }, 'AV3', 'AV1'],
             [{ gameUdpVersion: 'AV2', adminProtocolVersion: 'AV1' }, 'AV2', 'AV1'],
-            [{ gameUdpVersion: 'AV1', adminProtocolVersion: 'AV1' }, 'AV1', 'AV1'],
-            [{ gameUdpVersion: 'AV2', adminProtocolVersion: 'AV2' }, 'AV2', null]
+            [{ gameUdpVersion: 'AV3', adminProtocolVersion: 'AV2' }, 'AV3', null]
         ];
         for (const [advertised, gameUdpVersion, adminProtocolVersion] of combinations) {
             status = advertised;
             assert.deepEqual(await call('/health'), [200, {
                 ok: true, lobbyApiVersion: 1, gameUdpVersion, adminProtocolVersion
             }]);
-            if (advertised.version || (gameUdpVersion === 'AV2' && adminProtocolVersion === 'AV1')) {
+            if (advertised.version || (gameUdpVersion === 'AV3' && adminProtocolVersion === 'AV1')) {
                 // Old clients use the same unversioned routes with either compatible server.
                 const [created, { code }] = await call('/rooms', room);
                 assert.equal(created, 201);
@@ -247,6 +247,9 @@ test('moves the host role in the lobby and follows server status past 180 second
     assert.equal((await party('join', { name: 'Third' }))[0], 409);
     assert.deepEqual(await party('leave', { ticket: guest.ticket }), [200, {
         ok: true, closed: true, mapGeneration: 2, results: seats[0]
+    }]);
+    assert.deepEqual(await party('leave', { ticket: other.ticket }), [200, {
+        ok: true, closed: true, mapGeneration: 2, results: seats[1]
     }]);
     assert.deepEqual(await party('poll', { ticket: other.ticket }), [200, {
         closed: true, mapGeneration: 2, results: seats[1]

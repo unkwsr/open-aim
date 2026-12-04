@@ -31,7 +31,7 @@ struct SessionReport {
 
 Tag seat_nonce(const Tag& seat, Tag nonce)
 {
-    // Preserve the AV2 token size while giving each seat credential a fresh nonce.
+    // Preserve the token size while giving each seat credential a fresh nonce.
     const auto proof = mac(bytes(seat), bytes(nonce).substr(0, credentialSaltSize));
     std::copy_n(proof.begin(), credentialSaltSize, nonce.begin() + credentialSaltSize);
     return nonce;
@@ -59,6 +59,7 @@ struct Peer {
     SnapshotHistory snapshots;
     std::uint64_t nextSnapshot = 2; // Welcome uses 1.
     std::uint64_t snapshotAck = 0;
+    std::uint64_t eventAck = 0, lastEventSent = 0;
 };
 
 struct Room {
@@ -74,10 +75,38 @@ struct Room {
     std::string map;
     std::uint32_t recordedRound = 0;
     HitboxHistory hitboxes;
+    DuelState lastState;
+    std::uint32_t generation = 0;
+    std::uint64_t lastEvent = 0;
+    std::deque<RoomEvent> events;
+
+    void add_event(Tick now, const EventPayload& payload)
+    {
+        const bool transient = std::holds_alternative<ShotEvent>(payload)
+                            || std::holds_alternative<FoleyEvent>(payload);
+        if (events.size() == eventHistory) events.pop_front();
+        events.push_back({++lastEvent, now, transient ? now + effectLifetime : 0,
+                          generation, payload});
+    }
+
+    void record_controls(Tick now)
+    {
+        const auto* duel = simulation->duel_state();
+        if (!duel) return;
+        if (duel->round != lastState.round) ++generation;
+        if (duel->phase != lastState.phase || duel->round != lastState.round)
+            add_event(now, PhaseEvent{duel->phase});
+        if (duel->paused != lastState.paused) add_event(now, PauseEvent{duel->paused});
+        if (duel->votes != lastState.votes) add_event(now, VoteEvent{duel->votes});
+        if (duel->flags != lastState.flags) add_event(now, FlagEvent{duel->flags});
+        lastState = *duel;
+    }
 
     void load(std::unique_ptr<RoomSimulation> next)
     {
+        if (simulation) ++generation;
         simulation = std::move(next);
+        lastState = {};
         ++report.mapGeneration;
         recordedRound = 0;
         hitboxes = {};
@@ -244,6 +273,7 @@ struct Rooms::State {
         slot->handshakeNonce = proof.nonce;
         slot->key = session_key(proof, *token);
         slot->lastPacket = slot->joined = now;
+        slot->eventAck = slot->lastEventSent = room.lastEvent;
         sessions.emplace(slot->session, std::pair(&room, &*slot));
         if ((room.bot && from != soloEndpoint)
             || std::ranges::all_of(room.players, [](const Peer& p) { return p.session != 0; })) {
@@ -371,6 +401,8 @@ void Rooms::receive(UdpEndpoint from, std::string_view packet, Tick now,
             return;
         }
         peer->lastPacket = now;
+        if (batch->eventAck > peer->eventAck && batch->eventAck <= peer->lastEventSent)
+            peer->eventAck = batch->eventAck;
         const auto* ack = peer->snapshots.find(header.ack);
         if (header.ack > peer->snapshotAck && ack) {
             peer->snapshotAck = header.ack;
@@ -482,6 +514,9 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
             room->second.map = map;
             room->second.bot = std::move(bot);
             room->second.seats = seats;
+            if (seats[1] != Tag{} || (!room->second.bot && room->second.simulation->duel_state())) {
+                room->second.reconnectUntil = now + emptyRoomTimeout;
+            }
         }
         state.adminResults.emplace(proof.nonce, AdminResult{now + adminRetention, roomId});
     }
@@ -549,17 +584,18 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
         }
         ++activeRooms;
         const auto previousRound = room.simulation->round();
-        const Snapshot snapshot{now, room.simulation->step(now, moves)};
+        const auto players = room.simulation->step(now, moves);
+        room.record_controls(now);
         const auto round = room.simulation->round();
         if (round != previousRound) {
             room.hitboxes = {};
             for (std::size_t i = 0; i < moves.size(); ++i) {
-                const auto yaw = snapshot.players[i].movement.view.yaw;
+                const auto yaw = players[i].movement.view.yaw;
                 room.players[i].moves.reset(static_cast<std::uint16_t>(
                     std::lround(yaw * 65536 / (2 * std::numbers::pi))));
             }
         }
-        const auto current = room.simulation->hitboxes(snapshot.players);
+        const auto current = room.simulation->hitboxes(players);
         for (std::size_t i = 0; i < moves.size(); ++i) {
             const auto& move = moves[i];
             for (std::size_t shot = 0; shot < move.input.shotCount; ++shot) {
@@ -576,6 +612,11 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
             }
         }
         room.simulation->finish_tick();
+        for (const auto& event : room.simulation->events()) room.add_event(now, event);
+        room.record_controls(now);
+        while (!room.events.empty() && now - room.events.front().tick >= eventRetention)
+            room.events.pop_front();
+        const auto retiredThrough = room.events.empty() ? room.lastEvent : room.events.front().id - 1;
         room.hitboxes.save(now, current);
         if (const auto* duel = room.simulation->duel_state();
             duel && duel->result.round > room.recordedRound) {
@@ -595,9 +636,19 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
                 continue;
             }
             const auto sequence = peer.nextSnapshot++;
-            auto view = snapshot;
+            Snapshot view{now, players};
+            view.generation = room.generation;
             room.simulation->personalize(view, i);
-            const auto body = encode_snapshot(view, peer.snapshotAck, peer.snapshots);
+            const auto through = std::max(peer.eventAck, retiredThrough);
+            const auto start = static_cast<std::size_t>(through - retiredThrough);
+            std::array<RoomEvent, maxEventsPerSnapshot> events;
+            const auto count = std::min(events.size(), room.events.size() - start);
+            for (std::size_t event = 0; event < count; ++event)
+                events[event] = room.events[start + event];
+            peer.lastEventSent = std::max(peer.lastEventSent, through + count);
+            const auto baseline = peer.eventAck < retiredThrough ? 0 : peer.snapshotAck;
+            const auto body = encode_snapshot(view, baseline, peer.snapshots, through,
+                                              std::span(events).first(count));
             peer.snapshots.save(sequence, view);
             const Header header{peer.session, sequence, peer.received.newest()};
             sendPeer(peer.endpoint, seal(Kind::snapshot, header, body, peer.key));

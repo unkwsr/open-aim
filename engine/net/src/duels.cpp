@@ -10,6 +10,22 @@
 namespace av::net {
 namespace {
 
+EventPoint event_point(sim::Vec3 v)
+{
+    return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+}
+
+std::uint16_t hundredths(double value)
+{
+    return static_cast<std::uint16_t>(std::clamp(std::lround(value * 100), 0L, 65535L));
+}
+
+struct PendingHit {
+    std::uint32_t shot;
+    sim::HitZone zone;
+    double damage;
+};
+
 class DuelRoom final : public RoomSimulation {
 public:
     DuelRoom(std::shared_ptr<const MovementMap> map, const sim::MovementRules& movement,
@@ -18,14 +34,16 @@ public:
              std::string_view weapon, double armor)
         : map_(std::move(map)), movement_(movement), rules_(std::move(rules)),
           setups_(std::move(setups)), random_(seed), weapon_(rules_->weapons.weapon(weapon)),
-          startingArmor_(armor) {}
+          startingArmor_(armor),
+          slot_(weapon == "classic" || weapon == "ghost" || weapon == "sheriff" ? 2 : 1) {}
 
     PlayerStates step(Tick now, const std::array<PlayerMove, roomCapacity>& moves) override
     {
         now_ = now;
         moves_ = moves;
         fired_ = {};
-        pendingDamage_ = {};
+        events_.clear();
+        for (auto& hits : pendingHits_) hits.clear();
         if (moves[0].id == 0 || moves[1].id == 0) {
             if (state_.round != 0 && state_.phase != DuelPhase::waiting)
                 state_.phase = DuelPhase::complete;
@@ -64,8 +82,12 @@ public:
             } else if (state_.phase == DuelPhase::fight) {
                 const auto& input = moves[i].input;
                 sim::update_weapon_zoom(weapons_[i], weapon_, (input.buttons & aimButton) != 0 ? 1 : 0);
+                const bool grounded = p.movement.grounded;
                 p = predict_movement(p, input, movement_, map_->collision, weapon_.id,
                                      sim::weapon_movement_ratio(weapons_[i], weapon_));
+                if (!grounded && p.movement.grounded) foley(i, FoleyCue::land);
+                if (grounded && !p.movement.grounded && p.movement.velocity.y > 0)
+                    foley(i, FoleyCue::jump);
             }
         }
         if (state_.phase == DuelPhase::fight) {
@@ -106,43 +128,81 @@ public:
 
         const std::size_t other = 1 - i;
         const auto& target = targets[other];
-        if (!target.pose || target.id != players_[other].id) return 0;
-        const auto& p = *target.pose;
         sim::DrillBodies::Shapes storage;
-        const auto shapes = rules_->bodies.place(
-            body_, {p.position, p.view.yaw, 1, p.crouchAmount}, storage);
+        std::span<const sim::HitShape> shapes;
+        if (target.pose && target.id == players_[other].id) {
+            const auto& p = *target.pose;
+            shapes = rules_->bodies.place(body_, {p.position, p.view.yaw, 1, p.crouchAmount}, storage);
+        }
         const std::array actors{sim::ShotTarget{1, shapes}};
         const auto resolved = sim::resolve_weapon_shot(map_->projectiles, rules_->weapons,
                                                        weapon_, *shot, actors);
-        double damage = 0;
-        for (const auto& pellet : resolved.pellets) {
-            if (pellet.first && pellet.first->actor) damage += pellet.first->damage;
-            for (const auto& impact : pellet.additional) {
-                if (impact.actor) damage += impact.damage;
+        if (resolved.pellets.empty()) return 0;
+        const auto shotId = ++shotId_;
+        const auto& primary = resolved.pellets[resolved.primary];
+        ShotEvent trace{shotId, static_cast<std::uint8_t>(i), slot_, event_point(primary.origin),
+                        event_point(primary.direction)};
+        if (primary.first) {
+            trace.impact = event_point(primary.first->point);
+            trace.contact = true;
+        }
+        if (!primary.holes.empty()) {
+            const auto& hole = primary.holes.front();
+            const auto offset = hole.point - primary.origin;
+            if (!primary.first || glm::dot(offset, offset) <= primary.first->distance
+                                                             * primary.first->distance + 1e-6) {
+                trace.impact = event_point(hole.point);
+                trace.normal = event_point(hole.normal);
+                trace.surface = static_cast<std::uint8_t>(primary.firstWallSurface);
+                trace.contact = true;
             }
         }
-        pendingDamage_[other] += damage;
+        events_.emplace_back(trace);
+        double damage = 0;
+        const auto hit = [&](const sim::ShotImpact& impact) {
+            if (impact.actor && impact.zone && impact.damage > 0) {
+                pendingHits_[other].push_back({shotId, *impact.zone, impact.damage});
+                damage += impact.damage;
+            }
+        };
+        for (const auto& pellet : resolved.pellets) {
+            if (pellet.first) hit(*pellet.first);
+            for (const auto& impact : pellet.additional) hit(impact);
+        }
         return damage > 0 ? target.id : 0;
     }
 
     void finish_tick() override
     {
         if (state_.phase != DuelPhase::fight) return;
+        std::array<bool, roomCapacity> dead{}, headshots{};
         for (std::size_t i = 0; i < players_.size(); ++i) {
             if (!fired_[i]) static_cast<void>(advance_weapon(i, false));
-            const auto absorbed = std::min(armor_[i], pendingDamage_[i] * rules_->absorption);
-            const auto lost = std::min(health_[i], pendingDamage_[i] - absorbed);
-            health_[i] -= lost;
-            armor_[i] -= absorbed;
-            damage_[1 - i] += lost + absorbed;
+            for (const auto& hit : pendingHits_[i]) {
+                const auto absorbed = std::min(armor_[i], hit.damage * rules_->absorption);
+                const auto lost = std::min(health_[i], hit.damage - absorbed);
+                health_[i] -= lost;
+                armor_[i] -= absorbed;
+                damage_[1 - i] += lost + absorbed;
+                if (lost > 0 && health_[i] <= 0) headshots[i] = hit.zone == sim::HitZone::head;
+                events_.emplace_back(HitEvent{hit.shot, static_cast<std::uint8_t>(1 - i),
+                    static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(hit.zone),
+                    hundredths(lost + absorbed), hundredths(absorbed)});
+            }
+            dead[i] = health_[i] <= 0 || players_[i].movement.inKillVolume;
         }
-        const auto dead = [&](std::size_t i) {
-            return health_[i] <= 0 || players_[i].movement.inKillVolume;
-        };
-        if (dead(0) || dead(1)) {
-            conclude(dead(0) == dead(1) ? 0 : (dead(0) ? 2 : 1));
+        for (std::size_t victim = 0; victim < players_.size(); ++victim) {
+            if (!dead[victim]) continue;
+            const auto killer = 1 - victim;
+            events_.emplace_back(KillEvent{static_cast<std::uint8_t>(killer),
+                static_cast<std::uint8_t>(victim), hundredths(health_[killer]),
+                hundredths(armor_[killer]), headshots[victim],
+                health_[victim] <= 0 ? weapon_.id : std::string{}, {}});
         }
+        if (dead[0] || dead[1]) conclude(dead[0] == dead[1] ? 0 : (dead[0] ? 2 : 1));
     }
+
+    std::span<const EventPayload> events() const override { return events_; }
 
     void personalize(Snapshot& snapshot, std::size_t i) const override
     {
@@ -155,6 +215,20 @@ public:
                          static_cast<std::int32_t>(std::lround(peek.z * 1000))};
         }
         if (state_.phase != DuelPhase::fight || !visible_[i]) snapshot.players[1 - i] = {};
+        for (std::size_t seat = 0; seat < roomCapacity; ++seat) {
+            if (!snapshot.players[seat].id) continue;
+            const auto& w = weapons_[seat];
+            const auto remaining = [&](std::int64_t end) {
+                return static_cast<std::uint16_t>(std::clamp<std::int64_t>(end - w.tick, 0, 65535));
+            };
+            snapshot.players[seat].weapon = {
+                static_cast<std::uint8_t>(w.stance), slot_, static_cast<std::uint8_t>(w.zoomLevel),
+                static_cast<std::uint8_t>(w.burstRemaining), static_cast<std::uint16_t>(w.magazine),
+                static_cast<std::uint16_t>(std::lround(std::clamp(w.adsAmount, 0.0, 1.0) * 65535)),
+                remaining(w.reloadEndTick), remaining(w.equipReadyTick), remaining(w.zoomUnlockTick),
+                hundredths(health_[seat]), hundredths(armor_[seat])
+            };
+        }
         snapshot.duel = view;
     }
 
@@ -220,6 +294,7 @@ private:
             players_[i] = {moves_[i].id, p};
             previousIds_[i] = moves_[i].id;
             weapons_[i] = sim::equip_weapon(weapon_);
+            foley(i, FoleyCue::equip);
             spread_[i] = sim::ShotRandom(static_cast<std::uint32_t>(random_()));
         }
     }
@@ -230,6 +305,12 @@ private:
         return movement_.interpolate(p, p, 1).eye;
     }
 
+    void foley(std::size_t i, FoleyCue cue)
+    {
+        events_.emplace_back(FoleyEvent{static_cast<std::uint8_t>(i), cue,
+                                        event_point(players_[i].movement.position)});
+    }
+
     std::optional<sim::WeaponShot> advance_weapon(std::size_t i, bool fire)
     {
         const auto& p = players_[i].movement;
@@ -238,7 +319,12 @@ private:
         input.reload = (moves_[i].input.buttons & reloadButton) != 0;
         input.crouchHeld =
             (moves_[i].input.buttons & static_cast<std::uint32_t>(sim::MoveButton::crouch)) != 0;
-        return sim::step_weapon(weapons_[i], weapon_, input, p, eye(i), spread_[i]);
+        auto& weapon = weapons_[i];
+        const auto previousReload = weapon.reloadEndTick;
+        auto shot = sim::step_weapon(weapon, weapon_, input, p, eye(i), spread_[i]);
+        if (weapon.reloadEndTick > weapon.tick && weapon.reloadEndTick != previousReload)
+            foley(i, FoleyCue::reload);
+        return shot;
     }
 
     void conclude(std::uint8_t winner)
@@ -265,6 +351,8 @@ private:
     std::mt19937 random_;
     const sim::WeaponDefinition& weapon_;
     double startingArmor_;
+    std::uint8_t slot_;
+    std::uint32_t shotId_ = 0;
     sim::ActorBody body_;
     std::size_t attacker_{};
     DuelState state_;
@@ -276,7 +364,9 @@ private:
     std::array<std::uint64_t, roomCapacity> previousIds_{};
     std::array<sim::WeaponState, roomCapacity> weapons_;
     std::array<sim::ShotRandom, roomCapacity> spread_{sim::ShotRandom(0), sim::ShotRandom(0)};
-    std::array<double, roomCapacity> health_, armor_, damage_, pendingDamage_;
+    std::array<double, roomCapacity> health_{}, armor_{}, damage_{};
+    std::array<std::vector<PendingHit>, roomCapacity> pendingHits_;
+    std::vector<EventPayload> events_;
     std::array<bool, roomCapacity> visible_{}, fired_{};
     std::array<std::optional<Tick>, roomCapacity> firstSight_;
     std::array<std::optional<std::uint16_t>, roomCapacity> reaction_;

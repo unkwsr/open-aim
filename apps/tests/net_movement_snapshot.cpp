@@ -16,6 +16,7 @@ TEST_CASE("movement snapshots preserve replay fields and one-bit position change
         {12.75, 4.001, -31.27}, {1.125, -3.5, 0.75}, {1.25, -0.625}, 0.5,
         false, 41, 4.001, 5.0, 0.75, 0.25, true
     };
+    state.weapon = {1, 1, 0, 0, 25, 0, 0, 0, 0, 10000, 5000};
     before.players[1] = {29, -4.2, 2.0};
     Snapshot after = before;
     ++after.tick;
@@ -23,6 +24,8 @@ TEST_CASE("movement snapshots preserve replay fields and one-bit position change
     movement.position.z = std::nextafter(movement.position.z, 0.0);
     movement.grounded = true;
     movement.inKillVolume = false;
+    after.players[0].weapon.stance = 3;
+    after.players[0].weapon.magazine = 24;
     after.players[1] = {};
 
     SnapshotHistory history;
@@ -40,4 +43,73 @@ TEST_CASE("movement snapshots preserve replay fields and one-bit position change
     const auto invalid = encode_snapshot(after, 42, history);
     Reader nonfinite(invalid);
     CHECK_FALSE(decode_snapshot(nonfinite, history));
+}
+
+TEST_CASE("Two full player deltas and the largest event burst fit the UDP budget")
+{
+    Snapshot snapshot{90};
+    snapshot.generation = 5;
+    for (std::size_t i = 0; i < roomCapacity; ++i) {
+        snapshot.players[i] = {i + 1, av::sim::PlayerState{
+            {12.75, 4.001, -31.27}, {1.125, -3.5, 0.75}, {1.25, -0.625}, 0.5,
+            false, 41, 4.001, 5.0, 0.75, 0.25, true
+        }};
+        snapshot.players[i].weapon = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10000, 5000};
+    }
+    snapshot.duel = DuelState{DuelPhase::result, 5, 128, 1, true, {20, -60}, {1, 2},
+        {5, 4, 2, {1800, 15000}, {12, 9}, 23}, true, 3, 3};
+
+    std::array<RoomEvent, maxEventsPerSnapshot> events;
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        events[i] = {10 + i, 90, 0, 5, KillEvent{1, 0, 10000, 5000, true,
+                                               std::string(32, 'w'), std::string(32, 's')}};
+    }
+    const SnapshotHistory history;
+    const auto payload = encode_snapshot(snapshot, 0, history, 9, events);
+    const auto datagram = seal(Kind::snapshot, {1, 2, 0}, payload, random_tag());
+    CAPTURE(datagram.size());
+    CHECK(datagram.size() <= 1024);
+
+    Reader reader(payload);
+    EventBatch batch;
+    CHECK(decode_snapshot(reader, history, &batch) == snapshot);
+    REQUIRE(batch.events.size() == events.size());
+    CHECK(batch.events == std::vector<RoomEvent>(events.begin(), events.end()));
+    CHECK(batch.through == 9);
+
+    reader = Reader(payload);
+    Tick tick = 0;
+    std::uint64_t baseline = 0, mask = 0;
+    std::uint32_t generation = 0;
+    REQUIRE(reader.get(tick));
+    REQUIRE(reader.get(baseline));
+    REQUIRE(reader.get(generation));
+    REQUIRE(read_events(reader, tick, generation, batch));
+    REQUIRE(reader.get(mask));
+    CHECK(std::popcount(mask) == 56);
+}
+
+TEST_CASE("Event payloads round trip with separate IDs, generation and expiry")
+{
+    const std::array<RoomEvent, maxEventsPerSnapshot> events{{
+        {3, 50, 62, 1, ShotEvent{4, 0, 1, {1, 2, 3}, {1, 0, 0}, {4, 2, 3}, {-1, 0, 0}, 5, true}},
+        {4, 50, 0, 1, HitEvent{4, 0, 1, 2, 2900, 1900}},
+        {5, 51, 0, 1, PhaseEvent{DuelPhase::result}},
+        {6, 52, 0, 1, PauseEvent{true}},
+        {7, 53, 0, 1, VoteEvent{3}},
+        {8, 54, 0, 1, FlagEvent{2}},
+    }};
+    Snapshot snapshot{55};
+    snapshot.generation = 1;
+    const auto encoded = encode_snapshot(snapshot, 0, SnapshotHistory{}, 2, events);
+    EventBatch batch;
+    Reader reader(encoded);
+    CHECK(decode_snapshot(reader, SnapshotHistory{}, &batch) == snapshot);
+    CHECK(batch.events == std::vector<RoomEvent>(events.begin(), events.end()));
+
+    auto invalid = events;
+    invalid[0].expiry = 0;
+    const auto invalidPacket = encode_snapshot(snapshot, 0, SnapshotHistory{}, 2, invalid);
+    reader = Reader(invalidPacket);
+    CHECK_FALSE(decode_snapshot(reader, SnapshotHistory{}, &batch));
 }

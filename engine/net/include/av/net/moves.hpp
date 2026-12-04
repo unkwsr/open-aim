@@ -24,6 +24,7 @@ struct MoveBatch {
     std::array<sim::PlayerInput, moveRedundancy> moves{};
     std::uint8_t count = 0;
     std::array<ShotViews, moveRedundancy> views{};
+    std::uint64_t eventAck = 0;
 };
 
 [[nodiscard]] std::string encode_moves(const MoveBatch& batch);

@@ -85,6 +85,7 @@ struct PelletResult {
     std::vector<ShotImpact> additional;
     std::vector<WallImpact> holes;
     double range = std::numeric_limits<double>::infinity();
+    ShotSurface firstWallSurface = ShotSurface::ignored;
 };
 
 struct ResolvedShot {

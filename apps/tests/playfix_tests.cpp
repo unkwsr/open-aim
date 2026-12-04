@@ -215,6 +215,7 @@ TEST_CASE("Playfix wall impact normals and round-scoped effects follow a resolve
                                {0, 0, -1}, {});
     REQUIRE(pellet.first);
     REQUIRE(pellet.holes.size() == 1);
+    CHECK(pellet.firstWallSurface == ShotSurface::impenetrable);
     CHECK(pellet.holes.front().point == Vec3{0, 0, -2});
     CHECK(pellet.holes.front().normal == Vec3{0, 0, 1});
 

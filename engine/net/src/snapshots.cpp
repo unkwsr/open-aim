@@ -8,13 +8,20 @@ namespace {
 
 const Snapshot emptySnapshot;
 
-auto fields(auto& player)
+auto movement_fields(auto& player)
 {
     auto& m = player.movement;
     return std::tie(player.id, m.position.x, m.position.y, m.position.z, m.velocity.x,
         m.velocity.y, m.velocity.z, m.view.yaw, m.view.pitch, m.crouchAmount, m.grounded,
         m.stationaryTicks, m.jumpStartY, m.jumpHighY, m.landSlowElapsed, m.landSlowIntensity,
         m.inKillVolume);
+}
+
+auto fields(auto& player)
+{
+    auto& w = player.weapon;
+    return std::tuple_cat(movement_fields(player), std::tie(w.stance, w.slot, w.zoom, w.burst,
+        w.magazine, w.ads, w.reload, w.equip, w.zoomLock, w.health, w.armor));
 }
 
 constexpr auto fieldCount = std::tuple_size_v<decltype(fields(emptySnapshot.players[0]))>;
@@ -26,6 +33,11 @@ static_assert(fieldCount * roomCapacity < sizeof(Mask) * 8);
 bool PlayerState::operator==(const PlayerState& other) const
 {
     return fields(*this) == fields(other);
+}
+
+bool PlayerState::same_movement(const PlayerState& other) const
+{
+    return movement_fields(*this) == movement_fields(other);
 }
 
 void SnapshotHistory::save(std::uint64_t sequence, const Snapshot& snapshot)
@@ -40,16 +52,19 @@ const Snapshot* SnapshotHistory::find(std::uint64_t sequence) const
 }
 
 std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
-                            const SnapshotHistory& history)
+                            const SnapshotHistory& history, std::uint64_t eventThrough,
+                            std::span<const RoomEvent> events)
 {
     const auto* prior = history.find(baseline);
-    if (!prior) {
+    if (!prior || prior->generation != snapshot.generation) {
         prior = &emptySnapshot;
         baseline = 0;
     }
     Writer writer;
     writer.put(snapshot.tick);
     writer.put(baseline);
+    writer.put(snapshot.generation);
+    write_events(writer, eventThrough, events);
     const auto maskIndex = writer.data.size();
     writer.put(Mask{});
     Mask bit = 1;
@@ -93,24 +108,32 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         for (auto value : d.result.damage) writer.put(value);
         for (auto value : d.result.reaction) writer.put(value);
         writer.put(d.result.duration);
+        writer.put(static_cast<std::uint8_t>(d.paused));
+        writer.put(d.votes);
+        writer.put(d.flags);
     }
     return writer.data;
 }
 
-std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& history)
+std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& history,
+                                        EventBatch* events)
 {
     Tick tick = 0;
     std::uint64_t baseline = 0;
+    std::uint32_t generation = 0;
+    EventBatch batch;
     Mask mask = 0;
-    if (!body.get(tick) || !body.get(baseline) || !body.get(mask)
+    if (!body.get(tick) || !body.get(baseline) || !body.get(generation)
+        || !read_events(body, tick, generation, batch) || !body.get(mask)
         || (mask >> (fieldCount * roomCapacity)) != 0) {
         return std::nullopt;
     }
     const auto* prior = baseline == 0 ? &emptySnapshot : history.find(baseline);
-    if (!prior) {
+    if (!prior || (baseline != 0 && prior->generation != generation)) {
         return std::nullopt;
     }
     Snapshot snapshot{tick, prior->players};
+    snapshot.generation = generation;
     for (auto& player : snapshot.players) {
         bool ok = true;
         auto read_field = [&](auto& field) {
@@ -132,14 +155,14 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             mask >>= 1;
         };
         std::apply([&](auto&... field) { (read_field(field), ...); }, fields(player));
-        if (!ok || (player.id == 0 && player != PlayerState{})) {
+        if (!ok || player.weapon.slot > 3 || (player.id == 0 && player != PlayerState{})) {
             return std::nullopt;
         }
     }
     if (!body.rest.empty()) {
         auto& d = snapshot.duel.emplace();
         std::uint8_t phase = 0;
-        std::uint8_t attacker = 0;
+        std::uint8_t attacker = 0, paused = 0;
         if (!body.get(phase) || phase > static_cast<std::uint8_t>(DuelPhase::complete)
             || !body.get(d.round) || !body.get(d.deadline) || !body.get(d.slot)
             || d.slot >= roomCapacity || !body.get(attacker) || attacker > 1
@@ -150,13 +173,18 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             || d.result.winner > roomCapacity
             || !body.get(d.result.damage[0]) || !body.get(d.result.damage[1])
             || !body.get(d.result.reaction[0]) || !body.get(d.result.reaction[1])
-            || !body.get(d.result.duration)) {
+            || !body.get(d.result.duration)
+            || !body.get(paused) || paused > 1
+            || !body.get(d.votes) || d.votes > 3 || !body.get(d.flags) || d.flags > 3) {
             return std::nullopt;
         }
         d.phase = static_cast<DuelPhase>(phase);
         d.attacker = attacker != 0;
+        d.paused = paused != 0;
     }
-    return body.rest.empty() ? std::optional(snapshot) : std::nullopt;
+    if (!body.rest.empty()) return std::nullopt;
+    if (events) *events = std::move(batch);
+    return snapshot;
 }
 
 } // namespace av::net
