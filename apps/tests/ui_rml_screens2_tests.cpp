@@ -3,6 +3,7 @@
 #include "collection_catalog.hpp"
 #include "combat_report.hpp"
 #include "crosshair.hpp"
+#include "duel_preview.hpp"
 #include "i18n.hpp"
 #include "sens_tools.hpp"
 #include "ui_preferences.hpp"
@@ -376,6 +377,20 @@ TEST_CASE("combat_report_fixture")
     CHECK(aimval::combat_report_agent_texture("unknown").empty());
     CHECK(aimval::combat_report_weapon_texture("vandal") == "/ui/hud/combat_report/weapon_vandal.png");
     CHECK(aimval::combat_report_weapon_texture("unknown").empty());
+}
+
+TEST_CASE("duel_lobby_preview_fallback_omits_img_when_asset_missing")
+{
+    const auto fallback = aimval::duel_preview_markup(3, false);
+    CHECK(fallback.find("<img") == std::string::npos);
+    CHECK(fallback.find("KAY/O") != std::string::npos);
+    CHECK(fallback.find("Green") != std::string::npos);
+    CHECK(fallback.find("#89CA63") != std::string::npos);
+
+    const auto with_icon = aimval::duel_preview_markup(3, true);
+    CHECK(with_icon.find("<img") != std::string::npos);
+    CHECK(with_icon.find("/ui/hud/combat_report/agent_kayo.png") != std::string::npos);
+    CHECK(with_icon.find("Green") != std::string::npos);
 }
 
 TEST_CASE("combat_report_layout_matches_export")

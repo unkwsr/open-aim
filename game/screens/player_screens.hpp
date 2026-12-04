@@ -84,6 +84,7 @@ private:
     [[nodiscard]] double creator_x() const;
     [[nodiscard]] double creator_z() const;
 
+    bool has_asset(std::string_view virtual_path) const;
     bool matches(const Drill&) const;
     void ensure_selection_matches();
     std::string cover(const std::string& id) const;

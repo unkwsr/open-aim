@@ -283,6 +283,7 @@ float4 ps_emissive(Pixel i) : SV_Target {
         float3 n = sample_normal(i);
         glow *= blend_iridescence_grad(n, i.p);
     }
-    return float4(emissive.rgb * glow, 0);
+    float3 emitTint = armTint.a > 0.5 ? armTint.rgb : float3(1, 1, 1);
+    return float4(emissive.rgb * emitTint * glow, 0);
 }
 )HLSL"

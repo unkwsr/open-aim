@@ -21,7 +21,8 @@
 .duel-colors { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .duel-color-btn { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 12px; }
 .duel-preview { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 4px; }
-.duel-preview-icon { width: 36px; height: 36px; }
+.duel-preview-icon { width: 36px; height: 36px; flex-shrink: 0; }
+.duel-preview-badge { box-sizing: border-box; }
 .duel-preview-info strong { display: block; font-size: 14px; }
 .server-head { font-size: 13px; padding-right: 96px; }
 .server-head span:first-child, .server-map { flex: 1; min-width: 0; }

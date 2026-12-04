@@ -152,7 +152,8 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
       default_settings_(settings_), ui_prefs_path_(ui_preferences_path(path_)),
       ui_prefs_(load_ui_preferences(ui_prefs_path_)), screen_(initial),
-      settings_tab_(initial_tab), use_rml_(use_rml && !has_imgui_preference(path_))
+      settings_tab_(initial_tab), use_rml_(use_rml && !has_imgui_preference(path_)),
+      duel_own_color(std::clamp(settings_.duel_color, 0, 7))
 {
     const auto data = av::executable_folder() / "data";
     settings_.profile_directory = default_settings_.profile_directory = path_.parent_path();
@@ -819,14 +820,29 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         ImGui::SameLine();
         if (button("Copy code")) copy_match_code();
         bool ready = false;
+        int own_color = std::clamp(settings_.duel_color, 0, 7);
+        static constexpr std::array<const char*, 8> color_names{
+            "Purple", "Blue", "Cyan", "Green", "Yellow", "Orange", "Pink", "Red"};
         for (const auto& player : party_state.at("players")) {
-            ImGui::Text("%s  %s", player.at("name").get_ref<const std::string&>().c_str(),
+            const int seat_color = std::clamp(player.value("color", 0), 0, 7);
+            ImGui::Text("%s (%s)  %s", player.at("name").get_ref<const std::string&>().c_str(),
+                        color_names[seat_color],
                         player.at("ready") == true ? "Ready" : "Not ready");
-            if (player.at("you") == true) ready = player.at("ready") == true;
+            if (player.at("you") == true) {
+                ready = player.at("ready") == true;
+                own_color = seat_color;
+            }
         }
         if (party_state.at("players").size() == 1) ImGui::TextUnformatted("Open slot");
-        ImGui::InputText("Display name", duel_name_input_.data(), duel_name_input_.size());
+        ImGui::Text("KAY/O color: %s", color_names[own_color]);
         ImGui::BeginDisabled(connecting);
+        for (int i = 0; i < 8; ++i) {
+            if (i % 4 != 0) ImGui::SameLine();
+            if (button(color_names[i], 88, own_color == i)) {
+                duel_lobby_action("color", std::to_string(i));
+            }
+        }
+        ImGui::InputText("Display name", duel_name_input_.data(), duel_name_input_.size());
         if (button("Save name")) duel_lobby_action("name", duel_name_input_.data());
         ImGui::SameLine();
         if (button(ready ? "Unready" : "Ready")) {

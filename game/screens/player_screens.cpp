@@ -1,4 +1,5 @@
 #include "player_screens.hpp"
+#include "duel_preview.hpp"
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
@@ -127,14 +128,6 @@ void PlayerScreens::update_combat_report()
     }
     set_text(document_, "cr-killer-weapon", markup(r.killer_weapon_name));
 
-    const auto content_layers = av::FileLayers::from_content(data_);
-    const auto has_asset = [&](std::string_view virtual_path) {
-        if (virtual_path.empty()) {
-            return false;
-        }
-        const auto rel = virtual_path.front() == '/' ? virtual_path.substr(1) : virtual_path;
-        return content_layers.resolve(std::filesystem::path(rel)).has_value();
-    };
     const bool has_decal = has_asset("/ui/hud/combat_report/decal_corner.png");
     for (const char* id : {"cr-decal-left", "cr-decal-right"}) {
         if (auto* el = document_->GetElementById(id)) {
@@ -490,6 +483,15 @@ void PlayerScreens::draw_online_hud(const av::D3D11Renderer& renderer, const std
     (void)draw(renderer, Screen::online_hud, false, fov_, reflex_available_);
 }
 
+bool PlayerScreens::has_asset(std::string_view virtual_path) const
+{
+    if (virtual_path.empty()) {
+        return false;
+    }
+    const auto rel = virtual_path.front() == '/' ? virtual_path.substr(1) : virtual_path;
+    return av::FileLayers::from_content(data_).resolve(std::filesystem::path(rel)).has_value();
+}
+
 void PlayerScreens::update_duel_lobby()
 {
     const auto& lobby = menus_.party_state;
@@ -538,10 +540,8 @@ void PlayerScreens::update_duel_lobby()
             i, own_color == i ? "es-red-wash" : "", color_hexes[i], color_names[i]);
     }
     set_text(document_, "duel-colors", colors_markup);
-    set_text(document_, "duel-preview", std::format(
-        "<img class='duel-preview-icon' src='/ui/hud/combat_report/agent_kayo.png' style='border: 2px solid {};'/>"
-        "<div class='duel-preview-info'><strong>KAY/O</strong><span class='es-soft'>{}</span></div>",
-        color_hexes[own_color], color_names[own_color]));
+    set_text(document_, "duel-preview",
+             duel_preview_markup(own_color, has_asset("/ui/hud/combat_report/agent_kayo.png")));
     set_text(document_, "party-ready", ready ? "Unready" : "Ready");
 }
 
