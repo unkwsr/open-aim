@@ -50,7 +50,7 @@ struct IngameHudData {
     std::vector<MinimapPulse> pulses;
 
     std::optional<int> health;
-    int armor{};
+    std::optional<int> armor;
     int magazine{};
     int reserve{};
     bool is_melee{};

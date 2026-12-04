@@ -63,10 +63,15 @@ public:
     [[nodiscard]] const std::string& mode() const { return connection_.mode; }
     [[nodiscard]] const std::string& map() const { return connection_.map; }
     [[nodiscard]] const std::string& code() const { return connection_.code; }
-    [[nodiscard]] const std::string& weapon() const { return connection_.weapon; }
-    [[nodiscard]] int active_slot() const { return active_slot_; }
+    [[nodiscard]] const std::string& weapon() const { return loadout_.weapon().id; }
+    [[nodiscard]] std::string_view start_weapon() const { return loadout_.start_weapon(); }
+    [[nodiscard]] std::string_view slot_weapon(int slot) const;
+    [[nodiscard]] std::string skin_key(int slot) const;
+    [[nodiscard]] std::string viewmodel_weapon(int slot) const;
+    void set_skins(av::net::SlotSkins skins) { client_.set_skins(std::move(skins)); }
+    [[nodiscard]] int active_slot() const { return loadout_.active(); }
     [[nodiscard]] int magazine() const { return gun_.magazine; }
-    [[nodiscard]] int reserve() const { return weapon_.reserveAmmo; }
+    [[nodiscard]] int reserve() const { return loadout_.weapon().reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
     [[nodiscard]] bool minimap_enemy_visible() const { return enemy_visible_on_minimap_; }
     [[nodiscard]] bool has_staged_map() const { return staged_map_.has_value(); }
@@ -79,6 +84,9 @@ public:
     void fail_map_load(std::uint32_t load_id);
 
 private:
+    void reconcile_weapon(const av::net::Snapshot&, const av::net::PlayerState&);
+    av::net::PlayerState predict(av::net::PlayerState, const av::sim::PlayerInput&);
+    void combat_feedback(DrillAudio*);
     RoomConnection connection_;
     struct StagedMap {
         std::uint32_t load_id;
@@ -88,16 +96,29 @@ private:
     std::optional<StagedMap> staged_map_;
     av::sim::MovementRules rules_;
     av::sim::WeaponRules weapons_;
-    const av::sim::WeaponDefinition& weapon_;
-    int active_slot_{0};
+    av::net::PlayerLoadoutRules loadout_rules_;
+    av::net::CombatLoadout loadout_;
+    struct WeaponPrediction {
+        av::net::Tick tick;
+        av::net::CombatLoadout loadout;
+    };
+    std::array<std::optional<WeaponPrediction>, av::net::maxMoveLead> weapon_history_;
+    std::uint32_t weapon_generation_{};
+    std::optional<av::sim::WeaponShot> predicted_shot_;
+    std::uint32_t predicted_shot_id_{};
+    std::array<std::uint32_t, av::net::effectLifetime * 2> predicted_ids_{};
     av::sim::WeaponState gun_;
     av::sim::WeaponState previous_gun_;
     av::sim::PlayerState previous_movement_;
     av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
-    av::sim::ShotRandom spread_{0};
     DrillShotEffects shot_effects_;
+    std::vector<DrillKillEvent> kills_;
+    double confirmed_hit_until_{}, last_kill_time_{-10};
+    unsigned kill_streak_{};
+    std::uint32_t hit_audio_shot_{};
+    bool hit_audio_head_{};
     std::uint64_t shots_{};
     std::optional<av::net::UdpSocket> socket_;
     av::net::Client client_;
@@ -112,7 +133,9 @@ private:
     av::net::Tick round_start_tick_{0};
     std::future<void> history_write_;
     std::uint32_t recorded_map_generation_{}, recorded_round_{};
-    bool jump_{}, click_{}, reload_{}, ads_toggled_{}, walk_held_{}, crouch_held_{};
+    int desired_slot_{-1}, desired_zoom_{};
+    std::uint32_t swaps_{};
+    bool jump_{}, click_{}, reload_{}, alternate_{}, walk_held_{}, crouch_held_{};
 };
 
 }

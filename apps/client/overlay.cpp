@@ -51,7 +51,7 @@ Overlay::~Overlay()
 
 void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
                    double frame_ms, std::int64_t dx, std::int64_t dy,
-                   const OverlayNetworkStats& network)
+                   const OverlayNetworkStats& network, std::optional<float> damage_angle)
 {
     auto* previous = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(context_);
@@ -74,6 +74,13 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     const float size = 24.f * scale;
     auto* font = fps_font_ ? fps_font_ : ImGui::GetFont();
     auto* draw = ImGui::GetForegroundDrawList();
+    if (damage_angle) {
+        const ImVec2 center{io.DisplaySize.x * .5f, io.DisplaySize.y * .5f};
+        constexpr float half_arc = .48f;
+        const float angle = -*damage_angle - 1.5707963f;
+        draw->PathArcTo(center, 91.f * scale, angle - half_arc, angle + half_arc, 16);
+        draw->PathStroke(IM_COL32(255, 67, 70, 235), 0, 4.f * scale);
+    }
     const auto text = [&](ImVec2 at, ImU32 color, const char* value) {
         draw->AddText(font, size, {at.x + scale, at.y + scale}, IM_COL32(0, 0, 0, 180), value);
         draw->AddText(font, size, at, color, value);

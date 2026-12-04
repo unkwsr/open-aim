@@ -324,19 +324,81 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
     : connection_(std::move(connection)), rules_(av::net::network_movement_rules()),
       weapons_(av::sim::WeaponRules::load(root / "data/rulesets/upstream-weapons.json",
                                           root / "data/rulesets/upstream.json")),
-      weapon_(weapons_.weapon(connection_.weapon)),
-      active_slot_(DrillLoadoutRules::load(root / "data/rulesets/player-loadout.json")
-                       .slot_for(connection_.weapon)),
-      gun_(av::sim::equip_weapon(weapon_)),
-      previous_gun_(gun_),
+      loadout_rules_(DrillLoadoutRules::load(root / "data/rulesets/player-loadout.json")),
+      loadout_(weapons_, loadout_rules_),
       client_(connection_.token, [this](auto state, const auto& input) {
-          const bool aiming = connection_.mode == "duels" && !weapon_.levels.empty() &&
-                              (input.buttons & av::net::aimButton) != 0;
-          return av::net::predict_movement(state, input, rules_, connection_.terrain->collision,
-                                           connection_.weapon, aiming ? weapon_.zoomMoveRatio : 1);
+          return predict(state, input);
       })
 {
+    loadout_.reset(connection_.weapon.starts_with("random-") ? "vandal" : connection_.weapon);
+    gun_ = previous_gun_ = loadout_.gun();
+    client_.set_weapon_reconcile([this](const auto& snapshot, const auto& player) {
+        reconcile_weapon(snapshot, player);
+    });
+    if (const auto file = root / "data/render/hit-fx.json"; std::filesystem::is_regular_file(file)) {
+        shot_effects_.configure(av::read_json(file).at("headshot"));
+    }
     if (!connection_.local) socket_.emplace().bind(0);
+}
+
+std::string_view OnlineSession::slot_weapon(int slot) const
+{
+    const auto* definition = loadout_.weapon(slot);
+    return definition ? std::string_view(definition->id) : std::string_view{};
+}
+
+std::string OnlineSession::skin_key(int slot) const
+{
+    return slot == 2 ? loadout_rules_.meleeSkin : std::string(slot_weapon(slot));
+}
+
+std::string OnlineSession::viewmodel_weapon(int slot) const
+{
+    return slot == 2 ? loadout_rules_.meleeViewmodel : std::string(slot_weapon(slot));
+}
+
+void OnlineSession::reconcile_weapon(const av::net::Snapshot& snapshot,
+                                      const av::net::PlayerState& state)
+{
+    const auto& entry = weapon_history_[snapshot.tick % weapon_history_.size()];
+    if (weapon_generation_ != snapshot.generation) {
+        weapon_generation_ = snapshot.generation;
+        weapon_history_ = {};
+        if (snapshot.duel && !snapshot.duel->weapon.empty()) loadout_.reset(snapshot.duel->weapon);
+    } else if (entry && entry->tick == snapshot.tick) {
+        loadout_ = entry->loadout;
+    }
+    loadout_.restore(state.weapon);
+}
+
+av::net::PlayerState OnlineSession::predict(av::net::PlayerState state,
+                                            const av::sim::PlayerInput& input)
+{
+    using namespace av::net;
+    const auto& snapshot = client_.latest();
+    const bool frozen = snapshot.duel && snapshot.duel->phase == DuelPhase::freeze;
+    loadout_.select(requested_slot(input.buttons));
+    loadout_.aim(input.buttons);
+    const auto& definition = loadout_.weapon();
+    if (frozen) {
+        constexpr double turn = 2 * std::numbers::pi / 65536;
+        state.movement.view = {input.yaw * turn,
+            std::clamp(input.pitch * turn, -std::numbers::pi / 2, std::numbers::pi / 2)};
+    } else {
+        state = predict_movement(state, input, rules_, connection_.terrain->collision,
+            definition.id, av::sim::weapon_movement_ratio(loadout_.gun(), definition));
+    }
+    predicted_shot_id_ = combat_shot_id(input.tick);
+    av::sim::ShotRandom spread(predicted_shot_id_);
+    const auto pose = rules_.interpolate(state.movement, state.movement, 1);
+    predicted_shot_ = loadout_.advance(input, state.movement, pose.eye, spread, frozen);
+    const auto health = state.weapon.health;
+    const auto armor = state.weapon.armor;
+    state.weapon = loadout_.snapshot();
+    state.weapon.health = health;
+    state.weapon.armor = armor;
+    weapon_history_[input.tick % weapon_history_.size()].emplace(WeaponPrediction{input.tick, loadout_});
+    return state;
 }
 
 OnlineSession::~OnlineSession()
@@ -356,6 +418,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                          DrillAudio* audio)
 {
     using av::sim::MoveButton;
+    using namespace av::net;
+    kills_.clear();
     aim_spring_.step(static_cast<float>(elapsed));
     land_shake_.advance(static_cast<float>(elapsed));
     const auto bound = [&](const char* action, unsigned key) {
@@ -365,8 +429,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     };
     if (!active) {
         held_.reset();
-        jump_ = click_ = reload_ = false;
-        if (connection_.mode != "duels") ads_toggled_ = false;
+        jump_ = click_ = reload_ = alternate_ = false;
     }
     for (const auto& edge : sample.edges) {
         if (!active || edge.key >= held_.size()) continue;
@@ -376,9 +439,22 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             jump_ |= bound("jump", edge.key);
             click_ |= bound("fire", edge.key);
             reload_ |= bound("reload", edge.key);
-            if (fresh_down && connection_.mode == "duels" && player.ads_toggle &&
-                !weapon_.levels.empty() && bound("ads", edge.key)) {
-                ads_toggled_ = !ads_toggled_;
+            if (fresh_down && bound("ads", edge.key)) {
+                alternate_ = true;
+                if (player.ads_toggle && !loadout_.weapon().levels.empty()) {
+                    const auto count = static_cast<int>(loadout_.weapon().levels.size());
+                    desired_zoom_ = (desired_zoom_ + 1) % (count + 1);
+                }
+            }
+            if (fresh_down) {
+                constexpr std::array actions{"equipPrimary", "equipSecondary", "equipMelee"};
+                for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
+                    if (bound(actions[i], edge.key) && !slot_weapon(i).empty() &&
+                        i != active_slot()) {
+                        desired_slot_ = i;
+                        desired_zoom_ = 0;
+                    }
+                }
             }
         }
     }
@@ -446,15 +522,18 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         if (self != snapshot.players.end()) {
             view_.yaw = self->movement.view.yaw / radians;
             view_.pitch = self->movement.view.pitch / radians;
-            gun_ = av::sim::equip_weapon(weapon_);
+            gun_ = loadout_.gun();
             previous_gun_ = gun_;
             previous_movement_ = self->movement;
             aim_spring_.reset();
             land_shake_.reset();
             last_spring_yaw_ = view_.yaw;
             last_spring_pitch_ = view_.pitch;
-            ads_toggled_ = false;
+            desired_zoom_ = 0;
+            desired_slot_ = -1;
             shot_effects_.clear();
+            predicted_ids_ = {};
+            confirmed_hit_until_ = 0;
             sight_tracker_.reset();
             enemy_visible_on_minimap_ = false;
             round_spawn_ = self->movement.position;
@@ -463,10 +542,12 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             round_ = round;
         }
     }
+    gun_ = loadout_.gun();
     if (active) {
         view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
-            settings.pitch_limit, av::sim::weapon_sensitivity(gun_, weapon_, player.ads, player.scope));
-        aim_spring_.configure(connection_.weapon);
+            settings.pitch_limit,
+            av::sim::weapon_sensitivity(gun_, loadout_.weapon(), player.ads, player.scope));
+        aim_spring_.configure(weapon());
         if (last_spring_yaw_ && last_spring_pitch_) {
             // Upstream feeds the spring -yaw (AdsSession yawDeg): a turn to the right is negative.
             const auto d_yaw = static_cast<float>(std::remainder(view_.yaw - *last_spring_yaw_, 360.0));
@@ -485,50 +566,54 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     walk_held_ = pressed("walk");
     if (crouch_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::crouch);
     if (walk_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
-    if (!player.ads_toggle || reload_ || gun_.reloadEndTick != 0) ads_toggled_ = false;
-    if (duel && (player.ads_toggle ? ads_toggled_ : pressed("ads"))) {
-        input.buttons |= av::net::aimButton;
-    }
     bool fired = false;
     for (int n = ticks_.advance(elapsed); n > 0; --n) {
+        const bool combat = round_ && (!duel || duel->phase == DuelPhase::fight);
+        const auto zoom = player.ads_toggle ? desired_zoom_ : (pressed("ads") ? 1 : 0);
+        if (zoom > 0) input.buttons |= aimButton;
+        if (zoom == 2) input.buttons |= secondZoomButton;
+        if (desired_slot_ >= 0) input.buttons |= static_cast<std::uint32_t>(desired_slot_ + 1) << 6;
         if (std::exchange(jump_, false)) input.buttons |= static_cast<std::uint32_t>(MoveButton::jump);
-        if (std::exchange(reload_, false)) input.buttons |= av::net::reloadButton;
+        if (std::exchange(reload_, false)) input.buttons |= reloadButton;
+        const bool alternate = std::exchange(alternate_, false) && combat && weapon() == "classic";
+        if (alternate) input.buttons |= alternateButton;
         const bool trigger = std::exchange(click_, false) || pressed("fire");
-        input.shotCount = trigger && round_ &&
-            (!duel || duel->phase == av::net::DuelPhase::fight) ? 1 : 0;
+        const bool burst_view = combat && !trigger && !alternate && zoom > 0 &&
+            gun_.burstRemaining > 0;
+        if (burst_view) input.buttons |= burstViewButton;
+        input.shotCount = combat && (trigger || alternate || burst_view) ? 1 : 0;
         previous_movement_ = client_.predicted().movement;
         previous_gun_ = gun_;
+        const int previous_slot = active_slot();
+        predicted_shot_.reset();
         av::net::ShotViews shot_views{displayed};
         const auto packet = client_.step(++tick_, input, &shot_views);
+        gun_ = loadout_.gun();
+        if (active_slot() != previous_slot) {
+            ++swaps_;
+            previous_gun_ = gun_;
+        }
         if (!previous_movement_.grounded && client_.predicted().movement.grounded) {
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_movement_.velocity.y)));
         }
-        if (round_ && (!duel || duel->phase == av::net::DuelPhase::fight)) {
-            auto state = client_.predicted().movement;
-            state.view = {view_.yaw * radians, view_.pitch * radians};
-            av::sim::WeaponInput weapon_input;
-            av::sim::update_weapon_zoom(gun_, weapon_, (input.buttons & av::net::aimButton) != 0 ? 1 : 0);
-            weapon_input.fire = input.shotCount != 0;
-            weapon_input.reload = (input.buttons & av::net::reloadButton) != 0;
-            weapon_input.limitedAmmo = duel.has_value();
-            weapon_input.crouchHeld = (input.buttons & static_cast<std::uint32_t>(MoveButton::crouch)) != 0;
-            const auto pose = rules_.interpolate(state, state, 1);
-            if (const auto shot = av::sim::step_weapon(
-                    gun_, weapon_, weapon_input, state, pose.eye, spread_)) {
-                fired = true;
-                ++shots_;
-                // Predict map contacts only. D7 feeds confirmed actor hits and remote shots.
-                const auto resolved = av::sim::resolve_weapon_shot(
-                    connection_.terrain->projectiles, weapons_, weapon_, *shot, {});
-                shot_effects_.add(resolved.pellets, state.view, seconds());
-            }
-            if (gun_.zoomLevel == 0) ads_toggled_ = false;
+        if (predicted_shot_) {
+            fired = true;
+            ++shots_;
+            const auto& state = client_.predicted().movement;
+            const auto resolved = av::sim::resolve_weapon_shot(connection_.terrain->projectiles,
+                weapons_, loadout_.weapon(), *predicted_shot_, {});
+            shot_effects_.add(resolved.pellets, state.view, seconds(), true);
+            predicted_ids_[predicted_shot_id_ % predicted_ids_.size()] = predicted_shot_id_;
         }
+        if (gun_.reloadEndTick || (predicted_shot_ && loadout_.weapon().unscopeAfterShot))
+            desired_zoom_ = 0;
         if (round_ && audio) {
             const auto& movement = client_.predicted().movement;
-            audio->step(movement, rules_.interpolate(movement, movement, 1), weapon_, gun_, shots_);
+            audio->step(movement, rules_.interpolate(movement, movement, 1),
+                        loadout_.weapon(), gun_, shots_, alternate, swaps_);
         }
-        input.buttons &= ~(static_cast<std::uint32_t>(MoveButton::jump) | av::net::reloadButton);
+        input.buttons &= static_cast<std::uint32_t>(MoveButton::crouch) |
+                         static_cast<std::uint32_t>(MoveButton::walk);
         if (auto& local = connection_.local) {
             const av::net::SendPacket receive = [&](auto, std::string_view reply) {
                 client_.receive(reply, tick_);
@@ -539,6 +624,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             (void)socket_->send(connection_.server, packet);
         }
     }
+    combat_feedback(audio);
     shot_effects_.expire(seconds());
     const auto active_remote = remote_view();
     bool direct_sight = false;
@@ -554,6 +640,43 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     }
     enemy_visible_on_minimap_ = sight_tracker_.update(snapshot.tick, direct_sight);
     return fired;
+}
+
+void OnlineSession::combat_feedback(DrillAudio* audio)
+{
+    using namespace av::net;
+    const auto& snapshot = client_.latest();
+    const auto self = std::ranges::find(snapshot.players, client_.id(), &PlayerState::id);
+    if (!client_.id() || self == snapshot.players.end()) return;
+    const auto seat = static_cast<std::size_t>(self - snapshot.players.begin());
+    const auto vector = [](const EventPoint& p) { return av::sim::Vec3{p[0], p[1], p[2]}; };
+    for (const auto& event : client_.take_events(tick_)) {
+        if (event.generation != snapshot.generation) continue;
+        if (const auto* shot = std::get_if<ShotEvent>(&event.payload)) {
+            const bool predicted = shot->shooter == seat &&
+                predicted_ids_[shot->shot % predicted_ids_.size()] == shot->shot;
+            shot_effects_.add_authoritative(*shot, seconds(), predicted);
+        } else if (const auto* hit = std::get_if<HitEvent>(&event.payload); hit && hit->damage) {
+            if (hit->victim == seat) {
+                shot_effects_.damage_from(vector(hit->origin), seconds());
+            } else if (hit->shooter == seat) {
+                const bool head = hit->zone == static_cast<std::uint8_t>(av::sim::HitZone::head);
+                confirmed_hit_until_ = seconds() + .16;
+                shot_effects_.confirm_hit(vector(hit->point), head, seconds());
+                if (audio && (hit_audio_shot_ != hit->shot || (head && !hit_audio_head_))) {
+                    audio->confirm_hit(weapon(), head);
+                    hit_audio_shot_ = hit->shot;
+                    hit_audio_head_ = head;
+                }
+            }
+        } else if (const auto* kill = std::get_if<KillEvent>(&event.payload);
+                   kill && kill->killer == seat && !kill->weapon.empty()) {
+            kill_streak_ = seconds() - last_kill_time_ <= 3 ? std::min(kill_streak_ + 1, 5u) : 1u;
+            last_kill_time_ = seconds();
+            kills_.push_back({seconds(), kill->headshot, kill_streak_, kill->skin});
+            if (audio) audio->confirm_kill(kill->weapon, kill->skin, kill_streak_);
+        }
+    }
 }
 
 av::MapCamera OnlineSession::camera(double fov) const
@@ -586,6 +709,7 @@ av::ViewmodelInput OnlineSession::weapon_view() const
 
 av::ViewmodelInput OnlineSession::weapon_view(double a) const
 {
+    const auto& definition = loadout_.weapon();
     const double interp = std::clamp(a, 0.0, 1.0);
     const auto& cur_move = client_.predicted().movement;
     const av::sim::Vec3 vel{
@@ -599,8 +723,8 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     model.seconds = model.equip_seconds = static_cast<float>(std::lerp(prev_sec, cur_sec, interp));
     model.ads = static_cast<float>(std::lerp(previous_gun_.adsAmount, gun_.adsAmount, interp));
     model.moving = av::vm::movement_alpha(static_cast<float>(std::hypot(vel.x, vel.z)),
-        static_cast<float>(weapon_.runSpeed), crouch_held_, walk_held_,
-        static_cast<float>(gun_.zoomLevel > 0 ? weapon_.zoomMoveRatio : 1.0));
+        static_cast<float>(definition.runSpeed), crouch_held_, walk_held_,
+        static_cast<float>(av::sim::weapon_movement_ratio(gun_, definition)));
     const auto fwd = av::map_forward(float(view_.yaw * radians), 0.f);
     const auto right = av::map_forward(float(view_.yaw * radians - std::numbers::pi / 2), 0.f);
     model.forward_speed = static_cast<float>(vel.x * fwd[0] + vel.z * fwd[2]);
@@ -613,9 +737,13 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     model.aim_pitch = aim_spring_.primary().aim_pitch();
     model.aim_yaw2 = aim_spring_.secondary().aim_yaw();
     model.aim_pitch2 = aim_spring_.secondary().aim_pitch();
-    model.run_speed = static_cast<float>(weapon_.runSpeed);
-    model.zoomable = !weapon_.levels.empty();
-    model.is_melee = connection_.weapon == "melee";
+    model.run_speed = static_cast<float>(definition.runSpeed);
+    model.zoomable = !definition.levels.empty();
+    model.is_melee = active_slot() == 2;
+    if (gun_.zoomLevel > 0) {
+        const auto fov = definition.levels.at(gun_.zoomLevel - 1).viewmodelFovDegrees;
+        if (fov > 0) model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
+    }
     if (gun_.lastFireTick >= 0) {
         if (gun_.lastFireTick == gun_.tick && interp < 1.0 && previous_gun_.lastFireTick >= 0) {
             model.fire_seconds = static_cast<float>(
@@ -628,7 +756,7 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
         }
     }
     if (gun_.reloadEndTick) {
-        model.reload_seconds = static_cast<float>(std::max(0.0, weapon_.reloadSeconds -
+        model.reload_seconds = static_cast<float>(std::max(0.0, definition.reloadSeconds -
             (gun_.reloadEndTick - (gun_.tick - 1 + interp)) * av::sim::tick_seconds));
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
@@ -646,9 +774,11 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
 SessionPresentation OnlineSession::presentation(
     const av::MapCamera& camera, const std::optional<av::net::RemoteView>& remote) const
 {
-    // D7 supplies slot switching and authoritative combat feedback through this payload.
-    SessionPresentation out(weapon_, gun_, active_slot_);
+    SessionPresentation out(loadout_.weapon(), gun_, active_slot());
     out.effects = &shot_effects_;
+    out.crosshair.hit = seconds() < confirmed_hit_until_;
+    out.kills = kills_;
+    out.damage_angle = shot_effects_.damage_angle(camera, seconds());
     auto& h = out.hud;
     h.map_id = map();
     h.player_x = camera.eye[0];
@@ -656,8 +786,9 @@ SessionPresentation OnlineSession::presentation(
     h.player_yaw = camera.yaw;
     const auto& snapshot = client_.latest();
     if (const auto self = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
-        self != snapshot.players.end() && (snapshot.duel || self->weapon.health > 0)) {
+        self != snapshot.players.end() && self->weapon.slot != 0) {
         h.health = static_cast<int>(std::ceil(self->weapon.health / 100.0));
+        h.armor = static_cast<int>(std::ceil(self->weapon.armor / 100.0));
     }
     h.timer_seconds = snapshot.tick * av::sim::tick_seconds;
     if (snapshot.duel) {

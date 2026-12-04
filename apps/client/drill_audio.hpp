@@ -13,6 +13,8 @@ public:
               const av::sim::WeaponDefinition&, const av::sim::WeaponState&,
               std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0);
     void preload(std::string_view weapon, std::string skin);
+    void confirm_hit(std::string_view weapon, bool headshot);
+    void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
     std::size_t start_ambience(std::string_view map);
     void stop_ambience();
     // A new online scene restarts the draw and footstep cadence.

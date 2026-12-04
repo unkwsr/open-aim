@@ -36,7 +36,8 @@ void log_presentation(PresentationLog& log, const SessionPresentation& frame)
     REQUIRE(frame.effects);
     if (!frame.effects->tracers().empty()) log.effects.insert("tracer");
     if (!frame.effects->decals().empty()) log.effects.insert("decal");
-    if (!frame.effects->bursts().empty()) log.effects.insert("headshot burst");
+    for (const auto& burst : frame.effects->bursts())
+        log.effects.insert(burst.headshot ? "headshot burst" : "body burst");
     if (!frame.kills.empty()) log.effects.insert("kill banner");
 }
 
@@ -105,7 +106,7 @@ TEST_CASE("mode_presentation")
         CHECK(a.active);
         CHECK(a.show_scores == b.show_scores);
         CHECK(a.show_scores);
-        // MODES.md: weapon switching is D7. This drill has unlimited rounds.
+        // This drill has unlimited rounds.
         if (!switching) {
             CHECK(a.reserve == b.reserve);
             CHECK(a.reserve > 0);
@@ -123,6 +124,7 @@ TEST_CASE("mode_presentation")
         REQUIRE(self != snapshot.players.end());
         CHECK(a.health == 100);
         CHECK(b.health == static_cast<int>(std::ceil(self->weapon.health / 100.0)));
+        CHECK(b.armor == static_cast<int>(std::ceil(self->weapon.armor / 100.0)));
         CHECK(a.player_x == float(pawn.position.x));
         CHECK(a.player_z == float(pawn.position.z));
         CHECK(a.player_yaw == float(pawn.view.yaw));
@@ -175,7 +177,7 @@ TEST_CASE("mode_presentation")
             duel_crouched |= movement.crouchAmount > .5;
         }
         for (std::size_t cue = 0; cue < cue_names.size(); ++cue) {
-            // MODES.md: hit/kill/enemy cues and extra slot equip are D7.
+            // The two fixtures hit different target types and use different enemies.
             if (cue == unsigned(Cue::grid) || cue == unsigned(Cue::head) ||
                 cue == unsigned(Cue::body) || cue == unsigned(Cue::kill) ||
                 cue == unsigned(Cue::enemy) ||
@@ -242,14 +244,46 @@ TEST_CASE("mode_presentation")
     CHECK(drill_log.hit);
     CHECK(snapshot.players[other].weapon.health + snapshot.players[other].weapon.armor
           < enemy.weapon.health + enemy.weapon.armor);
-    CHECK_FALSE(duel_log.hit);
+    CHECK(duel_log.hit);
     CHECK(duel.presentation({}, {}).hud.health.has_value());
     CHECK_FALSE(duel.presentation({}, {}).result);
-    drill_log.effects.erase("kill banner"); // D7
-    drill_log.effects.erase("headshot burst"); // D7
+    drill_log.effects.erase("kill banner"); // The drill target has one hit point.
+    drill_log.effects.erase("headshot burst");
+    CHECK(duel_log.effects.erase("body burst") > 0);
     const std::set<std::string> expected{"decal", "tracer"};
     CHECK(drill_log.effects == expected);
     CHECK(duel_log.effects == expected);
+}
+
+TEST_CASE("D7 shot confirmation preserves the predicted tracer and replaces the spark with a decal")
+{
+    DrillShotEffects effects;
+    PelletResult predicted;
+    predicted.direction = {0, 0, -1};
+    predicted.holes.push_back({{0, 0, -5}, {0, 0, 1}});
+    effects.add(std::span(&predicted, 1), {}, 0, true);
+    REQUIRE(effects.tracers().size() == 1);
+    REQUIRE(effects.decals().size() == 1);
+    CHECK(effects.decals().front().predicted);
+    CHECK(effects.bursts().empty());
+
+    av::net::ShotEvent shot{10, 0, 1, {0, 0, 0}, {0, 0, -1},
+                           {0, 0, -4}, {0, 0, 1}, 5, true};
+    effects.add_authoritative(shot, .02, true);
+    REQUIRE(effects.tracers().size() == 1);
+    effects.expire(.08);
+    REQUIRE(effects.decals().size() == 1);
+    CHECK_FALSE(effects.decals().front().predicted);
+    CHECK(effects.decals().front().impact.point.z == -4);
+    CHECK(effects.bursts().empty());
+
+    shot.shooter = 1;
+    effects.add_authoritative(shot, .08, false);
+    REQUIRE(effects.tracers().size() == 2);
+    CHECK(effects.tracers().back().id == 0);
+    effects.confirm_hit({0, 0, -4}, true, .08);
+    REQUIRE(effects.bursts().size() == 1);
+    CHECK(effects.bursts().front().headshot);
 }
 
 TEST_CASE("OnlineSession maps lobby weapon to its loadout slot")

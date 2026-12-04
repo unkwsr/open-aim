@@ -53,7 +53,7 @@ public:
 
     void draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
               double frame_ms, std::int64_t dx, std::int64_t dy,
-              const OverlayNetworkStats& network);
+              const OverlayNetworkStats& network, std::optional<float> damage_angle = {});
 
 private:
     ImGuiContext* context_{};

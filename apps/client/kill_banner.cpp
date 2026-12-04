@@ -350,8 +350,8 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
         return;
     }
     if (!kills.empty()) {
-        const auto family = family_for(skin);
         for (const auto& kill : kills) {
+            const auto family = family_for(kill.skin.empty() ? skin : std::string_view(kill.skin));
             if (active_.size() >= max_live_) {
                 active_.erase(active_.begin());
             }

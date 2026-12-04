@@ -502,8 +502,8 @@ struct DrillRound::State {
             if (!bot.view.alive) {
                 continue;
             }
+            const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
             if (shot.hit) {
-                const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
                 auto target = eye;
                 if (shot.zone != HitZone::head) {
                     const auto& combat = rules.at("combat");
@@ -511,21 +511,21 @@ struct DrillRound::State {
                         shot.zone == HitZone::body ? "bodyAimHeight" : "legAimHeight");
                     target.y = player.position.y + (eye.y - player.position.y) * ratio;
                 }
-                const auto origin = bot.view.position + bot.view.offset
-                    + Vec3{0, tuning.eyeStand, 0};
+                const auto origin = bot.view.position + bot.view.offset + Vec3{0, tuning.eyeStand, 0};
                 const auto delta = target - origin;
                 const double distance = glm::length(delta);
                 if (distance > 0) {
                     const HitShape shape{HitShapeKind::sphere, shot.zone, target};
                     const ShotTarget probe{0, std::span(&shape, 1), false};
-                    const auto wall = hitscan(projectiles, weapons, botWeapon, origin,
-                                              delta / distance, std::span(&probe, 1));
+                    auto wall = hitscan(projectiles, weapons, botWeapon, origin,
+                                        delta / distance, std::span(&probe, 1));
                     if (wall.first && !wall.first->actor && wall.first->distance < distance) {
                         shot.hit = false;
                         shot.damage = 0;
                     } else if (wall.first && wall.first->actor) {
                         shot.damage *= wall.first->wallMultiplier;
                     }
+                    shot.trace = std::move(wall);
                 }
                 const double absorbed = std::min(armor, shot.damage * armorAbsorb);
                 const double lost = std::min(health, shot.damage - absorbed);
@@ -536,13 +536,16 @@ struct DrillRound::State {
                     lastHurt = tick;
                 }
             }
+            if (!shot.trace) {
+                shot.trace = hitscan(projectiles, weapons, botWeapon, shot.origin, shot.direction, {});
+            }
             shot.healthAfter = health;
             ++result.enemyShotsFaced;
             if (shot.hit) {
                 ++result.enemyShotsHit;
                 result.damageTaken += shot.damage;
             }
-            enemyShots.push_back(shot);
+            enemyShots.push_back(std::move(shot));
             if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
                 result.playerDied = result.complete = true;
             }
@@ -814,6 +817,11 @@ const DrillResult& DrillRound::result() const { return state_->result; }
 std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
 std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }
 std::span<const DrillEnemyShot> DrillRound::enemy_shots() const { return state_->enemyShots; }
+double DrillRound::health() const { return state_->health; }
+std::optional<double> DrillRound::armor() const
+{
+    return state_->armorMax > 0 ? std::optional(state_->armor) : std::nullopt;
+}
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }

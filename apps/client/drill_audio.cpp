@@ -33,6 +33,18 @@ void DrillAudio::preload(std::string_view weapon, std::string skin)
     skins_.insert_or_assign(std::string(weapon), std::move(skin));
 }
 
+void DrillAudio::confirm_hit(std::string_view weapon, bool headshot)
+{
+    emit(headshot ? av::audio::Cue::head : av::audio::Cue::body, weapon);
+}
+
+void DrillAudio::confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage)
+{
+    const auto cue = av::audio::Cue::kill;
+    ++requested[static_cast<unsigned>(cue)];
+    played[static_cast<unsigned>(cue)] += bank_.play(mixer, cue, weapon, skin, stage);
+}
+
 std::size_t DrillAudio::start_ambience(std::string_view map)
 {
     return bank_.play_ambience(mixer, map);

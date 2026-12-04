@@ -597,7 +597,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                      24.f * scale, 24.f * scale},
                     width, height, {0.92f, 0.94f, 0.97f, 0.92f});
     }
-    if (data.armor > 0) {
+    if (data.armor) {
         draw_sprite(ctx, armor_icon_,
                     {cx - 417.f * scale, readout_y - 17.f * scale,
                      34.f * scale, 34.f * scale},
@@ -695,8 +695,8 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                         *data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
                         hp_str.c_str());
     }
-    if (data.armor > 0) {
-        const auto ar_str = std::format("{}", data.armor);
+    if (data.armor) {
+        const auto ar_str = std::format("{}", *data.armor);
         draw_centered_text(dl, f_small, 14.f * scale,
                            {cx - 400.f * scale, readout_y},
                            IM_COL32(236, 240, 244, 240), ar_str.c_str());

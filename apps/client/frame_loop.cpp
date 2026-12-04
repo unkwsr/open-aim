@@ -68,6 +68,7 @@ struct Frame {
     std::vector<DrillKillEvent> kills;
     std::string kill_skin;
     bool kill_banner{};
+    std::optional<float> damage_angle;
     IngameHudData ingame_hud;
     double drill_seconds{};
     unsigned visible_bots{};
@@ -384,6 +385,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<DrillSession> drill;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::optional<OnlineSession> online;
+    std::string loaded_online_weapon;
     std::optional<av::sim::DrillBodies> online_bodies;
     std::optional<av::MapCamera> online_wait_camera;
     std::unique_ptr<av::StaticMap> staged_online_map;
@@ -542,7 +544,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
-        overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy, frame.network_stats);
+        overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
+                     frame.network_stats, frame.damage_angle);
         if (solo && options.output && !captured && frame.room_ready && frame.network_stats.rtt_ms) {
             if (!capture_started) capture_started = frame.drill_seconds;
             if (frame.drill_seconds - *capture_started >= options.weapon_view.seconds) {
@@ -983,14 +986,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         slot_viewmodels = {};
                         map_environment = pose.environment;
                         online_wait_camera = pose.camera;
-                        const std::wstring weapon(connection.weapon.begin(), connection.weapon.end());
+                        loaded_online_weapon = connection.weapon.starts_with("random-")
+                            ? "vandal" : connection.weapon;
                         const auto preferences = active_ui_prefs();
                         const auto weapons = av::sim::WeaponRules::load(
                             root / "data/rulesets/upstream-weapons.json",
                             root / "data/rulesets/upstream.json");
                         const auto loadout_rules = DrillLoadoutRules::load(
                             root / "data/rulesets/player-loadout.json");
-                        const DrillLoadout loadout(weapons, loadout_rules, connection.weapon);
+                        const DrillLoadout loadout(weapons, loadout_rules, loaded_online_weapon);
                         load_off_window_thread([&] {
                             map = std::make_unique<av::StaticMap>(renderer.device(),
                                 map_pack(root, map_id), map_sky(root, map_id));
@@ -1004,7 +1008,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 [&](int slot) { return loadout.skin_key(slot); },
                                 [&](int slot) { return loadout.viewmodel_weapon(slot); },
                                 -1, preferences);
-                            crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
+                            crosshair.emplace(renderer.device(), root, true);
                         });
                         if (quit_during_load) break;
                         profile = menus->settings().crosshair;
@@ -1027,6 +1031,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     }
                     online.emplace(std::move(connection), root);
+                    online->set_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                     attempted_online_load = 0;
                     staged_online_map.reset();
                     if (!ingame_hud) {
@@ -1371,6 +1376,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 continue;
             }
+            if (online->start_weapon() != loaded_online_weapon) {
+                stop_render_thread();
+                const auto preferences = active_ui_prefs();
+                load_off_window_thread([&] {
+                    preload_slot_viewmodels(
+                        [&](int slot) { return online->slot_weapon(slot); },
+                        [&](int slot) { return online->skin_key(slot); },
+                        [&](int slot) { return online->viewmodel_weapon(slot); },
+                        -1, preferences);
+                });
+                if (quit_during_load) break;
+                loaded_online_weapon = online->start_weapon();
+                online->set_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
+                for (int slot = 0; audio && slot < 3; ++slot) {
+                    if (!online->slot_weapon(slot).empty()) {
+                        audio->preload(online->slot_weapon(slot), slot_skins[slot].id);
+                    }
+                }
+                if (options.threaded) {
+                    render_thread.emplace(settings.lag, draw, id - 1);
+                    if (!pace_online) render_thread->begin(id);
+                }
+            }
             if (staged_online_map && online->map() == staged_online_name) {
                 stop_render_thread();
                 map = std::move(staged_online_map);
@@ -1472,10 +1500,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     // The agent rig uses the drill actor's +Z forward convention.
                     const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
                     const bool is_duel = snapshot.duel.has_value();
+                    const auto remote_weapon = remote->weapon.slot
+                        ? online->slot_weapon(remote->weapon.slot - 1) : online->start_weapon();
                     av::agents::Instance agent{1, snapshot.duel ? snapshot.duel->round : 0,
                         glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch),
                         is_duel ? std::string_view("kayo") : std::string_view{},
-                        "stand", online->weapon()};
+                        "stand", remote_weapon};
                     agent.velocity = {float(remote->velocity.x), float(remote->velocity.y),
                                       float(remote->velocity.z)};
                     agent.has_velocity = true;
@@ -1483,9 +1513,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     agent.pitch = static_cast<float>(remote->pitch);
                     agent.ads = remote->weapon.ads >= 32768;
                     agent.scoped = remote->weapon.zoom > 0;
+                    agent.firing = remote->weapon.slot != 0 &&
+                        remote->weapon.fireAge <= av::net::fireAgeBias + av::net::tickRate / 10;
                     agent.reloading = remote->weapon.reload > 0;
                     agent.equipping = remote->weapon.equip > 0;
-                    agent.stock_weapon = online->weapon();
+                    agent.stock_weapon = remote_weapon;
                     agent.outline_color = static_cast<unsigned>(
                         options.online.highlight.value_or(menus->settings().enemy_highlight));
                     agent.upstream_highlight = options.online.upstream_highlight;
@@ -1514,6 +1546,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             active_skin = slot_skins[p.slot].id;
             frame.kill_skin = active_skin;
             frame.hud = p.crosshair;
+            frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
             if (p.effects) {
                 frame.tracers.assign(p.effects->tracers().begin(), p.effects->tracers().end());

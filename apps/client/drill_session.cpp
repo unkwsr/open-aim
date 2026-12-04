@@ -118,53 +118,6 @@ DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
     return {pack, pack.stem().string()};
 }
 
-// port: app/site/local/weapon-loadout.mjs (weaponSlot, fromDrill, select) @f74986c
-DrillLoadoutRules DrillLoadoutRules::load(const fs::path& file)
-{
-    const auto doc = av::read_json(file);
-    DrillLoadoutRules rules;
-    rules.sidearms = doc.at("sidearms").get<std::vector<std::string>>();
-    rules.secondaryWeapon = doc.at("secondaryWeapon").get<std::string>();
-    rules.meleeWeapon = doc.at("meleeWeapon").get<std::string>();
-    rules.meleeViewmodel = doc.at("meleeViewmodel").get<std::string>();
-    rules.meleeSkin = doc.at("meleeSkin").get<std::string>();
-    const auto& ready = doc.at("readySeconds");
-    rules.readySeconds = std::array{ready.at("primary").get<double>(),
-                                    ready.at("secondary").get<double>(),
-                                    ready.at("melee").get<double>()};
-    for (const auto& [weapon, seconds] : doc.at("weaponReadySeconds").items()) {
-        rules.weaponReadySeconds.emplace(weapon, seconds.get<double>());
-    }
-    if (rules.sidearms.empty() || rules.secondaryWeapon.empty() || rules.meleeWeapon.empty() ||
-        rules.meleeViewmodel.empty() || rules.meleeSkin.empty() ||
-        std::ranges::any_of(rules.readySeconds, [](double seconds) { return !(seconds >= 0); })) {
-        throw std::runtime_error("Invalid player-loadout.json");
-    }
-    return rules;
-}
-
-int DrillLoadoutRules::slot_for(std::string_view weapon) const
-{
-    if (weapon == meleeWeapon || weapon == "knife") {
-        return static_cast<int>(DrillWeaponSlot::melee);
-    }
-    return std::ranges::find(sidearms, weapon) != sidearms.end()
-        ? static_cast<int>(DrillWeaponSlot::secondary)
-        : static_cast<int>(DrillWeaponSlot::primary);
-}
-
-double DrillLoadoutRules::ready_seconds(int slot, const WeaponDefinition& definition) const
-{
-    if (definition.equipReadySeconds > 0) {
-        return definition.equipReadySeconds;
-    }
-    if (const auto found = weaponReadySeconds.find(definition.id);
-        found != weaponReadySeconds.end()) {
-        return found->second;
-    }
-    return readySeconds[std::clamp(slot, 0, static_cast<int>(readySeconds.size()) - 1)];
-}
-
 DrillLoadout::DrillLoadout(const WeaponRules& weapons, const DrillLoadoutRules& rules,
                            const std::string& start)
     : weapons_(&weapons), rules_(rules)
@@ -246,6 +199,9 @@ void DrillShotEffects::configure(const nlohmann::json& headshot)
 
 void DrillShotEffects::expire(double seconds)
 {
+    std::erase_if(decals_, [seconds](const DrillDecal& decal) {
+        return decal.predicted && seconds - decal.seconds >= impact_flash_lifetime;
+    });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
         return seconds - tracer.seconds >= tracer_lifetime;
     });
@@ -259,9 +215,11 @@ void DrillShotEffects::clear()
     tracers_.clear();
     decals_.clear();
     bursts_.clear();
+    damage_.reset();
 }
 
-void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds)
+void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
+                           bool predicted)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
     const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
@@ -278,16 +236,59 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             if (decals_.size() == max_decals) {
                 decals_.erase(decals_.begin());
             }
-            decals_.push_back({impact, seconds});
+            decals_.push_back({impact, seconds, predicted});
         }
     }
     // Upstream spawns the impact sprite once per head hit and only for the head zone.
     const auto head = std::ranges::find_if(pellets, [](const PelletResult& pellet) {
         return pellet.first && pellet.first->actor && pellet.first->zone == HitZone::head;
     });
-    if (head == pellets.end()) {
-        return;
+    if (head != pellets.end()) confirm_hit(head->first->point, true, seconds);
+}
+
+void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double seconds,
+                                         bool own_prediction)
+{
+    const Vec3 origin{shot.origin[0], shot.origin[1], shot.origin[2]};
+    const Vec3 direction{shot.direction[0], shot.direction[1], shot.direction[2]};
+    const Vec3 impact{shot.impact[0], shot.impact[1], shot.impact[2]};
+    const Vec3 normal{shot.normal[0], shot.normal[1], shot.normal[2]};
+    if (!own_prediction && !shot.contactOnly) {
+        const auto end = shot.contact ? impact : origin + direction * 100.;
+        tracers_.push_back({0, origin, end, seconds});
     }
+    if (shot.contact && glm::dot(normal, normal) > 1e-6) {
+        if (decals_.size() == max_decals) decals_.erase(decals_.begin());
+        // The predicted spark already covered the immediate flash when this is our shot.
+        decals_.push_back({{impact, normal}, seconds - (own_prediction ? impact_flash_lifetime : 0)});
+    }
+}
+
+void DrillShotEffects::add_remote(const PelletResult& shot, double seconds)
+{
+    const auto end = shot.first ? shot.first->point :
+        shot.origin + shot.direction * std::min(shot.range, 100.0);
+    tracers_.push_back({0, shot.origin, end, seconds});
+    for (const auto& contact : shot.holes) {
+        if (decals_.size() == max_decals) decals_.erase(decals_.begin());
+        decals_.push_back({contact, seconds});
+    }
+}
+
+void DrillShotEffects::damage_from(Vec3 origin, double seconds)
+{
+    damage_ = std::pair{origin, seconds};
+}
+
+std::optional<float> DrillShotEffects::damage_angle(const av::MapCamera& camera, double seconds) const
+{
+    if (!damage_ || seconds - damage_->second >= .45) return {};
+    const auto offset = damage_->first - Vec3(camera.eye[0], camera.eye[1], camera.eye[2]);
+    return static_cast<float>(std::atan2(-offset.x, -offset.z) - camera.yaw);
+}
+
+void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
+{
     // Random variant without an immediate repeat, as upstream does.
     auto index = std::uniform_int_distribution<unsigned>(0, burst_variants_ - 1)(burst_random_);
     if (burst_variants_ > 1 && static_cast<int>(index) == previous_burst_) {
@@ -297,7 +298,7 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
     if (bursts_.size() >= max_bursts_) {
         bursts_.erase(bursts_.begin());
     }
-    bursts_.push_back({head->first->point, index, seconds});
+    bursts_.push_back({point, index, seconds, headshot});
 }
 
 DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
@@ -505,6 +506,10 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
             shot_effects_.add(pellets, round_.player().view, result().time);
         }
+        for (const auto& shot : round_.enemy_shots()) {
+            if (shot.trace) shot_effects_.add_remote(*shot.trace, result().time);
+            if (shot.hit && shot.damage > 0) shot_effects_.damage_from(shot.origin, result().time);
+        }
         if (audio) {
             audio->step(round_, input.alternate);
         }
@@ -684,6 +689,7 @@ SessionPresentation DrillSession::presentation() const
     SessionPresentation out(weapon(), round_.weapon_state(), active_slot());
     out.crosshair.hit = hit_feedback();
     out.effects = &shot_effects_;
+    out.damage_angle = shot_effects_.damage_angle(camera(103), result().time);
     out.kills = kill_events_;
     out.result.emplace(id(), result());
     auto& h = out.hud;
@@ -696,7 +702,8 @@ SessionPresentation DrillSession::presentation() const
     h.player_x = static_cast<float>(p.position.x);
     h.player_z = static_cast<float>(p.position.z);
     h.player_yaw = static_cast<float>(p.view.yaw);
-    h.health = static_cast<int>(std::ceil(std::max(0.0, 100.0 - r.result().damageTaken)));
+    h.health = static_cast<int>(std::ceil(r.health()));
+    if (const auto armor = r.armor()) h.armor = static_cast<int>(std::ceil(*armor));
     const double dur = df.doc.rules.duration;
     h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
     h.left_score = static_cast<int>(r.result().kills);

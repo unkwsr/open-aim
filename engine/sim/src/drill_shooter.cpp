@@ -160,8 +160,12 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
         hits += shot_hits(yaw + error * std::cos(theta), pitch + error * std::sin(theta),
                           distance, s);
     }
+    const double aimYaw = std::atan2(-delta.x, -delta.z) + yaw;
+    const double aimPitch = std::atan2(delta.y, std::hypot(delta.x, delta.z)) + pitch;
+    const double horizontal = std::cos(aimPitch);
     bot.pendingShot = DrillEnemyShot{bot.view.id, hits > 0, zone,
-        hits * weapon_damage(weapon, zone, distance), distance, 0};
+        hits * weapon_damage(weapon, zone, distance), distance, 0, origin,
+        {-std::sin(aimYaw) * horizontal, std::sin(aimPitch), -std::cos(aimYaw) * horizontal}};
     if (cadence && --bot.magazine <= 0) {
         bot.reloadTick = frame.tick + ticks(weapon.reloadSeconds);
     }

@@ -378,7 +378,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     mesh_.clear();
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
     for (const auto& decal : decals) {
-        const auto& [point, normal] = decal.impact;
+        const auto& point = decal.impact.point;
+        const auto& normal = decal.impact.normal;
         if (glm::dot(eye - point, normal) <= 0) {
             continue;
         }
@@ -455,6 +456,13 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(center, rim, rimAlpha);
         }
     };
+    for (const auto& burst : bursts) {
+        if (burst.headshot) continue;
+        const auto age = seconds - burst.seconds;
+        const auto opacity = static_cast<float>(std::clamp(1 - age / .12, 0., 1.));
+        billboard(burst.point, .09 + age * .3, Vec3{1, .88, .66}, opacity,
+                  Vec3{1, .3, .12}, opacity * .5f);
+    }
     for (const auto& flash : flash_throws) {
         const double age = seconds - flash.thrownAt;
         if (age < 0) {
@@ -528,6 +536,7 @@ void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView
     context->PSSetSamplers(0, 1, burst_sampler_.GetAddressOf());
 
     for (const auto& burst : bursts) {
+        if (!burst.headshot) continue;
         const auto age = seconds - burst.seconds;
         if (age < 0 || age >= burst_life_) {
             continue;

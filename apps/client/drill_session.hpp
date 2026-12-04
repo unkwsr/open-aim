@@ -3,6 +3,7 @@
 #include "client.hpp"
 #include "drill_audio.hpp"
 #include "av/input/raw_input.hpp"
+#include "av/net/combat_loadout.hpp"
 #include "av/sim/drill_history.hpp"
 #include "crosshair.hpp"
 #include "ingame_hud.hpp"
@@ -30,19 +31,7 @@ enum class DrillWeaponSlot : int { primary = 0, secondary = 1, melee = 2 };
 
 // port: app/site/local/weapon-loadout.mjs (weaponSlot) @f74986c
 // port: app/site/next/js/Dc2Dm9E6.js:9 (equip keybinds and draw time descriptions) @f74986c
-struct DrillLoadoutRules {
-    std::vector<std::string> sidearms;
-    std::array<double, 3> readySeconds{};
-    std::map<std::string, double, std::less<>> weaponReadySeconds;
-    std::string secondaryWeapon;
-    std::string meleeWeapon;
-    std::string meleeViewmodel;
-    std::string meleeSkin;
-
-    [[nodiscard]] static DrillLoadoutRules load(const std::filesystem::path& file);
-    [[nodiscard]] int slot_for(std::string_view weapon) const;
-    [[nodiscard]] double ready_seconds(int slot, const av::sim::WeaponDefinition&) const;
-};
+using DrillLoadoutRules = av::net::PlayerLoadoutRules;
 
 // port: app/site/local/weapon-loadout.mjs (weaponSlot, fromDrill, select) @f74986c
 // The client loadout. Melee is an overlay slot that never replaces either gun.
@@ -92,6 +81,7 @@ struct DrillTracer {
 struct DrillDecal {
     av::sim::WallImpact impact;
     double seconds;
+    bool predicted = false;
 };
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
@@ -99,6 +89,7 @@ struct DrillHitBurst {
     av::sim::Vec3 point;
     unsigned variant;
     double seconds;
+    bool headshot = true;
 };
 
 // One entry per kill the round recorded, for the bottom center kill banner.
@@ -106,6 +97,7 @@ struct DrillKillEvent {
     double seconds;
     bool headshot;
     unsigned tier;
+    std::string skin;
 };
 
 class DrillShotEffects {
@@ -118,7 +110,13 @@ public:
     void configure(const nlohmann::json& headshot);
     void clear();
     void expire(double seconds);
-    void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds);
+    void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds,
+             bool predicted = false);
+    void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction);
+    void add_remote(const av::sim::PelletResult&, double seconds);
+    void confirm_hit(av::sim::Vec3 point, bool headshot, double seconds);
+    void damage_from(av::sim::Vec3 origin, double seconds);
+    [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
     [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return bursts_; }
@@ -132,6 +130,7 @@ private:
     unsigned burst_variants_{1}, max_bursts_{24};
     double burst_life_{.18};
     int previous_burst_{-1};
+    std::optional<std::pair<av::sim::Vec3, double>> damage_;
 };
 
 struct SessionPresentation {
@@ -148,6 +147,7 @@ struct SessionPresentation {
     const DrillShotEffects* effects{};
     std::span<const DrillKillEvent> kills;
     std::optional<Result> result;
+    std::optional<float> damage_angle;
 };
 
 class DrillSession {

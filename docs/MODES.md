@@ -28,21 +28,21 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | `map-render` Map rendering | Shared | Shared | Shared | Shared | Shared |
 | `map-lightmaps` Packed map lightmaps | Shared | Shared | Shared | Shared | Shared |
 | `map-pvs` Map PVS and frustum culling | Shared | Shared | Shared | Shared | Shared |
-| `map-collision` Pawn, projectile and kill collision | Shared | Shared | Shared | Shared | Missing (D7, authoritative combat) |
-| `map-surfaces` Surface penetration and surface-dependent footsteps | Missing (M4.1, surface footsteps) | Missing (M4.1, surface footsteps) | Missing (D9, surface footsteps) | Missing (D9, surface footsteps) | Missing (D7, D9) |
+| `map-collision` Pawn, projectile and kill collision | Shared | Shared | Shared | Shared | Shared |
+| `map-surfaces` Surface penetration and surface-dependent footsteps | Missing (M4.1, surface footsteps) | Missing (M4.1, surface footsteps) | Missing (D9, surface footsteps) | Missing (D9, surface footsteps) | Missing (D9, surface footsteps) |
 | `map-ropes` Rope traversal | Missing (M2.3) | Missing (M2.3) | Missing (M2.3) | Missing (M2.3) | Missing (M2.3) |
 | `minimap` Rotating minimap and opponent markers | Shared | Shared | Shared | Shared | Shared |
 | `movement-core` Run, walk, crouch, jump, acceleration, friction and step-up | Shared | Shared | Shared | Shared | Shared |
-| `weapon-stats` Fire rate, magazines, equip, spread, recoil, damage and falloff | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
-| `hitscan` Hit zones, penetration and headshot sprite | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
+| `weapon-stats` Fire rate, magazines, equip, spread, recoil, damage and falloff | Shared | Shared | Shared | Shared | Shared |
+| `hitscan` Hit zones, penetration and headshot sprite | Shared | Shared | Shared | Shared | Shared |
 | `viewmodel` First-person equip, idle, walk, fire, reload, handedness and bob | Shared | Shared | Shared | Shared | Shared |
 | `ads-graph` ADS blend graphs and hand IK | Missing (M4.3, hand IK outside WGO) | Missing (M4.3, hand IK outside WGO) | Missing (M4.3, hand IK outside WGO) | Missing (M4.3, hand IK outside WGO) | Missing (M4.3, hand IK outside WGO) |
-| `scopes` Sniper scopes and optional 2x-only bind | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) | Missing (D7) |
-| `melee` Melee skins and inspect | Missing (M4.3, inspect) | Missing (M4.3, inspect) | Missing (D7, M4.3) | Missing (D7, M4.3) | Missing (D7, M4.3) |
+| `scopes` Sniper scopes and optional 2x-only bind | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) | Missing (M4.4, 2x-only bind) |
+| `melee` Melee skins and inspect | Missing (M4.3, inspect) | Missing (M4.3, inspect) | Missing (M4.3, inspect) | Missing (M4.3, inspect) | Missing (M4.3, inspect) |
 | `crosshair` Live crosshair profile, movement and firing error | Shared | Shared | Shared | Shared | Shared |
 | `tracers` Tracers and advanced tracer settings | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) |
-| `kill-fx` Kill effects and skin-specific banner | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
-| `sounds` Fire, hit, kill, step, land, equip, reload and ability audio | Missing (M8, ability audio) | Missing (M8, ability audio) | Missing (D7, D9) | Missing (D7, D9) | Missing (D7, D9) |
+| `kill-fx` Kill effects and skin-specific banner | Shared | Shared | Shared | Shared | Shared |
+| `sounds` Fire, hit, kill, step, land, equip, reload and ability audio | Missing (M8, ability audio) | Missing (M8, ability audio) | Missing (D9, positioned enemy audio) | Missing (D9, positioned enemy audio) | Missing (D9, positioned enemy audio) |
 | `jett` Tailwind, Updraft, Blade Storm and glide | Shared | Shared | N/A (no utility) | N/A (no utility) | N/A (no utility) |
 | `neon` High Gear and slide | Shared | Shared | N/A (no utility) | N/A (no utility) | N/A (no utility) |
 | `chamber` Headhunter and Tour de Force | Shared | Shared | N/A (no utility) | N/A (no utility) | N/A (no utility) |
@@ -58,7 +58,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | `valorant-import` Import preview, backup and undo | Shared | Shared | Shared | Shared | Shared |
 | `sens-tools` eDPI, cm/360 and sensitivity conversion | Shared | Shared | Shared | Shared | Shared |
 | `lobby` Drill list, favorites and quick start | Shared | N/A (starts from editor) | N/A (starts from Duels menu) | N/A (starts from Duels menu) | N/A (starts from Online menu) |
-| `collection` Equipped weapon skins, chromas, melee and sights | Missing (M6.4, sights) | Missing (M6.4, sights) | Missing (D7, M6.4) | Missing (D7, M6.4) | Missing (D7, M6.4) |
+| `collection` Equipped weapon skins, chromas, melee and sights | Missing (M6.4, sights) | Missing (M6.4, sights) | Missing (M6.4, sights) | Missing (M6.4, sights) | Missing (M6.4, sights) |
 | `languages` English, Korean, Japanese and Chinese | Shared | Shared | Shared | Shared | Shared |
 | `creator-core` Creator placement, routes, cover and 2D/3D/Detailed views | N/A (no Creator document) | Missing (M7.1, textured Detailed view) | N/A (no Creator document) | N/A (no Creator document) | N/A (no Creator document) |
 | `creator-copycat` Copycat takes, live recording and Runs library | N/A (no Creator document) | Missing (M7.3, live capture) | N/A (no Creator document) | N/A (no Creator document) | N/A (no Creator document) |
@@ -84,7 +84,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 
 ## In-match presentation
 
-The same HUD field can display different rules. The arena drill keeps a full magazine while a Duel consumes ammo, and a timed drill and a Duel scene read different clocks. The local Duel parity test compares common HUD fields, cue and effect output. It checks each mode's source values for the map, minimap positions, timer and scores, and checks authoritative Duel damage while D7 tracks its presentation.
+The same HUD field can display different rules. The arena drill keeps a full magazine while a Duel consumes ammo, and a timed drill and a Duel scene read different clocks. The local Duel parity test compares common HUD fields, cue and effect output. It checks each mode's source values for the map, minimap positions, timer and scores, and verifies confirmed Duel hit feedback against authoritative damage.
 
 | Feature | Drills | Creator play | Solo Duels | Online Duels | PvP rooms |
 |---|---|---|---|---|---|
@@ -92,14 +92,14 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Skin fire audio, map ambience and master/SFX gain | Shared | Shared | Shared | Shared | Shared |
 | Landing camera shake, aim sway and viewmodel springs | Shared | Shared | Shared | Shared | Shared |
 | Local muzzle flash, muzzle tracer and predicted map impact | Shared | Shared | Shared | Shared | Shared |
-| Opponent shot and impact effects | Missing (D7, enemy effects) | Missing (D7, enemy effects) | Missing (D7) | Missing (D7) | Missing (D7) |
-| Confirmed hit marker, hit burst, hit/headshot/kill sounds and banner | Shared (intended per-slot kill banner family when switching weapons) | Shared (intended per-slot kill banner family when switching weapons) | Missing (D7) | Missing (D7) | Missing (D7) |
-| Health readout | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
-| Armor readout | N/A (no armor rule) | N/A (no armor rule) | Missing (D7) | Missing (D7) | Missing (D7) |
-| Weapon slots and per-slot Collection skins | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
+| Opponent shot and impact effects | Shared | Shared | Shared | Shared | Shared |
+| Confirmed hit marker, hit burst, hit/headshot/kill sounds and banner | Shared | Shared | Shared | Shared | Shared |
+| Health readout | Shared | Shared | Shared | Shared | Shared |
+| Armor readout | Shared (when the drill has armor) | Shared (when the drill has armor) | Shared | Shared | Shared |
+| Weapon slots and per-slot Collection skins | Shared | Shared | Shared | Shared | Shared |
 | Active weapon skin from Collection | Shared | Shared | Shared | Shared | Shared |
 | Ammo, timer, score and minimap HUD fields | Shared | Shared | Shared | Shared | Shared |
-| Confirmed damage-direction and death presentation | Missing (D7, D8) | Missing (D7, D8) | Missing (D7, D8) | Missing (D7, D8) | Missing (D7, D8) |
+| Confirmed damage-direction and death presentation | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) |
 | Death combat report panel | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) |
 | Enemy gunfire | Shared | Shared | Missing (D9) | Missing (D9) | Missing (D9) |
 | Enemy movement and positioned Foley | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) |
@@ -130,9 +130,9 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | Sensitivity in that game | Shared | Shared | Shared | Shared | Shared |
 | VALORANT equivalent and Use in trainer | Shared | Shared | Shared | Shared | Shared |
 | Other games' sensitivity readouts | Shared | Shared | Shared | Shared | Shared |
-| ADS multiplier | Shared | Shared | Shared | Shared | Missing (D7) |
-| Scope multiplier | Shared | Shared | Shared | Shared | Missing (D7) |
-| ADS mode (Toggle or Hold) | Shared | Shared | Shared | Shared | Missing (D7) |
+| ADS multiplier | Shared | Shared | Shared | Shared | Shared |
+| Scope multiplier | Shared | Shared | Shared | Shared | Shared |
+| ADS mode (Toggle or Hold) | Shared | Shared | Shared | Shared | Shared |
 | Preview background (Dark, Mid, Light) | Shared | Shared | Shared | Shared | Shared |
 | Error preview | Shared | Shared | Shared | Shared | Shared |
 | Edit Primary, ADS or Sniper crosshair | Shared | Shared | Shared | Shared | Shared |
@@ -187,10 +187,10 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | Bind Crouch | Shared | Shared | Shared | Shared | Shared |
 | Bind Fire | Shared | Shared | Shared | Shared | Shared |
 | Bind Reload | Shared | Shared | Shared | Shared | Shared |
-| Bind Aim down sights | Shared | Shared | Shared | Shared | Missing (D7) |
-| Bind Primary weapon | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
-| Bind Secondary weapon | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
-| Bind Melee | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
+| Bind Aim down sights | Shared | Shared | Shared | Shared | Shared |
+| Bind Primary weapon | Shared | Shared | Shared | Shared | Shared |
+| Bind Secondary weapon | Shared | Shared | Shared | Shared | Shared |
+| Bind Melee | Shared | Shared | Shared | Shared | Shared |
 | Bind Use | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) |
 | Bind Map | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) | Missing (M6.3, binding saved but no action) |
 | Bind Inspect | Missing (M4.3) | Missing (M4.3) | Missing (M4.3) | Missing (M4.3) | Missing (M4.3) |
@@ -215,7 +215,7 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | Pipeline | Shared | Shared | Shared | Shared | Shared |
 | Valorant lighting | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models |
 | Skybox | Shared | Shared | Shared | Shared | Shared |
-| Kill banner | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
+| Kill banner | Shared | Shared | Shared | Shared | Shared |
 | Network RTT | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Packet loss | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Network buffering | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
