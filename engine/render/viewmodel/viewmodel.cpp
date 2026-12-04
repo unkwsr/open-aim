@@ -48,6 +48,9 @@ struct Vertex {
 struct Material {
     std::array<ID3D11ShaderResourceView*, 6> textures{};
     std::array<ID3D11ShaderResourceView*, 6> valorant_textures{};
+    ID3D11ShaderResourceView* arm_mask{nullptr};
+    ID3D11ShaderResourceView* valorant_arm_mask{nullptr};
+    glm::vec4 arm_mask_info{0};
     glm::vec4 tint{1};
     glm::vec4 values{1, 1, .85f, 0};
     glm::vec4 emissive{0};
@@ -96,6 +99,7 @@ struct Constants {
     glm::vec4 shadow_params{0};
     std::array<LocalLightConstants, 4> locals{};
     glm::vec4 arm_tint{0};
+    glm::vec4 arm_mask_info{0};
 };
 
 void require(HRESULT status, const char* action)
@@ -553,10 +557,17 @@ glm::vec3 compute_silencer_muzzle_offset(const json& manifest, std::span<const s
 struct Viewmodel::Impl {
     struct EvaluatedPose {
         std::vector<glm::mat4> aw;
+        std::vector<glm::mat4> kaw;
         std::vector<glm::mat4> gw;
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
+    };
+
+    struct KayoArms {
+        Rig rig;
+        Mesh mesh;
+        std::vector<int> bone_map;
     };
 
     Impl(ID3D11Device* device, const std::filesystem::path& file,
@@ -610,7 +621,30 @@ struct Viewmodel::Impl {
     std::unordered_map<std::string, ViewTexture> textures;
     std::unique_ptr<vfx::System> effects;
     std::optional<av::agents::KayoTintTable> tints;
+    std::optional<KayoArms> kayo_arms;
 };
+
+std::optional<std::filesystem::path> find_kayo_arms_pack(
+    const std::filesystem::path& weapon_pack, const std::filesystem::path& root,
+    std::string_view kayo_pack_name)
+{
+    if (kayo_pack_name.empty()) {
+        return std::nullopt;
+    }
+    const std::string filename = std::string(kayo_pack_name) + ".pack";
+    const std::array<std::filesystem::path, 4> candidates{
+        weapon_pack.parent_path() / filename,
+        pack_root(root) / "viewmodels" / filename,
+        root / "content-src" / "packs" / "viewmodels" / filename,
+        root / "content-src" / "viewmodels" / filename};
+    std::error_code error;
+    for (const auto& candidate : candidates) {
+        if (!candidate.empty() && std::filesystem::is_regular_file(candidate, error)) {
+            return candidate;
+        }
+    }
+    return std::nullopt;
+}
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                       const std::filesystem::path& root, std::string_view id)
@@ -722,8 +756,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
 
-    const auto texture = [&](std::string name, bool color,
-                             std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
+    const auto texture_from = [&](const assets::Pack& source_pack, std::string name, bool color,
+                                  std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
         const bool has_name = !name.empty();
         if (name.starts_with('/')) {
             name.erase(0, 1);
@@ -735,8 +769,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         if (const auto it = textures.find(key); it != textures.end()) {
             return it->second;
         }
-        const auto found = std::ranges::find(pack.images, name, &assets::PackedImage::name);
-        if (has_name && found == pack.images.end()) {
+        const auto found = std::ranges::find(source_pack.images, name, &assets::PackedImage::name);
+        if (has_name && found == source_pack.images.end()) {
             throw std::runtime_error("Missing packed viewmodel texture: " + name);
         }
         const assets::Texture solid{assets::TextureFormat::rgba8, color,
@@ -745,6 +779,10 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                           name.starts_with("aim-viewmodel/damascus-karambit-");
         return textures.emplace(key, upload(gpu, has_name ? found->texture : solid, color, flip))
             .first->second;
+    };
+    const auto texture = [&](std::string name, bool color,
+                             std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
+        return texture_from(pack, std::move(name), color, fallback);
     };
 
     // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
@@ -769,24 +807,36 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     const auto optional_float = [&](const json& obj, std::string_view key, float fallback) -> float {
         return optional_value(obj, key, fallback);
     };
-    const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
+    const auto materials_from = [&](const assets::Pack& source_pack, const json& spec,
+                                    const json& overrides, bool is_arms = false) {
         std::vector<Material> result;
         for (const auto& settings : overrides) {
             Material& mat = result.emplace_back();
             mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
-            const auto emit_it = settings.find("emissiveFactor");
-            const auto emit = (emit_it != settings.end() && emit_it->is_array())
-                ? emit_it->get<std::array<float, 3>>()
-                : std::array{0.f, 0.f, 0.f};
+            const auto emit = [&]() -> std::array<float, 3> {
+                if (const auto it = settings.find("emissiveFactor");
+                    it != settings.end() && it->is_array()) {
+                    return it->get<std::array<float, 3>>();
+                }
+                if (const auto it = spec.find("emissiveFactor");
+                    it != spec.end() && it->is_array()) {
+                    return it->get<std::array<float, 3>>();
+                }
+                return {0.f, 0.f, 0.f};
+            }();
             mat.emissive = {emit[0], emit[1], emit[2], optional_float(settings, "alphaCutoff", 0.f)};
             if (const auto base_it = settings.find("baseColorFactor");
                 base_it != settings.end() && !base_it->is_null()) {
                 mat.tint = vector4(*base_it);
             }
-            mat.values.x = optional_float(settings, "normalScale", 1.f);
-            mat.values.y = optional_float(settings, "normalScaleY", mat.values.x);
-            mat.values.z = optional_float(settings, "roughness", is_arms ? .85f : .52f);
-            mat.values.w = optional_float(settings, "metalness", is_arms ? 0.f : .15f);
+            mat.values.x = optional_float(settings, "normalScale",
+                optional_float(spec, "normalScale", 1.f));
+            mat.values.y = optional_float(settings, "normalScaleY",
+                optional_float(spec, "normalScaleY", mat.values.x));
+            mat.values.z = optional_float(settings, "roughness",
+                optional_float(spec, "roughness", is_arms ? .85f : .52f));
+            mat.values.w = optional_float(settings, "metalness",
+                optional_float(spec, "metalness", is_arms ? 0.f : .15f));
             if (!is_arms) {
                 mat.surface.x = settings.empty() ? .45f : 1.f;
                 mat.surface.y = .45f;
@@ -819,6 +869,16 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 : optional_string(maps, "emissiveMap",
                     optional_bool(settings, "emissiveTexture", true)
                         ? optional_string(spec, "emissiveTexture") : "");
+            const auto team_mask = optional_string(maps, "teamMask",
+                optional_string(settings, "teamMask", optional_string(spec, "teamMask")));
+            if (!team_mask.empty()) {
+                const auto& mask_tex = texture_from(source_pack, team_mask, false, {0, 0, 0, 255});
+                mat.arm_mask = mask_tex.legacy.Get();
+                mat.valorant_arm_mask = mask_tex.enhanced();
+                const int channel = optional_value(settings, "teamMaskChannel",
+                    optional_value(spec, "teamMaskChannel", 0));
+                mat.arm_mask_info = {static_cast<float>(channel), 1.f, 0.f, 0.f};
+            }
             if (const auto iri_it = settings.find("iridescence");
                 iri_it != settings.end() && iri_it->is_object()) {
                 const auto& iridescence = *iri_it;
@@ -835,12 +895,12 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             }
             const bool linear_glow = has_sigil || glow.find("-orm.") != std::string::npos;
             const std::array<const ViewTexture*, 6> bound{
-                &texture(color, true, {255, 255, 255, 255}),
-                &texture(normal, false, {128, 128, 255, 255}),
-                &texture(orm, false, {255, 255, 255, 255}),
-                &texture(glow, !linear_glow, {255, 255, 255, 255}),
-                &texture(optional_string(maps, "iridescenceMask"), false, {0, 0, 0, 255}),
-                &texture(optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
+                &texture_from(source_pack, color, true, {255, 255, 255, 255}),
+                &texture_from(source_pack, normal, false, {128, 128, 255, 255}),
+                &texture_from(source_pack, orm, false, {255, 255, 255, 255}),
+                &texture_from(source_pack, glow, !linear_glow, {255, 255, 255, 255}),
+                &texture_from(source_pack, optional_string(maps, "iridescenceMask"), false, {0, 0, 0, 255}),
+                &texture_from(source_pack, optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
             for (std::size_t slot = 0; slot < bound.size(); ++slot) {
                 mat.textures[slot] = bound[slot]->legacy.Get();
                 mat.valorant_textures[slot] = bound[slot]->enhanced();
@@ -848,10 +908,27 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
         return result;
     };
+    const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
+        return materials_from(pack, spec, overrides, is_arms);
+    };
     const json default_material = json::array({json::object()});
     const auto arm_materials = materials(manifest.at("arms"), default_material, true);
     const auto gun_materials = materials(gun_spec, manifest.value("skinMaterials", default_material));
     meshes.push_back(mesh(gpu, manifest, payload, "arms", arms, true, arm_materials));
+    if (const auto kayo_path = find_kayo_arms_pack(
+            file, root, graph_paths.value("kayo_arms", std::string{"kayo-player-arms"}))) {
+        const auto kayo_pack = assets::read_pack(*kayo_path);
+        const auto kayo_stem = "aim-viewmodel/" + kayo_path->stem().string();
+        const auto kayo_manifest = parse(blob(kayo_pack, kayo_stem + ".json"));
+        const auto& kayo_payload = blob(kayo_pack, kayo_stem + ".bin").bytes;
+        KayoArms ka;
+        ka.rig = read_rig(kayo_manifest.at("arms").at("skeleton"));
+        ka.bone_map = map_arm_bones(ka.rig, arms);
+        const auto ka_materials =
+            materials_from(kayo_pack, kayo_manifest.at("arms"), default_material, true);
+        ka.mesh = mesh(gpu, kayo_manifest, kayo_payload, "arms", ka.rig, true, ka_materials);
+        kayo_arms = std::move(ka);
+    }
     for (const std::string part :
          {"gun", "magazine", "magazineSpare", "redDot", "scope", "silencer", "bullets",
           "scopeGlass"}) {
@@ -1114,6 +1191,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     EvaluatedPose pose;
     pose.aw = arms.world(a);
+    if (kayo_arms && input.kayo_arms_enabled && input.team_tint >= 0) {
+        const auto ka_pose = remap_arm_pose(kayo_arms->rig, a, kayo_arms->bone_map);
+        pose.kaw = kayo_arms->rig.world(ka_pose);
+    }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1}, {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
     const auto melee_xform = is_melee
@@ -1151,6 +1232,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     const auto pose = std::move(*prepared_);
     prepared_.reset();
     const auto& aw = pose.aw;
+    const auto& kaw = pose.kaw;
     const auto& gw = pose.gw;
     const auto& mount = pose.mount;
     const auto& gun_mount = pose.gun_mount;
@@ -1205,18 +1287,33 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     ID3D11ShaderResourceView* shadow_srv =
         input.valorant_lighting ? input.map_lighting.shadow_view : nullptr;
     context->PSSetShaderResources(6, 1, &shadow_srv);
+    const auto apply_arm_tint_and_mask = [&](const Mesh& active_mesh, const Group& group) {
+        cb.arm_tint = {0, 0, 0, 0};
+        cb.arm_mask_info = active_mesh.arms ? group.material.arm_mask_info : glm::vec4{0};
+        if (active_mesh.arms && input.tint_enabled && input.team_tint >= 0 && tints) {
+            if (const auto* team = tints->find_team(input.team_tint)) {
+                cb.arm_tint = {team->tint_1p[0], team->tint_1p[1], team->tint_1p[2], 1.f};
+            }
+        }
+        ID3D11ShaderResourceView* mask_srv =
+            input.valorant_lighting ? group.material.valorant_arm_mask : group.material.arm_mask;
+        context->PSSetShaderResources(7, 1, &mask_srv);
+    };
     for (const auto& m : meshes) {
-        const auto& rig = m.arms ? arms : gun;
-        const auto& world = m.arms ? aw : gw;
+        const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
+            input.team_tint >= 0 && !kaw.empty();
+        const auto& active_mesh = use_kayo ? kayo_arms->mesh : m;
+        const auto& rig = use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
+        const auto& world = use_kayo ? kaw : (m.arms ? aw : gw);
         const auto& origin = m.arms ? mount : gun_mount;
         for (std::size_t i = 0; i < world.size(); ++i) {
             cb.palette[i] = origin * world[i] * rig.inverse[i];
         }
         const UINT stride = sizeof(Vertex);
         const UINT offset = 0;
-        context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
-        context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-        for (const auto& group : m.groups) {
+        context->IASetVertexBuffers(0, 1, active_mesh.vertices.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        for (const auto& group : active_mesh.groups) {
             const auto transparent = group.material.transparent;
             context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
             context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
@@ -1226,12 +1323,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.surface = group.material.surface;
             cb.surface.z = effects ? 1.f : 0.f;
             cb.iridescence = group.material.iridescence;
-            cb.arm_tint = {0, 0, 0, 0};
-            if (m.arms && input.tint_enabled && input.team_tint >= 0 && tints) {
-                if (const auto* team = tints->find_team(input.team_tint)) {
-                    cb.arm_tint = {team->tint_1p[0], team->tint_1p[1], team->tint_1p[2], 1.f};
-                }
-            }
+            apply_arm_tint_and_mask(active_mesh, group);
             context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
             const auto& bound_textures =
                 input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
@@ -1245,7 +1337,10 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
         context->OMSetDepthStencilState(blend_depth.Get(), 0);
         for (const auto& m : meshes) {
-            const auto has_emit = std::ranges::any_of(m.groups, [](const Group& g) {
+            const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
+                input.team_tint >= 0 && !kaw.empty();
+            const auto& active_mesh = use_kayo ? kayo_arms->mesh : m;
+            const auto has_emit = std::ranges::any_of(active_mesh.groups, [](const Group& g) {
                 return !g.material.transparent &&
                     (g.material.emissive.x > 0 || g.material.emissive.y > 0 ||
                      g.material.emissive.z > 0);
@@ -1253,17 +1348,17 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             if (!has_emit) {
                 continue;
             }
-            const auto& rig = m.arms ? arms : gun;
-            const auto& world = m.arms ? aw : gw;
+            const auto& rig = use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
+            const auto& world = use_kayo ? kaw : (m.arms ? aw : gw);
             const auto& origin = m.arms ? mount : gun_mount;
             for (std::size_t i = 0; i < world.size(); ++i) {
                 cb.palette[i] = origin * world[i] * rig.inverse[i];
             }
             const UINT stride = sizeof(Vertex);
             const UINT offset = 0;
-            context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
-            context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-            for (const auto& group : m.groups) {
+            context->IASetVertexBuffers(0, 1, active_mesh.vertices.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+            for (const auto& group : active_mesh.groups) {
                 if (group.material.transparent ||
                     (group.material.emissive.x <= 0 && group.material.emissive.y <= 0 &&
                      group.material.emissive.z <= 0)) {
@@ -1274,12 +1369,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.emissive = group.material.emissive;
                 cb.surface = group.material.surface;
                 cb.iridescence = group.material.iridescence;
-                cb.arm_tint = {0, 0, 0, 0};
-                if (m.arms && input.tint_enabled && input.team_tint >= 0 && tints) {
-                    if (const auto* team = tints->find_team(input.team_tint)) {
-                        cb.arm_tint = {team->tint_1p[0], team->tint_1p[1], team->tint_1p[2], 1.f};
-                    }
-                }
+                apply_arm_tint_and_mask(active_mesh, group);
                 context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
                 const auto& bound_textures =
                     input.valorant_lighting ? group.material.valorant_textures : group.material.textures;

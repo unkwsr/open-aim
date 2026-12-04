@@ -388,3 +388,228 @@ TEST_CASE("Viewmodel treats null materialMaps entries as absent")
     std::error_code ignored;
     std::filesystem::remove(pack_path, ignored);
 }
+
+TEST_CASE("kayo 1p arm bone map preserves hardware bones at bind pose")
+{
+    const nlohmann::json source_spec = {
+        {"names", {"Root", "L_Elbow", "R_Elbow"}},
+        {"parents", {-1, 0, 0}},
+        {"t", {0, 0, 0,  10, 0, 0,  -10, 0, 0}},
+        {"q", {0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1}}
+    };
+    const nlohmann::json target_spec = {
+        {"names", {"Root", "L_Elbow", "L_ElbowPlate", "R_Elbow", "R_KnifeCartridge"}},
+        {"parents", {-1, 0, 1, 0, 3}},
+        {"t", {0, 0, 0,  10, 0, 0,  0, 2, 0,  -10, 0, 0,  0, -3, 0}},
+        {"q", {0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1}}
+    };
+    const auto source_rig = av::vm::read_rig(source_spec);
+    const auto target_rig = av::vm::read_rig(target_spec);
+    const auto bone_map = av::vm::map_arm_bones(target_rig, source_rig);
+    REQUIRE(bone_map.size() == 5);
+    CHECK(bone_map[0] == 0);
+    CHECK(bone_map[1] == 1);
+    CHECK(bone_map[2] == -1);
+    CHECK(bone_map[3] == 2);
+    CHECK(bone_map[4] == -1);
+
+    auto animated = source_rig.bind;
+    animated[1].position = {15.f, 5.f, 0.f};
+    const auto remapped = av::vm::remap_arm_pose(target_rig, animated, bone_map);
+    CHECK(remapped[1].position == glm::vec3{15.f, 5.f, 0.f});
+    CHECK(remapped[2].position == glm::vec3{0.f, 2.f, 0.f});
+    const auto world = target_rig.world(remapped);
+    CHECK(glm::vec3(world[2][3]) == glm::vec3{15.f, 7.f, 0.f});
+    CHECK(glm::vec3(world[4][3]) == glm::vec3{-10.f, -3.f, 0.f});
+
+    const auto kayo_pack_path = std::filesystem::path(AV_TEST_SOURCE_ROOT) /
+        "content-src/packs/viewmodels/kayo-player-arms.pack";
+    if (std::filesystem::is_regular_file(kayo_pack_path)) {
+        const auto pack = av::assets::read_pack(kayo_pack_path);
+        const auto json_it = std::ranges::find(
+            pack.blobs, "aim-viewmodel/kayo-player-arms.json", &av::assets::PackedBlob::name);
+        REQUIRE(json_it != pack.blobs.end());
+        const auto manifest = nlohmann::json::parse(
+            reinterpret_cast<const char*>(json_it->bytes.data()),
+            reinterpret_cast<const char*>(json_it->bytes.data() + json_it->bytes.size()));
+        const auto rig = av::vm::read_rig(manifest.at("arms").at("skeleton"));
+        CHECK(rig.names.size() == 128);
+        CHECK(manifest.at("arms").at("verts").get<int>() == 12522);
+        CHECK(manifest.at("arms").at("tris").get<int>() == 18458);
+        const auto mask_it = std::ranges::find(
+            pack.images, "aim-viewmodel/kayo-player-arms-mask.png", &av::assets::PackedImage::name);
+        CHECK(mask_it != pack.images.end());
+    }
+}
+
+TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
+{
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, &context)));
+
+    const auto build_quad_mesh = [](float half_size, float z_cm, float u0, float u1) {
+        // 4 verts: pos (3f), norm (3f), uv (2f), joints (4u8), weights (4u8), 6 indices (2u16*3).
+        std::vector<std::byte> bytes(4 * 40 + 12);
+        const std::array<glm::vec3, 4> pos{
+            glm::vec3{-half_size, -half_size, z_cm}, glm::vec3{half_size, -half_size, z_cm},
+            glm::vec3{half_size, half_size, z_cm}, glm::vec3{-half_size, half_size, z_cm}};
+        const std::array<glm::vec3, 4> norm{
+            glm::vec3{0, 0, 1}, glm::vec3{0, 0, 1}, glm::vec3{0, 0, 1}, glm::vec3{0, 0, 1}};
+        const std::array<glm::vec2, 4> uvs{
+            glm::vec2{u0, 0.5f}, glm::vec2{u1, 0.5f}, glm::vec2{u1, 0.5f}, glm::vec2{u0, 0.5f}};
+        std::memcpy(bytes.data(), pos.data(), sizeof(pos));
+        std::memcpy(bytes.data() + 4 * 12, norm.data(), sizeof(norm));
+        std::memcpy(bytes.data() + 4 * 24, uvs.data(), sizeof(uvs));
+        for (std::size_t i = 0; i < 4; ++i) {
+            bytes[4 * 36 + i * 4] = std::byte{255};
+        }
+        const std::array<std::uint16_t, 6> idx{0, 1, 2, 0, 2, 3};
+        std::memcpy(bytes.data() + 4 * 40, idx.data(), sizeof(idx));
+        return bytes;
+    };
+
+    const auto solid_tex = [](std::array<std::uint8_t, 4> px, bool srgb) {
+        return av::assets::Texture{av::assets::TextureFormat::rgba8, srgb,
+            {{1, 1, {px.begin(), px.end()}}}};
+    };
+    const auto split_mask = [] {
+        av::assets::Texture tex{av::assets::TextureFormat::rgba8, false, {{4, 1, {}}}};
+        tex.mips[0].bytes = {
+            0, 0, 0, 255,
+            0, 0, 0, 255,
+            255, 255, 255, 255,
+            255, 255, 255, 255
+        };
+        return tex;
+    };
+
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = std::filesystem::path(AV_TEST_SCRATCH) /
+        ("kayo-arms-test-" + std::to_string(suffix));
+    std::filesystem::create_directories(dir);
+
+    const auto gun_bytes = build_quad_mesh(1.f, -200.f, 0.1f, 0.9f);
+    const nlohmann::json weapon_manifest = {
+        {"toViewQuat", {0.0, 0.0, 0.0, 1.0}},
+        {"camera", {0.0, 0.0, 0.0}},
+        {"attach", {{"bone", "R_WeaponPoint"}, {"q", {0.0, 0.0, 0.0, 1.0}}}},
+        {"gun", {
+            {"verts", 4}, {"tris", 2},
+            {"skeleton", {{"names", {"Root"}}, {"parents", {-1}}, {"t", {0, 0, 0}}, {"q", {0, 0, 0, 1}}}}
+        }},
+        {"arms", {
+            {"verts", 4}, {"tris", 2},
+            {"skeleton", {{"names", {"R_WeaponPoint"}}, {"parents", {-1}}, {"t", {0, 0, 0}}, {"q", {0, 0, 0, 1}}}}
+        }},
+        {"anims", nlohmann::json::object()},
+        {"offsets", {{"gun.mesh", {0, gun_bytes.size()}}, {"arms.mesh", {0, gun_bytes.size()}}}}
+    };
+    const auto w_str = weapon_manifest.dump();
+    av::assets::Pack weapon_pack;
+    weapon_pack.blobs.push_back({"aim-viewmodel/kayo-test-weapon.json",
+        {reinterpret_cast<const std::byte*>(w_str.data()),
+         reinterpret_cast<const std::byte*>(w_str.data() + w_str.size())}});
+    weapon_pack.blobs.push_back({"aim-viewmodel/kayo-test-weapon.bin", gun_bytes});
+    const auto weapon_pack_path = dir / "kayo-test-weapon.pack";
+    av::assets::write_pack(weapon_pack_path, weapon_pack);
+
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+
+    // 1. Without kayo-player-arms.pack present, fallback loads cleanly.
+    CHECK_NOTHROW(av::Viewmodel(gpu.Get(), weapon_pack_path, source, "kayo-test-weapon"));
+
+    // 2. With kayo-player-arms.pack beside the weapon pack, mask tints only the masked region.
+    const auto kayo_bytes = build_quad_mesh(50.f, -50.f, 0.0f, 1.0f);
+    const nlohmann::json kayo_manifest = {
+        {"arms", {
+            {"verts", 4}, {"tris", 2},
+            {"skeleton", {{"names", {"R_WeaponPoint", "R_ElbowPlate"}},
+                          {"parents", {-1, 0}},
+                          {"t", {0, 0, 0, 0, 0, 0}},
+                          {"q", {0, 0, 0, 1, 0, 0, 0, 1}}}},
+            {"texture", "kayo-test-df.png"},
+            {"teamMask", "kayo-test-mask.png"},
+            {"teamMaskChannel", 0},
+            {"roughness", 1.0},
+            {"metalness", 0.0},
+            {"emissiveFactor", {4.0, 4.0, 4.0}}
+        }},
+        {"offsets", {{"arms.mesh", {0, kayo_bytes.size()}}}}
+    };
+    const auto k_str = kayo_manifest.dump();
+    av::assets::Pack kayo_pack;
+    kayo_pack.blobs.push_back({"aim-viewmodel/kayo-player-arms.json",
+        {reinterpret_cast<const std::byte*>(k_str.data()),
+         reinterpret_cast<const std::byte*>(k_str.data() + k_str.size())}});
+    kayo_pack.blobs.push_back({"aim-viewmodel/kayo-player-arms.bin", kayo_bytes});
+    kayo_pack.images.push_back({"aim-viewmodel/kayo-test-df.png", solid_tex({30, 30, 30, 255}, true)});
+    kayo_pack.images.push_back({"aim-viewmodel/kayo-test-mask.png", split_mask()});
+    const auto kayo_pack_path = dir / "kayo-player-arms.pack";
+    av::assets::write_pack(kayo_pack_path, kayo_pack);
+
+    av::Viewmodel vm(gpu.Get(), weapon_pack_path, source, "kayo-test-weapon");
+
+    D3D11_TEXTURE2D_DESC rt_desc{};
+    rt_desc.Width = 16;
+    rt_desc.Height = 8;
+    rt_desc.MipLevels = 1;
+    rt_desc.ArraySize = 1;
+    rt_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    rt_desc.SampleDesc.Count = 1;
+    rt_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> rt;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&rt_desc, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(gpu->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+
+    rt_desc.BindFlags = 0;
+    rt_desc.Usage = D3D11_USAGE_STAGING;
+    rt_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&rt_desc, nullptr, &staging)));
+
+    const auto read_pixel = [&](int x, int y) {
+        context->CopyResource(staging.Get(), rt.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        const auto* row = static_cast<const std::uint8_t*>(mapped.pData) + y * mapped.RowPitch;
+        const std::array<std::uint8_t, 4> px{row[x * 4], row[x * 4 + 1], row[x * 4 + 2], row[x * 4 + 3]};
+        context->Unmap(staging.Get(), 0);
+        return px;
+    };
+
+    const float clear[4]{0, 0, 0, 1};
+    av::ViewmodelInput input;
+    input.team_tint = 4; // Yellow
+    input.tint_enabled = true;
+    input.kayo_arms_enabled = true;
+
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    vm.draw(context.Get(), rtv.Get(), 16, 8, input);
+    const auto unmasked = read_pixel(2, 4);
+    const auto masked = read_pixel(13, 4);
+    // Unmasked half keeps dark neutral base; masked half emits yellow (R > G > B).
+    CHECK(unmasked[0] < 60);
+    CHECK(masked[0] > 150);
+    CHECK(masked[1] > 100);
+    CHECK(masked[2] < masked[1]);
+
+    // Mask-off: same arms, no team tint emission.
+    input.tint_enabled = false;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    vm.draw(context.Get(), rtv.Get(), 16, 8, input);
+    const auto mask_off = read_pixel(13, 4);
+    CHECK(mask_off[0] < 60);
+    CHECK(mask_off[1] < 60);
+
+    // A/B switch off: fallback arms path runs cleanly.
+    input.tint_enabled = true;
+    input.kayo_arms_enabled = false;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    CHECK_NOTHROW(vm.draw(context.Get(), rtv.Get(), 16, 8, input));
+
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+}
