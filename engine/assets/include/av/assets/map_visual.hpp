@@ -58,7 +58,8 @@ inline Material visual_material(Material material, const nlohmann::json& visual)
     if (visual.contains("emissive")) {
         material.emissive = {1, 1, 1};
     }
-    material.roughness = visual_number(visual, "roughness", material.roughness, 0, 1);
+    material.roughness = visual_number(visual, "roughness",
+        visual.contains("mra") ? 1.0f : material.roughness, 0, 1);
     material.metallic = visual_number(visual, "metallic",
         visual.contains("mra") ? 1.0f : material.metallic, 0, 1);
     auto extras = nlohmann::json::parse(material.extras, nullptr, false);
@@ -154,6 +155,29 @@ inline MapVfxEmitter read_map_emitter(const nlohmann::json& entry)
         dest.speed = visual_vector(layer, "speed", dest.speed);
     }
     return emitter;
+}
+
+inline std::vector<MapVfxEmitter> read_map_emitters(const nlohmann::json& visual)
+{
+    std::vector<MapVfxEmitter> emitters;
+    if (!visual.contains("vfx")) {
+        return emitters;
+    }
+    const auto& effects = visual.at("vfx");
+    if (!effects.is_array() || effects.size() > 256) {
+        throw std::runtime_error("Map visual sidecar requires up to 256 VFX emitters");
+    }
+    unsigned max_draws{};
+    for (const auto& row : effects) {
+        auto emitter = read_map_emitter(row);
+        max_draws += emitter.mesh.empty() ? 1u :
+            static_cast<unsigned>(std::ceil(emitter.rate * emitter.lifetime));
+        if (max_draws > 1024) {
+            throw std::runtime_error("Map visual sidecar exceeds 1024 simultaneous VFX draws");
+        }
+        emitters.push_back(std::move(emitter));
+    }
+    return emitters;
 }
 
 }

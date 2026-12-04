@@ -408,10 +408,7 @@ float4 shade(Pixel input, bool front, bool masked) {
         float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
         float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
-        rgb = diffuse * lit;
-        if (lightmap.x > 0 && !(flags.x & 16)) {
-            rgb += diffuse * emissive.rgb;
-        }
+        rgb = diffuse * (lit + (lightmap.x > 0 && !(flags.x & 16) ? emissive.rgb : 0));
     }
     if (flags.x & 16) {
         rgb += emission.Sample(emissionSampler, uv_for(input, 4)).rgb *
@@ -487,5 +484,60 @@ float4 sky_ps(ScreenVertex input) : SV_Target {
         rgb = aces(rgb);
     }
     return float4(srgb(rgb), 1);
+}
+
+cbuffer MapVfx : register(b2) {
+    float4 vfxPositionAge;
+    float4 vfxSizeCard;
+    float4 vfxTint;
+    float4 vfxMotion;
+    float4 vfxLayer[2];
+    float4 vfxProjection;
+};
+
+Texture2D<float> vfxDepth : register(t15);
+Texture2DMS<float> vfxDepthMS : register(t16);
+
+struct VfxPixel {
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+    float viewDepth : TEXCOORD1;
+};
+
+VfxPixel map_vfx_vs(float3 position : POSITION, float2 uv : TEXCOORD0) {
+    VfxPixel output;
+    float3 local = position * vfxSizeCard.xyz;
+    float time = lightingParams.y;
+    float bend = sin(time * vfxMotion.y + uv.x * 6.2831853) * vfxMotion.x * uv.y;
+    if (vfxSizeCard.w != 0) {
+        local = normalize(cameraRight.xyz) * local.x + normalize(cameraUp.xyz) * local.y;
+    }
+    local.y += bend;
+    output.position = mul(float4(vfxPositionAge.xyz + local, 1), viewProjection);
+    output.viewDepth = output.position.w;
+    output.uv = uv;
+    return output;
+}
+
+float4 map_vfx_ps(VfxPixel input) : SV_Target {
+    float time = lightingParams.y;
+    float4 first = albedo.Sample(linearWrap, input.uv * vfxLayer[0].xy + time * vfxLayer[0].zw);
+    float alpha = first.r * first.a;
+    if (vfxMotion.w != 0) {
+        float4 second = normals.Sample(linearWrap,
+            input.uv * vfxLayer[1].xy + time * vfxLayer[1].zw);
+        alpha *= second.r * second.a;
+    }
+    if (vfxMotion.z > 0) {
+        int2 pixel = int2(input.position.xy);
+        float z = vfxProjection.z > 1 ? vfxDepthMS.Load(pixel, 0) : vfxDepth.Load(int3(pixel, 0));
+        float depth = vfxProjection.y / (z + vfxProjection.x);
+        alpha *= saturate((depth - input.viewDepth) / vfxMotion.z);
+    }
+    float age = vfxPositionAge.w;
+    if (vfxSizeCard.w == 0) {
+        alpha *= smoothstep(0, .1, age) * (1 - smoothstep(.75, 1, age));
+    }
+    return float4(srgb(aces(vfxTint.rgb)), saturate(vfxTint.a * alpha));
 }
 )"
