@@ -1,5 +1,7 @@
 #pragma once
 
+#include "av/render/static_map.hpp"
+
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -15,6 +17,8 @@ namespace av {
 
 struct ViewmodelInput {
     unsigned anisotropy{1};
+    bool valorant_lighting{false};
+    ViewmodelLighting map_lighting{};
     float seconds{};
     float moving{};
     float ads{};

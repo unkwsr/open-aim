@@ -485,6 +485,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (frame.viewmodel && frame.hud.scope == 0) {
             auto weapon = frame.weapon;
             weapon.anisotropy = video.anisotropy;
+            weapon.valorant_lighting = video.valorant_lighting;
+            if (map && video.valorant_lighting) {
+                weapon.map_lighting = map->viewmodel_lighting(frame.map_camera, map_environment, video);
+            }
             frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
                                   renderer.height(), weapon);
         }

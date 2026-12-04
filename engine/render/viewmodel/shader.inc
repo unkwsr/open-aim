@@ -1,4 +1,11 @@
 R"HLSL(
+struct ViewmodelLocalLight {
+    float4 positionRadius;
+    float4 color;
+    float4 directionOuter;
+    float4 inner;
+};
+
 cbuffer Model : register(b0) {
     float4x4 bones[256];
     float4x4 projection;
@@ -7,6 +14,15 @@ cbuffer Model : register(b0) {
     float4 emissive;
     float4 surface;
     float4 iridescence;  // mode 1: diffuse offset, contrast, intensity; mode 2: minU, maxU, sheen
+    float4 lightingFlags;  // x = valorant_lighting, y = local_count, z = shadows
+    float4 sunDirection;
+    float4 sunColor;
+    float4 skyLight;
+    float4 skyUp;
+    row_major float4x4 viewToWorld;
+    row_major float4x4 shadowMatrix;
+    float4 shadowParams;
+    ViewmodelLocalLight locals[4];
 };
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
@@ -14,8 +30,10 @@ Texture2D ormMap : register(t2);
 Texture2D glowMap : register(t3);
 Texture2D iridescenceMask : register(t4);
 Texture2D iridescenceGradient : register(t5);
+Texture2D shadowMap : register(t6);
 SamplerState materialSampler : register(s0);
 SamplerState clampedSampler : register(s1);
+SamplerComparisonState shadowSampler : register(s2);
 
 struct Vertex {
     float3 p : POSITION;
@@ -77,6 +95,62 @@ float3 blend_iridescence_grad(float3 n, float3 view_pos) {
     return iridescenceGradient.Sample(clampedSampler, float2(u, .5)).rgb;
 }
 
+float3 aces(float3 color) {
+    color = mul(float3x3(.59719, .35458, .04823, .07600, .90834, .01566,
+                        .02840, .13383, .83777), color / .6);
+    float3 a = color * (color + .0245786) - .000090537;
+    float3 b = color * (color * .983729 + .4329510) + .238081;
+    return saturate(mul(float3x3(1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605,
+                                 -.00327, -.07276, 1.07602), a / b));
+}
+
+float3 env_brdf_approx(float3 f0, float roughness, float ndv) {
+    float4 r = roughness * float4(-1, -.0275, -.572, .022) +
+               float4(1, .0425, 1.04, -.04);
+    float a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+    float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
+    return max(0, f0 * ab.x + ab.y);
+}
+
+float3 ggx_light(float3 normal, float3 view, float3 direction, float ndv,
+                 float roughness, float3 f0, float3 diffuseColor) {
+    static const float pi = 3.14159265;
+    float ndl = saturate(dot(normal, direction));
+    float3 halfAngle = view + direction;
+    halfAngle *= rsqrt(max(dot(halfAngle, halfAngle), 1e-8));
+    float ndh = saturate(dot(normal, halfAngle));
+    float vdh = saturate(dot(view, halfAngle));
+    float alpha = roughness * roughness;
+    float a2 = alpha * alpha;
+    float d = (ndh * a2 - ndh) * ndh + 1;
+    float distribution = a2 / (pi * d * d);
+    float k = (roughness + 1) * (roughness + 1) / 8;
+    float visibility = .25 / (lerp(k, 1, ndv) * lerp(k, 1, ndl));
+    float3 fresnel = lerp(f0, 1, pow(1 - vdh, 5));
+    return ndl * (diffuseColor * (1 - fresnel) / pi + distribution * visibility * fresnel);
+}
+
+float sun_shadow(float3 world, float3 worldNormal) {
+    if (lightingFlags.z <= 0) {
+        return 1;
+    }
+    float4 p = mul(float4(world + worldNormal * shadowParams.y, 1), shadowMatrix);
+    float3 c = p.xyz / p.w;
+    float2 uv = c.xy * float2(.5, -.5) + .5;
+    if (any(uv < 0) || any(uv > 1) || c.z > 1) {
+        return 1;
+    }
+    float z = c.z + shadowParams.x;
+    float sum = 0;
+    [unroll] for (int y = -1; y <= 1; ++y) {
+        [unroll] for (int x = -1; x <= 1; ++x) {
+            sum += shadowMap.SampleCmpLevelZero(shadowSampler,
+                                                uv + float2(x, y) * shadowParams.z, z);
+        }
+    }
+    return sum / 9;
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
@@ -103,9 +177,62 @@ float4 ps_main(Pixel i) : SV_Target {
     }
     float roughness = max(.06, material.z * orm.g);
     float metalness = saturate(material.w * orm.b);
+    float3 v = -normalize(i.p);
+    if (lightingFlags.x > 0) {
+        static const float pi = 3.14159265;
+        static const float3 luminance = float3(.2126, .7152, .0722);
+        float3 diffuseColor = color.rgb * (1 - metalness);
+        float3 f0 = lerp(.04, color.rgb, metalness);
+        float ndv = saturate(dot(n, v));
+        float3 worldPos = mul(float4(i.p, 1), viewToWorld).xyz;
+        float3 worldNormal = normalize(mul(float4(n, 0), viewToWorld).xyz);
+        float shadow = sun_shadow(worldPos, worldNormal);
+        float skyLum = max(dot(skyLight.rgb, luminance), 1e-4);
+        float3 diffuseSky = skyLight.rgb * max(1.0, 1.25 / skyLum);
+        float worldY = dot(n, skyUp.xyz);
+        float3 hemiSky = lerp(diffuseSky * .72, diffuseSky * 1.15, worldY * .5 + .5);
+        float3 rgb = diffuseColor * (hemiSky * orm.r / pi);
+        rgb += ggx_light(n, v, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
+               sunColor.rgb * shadow;
+        [loop] for (uint idx = 0; idx < (uint)lightingFlags.y; ++idx) {
+            ViewmodelLocalLight local = locals[idx];
+            float3 toLight = local.positionRadius.xyz - i.p;
+            float d2 = dot(toLight, toLight);
+            float3 direction = toLight * rsqrt(max(d2, 1e-8));
+            float ratio = d2 * local.positionRadius.w;
+            float attenuation = saturate(1 - ratio * ratio);
+            attenuation *= attenuation / max(d2, .01);
+            if (local.directionOuter.w >= 0) {
+                float cone = dot(direction, local.directionOuter.xyz);
+                attenuation *= smoothstep(local.directionOuter.w, local.inner.x, cone);
+            }
+            rgb += ggx_light(n, v, direction, ndv, roughness, f0, diffuseColor) *
+                   local.color.rgb * attenuation;
+        }
+        float3 reflection = reflect(-v, n);
+        float reflY = dot(reflection, skyUp.xyz);
+        float sky = lerp(.55, 1, saturate(reflY));
+        float ground = lerp(.55, .24, saturate(-reflY));
+        float sunRefl = pow(saturate(dot(reflection, sunDirection.xyz)), lerp(16, 2, roughness));
+        float3 specSky = skyLight.rgb * max(1.0, .65 / skyLum);
+        float3 envLight = specSky * (reflY >= 0 ? sky : ground) +
+                          sunColor.rgb * (.10 * sunRefl);
+        float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * (shadow * .15), luminance),
+                             .22, 1);
+        rgb += envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv);
+        if (surface.z < .5) {
+            if (iridescence.w > 1.5) {
+                glow *= blend_iridescence_grad(n, i.p);
+            }
+            rgb += emissive.rgb * glow;
+        }
+        rgb = aces(rgb);
+        float gray = dot(rgb, luminance);
+        rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
+        return float4(srgb(rgb), color.a);
+    }
     float3 l = normalize(float3(.6, 1, .8));
     float3 h = normalize(l - normalize(i.p));
-    float3 v = -normalize(i.p);
     float nl = saturate(dot(n, l));
     float nv = saturate(dot(n, v));
     float nh = saturate(dot(n, h));
