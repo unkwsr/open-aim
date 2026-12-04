@@ -25,6 +25,7 @@ struct ViewmodelInput {
     float fire_seconds{-1};
     float reload_seconds{-1};
     float equip_seconds{-1};
+    float inspect_seconds{-1};
     bool left_handed{};
     float fov_horizontal{70};
     float aim_yaw{};

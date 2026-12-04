@@ -466,6 +466,21 @@ std::vector<Placement> System::placements(const Frame& frame) const
                 frame.fire_seconds >= 0 && frame.fire_seconds <= effect.lifetime;
             placement.life =
                 1 - frame.fire_seconds / (std::max)(effect.lifetime, 1e-4f);
+        } else if (effect.on_equip && !effect.on_idle) {
+            placement.active =
+                frame.equip_seconds >= 0 && frame.equip_seconds <= effect.lifetime;
+            placement.life =
+                1 - frame.equip_seconds / (std::max)(effect.lifetime, 1e-4f);
+        } else if (effect.on_reload && !effect.on_idle) {
+            placement.active =
+                frame.reload_seconds >= 0 && frame.reload_seconds <= effect.lifetime;
+            placement.life =
+                1 - frame.reload_seconds / (std::max)(effect.lifetime, 1e-4f);
+        } else if (effect.on_inspect && !effect.on_idle) {
+            placement.active =
+                frame.inspect_seconds >= 0 && frame.inspect_seconds <= effect.lifetime;
+            placement.life =
+                1 - frame.inspect_seconds / (std::max)(effect.lifetime, 1e-4f);
         }
         const int bone = find_effect_bone(frame.bones, effect.bone);
         if (bone < 0) {
@@ -534,6 +549,21 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
                 continue;
             }
             life = 1 - frame.fire_seconds / (std::max)(effect.lifetime, 1e-4f);
+        } else if (effect.on_equip && !effect.on_idle) {
+            if (frame.equip_seconds < 0 || frame.equip_seconds > effect.lifetime) {
+                continue;
+            }
+            life = 1 - frame.equip_seconds / (std::max)(effect.lifetime, 1e-4f);
+        } else if (effect.on_reload && !effect.on_idle) {
+            if (frame.reload_seconds < 0 || frame.reload_seconds > effect.lifetime) {
+                continue;
+            }
+            life = 1 - frame.reload_seconds / (std::max)(effect.lifetime, 1e-4f);
+        } else if (effect.on_inspect && !effect.on_idle) {
+            if (frame.inspect_seconds < 0 || frame.inspect_seconds > effect.lifetime) {
+                continue;
+            }
+            life = 1 - frame.inspect_seconds / (std::max)(effect.lifetime, 1e-4f);
         }
         const auto bone = find_effect_bone(frame.bones, effect.bone);
         if (bone < 0) {
@@ -623,6 +653,7 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         const UINT offset = 0;
         context->IASetVertexBuffers(0, 1, mesh.vertices.GetAddressOf(), &stride, &offset);
         context->IASetIndexBuffer(mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        context->OMSetDepthStencilState(effect.no_depth ? s.no_depth.Get() : s.depth.Get(), 0);
         context->DrawIndexed(mesh.count, 0, 0);
         drawn_.push_back(effect.name);
     }

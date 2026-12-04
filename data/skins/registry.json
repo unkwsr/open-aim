@@ -1,6 +1,38 @@
 {
   "skins": [
     {
+      "family": "kuronami-vandal",
+      "weapon": "vandal",
+      "name": "Kuronami Vandal",
+      "vfx": "data/skins/kuronami-vandal.vfx.json",
+      "variants": [
+        {
+          "id": "kuronami-vandal-standard",
+          "label": "Standard",
+          "swatch": "#202733",
+          "chroma": "standard"
+        },
+        {
+          "id": "kuronami-vandal-purple",
+          "label": "Variant 1 Purple",
+          "swatch": "#4a2a6e",
+          "chroma": "v1"
+        },
+        {
+          "id": "kuronami-vandal-white",
+          "label": "Variant 2 White",
+          "swatch": "#dceeff",
+          "chroma": "v2"
+        },
+        {
+          "id": "kuronami-vandal-black-red",
+          "label": "Variant 3 Black",
+          "swatch": "#43121a",
+          "chroma": "v3"
+        }
+      ]
+    },
+    {
       "family": "prelude-chaos-vandal",
       "weapon": "vandal",
       "name": "Prelude to Chaos Vandal",
@@ -8,29 +40,148 @@
       "vfx": "data/skins/prelude-chaos-vandal.vfx.json",
       "killBanner": "demonstone",
       "audio": {
-        "fire": "fire", "fireVariants": 5, "fireGain": 0.8, "killExtension": ".mp3", "killGain": 0.65,
+        "fire": "fire",
+        "fireVariants": 5,
+        "fireGain": 0.8,
+        "killExtension": ".mp3",
+        "killGain": 0.65,
         "actions": {
-          "equip": { "gain": 0.5, "clips": ["equip1.wav", "equip2.wav", "equip3.wav"] },
+          "equip": {
+            "gain": 0.5,
+            "clips": [
+              "equip1.wav",
+              "equip2.wav",
+              "equip3.wav"
+            ]
+          },
           "reload": [
-            { "at": 0, "gain": 0.35, "clips": ["reload-move-a1.wav", "reload-move-a2.wav", "reload-move-a3.wav"] },
-            { "at": 0, "gain": 0.3, "clips": ["reload-elem-a1.wav", "reload-elem-a2.wav", "reload-elem-a3.wav"] },
-            { "at": 1000, "gain": 0.5, "clips": ["reload-magout1.wav", "reload-magout2.wav", "reload-magout3.wav"] },
-            { "at": 1530, "gain": 0.5, "clips": ["reload-magin-start1.wav", "reload-magin-start2.wav", "reload-magin-start3.wav"] },
-            { "at": 1530, "gain": 0.35, "clips": ["reload-move-b1.wav", "reload-move-b2.wav", "reload-move-b3.wav"] },
-            { "at": 1530, "gain": 0.3, "clips": ["reload-elem-b1.wav", "reload-elem-b2.wav", "reload-elem-b3.wav"] },
-            { "at": 1660, "gain": 0.45, "clips": ["reload-bolt-back1.wav", "reload-bolt-back2.wav", "reload-bolt-back3.wav"] },
-            { "at": 1970, "gain": 0.5, "clips": ["reload-magin-end1.wav", "reload-magin-end2.wav", "reload-magin-end3.wav"] },
-            { "at": 2050, "gain": 0.45, "clips": ["reload-bolt-fwd1.wav", "reload-bolt-fwd2.wav", "reload-bolt-fwd3.wav"] },
-            { "at": 2050, "gain": 0.35, "clips": ["reload-move-c1.wav", "reload-move-c2.wav", "reload-move-c3.wav"] },
-            { "at": 2050, "gain": 0.3, "clips": ["reload-elem-c1.wav", "reload-elem-c2.wav", "reload-elem-c3.wav"] }
+            {
+              "at": 0,
+              "gain": 0.35,
+              "clips": [
+                "reload-move-a1.wav",
+                "reload-move-a2.wav",
+                "reload-move-a3.wav"
+              ]
+            },
+            {
+              "at": 0,
+              "gain": 0.3,
+              "clips": [
+                "reload-elem-a1.wav",
+                "reload-elem-a2.wav",
+                "reload-elem-a3.wav"
+              ]
+            },
+            {
+              "at": 1000,
+              "gain": 0.5,
+              "clips": [
+                "reload-magout1.wav",
+                "reload-magout2.wav",
+                "reload-magout3.wav"
+              ]
+            },
+            {
+              "at": 1530,
+              "gain": 0.5,
+              "clips": [
+                "reload-magin-start1.wav",
+                "reload-magin-start2.wav",
+                "reload-magin-start3.wav"
+              ]
+            },
+            {
+              "at": 1530,
+              "gain": 0.35,
+              "clips": [
+                "reload-move-b1.wav",
+                "reload-move-b2.wav",
+                "reload-move-b3.wav"
+              ]
+            },
+            {
+              "at": 1530,
+              "gain": 0.3,
+              "clips": [
+                "reload-elem-b1.wav",
+                "reload-elem-b2.wav",
+                "reload-elem-b3.wav"
+              ]
+            },
+            {
+              "at": 1660,
+              "gain": 0.45,
+              "clips": [
+                "reload-bolt-back1.wav",
+                "reload-bolt-back2.wav",
+                "reload-bolt-back3.wav"
+              ]
+            },
+            {
+              "at": 1970,
+              "gain": 0.5,
+              "clips": [
+                "reload-magin-end1.wav",
+                "reload-magin-end2.wav",
+                "reload-magin-end3.wav"
+              ]
+            },
+            {
+              "at": 2050,
+              "gain": 0.45,
+              "clips": [
+                "reload-bolt-fwd1.wav",
+                "reload-bolt-fwd2.wav",
+                "reload-bolt-fwd3.wav"
+              ]
+            },
+            {
+              "at": 2050,
+              "gain": 0.35,
+              "clips": [
+                "reload-move-c1.wav",
+                "reload-move-c2.wav",
+                "reload-move-c3.wav"
+              ]
+            },
+            {
+              "at": 2050,
+              "gain": 0.3,
+              "clips": [
+                "reload-elem-c1.wav",
+                "reload-elem-c2.wav",
+                "reload-elem-c3.wav"
+              ]
+            }
           ]
         }
       },
       "variants": [
-        { "id": "prelude-chaos-vandal-standard", "label": "Standard", "swatch": "#fb2d1f", "chroma": "standard" },
-        { "id": "prelude-chaos-vandal-green", "label": "Variant 1 Green", "swatch": "#36e07a", "chroma": "green" },
-        { "id": "prelude-chaos-vandal-white", "label": "Variant 2 White", "swatch": "#e6f2c8", "chroma": "white" },
-        { "id": "prelude-chaos-vandal-blue", "label": "Variant 3 Blue", "swatch": "#4a5cf0", "chroma": "blue" }
+        {
+          "id": "prelude-chaos-vandal-standard",
+          "label": "Standard",
+          "swatch": "#fb2d1f",
+          "chroma": "standard"
+        },
+        {
+          "id": "prelude-chaos-vandal-green",
+          "label": "Variant 1 Green",
+          "swatch": "#36e07a",
+          "chroma": "green"
+        },
+        {
+          "id": "prelude-chaos-vandal-white",
+          "label": "Variant 2 White",
+          "swatch": "#e6f2c8",
+          "chroma": "white"
+        },
+        {
+          "id": "prelude-chaos-vandal-blue",
+          "label": "Variant 3 Blue",
+          "swatch": "#4a5cf0",
+          "chroma": "blue"
+        }
       ]
     }
   ]

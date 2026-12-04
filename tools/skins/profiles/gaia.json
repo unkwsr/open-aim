@@ -1,0 +1,18 @@
+{
+  "family": "gaia-vandal",
+  "name": "Gaia's Vengeance Vandal",
+  "weapon": "vandal",
+  "work": "_work/gaia",
+  "generator": "lib/auto-vfx.cjs",
+  "events": {},
+  "ids": [
+    "gaia-vandal-white",
+    "gaia-vandal-orange",
+    "gaia-vandal-blue"
+  ],
+  "variants": [
+    { "id": "gaia-vandal-white", "label": "White", "swatch": "#e8e2d4", "chroma": "standard" },
+    { "id": "gaia-vandal-orange", "label": "Orange", "swatch": "#c86a2a", "chroma": "standard" },
+    { "id": "gaia-vandal-blue", "label": "Blue", "swatch": "#5a7fc4", "chroma": "standard" }
+  ]
+}

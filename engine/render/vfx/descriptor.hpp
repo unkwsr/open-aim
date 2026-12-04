@@ -123,7 +123,11 @@ struct Effect {
     bool on_idle{};
     bool on_fire{};
     bool on_ads{};
-    float lifetime{};       // seconds, for fire effects
+    bool on_equip{};
+    bool on_reload{};
+    bool on_inspect{};
+    bool no_depth{};        // draw over the gun, for a water orb held in front of it
+    float lifetime{};       // seconds, for fire, equip, reload and inspect effects
     // Sprite and beam only. A beam is a strip of `length` by `width` cm, pivoting at one end and
     // turning about its axis to face the camera. A sprite faces the camera.
     glm::vec2 extent{1};

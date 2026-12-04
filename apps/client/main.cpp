@@ -307,10 +307,12 @@ Options parse(int argc, wchar_t** argv)
             result.weapon_view.reload_seconds = .35f;
         } else if (*result.viewmodel_state == L"equip") {
             result.weapon_view.equip_seconds = .35f;
+        } else if (*result.viewmodel_state == L"inspect") {
+            result.weapon_view.inspect_seconds = 1.5f;
         } else if (*result.viewmodel_state == L"ads") {
             result.weapon_view.ads = 1;
         } else if (*result.viewmodel_state != L"idle") {
-            throw std::runtime_error("--state must be idle, walk, run, jump, fire, reload, equip or ads");
+            throw std::runtime_error("--state must be idle, walk, run, jump, fire, reload, equip, inspect or ads");
         }
     }
     if (!result.viewmodel.empty() && (result.map_mode == MapMode::bench ||

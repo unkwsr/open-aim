@@ -224,7 +224,11 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             effect.on_idle |= text == "idle";
             effect.on_fire |= text == "fire";
             effect.on_ads |= text == "ads";
+            effect.on_equip |= text == "equip";
+            effect.on_reload |= text == "reload";
+            effect.on_inspect |= text == "inspect";
         }
+        effect.no_depth = read(spec, "noDepth", false);
         effect.lifetime = read(spec, "lifetime", 0.f);
         effect.extent = vec2(spec, "extent", {1, 1});
         effect.pivot = read(spec, "pivot", 0.f);

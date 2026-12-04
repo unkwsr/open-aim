@@ -12,6 +12,7 @@ cbuffer Model : register(b0) {
     float4 tint;
     float4 material;
     float4 emissive;
+    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha
     float4 surface;
     float4 iridescence;  // mode 1: diffuse offset, contrast, intensity; mode 2: minU, maxU, sheen
     float4 lightingFlags;  // x = valorant_lighting, y = local_count, z = shadows
@@ -243,6 +244,10 @@ float4 ps_main(Pixel i) : SV_Target {
             }
             float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
             float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
+            if (glowMask.x > .5) {
+                float m = glowMask.x < 1.5 ? glow.g : color.a;
+                emitMask = m.xxx;
+            }
             rgb += emissive.rgb * emitTint * emitMask;
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
@@ -278,6 +283,10 @@ float4 ps_main(Pixel i) : SV_Target {
         }
         float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
         float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
+        if (glowMask.x > .5) {
+            float m = glowMask.x < 1.5 ? glow.g : color.a;
+            emitMask = m.xxx;
+        }
         lit += emissive.rgb * emitTint * emitMask;
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
@@ -302,6 +311,10 @@ float4 ps_emissive(Pixel i) : SV_Target {
     float3 emitMask = armMaskInfo.y > 0
         ? (armTint.a > 0.5 ? sample_arm_mask(i.uv).xxx : float3(0, 0, 0))
         : glow;
+    if (glowMask.x > .5) {
+        float m = glowMask.x < 1.5 ? glow.g : color.a;
+        emitMask = m.xxx;
+    }
     return float4(emissive.rgb * emitTint * emitMask, 0);
 }
 )HLSL"

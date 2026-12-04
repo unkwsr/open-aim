@@ -30,6 +30,9 @@ struct Frame {
     std::span<const glm::mat4> bone_world; // gun skeleton world matrices (no inverse bind)
     float seconds{};
     float fire_seconds{-1};
+    float equip_seconds{-1};
+    float reload_seconds{-1};
+    float inspect_seconds{-1};
     float ads{};
 };
 

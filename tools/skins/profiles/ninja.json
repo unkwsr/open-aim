@@ -1,0 +1,23 @@
+{
+  "family": "kuronami-vandal",
+  "name": "Kuronami Vandal",
+  "weapon": "vandal",
+  "work": "_work/ninja",
+  "generator": "lib/ninja-vfx.cjs",
+  "meshFrom": {
+    "kuronami-vandal-standard": "kuronami-vandal-white",
+    "kuronami-vandal-purple": "kuronami-vandal-white"
+  },
+  "ids": [
+    "kuronami-vandal-standard",
+    "kuronami-vandal-purple",
+    "kuronami-vandal-white",
+    "kuronami-vandal-black-red"
+  ],
+  "variants": [
+    { "id": "kuronami-vandal-standard", "label": "Standard", "swatch": "#202733", "chroma": "standard" },
+    { "id": "kuronami-vandal-purple", "label": "Variant 1 Purple", "swatch": "#4a2a6e", "chroma": "v1" },
+    { "id": "kuronami-vandal-white", "label": "Variant 2 White", "swatch": "#dceeff", "chroma": "v2" },
+    { "id": "kuronami-vandal-black-red", "label": "Variant 3 Black", "swatch": "#43121a", "chroma": "v3" }
+  ]
+}

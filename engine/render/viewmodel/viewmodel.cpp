@@ -54,6 +54,8 @@ struct Material {
     glm::vec4 tint{1};
     glm::vec4 values{1, 1, .85f, 0};
     glm::vec4 emissive{0};
+    // x = emissive mask source: 0 glow.rgb, 1 AEM green, 2 albedo alpha (Kuronami decals).
+    glm::vec4 glow_mask{0};
     glm::vec4 surface{1, 0, 0, 0};
     // Iridescent body (1P_Iridescence3): diffuse offset, mask contrast, mask intensity. Zero
     // intensity is off.
@@ -87,6 +89,7 @@ struct Constants {
     glm::vec4 tint;
     glm::vec4 material;
     glm::vec4 emissive;
+    glm::vec4 glow_mask;
     glm::vec4 surface;
     glm::vec4 iridescence;
     glm::vec4 lighting_flags{0};
@@ -865,10 +868,22 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 optional_string(settings, "ormMap",
                     optional_bool(settings, "ormTexture", true)
                         ? optional_string(spec, "ormTexture") : ""));
-            const auto glow = has_sigil ? optional_string(maps, "aoMap")
-                : optional_string(maps, "emissiveMap",
-                    optional_bool(settings, "emissiveTexture", true)
-                        ? optional_string(spec, "emissiveTexture") : "");
+            const auto explicit_emissive = optional_string(maps, "emissiveMap",
+                optional_bool(settings, "emissiveTexture", true)
+                    ? optional_string(spec, "emissiveTexture") : "");
+            const auto aem = optional_string(maps, "aoMap");
+            const auto kuronami = optional_string(settings, "kuronamiMaps");
+            const bool decal_mask = kuronami == "decal";
+            const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
+                !aem.empty() && !kuronami.empty();
+            const auto glow = has_sigil ? aem
+                : !explicit_emissive.empty() ? explicit_emissive
+                : aem_mask ? aem : "";
+            if (decal_mask) {
+                mat.glow_mask.x = 2.f;
+            } else if (aem_mask) {
+                mat.glow_mask.x = 1.f;
+            }
             const auto team_mask = optional_string(maps, "teamMask",
                 optional_string(settings, "teamMask", optional_string(spec, "teamMask")));
             if (!team_mask.empty()) {
@@ -893,7 +908,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                                        intensity, intensity > 0 ? 1.f : 0.f};
                 }
             }
-            const bool linear_glow = has_sigil || glow.find("-orm.") != std::string::npos;
+            const bool linear_glow = has_sigil || aem_mask || glow.find("-orm.") != std::string::npos ||
+                glow.find("-aem.") != std::string::npos || glow.find("_AEM.") != std::string::npos;
             const std::array<const ViewTexture*, 6> bound{
                 &texture_from(source_pack, color, true, {255, 255, 255, 255}),
                 &texture_from(source_pack, normal, false, {128, 128, 255, 255}),
@@ -1135,6 +1151,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (locomotion) {
             apply_layers(*locomotion);
         }
+    } else if (input.inspect_seconds >= 0 && clips.contains("armsInspect")) {
+        sample("armsInspect", input.inspect_seconds, false, a);
     } else if (graph && graph->has_fire() && (animated || input.fire_seconds >= 0)) {
         // The graph's fire montage is additive and blends out, so bob and aim sway keep running
         // through a spray instead of switching off for every shot.
@@ -1320,6 +1338,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.tint = group.material.tint;
             cb.material = group.material.values;
             cb.emissive = group.material.emissive;
+            cb.glow_mask = group.material.glow_mask;
             cb.surface = group.material.surface;
             cb.surface.z = effects ? 1.f : 0.f;
             cb.iridescence = group.material.iridescence;
@@ -1367,6 +1386,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.tint = group.material.tint;
                 cb.material = group.material.values;
                 cb.emissive = group.material.emissive;
+                cb.glow_mask = group.material.glow_mask;
                 cb.surface = group.material.surface;
                 cb.iridescence = group.material.iridescence;
                 apply_arm_tint_and_mask(active_mesh, group);
@@ -1379,7 +1399,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         }
         const std::vector<glm::mat4> gun_bones(gw.begin(), gw.end());
         const vfx::Frame effect_frame{cb.projection, gun_mount, gun.names, gun_bones,
-                                      input.seconds, input.fire_seconds, ads};
+                                      input.seconds, input.fire_seconds, input.equip_seconds,
+                                      input.reload_seconds, input.inspect_seconds, ads};
         // Dev aid: AIMVAL_VFX_DIAG=<path> prints the animated Muzzle frame next to every effect's
         // resolved center and long axis at the captured fire time, so a muzzle offset can be measured
         // instead of guessed.

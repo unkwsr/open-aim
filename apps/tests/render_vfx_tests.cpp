@@ -193,6 +193,9 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
     const auto registry = av::read_json(root / "data/skins/registry.json");
     for (const auto& skin : registry.at("skins")) {
+        // This case checks the hand-tuned Prelude descriptor. Other skins get their own smoke
+        // check below and must not be forced through these Prelude-only field assertions.
+        if (skin.at("family").get<std::string>() != "prelude-chaos-vandal") continue;
         const auto document = av::read_json(root / skin.at("vfx").get<std::string>());
         for (const auto& variant : skin.at("variants")) {
             const auto chroma = variant.at("chroma").get<std::string>();
@@ -262,6 +265,32 @@ TEST_CASE("vfx descriptor in data parses for every registered chroma")
             }
         }
     }
+}
+
+TEST_CASE("Kuronami Vandal exposes equip, reload, fire and inspect effects")
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto document = av::read_json(root / "data/skins/kuronami-vandal.vfx.json");
+    const auto descriptor = av::vfx::parse_descriptor(document, "standard");
+    REQUIRE_FALSE(descriptor.effects.empty());
+    const auto find = [&](std::string_view name) {
+        return std::ranges::find(descriptor.effects, name, &av::vfx::Effect::name);
+    };
+    const auto flash = find("muzzle-flash");
+    REQUIRE(flash != descriptor.effects.end());
+    CHECK(flash->on_fire);
+    CHECK(flash->texture_emission);
+    CHECK(flash->axis == "x");
+    const auto equip = find("equip-water");
+    REQUIRE(equip != descriptor.effects.end());
+    CHECK(equip->on_equip);
+    const auto reload = find("reload-impact");
+    REQUIRE(reload != descriptor.effects.end());
+    CHECK(reload->on_reload);
+    const auto orb = find("inspect-orb");
+    REQUIRE(orb != descriptor.effects.end());
+    CHECK(orb->on_inspect);
+    CHECK(orb->no_depth);
 }
 
 TEST_CASE("packed effect meshes carry the vertex color alpha")
@@ -401,7 +430,8 @@ TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
             const std::vector<std::string> bones{"Reflex"};
             const std::vector<glm::mat4> transforms{glm::translate(glm::mat4{1}, {0, 0, -.2f})};
             REQUIRE(system.begin_hdr(context.Get(), rtv.Get(), nullptr));
-            system.draw(context.Get(), {projection, glm::mat4{1}, bones, transforms, 0, -1, 1});
+            system.draw(context.Get(), {projection, glm::mat4{1}, bones, transforms,
+                                        0, -1, -1, -1, -1, 1});
             desc.BindFlags = 0;
             desc.Usage = D3D11_USAGE_STAGING;
             desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;

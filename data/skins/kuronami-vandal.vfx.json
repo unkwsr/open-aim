@@ -1,0 +1,1153 @@
+{
+  "skin": "kuronami-vandal",
+  "bloom": {
+    "threshold": 1,
+    "strength": 0.45,
+    "smoothness": 0.1,
+    "size": 0.4
+  },
+  "levels": {
+    "base": [],
+    "vfx": [
+      "idle-shimmer",
+      "equip-water",
+      "equip-water-back",
+      "equip-glow",
+      "equip-charge",
+      "equip-mag",
+      "equip-reflex",
+      "muzzle-flash",
+      "muzzle-splash",
+      "muzzle-glow",
+      "reload-impact",
+      "reload-shuriken",
+      "reload-mag",
+      "reload-charge",
+      "inspect-orb",
+      "inspect-swirl",
+      "inspect-droplets"
+    ],
+    "finisher": []
+  },
+  "effects": {
+    "idle-shimmer": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -46,
+        0,
+        0
+      ],
+      "extent": [
+        32,
+        22
+      ],
+      "alpha": 0.1,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-trailmask4.png",
+          "scale": [
+            0.8,
+            1
+          ],
+          "scroll": [
+            -0.35,
+            0.05
+          ]
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-water-noise.png",
+        "scale": [
+          0.5,
+          0.5
+        ],
+        "scroll": [
+          0.2,
+          0.1
+        ],
+        "strength": 0.03
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.35,
+            0.7,
+            1.1
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.1925,
+            0.385,
+            1.4850000000000003
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.595,
+            1.3299999999999998,
+            2.75
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.105,
+            0.06999999999999999,
+            0.099
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "idle"
+      ]
+    },
+    "equip-water": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -48,
+        0,
+        0
+      ],
+      "extent": [
+        44,
+        30
+      ],
+      "alpha": 0.42,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.55,
+            0.95
+          ],
+          "scroll": [
+            -0.5,
+            0.15
+          ],
+          "power": 1
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-water-noise.png",
+        "scale": [
+          0.55,
+          0.55
+        ],
+        "scroll": [
+          0.3,
+          0.2
+        ],
+        "strength": 0.05
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.6,
+            1.2,
+            2
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.33,
+            0.66,
+            2.7
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.02,
+            2.28,
+            5
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.18,
+            0.12,
+            0.18
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.62
+    },
+    "equip-water-back": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -32,
+        0,
+        0
+      ],
+      "extent": [
+        38,
+        26
+      ],
+      "alpha": 0.28,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-trailmask4.png",
+          "scale": [
+            0.8,
+            1
+          ],
+          "scroll": [
+            -0.6,
+            0
+          ]
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-water-noise.png",
+        "scale": [
+          0.55,
+          0.55
+        ],
+        "scroll": [
+          0.3,
+          0.2
+        ],
+        "strength": 0.05
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.6,
+            1.2,
+            2
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.33,
+            0.66,
+            2.7
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.02,
+            2.28,
+            5
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.18,
+            0.12,
+            0.18
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.2,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.7
+    },
+    "equip-glow": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -28,
+        0,
+        0
+      ],
+      "extent": [
+        18,
+        18
+      ],
+      "alpha": 0.28,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.4,
+            0.8,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.22000000000000003,
+            0.44000000000000006,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.68,
+            1.52,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.12,
+            0.08000000000000002,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.5
+    },
+    "equip-charge": {
+      "type": "sprite",
+      "bone": "Charging_Handle",
+      "extent": [
+        6,
+        6
+      ],
+      "alpha": 0.5,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.7,
+            1.5,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.385,
+            0.8250000000000001,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.19,
+            2.8499999999999996,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.21,
+            0.15000000000000002,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.5
+    },
+    "equip-mag": {
+      "type": "sprite",
+      "bone": "Magazine_Main",
+      "extent": [
+        8,
+        8
+      ],
+      "alpha": 0.45,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2,
+            4,
+            6
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.1,
+            2.2,
+            8.100000000000001
+          ]
+        },
+        "v2": {
+          "rgb": [
+            3.4,
+            7.6,
+            15
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.6,
+            0.4,
+            0.54
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.5
+    },
+    "equip-reflex": {
+      "type": "sprite",
+      "bone": "Reflex",
+      "extent": [
+        5,
+        5
+      ],
+      "alpha": 0.5,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            3,
+            3,
+            3
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.6500000000000001,
+            1.6500000000000001,
+            4.050000000000001
+          ]
+        },
+        "v2": {
+          "rgb": [
+            5.1,
+            5.699999999999999,
+            7.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.8999999999999999,
+            0.30000000000000004,
+            0.27
+          ]
+        }
+      },
+      "on": [
+        "equip"
+      ],
+      "lifetime": 0.42
+    },
+    "muzzle-flash": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        2,
+        0,
+        -0.8
+      ],
+      "axis": "x",
+      "rotation": [
+        0,
+        -4,
+        0
+      ],
+      "extent": [
+        8,
+        20
+      ],
+      "pivot": 0.45,
+      "alpha": 0.9,
+      "flipbook": [
+        3,
+        1
+      ],
+      "textureEmission": true,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-waterflash.png",
+          "clamp": true
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            4,
+            5,
+            8
+          ],
+          "lowRgb": [
+            0.5,
+            0.9,
+            1.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            2.2,
+            2.75,
+            10.8
+          ],
+          "lowRgb": [
+            0.5,
+            0.9,
+            1.5
+          ]
+        },
+        "v2": {
+          "rgb": [
+            6.8,
+            9.5,
+            20
+          ],
+          "lowRgb": [
+            0.5,
+            0.9,
+            1.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            1.2,
+            0.5,
+            0.72
+          ],
+          "lowRgb": [
+            0.5,
+            0.9,
+            1.5
+          ]
+        }
+      },
+      "on": [
+        "fire"
+      ],
+      "lifetime": 0.15
+    },
+    "muzzle-splash": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        4,
+        0,
+        -0.8
+      ],
+      "axis": "x",
+      "extent": [
+        16,
+        10
+      ],
+      "alpha": 0.55,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-splash01.png",
+          "clamp": true
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.6,
+            1,
+            1.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.33,
+            0.55,
+            2.0250000000000004
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.02,
+            1.9,
+            3.75
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.18,
+            0.1,
+            0.135
+          ]
+        }
+      },
+      "on": [
+        "fire"
+      ],
+      "lifetime": 0.16
+    },
+    "muzzle-glow": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        1,
+        0,
+        -0.8
+      ],
+      "extent": [
+        8,
+        8
+      ],
+      "alpha": 0.35,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle2.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.5,
+            2.5,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.375,
+            1.375,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.25,
+            4.75,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.75,
+            0.25,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "fire"
+      ],
+      "lifetime": 0.09
+    },
+    "reload-impact": {
+      "type": "sprite",
+      "bone": "Magazine_Main",
+      "location": [
+        0,
+        0,
+        10
+      ],
+      "extent": [
+        30,
+        24
+      ],
+      "alpha": 0.55,
+      "noDepth": true,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            0.8,
+            1
+          ],
+          "scroll": [
+            -0.8,
+            0
+          ]
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-water-noise.png",
+        "scale": [
+          0.5,
+          0.5
+        ],
+        "scroll": [
+          0.3,
+          0.2
+        ],
+        "strength": 0.05
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.6,
+            1.2,
+            2
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.33,
+            0.66,
+            2.7
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.02,
+            2.28,
+            5
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.18,
+            0.12,
+            0.18
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "lifetime": 0.55
+    },
+    "reload-shuriken": {
+      "type": "sprite",
+      "bone": "Shuriken",
+      "extent": [
+        10,
+        10
+      ],
+      "alpha": 0.35,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-trailmask4.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            -0.6,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.4,
+            0.8,
+            1.3
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.22000000000000003,
+            0.44000000000000006,
+            1.7550000000000001
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.68,
+            1.52,
+            3.25
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.12,
+            0.08000000000000002,
+            0.11699999999999999
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "lifetime": 0.6
+    },
+    "reload-mag": {
+      "type": "sprite",
+      "bone": "Magazine_Main",
+      "extent": [
+        7,
+        7
+      ],
+      "alpha": 0.45,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2,
+            4,
+            6
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.1,
+            2.2,
+            8.100000000000001
+          ]
+        },
+        "v2": {
+          "rgb": [
+            3.4,
+            7.6,
+            15
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.6,
+            0.4,
+            0.54
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "lifetime": 0.5
+    },
+    "reload-charge": {
+      "type": "sprite",
+      "bone": "Charging_Handle",
+      "extent": [
+        6,
+        6
+      ],
+      "alpha": 0.5,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.7,
+            1.5,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.385,
+            0.8250000000000001,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.19,
+            2.8499999999999996,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.21,
+            0.15000000000000002,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "lifetime": 0.5
+    },
+    "inspect-orb": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -38,
+        18,
+        12
+      ],
+      "extent": [
+        16,
+        16
+      ],
+      "alpha": 0.8,
+      "noDepth": true,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-orb.png",
+          "power": 1,
+          "scroll": [
+            0.02,
+            0.04
+          ]
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-water-noise.png",
+        "scale": [
+          0.8,
+          0.8
+        ],
+        "scroll": [
+          0.2,
+          0.3
+        ],
+        "strength": 0.05
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            2.4,
+            4.8,
+            8
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            1.32,
+            2.64,
+            10.8
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            4.08,
+            9.12,
+            20
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.72,
+            0.48,
+            0.72
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 2.5
+    },
+    "inspect-swirl": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -40,
+        0,
+        6
+      ],
+      "extent": [
+        22,
+        34
+      ],
+      "alpha": 0.28,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-gradient3soft.png",
+          "scale": [
+            1.2,
+            1.8
+          ],
+          "rotate": 0.25,
+          "scroll": [
+            -0.8,
+            0.1
+          ]
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-water-noise.png",
+        "scale": [
+          0.5,
+          0.5
+        ],
+        "scroll": [
+          0.3,
+          0.2
+        ],
+        "strength": 0.06
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.7,
+            1.5,
+            2.6
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.385,
+            0.8250000000000001,
+            3.5100000000000002
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.19,
+            2.8499999999999996,
+            6.5
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.21,
+            0.15000000000000002,
+            0.23399999999999999
+          ],
+          "lut": "kuronami-vandal-vfx-lut03.png",
+          "exponent": 1.1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 2.5
+    },
+    "inspect-droplets": {
+      "type": "sprite",
+      "bone": "Muzzle",
+      "location": [
+        -46,
+        -8,
+        8
+      ],
+      "extent": [
+        12,
+        12
+      ],
+      "alpha": 0.25,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-waterdrop.png"
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1,
+            2,
+            3
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.55,
+            1.1,
+            4.050000000000001
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.7,
+            3.8,
+            7.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.3,
+            0.2,
+            0.27
+          ]
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 2.5
+    }
+  },
+  "generatedBy": "tools/skins/import-skin.cjs"
+}
