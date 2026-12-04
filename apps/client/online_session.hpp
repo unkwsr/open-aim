@@ -30,6 +30,7 @@ struct RoomConnection {
                                                 std::wstring_view lobby_override);
 [[nodiscard]] RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request,
                                           std::wstring_view lobby_override);
+[[nodiscard]] bool valid_room_loadout(std::string_view weapon);
 [[nodiscard]] RoomConnection connect_local_duel(const std::filesystem::path& root,
     RoomRequest request, std::shared_ptr<av::net::MovementMap> terrain = {},
     std::optional<std::uint32_t> seed = std::nullopt,
@@ -133,7 +134,12 @@ private:
     av::net::Tick round_start_tick_{0};
     std::future<void> history_write_;
     std::uint32_t recorded_map_generation_{}, recorded_round_{};
-    int desired_slot_{-1}, desired_zoom_{};
+    struct SlotRequest {
+        int slot;
+        std::optional<av::net::Tick> first_sent;
+    };
+    std::optional<SlotRequest> desired_slot_;
+    int desired_zoom_{};
     std::uint32_t swaps_{};
     bool jump_{}, click_{}, reload_{}, alternate_{}, walk_held_{}, crouch_held_{};
 };

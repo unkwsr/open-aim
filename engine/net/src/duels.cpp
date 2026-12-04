@@ -218,9 +218,10 @@ public:
                 trace.surface = static_cast<std::uint8_t>(hole.surface);
                 trace.contact = true;
             };
+            // A player impact belongs to the tracer. Emit separate events for wall decals.
             if (contact != pellet.holes.end() &&
-                (!pellet.first || glm::length(contact->point - pellet.origin) <=
-                                  pellet.first->distance + 1e-6)) {
+                (!pellet.first || (!pellet.first->actor &&
+                 glm::length(contact->point - pellet.origin) <= pellet.first->distance + 1e-6))) {
                 apply_contact(*contact++);
             }
             events_.emplace_back(trace);

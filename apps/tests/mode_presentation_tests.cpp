@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 #include <numbers>
 #include <set>
+#include <thread>
 
 namespace {
 
@@ -330,6 +331,146 @@ TEST_CASE("D7 shot confirmation preserves the predicted tracer and replaces the 
     effects.confirm_hit({0, 0, -4}, true, .08);
     REQUIRE(effects.bursts().size() == 1);
     CHECK(effects.bursts().front().headshot);
+}
+
+TEST_CASE("OnlineSession accepts every lobby random-tier loadout")
+{
+    for (const std::string_view weapon : {"random-early", "random-mid", "random-end", "vandal"}) {
+        CAPTURE(weapon);
+        CHECK(valid_room_loadout(weapon));
+    }
+    CHECK_FALSE(valid_room_loadout(""));
+    CHECK_FALSE(valid_room_loadout("random-invalid"));
+    CHECK_FALSE(valid_room_loadout("../vandal"));
+    CHECK_FALSE(valid_room_loadout("abcdefghijklmnopqrstuvwxyz"));
+}
+
+TEST_CASE("OnlineSession slot requests reconcile with PvP snapshots")
+{
+    using namespace av::net;
+    UdpSocket server;
+    server.bind(0, true);
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    const auto token = issue_token(random_secret(), random_tag(), 30);
+    const auto address = UdpSocket::resolve("127.0.0.1", server.port());
+    auto terrain = std::make_shared<MovementMap>();
+    OnlineSession session({"TEST23", "ascent", "pvp", "vandal", token, address, terrain},
+                          root);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    const auto step = [&](double elapsed, const av::InputSample& input = {}) {
+        session.step(input, player, settings, elapsed, {}, true);
+    };
+    const auto press = [&](const char* action) {
+        return av::KeyEdge{player.binds.at(action).at(0).get<unsigned>(), true, 0};
+    };
+    std::array<char, maxDatagram> buffer{};
+    UdpEndpoint peer{};
+    const auto receive = [&] {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        do {
+            if (const auto packet = server.receive(buffer, peer)) return *packet;
+            std::this_thread::yield();
+        } while (std::chrono::steady_clock::now() < deadline);
+        return std::string_view{};
+    };
+    step(tick_seconds);
+    Reader hello(receive());
+    REQUIRE(read_kind(hello) == Kind::hello);
+    Challenge proof{};
+    REQUIRE(hello.get(proof.nonce));
+    proof.cookie = random_tag();
+    auto challenge = message(Kind::challenge);
+    challenge.put(proof.nonce);
+    challenge.put(proof.cookie);
+    REQUIRE(server.send(peer, challenge.data));
+    step(tick_seconds);
+    Reader connect(receive());
+    REQUIRE(read_kind(connect) == Kind::connect);
+
+    constexpr std::uint64_t id = 1;
+    const auto key = session_key(proof, token);
+    Writer welcome;
+    welcome.put(Tick{1});
+    REQUIRE(server.send(peer, seal(Kind::welcome, {id, 1, 0}, welcome.data, key)));
+    std::uint64_t sequence = 1;
+    const auto snapshot_at = [&](Tick tick, std::uint8_t slot, std::uint16_t health) {
+        Snapshot snapshot;
+        snapshot.tick = tick;
+        auto& self = snapshot.players[0];
+        self.id = id;
+        self.weapon.slot = slot;
+        self.weapon.health = health;
+        const auto payload = encode_snapshot(snapshot, 0, {});
+        REQUIRE(server.send(peer, seal(Kind::snapshot, {id, ++sequence, 0}, payload, key)));
+        step(0);
+        REQUIRE(session.client().latest().tick == tick);
+    };
+    const auto next_move = [&] {
+        const auto packet = receive();
+        Reader body(packet);
+        Header header;
+        REQUIRE(open(Kind::input, packet, key, header, body));
+        const auto batch = decode_moves(body);
+        REQUIRE(batch);
+        REQUIRE(batch->count > 0);
+        return batch->moves[0];
+    };
+
+    constexpr std::uint16_t alive = 10000;
+    snapshot_at(1, 1, alive);
+    av::InputSample input;
+    input.edges = {press("equipSecondary")};
+    SUBCASE("same-frame switch back to primary")
+    {
+        input.edges.push_back(press("equipPrimary"));
+        step(0, input);
+        step(tick_seconds);
+        CHECK(requested_slot(next_move().buttons) == 0);
+        CHECK(session.active_slot() == 0);
+    }
+    SUBCASE("a snapshot older than the switch cannot confirm it")
+    {
+        step(tick_seconds, input);
+        const auto move = next_move();
+        REQUIRE(requested_slot(move.buttons) == 1);
+        input.edges = {press("equipPrimary")};
+        step(tick_seconds, input);
+        REQUIRE(requested_slot(next_move().buttons) == 0);
+        snapshot_at(move.tick - 1, 1, alive);
+        step(tick_seconds);
+        CHECK(requested_slot(next_move().buttons) == 0);
+    }
+    SUBCASE("confirmed switch stops retransmission")
+    {
+        step(tick_seconds, input);
+        const auto move = next_move();
+        REQUIRE(requested_slot(move.buttons) == 1);
+        snapshot_at(move.tick, 2, alive);
+        step(tick_seconds);
+        CHECK(requested_slot(next_move().buttons) == -1);
+        CHECK(session.active_slot() == 1);
+    }
+    SUBCASE("PvP respawn drops an unconfirmed switch")
+    {
+        snapshot_at(2, 1, alive / 2);
+        step(tick_seconds, input);
+        const auto move = next_move();
+        REQUIRE(requested_slot(move.buttons) == 1);
+        SUBCASE("local death is observed")
+        {
+            snapshot_at(move.tick, 1, 0);
+            step(tick_seconds);
+            CHECK(requested_slot(next_move().buttons) == -1);
+        }
+        SUBCASE("the death snapshot was lost") {}
+        snapshot_at(move.tick + 2, 1, alive);
+        step(tick_seconds);
+        CHECK(requested_slot(next_move().buttons) == -1);
+        CHECK(session.active_slot() == 0);
+        CHECK_FALSE(session.client().latest().duel);
+    }
 }
 
 TEST_CASE("OnlineSession maps lobby weapon to its loadout slot")

@@ -228,6 +228,47 @@ TEST_CASE("D7 Duel zoom works during freeze and Classic alternate traces three p
     CHECK(view.players[0].weapon.magazine == f.rules->weapons.weapon("classic").magazineSize - 3);
 }
 
+TEST_CASE("Duel wallbang tracer reaches the hit and preserves wall decals")
+{
+    const sim::Triangle entry{{{-3, -3, 0}, {3, -3, 0}, {0, 4, 0}}};
+    const sim::Triangle exit{{{-3, -3, -.05f}, {0, 4, -.05f}, {3, -3, -.05f}}};
+    const std::array walls{sim::ProjectileTriangle{entry, sim::ShotSurface::wood},
+                           sim::ProjectileTriangle{exit, sim::ShotSurface::wood}};
+    Scenes f;
+    f.map->projectiles = sim::ProjectileWorld(walls);
+    REQUIRE(f.publish(1, {Scenes::scene("wallbang")}));
+    f.start();
+    f.at(1);
+    const std::size_t seat = f.players[0].movement.position.z > 0 ? 0 : 1;
+    f.moves[seat].input.shotCount = 1;
+    f.at(f.state().deadline);
+    const auto targets = f.room->hitboxes(f.players);
+    REQUIRE(f.room->fire(f.moves[seat], {}, targets) == f.moves[1 - seat].id);
+    f.room->finish_tick();
+
+    const auto events = f.room->events();
+    REQUIRE_FALSE(events.empty());
+    const auto* tracer = std::get_if<net::ShotEvent>(&events[0]);
+    REQUIRE(tracer);
+    CHECK_FALSE(tracer->contactOnly);
+    CHECK(tracer->contact);
+    const auto hit = std::ranges::find_if(events, [](const auto& event) {
+        return std::holds_alternative<net::HitEvent>(event);
+    });
+    REQUIRE(hit != events.end());
+    CHECK(tracer->impact == std::get<net::HitEvent>(*hit).point);
+    CHECK(tracer->impact[2] < -4);
+    REQUIRE(events.size() >= 4);
+    for (std::size_t i = 1; i <= 2; ++i) {
+        const auto* decal = std::get_if<net::ShotEvent>(&events[i]);
+        REQUIRE(decal);
+        CHECK(decal->contactOnly);
+        CHECK(decal->contact);
+        CHECK(decal->surface == static_cast<std::uint8_t>(sim::ShotSurface::wood));
+        CHECK(decal->impact[2] == doctest::Approx(i == 1 ? 0 : -.05));
+    }
+}
+
 TEST_CASE("Duel map load commits two current acknowledgments and falls back on failure")
 {
     using enum net::DuelPhase;

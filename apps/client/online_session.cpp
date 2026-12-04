@@ -259,6 +259,13 @@ nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohm
     return lobby.post(L"/party", command);
 }
 
+bool valid_room_loadout(std::string_view weapon)
+{
+    return weapon == "random-early" || weapon == "random-mid" || weapon == "random-end" ||
+        (!weapon.empty() && weapon.size() <= 24 &&
+         weapon.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789") == weapon.npos);
+}
+
 RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request,
                             std::wstring_view lobby_override)
 {
@@ -285,8 +292,7 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
     if (!av::net::map_assets(map) || mode.empty()) {
         throw std::runtime_error("Lobby did not provide a supported map and mode");
     }
-    if (weapon.empty() || weapon.size() > 24 ||
-        weapon.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789") != weapon.npos) {
+    if (!valid_room_loadout(weapon)) {
         throw std::runtime_error("Invalid room loadout");
     }
     if (!request.map.empty() && map != request.map) {
@@ -369,6 +375,13 @@ void OnlineSession::reconcile_weapon(const av::net::Snapshot& snapshot,
         loadout_ = entry->loadout;
     }
     loadout_.restore(state.weapon);
+    const auto& previous = client_.predicted().weapon;
+    // Health can only rise on respawn in PvP.
+    const bool respawn = !snapshot.duel && previous.slot && state.weapon.health > previous.health;
+    const bool dead = state.weapon.slot && state.weapon.health == 0;
+    const bool confirmed_slot = desired_slot_ && desired_slot_->first_sent &&
+        snapshot.tick >= *desired_slot_->first_sent && state.weapon.slot == desired_slot_->slot + 1;
+    if (dead || respawn || confirmed_slot) desired_slot_.reset();
 }
 
 av::net::PlayerState OnlineSession::predict(av::net::PlayerState state,
@@ -449,9 +462,9 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             if (fresh_down) {
                 constexpr std::array actions{"equipPrimary", "equipSecondary", "equipMelee"};
                 for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
-                    if (bound(actions[i], edge.key) && !slot_weapon(i).empty() &&
-                        i != active_slot()) {
-                        desired_slot_ = i;
+                    const int effective_slot = desired_slot_ ? desired_slot_->slot : active_slot();
+                    if (bound(actions[i], edge.key) && !slot_weapon(i).empty() && i != effective_slot) {
+                        desired_slot_ = SlotRequest{i, std::nullopt};
                         desired_zoom_ = 0;
                     }
                 }
@@ -530,7 +543,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             last_spring_yaw_ = view_.yaw;
             last_spring_pitch_ = view_.pitch;
             desired_zoom_ = 0;
-            desired_slot_ = -1;
+            desired_slot_.reset();
             shot_effects_.clear();
             predicted_ids_ = {};
             confirmed_hit_until_ = 0;
@@ -572,7 +585,11 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         const auto zoom = player.ads_toggle ? desired_zoom_ : (pressed("ads") ? 1 : 0);
         if (zoom > 0) input.buttons |= aimButton;
         if (zoom == 2) input.buttons |= secondZoomButton;
-        if (desired_slot_ >= 0) input.buttons |= static_cast<std::uint32_t>(desired_slot_ + 1) << 6;
+        if (desired_slot_) {
+            input.buttons |= static_cast<std::uint32_t>(desired_slot_->slot + 1) << 6;
+            if (!desired_slot_->first_sent && client_.status() == av::net::Client::Status::connected)
+                desired_slot_->first_sent = client_.next_move_tick();
+        }
         if (std::exchange(jump_, false)) input.buttons |= static_cast<std::uint32_t>(MoveButton::jump);
         if (std::exchange(reload_, false)) input.buttons |= reloadButton;
         const bool alternate = std::exchange(alternate_, false) && combat && weapon() == "classic";
