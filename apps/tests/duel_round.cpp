@@ -85,7 +85,7 @@ TEST_CASE("Duel freeze, draws, setup rotation and seeded side assignment")
         room->personalize(frozen, 0);
         CHECK(frozen.players[0].movement.position == start.players[0].movement.position);
         CHECK(frozen.players[0].movement.view.yaw == doctest::Approx(std::numbers::pi / 4));
-        CHECK(frozen.players[1].id == 0);
+        CHECK(frozen.players[1].id == 2);
 
         room->step(tick + 4, moves);
         repeat->step(tick + 4, moves);

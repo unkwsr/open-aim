@@ -1,4 +1,5 @@
 #include "av/net/rooms.hpp"
+#include "av/core/log.hpp"
 #include "av/net/duels.hpp"
 #include "av/net/duel_bot.hpp"
 #include "av/net/moves.hpp"
@@ -647,10 +648,14 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
         }
         ++activeRooms;
         const auto previousRound = room.simulation->round();
+        const auto* beforeDuel = room.simulation->duel_state();
+        const auto previousMapGeneration = beforeDuel ? beforeDuel->mapGeneration : 0;
         const auto players = room.simulation->step(now, moves);
         room.record_controls(now);
         const auto round = room.simulation->round();
-        if (round != previousRound) {
+        const auto* afterDuel = room.simulation->duel_state();
+        const auto currentMapGeneration = afterDuel ? afterDuel->mapGeneration : 0;
+        if (round != previousRound || currentMapGeneration != previousMapGeneration) {
             room.hitboxes = {};
             for (std::size_t i = 0; i < moves.size(); ++i) {
                 const auto yaw = players[i].movement.view.yaw;
@@ -666,6 +671,10 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
                 const auto& snapshots = room.players[i].snapshots;
                 const auto* first = view ? snapshots.find(view->previousSequence) : nullptr;
                 const auto* last = view ? snapshots.find(view->snapshotSequence) : nullptr;
+                if (state.rewind == RewindMode::enabled && view && (!first || !last)) {
+                    av::log(av::LogLevel::warning,
+                            "Rewind rejected: shot snapshot sequence missing from peer history");
+                }
                 const auto targets = state.rewind == RewindMode::enabled && first && last
                     ? room.hitboxes.sample(now, *view, {first->tick, last->tick}, current)
                     : current;

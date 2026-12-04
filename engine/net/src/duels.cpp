@@ -257,8 +257,7 @@ public:
             view.peek = {static_cast<std::int32_t>(std::lround(peek.x * 1000)),
                          static_cast<std::int32_t>(std::lround(peek.z * 1000))};
         }
-        const auto phase = state_.phase == paused ? pausedPhase_ : state_.phase;
-        if (phase != death && phase != result && (phase != fight || !visible_[i]))
+        if (state_.round == 0)
             snapshot.players[1 - i] = {};
         for (std::size_t seat = 0; seat < roomCapacity; ++seat) {
             if (!snapshot.players[seat].id) continue;

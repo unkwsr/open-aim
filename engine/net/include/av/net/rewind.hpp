@@ -3,9 +3,11 @@
 #include "av/net/moves.hpp"
 #include "av/net/snapshots.hpp"
 
+#include <string>
+
 namespace av::net {
 
-inline constexpr Tick rewindTicks = 32; // 250 ms at 128 Hz.
+inline constexpr Tick rewindTicks = 32; // 250 ms at 128 Hz, covers max buffer (4 ticks) + RTT.
 
 struct Bounds {
     std::array<double, 3> min{};
@@ -30,7 +32,8 @@ class HitboxHistory {
 public:
     void save(Tick tick, const Hitboxes& hitboxes);
     [[nodiscard]] Hitboxes sample(Tick now, ShotView view, ViewSpan span,
-                                  const Hitboxes& current) const;
+                                  const Hitboxes& current,
+                                  std::string* reason = nullptr) const;
 
 private:
     [[nodiscard]] const Hitboxes* find(Tick tick) const;

@@ -14,7 +14,11 @@
 namespace av::net {
 
 inline constexpr Tick remoteBufferTicks = 1;
+inline constexpr std::size_t remoteRingSize = 32;
+inline constexpr double maxExtrapolationSeconds = 0.050;
 inline constexpr int correctionBlendTicks = 8;
+
+enum class CorrectionMode : std::uint8_t { snap, blend };
 
 struct PlayerPose {
     std::uint64_t id = 0;
@@ -58,6 +62,10 @@ public:
         mapLoadResult_ = success ? DuelControl::mapReady : DuelControl::mapFailed;
     }
     void duel_control(DuelControl command);
+    void set_remote_buffer_ticks(Tick ticks);
+    [[nodiscard]] Tick remote_buffer_ticks() const { return bufferTicks_; }
+    void set_correction_mode(CorrectionMode mode) { correctionMode_ = mode; }
+    [[nodiscard]] CorrectionMode correction_mode() const { return correctionMode_; }
 
     [[nodiscard]] Status status() const { return status_; }
     [[nodiscard]] std::uint64_t id() const { return session_; }
@@ -118,8 +126,17 @@ private:
     std::deque<RoomEvent> events_;
     std::uint64_t previousSequence_ = 0;
     std::uint64_t snapshots_ = 0;
+    struct RingEntry {
+        std::uint64_t sequence = 0;
+        Snapshot snapshot;
+    };
     Snapshot previous_;
     Snapshot latest_;
+    std::deque<RingEntry> ring_;
+    Tick bufferTicks_ = remoteBufferTicks;
+    CorrectionMode correctionMode_ = CorrectionMode::snap;
+    Tick currentLocalTick_ = 0;
+    Tick lastSnapshotLocalTick_ = 0;
     SnapshotHistory history_;
     MoveBatch batch_;
     std::optional<std::pair<std::uint32_t, DuelControl>> duelControl_;

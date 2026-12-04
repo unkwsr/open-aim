@@ -1,4 +1,5 @@
 #include "av/net/rewind.hpp"
+#include "av/core/log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,16 +19,28 @@ const Hitboxes* HitboxHistory::find(Tick tick) const
 }
 
 Hitboxes HitboxHistory::sample(Tick now, ShotView view, ViewSpan span,
-                              const Hitboxes& current) const
+                              const Hitboxes& current, std::string* reason) const
 {
-    if (span.first > view.tick || view.tick > span.last || span.last > now
-        || (view.tick == span.last && view.fraction != 0)
-        || now - span.first > rewindTicks) {
+    const auto reject = [&](std::string_view message) {
+        if (reason) *reason = message;
+        av::log(av::LogLevel::warning, message);
         return current;
+    };
+    if (span.first > view.tick || view.tick > span.last
+        || (view.tick == span.last && view.fraction != 0)) {
+        return reject("Rewind rejected: shot time outside snapshot pair");
+    }
+    if (span.last > now) {
+        return reject("Rewind rejected: snapshot pair in the future");
+    }
+    if (now - span.first > rewindTicks) {
+        return reject("Rewind rejected: snapshot pair older than rewind window");
     }
     const auto* first = span.first == now ? &current : find(span.first);
     const auto* second = span.last == now ? &current : find(span.last);
-    if (!first || !second) return current;
+    if (!first || !second) {
+        return reject("Rewind rejected: snapshot pair missing from hitbox history");
+    }
 
     const double fraction = span.first == span.last ? 0.0
         : (double(view.tick - span.first) + std::ldexp(double(view.fraction), -16))

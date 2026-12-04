@@ -110,8 +110,9 @@ Json run_case(int latencyMs, Drift drift, const std::shared_ptr<const MovementMa
             client.receive(delivery.packet, now);
             if (client.correction_count() != corrections) {
                 const auto after = client.local_pose();
-                if (position_error({shown.x, shown.y, shown.z}, {after.x, after.y, after.z}) > 1e-12) {
-                    throw std::runtime_error("A prediction correction snapped the rendered pose");
+                const auto& expectedPose = client.predicted().movement.position;
+                if (position_error({after.x, after.y, after.z}, expectedPose) > 1e-12) {
+                    throw std::runtime_error("A prediction correction did not snap the rendered pose");
                 }
                 maxCorrection = std::max(maxCorrection,
                     position_error(predicted, client.predicted().movement.position));
