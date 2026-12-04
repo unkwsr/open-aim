@@ -426,14 +426,8 @@ Pack read_pack(const std::filesystem::path& path)
 
 bool pack_is_current(const std::filesystem::path& path, std::uint64_t source_key)
 {
-    PackGuard guard;
-    AvError err{};
     const auto path_u8 = utf8_path(path);
-    if (!av_pack_read(path_u8.c_str(), &guard.pack, &err)) {
-        av_error_free(&err);
-        return false;
-    }
-    return guard.pack.source_key == source_key;
+    return av_pack_is_current(path_u8.c_str(), source_key);
 }
 
 } // namespace av::assets

@@ -1,7 +1,10 @@
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 use thiserror::Error;
 use xxhash_rust::xxh3::Xxh3;
@@ -743,6 +746,20 @@ pub fn read_pack(path: &Path) -> Result<Pack, PackError> {
     archive.read_pack(header.source_key)
 }
 
+pub fn pack_is_current(path: &Path, source_key: u64) -> bool {
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    let mut reader = BufReader::new(file);
+    let Ok(header) = read_header(&mut reader, meta.len()) else {
+        return false;
+    };
+    header.source_key == source_key && verify_checksum(&mut reader, &header).is_ok()
+}
+
 pub fn write_pack(path: &Path, pack: &Pack) -> Result<(), PackError> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -755,13 +772,15 @@ pub fn write_pack(path: &Path, pack: &Pack) -> Result<(), PackError> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let pid = std::process::id();
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let tmp_name = format!(
-        "{}.tmp-{}-{}",
+        "{}.tmp-{}-{}-{}",
         path.file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("pack"),
         nanos,
-        pid
+        pid,
+        seq
     );
     let tmp_path = path.with_file_name(tmp_name);
 
@@ -927,6 +946,33 @@ mod tests {
         fs::write(&path, &bytes[..10]).unwrap();
         let err = read_pack(&path).unwrap_err();
         assert!(err.to_string().contains("truncated pack header"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pack_is_current_checks_key_and_integrity() {
+        let dir = std::env::temp_dir().join(format!("av_pack_current_test_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("asset.pack");
+
+        let pack = sample_pack();
+        write_pack(&path, &pack).unwrap();
+
+        assert!(pack_is_current(&path, pack.source_key));
+        assert!(!pack_is_current(&path, pack.source_key ^ 1));
+
+        // Corrupt checksum
+        let mut bytes = fs::read(&path).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xff;
+        fs::write(&path, &bytes).unwrap();
+        assert!(!pack_is_current(&path, pack.source_key));
+
+        // Truncate file
+        bytes.pop();
+        fs::write(&path, &bytes).unwrap();
+        assert!(!pack_is_current(&path, pack.source_key));
 
         let _ = fs::remove_dir_all(&dir);
     }

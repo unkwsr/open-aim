@@ -4,8 +4,8 @@ use std::ptr;
 use std::slice;
 
 use crate::pack::{
-    read_pack, write_pack, AlphaMode, Material, Mesh, Node, Pack, PackedBlob, PackedImage,
-    Primitive, Scene, Texture, TextureFormat, TextureMip, TextureSlot, Vertex,
+    pack_is_current, read_pack, write_pack, AlphaMode, Material, Mesh, Node, Pack, PackedBlob,
+    PackedImage, Primitive, Scene, Texture, TextureFormat, TextureMip, TextureSlot, Vertex,
 };
 use crate::skin_plan::validate_registry_json;
 
@@ -565,6 +565,19 @@ pub unsafe extern "C" fn av_skin_plan_validate(
         *out_plan = pack_into_ffi(pack);
     }
     true
+}
+
+/// # Safety
+/// `path` must be a valid NUL-terminated UTF-8 C string.
+#[no_mangle]
+pub unsafe extern "C" fn av_pack_is_current(path: *const c_char, source_key: u64) -> bool {
+    if path.is_null() {
+        return false;
+    }
+    let Ok(path_str) = unsafe { CStr::from_ptr(path) }.to_str() else {
+        return false;
+    };
+    pack_is_current(Path::new(path_str), source_key)
 }
 
 /// # Safety
