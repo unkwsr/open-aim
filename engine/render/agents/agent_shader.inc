@@ -151,7 +151,12 @@ float4 ps(Pixel input) : SV_TARGET {
 }
 
 float4 ps_face(Pixel input) : SV_TARGET {
-    float2 uv = actorOptions.xy + input.uv * actorOptions.zw + teamTint.xy;
+    float2 size;
+    albedo.GetDimensions(size.x, size.y);
+    const float2 halfTexel = .5 / size;
+    // The glitch offset must not reach the neighbouring atlas cell.
+    float2 uv = clamp(actorOptions.xy + input.uv * actorOptions.zw + teamTint.xy,
+        actorOptions.xy + halfTexel, actorOptions.xy + actorOptions.zw - halfTexel);
     float4 sampleColor = albedo.Sample(atlas, uv);
     if (sampleColor.a <= 0.004) {
         discard;
