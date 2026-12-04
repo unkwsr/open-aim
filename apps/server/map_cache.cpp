@@ -245,12 +245,28 @@ std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std:
         return nullptr;
     try {
         if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>("data/rulesets");
-        const auto weapon = mode == "duels" ? std::string_view("vandal") : mode.substr(6);
+        std::string_view weapon = "vandal";
+        std::uint16_t sceneLimit = duelRules_->sceneLimit;
+        if (mode != "duels") {
+            const auto tail = mode.substr(6);
+            const auto dash = tail.find('-');
+            weapon = tail.substr(0, dash);
+            if (dash != std::string_view::npos) {
+                unsigned parsed = 0;
+                const auto count = tail.substr(dash + 1);
+                const auto result = std::from_chars(count.data(), count.data() + count.size(), parsed);
+                if (result.ec != std::errc{} || result.ptr != count.data() + count.size()
+                    || (parsed != 50 && parsed != 100 && parsed != 200)) {
+                    return nullptr;
+                }
+                sceneLimit = static_cast<std::uint16_t>(parsed);
+            }
+        }
         refresh_scenes(map);
         return net::make_duel_simulation({loaded->movement, loaded->lists}, rules_, duelRules_,
             std::random_device{}(), weapon, map, [this](std::string_view next) {
                 return duel_map(next);
-            });
+            }, sceneLimit);
     } catch (const std::exception& error) {
         std::cerr << "Duel room load failed: " << error.what() << '\n';
         return nullptr;

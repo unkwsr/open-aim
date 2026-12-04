@@ -44,7 +44,6 @@ std::vector<DuelResult> simulate()
         MovementMap{sim::CollisionWorld(floor), {}});
     auto rules = std::make_shared<DuelRules>(data / "rulesets");
     constexpr std::size_t roundCount = 30;
-    rules->targetScore = roundCount;
     const auto movement = network_movement_rules();
     auto setups = std::make_shared<std::vector<DuelSetup>>();
     for (int i = 0; i < 3; ++i) {
@@ -55,7 +54,7 @@ std::vector<DuelResult> simulate()
     }
     const auto secret = random_secret();
     Rooms rooms(1, secret, [&](std::string_view, std::string_view) {
-        return make_duel_simulation(map, movement, rules, setups, 105);
+        return make_duel_simulation(map, movement, rules, setups, 105, "vandal", roundCount);
     });
     const auto room = create_test_room(rooms, secret);
 

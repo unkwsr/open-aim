@@ -57,7 +57,7 @@ struct DuelRules {
     double health, armor, absorption;
     std::map<std::string, double, std::less<>> loadoutArmor;
     Tick resultTicks;
-    std::uint16_t targetScore;
+    std::uint16_t sceneLimit = 0;
 };
 
 [[nodiscard]] std::vector<DuelSetup> load_duel_setups(const std::filesystem::path& folder,
@@ -70,9 +70,10 @@ void find_duel_peeks(std::span<DuelSetup> setups, const MovementMap& map,
 [[nodiscard]] std::unique_ptr<RoomSimulation> make_duel_simulation(
     std::shared_ptr<const MovementMap> map, const sim::MovementRules& movement,
     std::shared_ptr<const DuelRules> rules, std::shared_ptr<const std::vector<DuelSetup>> setups,
-    std::uint32_t seed, std::string_view weapon = "vandal");
+    std::uint32_t seed, std::string_view weapon = "vandal", std::uint16_t sceneLimit = 0);
 [[nodiscard]] std::unique_ptr<RoomSimulation> make_duel_simulation(
     DuelMap map, const sim::MovementRules& movement, std::shared_ptr<const DuelRules> rules,
-    std::uint32_t seed, std::string_view weapon, std::string_view name, LoadDuelMap load);
+    std::uint32_t seed, std::string_view weapon, std::string_view name, LoadDuelMap load,
+    std::uint16_t sceneLimit = 0);
 
 } // namespace av::net

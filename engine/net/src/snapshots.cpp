@@ -130,6 +130,7 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         write_text(writer, d.result.scene, maxDuelSceneId);
         writer.put(d.mapGeneration);
         writer.put(d.loadId);
+        writer.put(d.sceneLimit);
         writer.put(d.deathTick);
         writer.put(d.nextFreeze);
         write_text(writer, d.map, maxDuelMapId);
@@ -211,7 +212,7 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             || !body.get(d.votes) || d.votes > 3 || !body.get(d.flags) || d.flags > 3
             || !body.get(reason) || reason > static_cast<std::uint8_t>(DuelEnd::skipped)
             || !read_text(body, d.result.scene, maxDuelSceneId)
-            || !body.get(d.mapGeneration) || !body.get(d.loadId)
+            || !body.get(d.mapGeneration) || !body.get(d.loadId) || !body.get(d.sceneLimit)
             || !body.get(d.deathTick) || !body.get(d.nextFreeze)
             || !read_text(body, d.map, maxDuelMapId)
             || !read_text(body, d.loadingMap, maxDuelMapId)) {

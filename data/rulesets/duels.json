@@ -1,6 +1,5 @@
 {
   "resultSeconds": 1,
-  "targetScore": 7,
   "loadouts": [
     {"name": "Early", "armor": 25, "weapons": ["classic", "ghost", "sheriff"]},
     {"name": "Mid", "armor": 25, "weapons": ["stinger", "spectre", "bulldog", "guardian"]},

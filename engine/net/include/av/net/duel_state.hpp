@@ -29,11 +29,12 @@ struct DuelState {
     std::uint8_t slot = 0;
     bool attacker = false;
     std::array<std::int32_t, 2> peek{}; // Own waypoint x/z in millimeters.
-    std::array<std::uint16_t, 2> score{};
+    std::array<std::uint32_t, 2> score{};
     DuelResult result;
     bool paused = false;
     std::uint8_t votes = 0, flags = 0; // One bit per seat.
     std::uint32_t mapGeneration = 0, loadId = 0;
+    std::uint16_t sceneLimit = 0;
     Tick deathTick = 0, nextFreeze = 0;
     std::string map, loadingMap;
     bool operator==(const DuelState&) const = default;

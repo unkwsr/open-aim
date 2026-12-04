@@ -48,7 +48,7 @@ class DuelRoom final : public RoomSimulation {
 public:
     DuelRoom(DuelMap map, const sim::MovementRules& movement,
              std::shared_ptr<const DuelRules> rules, std::uint32_t seed, std::string_view weapon,
-             double armor, std::string_view name, LoadDuelMap load)
+             double armor, std::string_view name, LoadDuelMap load, std::uint16_t sceneLimit)
         : map_(std::move(map)), loadMap_(std::move(load)), movement_(movement),
           rules_(std::move(rules)), random_(seed), weapon_(rules_->weapons.weapon(weapon)),
           startingArmor_(armor),
@@ -56,6 +56,7 @@ public:
     {
         state_.map = name;
         state_.mapGeneration = 1;
+        state_.sceneLimit = sceneLimit;
     }
 
     PlayerStates step(Tick now, const std::array<PlayerMove, roomCapacity>& moves) override
@@ -97,7 +98,8 @@ public:
             return players_;
         }
         if (state_.phase == paused) return players_;
-        if ((state_.phase == freeze || state_.phase == fight) && state_.votes == 3) {
+        if ((state_.phase == freeze || state_.phase == fight)
+            && (state_.votes == 3 || (solo_ && (state_.votes & 1) != 0))) {
             conclude(0, DuelEnd::skipped);
             return players_;
         }
@@ -326,6 +328,7 @@ public:
         if (seat == 0 && command == DuelControl::resume && phase == paused) {
             const auto elapsed = now - pausedAt_;
             state_.deadline += elapsed;
+            if (state_.deathTick) state_.deathTick += elapsed;
             if (state_.nextFreeze) state_.nextFreeze += elapsed;
             if (pausedPhase_ == fight) {
                 fightStart_ += elapsed;
@@ -335,6 +338,7 @@ public:
             state_.paused = false;
         }
     }
+    void set_solo(bool solo) override { solo_ = solo; }
     std::size_t duel_storage_bytes() const override { return sizeof(*this); }
     std::string_view setup_id() const override { return scene_.id; }
 
@@ -540,7 +544,8 @@ private:
             outcome.reaction[i] = reaction_[i].value_or(UINT16_MAX);
         }
         state_.votes = 0;
-        if (winner != 0) sessionWon_ = ++state_.score[winner - 1] == rules_->targetScore;
+        if (winner != 0) ++state_.score[winner - 1];
+        if (state_.sceneLimit > 0 && state_.round >= state_.sceneLimit) sessionWon_ = true;
         if (reason == DuelEnd::elimination) {
             transition(death);
             state_.deathTick = now_;
@@ -575,6 +580,7 @@ private:
     Tick now_ = 0, fightStart_ = 0;
     std::uint16_t setup_ = 0;
     bool sessionWon_ = false;
+    bool solo_ = false;
     DuelPhase pausedPhase_ = waiting;
     Tick pausedAt_ = 0;
     std::array<PlayerMove, roomCapacity> moves_;
@@ -595,17 +601,18 @@ private:
 std::unique_ptr<RoomSimulation> make_duel_simulation(
     std::shared_ptr<const MovementMap> map, const sim::MovementRules& movement,
     std::shared_ptr<const DuelRules> rules, std::shared_ptr<const std::vector<DuelSetup>> setups,
-    std::uint32_t seed, std::string_view weapon)
+    std::uint32_t seed, std::string_view weapon, std::uint16_t sceneLimit)
 {
     auto lists = std::make_shared<DuelSceneLists>();
     if (setups) lists->publish(std::make_shared<DuelSceneList>(DuelSceneList{0, *setups}));
     return make_duel_simulation({std::move(map), std::move(lists)}, movement, std::move(rules),
-                                seed, weapon, {}, {});
+                                seed, weapon, {}, {}, sceneLimit);
 }
 
 std::unique_ptr<RoomSimulation> make_duel_simulation(
     DuelMap map, const sim::MovementRules& movement, std::shared_ptr<const DuelRules> rules,
-    std::uint32_t seed, std::string_view weapon, std::string_view name, LoadDuelMap load)
+    std::uint32_t seed, std::string_view weapon, std::string_view name, LoadDuelMap load,
+    std::uint16_t sceneLimit)
 {
     if (!map.movement || !rules || !map.lists || !map.lists->latest()) {
         throw std::invalid_argument("Duel rooms require a map, rules and setups");
@@ -613,7 +620,7 @@ std::unique_ptr<RoomSimulation> make_duel_simulation(
     const auto armor = rules->loadoutArmor.find(weapon);
     if (armor == rules->loadoutArmor.end()) throw std::invalid_argument("Unknown Duel loadout");
     return std::make_unique<DuelRoom>(std::move(map), movement, rules, seed, weapon, armor->second,
-                                      name, std::move(load));
+                                      name, std::move(load), sceneLimit);
 }
 
 } // namespace av::net

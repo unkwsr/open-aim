@@ -18,6 +18,11 @@ export function validRoomWeapon(mode, weapon) {
         && /^[a-z0-9]{1,24}$/.test(weapon));
 }
 
+export function validRoomScenes(mode, scenes) {
+    return scenes === undefined || scenes === 0
+        || (mode === 'duels' && (scenes === 50 || scenes === 100 || scenes === 200));
+}
+
 function validateSecret(secret) {
     if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32
         || Buffer.byteLength(secret) > 1024) {
@@ -49,7 +54,7 @@ export function issueRoomToken({ secret, room, lifetimeSeconds = 30, seat }) {
 }
 
 export async function createRoom({
-    host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon, seats
+    host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon, scenes, seats
 }) {
     if (typeof map !== 'string' || typeof mode !== 'string'
         || !/^[a-zA-Z0-9_-]{1,32}$/.test(map) || !/^[a-zA-Z0-9_-]{1,32}$/.test(mode)) {
@@ -57,13 +62,16 @@ export async function createRoom({
     }
     if (!validRoomBot(mode, bot)) throw new Error('Invalid duel bot rank');
     if (!validRoomWeapon(mode, weapon)) throw new Error('Invalid duel weapon');
+    if (!validRoomScenes(mode, scenes)) throw new Error('Invalid duel scene count');
     if (seats !== undefined && (!Array.isArray(seats) || seats.length !== 2
         || !/^[0-9a-f]{32}$/.test(seats[0])
         || (bot === undefined ? !/^[0-9a-f]{32}$/.test(seats[1]) || seats[0] === seats[1]
             : seats[1] !== null))) {
         throw new Error('Invalid room seats');
     }
-    const serverMode = weapon && weapon !== 'vandal' ? `duels-${weapon}` : mode;
+    const serverMode = mode === 'duels' && scenes
+        ? `duels-${weapon ?? 'vandal'}-${scenes}`
+        : (weapon && weapon !== 'vandal' ? `duels-${weapon}` : mode);
     const labels = Buffer.concat([
         Buffer.from([map.length]), Buffer.from(map),
         Buffer.from([serverMode.length]), Buffer.from(serverMode),

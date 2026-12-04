@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <fstream>
 #include <numbers>
+#include <set>
 
 using namespace av;
 
@@ -135,11 +136,11 @@ struct Scenes {
             net::DuelSceneList{revision, std::move(scenes)}));
     }
 
-    void start(std::string_view mapId = {}, net::LoadDuelMap load = {})
+    void start(std::string_view mapId = {}, net::LoadDuelMap load = {}, std::uint16_t sceneLimit = 0)
     {
         REQUIRE(revisions->latest());
         room = net::make_duel_simulation({map, revisions}, movement, rules, 27, "vandal",
-                                         mapId, std::move(load));
+                                         mapId, std::move(load), sceneLimit);
     }
 
     const net::DuelState& state() const { return *room->duel_state(); }
@@ -279,7 +280,7 @@ TEST_CASE("Duel pause offsets phase clocks and skips close after one scene")
     f.at(f.tick + 1);
     REQUIRE(f.state().phase == result);
     CHECK(f.state().votes == 0);
-    CHECK(f.state().score == std::array<std::uint16_t, 2>{});
+    CHECK(f.state().score == std::array<std::uint32_t, 2>{});
     CHECK(f.state().result.reason == net::DuelEnd::skipped);
     CHECK(f.state().result.round == 1);
     f.command(0, DuelControl::skip, f.tick + 1);
@@ -349,7 +350,7 @@ TEST_CASE("Duel simultaneous lethal hits draw and retain both players through de
     REQUIRE(f.room->fire(f.moves[1], {}, targets) == 1);
     f.room->finish_tick();
     REQUIRE(f.state().phase == death);
-    CHECK(f.state().score == std::array<std::uint16_t, 2>{});
+    CHECK(f.state().score == std::array<std::uint32_t, 2>{});
     CHECK(f.state().result.winner == 0);
     CHECK(f.state().result.reason == net::DuelEnd::elimination);
     const auto killed = f.state().deathTick;
@@ -368,9 +369,10 @@ TEST_CASE("Duel simultaneous lethal hits draw and retain both players through de
     CHECK(f.state().phase == paused);
     f.command(0, net::DuelControl::resume, killed + 258);
     CHECK(f.state().phase == death);
-    CHECK(f.state().deathTick == killed);
+    CHECK(f.state().deathTick == killed + 257);
     const auto next = killed + 256 + 257;
     CHECK(f.state().nextFreeze == next);
+    CHECK(f.state().nextFreeze - f.state().deathTick == 256);
     f.at(next - 1);
     REQUIRE(f.state().phase == result);
     net::Snapshot view{f.tick, f.players};
@@ -417,9 +419,8 @@ TEST_CASE("Duel scene validation skips invalid capsules and awards environmental
     REQUIRE(list.scenes.size() == 1);
     CHECK(list.scenes.front().id == "valid");
 
-    f.rules->targetScore = 1;
     REQUIRE(f.publish(1, {Scenes::scene("environment")}));
-    f.start();
+    f.start({}, {}, 1);
     f.at(1);
     const auto victim = f.players[0].movement.position.z > 0 ? 0 : 1;
     f.at(f.state().deadline);
@@ -525,4 +526,170 @@ TEST_CASE("Duel spawns sample randomly inside the box instead of only 27 fixed p
         return std::abs(x - (-4.0)) > 1e-4 && std::abs(x) > 1e-4 && std::abs(x - 4.0) > 1e-4;
     });
     CHECK(anyNonGrid);
+}
+
+TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, single-scene repeat and mid-cycle edits")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    std::vector<net::DuelSetup> fourteen;
+    for (int i = 0; i < 14; ++i) fourteen.push_back(Scenes::scene("scene-" + std::to_string(i)));
+    REQUIRE(f.publish(1, fourteen));
+    f.start();
+
+    std::vector<std::string> drawn;
+    std::array<int, 2> attackerCounts{};
+    std::string previousId;
+    for (int round = 0; round < 300; ++round) {
+        f.at(f.tick + 1);
+        REQUIRE(f.state().phase == freeze);
+        net::Snapshot view{f.tick, f.players};
+        f.room->personalize(view, 0);
+        const std::size_t attacker = view.duel->attacker ? 0 : 1;
+        ++attackerCounts[attacker];
+        CHECK(std::abs(attackerCounts[0] - attackerCounts[1]) <= 1);
+
+        const std::string currentId(f.room->setup_id());
+        if (!previousId.empty()) CHECK(currentId != previousId);
+        previousId = currentId;
+        drawn.push_back(currentId);
+
+        f.at(f.state().deadline);
+        f.at(f.state().deadline);
+        REQUIRE(f.state().phase == result);
+        f.at(f.state().deadline);
+    }
+    REQUIRE(drawn.size() == 300);
+    for (std::size_t cycle = 0; cycle + 14 <= drawn.size(); cycle += 14) {
+        std::set<std::string> seen(drawn.begin() + cycle, drawn.begin() + cycle + 14);
+        CHECK(seen.size() == 14);
+    }
+
+    SUBCASE("Single-scene map repeats cleanly")
+    {
+        Scenes single;
+        REQUIRE(single.publish(1, {Scenes::scene("only")}));
+        single.start();
+        for (int round = 0; round < 5; ++round) {
+            single.at(single.tick + 1);
+            CHECK(single.room->setup_id() == "only");
+            single.at(single.state().deadline);
+            single.at(single.state().deadline);
+            single.at(single.state().deadline);
+        }
+    }
+
+    SUBCASE("Mid-cycle edit by stable website ID adds new scenes and drops deleted ones")
+    {
+        Scenes edited;
+        std::vector<net::DuelSetup> initial;
+        for (int i = 0; i < 6; ++i) initial.push_back(Scenes::scene("id-" + std::to_string(i)));
+        REQUIRE(edited.publish(1, initial));
+        edited.start();
+
+        std::vector<std::string> cycle;
+        for (int i = 0; i < 3; ++i) {
+            edited.at(edited.tick + 1);
+            cycle.emplace_back(edited.room->setup_id());
+            edited.at(edited.state().deadline);
+            edited.at(edited.state().deadline);
+            if (i < 2) edited.at(edited.state().deadline);
+        }
+        // Delete one remaining scene, keep the rest, and add a brand-new scene mid-cycle.
+        std::vector<net::DuelSetup> updated;
+        std::string removed;
+        for (const auto& setup : initial) {
+            if (removed.empty() && std::ranges::find(cycle, setup.id) == cycle.end()) {
+                removed = setup.id;
+                continue;
+            }
+            updated.push_back(setup);
+        }
+        REQUIRE_FALSE(removed.empty());
+        updated.push_back(Scenes::scene("id-added"));
+        REQUIRE(edited.publish(2, updated));
+
+        for (int i = 0; i < 3; ++i) {
+            edited.at(edited.state().deadline);
+            const std::string id(edited.room->setup_id());
+            CHECK(id != removed);
+            cycle.push_back(id);
+            edited.at(edited.state().deadline);
+            edited.at(edited.state().deadline);
+        }
+        CHECK(std::ranges::find(cycle, "id-added") != cycle.end());
+        CHECK(std::ranges::find(cycle, removed) == cycle.end());
+    }
+}
+
+TEST_CASE("Duel solo room skip commits on player vote and session length counts draws and skips")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("a"), Scenes::scene("b")}));
+    f.start({}, {}, 2);
+    f.room->set_solo(true);
+    f.at(1);
+    REQUIRE(f.state().phase == freeze);
+    CHECK(f.state().sceneLimit == 2);
+    f.command(0, net::DuelControl::skip, 2);
+    f.at(2);
+    REQUIRE(f.state().phase == result);
+    CHECK(f.state().result.reason == net::DuelEnd::skipped);
+    CHECK(f.state().round == 1);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == freeze);
+    CHECK(f.state().round == 2);
+    f.at(f.state().deadline);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == result);
+    CHECK(f.state().result.reason == net::DuelEnd::timeout);
+    f.at(f.state().deadline);
+    CHECK(f.state().phase == complete);
+}
+
+TEST_CASE("Duel snapshot preserves 32-bit score fields and sceneLimit")
+{
+    net::Snapshot original;
+    original.tick = 42;
+    auto& duel = original.duel.emplace();
+    duel.phase = net::DuelPhase::fight;
+    duel.round = 37;
+    duel.sceneLimit = 100;
+    duel.score = {70000u, 123456u};
+    duel.map = "ascent";
+    net::SnapshotHistory history;
+    const auto encoded = net::encode_snapshot(original, 0, history, 0, {});
+    net::Reader reader(encoded);
+    const auto decoded = net::decode_snapshot(reader, history);
+    REQUIRE(decoded);
+    REQUIRE(decoded->duel);
+    CHECK(decoded->duel->round == 37);
+    CHECK(decoded->duel->sceneLimit == 100);
+    CHECK(decoded->duel->score == std::array<std::uint32_t, 2>{70000u, 123456u});
+}
+
+TEST_CASE("All 143 draft duel scenes pass C++ spawn validation" * doctest::skip(true))
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto upstream = root / ".upstream/open-aim";
+    const auto rules = net::network_movement_rules();
+    int total = 0;
+    int passed = 0;
+    for (const auto id : sim::upstream_map_ids()) {
+        const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
+        const auto doc = read_json(draftFile);
+        total += static_cast<int>(doc.at("setups").size());
+        const auto assets = net::map_assets(id);
+        REQUIRE(assets);
+        const auto movement = net::load_movement_map(upstream, *assets, true);
+        const auto list = net::validate_duel_list(doc, id, movement, rules,
+            [](std::string_view sceneId, std::string_view reason) {
+                MESSAGE("Invalid draft scene ", sceneId, ": ", reason);
+            });
+        passed += static_cast<int>(list.scenes.size());
+    }
+    MESSAGE("Draft scenes passed: ", passed, " / ", total);
+    CHECK(total == 143);
+    CHECK(passed > 0);
 }

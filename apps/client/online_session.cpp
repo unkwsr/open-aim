@@ -683,7 +683,10 @@ std::string OnlineSession::status() const
     if (duel.phase == DuelPhase::loading) return "Loading map | " + room;
     if (duel.phase == DuelPhase::paused) return "Paused | " + room;
     const auto you = duel.slot;
-    const auto round = std::format("Round {}", duel.round);
+    const auto round = duel.sceneLimit > 0
+        ? std::format("Scene {} / {} | {} - {}", duel.round, duel.sceneLimit,
+                      duel.score[you], duel.score[1 - you])
+        : std::format("Scene {} | {} - {}", duel.round, duel.score[you], duel.score[1 - you]);
     if (duel.phase == DuelPhase::complete) return "Match complete | " + room;
     if (duel.phase == DuelPhase::death || duel.phase == DuelPhase::result) {
         const auto& result = duel.result;

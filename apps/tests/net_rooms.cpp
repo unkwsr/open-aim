@@ -926,4 +926,83 @@ TEST_CASE("server selects only a snapshot that this peer actually acked")
     CHECK(snapshot_header(5, delta.sequence).ack == 4);
 }
 
+TEST_CASE("Duel room stays open past 60s emptyRoomTimeout while a joined client is still loading")
+{
+    const std::filesystem::path data = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data";
+    const std::array<av::sim::Triangle, 2> floor{{
+        {{{-30, 0, -30}, {-30, 0, 30}, {30, 0, -30}}},
+        {{{-30, 0, 30}, {30, 0, 30}, {30, 0, -30}}}
+    }};
+    const auto map = std::make_shared<const MovementMap>(
+        MovementMap{av::sim::CollisionWorld(floor), {}});
+    const auto rules = std::make_shared<DuelRules>(data / "rulesets");
+    const auto movement = network_movement_rules();
+    auto lists = std::make_shared<DuelSceneLists>();
+    const av::sim::Vec3 a(0, 0, 5), b(0, 0, -5);
+    REQUIRE(lists->publish(std::make_shared<DuelSceneList>(DuelSceneList{1, {{
+        {"s1", {{{a, a, 0, 0, a}, {b, b, 0, 0, b}}}, 10 * tickRate, 400, 1}
+    }}})));
+
+    const auto secret = random_secret();
+    Rooms rooms(1, secret, [&](std::string_view, std::string_view) {
+        return make_duel_simulation({map, lists}, movement, rules, 7, "vandal", "ascent",
+            [&](std::string_view) { return DuelMap{map, lists}; });
+    });
+    const std::array<Tag, 2> seats{random_tag(), random_tag()};
+    constexpr UdpEndpoint lobby{11, 7001};
+    std::string reply;
+    const SendPacket send = [&](UdpEndpoint, std::string_view bytes) { reply = bytes; };
+    const auto nonce = random_tag();
+    rooms.admin(lobby, hello(Kind::adminHello, nonce), 0, send);
+    Reader r(reply);
+    REQUIRE(read_kind(r) == Kind::adminChallenge);
+    const auto adminProof = read_challenge(r);
+    REQUIRE(adminProof);
+    rooms.admin(lobby, create_room_request(*adminProof, secret, "ascent", "duels", {}, seats), 0, send);
+    r = Reader(reply);
+    REQUIRE(read_kind(r) == Kind::roomCreated);
+    Tag replyNonce{}, room{};
+    REQUIRE(r.get(replyNonce));
+    REQUIRE(r.get(room));
+
+    const auto predict = [](PlayerState p, const av::sim::PlayerInput&) { return p; };
+    std::array clients{Client(issue_token(secret, room, 1030, seats[0]), predict),
+                       Client(issue_token(secret, room, 1030, seats[1]), predict)};
+    constexpr std::array<UdpEndpoint, 2> endpoints{{{10, 9100}, {10, 9101}}};
+    const auto deliver = [&](Tick tick) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            const auto pkt = clients[i].step(tick, {});
+            if (!pkt.empty()) {
+                rooms.receive(endpoints[i], pkt, tick, 1000, [&](UdpEndpoint to, std::string_view p) {
+                    const std::size_t idx = to == endpoints[1] ? 1 : 0;
+                    clients[idx].receive(p, tick);
+                });
+            }
+        }
+        rooms.step(tick, [&](UdpEndpoint to, std::string_view p) {
+            const std::size_t idx = to == endpoints[1] ? 1 : 0;
+            clients[idx].receive(p, tick);
+        });
+    };
+    deliver(1);
+    deliver(2);
+    deliver(3);
+    REQUIRE(clients[0].latest().duel);
+    REQUIRE(clients[0].latest().duel->phase == DuelPhase::loading);
+    // Seat 0 stays in loading past emptyRoomTimeout (60 s) while seat 1 is still loading,
+    // until duelLoadTimeout (90 s) commits the fallback.
+    clients[1].map_ready(clients[0].latest().duel->loadId);
+    for (Tick tick = 4; tick <= 3 + emptyRoomTimeout + 10 * tickRate; ++tick) {
+        deliver(tick);
+    }
+    REQUIRE(clients[0].latest().duel);
+    CHECK(clients[0].latest().duel->phase == DuelPhase::loading);
+    CHECK(rooms.room_count() == 1);
+    for (Tick tick = 4 + emptyRoomTimeout + 10 * tickRate; tick <= duelLoadTimeout + 5 * tickRate; ++tick) {
+        deliver(tick);
+    }
+    CHECK(clients[0].latest().duel->phase == DuelPhase::freeze);
+    CHECK(rooms.room_count() == 1);
+}
+
 } // namespace

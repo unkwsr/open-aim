@@ -1,4 +1,5 @@
 #include "av/net/rooms.hpp"
+#include "av/net/duels.hpp"
 #include "av/net/duel_bot.hpp"
 #include "av/net/moves.hpp"
 
@@ -534,7 +535,10 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
         try {
             if (state.rooms.size() < state.limit && (botRank.empty() || state.soloBot)) {
                 simulation = state.simulation(map, mode);
-                if (simulation && !botRank.empty()) bot = state.soloBot(botRank);
+                if (simulation && !botRank.empty()) {
+                    bot = state.soloBot(botRank);
+                    if (bot) simulation->set_solo(true);
+                }
             }
         } catch (const MapLoading&) {
             return;
@@ -589,7 +593,14 @@ std::size_t Rooms::step(Tick now, const SendPacket& send)
                 room.end(now);
             }
         }
-        if (room.reconnectUntil && now >= *room.reconnectUntil) room.end(now);
+        const auto* duel = room.simulation->duel_state();
+        const bool anyJoined = std::ranges::any_of(room.players,
+            [](const Peer& p) { return p.session != 0; });
+        const bool waitingLoad = duel && anyJoined && duel->phase == DuelPhase::loading;
+        const Tick hardDeadline = room.reconnectUntil
+            ? *room.reconnectUntil + (waitingLoad ? duelLoadTimeout - emptyRoomTimeout : 0)
+            : 0;
+        if (room.reconnectUntil && now >= hardDeadline) room.end(now);
         if (room.bot) {
             if (room.endedAt || room.players[0].session == 0) {
                 if (room.players[1].session != 0) state.remove(room, room.players[1], now);

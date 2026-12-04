@@ -34,6 +34,7 @@ public:
     virtual void end_session() {}
     virtual bool request_map(std::string_view) { return false; }
     virtual void duel_control(std::size_t, DuelControl, const DuelState&, Tick) {}
+    virtual void set_solo(bool) {}
     [[nodiscard]] virtual std::size_t duel_storage_bytes() const { return 0; }
     [[nodiscard]] virtual std::string_view setup_id() const { return {}; }
 };

@@ -131,9 +131,11 @@ DuelRules::DuelRules(const std::filesystem::path& root)
     }
     loadoutArmor.try_emplace("vandal", armor);
     resultTicks = time_ticks(duel.at("resultSeconds"), 1.0 / tickRate);
-    const auto& score = duel.at("targetScore");
-    if (!score.is_number_integer()) throw std::runtime_error("Duel score must be an integer");
-    targetScore = static_cast<std::uint16_t>(number(score, 1, 1000));
+    if (duel.contains("sceneLimit")) {
+        const auto& limit = duel.at("sceneLimit");
+        if (!limit.is_number_integer()) throw std::runtime_error("Duel sceneLimit must be an integer");
+        sceneLimit = static_cast<std::uint16_t>(number(limit, 0, 10000));
+    }
 }
 
 std::vector<DuelSetup> load_duel_setups(const std::filesystem::path& folder,

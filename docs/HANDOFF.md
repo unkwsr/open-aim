@@ -74,6 +74,26 @@ secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network R
 
 Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
 
+### D2 Website scenes reach the game server live
+
+- Commit `5d7acd4`. Game UDP protocol bumped to `AV5`, admin protocol bumped to `AV2`.
+- `MapCache` (`apps/server/map_cache.cpp`) now uses `If-None-Match` / `ETag` (`data/duels/<map>.etag`) with HTTP 304 handling, fetches at session start (`MapCache::create`) and on save notification (`Kind::refreshScenes`), keeps `data/duels/<map>.cache.json` as the disk fallback (`net::load_duel_scene_lists`), and slows the background fallback poll from 5 s to 60 s.
+- Random spawn sampling inside `[low, high]` with 32 validated retries (`engine/net/src/duels.cpp`), keeping `checkedSpawns` as fallback. Running `validate_duel_list` against all 143 draft scenes in `data/duels/*.draft.json` passed 99 / 143 (44 failed `Spawn fails collision or kill-volume validation`).
+- `aimval_netbot` (`apps/netbot/main.cpp`) now acknowledges any non-empty `duel->loadingMap` both before and after join.
+- Website save notification contract: on scene save, the website backend must call `refreshDuelScenes({ host, port, secret, map })` from `tools/server/rooms.mjs` (admin protocol `AV2`, request kind `18`, payload `<len><map>`, authenticated with `AIMVAL_LOBBY_SECRET`) against the game server's admin UDP port. The website's `aimvalFormat` change (stop forcing `rifle-heavy`) also stays in the website repo.
+- Not verified tonight (morning check): live website save against a running server and two-client captures from each side. Morning steps:
+  1. Deploy the updated `aimval_server` (without `--dev-duel-drafts`) and `services/lobby` (`AV5`/`AV2`), and ensure the website save handler calls `refreshDuelScenes({ host, port, secret, map })` on save.
+  2. Start a two-client Duel on a map (for example `ascent`) and note the current scene spawn.
+  3. Move that scene's spawn area on the website and save.
+  4. Play through the current scene so the next draw selects the edited scene; capture both clients showing both players spawning at the moved position.
+
+### D3 Scene deck, sides and session length
+
+- Widened `DuelState::score` from 16 to 32 bits (`duel_state.hpp`), added `sceneLimit` (50, 100, 200, or 0 for Unlimited; default Unlimited), removed `targetScore` from `DuelRules` and `data/rulesets/duels.json`, and updated `OnlineSession::status()` (`apps/client/online_session.cpp`) to display `Scene 37 / 100 | W - L` (or `Scene 37 | W - L`).
+- Added `scenes` (`0`, `50`, `100`, `200`) to `services/lobby/lobby.mjs`, `tools/server/rooms.mjs`, and `MapCache::create` (`duels-<weapon>-<scenes>`).
+- Fixed audit findings: pausing during `death` shifts `deathTick` alongside `nextFreeze` to preserve the 256-tick gap (`duels.cpp`); solo rooms commit a skip on seat 0's vote (`DuelRoom::set_solo`); `Rooms::step` keeps a room open past `emptyRoomTimeout` (60 s) up to `duelLoadTimeout` (90 s) while a joined client is in `DuelPhase::loading`.
+- Checks: `aimval_tests.exe -tc="*Duel*,*UDP*,*lobby*,*server*,*OnlineSession*,*mode_presentation*"` passed 42 of 42 (196,922 assertions), including 300-draw 14-scene deck/sides/single-scene/mid-cycle-edit, disk fallback, invalid scene skip by ID, 32-bit score snapshot roundtrip, death pause 256-tick gap, solo skip, and >60 s loading room retention. `node --test services/lobby/test/lobby.test.js` passed 10 of 10.
+
 ### D1b Own skin in Duels
 
 - Cause: there is no Duels-only cause, and the report "my skin shows default in Duels" came from the install packaging gap (`tools/release/publish.mjs` only packages upstream `inventory.json` viewmodels into release `content`, while `game/screens/collection_catalog.cpp` previously listed `data/skins/registry.json` entries such as `prelude-chaos-vandal-*` without checking for a local `.pack`, so an installed build let players equip `prelude-chaos-vandal-blue` and fell back to `default-vandal.pack`). Evidence: running `--solo-duel ascent --weapon vandal` without `--no-capture` (so `apps/client/main.cpp` loads `settings_file` and `settings.ui.json`) against a temp copy of the profile with `"vandal": "prelude-chaos-vandal-blue"` and `AIMVAL_PACK_ROOT` set to `assets-local/content` shows Prelude to Chaos Vandal (Blue chroma) in first person on both the pre-fix parent `ceffe7a` (`pre-fix-solo-duel.png`) and the fixed branch (`post-fix-solo-duel.png`, which also shows HUD health). Earlier "default in Duels" captures used `--solo-duel` with `--no-capture` or `--out`, which skips `settings_file` in `apps/client/main.cpp` and loads empty `UiPreferences`.

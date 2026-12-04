@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { queryGameStatus } from '../../tools/server/game-status.mjs';
 import {
     adminProtocolVersion, createRoom, endRoomSession, issueRoomToken, roomSessionStatus,
-    validRoomBot, validRoomWeapon
+    validRoomBot, validRoomScenes, validRoomWeapon
 } from '../../tools/server/rooms.mjs';
 
 const loopback = '127.0.0.1';
@@ -193,7 +193,8 @@ export function createLobby({
         let code, entry, ticket;
         if (op === 'host') {
             if (typeof body.map !== 'string' || !label.test(body.map)
-                || !validRoomWeapon('duels', body.weapon)) {
+                || !validRoomWeapon('duels', body.weapon)
+                || !validRoomScenes('duels', body.scenes)) {
                 throw new RequestError(400, 'Invalid duel map or loadout');
             }
             if (codes.size + creating >= maxCodes) {
@@ -201,7 +202,7 @@ export function createLobby({
             }
             code = nextCode();
             entry = { map: body.map, mode: 'duels', weapon: body.weapon ?? 'vandal',
-                players: new Map() };
+                scenes: body.scenes ?? 0, players: new Map() };
             ticket = addPlayer(entry, name);
             codes.set(code, entry);
         } else {
@@ -257,10 +258,10 @@ export function createLobby({
                     player.name = name;
                     player.ready = body.ready;
                     if (entry.players.size === 2 && [...entry.players.values()].every(p => p.ready)) {
-                        const { map, mode, weapon } = entry;
+                        const { map, mode, weapon, scenes } = entry;
                         entry.launching = true;
                         try {
-                            entry.room = await create({ ...admin, map, mode, weapon,
+                            entry.room = await create({ ...admin, map, mode, weapon, scenes,
                                 seats: [...entry.players.keys()] });
                         } catch (error) {
                             for (const member of entry.players.values()) member.ready = false;
@@ -272,7 +273,8 @@ export function createLobby({
                 }
             }
         }
-        return { code, ticket, map: entry.map, weapon: entry.weapon, started: !!entry.room,
+        return { code, ticket, map: entry.map, weapon: entry.weapon, scenes: entry.scenes ?? 0,
+            started: !!entry.room,
             host: entry.players.keys().next().value === ticket,
             players: [...entry.players].map(([seat, p]) =>
                 ({ name: p.name, ready: p.ready, you: seat === ticket })) };
@@ -381,12 +383,16 @@ export function createLobby({
                 if (!validRoomWeapon(body.mode, body.weapon)) {
                     throw new RequestError(400, 'Invalid duel weapon');
                 }
+                if (!validRoomScenes(body.mode, body.scenes)) {
+                    throw new RequestError(400, 'Invalid duel scene count');
+                }
                 ++creating;
                 try {
                     const room = await create({
                         ...admin, map: body.map, mode: body.mode,
                         ...(body.bot === undefined ? {} : { bot: body.bot }),
-                        ...(body.weapon === undefined ? {} : { weapon: body.weapon })
+                        ...(body.weapon === undefined ? {} : { weapon: body.weapon }),
+                        ...(body.scenes === undefined ? {} : { scenes: body.scenes })
                     });
                     const code = nextCode();
                     codes.set(code, { room, map: body.map, mode: body.mode,

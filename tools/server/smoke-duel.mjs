@@ -70,7 +70,7 @@ try {
     }
     const ruleset = join(cwd, 'data/rulesets/duels.json');
     const rules = JSON.parse(await readFile(ruleset, 'utf8'));
-    await writeFile(ruleset, JSON.stringify({ ...rules, targetScore: 2 }));
+    await writeFile(ruleset, JSON.stringify({ ...rules, sceneLimit: 2 }));
 
     const server = start('server', ['--loopback', '--port', '0', '--dev-duel-drafts',
         '--profile-room-ticks'], cwd, {
