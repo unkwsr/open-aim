@@ -65,12 +65,13 @@ scrollbarvertical {
 scrollbarhorizontal {
     height: 8px;
 }
-scrollbarvertical slidertrack, scrollbarhorizontal slidertrack {
+scrollbarvertical slidertrack, scrollbarhorizontal slidertrack, .st-map-density slidertrack {
     background-color: #0c0e13;
 }
-scrollbarvertical sliderbar, scrollbarhorizontal sliderbar {
+scrollbarvertical sliderbar, scrollbarhorizontal sliderbar, .st-map-density sliderbar {
     background-color: #343b4a;
 }
-scrollbarvertical sliderbar:hover, scrollbarhorizontal sliderbar:hover {
+scrollbarvertical sliderbar:hover, scrollbarhorizontal sliderbar:hover,
+.st-map-density sliderbar:hover, .st-map-density:focus sliderbar {
     background-color: #ff4655;
 }

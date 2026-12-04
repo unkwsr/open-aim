@@ -533,6 +533,13 @@ void PlayerScreens::update_settings()
         body += toggle_row("vid-shadow-cascades", "", "Cascaded sun shadows",
                            menus_.settings_.shadow_cascades);
         body += toggle_row("vid-ssao", "", "Ambient occlusion", menus_.settings_.ssao);
+        body += toggle_row("vid-map-vfx", "", "Map effects", menus_.settings_.map_vfx);
+        body += std::format(
+            "<div class='st-row es-panel es-line'><label for='vid-map-vfx-density' "
+            "class='st-row-label es-text'>{}</label><div class='st-ctrl'>"
+            "<input id='vid-map-vfx-density' field='vid-map-vfx-density' type='range' "
+            "class='st-map-density' min='0' max='1' step='0.01' value='{}'/></div></div>",
+            t("Map effect density"), menus_.settings_.map_vfx_density);
         video_choices("Agent shadows", "vid-agent-shadows", menus_.settings_.agent_shadows,
                       std::array{"Off", "Blob", "Capsules"}, std::array{0, 1, 2});
 
@@ -956,6 +963,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
+    if (action == "vid-map-vfx") {
+        s.map_vfx = !s.map_vfx;
+        menus_.save();
+        return true;
+    }
     if (action == "vid-agent-shadows" && index >= 0 && index <= 2) {
         s.agent_shadows = index;
         menus_.save();
@@ -1071,6 +1083,17 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
     const std::string raw = control ? control->GetValue()
                                     : element->GetAttribute<Rml::String>("value", {});
     if (field.empty()) {
+        return;
+    }
+    if (field == "vid-map-vfx-density") {
+        double value{};
+        if (parse_double(raw, value)) {
+            const float density = static_cast<float>(std::clamp(value, 0.0, 1.0));
+            if (menus_.settings_.map_vfx_density != density) {
+                menus_.settings_.map_vfx_density = density;
+                menus_.save();
+            }
+        }
         return;
     }
     if (field.starts_with("creator:")) {

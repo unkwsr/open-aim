@@ -97,6 +97,8 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
         read(*video, "shadow_cascades", value.shadow_cascades);
         read(*video, "ssao", value.ssao);
+        read(*video, "map_vfx", value.map_vfx);
+        read_range(*video, "map_vfx_density", value.map_vfx_density, 0.0f, 1.0f);
         std::string mode;
         read(*video, "agent_shadows", mode);
         const auto choice = std::ranges::find(agent_shadow_names, mode);
@@ -138,6 +140,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"valorant_lighting", value.valorant_lighting},
         {"skybox", value.skybox},
         {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
+                   {"map_vfx", value.map_vfx}, {"map_vfx_density", value.map_vfx_density},
                    {"agent_shadows", shadow_mode < agent_shadow_names.size()
                        ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
