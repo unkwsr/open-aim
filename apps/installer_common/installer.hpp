@@ -1,9 +1,11 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,6 +36,25 @@ std::map<std::string, std::string> read_channels(
 std::string sha256(const std::filesystem::path& path);
 std::string git_blob_sha1(const std::filesystem::path& path);
 void verify_file(const std::filesystem::path& path, const File& file, bool git_blob = false);
+
+// Reuses one WinHTTP session and per-host connections across sequential requests on a worker.
+class DownloadSession {
+public:
+    DownloadSession();
+    ~DownloadSession();
+    DownloadSession(const DownloadSession&) = delete;
+    DownloadSession& operator=(const DownloadSession&) = delete;
+
+    // Streams one file to partial. Reports (total_written, delta_bytes) per chunk.
+    void download(std::wstring_view url, std::wstring_view access_key,
+                  const std::filesystem::path& partial,
+                  const std::function<void(std::uint64_t, std::uint64_t)>& progress = {},
+                  const std::atomic<bool>* cancel = nullptr);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 // Returns only when the response has finished. Transport failures retain the partial file.
 // Always verify the expected digest before moving the partial file into the install.

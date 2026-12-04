@@ -11,9 +11,11 @@
 #include <cwchar>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace av::installer {
 namespace fs = std::filesystem;
@@ -92,19 +94,97 @@ bool matches(const fs::path& path, const File& file, bool blob = false) {
     }
 }
 
-void obtain(const Options& options, const File& file, const fs::path& target,
-            const Progress& progress, const fs::path& reuse = {},
-            std::string_view commit = {}) {
-    const bool blob = !commit.empty();
-    if (matches(target, file, blob)) return;
-    fs::create_directories(target.parent_path());
+struct BatchProgress {
+    const Progress& callback;
+    std::uint64_t total_bytes{};
+    std::atomic<std::uint64_t> completed_bytes{0};
+    std::atomic<std::uint64_t> network_bytes{0};
+    std::mutex mutex;
+    std::wstring label{L"Downloading"};
+    std::chrono::steady_clock::time_point last_ui{};
+    std::chrono::steady_clock::time_point speed_at{std::chrono::steady_clock::now()};
+    std::uint64_t speed_bytes{0};
+    double mb_per_sec{0.0};
+
+    void set_label(std::wstring text) {
+        {
+            std::lock_guard lock(mutex);
+            label = std::move(text);
+        }
+        emit(true);
+    }
+
+    void emit(bool force = false) {
+        std::wstring text;
+        int percent = 100;
+        {
+            std::lock_guard lock(mutex);
+            const auto now = std::chrono::steady_clock::now();
+            if (!force && last_ui != std::chrono::steady_clock::time_point{} &&
+                now - last_ui < std::chrono::milliseconds(120)) {
+                return;
+            }
+            last_ui = now;
+            const auto done = std::min(completed_bytes.load(std::memory_order_relaxed), total_bytes);
+            const auto net = network_bytes.load(std::memory_order_relaxed);
+            const double elapsed = std::chrono::duration<double>(now - speed_at).count();
+            if (elapsed >= 0.4) {
+                const double instant = static_cast<double>(net - speed_bytes) / (1024.0 * 1024.0) / elapsed;
+                mb_per_sec = mb_per_sec > 0.0 ? (mb_per_sec * 0.6 + instant * 0.4) : instant;
+                speed_at = now;
+                speed_bytes = net;
+            }
+            percent = total_bytes ? static_cast<int>(std::min<std::uint64_t>(100, (done * 100) / total_bytes)) : 100;
+            const double done_mb = static_cast<double>(done) / (1024.0 * 1024.0);
+            const double total_mb = static_cast<double>(total_bytes) / (1024.0 * 1024.0);
+            wchar_t buffer[160]{};
+            if (net > 0 && mb_per_sec >= 0.05) {
+                std::swprintf(buffer, std::size(buffer), L"%ls %d%% (%.1f / %.1f MB, %.1f MB/s)",
+                              label.c_str(), percent, done_mb, total_mb, mb_per_sec);
+            } else if (total_bytes > 0) {
+                std::swprintf(buffer, std::size(buffer), L"%ls %d%% (%.1f / %.1f MB)",
+                              label.c_str(), percent, done_mb, total_mb);
+            } else {
+                std::swprintf(buffer, std::size(buffer), L"%ls %d%%", label.c_str(), percent);
+            }
+            text = buffer;
+        }
+        callback(text, percent);
+    }
+};
+
+struct DownloadItem {
+    const File* file{};
+    fs::path target;
+    fs::path reuse;
+    std::string_view commit;
+};
+
+void obtain_one(const Options& options, DownloadSession& session, const DownloadItem& item,
+                BatchProgress& batch, const std::atomic<bool>& cancel) {
+    const auto& file = *item.file;
+    const bool blob = !item.commit.empty();
+    std::uint64_t accounted = 0;
+    auto credit = [&](std::uint64_t target_bytes) {
+        const auto capped = std::min(target_bytes, file.size);
+        if (capped > accounted) {
+            batch.completed_bytes.fetch_add(capped - accounted, std::memory_order_relaxed);
+            accounted = capped;
+        }
+    };
+    if (matches(item.target, file, blob)) {
+        credit(file.size);
+        batch.emit();
+        return;
+    }
     const auto cache = options.root / L"downloads";
-    fs::create_directories(cache);
     const auto complete = cache / file.hash;
     const auto partial = cache / (file.hash + ".partial");
-    if (!reuse.empty() && matches(reuse, file, blob)) {
-        fs::copy_file(reuse, target, fs::copy_options::overwrite_existing);
-        verify_file(target, file, blob);
+    if (!item.reuse.empty() && matches(item.reuse, file, blob)) {
+        fs::copy_file(item.reuse, item.target, fs::copy_options::overwrite_existing);
+        verify_file(item.target, file, blob);
+        credit(file.size);
+        batch.emit();
         return;
     }
     if (!matches(complete, file, blob)) {
@@ -114,13 +194,16 @@ void obtain(const Options& options, const File& file, const fs::path& target,
             std::error_code error;
             if (fs::file_size(partial, error) >= file.size && !error) fs::remove(partial);
             const auto url = blob
-                ? L"https://raw.githubusercontent.com/unkwsr/open-aim/" + wide(commit) +
+                ? L"https://raw.githubusercontent.com/unkwsr/open-aim/" + wide(item.commit) +
                     L"/" + encoded(file.path)
                 : options.server + L"blobs/" + wide(file.hash);
-            download(url, blob ? L"" : options.key, partial, [&](std::uint64_t bytes) {
-                progress(L"Downloading " + wide(file.path),
-                         file.size ? static_cast<int>(100.0 * bytes / file.size) : 100);
-            });
+            session.download(url, blob ? L"" : options.key, partial,
+                             [&](std::uint64_t written, std::uint64_t delta) {
+                                 batch.network_bytes.fetch_add(delta, std::memory_order_relaxed);
+                                 credit(written);
+                                 batch.emit();
+                             },
+                             &cancel);
         }
         if (!matches(partial, file, blob)) {
             fs::remove(partial);
@@ -128,9 +211,64 @@ void obtain(const Options& options, const File& file, const fs::path& target,
         }
         replace_file(partial, complete);
     }
-    fs::copy_file(complete, target, fs::copy_options::overwrite_existing);
-    verify_file(target, file, blob);
+    fs::copy_file(complete, item.target, fs::copy_options::overwrite_existing);
+    verify_file(item.target, file, blob);
     fs::remove(complete);
+    credit(file.size);
+    batch.emit();
+}
+
+void obtain_batch(const Options& options, const std::vector<DownloadItem>& items, BatchProgress& batch) {
+    if (items.empty()) return;
+    fs::create_directories(options.root / L"downloads");
+    for (const auto& item : items) {
+        fs::create_directories(item.target.parent_path());
+    }
+    const std::size_t workers = std::min<std::size_t>(8, items.size());
+    std::atomic<std::size_t> next{0};
+    std::atomic<bool> cancel{false};
+    std::mutex error_mutex;
+    std::exception_ptr first_error;
+
+    auto run = [&] {
+        try {
+            DownloadSession session;
+            for (;;) {
+                if (cancel.load(std::memory_order_relaxed)) break;
+                const auto index = next.fetch_add(1, std::memory_order_relaxed);
+                if (index >= items.size()) break;
+                try {
+                    obtain_one(options, session, items[index], batch, cancel);
+                } catch (const std::exception& error) {
+                    throw std::runtime_error(items[index].file->path + ": " + error.what());
+                }
+            }
+        } catch (...) {
+            cancel.store(true, std::memory_order_relaxed);
+            std::lock_guard lock(error_mutex);
+            if (!first_error) first_error = std::current_exception();
+        }
+    };
+
+    std::vector<std::thread> threads;
+    threads.reserve(workers);
+    for (std::size_t i = 0; i < workers; ++i) threads.emplace_back(run);
+    for (auto& thread : threads) thread.join();
+    batch.emit(true);
+    if (first_error) std::rethrow_exception(first_error);
+}
+
+void obtain(const Options& options, const File& file, const fs::path& target,
+            const Progress& progress, const fs::path& reuse = {},
+            std::string_view commit = {}) {
+    BatchProgress batch{progress, file.size};
+    batch.label = L"Downloading " + wide(file.path);
+    DownloadSession session;
+    std::atomic<bool> cancel{false};
+    fs::create_directories(options.root / L"downloads");
+    fs::create_directories(target.parent_path());
+    obtain_one(options, session, DownloadItem{&file, target, reuse, commit}, batch, cancel);
+    batch.emit(true);
 }
 
 Manifest fetch(const Options& options) {
@@ -253,8 +391,27 @@ bool apply_release(const Options& options, const Progress& progress) {
             return matches(target / file.path, file);
         });
     };
-    if ((options.repair || old.version != manifest.version || !fs::exists(target / "aimval.exe"))
-        && !valid()) {
+    const bool need_build = (options.repair || old.version != manifest.version ||
+                             !fs::exists(target / "aimval.exe")) && !valid();
+    const auto content = options.root / L"content" / manifest.upstream_commit;
+    const auto ready = content / L"ready.json";
+    Json inputs = Json::object();
+    for (const auto& file : manifest.content) {
+        inputs[file.path] = file.hash;
+    }
+    const bool need_content = options.repair || !fs::exists(ready) ||
+        Json::parse(read(ready), nullptr, false) != inputs;
+
+    std::uint64_t total_bytes = 0;
+    if (need_build) {
+        for (const auto& file : manifest.files) total_bytes += file.size;
+    }
+    if (need_content) {
+        for (const auto& file : manifest.content) total_bytes += file.size;
+    }
+    BatchProgress batch{progress, total_bytes};
+
+    if (need_build) {
         if (slot == old.slot) {
             slot = slot == manifest.version ? manifest.version + "-repair" : manifest.version;
             target = versions / slot;
@@ -262,35 +419,36 @@ bool apply_release(const Options& options, const Progress& progress) {
         const auto staging = versions / L".staging";
         fs::remove_all(staging);
         fs::create_directory(staging);
+        std::vector<DownloadItem> items;
+        items.reserve(manifest.files.size());
         for (const auto& file : manifest.files) {
-            try {
-                obtain(options, file, staging / file.path, progress,
-                       old.slot.empty() ? fs::path{} : old_dir / file.path);
-            } catch (const std::exception& error) {
-                throw std::runtime_error(file.path + ": " + error.what());
-            }
+            items.push_back(DownloadItem{
+                &file,
+                staging / file.path,
+                old.slot.empty() ? fs::path{} : old_dir / file.path,
+                {},
+            });
         }
+        batch.set_label(L"Downloading AimVal");
+        obtain_batch(options, items, batch);
         fs::remove_all(target);
         install_directory(staging, target);
     }
 
-    const auto content = options.root / L"content" / manifest.upstream_commit;
-    const auto ready = content / L"ready.json";
-    Json inputs = Json::object();
-    for (const auto& file : manifest.content) {
-        inputs[file.path] = file.hash;
-    }
-    if (options.repair || !fs::exists(ready) || Json::parse(read(ready), nullptr, false) != inputs) {
+    if (need_content) {
+        std::vector<DownloadItem> items;
+        items.reserve(manifest.content.size());
         for (const auto& file : manifest.content) {
-            try {
-                obtain(options, file, content / L"upstream" / file.path, progress,
-                       old.content.empty() ? fs::path{} :
-                         options.root / L"content" / old.content / L"upstream" / file.path,
-                       manifest.upstream_commit);
-            } catch (const std::exception& error) {
-                throw std::runtime_error(file.path + ": " + error.what());
-            }
+            items.push_back(DownloadItem{
+                &file,
+                content / L"upstream" / file.path,
+                old.content.empty() ? fs::path{} :
+                    options.root / L"content" / old.content / L"upstream" / file.path,
+                manifest.upstream_commit,
+            });
         }
+        batch.set_label(L"Downloading content");
+        obtain_batch(options, items, batch);
         fs::create_directories(content / L"packs");
         progress(L"Importing content", -1);
         const auto importer = target / L"aimval_import.exe";

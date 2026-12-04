@@ -206,9 +206,13 @@ int wmain(int argc, wchar_t** argv) {
         }
 
         const auto partial = root / "payload.part";
-        rejects([&] { download(argv[2], L"fixture-access-key", partial); });
+        DownloadSession session;
+        rejects([&] { session.download(argv[2], L"fixture-access-key", partial); });
         require(fs::file_size(partial) == 65536, "Interrupted download lost its prefix");
-        download(argv[2], L"fixture-access-key", partial);
+        std::uint64_t chunk_sum = 0;
+        session.download(argv[2], L"fixture-access-key", partial,
+                         [&](std::uint64_t, std::uint64_t delta) { chunk_sum += delta; });
+        require(chunk_sum == 65536, "DownloadSession resumed chunk delta sum mismatch");
         verify_file(partial, manifest.files.front());
         const auto& content = manifest.content.front();
         verify_file(partial, content, true);
