@@ -937,11 +937,11 @@ SessionPresentation OnlineSession::presentation(
             }
             if (enemy.id) report.opponents.push_back(std::move(row));
         }
-        if (snapshot.duel && snapshot.duel->deathTick &&
+        if (snapshot.duel && snapshot.duel->nextFreeze &&
             snapshot.duel->phase != av::net::DuelPhase::complete) {
             const auto now = paused_death_tick_.value_or(snapshot.tick);
             const auto end = snapshot.duel->nextFreeze;
-            out.fade = !end ? 1. : std::clamp(
+            out.fade = std::clamp(
                 1. - (double(end) - double(now)) * av::sim::tick_seconds / .8, 0., 1.);
         } else if (out.death_age) {
             out.fade = std::clamp((*out.death_age - 1.2) / .8, 0., 1.);

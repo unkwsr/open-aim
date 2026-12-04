@@ -882,7 +882,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 } else if (options.duel_preview) {
                     auto setup = av::read_json(*options.duel_preview);
                     menus->room_request = {{}, setup.at("map").get<std::string>(),
-                        "duels", "iron", "vandal", std::move(setup)};
+                        "duels", setup.value("bot", std::string("iron")), "vandal", std::move(setup)};
                     action = MenuAction::connect;
                 } else {
                     menus->set_screen(Screen::online);
@@ -1635,15 +1635,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                                       &av::agents::Instance::id);
                 if (killer != frame.agents.end()) {
                     killer->outline = true;
-                    killer->outline = true;
                     const auto dx = killer->position.x - frame.map_camera.eye[0];
                     const auto dz = killer->position.z - frame.map_camera.eye[2];
-                    if (std::hypot(dx, dz) > .1f) {
+                    const auto dy = killer->position.y + 1.2f - frame.map_camera.eye[1];
+                    const auto horizontal = std::hypot(dx, dz);
+                    if (horizontal > .1f) {
                         const auto yaw = std::atan2(-dx, -dz);
                         frame.map_camera.yaw += drop * std::remainder(yaw - frame.map_camera.yaw,
                                                                       2 * std::numbers::pi_v<float>);
+                        frame.map_camera.pitch = std::lerp(frame.map_camera.pitch,
+                                                          std::atan2(dy, horizontal), drop);
                     }
-                    frame.map_camera.pitch = std::lerp(frame.map_camera.pitch, 0.f, drop);
                 }
             }
             frame.weapon.death_drop = .65f * t * t;
