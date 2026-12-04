@@ -23,6 +23,7 @@ cbuffer Model : register(b0) {
     row_major float4x4 shadowMatrix;
     float4 shadowParams;
     ViewmodelLocalLight locals[4];
+    float4 armTint;
 };
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
@@ -155,6 +156,9 @@ float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
     color.rgb = pow(max(color.rgb, 0), surface.x);
+    if (armTint.w > 0) {
+        color.rgb = lerp(color.rgb, color.rgb * armTint.rgb * 1.4, .45);
+    }
     float3 n = sample_normal(i);
     float3 orm = ormMap.Sample(materialSampler, i.uv).rgb;
     float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
@@ -224,7 +228,12 @@ float4 ps_main(Pixel i) : SV_Target {
             if (iridescence.w > 1.5) {
                 glow *= blend_iridescence_grad(n, i.p);
             }
-            rgb += emissive.rgb * glow;
+            float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
+            rgb += emissive.rgb * emitTint * glow;
+        }
+        if (armTint.w > 0) {
+            float armRim = pow(1 - saturate(dot(n, v)), 3);
+            rgb += armTint.rgb * armRim * .35;
         }
         rgb = aces(rgb);
         float gray = dot(rgb, luminance);
@@ -253,7 +262,12 @@ float4 ps_main(Pixel i) : SV_Target {
         if (iridescence.w > 1.5) {
             glow *= blend_iridescence_grad(n, i.p);
         }
-        lit += emissive.rgb * glow;
+        float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
+        lit += emissive.rgb * emitTint * glow;
+    }
+    if (armTint.w > 0) {
+        float armRim = pow(1 - saturate(dot(n, v)), 3);
+        lit += armTint.rgb * armRim * .35;
     }
     return float4(srgb(lit), color.a);
 }

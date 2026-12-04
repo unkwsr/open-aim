@@ -48,6 +48,10 @@ struct ViewmodelInput {
     // Capture aid: advances the locomotion state before the first frame so a screenshot shows the
     // settled walk, run or jump pose instead of a transition at weight zero.
     float warmup_seconds{};
+    // -1 = untinted arms, 0..7 = Glitched (Vulcan) 1P team tint index.
+    int team_tint{-1};
+    // A/B switch for 1P arms team tinting.
+    bool tint_enabled{true};
 };
 
 class Viewmodel {

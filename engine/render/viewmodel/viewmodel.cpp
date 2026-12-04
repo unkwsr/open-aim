@@ -1,4 +1,5 @@
 #include "viewmodel.hpp"
+#include "agents/kayo_tints.hpp"
 #include "av/render/scene_target.hpp"
 #include "fpgraph.hpp"
 #include "procedural.hpp"
@@ -94,6 +95,7 @@ struct Constants {
     std::array<float, 16> shadow_matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
     glm::vec4 shadow_params{0};
     std::array<LocalLightConstants, 4> locals{};
+    glm::vec4 arm_tint{0};
 };
 
 void require(HRESULT status, const char* action)
@@ -607,12 +609,16 @@ struct Viewmodel::Impl {
     std::vector<Mesh> meshes;
     std::unordered_map<std::string, ViewTexture> textures;
     std::unique_ptr<vfx::System> effects;
+    std::optional<av::agents::KayoTintTable> tints;
 };
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                       const std::filesystem::path& root, std::string_view id)
     : device(gpu)
 {
+    if (av::agents::find_kayo_tints_file(root)) {
+        tints = av::agents::load_kayo_tints(root);
+    }
     const auto pack = assets::read_pack(file);
     const auto stem = "aim-viewmodel/" + std::string(id);
     auto manifest = parse(blob(pack, stem + ".json"));
@@ -1220,6 +1226,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.surface = group.material.surface;
             cb.surface.z = effects ? 1.f : 0.f;
             cb.iridescence = group.material.iridescence;
+            cb.arm_tint = {0, 0, 0, 0};
+            if (m.arms && input.tint_enabled && input.team_tint >= 0 && tints) {
+                if (const auto* team = tints->find_team(input.team_tint)) {
+                    cb.arm_tint = {team->tint_1p[0], team->tint_1p[1], team->tint_1p[2], 1.f};
+                }
+            }
             context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
             const auto& bound_textures =
                 input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
@@ -1262,6 +1274,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.emissive = group.material.emissive;
                 cb.surface = group.material.surface;
                 cb.iridescence = group.material.iridescence;
+                cb.arm_tint = {0, 0, 0, 0};
+                if (m.arms && input.tint_enabled && input.team_tint >= 0 && tints) {
+                    if (const auto* team = tints->find_team(input.team_tint)) {
+                        cb.arm_tint = {team->tint_1p[0], team->tint_1p[1], team->tint_1p[2], 1.f};
+                    }
+                }
                 context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
                 const auto& bound_textures =
                     input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
