@@ -634,22 +634,98 @@ double DrillSession::equip_seconds() const
     return std::max(0.0, result().time - equip_start_);
 }
 
-av::CrosshairInput DrillSession::crosshair(unsigned height) const
+static av::CrosshairInput weapon_crosshair(const WeaponDefinition& weapon, const WeaponState& gun,
+                                           unsigned height)
 {
-    const auto& gun = round_.weapon_state();
+    av::CrosshairInput crosshair;
     const auto level = gun.zoomLevel;
-    av::CrosshairInput hud;
-    hud.ads = level > 0;
-    hud.scope = hud.ads && weapon().levels.at(level - 1).scoped ? 1.f : 0.f;
-    const auto degrees_to_pixels = [&](double angle) {
+    crosshair.ads = level > 0;
+    crosshair.scope = crosshair.ads && weapon.levels.at(level - 1).scoped ? 1.f : 0.f;
+    const auto pixels = [height](double angle) {
         return static_cast<float>(height * std::tan(angle * radians));
     };
-    hud.movement_error_px = degrees_to_pixels(gun.movementError);
-    const auto& spray = hud.ads ? gun.zoom : gun.hip;
+    crosshair.movement_error_px = pixels(gun.movementError);
+    const auto& spray = crosshair.ads ? gun.zoom : gun.hip;
     const auto& spread = spray.spread;
     const double progress = spread.duration > 0 ? 1 - spread.remaining / spread.duration : 1;
-    hud.firing_error_px = degrees_to_pixels(std::lerp(spread.start, spread.target, progress));
-    return hud;
+    crosshair.firing_error_px = pixels(std::lerp(spread.start, spread.target, progress));
+    return crosshair;
+}
+
+av::CrosshairInput DrillSession::crosshair(unsigned height) const
+{
+    return weapon_crosshair(weapon(), round_.weapon_state(), height);
+}
+
+SessionPresentation::SessionPresentation(const WeaponDefinition& weapon, const WeaponState& gun,
+                                         int active_slot)
+    : crosshair(weapon_crosshair(weapon, gun, 1)), slot(active_slot)
+{
+    hud.active = true;
+    hud.is_melee = weapon.id == "melee" || slot == static_cast<int>(DrillWeaponSlot::melee);
+    hud.magazine = gun.magazine;
+    hud.reserve = weapon.reserveAmmo;
+    const std::array<std::string_view, 4> keys{"C", "Q", "E", "X"};
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        hud.abilities[i].key = keys[i];
+    }
+}
+
+SessionPresentation DrillSession::presentation() const
+{
+    SessionPresentation out(weapon(), round_.weapon_state(), active_slot());
+    out.crosshair.hit = hit_feedback();
+    out.effects = &shot_effects_;
+    out.kills = kill_events_;
+    out.result = &result();
+    auto& h = out.hud;
+    const auto& r = round();
+    const auto& p = r.player();
+    const auto& av = r.abilities();
+    const auto& as = r.ability_state();
+    const auto& df = drill_file();
+    h.map_id = df.doc.environment.map.value_or("");
+    h.player_x = static_cast<float>(p.position.x);
+    h.player_z = static_cast<float>(p.position.z);
+    h.player_yaw = static_cast<float>(p.view.yaw);
+    h.health = static_cast<int>(std::ceil(std::max(0.0, 100.0 - r.result().damageTaken)));
+    const double dur = df.doc.rules.duration;
+    h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
+    h.left_score = static_cast<int>(r.result().kills);
+    h.right_score = r.result().targetsTotal
+        ? static_cast<int>(*r.result().targetsTotal)
+        : static_cast<int>(r.result().expired);
+    h.agent = av.agent;
+    h.abilities_enabled = av.enabled;
+    if (av.agent == av::sim::AgentId::jett) {
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {as.updraftCharges, 1, av.enabled && as.updraftCharges > 0,
+                          av.updraftActive, false, "Q"};
+        h.abilities[2] = {as.tailwindCharges, 1, av.enabled && as.tailwindCharges > 0,
+                          av.tailwindDashing, av.tailwindPrimed, "E"};
+        h.abilities[3] = {av.blades, 5, av.enabled && av.blades > 0,
+                          av.bladestormActive, false, "X"};
+    } else if (av.agent == av::sim::AgentId::neon) {
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {0, 1, false, false, false, "Q"};
+        h.abilities[2] = {1, 1, av.enabled, av.highGear || av.sprinting, av.sliding, "E"};
+        h.abilities[3] = {0, 1, false, false, false, "X"};
+    } else if (av.agent == av::sim::AgentId::chamber) {
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {as.headhunterAmmo, 8, av.enabled && as.headhunterAmmo > 0,
+                          av.chamberWeapon == "headhunter", false, "Q"};
+        h.abilities[2] = {0, 1, false, false, false, "E"};
+        h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
+                          av.chamberWeapon == "tourdeforce", false, "X"};
+    }
+    for (const auto& bot : bots()) {
+        if (bot.alive) {
+            h.markers.push_back({static_cast<float>(bot.position.x + bot.offset.x),
+                                 static_cast<float>(bot.position.z + bot.offset.z),
+                                 true});
+        }
+    }
+    return out;
 }
 
 av::InputSample DrillSession::scripted_input(const PlayerSettings& player,

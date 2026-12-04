@@ -6,6 +6,7 @@
 #include <array>
 #include <d3d11.h>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,7 +40,7 @@ struct IngameHudData {
     float player_yaw{};
     std::vector<MinimapMarker> markers;
 
-    int health{100};
+    std::optional<int> health;
     int armor{};
     int magazine{};
     int reserve{};

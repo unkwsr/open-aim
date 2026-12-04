@@ -182,14 +182,15 @@ av::net::RoomToken parse_token(std::string_view hex)
     return *token;
 }
 
-RoomConnection preview_room(const std::filesystem::path& root, RoomRequest request)
+}
+
+RoomConnection connect_local_duel(const std::filesystem::path& root, RoomRequest request,
+    std::shared_ptr<av::net::MovementMap> terrain, std::optional<std::uint32_t> seed)
 {
     using namespace av::net;
     if (!map_assets(request.map)) throw std::runtime_error("Unsupported Duel map");
     const auto data = root / "data";
-    const auto path = map_collision_path(root, request.map);
-    auto terrain = std::make_shared<MovementMap>(MovementMap{
-        av::sim::CollisionWorld::load_map(path), {}, av::sim::ProjectileWorld::load_map(path)});
+    if (!terrain) terrain = load_online_terrain(root, request.map);
     auto stages = parse_duel_setups(request.preview, request.map);
     auto setups = std::make_shared<std::vector<DuelSetup>>(std::move(stages));
     auto duel_rules = std::make_shared<DuelRules>(data / "rulesets");
@@ -199,11 +200,12 @@ RoomConnection preview_room(const std::filesystem::path& root, RoomRequest reque
     const auto profile = BotProfile::load(data / "duels/bot-ranks.json", request.bot);
     const auto secret = random_secret();
     const auto weapon = request.weapon.empty() ? std::string("vandal") : request.weapon;
-    const auto factory = [terrain, movement, duel_rules, setups, weapon](std::string_view, std::string_view) {
-        return make_duel_simulation(terrain, *movement, duel_rules, setups, std::random_device{}(), weapon);
+    const auto factory = [terrain, movement, duel_rules, setups, weapon, seed](std::string_view, std::string_view) {
+        return make_duel_simulation(terrain, *movement, duel_rules, setups,
+                                    seed ? *seed : std::random_device{}(), weapon);
     };
-    const auto bot = [profile](std::string_view) {
-        return std::make_unique<DuelBot>(profile, std::random_device{}());
+    const auto bot = [profile, seed](std::string_view) {
+        return std::make_unique<DuelBot>(profile, seed ? *seed : std::random_device{}());
     };
     local->rooms = std::make_unique<Rooms>(1, secret, factory, RewindMode::enabled, bot);
     std::string reply;
@@ -228,6 +230,12 @@ RoomConnection preview_room(const std::filesystem::path& root, RoomRequest reque
             {}, std::move(terrain), std::move(local)};
 }
 
+std::shared_ptr<av::net::MovementMap> load_online_terrain(const std::filesystem::path& root,
+                                                        std::string_view map)
+{
+    const auto path = map_collision_path(root, map);
+    return std::make_shared<av::net::MovementMap>(av::net::MovementMap{
+        av::sim::CollisionWorld::load_map(path), {}, av::sim::ProjectileWorld::load_map(path)});
 }
 
 nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohmann::json& command,
@@ -242,13 +250,13 @@ nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohm
 RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request,
                             std::wstring_view lobby_override)
 {
-    if (!request.preview.is_null()) return preview_room(root, std::move(request));
-    auto terrain = std::make_shared<av::net::MovementMap>();
+    if (!request.preview.is_null()) return connect_local_duel(root, std::move(request));
+    std::shared_ptr<av::net::MovementMap> terrain;
     Lobby lobby(root, lobby_override);
     lobby.check_protocols();
     if (request.code.empty()) {
         if (!av::net::map_assets(request.map)) throw std::runtime_error("Unsupported room map");
-        terrain->collision = av::sim::CollisionWorld::load_map(map_collision_path(root, request.map));
+        terrain = load_online_terrain(root, request.map);
         nlohmann::json payload{{"map", request.map}, {"mode", request.mode}};
         if (!request.bot.empty()) payload["bot"] = request.bot;
         if (!request.weapon.empty()) payload["weapon"] = request.weapon;
@@ -272,9 +280,7 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
     if (!request.map.empty() && map != request.map) {
         throw std::runtime_error("Room map changed while loading");
     }
-    if (request.map.empty()) {
-        terrain->collision = av::sim::CollisionWorld::load_map(map_collision_path(root, map));
-    }
+    if (!terrain) terrain = load_online_terrain(root, map);
     return {std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain), {},
             std::move(request.ticket)};
 }
@@ -331,7 +337,8 @@ OnlineSession::~OnlineSession()
 
 bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& player,
                          const Settings& settings, double elapsed,
-                         const std::optional<av::net::ShotView>& displayed, bool active)
+                         const std::optional<av::net::ShotView>& displayed, bool active,
+                         DrillAudio* audio)
 {
     using av::sim::MoveButton;
     aim_spring_.step(static_cast<float>(elapsed));
@@ -375,9 +382,15 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     }
     const auto& snapshot = client_.latest();
     const auto& duel = snapshot.duel;
-    if (duel && staged_terrain_ && duel->map == staged_map_) {
-        connection_.map = std::move(staged_map_);
-        connection_.terrain = std::move(staged_terrain_);
+    if (staged_map_ && (!duel || duel->phase != av::net::DuelPhase::loading ||
+                        duel->loadId != staged_map_->load_id)) {
+        if (duel && duel->loadId == staged_map_->load_id && duel->map == staged_map_->name &&
+            staged_map_->terrain) {
+            connection_.map = std::move(staged_map_->name);
+            connection_.terrain = std::move(staged_map_->terrain);
+        }
+        staged_map_.reset();
+        client_.map_ready(0);
     }
     const auto round = duel ? duel->round : 0;
     if (round_ != round && client_.id() && (!duel || round)) {
@@ -393,6 +406,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             last_spring_yaw_ = view_.yaw;
             last_spring_pitch_ = view_.pitch;
             ads_toggled_ = false;
+            shot_effects_ = {};
+            if (audio) audio->reset_equip();
             round_ = round;
         }
     }
@@ -445,9 +460,21 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             weapon_input.reload = (input.buttons & av::net::reloadButton) != 0;
             weapon_input.limitedAmmo = duel.has_value();
             weapon_input.crouchHeld = (input.buttons & static_cast<std::uint32_t>(MoveButton::crouch)) != 0;
-            fired |= av::sim::step_weapon(gun_, weapon_, weapon_input, state,
-                rules_.interpolate(state, state, 1).eye, spread_).has_value();
+            const auto pose = rules_.interpolate(state, state, 1);
+            if (const auto shot = av::sim::step_weapon(
+                    gun_, weapon_, weapon_input, state, pose.eye, spread_)) {
+                fired = true;
+                ++shots_;
+                // Predict map contacts only. D7 feeds confirmed actor hits and remote shots.
+                const auto resolved = av::sim::resolve_weapon_shot(
+                    connection_.terrain->projectiles, weapons_, weapon_, *shot, {});
+                shot_effects_.add(resolved.pellets, state.view, seconds());
+            }
             if (gun_.zoomLevel == 0) ads_toggled_ = false;
+        }
+        if (round_ && audio) {
+            const auto& movement = client_.predicted().movement;
+            audio->step(movement, rules_.interpolate(movement, movement, 1), weapon_, gun_, shots_);
         }
         input.buttons &= ~(static_cast<std::uint32_t>(MoveButton::jump) | av::net::reloadButton);
         if (auto& local = connection_.local) {
@@ -460,6 +487,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             (void)socket_->send(connection_.server, packet);
         }
     }
+    shot_effects_.expire(seconds());
     return fired;
 }
 
@@ -550,9 +578,32 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     return model;
 }
 
-bool OnlineSession::scoped() const
+SessionPresentation OnlineSession::presentation(
+    const av::MapCamera& camera, const std::optional<av::net::RemoteView>& remote) const
 {
-    return gun_.zoomLevel > 0 && weapon_.levels[gun_.zoomLevel - 1].scoped;
+    // D7 supplies the actual slot and authoritative combat feedback through this payload.
+    SessionPresentation out(weapon_, gun_, 0);
+    out.effects = &shot_effects_;
+    auto& h = out.hud;
+    h.map_id = map();
+    h.player_x = camera.eye[0];
+    h.player_z = camera.eye[2];
+    h.player_yaw = camera.yaw;
+    const auto& snapshot = client_.latest();
+    h.timer_seconds = snapshot.tick * av::sim::tick_seconds;
+    if (snapshot.duel) {
+        const auto& duel = *snapshot.duel;
+        h.left_score = duel.score[duel.slot];
+        h.right_score = duel.score[1 - duel.slot];
+        h.timer_seconds = duel.deadline > snapshot.tick
+            ? std::ceil((duel.deadline - snapshot.tick) * av::sim::tick_seconds) : 0;
+    }
+    if (remote) {
+        h.markers.push_back({static_cast<float>(remote->player.x),
+                             static_cast<float>(remote->player.z), true});
+    }
+    // D13 supplies the result to record when the server session completes.
+    return out;
 }
 
 std::optional<av::net::RemoteView> OnlineSession::remote_view() const
@@ -565,9 +616,9 @@ void OnlineSession::stage_map(std::uint32_t loadId, std::string map,
                               std::shared_ptr<av::net::MovementMap> terrain)
 {
     const auto& duel = client_.latest().duel;
-    if (!duel || duel->phase != av::net::DuelPhase::loading || duel->loadId != loadId) return;
-    staged_map_ = std::move(map);
-    staged_terrain_ = std::move(terrain);
+    if (!duel || duel->phase != av::net::DuelPhase::loading || duel->loadId != loadId ||
+        duel->loadingMap != map) return;
+    staged_map_ = StagedMap{loadId, std::move(map), std::move(terrain)};
     client_.map_ready(loadId);
 }
 

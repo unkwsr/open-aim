@@ -5,6 +5,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/sim/drill_history.hpp"
 #include "crosshair.hpp"
+#include "ingame_hud.hpp"
 #include "viewmodel/procedural.hpp"
 
 #include <array>
@@ -132,6 +133,17 @@ private:
     int previous_burst_{-1};
 };
 
+struct SessionPresentation {
+    SessionPresentation(const av::sim::WeaponDefinition&, const av::sim::WeaponState&, int slot);
+
+    IngameHudData hud;
+    av::CrosshairInput crosshair;
+    int slot;
+    const DrillShotEffects* effects{};
+    std::span<const DrillKillEvent> kills;
+    const av::sim::DrillResult* result{};
+};
+
 class DrillSession {
 public:
     DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
@@ -146,6 +158,7 @@ public:
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
     [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
     [[nodiscard]] av::CrosshairInput crosshair(unsigned height) const;
+    [[nodiscard]] SessionPresentation presentation() const;
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
     [[nodiscard]] const av::sim::DrillResult& result() const { return round_.result(); }

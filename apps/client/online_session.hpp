@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client.hpp"
+#include "drill_session.hpp"
 #include "av/input/raw_input.hpp"
 #include "av/net/client.hpp"
 #include "av/net/udp_socket.hpp"
@@ -26,9 +27,14 @@ struct RoomConnection {
                                                 std::wstring_view lobby_override);
 [[nodiscard]] RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request,
                                           std::wstring_view lobby_override);
+[[nodiscard]] RoomConnection connect_local_duel(const std::filesystem::path& root,
+    RoomRequest request, std::shared_ptr<av::net::MovementMap> terrain = {},
+    std::optional<std::uint32_t> seed = std::nullopt);
 [[nodiscard]] RoomConnection renew_room_token(const std::filesystem::path& root,
                                               RoomConnection connection,
                                               std::wstring_view lobby_override);
+[[nodiscard]] std::shared_ptr<av::net::MovementMap> load_online_terrain(
+    const std::filesystem::path& root, std::string_view map);
 
 class OnlineSession {
 public:
@@ -36,14 +42,17 @@ public:
     ~OnlineSession();
 
     bool step(const av::InputSample&, const PlayerSettings&, const Settings&, double elapsed,
-              const std::optional<av::net::ShotView>& displayed, bool active);
+              const std::optional<av::net::ShotView>& displayed, bool active,
+              DrillAudio* audio = nullptr);
     [[nodiscard]] double alpha() const { return std::clamp(ticks_.alpha(), 0.0, 1.0); }
     [[nodiscard]] av::MapCamera camera(double fov) const;
     [[nodiscard]] av::MapCamera camera(double fov, double alpha) const;
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
     [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
     [[nodiscard]] std::optional<av::net::RemoteView> remote_view() const;
-    [[nodiscard]] bool scoped() const;
+    [[nodiscard]] SessionPresentation presentation(
+        const av::MapCamera&, const std::optional<av::net::RemoteView>&) const;
+    [[nodiscard]] double seconds() const { return tick_ * av::sim::tick_seconds; }
     [[nodiscard]] std::string status() const;
     [[nodiscard]] const av::net::Client& client() const { return client_; }
     [[nodiscard]] const av::sim::MovementRules& rules() const { return rules_; }
@@ -59,8 +68,12 @@ public:
 
 private:
     RoomConnection connection_;
-    std::string staged_map_;
-    std::shared_ptr<av::net::MovementMap> staged_terrain_;
+    struct StagedMap {
+        std::uint32_t load_id;
+        std::string name;
+        std::shared_ptr<av::net::MovementMap> terrain;
+    };
+    std::optional<StagedMap> staged_map_;
     av::sim::MovementRules rules_;
     av::sim::WeaponRules weapons_;
     const av::sim::WeaponDefinition& weapon_;
@@ -71,6 +84,8 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     av::sim::ShotRandom spread_{0};
+    DrillShotEffects shot_effects_;
+    std::uint64_t shots_{};
     std::optional<av::net::UdpSocket> socket_;
     av::net::Client client_;
     av::sim::TickAccumulator ticks_;
