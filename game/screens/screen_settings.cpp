@@ -601,6 +601,15 @@ void PlayerScreens::update_settings()
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Display and pipeline changes require restart."));
         body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
+        body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
+                t("Network buffering") + "</span><div class='st-seg'>";
+        const std::array<const char*, 3> buffering_labels{"Minimum", "Moderate", "Maximum"};
+        for (int b = 0; b < 3; ++b) {
+            body += std::format(
+                "<button action='vid-buffering' index='{}' class='es-control {}'>{}</button>",
+                b, menus_.settings_.network_buffering == b ? "es-red-wash" : "", t(buffering_labels[b]));
+        }
+        body += "</div></div>";
         body += toggle_row("vid-network-rtt", "", "Network RTT", menus_.settings_.show_network_rtt);
         body += toggle_row("vid-packet-loss", "", "Packet loss", menus_.settings_.show_packet_loss);
     } else if (active_tab == 4) {
@@ -929,6 +938,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-skybox") {
         s.skybox = !s.skybox;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-buffering" && index >= 0 && index <= 2) {
+        s.network_buffering = index;
         menus_.save();
         return true;
     }

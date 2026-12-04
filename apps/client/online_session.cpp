@@ -378,6 +378,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             return key && key < held_.size() && held_[key];
         });
     };
+    client_.set_remote_buffer_ticks(static_cast<av::net::Tick>(
+        network_buffering_ticks(player.network_buffering)));
     std::array<char, av::net::maxDatagram> buffer;
     av::net::UdpEndpoint sender{};
     for (int i = 0; socket_ && i < av::net::tickRate; ++i) {

@@ -17,6 +17,7 @@ struct PlayerSettings {
     int reflex{1};
     bool show_network_rtt{true};
     bool show_packet_loss{false};
+    int network_buffering{0}; // 0 = Minimum (1 tick), 1 = Moderate (2 ticks), 2 = Maximum (4 ticks).
     int anti_aliasing{};
     int anisotropic_filtering{1};
     bool valorant_lighting{false};
@@ -40,6 +41,13 @@ struct PlayerSettings {
     nlohmann::json crosshair = nlohmann::json::object();
     nlohmann::json binds = nlohmann::json::object();
 };
+
+inline constexpr int network_buffering_ticks(int mode)
+{
+    if (mode == 1) return 2;
+    if (mode == 2) return 4;
+    return 1;
+}
 
 std::filesystem::path player_settings_path();
 PlayerSettings load_player_settings(const std::filesystem::path&, PlayerSettings defaults);

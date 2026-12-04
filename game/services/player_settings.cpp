@@ -84,6 +84,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "borderless", value.borderless);
     read(doc, "show_network_rtt", value.show_network_rtt);
     read(doc, "show_packet_loss", value.show_packet_loss);
+    read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
     read(doc, "left_handed", value.left_handed);
@@ -117,6 +118,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"maxFpsBackground", value.max_fps_background},
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"show_network_rtt", value.show_network_rtt}, {"show_packet_loss", value.show_packet_loss},
+        {"network_buffering", value.network_buffering},
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},

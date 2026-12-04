@@ -116,6 +116,19 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     }
     std::ofstream(path) << R"({"anisotropic_filtering":3})";
     CHECK(load_player_settings(path, {}).anisotropic_filtering == 1);
+    CHECK(network_buffering_ticks(0) == 1);
+    CHECK(network_buffering_ticks(1) == 2);
+    CHECK(network_buffering_ticks(2) == 4);
+    for (int mode : {0, 1, 2}) {
+        PlayerSettings settings;
+        settings.network_buffering = mode;
+        save_player_settings(path, settings);
+        CHECK(load_player_settings(path, {}).network_buffering == mode);
+    }
+    for (const auto& bad : {"-1", "3", "1.5", "null", "true", "\"1\""}) {
+        std::ofstream(path) << "{\"network_buffering\":" << bad << "}";
+        CHECK(load_player_settings(path, {}).network_buffering == 0);
+    }
     std::ofstream(path) << "{}";
     const auto old = load_player_settings(path, {});
     CHECK(old.anti_aliasing == 0);

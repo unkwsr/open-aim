@@ -110,7 +110,7 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Duel scene flags and skip vote | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D12) | Missing (D12) | N/A (no Duel scene) |
 | Duel reconnect and leave summary | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D14) | Missing (D14) | N/A (no Duel scene) |
 | In-match Settings access | Shared | Shared | Missing (D11) | Missing (D11) | Missing (D11) |
-| Explicit network buffering (planned control) | N/A (no server) | N/A (no server) | Missing (D6) | Missing (D6) | Missing (D6) |
+| Network buffering | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Valorant lighting for maps and first-person models | Shared | Shared | Shared | Shared | Shared |
 | Valorant lighting toggle for third-person models | Missing (M2.3, agent renderer uses map environment) | Missing (M2.3, agent renderer uses map environment) | Missing (M2.3, agent renderer uses map environment) | Missing (M2.3, agent renderer uses map environment) | Missing (M2.3, agent renderer uses map environment) |
 | Resolution, render scale, smooth aim, Potato mode and map culling controls | Missing (M6.3) | Missing (M6.3) | Missing (M6.3) | Missing (M6.3) | Missing (M6.3) |
