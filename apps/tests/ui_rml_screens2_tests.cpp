@@ -216,12 +216,18 @@ TEST_CASE("Collection catalog hides registry skins whose local pack is missing")
     fs::remove_all(temp_root, ignored);
     const auto data_dir = temp_root / "data";
     fs::create_directories(data_dir / "skins");
+    fs::create_directories(temp_root / "content" / "viewmodels");
+    std::ofstream(temp_root / "content" / "viewmodels" / "missing-skin.pack") << "family";
+    std::ofstream(temp_root / "content" / "viewmodels" / "missing-skin-blue.pack") << "variant";
     std::ofstream(data_dir / "skins" / "registry.json") << R"({
         "skins": [{
             "family": "missing-skin",
             "weapon": "vandal",
             "name": "Missing Skin",
-            "variants": [{"id": "missing-skin-standard", "label": "Standard", "swatch": "#ffffff"}]
+            "variants": [
+                {"id": "missing-skin-standard", "label": "Standard", "swatch": "#ffffff"},
+                {"id": "missing-skin-blue", "label": "Blue", "swatch": "#2f7bff"}
+            ]
         }]
     })";
     const auto catalog = aimval::CollectionCatalog::load(data_dir);
@@ -229,6 +235,8 @@ TEST_CASE("Collection catalog hides registry skins whose local pack is missing")
     REQUIRE(vandal);
     CHECK_FALSE(std::ranges::any_of(
         vandal->skins, [](const aimval::SkinItem& s) { return s.id == "missing-skin-standard"; }));
+    CHECK(std::ranges::any_of(
+        vandal->skins, [](const aimval::SkinItem& s) { return s.id == "missing-skin-blue"; }));
     fs::remove_all(temp_root, ignored);
 }
 

@@ -11,29 +11,25 @@ namespace aimval {
 namespace fs = std::filesystem;
 namespace {
 
-bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id,
-                        std::string_view family)
+bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id)
 {
-    const auto check_name = [&](std::string_view stem) {
-        if (stem.empty()) {
-            return false;
-        }
-        const fs::path file = fs::path("viewmodels") / (std::string(stem) + ".pack");
-        for (auto dir = data_root; !dir.empty(); dir = dir.parent_path()) {
-            std::error_code ec;
-            if (fs::is_regular_file(av::pack_root(dir) / file, ec)) {
-                return true;
-            }
-            if (av::FileLayers::from_content(dir).resolve(fs::path("content") / file)) {
-                return true;
-            }
-            if (dir == dir.root_path()) {
-                break;
-            }
-        }
+    if (skin_id.empty()) {
         return false;
-    };
-    return check_name(skin_id) || (!family.empty() && check_name(family));
+    }
+    const fs::path file = fs::path("viewmodels") / (std::string(skin_id) + ".pack");
+    for (auto dir = data_root; !dir.empty(); dir = dir.parent_path()) {
+        std::error_code ec;
+        if (fs::is_regular_file(av::pack_root(dir) / file, ec)) {
+            return true;
+        }
+        if (av::FileLayers::from_content(dir).resolve(fs::path("content") / file)) {
+            return true;
+        }
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    return false;
 }
 
 }
@@ -58,7 +54,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                 break;
             }
         }
-        item.has_pack = has_viewmodel_pack(data_root, item.id, item.family);
+        item.has_pack = has_viewmodel_pack(data_root, item.id);
         weapon.skins.push_back(std::move(item));
     };
 
@@ -166,7 +162,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                         if (std::ranges::any_of(it->skins, [&](const SkinItem& s) { return s.id == id; })) {
                             continue;
                         }
-                        if (!has_viewmodel_pack(data_root, id, family)) {
+                        if (!has_viewmodel_pack(data_root, id)) {
                             continue;
                         }
                         SkinItem item;
