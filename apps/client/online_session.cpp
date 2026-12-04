@@ -1,4 +1,5 @@
 #include "online_session.hpp"
+#include "combat_report.hpp"
 #include "drill_session.hpp"
 #include "map_session.hpp"
 
@@ -701,7 +702,8 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             }
             break;
         case av::net::DuelPhase::complete:
-            scene_fade_hold_ = false;
+            // The last scene keeps its fade until the match summary replaces the world.
+            if (snapshot.duel->nextFreeze) scene_fade_hold_ = true;
             break;
         default:
             break;
@@ -764,7 +766,8 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             const auto slot = snapshot.players[foley->seat].weapon.slot;
             positioned(cue, slot ? slot_weapon(int(slot) - 1) : start_weapon(), foley->position);
         } else if (const auto* hit = std::get_if<HitEvent>(&event.payload);
-                   hit && hit->damage && (snapshot.duel || event.tick > combat_life_ended_)) {
+                   hit && hit->damage && event.generation == snapshot.generation &&
+                   event.tick > combat_life_ended_) {
             combat_participant_.record(hit->shooter == seat, static_cast<av::sim::HitZone>(hit->zone),
                                        hit->damage / 100.0);
             if (hit->victim == seat) {
@@ -950,8 +953,8 @@ SessionPresentation OnlineSession::presentation(
             row.player_name = !opponent_name_.empty() ? opponent_name_ :
                 connection_.bot || connection_.local ? "Bot" : "Opponent";
             if (snapshot.duel) {
-                row.agent_id = "kayo";
-                row.agent_name = "KAY/O";
+                row.agent_id = std::string(duel_agent_id);
+                row.agent_name = combat_display_name(row.agent_id);
                 row.damage_dealt = snapshot.duel->result.damage[seat] / 100.0;
                 row.damage_taken = snapshot.duel->result.damage[1 - seat] / 100.0;
             }

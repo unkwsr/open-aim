@@ -121,12 +121,7 @@ void PlayerScreens::update_combat_report()
     const auto& r = menus_.combat_report();
     set_text(document_, "cr-killer-agent", markup(r.killer_agent_name));
     set_text(document_, "cr-killer-name", markup(r.killer_player_name));
-    if (r.active && std::ranges::any_of(r.opponents, &CombatParticipantReport::is_killer)) {
-        set_text(document_, "cr-killer-hp",
-                 std::format("{} HP / {} Armor left", r.killer_health, r.killer_armor));
-    } else {
-        set_text(document_, "cr-killer-hp", "");
-    }
+    set_text(document_, "cr-killer-hp", markup(combat_killer_status(r)));
     set_text(document_, "cr-killer-weapon", markup(r.killer_weapon_name));
 
     const bool has_decal = has_asset("/ui/hud/combat_report/decal_corner.png");

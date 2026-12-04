@@ -544,7 +544,8 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                     killer_id_ = shot.id;
                     row.is_killer = true;
                     const auto bot = std::ranges::find(round_.bots(), shot.id, &DrillBot::id);
-                    combat_report_.set_killer(row, bot == round_.bots().end() ? 0 : bot->health, 0);
+                    combat_report_.set_killer(row, bot == round_.bots().end() ? 0 : bot->health,
+                                              bot == round_.bots().end() ? 0 : bot->armor);
                 }
             }
         }

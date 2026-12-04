@@ -649,6 +649,72 @@ TEST_CASE("An outgrown event history sends full snapshot state and only retained
     CHECK(events.back().id == events.front().id + events.size() - 1);
 }
 
+TEST_CASE("Reconnect replay from an earlier Duel scene never reaches take_events")
+{
+    struct ReplayDuel final : RoomSimulation {
+        DuelState state;
+        PlayerStates players;
+        std::vector<EventPayload> pending;
+        PlayerStates step(Tick tick, const std::array<PlayerMove, roomCapacity>& moves) override
+        {
+            pending.clear();
+            state.round = tick >= 3 ? 2 : 1;
+            state.phase = DuelPhase::fight;
+            state.deadline = tick + 1000;
+            state.mapGeneration = 1;
+            for (std::size_t i = 0; i < players.size(); ++i) {
+                players[i] = moves[i].id ? PlayerState{moves[i].id, static_cast<double>(tick), 0}
+                                         : PlayerState{};
+            }
+            pending.emplace_back(HitEvent{static_cast<std::uint32_t>(tick), 1, 0,
+                static_cast<std::uint8_t>(av::sim::HitZone::body), 100, 0, {0, 0, 0}, {0, 0, 0}});
+            return players;
+        }
+        Hitboxes hitboxes(const PlayerStates&) const override { return {}; }
+        std::uint64_t fire(const PlayerMove&, av::sim::ShotInput, const Hitboxes&) override
+        {
+            return 0;
+        }
+        std::span<const EventPayload> events() const override { return pending; }
+        void personalize(Snapshot& view, std::size_t) const override { view.duel = state; }
+        const DuelState* duel_state() const override { return &state; }
+    };
+    Exchange net(1, [](auto, auto) { return std::make_unique<ReplayDuel>(); });
+    const auto room = net.create(net.create_request(0), 0);
+    const UdpEndpoint host{10, 9000};
+    const auto token = issue_token(net.secret, room, 1030);
+    Client client(token, predict_placeholder_move);
+    const auto key = session_key(net.join(client, host, 1), token);
+    std::string resumed;
+    for (Tick tick = 1; tick <= 5; ++tick) {
+        net.rooms.step(tick, [&](UdpEndpoint endpoint, std::string_view bytes) {
+            if (endpoint == host) resumed = bytes;
+        });
+    }
+    REQUIRE_FALSE(resumed.empty());
+    Header header;
+    Reader body({});
+    REQUIRE(open(Kind::snapshot, resumed, key, header, body));
+    EventBatch decoded;
+    REQUIRE(decode_snapshot(body, SnapshotHistory{}, &decoded));
+    REQUIRE(decoded.events.size() == 6);
+    CHECK(decoded.events.front().generation == 1);
+    CHECK(decoded.events.back().generation == 2);
+    client.receive(resumed, 5);
+    REQUIRE(client.latest().duel);
+    CHECK(client.latest().generation == 2);
+    const auto events = client.take_events(5);
+    REQUIRE(events.size() == 4);
+    int hits = 0;
+    for (const auto& event : events) {
+        if (!std::holds_alternative<HitEvent>(event.payload)) continue;
+        ++hits;
+        CHECK(event.generation == 2);
+        CHECK(event.tick >= 3);
+    }
+    CHECK(hits == 2);
+}
+
 TEST_CASE("Network stats use recent ack RTTs and count snapshot gaps after reordering")
 {
     using namespace std::chrono_literals;

@@ -17,6 +17,7 @@ struct DrillBot {
     double scale = 1;
     double crouch = 0;
     double health = 0;
+    double armor = 0;
     bool alive = true;
     bool visible = true;
     std::uint64_t bornTick = 0;

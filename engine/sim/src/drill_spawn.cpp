@@ -135,7 +135,8 @@ Bot make_bot(const SceneActor& actor, std::string_view spawner, std::uint32_t id
                                          ? 0 : frame.settings.botHealth);
     bot.homeYaw = yaw;
     bot.view = {id, actor.id, spawner, &actor.body, position, position, {},
-                yaw, 1, 0, bot.fullHealth, true, true, static_cast<std::uint64_t>(frame.tick)};
+                yaw, 1, 0, bot.fullHealth, actor.armor.value_or(0), true, true,
+                static_cast<std::uint64_t>(frame.tick)};
     return bot;
 }
 

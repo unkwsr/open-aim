@@ -2,6 +2,7 @@
 
 #include "av/sim/weapons.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <string>
@@ -9,6 +10,9 @@
 #include <vector>
 
 namespace aimval {
+
+// Every Duel opponent uses the KAY/O rig. The renderer and the combat report share this id.
+inline constexpr std::string_view duel_agent_id = "kayo";
 
 struct CombatHitBreakdown {
     int head{0};
@@ -64,12 +68,23 @@ struct CombatReport {
         killer_agent_name = opponent.agent_name;
         killer_weapon_id = opponent.weapon_id;
         killer_weapon_name = opponent.weapon_name;
-        killer_health = static_cast<int>(std::ceil(health));
-        killer_armor = static_cast<int>(std::ceil(armor));
+        // A simultaneous kill reports zero health. Keep the killer block readable.
+        killer_health = static_cast<int>(std::max(1L, std::lround(health)));
+        killer_armor = static_cast<int>(std::max(0L, std::lround(armor)));
     }
 
     bool operator==(const CombatReport&) const = default;
 };
+
+[[nodiscard]] inline std::string combat_killer_status(const CombatReport& report)
+{
+    if (!report.active) return {};
+    const bool killer = std::ranges::any_of(report.opponents,
+                                            &CombatParticipantReport::is_killer);
+    if (!killer) return report.killer_player_name;
+    return std::to_string(report.killer_health) + " HP / " +
+        std::to_string(report.killer_armor) + " Armor left";
+}
 
 [[nodiscard]] inline std::string combat_display_name(std::string_view id)
 {
