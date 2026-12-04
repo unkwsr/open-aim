@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <numbers>
+#include <stdexcept>
 
 namespace {
 
@@ -378,4 +379,20 @@ TEST_CASE("Movement overrides inherit omitted nested keys and weapon speeds")
     CHECK(rules.interpolate(player, player, 1).eye.y == 1.9);
     player.crouchAmount = 1;
     CHECK(rules.interpolate(player, player, 1).eye.y == doctest::Approx(1.35));
+}
+
+TEST_CASE("Named movement rulesets select upstream or the Valorant calibration")
+{
+    const auto rulesets = fs::path(AV_TEST_SOURCE) / "data/rulesets";
+    const auto valorant = MovementRules::load_ruleset(rulesets, "valorant");
+    const auto upstream = MovementRules::load_ruleset(rulesets, "upstream");
+    CHECK_FALSE(valorant.min_friction_while_moving());
+    CHECK(upstream.min_friction_while_moving());
+
+    const auto world = flat_world();
+    const auto valorantRamp = run_from_rest(valorant, 16, world);
+    const auto upstreamRamp = run_from_rest(upstream, 16, world);
+    CHECK(ground_speed(valorantRamp) > ground_speed(upstreamRamp));
+    CHECK_THROWS_AS(static_cast<void>(MovementRules::load_ruleset(rulesets, "bogus")),
+                    std::invalid_argument);
 }

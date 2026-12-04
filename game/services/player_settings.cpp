@@ -81,6 +81,10 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "duelWeapon", value.duel_weapon);
     read_range(doc, "duelBotRank", value.duel_bot_rank, 0, 8);
     read_range(doc, "duelColor", value.duel_color, 0, 7);
+    read(doc, "movementRuleset", value.movement_ruleset);
+    if (!valid_movement_ruleset(value.movement_ruleset)) {
+        value.movement_ruleset = "valorant";
+    }
     read(doc, "kayoTint", value.kayo_tint);
     read_range(doc, "enemy_highlight", value.enemy_highlight, 0, 3);
     read_range(doc, "volume", value.volume, 0.f, 1.f);
@@ -150,6 +154,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"duelMap", value.duel_map}, {"duelWeapon", value.duel_weapon},
         {"duelBotRank", value.duel_bot_rank},
         {"duelColor", value.duel_color},
+        {"movementRuleset", value.movement_ruleset},
         {"kayoTint", value.kayo_tint},
         {"enemy_highlight", value.enemy_highlight},
         {"favorites", value.favorites}, {"crosshair", value.crosshair}, {"binds", value.binds},

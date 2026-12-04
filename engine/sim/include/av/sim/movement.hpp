@@ -86,9 +86,15 @@ public:
     // An override recursively replaces only the keys it supplies.
     [[nodiscard]] static MovementRules load(const std::filesystem::path& upstream,
                                             const std::filesystem::path& overrides = {});
+    // "upstream" loads upstream.json. "valorant" applies valorant.json over it.
+    // Any other name is rejected so a damaged setting cannot change movement silently.
+    [[nodiscard]] static MovementRules load_ruleset(const std::filesystem::path& rulesets,
+                                                    std::string_view name);
     [[nodiscard]] static MovementRules from_json(const nlohmann::json& doc);
 
     [[nodiscard]] double weapon_run_speed(std::string_view id) const;
+    // Readable rule value so settings and tests can confirm the selected ruleset.
+    [[nodiscard]] bool min_friction_while_moving() const { return minFrictionWhileMoving_; }
     [[nodiscard]] const Capsule& capsule() const { return capsule_; }
     [[nodiscard]] ViewAngles mouse_look(ViewAngles view, double dx, double dy,
                                         double sensitivity) const;

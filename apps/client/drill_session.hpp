@@ -153,7 +153,7 @@ struct SessionPresentation {
 class DrillSession {
 public:
     DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
-                 std::string agent = "jett");
+                 std::string agent = "jett", std::string movement_ruleset = "valorant");
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
     void advance(double elapsed, DrillAudio* audio);
@@ -168,6 +168,7 @@ public:
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
     [[nodiscard]] const av::sim::DrillResult& result() const { return round_.result(); }
+    [[nodiscard]] const av::sim::MovementRules& movement() const { return movement_; }
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }

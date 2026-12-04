@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <string_view>
 
 namespace aimval {
 
@@ -38,6 +39,8 @@ struct PlayerSettings {
     std::string duel_weapon{"vandal"};
     int duel_bot_rank{};
     int duel_color{};
+    // "valorant" applies data/rulesets/valorant.json over upstream movement.
+    std::string movement_ruleset{"valorant"};
     bool kayo_tint{true};
     std::filesystem::path profile_directory;
     // 0 = Red (Default), 1 = Purple (Tritanopia), 2 = Yellow (Deuteranopia), 3 = Yellow (Protanopia).
@@ -52,6 +55,11 @@ inline constexpr int network_buffering_ticks(int mode)
     if (mode == 1) return 2;
     if (mode == 2) return 4;
     return 1;
+}
+
+[[nodiscard]] inline bool valid_movement_ruleset(std::string_view name)
+{
+    return name == "valorant" || name == "upstream";
 }
 
 std::filesystem::path player_settings_path();

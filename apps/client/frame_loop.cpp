@@ -1152,7 +1152,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto chosen = menus->selected();
                         const int rank = menus->settings().rank;
                         load_off_window_thread([&] {
-                            drill.emplace(root, chosen, rank, menus->ui_prefs().agent);
+                            drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
+                                          player_settings().movement_ruleset);
                             preload_viewmodels(*drill);
                             active_skin = drill_skin.id;
                             if (!drill_draw) {

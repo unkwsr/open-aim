@@ -32,6 +32,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.duel_weapon = "random-Mid";
     settings.duel_bot_rank = 6;
     settings.duel_color = 5;
+    settings.movement_ruleset = "upstream";
     settings.enemy_highlight = 2;
     settings.favorites = {"drill-one"};
     settings.crosshair["centerDot"] = true;
@@ -58,12 +59,13 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(loaded.duel_weapon == "random-Mid");
     CHECK(loaded.duel_bot_rank == 6);
     CHECK(loaded.duel_color == 5);
+    CHECK(loaded.movement_ruleset == "upstream");
     CHECK(loaded.enemy_highlight == 2);
     CHECK(loaded.favorites == settings.favorites);
     CHECK(loaded.crosshair == settings.crosshair);
     CHECK(loaded.binds.at("jump") == settings.binds.at("jump"));
     CHECK(loaded.binds.at("exit") == defaults.binds.at("exit"));
-    std::ofstream(path) << R"({"sensitivity":"bad","cap":-1,"enemy_highlight":5,"duelColor":9,"binds":{"jump":[-1]}})";
+    std::ofstream(path) << R"({"sensitivity":"bad","cap":-1,"enemy_highlight":5,"duelColor":9,"movementRuleset":"bogus","binds":{"jump":[-1]}})";
     const auto damaged = load_player_settings(path, defaults);
     CHECK(damaged.sensitivity == defaults.sensitivity);
     CHECK(damaged.cap == defaults.cap);
@@ -71,6 +73,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(damaged.duel_weapon == defaults.duel_weapon);
     CHECK(damaged.duel_bot_rank == defaults.duel_bot_rank);
     CHECK(damaged.duel_color == defaults.duel_color);
+    CHECK(damaged.movement_ruleset == defaults.movement_ruleset);
     CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
 }
@@ -138,6 +141,7 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     const auto old = load_player_settings(path, {});
     CHECK(old.anti_aliasing == 0);
     CHECK(old.anisotropic_filtering == 1);
+    CHECK(old.movement_ruleset == "valorant");
     CHECK_FALSE(old.valorant_lighting);
     CHECK(old.skybox);
     CHECK(old.limit_fps_background);
