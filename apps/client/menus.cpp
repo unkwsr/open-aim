@@ -556,14 +556,37 @@ void Menus::duel_lobby_action(std::string_view action, const std::string& value)
         }
         party_command = {{"op", "list"}};
     } else if (action == "host") {
-        party_command = {{"op", "host"}, {"map", room_request.map}, {"name", duel_name}};
+        party_command = {{"op", "host"}, {"map", room_request.map}, {"name", duel_name},
+                         {"color", settings_.duel_color}};
         if (!room_request.weapon.empty()) party_command["weapon"] = room_request.weapon;
     } else if (action == "join") {
         if (value.empty()) {
             error("Enter a room code");
             return;
         }
-        party_command = {{"op", "join"}, {"code", value}, {"name", duel_name}};
+        party_command = {{"op", "join"}, {"code", value}, {"name", duel_name},
+                         {"color", settings_.duel_color}};
+    } else if (action == "color") {
+        int picked = settings_.duel_color;
+        try {
+            picked = std::stoi(value);
+        } catch (...) {
+            return;
+        }
+        if (picked < 0 || picked > 7) return;
+        settings_.duel_color = picked;
+        duel_own_color = picked;
+        save();
+        if (party_state.is_null()) {
+            refresh_party();
+            return;
+        }
+        const auto& players = party_state.at("players");
+        const auto me = std::ranges::find_if(players, [](const auto& p) { return p.at("you") == true; });
+        const bool ready = me != players.end() && me->at("ready") == true;
+        party_command = {{"op", "update"}, {"code", party_state.at("code")},
+                         {"ticket", party_state.at("ticket")}, {"name", duel_name},
+                         {"color", settings_.duel_color}, {"ready", ready}};
     } else {
         if (party_state.is_null()) return;
         party_command = {{"code", party_state.at("code")}, {"ticket", party_state.at("ticket")}};
@@ -575,6 +598,7 @@ void Menus::duel_lobby_action(std::string_view action, const std::string& value)
             const bool ready = me != players.end() && me->at("ready") == true;
             party_command["op"] = "update";
             party_command["name"] = value;
+            party_command["color"] = settings_.duel_color;
             party_command["ready"] = action == "ready" ? !ready : ready;
         }
     }

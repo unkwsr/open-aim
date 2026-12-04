@@ -85,6 +85,8 @@ public:
     RoomRequest room_request;
     nlohmann::json party_command, party_state, servers;
     std::string duel_name{"Player"};
+    int duel_own_color{};
+    int duel_opponent_color{1};
     void duel_lobby_action(std::string_view action, const std::string& value = {});
     void refresh_party();
     void copy_match_code();

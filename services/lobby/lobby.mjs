@@ -151,9 +151,17 @@ export function createLobby({
         }
     }
 
-    function addPlayer(entry, name) {
+    function validColor(value) {
+        if (value === undefined) return 0;
+        if (!Number.isInteger(value) || value < 0 || value > 7) {
+            throw new RequestError(400, 'Invalid player color');
+        }
+        return value;
+    }
+
+    function addPlayer(entry, name, color = 0) {
         const ticket = randomBytes(16).toString('hex');
-        entry.players.set(ticket, { name, ready: false, until: now() + seatLeaseMs });
+        entry.players.set(ticket, { name, color, ready: false, until: now() + seatLeaseMs });
         return ticket;
     }
 
@@ -203,7 +211,7 @@ export function createLobby({
             code = nextCode();
             entry = { map: body.map, mode: 'duels', weapon: body.weapon ?? 'vandal',
                 scenes: body.scenes ?? 0, players: new Map() };
-            ticket = addPlayer(entry, name);
+            ticket = addPlayer(entry, name, validColor(body.color));
             codes.set(code, entry);
         } else {
             code = roomCode(body);
@@ -222,7 +230,7 @@ export function createLobby({
                 if (entry.players.size >= 2 || entry.room || entry.launching) {
                     throw new RequestError(409, 'Duel lobby is full or has started');
                 }
-                ticket = addPlayer(entry, name);
+                ticket = addPlayer(entry, name, validColor(body.color));
             } else {
                 ticket = body.ticket;
                 const player = entry.players?.get(ticket);
@@ -256,6 +264,9 @@ export function createLobby({
                         throw new RequestError(400, 'Invalid ready state');
                     }
                     player.name = name;
+                    if (body.color !== undefined) {
+                        player.color = validColor(body.color);
+                    }
                     player.ready = body.ready;
                     if (entry.players.size === 2 && [...entry.players.values()].every(p => p.ready)) {
                         const { map, mode, weapon, scenes } = entry;
@@ -277,7 +288,7 @@ export function createLobby({
             started: !!entry.room,
             host: entry.players.keys().next().value === ticket,
             players: [...entry.players].map(([seat, p]) =>
-                ({ name: p.name, ready: p.ready, you: seat === ticket })) };
+                ({ name: p.name, color: p.color ?? 0, ready: p.ready, you: seat === ticket })) };
     }
 
     function updateRoom(code, entry, report) {

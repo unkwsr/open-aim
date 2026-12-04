@@ -186,8 +186,8 @@ test('stages a discoverable duel and opens the game room only after both seats a
     await from(host, 'update', { name: 'New host', ready: true });
     assert.equal(active.size, 0);
     assert.deepEqual((await from(guest, 'poll'))[1].players, [
-        { name: 'New host', ready: true, you: false },
-        { name: 'Guest', ready: false, you: true }
+        { name: 'New host', color: 0, ready: true, you: false },
+        { name: 'Guest', color: 0, ready: false, you: true }
     ]);
     await from(guest, 'leave');
     assert.equal((await from(host, 'poll'))[1].players[0].ready, false);
@@ -400,4 +400,38 @@ test('createRoom and POST /rooms return 503 No playable scenes on this map on AV
     const [status, body] = await call('/rooms', { map: 'ascent', mode: 'duels' });
     assert.equal(status, 503);
     assert.deepEqual(body, { error: 'No playable scenes on this map' });
+});
+
+test('duel lobby seat color round-trips through host, join (same color allowed), and update', async t => {
+    const { call } = await fixture(t);
+    const [hostStatus, hosted] = await call('/party', {
+        op: 'host', map: 'ascent', name: 'Host', color: 2
+    });
+    assert.equal(hostStatus, 200);
+    assert.equal(hosted.players[0].color, 2);
+
+    const [badStatus] = await call('/party', {
+        op: 'join', code: hosted.code, name: 'Guest', color: 9
+    });
+    assert.equal(badStatus, 400);
+
+    // Same color allowed on join.
+    const [joinStatus, joined] = await call('/party', {
+        op: 'join', code: hosted.code, name: 'Guest', color: 2
+    });
+    assert.equal(joinStatus, 200);
+    assert.equal(joined.players.length, 2);
+    assert.deepEqual(joined.players.map(p => p.color), [2, 2]);
+
+    const [updateStatus, updated] = await call('/party', {
+        op: 'update', code: hosted.code, ticket: joined.ticket, name: 'Guest', color: 5, ready: false
+    });
+    assert.equal(updateStatus, 200);
+    assert.deepEqual(updated.players.map(p => p.color), [2, 5]);
+
+    const [pollStatus, polled] = await call('/party', {
+        op: 'poll', code: hosted.code, ticket: hosted.ticket
+    });
+    assert.equal(pollStatus, 200);
+    assert.deepEqual(polled.players.map(p => p.color), [2, 5]);
 });

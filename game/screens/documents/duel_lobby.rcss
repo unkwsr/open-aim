@@ -15,8 +15,14 @@
 .duel-seat, .server-row, .server-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px; }
 .duel-seat { justify-content: space-between; min-height: 28px; }
 .duel-seat + .duel-seat, .server-row + .server-row { margin-top: 4px; }
-.duel-seat-name { min-width: 0; overflow: hidden; white-space: nowrap; }
+.duel-seat-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .duel-seat-state { flex-shrink: 0; }
+.duel-swatch { display: inline-block; width: 12px; height: 12px; flex-shrink: 0; }
+.duel-colors { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.duel-color-btn { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 12px; }
+.duel-preview { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 4px; }
+.duel-preview-icon { width: 36px; height: 36px; }
+.duel-preview-info strong { display: block; font-size: 14px; }
 .server-head { font-size: 13px; padding-right: 96px; }
 .server-head span:first-child, .server-map { flex: 1; min-width: 0; }
 .server-head span:last-child, .server-count { width: 64px; text-align: center; }

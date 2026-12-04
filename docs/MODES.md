@@ -209,7 +209,8 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | FPS presets | Shared | Shared | Shared | Shared | Shared |
 | Limit FPS in background | Shared | Shared | Shared | Shared | Shared |
 | Max FPS in background | Shared | Shared | Shared | Shared | Shared |
-| Enemy highlight color | Shared | Shared | Shared | Shared | Shared |
+| Enemy highlight color (Red, Purple, Yellow Deuteranopia, Yellow Protanopia) | Shared | Shared | Shared | Shared | Shared |
+| KAY/O Glitched team color (lobby seat, 1P arms, 3P opponent) | N/A (drills use agent picker) | N/A (Creator uses agent picker) | Shared (1P arms use current rig until step 22) | Shared (1P arms use current rig until step 22) | N/A (PvP rooms use default rig) |
 | NVIDIA Reflex (supported GPUs) | Shared | Shared | Shared | Shared | Shared |
 | Pipeline | Shared | Shared | Shared | Shared | Shared |
 | Valorant lighting | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models |

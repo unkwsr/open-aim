@@ -124,6 +124,10 @@ Options parse(int argc, wchar_t** argv)
             result.map_video.anisotropy = value;
         } else if (flag == L"--valorant-lighting") {
             result.map_video.valorant_lighting = true;
+        } else if (flag == L"--no-kayo-tint") {
+            result.online.kayo_tint = false;
+        } else if (flag == L"--upstream-highlight") {
+            result.online.upstream_highlight = true;
         } else if (flag == L"--no-skybox") {
             result.map_video.skybox = false;
         } else if (flag == L"--msaa") {

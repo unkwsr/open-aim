@@ -503,15 +503,26 @@ void PlayerScreens::update_duel_lobby()
     set_text(document_, "match-code", markup(lobby.at("code").get<std::string>()));
     const auto& players = lobby.at("players");
     set_text(document_, "duel-count", std::format("{}/2 players", players.size()));
+    static constexpr std::array<const char*, 8> color_names{
+        "Purple", "Blue", "Cyan", "Green", "Yellow", "Orange", "Pink", "Red"};
+    static constexpr std::array<const char*, 8> color_hexes{
+        "#B35DFF", "#3DA4F6", "#2EC6D3", "#89CA63", "#DECB37", "#EA8F5B", "#D780DC", "#ED499D"};
     std::string roster;
     bool ready = false;
+    int own_color = std::clamp(menus_.settings_.duel_color, 0, 7);
     for (const auto& player : players) {
         const bool you = player.at("you") == true;
         const bool member_ready = player.at("ready") == true;
-        if (you) ready = member_ready;
+        const int seat_color = std::clamp(player.value("color", 0), 0, 7);
+        if (you) {
+            ready = member_ready;
+            own_color = seat_color;
+        }
         roster += std::format(
-            "<div class='duel-seat es-raised'><span class='duel-seat-name'>{}{}</span>"
+            "<div class='duel-seat es-raised'><span class='duel-seat-name'>"
+            "<span class='duel-swatch' style='background-color: {};'></span>{}{}</span>"
             "<span class='duel-seat-state {}'>{}</span></div>",
+            color_hexes[seat_color],
             markup(player.at("name").get<std::string>()), you ? " (you)" : "",
             member_ready ? "es-green" : "es-muted", member_ready ? "Ready" : "Not ready");
     }
@@ -519,6 +530,18 @@ void PlayerScreens::update_duel_lobby()
         roster += "<div class='duel-seat es-stage es-muted'>Open slot</div>";
     }
     set_text(document_, "duel-roster", roster);
+    std::string colors_markup;
+    for (int i = 0; i < 8; ++i) {
+        colors_markup += std::format(
+            "<button action='duel-color' index='{}' class='es-control duel-color-btn {}'>"
+            "<span class='duel-swatch' style='background-color: {};'></span>{}</button>",
+            i, own_color == i ? "es-red-wash" : "", color_hexes[i], color_names[i]);
+    }
+    set_text(document_, "duel-colors", colors_markup);
+    set_text(document_, "duel-preview", std::format(
+        "<img class='duel-preview-icon' src='/ui/hud/combat_report/agent_kayo.png' style='border: 2px solid {};'/>"
+        "<div class='duel-preview-info'><strong>KAY/O</strong><span class='es-soft'>{}</span></div>",
+        color_hexes[own_color], color_names[own_color]));
     set_text(document_, "party-ready", ready ? "Unready" : "Ready");
 }
 
@@ -1085,6 +1108,11 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
         if (!menus_.party_state.is_null()) menus_.copy_match_code();
     } else if (action == "leave-party") {
         menus_.duel_lobby_action("leave");
+    } else if (action == "duel-color") {
+        const int index = element->GetAttribute<int>("index", -1);
+        if (index >= 0 && index <= 7) {
+            menus_.duel_lobby_action("color", std::to_string(index));
+        }
     } else if (action == "save-name" || action == "ready-party") {
         auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"));
         if (field) {

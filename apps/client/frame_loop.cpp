@@ -895,6 +895,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         menus->error(party_operation == "leave" ? "" : "Duel lobby closed");
                     } else if (response.value("legacy", false) || response.value("started", false)) {
                         if (menus->party_command.is_null() || menus->party_command.at("op") != "leave") {
+                            if (response.contains("players") && response["players"].is_array()) {
+                                for (const auto& player : response.at("players")) {
+                                    const int seat_color = std::clamp(player.value("color", 0), 0, 7);
+                                    if (player.value("you", false)) menus->duel_own_color = seat_color;
+                                    else menus->duel_opponent_color = seat_color;
+                                }
+                            }
                             menus->party_command = nullptr;
                             menus->room_request = {response.at("code").get<std::string>()};
                             menus->room_request.ticket = response.value("ticket", std::string{});
@@ -902,8 +909,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     } else {
                         for (const auto& player : response.at("players")) {
+                            const int seat_color = std::clamp(player.value("color", 0), 0, 7);
                             if (player.at("you") == true) {
                                 menus->duel_name = player.at("name").get<std::string>();
+                                menus->duel_own_color = seat_color;
+                            } else {
+                                menus->duel_opponent_color = seat_color;
                             }
                         }
                         if (menus->party_state != response) {
@@ -1439,6 +1450,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.network_stats = {network.rttMs, network.packetLossPercent,
                 menus->settings().show_network_rtt, menus->settings().show_packet_loss};
             frame.weapon = online->weapon_view(alpha);
+            if (snapshot.duel) {
+                frame.weapon.team_tint = options.online.kayo_color
+                    ? *options.online.kayo_color
+                    : (!menus->room_request.bot.empty()
+                        ? menus->settings().duel_color
+                        : menus->duel_own_color);
+                frame.weapon.tint_enabled = options.online.kayo_tint && menus->settings().kayo_tint;
+            }
             const auto remote = ready ? online->remote_view() : std::nullopt;
             presentation.emplace(online->presentation(frame.map_camera, remote));
             if (remote) {
@@ -1452,10 +1471,22 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (drill_draw->has_agents()) {
                     // The agent rig uses the drill actor's +Z forward convention.
                     const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
+                    const bool is_duel = snapshot.duel.has_value();
                     av::agents::Instance agent{1, snapshot.duel ? snapshot.duel->round : 0,
-                        glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch), {},
+                        glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch),
+                        is_duel ? std::string_view("kayo") : std::string_view{},
                         "stand", online->weapon()};
-                    agent.outline_color = static_cast<unsigned>(menus->settings().enemy_highlight);
+                    agent.outline_color = static_cast<unsigned>(
+                        options.online.highlight.value_or(menus->settings().enemy_highlight));
+                    agent.upstream_highlight = options.online.upstream_highlight;
+                    if (is_duel) {
+                        agent.team_tint = options.online.kayo_color
+                            ? *options.online.kayo_color
+                            : (!menus->room_request.bot.empty()
+                                ? (menus->settings().duel_color + 1) % 8
+                                : menus->duel_opponent_color);
+                        agent.tint_enabled = options.online.kayo_tint && menus->settings().kayo_tint;
+                    }
                     place_agent_head(agent, shapes);
                     frame.agents.push_back(agent);
                 } else {

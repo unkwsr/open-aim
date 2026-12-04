@@ -18,6 +18,9 @@
             <div id="duel-map" class="duel-map es-raised"></div>
             <div class="duel-players">
                 <div id="duel-roster"></div>
+                <label>KAY/O color</label>
+                <div id="duel-colors" class="duel-colors"></div>
+                <div id="duel-preview" class="duel-preview es-raised"></div>
                 <label for="duel-name">Display name</label>
                 <div class="duel-actions duel-name">
                     <input id="duel-name" class="es-input" type="text" maxlength="24"/>
