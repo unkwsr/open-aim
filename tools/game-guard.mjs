@@ -24,6 +24,10 @@ for (const line of out.split(/\r?\n/)) {
     found.push(`${path.win32.basename(file)} (pid ${pid})`);
   }
 }
+if (found.length && process.env.AIMVAL_IGNORE_GAME === "1") {
+  console.log("Ignoring running game (AIMVAL_IGNORE_GAME=1): " + [...new Set(found)].join(", "));
+  process.exit(0);
+}
 if (found.length) {
   console.log("GAME RUNNING: " + [...new Set(found)].join(", ") + ". Do not launch or close windows.");
   process.exit(1);
