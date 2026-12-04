@@ -34,6 +34,8 @@ struct UpdateControl {
     std::atomic<bool> override_wait{};
     std::atomic<bool> cancelled{};
     std::atomic<bool> waiting{};
+    std::atomic<unsigned> waiting_for_aimval{};
+    std::atomic<bool> shared_import{};
 
     bool pause_for_valorant(bool headless = false);
 
@@ -45,6 +47,8 @@ private:
 };
 
 inline constexpr auto update_wait_message = L"VALORANT is running. Updates wait until it closes.";
+inline constexpr auto aimval_wait_message = L"Close AimVal to continue updating.";
+inline constexpr auto import_wait_message = L"Play is available after the content import finishes.";
 using Progress = std::function<void(std::wstring, int)>;
 std::wstring wide(std::string_view value);
 std::string utf8(std::wstring_view value);
@@ -80,6 +84,6 @@ void play(const Options& options);
 void finish_setup(const Options& options);
 void open_launcher(const Options& options);
 void uninstall(const Options& options);
-int run_window(Options options, bool setup);
+bool run_window(Options& options, bool setup, std::string_view verification_key = public_key());
 int distribution_main(bool setup);
 }

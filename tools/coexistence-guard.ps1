@@ -12,7 +12,8 @@ $snapshotLines = @(
     'for (BOOL found = Process32FirstW(snapshot, &process); found;',
     'found = Process32NextW(snapshot, &process)) {'
 )
-$writeOperation = '(?:\b(?:w?ofstream|w?fstream|_?w?fopen(?:_s)?|_wopen|CreateFile(?:[AW]|2)?|WriteFile|' +
+$writeOperation = '(?:\b(?:w?ofstream|basic_ofstream|w?fstream|_?w?fopen(?:_s)?|_wfsopen|_?w?freopen(?:_s)?|' +
+    '_wopen|CreateFile(?:[AW]|2)?|WriteFile|ReplaceFile[AW]|CreateHardLink[AW]|SetFileAttributes[AW]|' +
     'WriteAll(?:Text|Bytes)|writeFile(?:Sync)?|copyFile(?:Sync)?|CopyFile(?:Ex)?[AW]|CopyFile2|copy_file|resize_file|' +
     'MoveFile(?:Ex)?[AW]?|DeleteFile[AW]?|rename(?:Sync)?|remove(?:_all|Sync)?|unlink(?:Sync)?|' +
     'appendFile(?:Sync)?|createWriteStream|create_director(?:y|ies)|mkdir(?:Sync)?|' +
@@ -49,6 +50,12 @@ $reject = @(
     '_wopen(L"VALORANT/file", _O_WRONLY);'
     'CreateFile2(L"Riot Games/file", GENERIC_WRITE, 0, OPEN_EXISTING, nullptr);'
     'fs::resize_file("VALORANT/file", 0);'
+    '_wfsopen(L"VALORANT/file", L"wb", _SH_DENYNO);'
+    'freopen("Riot Games/file", "wb", stdout);'
+    'std::basic_ofstream<wchar_t> file(L"VALORANT/file");'
+    'ReplaceFileW(L"Riot Games/file", source, nullptr, 0, nullptr, nullptr);'
+    'CreateHardLinkW(L"Riot Games/file", source, nullptr);'
+    'SetFileAttributesW(L"VALORANT/file", FILE_ATTRIBUTE_NORMAL);'
     'SHFileOperationW(&SHFILEOPSTRUCTW{0, FO_DELETE, L"Riot Games/file"});'
     'op.pFrom = riotPath; SHFileOperationW(&op);'
     'CreateFileW(L"VALORANT/file", GENERIC_WRITE | GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);'
