@@ -742,8 +742,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     };
 
     // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
-    const auto optional_string = [](const json& obj, std::string_view key,
-                                    std::string fallback = {}) -> std::string {
+    const auto optional_value = []<typename T>(const json& obj, std::string_view key,
+                                               T fallback) -> T {
         if (!obj.is_object()) {
             return fallback;
         }
@@ -751,27 +751,17 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         if (it == obj.end() || it->is_null()) {
             return fallback;
         }
-        return it->get<std::string>();
+        return it->get<T>();
     };
-    const auto optional_bool = [](const json& obj, std::string_view key, bool fallback) -> bool {
-        if (!obj.is_object()) {
-            return fallback;
-        }
-        const auto it = obj.find(key);
-        if (it == obj.end() || it->is_null()) {
-            return fallback;
-        }
-        return it->get<bool>();
+    const auto optional_string = [&](const json& obj, std::string_view key,
+                                     std::string fallback = {}) -> std::string {
+        return optional_value(obj, key, std::move(fallback));
     };
-    const auto optional_float = [](const json& obj, std::string_view key, float fallback) -> float {
-        if (!obj.is_object()) {
-            return fallback;
-        }
-        const auto it = obj.find(key);
-        if (it == obj.end() || it->is_null()) {
-            return fallback;
-        }
-        return it->get<float>();
+    const auto optional_bool = [&](const json& obj, std::string_view key, bool fallback) -> bool {
+        return optional_value(obj, key, fallback);
+    };
+    const auto optional_float = [&](const json& obj, std::string_view key, float fallback) -> float {
+        return optional_value(obj, key, fallback);
     };
     const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
         std::vector<Material> result;
@@ -826,7 +816,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             if (const auto iri_it = settings.find("iridescence");
                 iri_it != settings.end() && iri_it->is_object()) {
                 const auto& iridescence = *iri_it;
-                if (iridescence.value("mode", 1) == 2) {
+                if (optional_value(iridescence, "mode", 1) == 2) {
                     mat.iridescence = {optional_float(iridescence, "minU", .77f),
                                        optional_float(iridescence, "maxU", .83f),
                                        optional_float(iridescence, "sheen", .03f), 2.f};

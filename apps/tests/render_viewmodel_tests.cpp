@@ -360,7 +360,9 @@ TEST_CASE("Viewmodel treats null materialMaps entries as absent")
                 {"map", nullptr}, {"normalMap", nullptr}, {"roughnessMap", nullptr},
                 {"metalnessMap", nullptr}, {"aoMap", nullptr}
             }}},
-            {{"alphaMode", "BLEND"}, {"materialMaps", {
+            {{"alphaMode", "BLEND"},
+             {"iridescence", {{"mode", nullptr}, {"intensity", nullptr}}},
+             {"materialMaps", {
                 {"roughnessMap", nullptr}, {"metalnessMap", nullptr}, {"aoMap", nullptr},
                 {"emissiveMap", nullptr}, {"iridescenceMask", nullptr}, {"iridescenceGradient", nullptr}
             }}}
