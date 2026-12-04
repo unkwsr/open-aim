@@ -1,7 +1,7 @@
 {
   "spatial": {
-    "status": "provisional: Wwise attenuation and elevation settings have not been measured",
-    "range_m": { "enemy": 90, "step": 50, "jump": 25, "land": 30, "reload": 15, "equip": 8 },
+    "status": "movement, reload and equip ranges measured from Wwise curves; enemy gunfire, elevation, occlusion and the cue binding are provisional",
+    "range_m": { "enemy": 90, "step": 52.5, "jump": 32.5, "land": 42.5, "reload": 22.5, "equip": 7.5 },
     "suppressed_fire_range_m": { "ghost": 55, "phantom": 55, "spectre": 55 },
     "elevation_m": 2,
     "above_pitch": 1.08,
@@ -9,7 +9,11 @@
     "occlusion_enabled": false,
     "occluded_gain": 0.55,
     "enemy_equip_enabled": false,
-    "drill_gunfire_linear_falloff": false
+    "drill_gunfire_linear_falloff": false,
+    "reference_falloff": false,
+    "directional_gunfire": false,
+    "direction_angle_deg": 45,
+    "direction_gain": { "toward": 1.0, "beside": 0.8, "away": 0.62 }
   },
   "fallback": {
     "status": "provisional: existing bank clips used until matching stock and third-person sounds are available",

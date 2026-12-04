@@ -1,0 +1,45 @@
+{
+  "status": "local import only: Riot announcer audio is never committed or shipped",
+  "source": "Team Deathmatch and Glitch (Vulcan) Wwise announcer events from the player's own VALORANT install",
+  "language": "en-US",
+  "volume": 0.9,
+  "events": {
+    "session_start": {
+      "line": ""
+    },
+    "first_scene": {
+      "line": "Play_VO_Announcer_MatchStarting",
+      "media": "Announcer.E02.MatchStartingSoon",
+      "source": "Team Deathmatch"
+    },
+    "ten_left": {
+      "line": ""
+    },
+    "last_scene": {
+      "line": ""
+    },
+    "victory": {
+      "line": "Play_VO_Announcer_MatchWin",
+      "media": "Announcer.MatchWin",
+      "source": "Team Deathmatch"
+    },
+    "lead_taken": {
+      "line": ""
+    },
+    "lead_lost": {
+      "line": ""
+    },
+    "tied": {
+      "line": ""
+    },
+    "defeat": {
+      "line": ""
+    },
+    "pause": {
+      "line": ""
+    },
+    "resume": {
+      "line": ""
+    }
+  }
+}

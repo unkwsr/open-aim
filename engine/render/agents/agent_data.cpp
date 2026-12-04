@@ -301,6 +301,7 @@ Mesh Rig::mesh(const std::filesystem::path& file) const
     }
     result.albedo = image(pack, "albedo", agent.value("mean", std::array{80u, 67u, 63u}), true);
     result.orm = image(pack, "orm", {255, 204, 0}, false);
+    result.mask = image(pack, "mask", {0, 0, 0}, false);
     return result;
 }
 
@@ -350,6 +351,9 @@ std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
         mesh.albedo = image(pack, name, name.empty() ? std::array{11u, 16u, 22u}
                                                      : std::array{30u, 30u, 30u}, true);
         mesh.orm = image(pack, "orm", {255, 255, 0}, false);
+        mesh.alpha_cutoff = desc.value("alphaCutoff", 0.f);
+        mesh.double_sided = desc.value("doubleSided", false);
+        mesh.mask = image(pack, "mask", {0, 0, 0}, false);
     }
     return meshes;
 }
@@ -507,7 +511,9 @@ void Rig::align_head(const glm::mat4& model, std::span<glm::mat4> joints,
 glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground, float roll)
 {
     constexpr float half_pi = std::numbers::pi_v<float> / 2;
-    const auto origin = glm::translate(glm::mat4(1), position + glm::vec3(0, -ground * scale, 0));
+    const float lift = .3f * scale * std::sin(std::abs(roll));
+    const auto origin =
+        glm::translate(glm::mat4(1), position + glm::vec3(0, -ground * scale + lift, 0));
     auto rotate = glm::rotate(origin, yaw - half_pi, {0, 1, 0});
     if (roll != 0) rotate = glm::rotate(rotate, roll, {1, 0, 0});
     return glm::scale(glm::rotate(rotate, -half_pi, {1, 0, 0}), scale * glm::vec3(.01, -.01, .01));
@@ -639,6 +645,25 @@ std::string advance_gait(GaitState& state, glm::vec3 position, glm::vec3 velocit
     return rig.clip(base, !weapon.empty() && weapon != "melee", ads);
 }
 
+namespace {
+
+std::string_view base_weapon(std::string_view id)
+{
+    constexpr std::string_view known[] = {
+        "vandal", "phantom", "operator", "guardian", "bulldog", "spectre", "stinger",
+        "sheriff", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
+        "bucky", "judge", "frenzy", "shorty"
+    };
+    for (const auto weapon : known) {
+        if (!id.empty() && id.find(weapon) != id.npos) {
+            return weapon;
+        }
+    }
+    return {};
+}
+
+} // namespace
+
 std::string_view resolve_weapon_pack(const std::set<std::string, std::less<>>& available,
                                      std::string_view weapon,
                                      std::string_view stock_weapon)
@@ -655,15 +680,8 @@ std::string_view resolve_weapon_pack(const std::set<std::string, std::less<>>& a
     if (!stock_weapon.empty() && available.contains(stock_weapon)) {
         return stock_weapon;
     }
-    constexpr std::string_view known[] = {
-        "vandal", "phantom", "operator", "guardian", "bulldog", "spectre", "stinger",
-        "sheriff", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
-        "bucky", "judge", "frenzy", "shorty"
-    };
-    for (const auto id : known) {
-        if (!weapon.empty() && weapon.find(id) != weapon.npos && available.contains(id)) {
-            return id;
-        }
+    if (const auto base = base_weapon(weapon); !base.empty() && available.contains(base)) {
+        return base;
     }
     if (available.contains("vandal")) {
         return "vandal";
@@ -672,6 +690,21 @@ std::string_view resolve_weapon_pack(const std::set<std::string, std::less<>>& a
         return "classic";
     }
     return *available.begin();
+}
+
+std::string_view resolve_skin_pack(const std::set<std::string, std::less<>>& available,
+                                   std::string_view skin, std::string_view weapon,
+                                   std::string_view stock_weapon)
+{
+    if (!skin.empty() && available.contains(skin)) {
+        const auto skin_base = base_weapon(skin);
+        const auto slot = !stock_weapon.empty() ? stock_weapon : weapon;
+        const auto slot_base = base_weapon(slot);
+        if ((!skin_base.empty() && skin_base == slot_base) || (slot == "melee" && skin == weapon)) {
+            return skin;
+        }
+    }
+    return resolve_weapon_pack(available, weapon, stock_weapon);
 }
 
 }

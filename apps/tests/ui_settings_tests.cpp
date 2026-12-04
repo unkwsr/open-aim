@@ -1,6 +1,7 @@
 #include "match_overlay.hpp"
 #include "player_settings.hpp"
 #include "valorant_import.hpp"
+#include "av/core/json.hpp"
 #include "av/platform/window.hpp"
 
 #include <doctest/doctest.h>
@@ -28,6 +29,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.threaded = false;
     settings.ads_toggle = false;
     settings.volume = 0;
+    settings.announcer_volume = .35f;
     settings.rank = 8;
     settings.duel_map = "random";
     settings.duel_weapon = "random-Mid";
@@ -55,6 +57,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.threaded);
     CHECK_FALSE(loaded.ads_toggle);
     CHECK(loaded.volume == 0);
+    CHECK(loaded.announcer_volume == doctest::Approx(.35f));
     CHECK(loaded.rank == 8);
     CHECK(loaded.duel_map == "random");
     CHECK(loaded.duel_weapon == "random-Mid");
@@ -179,7 +182,7 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
 TEST_CASE("Video shadow settings round-trip and retain defaults for invalid values")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-shadow-settings/settings.json";
-    for (int mode : {0, 1, 2}) {
+    for (int mode : {0, 1}) {
         for (bool enabled : {false, true}) {
             PlayerSettings values;
             values.shadow_cascades = enabled;
@@ -189,7 +192,7 @@ TEST_CASE("Video shadow settings round-trip and retain defaults for invalid valu
             PlayerSettings defaults;
             defaults.shadow_cascades = !enabled;
             defaults.ssao = enabled;
-            defaults.agent_shadows = (mode + 1) % 3;
+            defaults.agent_shadows = (mode + 1) % 2;
             const auto loaded = load_player_settings(path, defaults);
             CHECK(loaded.shadow_cascades == values.shadow_cascades);
             CHECK(loaded.ssao == values.ssao);
@@ -203,8 +206,13 @@ TEST_CASE("Video shadow settings round-trip and retain defaults for invalid valu
         const auto loaded = load_player_settings(path, {});
         CHECK(loaded.shadow_cascades);
         CHECK(loaded.ssao);
-        CHECK(loaded.agent_shadows == 2);
+        CHECK(loaded.agent_shadows == 1);
     }
+    std::ofstream(path) << R"({"video":{"agent_shadows":"capsules"}})";
+    const auto migrated = load_player_settings(path, {});
+    CHECK(migrated.agent_shadows == 1);
+    save_player_settings(path, migrated);
+    CHECK(av::read_json(path).at("video").at("agent_shadows") == "blob");
 }
 
 TEST_CASE("KAY/O arms Video setting round-trips")

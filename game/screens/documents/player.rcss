@@ -118,6 +118,24 @@ button:disabled { opacity: 0.45; cursor: default; }
     text-overflow: ellipsis;
 }
 .duel-panel-board-row span:last-child { flex-grow: 1.5; }
+.duel-panel-history-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-top-width: 1px;
+    font-size: 13px;
+}
+.duel-panel-history-row:first-child { border-top-width: 0; }
+.duel-panel-history-result { flex: 0 0 64px; font-weight: bold; }
+.duel-panel-history-meta {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.duel-panel-history-scene { flex: 0 0 auto; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .maps {
     display: flex;
     flex-shrink: 0;

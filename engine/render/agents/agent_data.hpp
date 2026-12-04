@@ -27,7 +27,10 @@ struct Mesh {
     std::vector<Vertex> vertices;
     std::vector<std::uint16_t> indices;
     std::vector<glm::mat4> inverse_bind;
-    assets::Texture albedo, orm;
+    assets::Texture albedo, orm, mask;
+    // Skin decals use a masked texture and can face either way.
+    float alpha_cutoff{};
+    bool double_sided{};
 };
 
 struct Joint {
@@ -114,5 +117,10 @@ struct GaitState {
 [[nodiscard]] std::string_view resolve_weapon_pack(
     const std::set<std::string, std::less<>>& available,
     std::string_view weapon, std::string_view stock_weapon = {});
+// A remote player's equipped skin is used only when its own 3P pack is present and matches
+// the slot's base weapon. Otherwise the stock weapon is used without logging.
+[[nodiscard]] std::string_view resolve_skin_pack(
+    const std::set<std::string, std::less<>>& available,
+    std::string_view skin, std::string_view weapon, std::string_view stock_weapon = {});
 
 }

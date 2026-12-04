@@ -46,7 +46,7 @@ std::pair<Client, std::string> connect_client(const std::string& secret, const T
     REQUIRE(connectReader.get(proof.cookie));
     key = session_key(proof, token);
     Writer welcomePayload;
-    welcomePayload.put(Tick{0});
+    write_welcome(welcomePayload, 0, 0);
     client.receive(seal(Kind::welcome, {session, 1, 0}, welcomePayload.data, key), 0);
     REQUIRE(client.status() == Client::Status::connected);
     return {std::move(client), {}};

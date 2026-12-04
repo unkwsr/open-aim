@@ -28,13 +28,14 @@ struct PlayerSettings {
     bool ssao{true};
     bool map_vfx{true};
     float map_vfx_density{1};
-    int agent_shadows{2};
+    int agent_shadows{1};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};
     bool left_handed{false};
     bool killBanner{true};
     float volume{1};
+    float announcer_volume{1};
     int rank{};
     std::string duel_map{"ascent"};
     std::string duel_weapon{"vandal"};

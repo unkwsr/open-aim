@@ -74,6 +74,7 @@ struct AbilityBarLayout {
 
 struct IngameHudData {
     bool active{};
+    bool dead{};
     std::string map_id;
     float player_x{};
     float player_z{};

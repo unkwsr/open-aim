@@ -332,6 +332,7 @@ A capture of `kayo-red-yellow.png` and the Yellow (Protanopia) variant at 2560x1
 
 ### Current state
 
+- The rejected Bind sand and steam and Plummet emissive registrations are disabled for repacked maps. The sidecar parser and Map effects control remain available. The replacement pass and packaged motion and material checks are open.
 - The map importer reads base color, normal, metallic-roughness, occlusion, and emissive from glTF (`engine/assets/src/gltf.cpp:440` to `:469`), and `apps/import/sources.cpp:168` to `:208` packs every map image it finds. The channels are not stripped by the importer in principle.
 - The upstream map GLBs do not ship normal, metallic-roughness, or emissive textures. Measured across all 11 maps:
 

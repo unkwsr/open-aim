@@ -27,6 +27,7 @@ struct Inputs {
 
     [[nodiscard]] std::uint64_t key() const;
     [[nodiscard]] assets::Pack build(std::uint64_t source_key) const;
+    [[nodiscard]] assets::SceneCounts expected_scene_counts() const;
 };
 
 class Sources {
@@ -38,6 +39,12 @@ public:
     [[nodiscard]] std::set<std::string> viewmodels() const;
     [[nodiscard]] Inputs agent(const std::string& id) const;
     [[nodiscard]] std::set<std::string> agents() const;
+    // Third-person weapon mesh and materials staged by a local skin import. Textures may live
+    // beside the descriptor or in aim-viewmodel, so a skin pack never duplicates them.
+    [[nodiscard]] Inputs skin3p(const std::string& id) const;
+    [[nodiscard]] bool has_skin3p(const std::string& id) const;
+    // Local-only extracted mesh staging: tools/agents/import-kayo-rig.cjs writes these blobs.
+    [[nodiscard]] Inputs staged_agent(const std::filesystem::path& folder) const;
 
 private:
     [[nodiscard]] std::set<std::string> names(const std::string& folder) const;

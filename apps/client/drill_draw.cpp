@@ -638,7 +638,7 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     GeometryConstants constants{};
     XMStoreFloat4x4(&constants.view_projection, view * projection);
     if (!effects) {
-        constants.shadows = ground_shadows_.parameters(.6f, .8f, 0.f);
+        constants.shadows = ground_shadows_.parameters();
     }
     if (ssao) {
         arena_ao_.reset(device_.Get(), (width + 1) / 2, (height + 1) / 2);

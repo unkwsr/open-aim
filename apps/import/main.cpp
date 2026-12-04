@@ -86,7 +86,7 @@ void import(const Inputs& inputs, const fs::path& path, json* row = nullptr)
     if (assets::pack_is_current(path, key)) {
         if (row && inputs.glb &&
             (!row->contains("source_key") || row->at("source_key") != key)) {
-            describe(*row, assets::read_glb_counts(inputs.glb->path), path, key);
+            describe(*row, inputs.expected_scene_counts(), path, key);
         }
         std::cout << "Cached " << path.filename().string() << std::endl;
         return;
@@ -128,8 +128,8 @@ void verify(const Inputs& inputs, const fs::path& path, json* row = nullptr)
     }
     if (inputs.glb) {
         const auto counts = pack.scene.counts();
-        if (counts != assets::read_glb_counts(inputs.glb->path)) {
-            throw std::runtime_error(path.string() + ": scene counts differ from GLB");
+        if (counts != inputs.expected_scene_counts()) {
+            throw std::runtime_error(path.string() + ": scene counts differ from the import sources");
         }
         describe(*row, counts, path, pack.source_key);
         (*row)["verified"] = true;
@@ -216,6 +216,10 @@ bool import_registry_skins(const fs::path& root, const fs::path& packs, const So
                 continue;
             }
             import(sources.viewmodel(variant.id), pack_path(packs, "viewmodels", variant.id));
+            if (sources.has_skin3p(variant.id)) {
+                import(sources.skin3p(variant.id),
+                       pack_path(packs, "agents", "weapon-" + variant.id));
+            }
             ++imported;
         }
     }
@@ -237,11 +241,12 @@ int run(int argc, char** argv)
         }
     };
     const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent";
-    if ((!takes_id && command != "--all" && command != "--agents" && command != "--verify"
-            && command != "--audio" && command != "--skins") ||
-        (!defer && argc != (takes_id ? 3 : 2))) {
+    const bool takes_dir = command == "--agent-rig";
+    if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
+            command != "--verify" && command != "--audio" && command != "--skins") ||
+        (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--skins | --agents | --agent <id> | --audio | --verify\n";
+                     "--skins | --agents | --agent <id> | --agent-rig <dir> | --audio | --verify\n";
         return 2;
     }
 
@@ -251,6 +256,11 @@ int run(int argc, char** argv)
     const Sources sources(root);
     if (command == "--audio") {
         import_audio(root, packs, checkpoint);
+        return 0;
+    }
+    if (command == "--agent-rig") {
+        const fs::path folder(argv[2]);
+        import(sources.staged_agent(folder), pack_path(packs, "agents", "kayo-local"));
         return 0;
     }
     if (command == "--skins") {
@@ -333,7 +343,12 @@ int run(int argc, char** argv)
         }
         for (const auto& id : agent_ids) {
             require_id(id);
-            verify(sources.agent(id), pack_path(packs, "agents", id));
+            const auto skin = id.starts_with("weapon-") ? id.substr(7) : std::string{};
+            if (!skin.empty() && sources.has_skin3p(skin)) {
+                verify(sources.skin3p(skin), pack_path(packs, "agents", id));
+            } else {
+                verify(sources.agent(id), pack_path(packs, "agents", id));
+            }
         }
         std::cout << "Verified " << map_ids.size() << " maps and " << model_ids.size()
                   << " viewmodels and " << agent_ids.size() << " agent packs\n";

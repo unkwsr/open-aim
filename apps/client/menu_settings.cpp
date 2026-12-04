@@ -163,7 +163,7 @@ void Menus::settings_page(double fov, bool reflex_available)
             changed |= ImGui::SliderFloat("Map effect density", &settings_.map_vfx_density,
                                           0.0f, 1.0f, "%.2f");
             ImGui::SetNextItemWidth(260);
-            changed |= ImGui::Combo("Agent shadows", &settings_.agent_shadows, "Off\0Blob\0Capsules\0");
+            changed |= ImGui::Combo("Agent shadows", &settings_.agent_shadows, "Off\0Blob\0");
             const auto count = GetSystemMetrics(SM_CMONITORS);
             const auto current = std::to_string(settings_.monitor);
             ImGui::SetNextItemWidth(260);
@@ -202,6 +202,11 @@ void Menus::settings_page(double fov, bool reflex_available)
             float percent = settings_.volume * 100;
             if (slider("Master volume", percent, 0.f, 100.f, "%.0f%%")) {
                 settings_.volume = percent / 100;
+                changed = true;
+            }
+            percent = settings_.announcer_volume * 100;
+            if (slider("Announcer volume", percent, 0.f, 100.f, "%.0f%%")) {
+                settings_.announcer_volume = percent / 100;
                 changed = true;
             }
             ImGui::EndTabItem();

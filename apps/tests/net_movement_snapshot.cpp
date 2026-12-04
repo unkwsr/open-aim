@@ -59,6 +59,10 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
     snapshot.duel = DuelState{DuelPhase::result, 5, 128, 1, true, {20, -60}, {30, -40}, {1, 2},
         {5, 4, 2, {1800, 15000}, {12, 9}, 23}, true, 3, 3};
     snapshot.duel->result.scene.assign(maxDuelSceneId, 's');
+    snapshot.duel->result.map.assign(maxDuelMapId, 'o');
+    snapshot.duel->result.mapGeneration = 9;
+    snapshot.duel->result.duration = 76'800;
+    snapshot.duel->result.shots[0] = {true, true, true, {10, 20, 15}};
     snapshot.duel->map.assign(maxDuelMapId, 'm');
     snapshot.duel->loadingMap.assign(maxDuelMapId, 'n');
     snapshot.duel->weapon.assign(maxDuelWeaponId, 'w');
@@ -78,17 +82,26 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
     Reader reader(payload);
     EventBatch batch;
     CHECK(decode_snapshot(reader, history, &batch) == snapshot);
-    REQUIRE(written == 4);
+    REQUIRE(written > 0);
+    REQUIRE(written < events.size());
     REQUIRE(batch.events.size() == written);
     for (auto& event : events) std::get<KillEvent>(event.payload).weapon.resize(32);
     CHECK(batch.events == std::vector<RoomEvent>(events.begin(), events.begin() + written));
     CHECK(batch.through == 9);
 
-    const auto next = encode_snapshot(snapshot, 0, history, 9 + written,
-                                      std::span(events).subspan(written));
-    Reader nextReader(next);
-    CHECK(decode_snapshot(nextReader, history, &batch) == snapshot);
-    CHECK(batch.events == std::vector<RoomEvent>(events.begin() + written, events.end()));
+    auto carried = written;
+    while (carried < events.size()) {
+        std::size_t sent = 0;
+        const auto next = encode_snapshot(snapshot, 0, history, 9 + carried,
+                                          std::span(events).subspan(carried), &sent);
+        REQUIRE(sent > 0);
+        CHECK(seal(Kind::snapshot, {1, 3, 0}, next, Tag{}).size() <= maxDatagram - 32);
+        Reader nextReader(next);
+        CHECK(decode_snapshot(nextReader, history, &batch) == snapshot);
+        CHECK(batch.events == std::vector<RoomEvent>(events.begin() + carried,
+                                                     events.begin() + carried + sent));
+        carried += sent;
+    }
 
     reader = Reader(payload);
     Tick tick = 0;
@@ -102,6 +115,52 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
     CHECK(std::popcount(mask) == 60);
 }
 
+TEST_CASE("Duel result round trips D13 first shot and zone stats")
+{
+    Snapshot snapshot{32};
+    snapshot.generation = 7;
+    snapshot.players[0].id = 1;
+    snapshot.players[1].id = 2;
+    snapshot.players[0].weapon.slot = 1;
+    snapshot.players[1].weapon.slot = 1;
+    snapshot.players[0].weapon.health = 0;
+    snapshot.players[1].weapon.health = 10000;
+    DuelState duel;
+    duel.phase = DuelPhase::death;
+    duel.round = 3;
+    duel.slot = 0;
+    duel.mapGeneration = 2;
+    duel.result.round = 3;
+    duel.result.setup = 1;
+    duel.result.winner = 1;
+    duel.result.damage = {1500, 0};
+    duel.result.reaction = {70'000, missingReaction};
+    duel.result.duration = 76'800;
+    duel.result.reason = DuelEnd::elimination;
+    duel.result.scene = "ascent-3";
+    duel.result.map = "ascent";
+    duel.result.mapGeneration = 2;
+    duel.result.shots[0] = {true, true, true, {2, 3, 1}};
+    duel.result.shots[1] = {true, false, false, {0, 1, 0}};
+    snapshot.duel = duel;
+
+    const SnapshotHistory history;
+    const auto encoded = encode_snapshot(snapshot, 0, history);
+    Reader reader(encoded);
+    const auto decoded = decode_snapshot(reader, history);
+    REQUIRE(decoded);
+    REQUIRE(decoded->duel);
+    CHECK(decoded->duel->result.shots[0].fired);
+    CHECK(decoded->duel->result.shots[0].hit);
+    CHECK(decoded->duel->result.shots[0].counterStrafe);
+    CHECK(decoded->duel->result.shots[0].zoneHits == std::array<std::uint16_t, 3>{2, 3, 1});
+    CHECK(decoded->duel->result.shots[1].fired);
+    CHECK_FALSE(decoded->duel->result.shots[1].hit);
+    CHECK_FALSE(decoded->duel->result.shots[1].counterStrafe);
+    CHECK(decoded->duel->result.shots[1].zoneHits == std::array<std::uint16_t, 3>{0, 1, 0});
+    CHECK(*decoded == snapshot);
+}
+
 TEST_CASE("Event payloads round trip with separate IDs, generation and expiry")
 {
     const std::array<RoomEvent, maxEventsPerSnapshot> events{{
@@ -110,7 +169,7 @@ TEST_CASE("Event payloads round trip with separate IDs, generation and expiry")
         {5, 51, 0, 1, PhaseEvent{DuelPhase::result}},
         {6, 52, 0, 1, PauseEvent{true}},
         {7, 53, 0, 1, VoteEvent{3}},
-        {8, 54, 0, 1, FlagEvent{2, "website-scene-id"}},
+        {8, 54, 0, 1, SkinsEvent{1, {"prelude-chaos-vandal-standard", "sheriff-reaver", "melee-prime"}}},
     }};
     Snapshot snapshot{55};
     snapshot.generation = 1;

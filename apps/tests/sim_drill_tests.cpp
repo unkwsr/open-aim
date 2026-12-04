@@ -418,14 +418,54 @@ TEST_CASE("Duel history counts each map generation scene once and separates oppo
     const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto path = std::filesystem::path(AV_TEST_SCRATCH)
         / ("duel-history-" + std::to_string(suffix));
+    const auto row = [](std::string_view session, std::uint32_t generation, std::uint32_t scene,
+                        bool bot, bool won, bool skipped) {
+        DuelSceneInput input;
+        input.session = session;
+        input.mapGeneration = generation;
+        input.scene = scene;
+        input.bot = bot;
+        input.won = won;
+        input.skipped = skipped;
+        input.outcome = skipped ? DuelOutcome::skipped
+            : won ? DuelOutcome::elimination : DuelOutcome::timeout;
+        input.map = "ascent";
+        input.opponent = bot ? "Bot" : "Player";
+        input.damageDealt = static_cast<std::int64_t>(scene) * 100;
+        input.damageTaken = 250;
+        input.hits = {1, 2, 3};
+        return input;
+    };
     {
         DrillHistory history(path);
-        history.append_duel("first", 1, 1, false, true, false, 180, 400);
-        history.append_duel("first", 1, 1, false, true, false, 100, 500);
-        history.append_duel("first", 1, 2, false, false, false, 220, {});
-        history.append_duel("first", 1, 3, false, true, true, 500, 550);
-        history.append_duel("first", 2, 1, false, true, false, 160, 200);
-        history.append_duel("second", 1, 1, true, true, false, {}, 300);
+        auto first = row("first", 1, 1, false, true, false);
+        first.reactionMs = 180;
+        first.timeToKillMs = 400;
+        first.firstShotHit = true;
+        first.counterStrafe = true;
+        history.append_duel(first);
+        auto duplicate = first;
+        duplicate.reactionMs = 100;
+        duplicate.timeToKillMs = 500;
+        history.append_duel(duplicate);
+        auto second = row("first", 1, 2, false, false, false);
+        second.reactionMs = 220;
+        history.append_duel(second);
+        auto skipped = row("first", 1, 3, false, true, true);
+        skipped.reactionMs = 500;
+        skipped.timeToKillMs = 550;
+        skipped.firstShotHit = false;
+        skipped.counterStrafe = false;
+        history.append_duel(skipped);
+        auto nextGeneration = row("first", 2, 1, false, true, false);
+        nextGeneration.reactionMs = 160;
+        nextGeneration.timeToKillMs = 200;
+        nextGeneration.firstShotHit = true;
+        nextGeneration.counterStrafe = false;
+        history.append_duel(nextGeneration);
+        auto bot = row("second", 1, 1, true, true, false);
+        bot.timeToKillMs = 300;
+        history.append_duel(bot);
     }
     {
         DrillHistory history(path);
@@ -436,10 +476,92 @@ TEST_CASE("Duel history counts each map generation scene once and separates oppo
         CHECK(static_cast<double>(players.won) / players.scenes == 0.5);
         CHECK(players.reactionMs.value_or(0) == doctest::Approx(560.0 / 3));
         CHECK(players.timeToKillMs == 300);
+        CHECK(players.firstShotAccuracy.value_or(0) == doctest::Approx(2.0 / 3));
+        CHECK(players.counterStrafeRate.value_or(0) == doctest::Approx(1.0 / 3));
         CHECK(bots.scenes == 1);
         CHECK(bots.won == 1);
         CHECK_FALSE(bots.reactionMs);
         CHECK(bots.timeToKillMs == 300);
+    }
+    std::filesystem::remove(path / "drills.sqlite3");
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("Duel session summary keeps one row per scene and reports D13 stats")
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH)
+        / ("duel-summary-" + std::to_string(suffix));
+    const auto row = [](std::uint32_t scene, bool won, bool skipped) {
+        DuelSceneInput input;
+        input.session = "match";
+        input.mapGeneration = 1;
+        input.scene = scene;
+        input.sceneId = "scene-" + std::to_string(scene);
+        input.map = "ascent";
+        input.opponent = "Rival";
+        input.won = won;
+        input.skipped = skipped;
+        input.outcome = skipped ? DuelOutcome::skipped
+            : won ? DuelOutcome::elimination : DuelOutcome::timeout;
+        return input;
+    };
+    {
+        DrillHistory history(path);
+        auto win = row(1, true, false);
+        win.damageDealt = 12000;
+        win.damageTaken = 3400;
+        win.hits = {2, 4, 1};
+        win.reactionMs = 180;
+        win.timeToKillMs = 420;
+        win.firstShotHit = true;
+        win.counterStrafe = true;
+        history.append_duel(win);
+        auto loss = row(2, false, false);
+        loss.outcome = DuelOutcome::elimination;
+        loss.damageDealt = 6000;
+        loss.damageTaken = 10000;
+        loss.hits = {1, 2, 0};
+        loss.reactionMs = 240;
+        loss.firstShotHit = false;
+        loss.counterStrafe = false;
+        history.append_duel(loss);
+        auto skipped = row(3, false, true);
+        skipped.damageDealt = 999;
+        skipped.reactionMs = 900;
+        history.append_duel(skipped);
+        history.append_duel(win);
+    }
+    {
+        DrillHistory history(path);
+        const auto summary = history.duel_session("match");
+        REQUIRE(summary);
+        CHECK(summary->scenes == 3);
+        CHECK(summary->wins == 1);
+        CHECK(summary->losses == 1);
+        CHECK(summary->draws == 0);
+        CHECK(summary->skipped == 1);
+        CHECK(summary->map == "ascent");
+        CHECK(summary->opponent == "Rival");
+        CHECK(summary->damageDealt == 18000);
+        CHECK(summary->damageTaken == 13400);
+        CHECK(summary->hits == std::array<std::int64_t, 3>{3, 6, 1});
+        CHECK(summary->reactionMs.value_or(0) == doctest::Approx(210));
+        CHECK(summary->timeToKillMs.value_or(0) == doctest::Approx(420));
+        CHECK(summary->firstShotAccuracy.value_or(0) == doctest::Approx(0.5));
+        CHECK(summary->counterStrafeRate.value_or(0) == doctest::Approx(0.5));
+        REQUIRE(summary->rounds.size() == 3);
+        CHECK(summary->rounds[0].sceneId == "scene-1");
+        CHECK(summary->rounds[0].outcome == DuelOutcome::elimination);
+        CHECK(summary->rounds[2].outcome == DuelOutcome::skipped);
+        CHECK_FALSE(history.duel_session("missing"));
+    }
+    {
+        DrillHistory history(path);
+        const auto recent = history.duel_history(2);
+        REQUIRE(recent.size() == 2);
+        CHECK(recent[0].scene == 3);
+        CHECK(recent[1].scene == 2);
     }
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);
@@ -467,13 +589,43 @@ TEST_CASE("Duel history migrates legacy duel_rounds without map_generation")
 
     {
         DrillHistory history(path);
-        history.append_duel("old", 2, 1, false, false, false, 250.0, {});
+        DuelSceneInput row;
+        row.session = "old";
+        row.mapGeneration = 2;
+        row.scene = 1;
+        row.reactionMs = 250.0;
+        history.append_duel(row);
         const auto [players, bots] = history.duel_stats();
         CHECK(players.scenes == 3);
         CHECK(players.won == 1);
         CHECK(players.reactionMs.value_or(0) == doctest::Approx(200.0));
         CHECK(players.timeToKillMs == 320.0);
+        CHECK_FALSE(players.firstShotAccuracy);
         CHECK(bots.scenes == 0);
+        const auto recent = history.duel_history(10);
+        REQUIRE(recent.size() == 3);
+        // The two old rows keep their normal win normalization and land on generation 1.
+        CHECK(std::ranges::count_if(recent, [](const auto& record) {
+            return record.mapGeneration == 1;
+        }) == 2);
+        const auto skipped = std::ranges::find_if(recent, [](const auto& record) {
+            return record.skipped;
+        });
+        REQUIRE(skipped != recent.end());
+        CHECK_FALSE(skipped->won);
+        CHECK(skipped->outcome == DuelOutcome::skipped);
+    }
+    {
+        sqlite3* checkDb = nullptr;
+        REQUIRE(sqlite3_open_v2(reinterpret_cast<const char*>(dbPath.c_str()), &checkDb,
+                                SQLITE_OPEN_READWRITE, nullptr) == SQLITE_OK);
+        sqlite3_stmt* version = nullptr;
+        REQUIRE(sqlite3_prepare_v2(checkDb, "PRAGMA user_version", -1, &version, nullptr) ==
+                SQLITE_OK);
+        REQUIRE(sqlite3_step(version) == SQLITE_ROW);
+        CHECK(sqlite3_column_int(version, 0) == 2);
+        sqlite3_finalize(version);
+        sqlite3_close(checkDb);
     }
     {
         DrillHistory reopened(path);
@@ -492,6 +644,65 @@ TEST_CASE("Duel history migrates legacy duel_rounds without map_generation")
         CHECK(players.reactionMs.value_or(0) == doctest::Approx(200.0));
         CHECK(players.timeToKillMs == 320.0);
         CHECK(bots.scenes == 0);
+    }
+    std::filesystem::remove(path / "drills.sqlite3");
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("Duel history adds D13 columns to a v1 table without losing rows")
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH)
+        / ("duel-history-columns-" + std::to_string(suffix));
+    std::filesystem::create_directories(path);
+    const auto dbPath = (path / "drills.sqlite3").u8string();
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open_v2(reinterpret_cast<const char*>(dbPath.c_str()), &db,
+                            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) == SQLITE_OK);
+    const char* v1Sql =
+        "CREATE TABLE duel_rounds ("
+        " session TEXT NOT NULL, map_generation INTEGER NOT NULL,"
+        " scene INTEGER NOT NULL, bot INTEGER NOT NULL,"
+        " won INTEGER NOT NULL, skipped INTEGER NOT NULL, reaction_ms REAL, ttk_ms REAL,"
+        " PRIMARY KEY(session, map_generation, scene));"
+        "INSERT INTO duel_rounds VALUES('v1', 1, 1, 0, 1, 0, 200.0, 500.0);";
+    REQUIRE(sqlite3_exec(db, v1Sql, nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(db);
+
+    {
+        DrillHistory history(path);
+        const auto before = history.duel_stats();
+        CHECK(before[0].scenes == 1);
+        CHECK(before[0].won == 1);
+        CHECK_FALSE(before[0].firstShotAccuracy);
+        DuelSceneInput row;
+        row.session = "v1";
+        row.mapGeneration = 1;
+        row.scene = 2;
+        row.won = true;
+        row.outcome = DuelOutcome::elimination;
+        row.map = "bind";
+        row.opponent = "Bot";
+        row.bot = true;
+        row.damageDealt = 10000;
+        row.hits = {1, 0, 0};
+        row.reactionMs = 150;
+        row.firstShotHit = true;
+        row.counterStrafe = true;
+        history.append_duel(row);
+        const auto summary = history.duel_session("v1");
+        REQUIRE(summary);
+        CHECK(summary->scenes == 2);
+        CHECK(summary->wins == 2);
+        CHECK(summary->map == "bind");
+        CHECK(summary->opponent == "Bot");
+        CHECK(summary->firstShotAccuracy.value_or(0) == doctest::Approx(1));
+        CHECK(summary->counterStrafeRate.value_or(0) == doctest::Approx(1));
+        const auto [players, bots] = history.duel_stats();
+        CHECK(players.scenes == 1);
+        CHECK(bots.scenes == 1);
+        CHECK(bots.won == 1);
+        CHECK(bots.firstShotAccuracy.value_or(0) == doctest::Approx(1));
     }
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);

@@ -85,28 +85,38 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         draw->AddText(font, size, {at.x + scale, at.y + scale}, IM_COL32(0, 0, 0, 180), value);
         draw->AddText(font, size, at, color, value);
     };
-    float top = 0.f;
-    const auto stat = [&](const char* label, const std::string& number) {
+    const auto measure = [&](const char* label, const std::string& number) {
         const float label_width = font->CalcTextSizeA(size, FLT_MAX, 0, label).x;
-        const float width = label_width + font->CalcTextSizeA(size, FLT_MAX, 0, number.c_str()).x;
-        const ImVec2 pos(8.f * scale, top + 3.f * scale);
-        draw->AddRectFilled({4.f * scale, top},
-                            {pos.x + width + 4.f * scale, top + 32.f * scale},
-                            IM_COL32(15, 18, 18, 120));
+        const float total_width = label_width +
+            font->CalcTextSizeA(size, FLT_MAX, 0, number.c_str()).x;
+        return std::pair{label_width, total_width};
+    };
+    const std::string fps_text = std::format("{}", fps_.update(frame_ms));
+    const std::string rtt_text = network.rtt_ms ? std::format("{:.0f} ms", *network.rtt_ms) : "--";
+    const std::string loss_text = network.packet_loss_percent
+        ? std::format("{:.1f}%", *network.packet_loss_percent) : "--";
+    const auto fps_w = measure("Client FPS: ", fps_text);
+    const auto rtt_w = network.show_rtt ? measure("Network RTT: ", rtt_text) : std::pair{0.f, 0.f};
+    const auto loss_w = network.show_packet_loss ? measure("Packet loss: ", loss_text)
+                                                 : std::pair{0.f, 0.f};
+    const auto room_w = !network.room_code.empty()
+        ? measure("Room: ", network.room_code) : std::pair{0.f, 0.f};
+    const auto row = overlay_row_layout(
+        {fps_w.second, rtt_w.second, loss_w.second},
+        network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, scale);
+    const auto draw_box = [&](const OverlayBox& box, float label_width,
+                              const char* label, const std::string& number) {
+        draw->AddRectFilled({box.x0, box.y0}, {box.x1, box.y1}, IM_COL32(15, 18, 18, 120));
+        const ImVec2 pos(box.x0 + 4.f * scale, box.y0 + 3.f * scale);
         text(pos, IM_COL32(255, 255, 255, 255), label);
         text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
-        top += 32.f * scale;
     };
-    stat("Client FPS: ", std::format("{}", fps_.update(frame_ms)));
-    if (network.show_rtt) {
-        stat("Network RTT: ", network.rtt_ms ? std::format("{:.0f} ms", *network.rtt_ms) : "--");
-    }
-    if (network.show_packet_loss) {
-        stat("Packet loss: ", network.packet_loss_percent
-             ? std::format("{:.1f}%", *network.packet_loss_percent) : "--");
-    }
+    draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
+    if (row.rtt) draw_box(*row.rtt, rtt_w.first, "Network RTT: ", rtt_text);
+    if (row.loss) draw_box(*row.loss, loss_w.first, "Packet loss: ", loss_text);
+    if (row.room) draw_box(*row.room, room_w.first, "Room: ", network.room_code);
 #ifdef AV_DEV_OVERLAY
-    ImGui::SetNextWindowPos(ImVec2(12, top + 8.f * scale));
+    ImGui::SetNextWindowPos(ImVec2(304.f * scale, 40.f * scale));
     constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
         ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav;

@@ -13,9 +13,8 @@ namespace av::net {
 
 inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
-// AV8: the movement calibration is compiled into both peers. A client from an
-// older movement build must not join and mispredict every tick.
-inline constexpr std::string_view gameUdpVersion = "AV8";
+// AV12 carries the combined Duel controls, result and player presentation schema.
+inline constexpr std::string_view gameUdpVersion = "AV12";
 inline constexpr std::string_view adminProtocolVersion = "AV3";
 inline constexpr std::size_t sealedOverhead = gameUdpVersion.size() + sizeof(std::uint8_t)
     + 3 * sizeof(std::uint64_t) + 16;
@@ -27,7 +26,7 @@ enum class Kind : std::uint8_t {
     hello = 1, challenge, connect, welcome, input, snapshot, leave,
     adminHello, adminChallenge, createRoom, roomCreated, lookupRoom, roomStatus,
     sessionStatus, sessionReport, endSession, loadRoomMap, refreshScenes,
-    roomError,
+    roomError, sessionScene, sceneReport,
 };
 
 enum class RoomError : std::uint8_t {
@@ -39,7 +38,7 @@ inline bool is_admin_request(std::optional<Kind> kind)
 {
     return kind == Kind::adminHello || kind == Kind::createRoom || kind == Kind::lookupRoom
         || kind == Kind::sessionStatus || kind == Kind::endSession || kind == Kind::loadRoomMap
-        || kind == Kind::refreshScenes;
+        || kind == Kind::refreshScenes || kind == Kind::sessionScene;
 }
 
 inline std::string_view bytes(const Tag& tag) { return {tag.data(), tag.size()}; }

@@ -9,11 +9,13 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/assets/pack.hpp"
 #include "av/sim/drill_body.hpp"
 
 #include <doctest/doctest.h>
 #include <d3dcompiler.h>
 #include <glm/geometric.hpp>
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <wrl/client.h>
@@ -24,16 +26,7 @@ TEST_CASE("Agent shadow config loads and caster uploads follow the selected mode
     namespace fs = std::filesystem;
     const fs::path root = AV_TEST_SOURCE_ROOT;
     const auto config = load_ground_shadows(root / "data/render/agent-shadow.json");
-    CHECK(config.capsules[0].radius == doctest::Approx(.42f));
-    CHECK(config.capsules[0].half_height == doctest::Approx(.98f));
-    CHECK(config.capsules[1].center_height == doctest::Approx(1.62f));
-    CHECK(config.capsules[2].center_height == doctest::Approx(.35f));
-    CHECK(config.capsules[2].lateral_offset == -config.capsules[3].lateral_offset);
-    CHECK(config.source_angle_degrees == doctest::Approx(.53f));
-    CHECK(config.capsule_tuning[0] == doctest::Approx(.4f));
-    CHECK(config.capsule_tuning[1] == doctest::Approx(.06f));
-    CHECK(config.capsule_tuning[2] == doctest::Approx(.18f));
-    CHECK(config.capsule_tuning[3] == doctest::Approx(.35f));
+    CHECK(config.contact_strength == doctest::Approx(.35f));
     CHECK(config.blob_diameter == doctest::Approx(1.1f));
     CHECK(config.blob_opacity == doctest::Approx(.35f));
     CHECK(config.blob_soft_edge == doctest::Approx(.35f));
@@ -44,10 +37,9 @@ TEST_CASE("Agent shadow config loads and caster uploads follow the selected mode
     GroundShadows shadows(root);
     std::array<Instance, 2> agents{};
     agents[1].position = {100, 0, 0};
-    for (const auto mode : {av::AgentShadowMode::capsules, av::AgentShadowMode::blob,
-                            av::AgentShadowMode::off}) {
+    for (const auto mode : {av::AgentShadowMode::blob, av::AgentShadowMode::off}) {
         shadows.prepare(context.Get(), mode, agents, {});
-        const auto params = shadows.parameters(.6f, .8f, 0);
+        const auto params = shadows.parameters();
         CHECK(params.count == (mode == av::AgentShadowMode::off ? 0 : 1));
         if (params.count) {
             CHECK(params.mode == static_cast<unsigned>(mode));
@@ -114,6 +106,10 @@ TEST_CASE("local upstream agent packs decode and share animated poses")
         return;
     }
     const Rig rig(content / "rig.pack");
+    std::optional<Rig> kayo_rig;
+    if (fs::is_regular_file(content / "kayo-rig.pack")) {
+        kayo_rig.emplace(content / "kayo-rig.pack");
+    }
     unsigned models = 0;
     for (const auto& file : fs::directory_iterator(content)) {
         const auto id = file.path().stem().string();
@@ -124,8 +120,9 @@ TEST_CASE("local upstream agent packs decode and share animated poses")
                 CHECK_FALSE(mesh.vertices.empty());
                 CHECK_FALSE(mesh.indices.empty());
             }
-        } else if (file.path().extension() == ".pack" && id != "rig") {
-            const auto mesh = rig.mesh(file.path());
+        } else if (file.path().extension() == ".pack" && id != "rig" && id != "kayo-rig") {
+            const auto& mesh_rig = id == "kayo" && kayo_rig ? *kayo_rig : rig;
+            const auto mesh = mesh_rig.mesh(file.path());
             CHECK(mesh.vertices.size() > 0);
             CHECK(mesh.indices.size() > 0);
             CHECK(mesh.albedo.srgb);
@@ -374,11 +371,139 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
             CHECK_FALSE(rig.weapon(content / ("weapon-" + id + ".pack")).empty());
         }
     }
-    CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue", "vandal") == "vandal");
-    CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue") == "vandal");
+    CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue", "vandal") ==
+          (available.contains("prelude-chaos-vandal-blue") ? "prelude-chaos-vandal-blue" : "vandal"));
+    CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue") ==
+          (available.contains("prelude-chaos-vandal-blue") ? "prelude-chaos-vandal-blue" : "vandal"));
     CHECK(resolve_weapon_pack(available, "melee", "classic") == "classic");
     CHECK(resolve_weapon_pack(available, "melee") == "vandal");
     CHECK(resolve_weapon_pack(available, "", "").empty());
+}
+
+TEST_CASE("remote skin uses its own 3P pack, falls back to stock and carries no VFX")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto repo_agents = fs::path(AV_TEST_SOURCE_ROOT) / "content/agents";
+    const auto pack_agents = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    const auto rig_folder = fs::is_regular_file(pack_agents / "rig.pack") ? pack_agents
+        : fs::is_regular_file(repo_agents / "rig.pack") ? repo_agents : fs::path{};
+    if (rig_folder.empty()) {
+        MESSAGE("Agent skin audit requires aimval_import --skins");
+        return;
+    }
+    const auto skin_file = [&](const fs::path& folder) {
+        return folder / ("weapon-prelude-chaos-vandal-blue.pack");
+    };
+    const auto pack_file = fs::is_regular_file(skin_file(pack_agents)) ? skin_file(pack_agents)
+        : skin_file(repo_agents);
+    std::set<std::string, std::less<>> stock;
+    for (const auto* id : {"vandal", "phantom", "classic"}) {
+        stock.insert(id);
+    }
+    constexpr std::string_view skin = "prelude-chaos-vandal-blue";
+
+    // A viewer without the opponent's local pack uses the stock weapon silently.
+    CHECK(resolve_skin_pack(stock, skin, "vandal", "vandal") == "vandal");
+    CHECK(resolve_skin_pack(stock, skin, "classic", "classic") == "classic");
+    CHECK(resolve_skin_pack(stock, "", "vandal", "vandal") == "vandal");
+
+    auto available = stock;
+    available.insert(std::string(skin));
+    CHECK(resolve_skin_pack(available, skin, "vandal", "vandal") == skin);
+    // A skin for another slot never replaces that slot's base weapon.
+    CHECK(resolve_skin_pack(available, skin, "classic", "classic") == "classic");
+
+    if (!fs::is_regular_file(pack_file)) {
+        MESSAGE("Prelude 3P skin pack is not imported; run aimval_import --skins");
+        return;
+    }
+    const auto pack = av::assets::read_pack(pack_file);
+    const auto mesh_blob = std::ranges::find(pack.blobs, "mesh.json", &av::assets::PackedBlob::name);
+    REQUIRE(mesh_blob != pack.blobs.end());
+    const auto text = std::string_view(reinterpret_cast<const char*>(mesh_blob->bytes.data()),
+                                      mesh_blob->bytes.size());
+    const auto manifest = nlohmann::json::parse(text);
+    REQUIRE(manifest.at("parts").size() == 2);
+    CHECK(manifest.at("parts")[0].at("name") == "body");
+    CHECK(manifest.at("parts")[1].at("name") == "decal");
+    CHECK(manifest.at("parts")[1].at("alphaCutoff").get<float>() > 0.f);
+    for (const auto& part : manifest.at("parts")) {
+        const auto name = part.at("name").get<std::string>();
+        CHECK(name.find("emissive") == std::string::npos);
+        CHECK(name.find("vfx") == std::string::npos);
+    }
+    for (const auto& blob : pack.blobs) {
+        CHECK(blob.name.find("vfx") == std::string::npos);
+        CHECK(blob.name.find("emissive") == std::string::npos);
+        CHECK(blob.name.find("audio") == std::string::npos);
+        CHECK(blob.name.find("muzzle") == std::string::npos);
+        CHECK(blob.name.find("tracer") == std::string::npos);
+    }
+    const Rig rig(rig_folder / "rig.pack");
+    const auto parts = rig.weapon(pack_file);
+    REQUIRE(parts.size() == 2);
+    CHECK(parts[0].alpha_cutoff == 0.f);
+    CHECK_FALSE(parts[0].double_sided);
+    CHECK(parts[1].alpha_cutoff == doctest::Approx(.3333f));
+    CHECK(parts[1].double_sided);
+    CHECK(parts[0].vertices.size() == 13247);
+    CHECK(parts[1].vertices.size() == 112);
+}
+
+TEST_CASE("melee follows the visible 3P weapon pack into the armed gait clip")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack")) {
+        MESSAGE("Agent melee alignment test requires aimval_import --agents");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    const std::set<std::string, std::less<>> weapons{"vandal", "classic"};
+    // A melee slot with no knife pack draws the stock rifle, so the clip must stay armed.
+    const auto drawn = resolve_weapon_pack(weapons, "melee", {});
+    REQUIRE(drawn == "vandal");
+    GaitState armed;
+    CHECK(advance_gait(armed, {0, 0, 0}, {0, 0, 0}, true, true, 0, 0,
+        "stand", drawn, false, true, 1, 1, 1.0, rig) == "stand:vandal");
+    // A real melee pack keeps the unarmed clip.
+    const std::set<std::string, std::less<>> knife_available{"vandal", "melee"};
+    REQUIRE(resolve_weapon_pack(knife_available, "melee", {}) == "melee");
+    GaitState unarmed;
+    CHECK(advance_gait(unarmed, {0, 0, 0}, {0, 0, 0}, true, true, 0, 0,
+        "stand", "melee", false, true, 1, 1, 1.0, rig) == "stand");
+}
+
+TEST_CASE("extracted KAY/O mesh retargets onto the runtime rig and carries a team mask")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "kayo-local.pack")) {
+        MESSAGE("Extracted mesh check requires aimval_import --agent-rig");
+        return;
+    }
+    const auto rig = Rig(content / "rig.pack");
+    const auto kayo_pack = av::assets::read_pack(content / "kayo-local.pack");
+    const auto parse_blob = [](const std::vector<std::byte>& bytes) {
+        const auto* text = reinterpret_cast<const char*>(bytes.data());
+        return nlohmann::json::parse(text, text + bytes.size());
+    };
+    const auto mesh_blob = std::ranges::find(kayo_pack.blobs, "mesh.json", &av::assets::PackedBlob::name);
+    REQUIRE(mesh_blob != kayo_pack.blobs.end());
+    const auto description = parse_blob(mesh_blob->bytes);
+    if (!description.contains("mask")) {
+        MESSAGE("Staged kayo.pack is the upstream mesh without a tint mask");
+        return;
+    }
+    const auto mesh = rig.mesh(content / "kayo-local.pack");
+    CHECK(mesh.vertices.size() > 8000);
+    CHECK_FALSE(mesh.mask.mips.empty());
+    CHECK(mesh.mask.mips.front().width > 1);
+    CHECK(mesh.mask.mips.front().height > 1);
+    CHECK(mesh.inverse_bind.size() <= max_bones);
 }
 
 TEST_CASE("KAY/O face config loads and atlas UV math maps frames to grid cells")
@@ -389,6 +514,16 @@ TEST_CASE("KAY/O face config loads and atlas UV math maps frames to grid cells")
     const auto config = load_kayo_face_config(root);
     CHECK(config.columns == 8);
     CHECK(config.rows == 4);
+    CHECK(config.visor_uv_seed.x == doctest::Approx(0.806f));
+    CHECK(config.visor_uv_seed.y == doctest::Approx(0.4165f));
+    CHECK(config.visor_triangles == 67);
+    CHECK(config.visor_vertices == 44);
+    CHECK(config.sphere_center.x == doctest::Approx(0.f));
+    CHECK(config.sphere_center.y == doctest::Approx(-4.97f));
+    CHECK(config.sphere_center.z == doctest::Approx(6.78f));
+    CHECK(config.sphere_radius == doctest::Approx(9.35f));
+    CHECK(config.face_arc.x == doctest::Approx(13.5f));
+    CHECK(config.face_arc.y == doctest::Approx(10.0f));
     CHECK(config.glitch_hz == doctest::Approx(10.f));
     CHECK(config.glitch_uv_scale == doctest::Approx(0.015f));
     CHECK(find_kayo_face_atlas(root, config.atlas_path).has_value());
@@ -442,4 +577,55 @@ TEST_CASE("KAY/O face state machine transitions across idle, fire, ADS, hit reac
 
     // New round (born changes) resets state back to idle.
     CHECK(step_face_state(rt, config, 3.00, 2, false, false, false, false) == FaceState::idle);
+}
+
+TEST_CASE("KAY/O face visor projection extracts 67-triangle island and maps spherical UVs")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const fs::path root = AV_TEST_SOURCE_ROOT;
+    const auto content = find_packs(root);
+    if (content.empty() || !fs::is_regular_file(content / "kayo.pack")) {
+        MESSAGE("KAY/O visor projection requires content/agents/kayo.pack");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    const auto mesh = rig.mesh(content / "kayo.pack");
+    const auto config = load_kayo_face_config(root);
+    const auto visor = build_visor_face(mesh, rig.head(), config);
+    REQUIRE(visor.has_value());
+    CHECK(visor->indices.size() == 67u * 3u);
+    CHECK(visor->vertices.size() == 44u);
+
+    const glm::vec3 target(0.f, -5.0f, 6.78f + 9.35f);
+    std::size_t nearest = 0;
+    float best_d2 = 1e9f;
+    float min_x = 1e9f, max_x = -1e9f, min_y = 1e9f, max_y = -1e9f;
+    std::size_t left_most = 0, right_most = 0, top_most = 0, bottom_most = 0;
+    for (std::size_t i = 0; i < visor->vertices.size(); ++i) {
+        const auto& v = visor->vertices[i];
+        float hw = 0.f;
+        for (std::size_t k = 0; k < 4; ++k) {
+            if (v.joints[k] == rig.head()) {
+                hw += v.weights[k];
+            }
+        }
+        CHECK(hw == doctest::Approx(1.f).epsilon(0.01f));
+        const glm::vec3 local =
+            glm::vec3(mesh.inverse_bind[rig.head()] * glm::vec4(v.position, 1.f));
+        const glm::vec3 delta = local - target;
+        const float d2 = glm::dot(delta, delta);
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            nearest = i;
+        }
+        if (local.x < min_x) { min_x = local.x; left_most = i; }
+        if (local.x > max_x) { max_x = local.x; right_most = i; }
+        if (local.y < min_y) { min_y = local.y; top_most = i; }
+        if (local.y > max_y) { max_y = local.y; bottom_most = i; }
+    }
+    CHECK(visor->vertices[nearest].uv.x == doctest::Approx(0.5f).epsilon(0.05f));
+    CHECK(visor->vertices[nearest].uv.y == doctest::Approx(0.5f).epsilon(0.05f));
+    CHECK(visor->vertices[right_most].uv.x > visor->vertices[left_most].uv.x);
+    CHECK(visor->vertices[bottom_most].uv.y > visor->vertices[top_most].uv.y);
 }

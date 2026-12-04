@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 namespace {
 
-constexpr std::array agent_shadow_names{"off", "blob", "capsules"};
+constexpr std::array agent_shadow_names{"off", "blob"};
 
 template<class T>
 void read(const json& doc, const char* key, T& value)
@@ -88,6 +88,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "kayoTint", value.kayo_tint);
     read_range(doc, "enemy_highlight", value.enemy_highlight, 0, 3);
     read_range(doc, "volume", value.volume, 0.f, 1.f);
+    read_range(doc, "announcerVolume", value.announcer_volume, 0.f, 1.f);
     read(doc, "borderless", value.borderless);
     read(doc, "show_network_rtt", value.show_network_rtt);
     read(doc, "show_packet_loss", value.show_packet_loss);
@@ -109,10 +110,15 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         read_range(*video, "map_vfx_density", value.map_vfx_density, 0.0f, 1.0f);
         std::string mode;
         read(*video, "agent_shadows", mode);
-        const auto choice = std::ranges::find(agent_shadow_names, mode);
-        if (choice != agent_shadow_names.end()) {
-            value.agent_shadows = static_cast<int>(choice - agent_shadow_names.begin());
+        if (mode == "capsules") {
+            value.agent_shadows = 1;
+        } else {
+            const auto choice = std::ranges::find(agent_shadow_names, mode);
+            if (choice != agent_shadow_names.end()) {
+                value.agent_shadows = static_cast<int>(choice - agent_shadow_names.begin());
+            }
         }
+        value.agent_shadows = std::clamp(value.agent_shadows, 0, 1);
     }
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
@@ -156,6 +162,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
         {"volume", value.volume}, {"rank", value.rank},
+        {"announcerVolume", value.announcer_volume},
         {"duelMap", value.duel_map}, {"duelWeapon", value.duel_weapon},
         {"duelBotRank", value.duel_bot_rank},
         {"duelColor", value.duel_color},

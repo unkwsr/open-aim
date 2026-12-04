@@ -11,6 +11,7 @@ class DuelBot;
 using SoloBotFactory = std::function<std::unique_ptr<DuelBot>(std::string_view rank)>;
 using DuelHistory = std::function<void(const Tag&, std::string_view map, std::string_view setup,
                                        const DuelState&)>;
+using DuelFlagSink = std::function<bool(const Tag&, std::string_view map, const DuelFlag&)>;
 
 struct DuelStorage {
     std::size_t pvp = 0;
@@ -33,6 +34,8 @@ void write_token(Writer& writer, const RoomToken& token);
 [[nodiscard]] RoomToken issue_token(std::string_view secret, const Tag& room,
                                     std::uint64_t expires, const Tag& seat = {});
 [[nodiscard]] Tag session_key(const Challenge& proof, const RoomToken& token);
+void write_welcome(Writer& writer, Tick tick, std::uint8_t seat,
+                   const std::array<SlotSkins, roomCapacity>& skins = {});
 [[nodiscard]] std::string create_room_request(const Challenge& proof, std::string_view secret,
                                               std::string_view map, std::string_view mode,
                                               std::string_view bot = {},
@@ -47,7 +50,8 @@ public:
     Rooms(std::size_t limit, std::string secret,
           SimulationFactory simulation = make_placeholder_simulation,
           RewindMode rewind = RewindMode::enabled, SoloBotFactory soloBot = {},
-          DuelHistory history = {}, std::function<bool(std::string_view)> refreshScenes = {});
+          DuelHistory history = {}, std::function<bool(std::string_view)> refreshScenes = {},
+          DuelFlagSink flags = {});
     ~Rooms();
 
     void receive(UdpEndpoint from, std::string_view packet, Tick now, std::uint64_t unixSeconds,

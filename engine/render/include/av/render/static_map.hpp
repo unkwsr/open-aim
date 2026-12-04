@@ -14,7 +14,7 @@ namespace av {
 
 namespace agents { class GroundShadows; }
 
-enum class AgentShadowMode { off, blob, capsules };
+enum class AgentShadowMode { off, blob };
 
 struct MapCamera {
     std::array<float, 3> eye{};

@@ -39,7 +39,7 @@ TEST_CASE("server status JSON exposes the version, tick and room counts")
 {
     const auto status = av::server::status_json({"AimVal \"test\"", 42}, "0.1.0", "abc123",
                                                896, 7s);
-    CHECK(status.size() == 10);
+    CHECK(status.size() == 11);
     CHECK(status.at("name") == "AimVal \"test\"");
     CHECK(status.at("version") == "0.1.0");
     CHECK(status.at("commit") == "abc123");
@@ -48,6 +48,7 @@ TEST_CASE("server status JSON exposes the version, tick and room counts")
     CHECK(status.at("tickRate") == 128);
     CHECK(status.at("rooms") == 0);
     CHECK(status.at("maxRooms") == 42);
+    CHECK(status.at("movementRuleset") == "valorant");
 }
 
 TEST_CASE("UDP status request and response travel over loopback")

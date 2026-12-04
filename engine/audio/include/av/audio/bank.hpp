@@ -34,6 +34,31 @@ struct Clip {
     unsigned delay_ms = 0;
 };
 
+enum class GunfireAspect : unsigned { toward, beside, away, count };
+inline constexpr std::array<std::string_view, static_cast<unsigned>(GunfireAspect::count)>
+    gunfire_aspect_names{"toward", "beside", "away"};
+
+// A local announcer line. The manifest names the Wwise event and media only for the staging
+// tool; the audio file itself is resolved through the local asset layer and is never shipped.
+struct AnnouncerLine {
+    std::string event;
+    std::string source;
+    std::string media;
+    std::string clip;
+    [[nodiscard]] bool mapped() const noexcept { return !clip.empty(); }
+};
+
+struct FalloffPoint {
+    float at_m = 0;
+    float gain = 1;
+};
+
+struct FalloffCurve {
+    float range_m = 0;
+    std::vector<FalloffPoint> points;
+    [[nodiscard]] float sample(float distance) const;
+};
+
 // A skin that declares its own sounds in data/skins/registry.json ("audio" object) instead of a row
 // in the built in table. Local skins ship their files only on machines that have the assets layer,
 // so the bank adds one only when every file it names resolves through the content layers.
@@ -67,7 +92,18 @@ public:
     [[nodiscard]] bool occlusion_enabled() const { return occlusion_enabled_; }
     [[nodiscard]] SpatialMix spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source,
                                          bool occluded, std::string_view weapon = {},
-                                         bool drill_fire = false) const;
+                                         bool drill_fire = false,
+                                         std::optional<glm::vec3> shot_direction = {}) const;
+    [[nodiscard]] GunfireAspect gunfire_aspect(glm::vec3 listener, glm::vec3 source,
+                                               glm::vec3 direction) const;
+    [[nodiscard]] float gunfire_gain(GunfireAspect aspect) const;
+    // Local announcer lines mapped in data/audio/announcer.json. Missing clips stay silent.
+    [[nodiscard]] const std::vector<AnnouncerLine>& announcer_lines() const noexcept
+    {
+        return announcer_;
+    }
+    [[nodiscard]] const AnnouncerLine* announcer_line(std::string_view event) const;
+    bool play_announcer(Mixer& mixer, std::string_view event, float volume = 1);
     std::size_t play_ambience(Mixer& mixer, std::string_view map);
 
 private:
@@ -87,9 +123,15 @@ private:
     std::array<Clip, cue_names.size()> extra_clips_;
     std::array<float, cue_names.size()> ranges_{};
     std::map<std::string, float, std::less<>> suppressed_fire_ranges_;
+    std::map<std::string, FalloffCurve, std::less<>> falloff_curves_;
+    std::array<const FalloffCurve*, cue_names.size()> cue_curves_{};
+    std::vector<AnnouncerLine> announcer_;
+    float announcer_gain_{1};
     float elevation_{}, above_pitch_{1}, below_pitch_{1}, occluded_gain_{1};
+    float direction_angle_deg_{45}, direction_gains_[static_cast<unsigned>(GunfireAspect::count)]{
+        1, .8f, .62f};
     bool occlusion_enabled_{}, enemy_equip_enabled_{}, stock_actions_enabled_{};
-    bool drill_gunfire_linear_falloff_{};
+    bool drill_gunfire_linear_falloff_{}, reference_falloff_{}, directional_gunfire_{};
     std::mt19937 random_{1};
     unsigned rotation_{};
     int previous_body_{-1}, previous_head_{-1}, previous_step_{-1};

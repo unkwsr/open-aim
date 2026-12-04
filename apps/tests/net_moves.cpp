@@ -11,9 +11,10 @@ TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
     MoveBatch batch;
     batch.count = moveRedundancy;
     batch.eventAck = 0x100000000ULL;
-    batch.control = DuelControl::mapReady;
-    batch.skins = {std::string(maxEventIdentity, 'a'), std::string(maxEventIdentity, 'b'),
-                   std::string(maxEventIdentity, 'c')};
+    batch.control = DuelControl::changeMap;
+    batch.map = std::string(maxDuelMapId, 'm');
+    batch.skins = SlotSkins{std::string(maxSkinIdentity, 'a'), std::string(maxSkinIdentity, 'b'),
+                             std::string(maxSkinIdentity, 'c')};
     for (std::size_t i = 0; i < batch.count; ++i) {
         auto& move = batch.moves[i];
         move.tick = 100 - i;
@@ -31,9 +32,65 @@ TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
     REQUIRE(decoded);
     CHECK(decoded->eventAck == batch.eventAck);
     CHECK(decoded->control == batch.control);
+    CHECK(decoded->map == batch.map);
     CHECK(decoded->count == batch.count);
     CHECK(decoded->views == batch.views);
     CHECK(decoded->skins == batch.skins);
+
+    MoveBatch steady;
+    steady.count = 1;
+    steady.moves[0].tick = 101;
+    const auto steadyWire = encode_moves(steady);
+    Reader steadyReader(steadyWire);
+    const auto steadyDecoded = decode_moves(steadyReader);
+    REQUIRE(steadyDecoded);
+    CHECK_FALSE(steadyDecoded->skins.has_value());
+}
+
+TEST_CASE("Host map change control carries the map id inside the UDP budget")
+{
+    MoveBatch batch;
+    batch.count = moveRedundancy;
+    batch.control = DuelControl::changeMap;
+    batch.map = std::string(maxDuelMapId, 'a');
+    for (std::size_t i = 0; i < batch.count; ++i) {
+        auto& move = batch.moves[i];
+        move.tick = 100 - i;
+        move.shotCount = static_cast<std::uint8_t>(move.shots.size());
+        for (auto& view : batch.views[i]) view = ShotView{81, 2, 3, 4};
+    }
+    const auto packet = seal(Kind::input, {1, 2, 3}, encode_moves(batch), Tag{});
+    CHECK(packet.size() <= maxDatagram - 32);
+    Header opened;
+    Reader payload("");
+    REQUIRE(open(Kind::input, packet, Tag{}, opened, payload));
+    const auto decoded = decode_moves(payload);
+    REQUIRE(decoded);
+    CHECK(decoded->control == DuelControl::changeMap);
+    CHECK(decoded->map == batch.map);
+
+    batch.map.clear();
+    CHECK_THROWS(static_cast<void>(encode_moves(batch)));
+    batch.map = std::string(maxDuelMapId + 1, 'a');
+    CHECK_THROWS(static_cast<void>(encode_moves(batch)));
+
+    batch.map = "abyss";
+    const auto encoded = encode_moves(batch);
+    Reader shortWire(encoded);
+    const auto shortDecoded = decode_moves(shortWire);
+    REQUIRE(shortDecoded);
+    CHECK(shortDecoded->map == "abyss");
+
+    auto hostile = encoded;
+    hostile.resize(hostile.size() - 1);
+    Reader hostileWire(hostile);
+    CHECK_FALSE(decode_moves(hostileWire));
+
+    auto badControl = encoded;
+    badControl[sizeof(std::uint64_t)] =
+        static_cast<char>(static_cast<std::uint8_t>(DuelControl::endSession) + 1);
+    Reader badWire(badControl);
+    CHECK_FALSE(decode_moves(badWire));
 }
 
 TEST_CASE("redundant inputs fill gaps and only continue held inputs on missing moves")

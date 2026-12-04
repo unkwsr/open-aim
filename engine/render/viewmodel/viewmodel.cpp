@@ -1257,7 +1257,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1},
-        {ads_x * ads, glm::mix(hip_y, ads_y, ads) - input.death_drop, 0});
+        {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
     const auto melee_xform = is_melee
         ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
           glm::rotate(glm::mat4{1}, melee_airborne.pitch(), {1.f, 0.f, 0.f})

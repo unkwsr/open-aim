@@ -149,7 +149,21 @@ async function sessionRequest({ host = '127.0.0.1', port = 7001, secret, room },
         losses: data.readUInt32LE(offset + 4),
         draws: data.readUInt32LE(offset + 8)
     }));
-    return { active: data[0] === 1, mapGeneration: data.readUInt32LE(1), seats };
+    const deadline = data.readUInt32LE(33);
+    return { active: data[0] === 1, mapGeneration: data.readUInt32LE(1), seats,
+        sceneCount: data.readUInt32LE(29), reservationTicks: deadline === 0xffffffff ? null : deadline };
+}
+
+export async function roomSessionScene({ host = '127.0.0.1', port = 7001, secret, room, index }) {
+    if (typeof room !== 'string' || !/^[0-9a-f]{32}$/.test(room) ||
+        !Number.isInteger(index) || index < 0 || index > 0xffffffff) {
+        throw new Error('Invalid Duel result request');
+    }
+    const data = Buffer.alloc(20);
+    Buffer.from(room, 'hex').copy(data);
+    data.writeUInt32LE(index, 16);
+    const reply = await adminRequest(host, port, secret, 20, 21, data);
+    return JSON.parse(reply.toString('utf8'));
 }
 
 async function adminRequest(host, port, secret, kind, replyKind, data, timeout = 3000) {
@@ -158,7 +172,9 @@ async function adminRequest(host, port, secret, kind, replyKind, data, timeout =
         throw new Error('Invalid admin port');
     }
     const nonce = randomBytes(16);
-    const replySize = replyKind === 15 ? 65 : 52;
+    const replySize = replyKind === 15 ? 73 : 52;
+    const validLength = length => replyKind === 21 ? length > 36 && length <= 1024
+        : length === replySize;
     const hello = Buffer.concat([prefix(8), nonce, Buffer.alloc(16)]);
     let request = hello;
     const socket = createSocket('udp4');
@@ -191,11 +207,11 @@ async function adminRequest(host, port, secret, kind, replyKind, data, timeout =
                         request = signed;
                         send();
                     }
-                } else if (request[3] === kind && packet.length === replySize
+                } else if (request[3] === kind && validLength(packet.length)
                     && packet.subarray(0, 4).equals(prefix(replyKind))
                     && timingSafeEqual(tag(secret, packet.subarray(0, -16)), packet.subarray(-16))) {
                     const body = packet.subarray(20, -16);
-                    finish(null, replyKind === 15 ? body
+                    finish(null, replyKind === 15 || replyKind === 21 ? body
                         : body.equals(emptyId) ? null : body.toString('hex'));
                 } else if (request[3] === kind && kind === 10 && packet.length === 37
                     && packet.subarray(0, 4).equals(prefix(19))

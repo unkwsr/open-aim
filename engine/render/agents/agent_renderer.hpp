@@ -40,6 +40,8 @@ struct Instance {
     bool aim_pitch_enabled{true};
     std::array<HeadCapsule, 3> head{};
     float death_roll{};
+    // Equipped skin id for a remote player. Only an exact local 3P pack is used.
+    std::string_view skin;
 };
 
 class Renderer {

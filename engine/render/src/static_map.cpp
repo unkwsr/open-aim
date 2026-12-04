@@ -1427,8 +1427,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     constants.sky_tint = extend(m.sky.tint, 0.0f);
     ID3D11ShaderResourceView* agent_view = nullptr;
     if (agent_shadows) {
-        const auto& dir = constants.sun_direction;
-        constants.ground_shadows = agent_shadows->parameters(dir[0], dir[1], dir[2]);
+        constants.ground_shadows = agent_shadows->parameters();
         if (constants.ground_shadows.count) {
             agent_view = agent_shadows->view();
         }

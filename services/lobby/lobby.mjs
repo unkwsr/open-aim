@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { queryGameStatus } from '../../tools/server/game-status.mjs';
 import {
     adminProtocolVersion, createRoom, endRoomSession, issueRoomToken, roomSessionStatus,
-    validRoomBot, validRoomScenes, validRoomWeapon
+    roomSessionScene, validRoomBot, validRoomScenes, validRoomWeapon
 } from '../../tools/server/rooms.mjs';
 import { mapInfo, randomMapId, randomWeaponId, weaponInfo } from './catalog.mjs';
 
@@ -63,7 +63,8 @@ function reply(response, status, body) {
 export function createLobby({
     secret, address, gamePort, adminHost = address, adminPort = gamePort,
     maxCodes = 128, rateLimit = 30, sweepMs = 1000,
-    create = createRoom, status = roomSessionStatus, end = endRoomSession, now = Date.now,
+    create = createRoom, status = roomSessionStatus, end = endRoomSession,
+    scene = roomSessionScene, now = Date.now,
     stateDirectory = process.env.STATE_DIRECTORY
 }) {
     if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32
@@ -80,6 +81,7 @@ export function createLobby({
     const admin = { secret, host: adminHost, port: adminPort };
     const codes = new Map();
     const summaries = new Map();
+    const sessions = new Map();
     const addresses = new Map();
     const lookups = new Map();
     const leaderboardFile = stateDirectory && join(stateDirectory, 'leaderboard.json');
@@ -273,6 +275,7 @@ export function createLobby({
                 throw new RequestError(409, 'Lobby changed while starting. Ready again.');
             }
             entry.room = room;
+            sessions.set(room, { code, tickets: players.map(([ticket]) => ticket) });
             entry.roomMap = map;
             entry.roomWeapon = weapon;
             entry.summary = undefined;
@@ -294,8 +297,50 @@ export function createLobby({
             mapGeneration: summary.report.mapGeneration, results: summary.report.seats[seat] };
     }
 
+    async function sessionAction(body) {
+        const code = roomCode(body);
+        const session = sessions.get(body.session);
+        const seat = session?.tickets.indexOf(body.ticket) ?? -1;
+        if (session?.code !== code || seat < 0 || session.until <= now()) {
+            return { state: 'expired' };
+        }
+        const entry = codes.get(code);
+        if (entry?.room === body.session) {
+            if (body.op === 'finish') {
+                const report = await end({ ...admin, room: body.session });
+                updateRoom(code, entry, report, body.session);
+            } else {
+                await checkRoom(code, entry);
+            }
+        }
+        if (body.op === 'finish' && body.leave === true && session.until &&
+            entry?.lastRoom === body.session && !entry.room && entry.players.delete(body.ticket)) {
+            if (entry.hostTicket === body.ticket)
+                entry.hostTicket = entry.players.keys().next().value ?? null;
+            bumpRevision(entry);
+            expireParty(code, entry);
+        }
+        const report = session.report;
+        const state = session.until ? 'completed' : 'active';
+        if (body.op === 'reconnect' && state === 'active') {
+            return { state, seat, reservationTicks: report?.reservationTicks ?? null,
+                address, port: gamePort,
+                token: issueRoomToken({ secret, room: body.session, seat: body.ticket }) };
+        }
+        const count = report?.sceneCount ?? 0;
+        const from = body.from ?? 0;
+        if (!Number.isSafeInteger(from) || from < 0 || from > count)
+            throw new RequestError(400, 'Invalid result index');
+        const indexes = Array.from({ length: Math.min(8, count - from) }, (_, i) => from + i);
+        const rows = await Promise.all(indexes.map(index =>
+            scene({ ...admin, room: body.session, index })));
+        if (rows.some(row => !row)) throw new RequestError(503, 'Duel results unavailable');
+        return { state, seat, count, rows, totals: report?.seats?.[seat] };
+    }
+
     async function party(body) {
         const { op } = body;
+        if (op === 'finish' || op === 'reconnect' || op === 'results') return sessionAction(body);
         if (op === 'list') {
             const rooms = [];
             for (const [code, entry] of codes) {
@@ -372,8 +417,9 @@ export function createLobby({
                 if (op === 'leave') {
                     if (entry.launching) throw new RequestError(409, 'Duel is starting');
                     if (entry.room) {
-                        const report = await end({ ...admin, room: entry.room });
-                        updateRoom(code, entry, report);
+                        const room = entry.room;
+                        const report = await end({ ...admin, room });
+                        updateRoom(code, entry, report, room);
                         const summary = partySummary(entry, ticket);
                         entry.players.delete(ticket);
                         if (entry.hostTicket === ticket) {
@@ -477,8 +523,14 @@ export function createLobby({
         return partyState(code, entry, ticket);
     }
 
-    function updateRoom(code, entry, report) {
+    function updateRoom(code, entry, report, room) {
         if (codes.get(code) !== entry) return false;
+        if (entry.room !== room) return !!entry.room;
+        const session = sessions.get(room);
+        if (session) {
+            session.report = report;
+            if (!report.active) session.until = now() + summaryRetentionMs;
+        }
         if (entry.players && report.mapGeneration && report.seats?.length === 2) {
             // Seats are assigned in insertion order when the room starts.
             const next = new Map(totals);
@@ -513,6 +565,7 @@ export function createLobby({
             const final = report.seats ? report : entry.report ?? report;
             entry.summary = { mapGeneration: final.mapGeneration ?? 0,
                 tickets: [...entry.players.keys()], results: final.seats ?? [] };
+            entry.lastRoom = room;
             entry.room = undefined;
             entry.report = undefined;
             entry.counted = undefined;
@@ -537,7 +590,7 @@ export function createLobby({
         const { room } = entry;
         if (!lookups.has(room)) {
             const lookup = status({ ...admin, room })
-                .then(report => updateRoom(code, entry, report))
+                .then(report => updateRoom(code, entry, report, room))
                 .finally(() => lookups.delete(room));
             lookups.set(room, lookup);
         }
@@ -664,6 +717,9 @@ export function createLobby({
         }
         for (const [code, summary] of summaries) {
             if (summary.until <= time) summaries.delete(code);
+        }
+        for (const [id, session] of sessions) {
+            if (session.until <= time) sessions.delete(id);
         }
         for (let i = 0; i < 8 && lookups.size < maxPending; ++i) {
             const entry = cursor.next();

@@ -24,6 +24,24 @@
             <button id="btn-overlay-settings" action="overlay-settings" class="es-control">Settings</button>
             <button id="btn-overlay-leave" action="overlay-leave" class="es-exit">Leave</button>
         </div>
+        <div id="overlay-scene" class="pause-actions">
+            <button action="overlay-skip" class="es-control">Vote to skip</button>
+            <select id="overlay-flag" class="es-control">
+                <option value="stuck">Stuck spawn</option>
+                <option value="seen">Seen at spawn</option>
+                <option value="angle">Unfair angle</option>
+                <option value="other">Other</option>
+            </select>
+            <button action="overlay-flag" class="es-control">Flag scene</button>
+        </div>
+        <div id="overlay-host" class="pause-actions">
+            <button id="overlay-pause" action="overlay-pause" class="es-control">Pause match</button>
+            <select id="overlay-map" class="es-control"></select>
+            <button action="overlay-map" class="es-control">Change map</button>
+            <button action="overlay-lobby" class="es-control">Back to lobby</button>
+            <button action="overlay-end" class="es-exit">End session</button>
+        </div>
+        <div id="overlay-status" class="error-banner es-soft"></div>
     </div>
 </body>
 </rml>

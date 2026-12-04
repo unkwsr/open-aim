@@ -1,0 +1,10 @@
+{
+  "position": [-32.6, 4.0, -44.7],
+  "yaw": 1.5707963,
+  "look": "kayo",
+  "weapon": "vandal",
+  "outline": false,
+  "crouch": 1.0,
+  "ads": true,
+  "seconds": 0.0
+}

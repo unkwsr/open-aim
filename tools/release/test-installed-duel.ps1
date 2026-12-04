@@ -88,6 +88,9 @@ try {
         & $node (Join-Path $repo 'tools/game-guard.mjs')
         if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked Play.' }
         $env:APPDATA = Join-Path $client.Install 'profile'
+        $settingsDir = Join-Path $env:APPDATA 'AimVal'
+        $null = New-Item -ItemType Directory -Path $settingsDir -Force
+        [IO.File]::WriteAllText((Join-Path $settingsDir 'settings.json'), '{"volume":0,"announcerVolume":0}')
         $env:AIMVAL_INSTALL_DUEL_ROLE = $client.Role
         Invoke-Installer (Join-Path $client.Install 'AimValLauncher.exe') $client.Install -Play
         $played = Read-Json (Join-Path $client.Install 'played.json')
@@ -108,13 +111,20 @@ try {
             $result.online.round -lt 1 -or $result.online.snapshots -lt 1) {
             throw "Missing Duel evidence in $($client.Report)."
         }
+        $image = Join-Path (Split-Path -Parent $client.Exe) 'duel-smoke.png'
+        if ($result.duel_image.file -ne 'duel-smoke.png' -or $result.duel_image.tick -lt 1 -or
+            $result.duel_image.width -lt 1 -or $result.duel_image.height -lt 1 -or
+            !(Test-Path -LiteralPath $image -PathType Leaf)) {
+            throw "Missing Duel fight capture for $($client.Role)."
+        }
+        $client | Add-Member -NotePropertyName Image -NotePropertyValue $image
         $client | Add-Member -NotePropertyName Code -NotePropertyValue $result.online.code
     }
     if ($clients[0].Code -ne $clients[1].Code -or !$clients[0].Code) {
         throw 'The installed clients reached different rooms.'
     }
     [pscustomobject]@{ Commit = $commit; Version = $manifest.version; Code = $clients[0].Code;
-        Run = $run; Logs = $stack.Logs; Reports = @($clients.Report) }
+        Run = $run; Logs = $stack.Logs; Reports = @($clients.Report); Images = @($clients.Image) }
 } finally {
     foreach ($client in $clients) {
         $process = $client.Process

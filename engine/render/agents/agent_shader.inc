@@ -19,6 +19,7 @@ cbuffer Actor : register(b1) {
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
+Texture2D teamMask : register(t2);
 SamplerState atlas : register(s0);
 
 struct Vtx {
@@ -79,14 +80,25 @@ static const float outlineRamp[32] = {
 };
 
 float4 ps(Pixel input) : SV_TARGET {
-    float3 base = albedo.Sample(atlas, input.uv).rgb;
+    float4 albedoSample = albedo.Sample(atlas, input.uv);
+    float3 base = albedoSample.rgb;
     float3 packed = orm.Sample(atlas, input.uv).rgb;
+    if (actorOptions.z > 0 && albedoSample.a < actorOptions.w) discard;
     float emissiveMask = 0;
+    float armorMask = 0;
+    float accentMask = 0;
     if (teamTint.w > 0) {
+        // TP_Grenadier_S0_Team01_PO_Mask: red is the armour plate group, green the accent
+        // group. Both take Color Tint A in the Glitched (Vulcan) set.
+        float3 ids = saturate(teamMask.Sample(atlas, input.uv).rgb);
+        armorMask = ids.r;
+        accentMask = ids.g;
         float greenLead = base.g - base.r;
         float notBlue = smoothstep(0.0, 0.12, base.g - base.b * 0.72);
         emissiveMask = smoothstep(0.035, 0.14, greenLead) * notBlue;
-        base = lerp(base, teamTint.rgb, emissiveMask);
+        float maxTint = max(.01, max(teamTint.r, max(teamTint.g, teamTint.b)));
+        float tintCoverage = saturate(armorMask * .65 + accentMask * .4);
+        base = lerp(base, base * teamTint.rgb / maxTint, tintCoverage);
     }
     float3 normal = normalize(input.normal);
     // StaticMap binds the shadow resources through its opaque callback.
@@ -128,7 +140,7 @@ float4 ps(Pixel input) : SV_TARGET {
     float feet = 1 - smoothstep(.03, .45, (input.world.y - contact.x) / max(contact.y, .01));
     color *= 1 - contact.z * feet;
     if (teamTint.w > 0) {
-        color += teamTint.rgb * emissiveMask * .85;
+        color += teamTint.rgb * max(emissiveMask * .55, accentMask * .22);
     }
     float alpha = 0;
     if (actorOptions.x > 0) {
@@ -156,6 +168,9 @@ float4 ps(Pixel input) : SV_TARGET {
 }
 
 float4 ps_face(Pixel input) : SV_TARGET {
+    if (any(input.uv < 0) || any(input.uv > 1)) {
+        discard;
+    }
     float2 size;
     albedo.GetDimensions(size.x, size.y);
     const float2 halfTexel = .5 / size;
@@ -163,6 +178,8 @@ float4 ps_face(Pixel input) : SV_TARGET {
     float2 uv = clamp(actorOptions.xy + input.uv * actorOptions.zw + teamTint.xy,
         actorOptions.xy + halfTexel, actorOptions.xy + actorOptions.zw - halfTexel);
     float4 sampleColor = albedo.Sample(atlas, uv);
+    float edge = min(min(input.uv.x, 1 - input.uv.x), min(input.uv.y, 1 - input.uv.y));
+    sampleColor.a *= saturate(edge / .06);
     if (sampleColor.a <= 0.004) {
         discard;
     }

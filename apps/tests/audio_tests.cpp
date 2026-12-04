@@ -26,6 +26,24 @@ bool have_upstream()
     return false;
 }
 
+struct AssetsOverride {
+    std::wstring previous;
+    bool existed{};
+
+    explicit AssetsOverride(const fs::path& path)
+    {
+        if (const auto* value = _wgetenv(L"AIMVAL_ASSETS")) {
+            previous = value;
+            existed = true;
+        }
+        _wputenv_s(L"AIMVAL_ASSETS", path.c_str());
+    }
+    ~AssetsOverride()
+    {
+        _wputenv_s(L"AIMVAL_ASSETS", existed ? previous.c_str() : L"");
+    }
+};
+
 }
 
 TEST_CASE("Audio bank references decode fully without a playback device")
@@ -250,23 +268,6 @@ TEST_CASE("Positioned footstep mixer pans and fades to silence at the configured
 TEST_CASE("Map ambience matches extracted clips and stays outside gameplay voices")
 {
     namespace fs = std::filesystem;
-    struct AssetsOverride {
-        std::wstring previous;
-        bool existed{};
-
-        explicit AssetsOverride(const fs::path& path)
-        {
-            if (const auto* value = _wgetenv(L"AIMVAL_ASSETS")) {
-                previous = value;
-                existed = true;
-            }
-            _wputenv_s(L"AIMVAL_ASSETS", path.c_str());
-        }
-        ~AssetsOverride()
-        {
-            _wputenv_s(L"AIMVAL_ASSETS", existed ? previous.c_str() : L"");
-        }
-    };
     const auto root = fs::temp_directory_path() /
         ("aimval-map-ambience-" + std::to_string(
             std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -347,4 +348,160 @@ TEST_CASE("Map ambience manifest starts extracted clips for every map")
         CHECK(bank.play_ambience(mixer, item.key()) ==
               spatial_emitters.size() + global_events.size());
     }
+}
+
+TEST_CASE("Announcer manifest maps Duel events and local clips play with a separate volume")
+{
+    namespace fs = std::filesystem;
+    const auto manifest = av::read_json(test::root / "data/audio/announcer.json");
+    const auto& events = manifest.at("events");
+    for (const auto* name : {"session_start", "first_scene", "lead_taken", "lead_lost", "tied",
+                             "ten_left", "last_scene", "victory", "defeat", "pause", "resume"}) {
+        CAPTURE(name);
+        REQUIRE(events.contains(name));
+    }
+    for (const auto* name : {"first_scene", "victory"}) {
+        CAPTURE(name);
+        CHECK_FALSE(events.at(name).at("line").get<std::string>().empty());
+    }
+    for (const auto* name : {"session_start", "ten_left", "last_scene", "lead_taken",
+                             "lead_lost", "tied", "defeat", "pause", "resume"}) {
+        CAPTURE(name);
+        CHECK(events.at(name).at("line").get<std::string>().empty());
+    }
+
+    const auto root = fs::temp_directory_path() / ("aimval-announcer-" + std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root / "data/audio");
+    fs::create_directories(root / "assets-local/media/announcer");
+    std::ofstream(root / "data/audio/announcer.json") << manifest.dump(2) << '\n';
+    const std::vector<float> tone(Mixer::sample_rate * Mixer::channels / 4, .25f);
+    for (const auto* name : {"first_scene", "victory"}) {
+        CAPTURE(name);
+        REQUIRE(av::audio::write_wave(root / "assets-local/media/announcer" /
+                                          (std::string(name) + ".wav"), tone));
+    }
+
+    // Keep the temp assets layer even when the test runner sets AIMVAL_ASSETS.
+    AssetsOverride override_assets(root / "assets-local");
+    aimval::DrillAudio audio(root, false);
+    CHECK(audio.bank().announcer_lines().size() == 11);
+    REQUIRE(audio.bank().announcer_line("first_scene"));
+    CHECK(audio.bank().announcer_line("first_scene")->mapped());
+    REQUIRE(audio.bank().announcer_line("lead_taken"));
+    CHECK_FALSE(audio.bank().announcer_line("lead_taken")->mapped());
+    CHECK_FALSE(audio.announcer("lead_taken"));
+
+    const auto peak = [&] {
+        std::array<float, 4096> samples{};
+        REQUIRE(audio.mixer.render(samples));
+        return *std::ranges::max_element(samples);
+    };
+    audio.set_announcer_volume(1);
+    audio.set_volume(1, 0);
+    REQUIRE(audio.announcer("first_scene"));
+    const auto full = peak();
+    CHECK(full > .1f);
+    audio.set_announcer_volume(.5f);
+    const auto half = peak();
+    CHECK(half == doctest::Approx(full * .5f).epsilon(.05));
+    audio.set_announcer_volume(0);
+    const auto muted = peak();
+    CHECK(muted == doctest::Approx(0).epsilon(.001));
+    fs::remove_all(root);
+}
+
+TEST_CASE("Announcer local clips decode when the player has staged them")
+{
+    const av::audio::Bank bank(test::root);
+    unsigned decoded = 0, missing = 0;
+    for (const auto& line : bank.announcer_lines()) {
+        if (!line.mapped()) continue;
+        const auto path = bank.resolve(line.clip);
+        if (!path) {
+            ++missing;
+            continue;
+        }
+        CAPTURE(line.event);
+        CHECK(av::audio::decodes(*path));
+        ++decoded;
+    }
+    if (!decoded) {
+        MESSAGE("Skipping announcer local clip check: run tools/audio/extract-announcer.ps1");
+    }
+    CHECK(decoded + missing == 2);
+}
+
+TEST_CASE("Measured Wwise attenuation curves and directional gunfire follow the reference")
+{
+    namespace fs = std::filesystem;
+    const auto reference = av::read_json(test::root / "data/audio/spatial-reference.json");
+    const auto& measured = reference.at("curves").at("tac_f_5250");
+    CHECK(measured.at("range_m").get<float>() == doctest::Approx(52.5f));
+    REQUIRE(measured.at("points").size() == 4);
+    CHECK(measured.at("points")[1][0].get<float>() == doctest::Approx(2.f));
+    CHECK(measured.at("points")[2][1].get<float>() == doctest::Approx(.126f));
+    CHECK(reference.at("cues").at("step") == "tac_f_5250");
+    CHECK(reference.at("cues").at("land") == "tac_e_4250");
+    CHECK(reference.at("cues").at("jump") == "tac_d_3250");
+    CHECK(reference.at("cues").at("reload") == "tac_c_2250");
+    CHECK(reference.at("cues").at("equip") == "tac_a_750");
+
+    const auto root = fs::temp_directory_path() / ("aimval-spatial-" + std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root / "data/audio");
+    auto cues = av::read_json(test::root / "data/audio/duel-cues.json");
+    cues["spatial"]["reference_falloff"] = true;
+    cues["spatial"]["occlusion_enabled"] = true;
+    cues["spatial"]["directional_gunfire"] = true;
+    std::ofstream(root / "data/audio/duel-cues.json") << cues.dump(2) << '\n';
+    REQUIRE(fs::copy_file(test::root / "data/audio/spatial-reference.json",
+                          root / "data/audio/spatial-reference.json"));
+
+    using av::audio::Cue;
+    using av::audio::GunfireAspect;
+    av::audio::Bank reference_bank(root);
+    CHECK(reference_bank.spatial_mix(Cue::step, {}, {0, 0, -2}, false).gain ==
+          doctest::Approx(1));
+    CHECK(reference_bank.spatial_mix(Cue::step, {}, {0, 0, -50}, false).gain ==
+          doctest::Approx(.126f));
+    CHECK(reference_bank.spatial_mix(Cue::step, {}, {0, 0, -52.5f}, false).gain == 0);
+    const auto at_ten = reference_bank.spatial_mix(Cue::step, {}, {0, 0, -10}, false).gain;
+    CHECK(at_ten == doctest::Approx(1 - (10.f - 2.f) / (50.f - 2.f) * (1 - .126f)));
+    CHECK(reference_bank.spatial_mix(Cue::step, {}, {0, 0, -10}, true).gain ==
+          doctest::Approx(at_ten * .55f));
+    CHECK(reference_bank.spatial_mix(Cue::step, {}, {0, 3, -10}, false).pitch > 1);
+    CHECK(reference_bank.spatial_mix(Cue::step, {}, {0, -3, -10}, false).pitch < 1);
+    CHECK(reference_bank.spatial_mix(Cue::enemy, {}, {0, 0, -10}, false, "vandal").gain ==
+          doctest::Approx(1 - 10.f / 90));
+
+    const glm::vec3 source{0, 0, -10};
+    CHECK(reference_bank.gunfire_aspect({}, source, {0, 0, 1}) == GunfireAspect::toward);
+    CHECK(reference_bank.gunfire_aspect({}, source, {1, 0, 0}) == GunfireAspect::beside);
+    CHECK(reference_bank.gunfire_aspect({}, source, {0, 0, -1}) == GunfireAspect::away);
+    const auto toward = reference_bank.spatial_mix(Cue::enemy, {}, source, false, "vandal",
+                                                  false, glm::vec3{0, 0, 1}).gain;
+    const auto beside = reference_bank.spatial_mix(Cue::enemy, {}, source, false, "vandal",
+                                                  false, glm::vec3{1, 0, 0}).gain;
+    const auto away = reference_bank.spatial_mix(Cue::enemy, {}, source, false, "vandal",
+                                                false, glm::vec3{0, 0, -1}).gain;
+    CHECK(toward > beside);
+    CHECK(beside > away);
+    CHECK(toward == doctest::Approx(1 - 10.f / 90));
+    CHECK(beside == doctest::Approx(toward * .8f));
+    CHECK(away == doctest::Approx(toward * .62f));
+    const auto suppressed_toward = reference_bank.spatial_mix(Cue::enemy, {}, source, false,
+                                                              "phantom", false,
+                                                              glm::vec3{0, 0, 1}).gain;
+    const auto suppressed_beside = reference_bank.spatial_mix(Cue::enemy, {}, source, false,
+                                                              "phantom", false,
+                                                              glm::vec3{1, 0, 0}).gain;
+    CHECK(suppressed_beside == doctest::Approx(suppressed_toward * .8f * .8f));
+
+    av::audio::Bank legacy(test::root);
+    CHECK(legacy.spatial_mix(Cue::step, {}, {0, 0, -10}, false).gain ==
+          doctest::Approx(1 - 10.f / 52.5f));
+    CHECK(legacy.spatial_mix(Cue::enemy, {}, source, false, "vandal", false,
+                             glm::vec3{0, 0, 1}).gain == doctest::Approx(1 - 10.f / 90));
+    fs::remove_all(root);
 }

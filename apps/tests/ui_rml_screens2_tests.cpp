@@ -186,9 +186,15 @@ TEST_CASE("Collection catalog includes registry skins, melee, agents and UI pref
         });
     const bool has_prelude_blue = std::ranges::any_of(
         vandal->skins, [](const aimval::SkinItem& s) { return s.id == "prelude-chaos-vandal-blue"; });
-    CHECK(has_prelude_standard);
-    CHECK(has_prelude_blue);
-    CHECK(melee->skins.size() >= 5);
+    // Registry skins are hidden when the local viewmodel packs are absent, so the
+    // per-skin checks only apply on a checkout with the gitignored content folder.
+    if (fs::is_directory(fs::path(AV_TEST_SOURCE_ROOT) / "content/viewmodels")) {
+        CHECK(has_prelude_standard);
+        CHECK(has_prelude_blue);
+        CHECK(melee->skins.size() >= 5);
+    } else {
+        MESSAGE("Prelude and melee skin checks require the local content folder");
+    }
 
     const auto prefs_path = aimval::ui_preferences_path(
         fs::path(AV_TEST_SCRATCH) / "prefs-test" / "settings.json");
@@ -287,6 +293,9 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
         CHECK(leave->GetBox().GetSize(Rml::BoxArea::Border).y == height);
         overlay->Close();
     }
+    verify_doc("ui/screens/duel_summary.rml",
+               {"summary-title", "summary-score", "summary-scenes", "summary-rounds",
+                "summary-leave"});
     verify_doc("ui/screens/creator.rml",
                {"creator-title", "creator-map", "creator-status", "creator-props", "creator-runs"});
 

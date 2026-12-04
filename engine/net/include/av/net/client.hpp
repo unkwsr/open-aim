@@ -17,6 +17,9 @@ inline constexpr Tick remoteBufferTicks = 1;
 inline constexpr std::size_t remoteRingSize = 32;
 inline constexpr double maxExtrapolationSeconds = 0.050;
 inline constexpr int correctionBlendTicks = 8;
+// A reserved seat can refuse a reconnect until its previous peer times out. Keep
+// trying for the room's reconnect window before giving up.
+inline constexpr Tick rejoinTimeout = emptyRoomTimeout + peerTimeout;
 
 enum class CorrectionMode : std::uint8_t { snap, blend };
 
@@ -54,6 +57,9 @@ public:
     [[nodiscard]] std::string step(Tick localTick, sim::PlayerInput input,
                                    const ShotViews* shotViews = nullptr);
     void receive(std::string_view packet, Tick localTick);
+    // Keeps the prediction and weapon rebase callbacks, drops every other
+    // connection baseline and starts the handshake over with a fresh credential.
+    void reconnect(RoomToken token);
     [[nodiscard]] std::string leave();
     [[nodiscard]] std::vector<RoomEvent> take_events(Tick localTick);
     void map_ready(std::uint32_t loadId, bool success = true)
@@ -62,12 +68,21 @@ public:
         mapLoadResult_ = success ? DuelControl::mapReady : DuelControl::mapFailed;
     }
     void duel_control(DuelControl command);
+    void request_map(std::string_view map);
     void set_remote_buffer_ticks(Tick ticks);
     void set_weapon_reconcile(std::function<void(const Snapshot&, const PlayerState&)> rebase)
     {
         rebaseWeapon_ = std::move(rebase);
     }
-    void set_skins(SlotSkins skins) { skins_ = std::move(skins); }
+    void set_skins(SlotSkins skins)
+    {
+        if (skins == skins_) return;
+        skins_ = std::move(skins);
+        skinsSynced_ = false;
+        skinsSeqMin_ = sequence_ + 1;
+    }
+    [[nodiscard]] std::uint8_t seat() const { return seat_; }
+    [[nodiscard]] const SlotSkins& remote_skins() const { return roomSkins_[1 - seat_]; }
     [[nodiscard]] Tick remote_buffer_ticks() const { return bufferTicks_; }
     void set_correction_mode(CorrectionMode mode) { correctionMode_ = mode; }
     [[nodiscard]] CorrectionMode correction_mode() const { return correctionMode_; }
@@ -121,6 +136,7 @@ private:
     Tag key_{};
     Status status_ = Status::joining;
     std::optional<Tick> started_;
+    Tick joinTimeout_ = peerTimeout;
     Tick nextRetry_ = 0;
     Tick firstConnect_ = 0;
     Tick nextMove_ = 0;
@@ -147,7 +163,17 @@ private:
     SnapshotHistory history_;
     MoveBatch batch_;
     SlotSkins skins_;
-    std::optional<std::pair<std::uint32_t, DuelControl>> duelControl_;
+    struct PendingControl {
+        std::uint32_t round = 0, mapGeneration = 0;
+        DuelControl command = DuelControl::none;
+        std::string map;
+        Tick since = 0;
+    };
+    std::optional<PendingControl> duelControl_;
+    std::uint8_t seat_ = 0;
+    std::array<SlotSkins, roomCapacity> roomSkins_{};
+    bool skinsSynced_ = false;
+    std::uint64_t skinsSeqMin_ = 0;
     std::uint32_t readyLoad_ = 0;
     DuelControl mapLoadResult_ = DuelControl::none;
     std::deque<PredictedMove> pending_;

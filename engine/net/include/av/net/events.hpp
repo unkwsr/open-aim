@@ -15,7 +15,11 @@ inline constexpr Tick effectLifetime = tickRate / 4;
 
 using EventPoint = std::array<float, 3>;
 inline constexpr std::size_t maxEventIdentity = 32;
+inline constexpr std::size_t maxSkinIdentity = 48;
 using SlotSkins = std::array<std::string, 3>;
+
+void write_slot_skins(Writer& writer, const SlotSkins& skins);
+[[nodiscard]] bool read_slot_skins(Reader& reader, SlotSkins& skins);
 
 struct ShotEvent {
     std::uint32_t shot = 0;
@@ -73,8 +77,14 @@ struct FoleyEvent {
     bool operator==(const FoleyEvent&) const = default;
 };
 
+struct SkinsEvent {
+    std::uint8_t seat = 0;
+    SlotSkins skins{};
+    bool operator==(const SkinsEvent&) const = default;
+};
+
 using EventPayload = std::variant<ShotEvent, HitEvent, KillEvent, PhaseEvent, PauseEvent,
-                                  VoteEvent, FlagEvent, FoleyEvent>;
+                                  VoteEvent, FlagEvent, FoleyEvent, SkinsEvent>;
 
 struct RoomEvent {
     std::uint64_t id = 0;

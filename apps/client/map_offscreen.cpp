@@ -506,7 +506,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             instance->face_vfx = agent.value("face_vfx", true);
             agent_shadows.emplace(root);
             agent_shadows->prepare(output.context.Get(),
-                options.agent_shadows.value_or(av::AgentShadowMode::capsules), {&*instance, 1},
+                options.agent_shadows.value_or(av::AgentShadowMode::blob), {&*instance, 1},
                 pose.camera.eye);
             draw_agent = [&](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
                              unsigned w, unsigned h) {

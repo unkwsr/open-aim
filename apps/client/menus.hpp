@@ -23,9 +23,23 @@ namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
                     playing, loading, connecting, online, online_hud, duel_setups, duel_lobby,
-                    servers, combat_report, match_overlay };
+                    servers, combat_report, match_overlay, duel_summary };
 enum class MenuAction { none, start, resume, finish, leave, quit, connect };
-enum class MatchOverlayAction { none, resume, settings, leave };
+enum class MatchOverlayAction {
+    none, resume, settings, leave, pause, unpause, change_map, back_to_lobby, end_session,
+    skip, flag_stuck, flag_seen, flag_angle, flag_other
+};
+
+struct MatchOverlayRequest {
+    MatchOverlayAction action{};
+    std::string map;
+};
+
+struct MatchOverlayControls {
+    bool host{}, paused{}, duel{};
+    std::string map, status;
+    bool operator==(const MatchOverlayControls&) const = default;
+};
 
 struct RoomRequest {
     std::string code, map, mode, bot, weapon;
@@ -62,6 +76,7 @@ public:
     static void configure_duel_panel(std::wstring lobby, bool capture,
                                      std::optional<std::array<int, 2>> capture_size);
     static void configure_combat_report_fixture(bool enabled);
+    static void configure_duel_summary_fixture(bool enabled);
     Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
           PlayerSettings, Screen initial, int initial_tab, bool use_rml,
           std::optional<std::string> movement_ruleset = {});
@@ -76,8 +91,10 @@ public:
 
     void open_match_overlay();
     void close_match_overlay();
-    void request_match_overlay(MatchOverlayAction action) { match_request_ = action; }
-    [[nodiscard]] MatchOverlayAction poll_match_overlay();
+    void request_match_overlay(MatchOverlayAction action, std::string map = {});
+    [[nodiscard]] MatchOverlayRequest poll_match_overlay();
+    void set_match_controls(MatchOverlayControls value);
+    [[nodiscard]] MatchOverlayControls match_controls();
     [[nodiscard]] bool match_overlay_open() const { return match_overlay_open_.load(); }
     [[nodiscard]] bool match_overlay_visible() const { return match_overlay_visible_.load(); }
     [[nodiscard]] bool match_settings() const { return match_settings_.load(); }
@@ -100,6 +117,9 @@ public:
     const UiPreferences& ui_prefs() const { return ui_prefs_; }
     const CombatReport& combat_report() const { return combat_report_; }
     void set_combat_report(CombatReport value) { combat_report_ = std::move(value); }
+    void duel_summary(av::sim::DuelSessionSummary value) { duel_summary_ = std::move(value); }
+    void close_duel_summary(bool rematch = false);
+    bool duel_rematch_pending{};
     Screen screen() const { return screen_; }
     bool open() const { return screen_ != Screen::playing; }
     [[nodiscard]] std::string creator_map() const;
@@ -137,6 +157,7 @@ private:
     void duel_lobby_settings(nlohmann::json changes);
     void duel_lobby_timing(std::string_view freeze, std::string_view limit);
     void draw_duel_lobby_settings();
+    void open_duel_history(std::size_t index);
     void publish_match_overlay();
     void clear_match_messages();
     struct OverlayMessage {
@@ -176,11 +197,13 @@ private:
     struct DuelPanelUpdate {
         nlohmann::json list;
         std::optional<std::array<av::sim::DuelStats, 2>> stats;
+        std::vector<av::sim::DuelSceneRecord> history;
     };
     std::future<DuelPanelUpdate> duel_list_request_;
     std::chrono::steady_clock::time_point duel_list_at_{};
     nlohmann::json duel_list_;
     std::array<av::sim::DuelStats, 2> duel_stats_{};
+    std::vector<av::sim::DuelSceneRecord> duel_history_;
     std::vector<std::pair<std::string, std::vector<std::string>>> duel_weapon_tiers_;
     bool duel_list_failed_{}, duel_refresh_pending_{}, duel_return_to_drills_{};
     std::string duel_panel_code_;
@@ -191,9 +214,12 @@ private:
     std::atomic_bool match_overlay_open_{};
     std::atomic_bool match_overlay_visible_{};
     std::atomic_bool match_settings_{};
-    std::atomic<MatchOverlayAction> match_request_{MatchOverlayAction::none};
     std::mutex match_message_mutex_;
+    MatchOverlayRequest match_request_;
+    MatchOverlayControls match_controls_;
+    std::string match_map_selection_{"random"};
     std::vector<OverlayMessage> match_messages_;
+    std::optional<av::sim::DuelSessionSummary> duel_summary_;
     std::unique_ptr<PlayerScreens> player_screens_;
     bool use_rml_{};
 };

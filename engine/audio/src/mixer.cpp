@@ -19,6 +19,7 @@ struct Voice {
     ma_sound sound{};
     std::uint64_t serial{};
     VoiceGroup group{};
+    float gain = 1;
 
     void reset()
     {
@@ -34,10 +35,16 @@ struct Voice {
 struct Mixer::State {
     ma_engine engine{};
     bool ready{};
+    float effects = 1, announcer = 1;
     std::uint64_t serial{};
     std::array<Voice, 64> voices;
     std::array<Voice, 64> ambience;
     std::map<std::filesystem::path, std::unique_ptr<ma_sound>> cached;
+
+    float channel_gain(VoiceGroup group) const
+    {
+        return group == VoiceGroup::announcer ? announcer : effects;
+    }
 
     ~State()
     {
@@ -79,6 +86,20 @@ void Mixer::volume(float gain)
     }
 }
 
+void Mixer::channel_gains(float effects, float announcer)
+{
+    state_->effects = std::clamp(effects, 0.f, 1.f);
+    state_->announcer = std::clamp(announcer, 0.f, 1.f);
+    const auto apply = [this](auto& pool) {
+        for (auto& voice : pool) {
+            if (voice.serial)
+                ma_sound_set_volume(&voice.sound, voice.gain * state_->channel_gain(voice.group));
+        }
+    };
+    apply(state_->voices);
+    apply(state_->ambience);
+}
+
 void Mixer::listener(glm::vec3 position, glm::vec3 direction)
 {
     if (state_->ready) {
@@ -108,7 +129,7 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     if (!state_->ready) {
         return false;
     }
-    if (group == VoiceGroup::kill) {
+    if (group == VoiceGroup::kill || group == VoiceGroup::announcer) {
         stop(group);
     }
     auto& pool = group == VoiceGroup::ambience ? state_->ambience : state_->voices;
@@ -146,7 +167,8 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     }
     voice.serial = ++state_->serial;
     voice.group = group;
-    ma_sound_set_volume(sound, gain);
+    voice.gain = gain;
+    ma_sound_set_volume(sound, gain * state_->channel_gain(group));
     ma_sound_set_pitch(sound, pitch);
     ma_sound_set_looping(sound, looping ? MA_TRUE : MA_FALSE);
     if (position) {

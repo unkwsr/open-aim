@@ -1,5 +1,6 @@
 #include "av/net/duels.hpp"
 #include "av/net/moves.hpp"
+#include "av/sim/scene_doc.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,6 +8,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 namespace av::net {
 namespace {
@@ -31,7 +33,16 @@ struct PendingHit {
 using enum DuelPhase;
 constexpr Tick deathPresentation = 154;
 constexpr Tick sceneTransition = 256;
+constexpr Tick resumeCountdown = 3 * tickRate;
 constexpr unsigned phase_bit(DuelPhase phase) { return 1u << static_cast<unsigned>(phase); }
+
+bool valid_map_id(std::string_view name)
+{
+    return !name.empty() && name.size() <= maxDuelMapId
+        && std::ranges::all_of(name, [](char c) {
+               return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+           });
+}
 
 // Indexed by DuelPhase. Reconnect and termination use the same transitions as the tick.
 constexpr std::array transitions{
@@ -129,7 +140,17 @@ public:
             advance_load();
             return players_;
         }
-        if (state_.phase == paused) return players_;
+        if (state_.phase == paused) {
+            if (!state_.deadline || now < state_.deadline) return players_;
+            const auto suspended = now - pausedAt_;
+            state_.deadline = now + pausedRemaining_;
+            if (state_.deathTick) state_.deathTick += suspended;
+            if (state_.nextFreeze) state_.nextFreeze += suspended;
+            if (fightStart_) fightStart_ += suspended;
+            for (auto& sight : firstSight_) if (sight) *sight += suspended;
+            transition(pausedPhase_);
+            state_.paused = false;
+        }
         if ((state_.phase == freeze || state_.phase == fight)
             && (state_.votes == 3 || (solo_ && (state_.votes & 1) != 0))) {
             conclude(0, DuelEnd::skipped);
@@ -153,6 +174,7 @@ public:
                                    std::clamp(input.pitch * radians, -std::numbers::pi / 2,
                                               std::numbers::pi / 2)};
             } else if (state_.phase == DuelPhase::fight) {
+                previousVelocity_[i] = p.movement.velocity;
                 move_player(i);
             }
         }
@@ -196,8 +218,12 @@ public:
         fired_[i] = true;
         const auto shot = advance_weapon(i, true);
         if (!shot) return 0;
-        if (firstSight_[i] && !reaction_[i]) {
-            reaction_[i] = static_cast<std::uint16_t>(now_ - *firstSight_[i]);
+        const bool firstShot = !shotStats_[i].fired;
+        if (firstShot) {
+            shotStats_[i].fired = true;
+            shotStats_[i].counterStrafe = counter_strafing(i);
+            if (firstSight_[i])
+                reaction_[i] = static_cast<std::uint32_t>(now_ - *firstSight_[i]);
         }
 
         const std::size_t other = 1 - i;
@@ -251,6 +277,7 @@ public:
             if (pellet.first) hit(*pellet.first);
             for (const auto& impact : pellet.additional) hit(impact);
         }
+        if (firstShot) shotStats_[i].hit = damage > 0;
         return damage > 0 ? target.id : 0;
     }
 
@@ -269,6 +296,11 @@ public:
                 health_[i] -= lost;
                 armor_[i] -= absorbed;
                 damage_[1 - i] += lost + absorbed;
+                if (lost + absorbed > 0) {
+                    const auto zone = static_cast<std::size_t>(hit.zone);
+                    if (zone < shotStats_[1 - i].zoneHits.size())
+                        ++shotStats_[1 - i].zoneHits[zone];
+                }
                 if (lost > 0 && health_[i] <= 0) headshots[i] = hit.zone == sim::HitZone::head;
                 events_.emplace_back(HitEvent{hit.shot, static_cast<std::uint8_t>(1 - i),
                     static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(hit.zone),
@@ -323,8 +355,9 @@ public:
     std::uint32_t round() const override { return state_.round; }
     bool finished() const override { return state_.phase == DuelPhase::complete; }
     const DuelState* duel_state() const override { return freePlay_ ? nullptr : &state_; }
-    void wait_for_reconnect() override
+    void wait_for_reconnect(Tick now) override
     {
+        abandon_scene(now);
         if (!transition(waiting)) return;
         clear_load();
         state_.deadline = 0;
@@ -332,8 +365,9 @@ public:
         state_.votes = 0;
         previousIds_ = {};
     }
-    void end_session() override
+    void end_session(Tick now = 0) override
     {
+        abandon_scene(now);
         if (!transition(complete)) return;
         clear_load();
         state_.deadline = 0;
@@ -342,12 +376,15 @@ public:
     }
     bool request_map(std::string_view name) override
     {
-        if (!loadMap_ || finished() || state_.phase == loading || name.empty()
-            || name.size() > maxDuelMapId || name == state_.map) return false;
+        if (!loadMap_ || finished() || state_.phase == loading || !valid_map_id(name)
+            || name == state_.map) {
+            return false;
+        }
         requestedMap_ = name;
         return true;
     }
-    void duel_control(std::size_t seat, DuelControl command, const DuelState& seen, Tick now) override
+    void duel_control(std::size_t seat, DuelControl command, const DuelState& seen, Tick now,
+                      std::string_view map = {}) override
     {
         if (seat >= roomCapacity) return;
         const auto bit = static_cast<std::uint8_t>(1u << seat);
@@ -355,31 +392,60 @@ public:
             if (command == DuelControl::mapReady) mapReady_ |= bit;
             if (command == DuelControl::mapFailed) state_.deadline = now;
         }
+        if (seat == 0 && command == DuelControl::endSession) {
+            const bool sameScene = seen.round == state_.round
+                && seen.mapGeneration == state_.mapGeneration;
+            const bool sameLoad = state_.phase == loading && seen.phase == loading
+                && seen.loadId == state_.loadId;
+            if ((sameScene || sameLoad) && !finished() && state_.phase != waiting) end_session(now);
+            return;
+        }
         if (seen.round == 0 || seen.round != state_.round || seen.mapGeneration != state_.mapGeneration)
             return;
         const auto phase = state_.phase;
         const bool playing = phase == freeze || phase == fight;
         if (command == DuelControl::skip && playing) state_.votes |= bit;
-        if (command == DuelControl::flag && (playing || phase == death || phase == result))
+        if (is_flag_control(command) && !((state_.flags | state_.flagFailures) & bit)
+            && (playing || phase == death || phase == result)) {
             state_.flags |= bit;
+            pendingFlags_.push_back({static_cast<std::uint8_t>(seat), flag_reason(command),
+                                     state_.round, state_.mapGeneration, now, scene_.id});
+        }
+        if (seat == 0 && command == DuelControl::changeMap) {
+            if (map == "random" && state_.phase != loading && !finished() && requestedMap_.empty()) {
+                std::vector<std::string_view> choices;
+                for (const auto id : sim::upstream_map_ids()) {
+                    if (id != state_.map) choices.push_back(id);
+                }
+                if (!choices.empty()) {
+                    std::uniform_int_distribution<std::size_t> choose(0, choices.size() - 1);
+                    (void)request_map(choices[choose(random_)]);
+                }
+            } else if (map != "random") {
+                (void)request_map(map);
+            }
+        }
         if (seat == 0 && command == DuelControl::pause && (playing || phase == death)) {
             pausedPhase_ = phase;
             pausedAt_ = now;
+            pausedRemaining_ = state_.deadline > now ? state_.deadline - now : 0;
             transition(paused);
             state_.paused = true;
+            state_.deadline = 0;
         }
-        if (seat == 0 && command == DuelControl::resume && phase == paused) {
-            const auto elapsed = now - pausedAt_;
-            state_.deadline += elapsed;
-            if (state_.deathTick) state_.deathTick += elapsed;
-            if (state_.nextFreeze) state_.nextFreeze += elapsed;
-            if (pausedPhase_ == fight) {
-                fightStart_ += elapsed;
-                for (auto& sight : firstSight_) if (sight) *sight += elapsed;
-            }
-            transition(pausedPhase_);
-            state_.paused = false;
-        }
+        if (seat == 0 && command == DuelControl::resume && phase == paused && !state_.deadline)
+            state_.deadline = now + resumeCountdown;
+    }
+    [[nodiscard]] std::vector<DuelFlag> take_flags() override
+    {
+        return std::exchange(pendingFlags_, {});
+    }
+    void fail_flag(const DuelFlag& flag) override
+    {
+        if (flag.round != state_.round || flag.mapGeneration != state_.mapGeneration) return;
+        const auto bit = static_cast<std::uint8_t>(1u << flag.seat);
+        state_.flags &= static_cast<std::uint8_t>(~bit);
+        state_.flagFailures |= bit;
     }
     void set_solo(bool solo) override { solo_ = solo; }
     std::size_t duel_storage_bytes() const override { return sizeof(*this); }
@@ -486,12 +552,14 @@ private:
         transition(freeze);
         state_.deadline = now_ + timing_.freeze.value_or(scene_.freeze);
         state_.deathTick = state_.nextFreeze = 0;
-        state_.votes = state_.flags = 0;
+        state_.votes = state_.flags = state_.flagFailures = 0;
         fightStart_ = 0;
         firstSight_ = {};
         reaction_ = {};
         damage_ = {};
         stepTime_ = {};
+        shotStats_ = {};
+        previousVelocity_ = {};
         health_.fill(rules_->health);
         state_.weapon = loadoutChoice_;
         if (const auto found = rules_->loadoutTiers.find(loadoutChoice_);
@@ -615,6 +683,23 @@ private:
         }
     }
 
+    // A counter strafe is opposing movement input held against the previous velocity.
+    bool counter_strafing(std::size_t i) const
+    {
+        const auto& player = players_[i].movement;
+        const auto& previous = previousVelocity_[i];
+        const auto speed = std::hypot(previous.x, previous.z);
+        if (!player.grounded || speed < .5) return false;
+        const auto& input = moves_[i].input;
+        const auto forward = input.moveAxes[0] / 127.0;
+        const auto right = input.moveAxes[1] / 127.0;
+        if (std::hypot(forward, right) < .1) return false;
+        const auto yaw = player.view.yaw;
+        const auto wishX = std::cos(yaw) * right - std::sin(yaw) * forward;
+        const auto wishZ = -std::sin(yaw) * right - std::cos(yaw) * forward;
+        return wishX * previous.x / speed + wishZ * previous.z / speed < -.25;
+    }
+
     std::optional<sim::WeaponShot> advance_weapon(std::size_t i, bool fire)
     {
         auto input = moves_[i].input;
@@ -634,21 +719,32 @@ private:
         return shot;
     }
 
+    void abandon_scene(Tick now)
+    {
+        if (state_.round == 0 || state_.result.round >= state_.round) return;
+        now_ = state_.phase == paused ? pausedAt_ : std::max(now, now_);
+        conclude(0, DuelEnd::abandoned);
+    }
+
     void conclude(std::uint8_t winner, DuelEnd reason)
     {
         auto& outcome = state_.result;
         outcome = {state_.round, setup_, winner};
         outcome.reason = reason;
         outcome.scene = scene_.id;
-        outcome.duration = fightStart_ ? static_cast<std::uint16_t>(now_ - fightStart_) : 0;
+        outcome.duration = fightStart_ ? static_cast<std::uint32_t>(now_ - fightStart_) : 0;
+        outcome.map = state_.map;
+        outcome.mapGeneration = state_.mapGeneration;
         for (std::size_t i = 0; i < roomCapacity; ++i) {
             outcome.damage[i] = static_cast<std::uint16_t>(
                 std::clamp(std::lround(damage_[i] * 100), 0L, 65535L));
-            outcome.reaction[i] = reaction_[i].value_or(UINT16_MAX);
+            outcome.reaction[i] = reaction_[i].value_or(missingReaction);
         }
+        outcome.shots = shotStats_;
         state_.votes = 0;
         if (winner != 0) ++state_.score[winner - 1];
         if (state_.sceneLimit > 0 && state_.round >= state_.sceneLimit) sessionWon_ = true;
+        if (reason == DuelEnd::abandoned) return;
         if (reason == DuelEnd::elimination) {
             transition(death);
             state_.deathTick = now_;
@@ -684,7 +780,7 @@ private:
     bool sessionWon_ = false;
     bool solo_ = false;
     DuelPhase pausedPhase_ = waiting;
-    Tick pausedAt_ = 0;
+    Tick pausedAt_ = 0, pausedRemaining_ = 0;
     std::array<PlayerMove, roomCapacity> moves_;
     PlayerStates players_;
     std::array<std::uint64_t, roomCapacity> previousIds_{};
@@ -693,12 +789,15 @@ private:
     std::array<double, roomCapacity> health_{}, armor_{}, damage_{};
     std::array<Tick, roomCapacity> respawnAt_{};
     std::array<double, roomCapacity> stepTime_{};
+    std::array<DuelShotStats, roomCapacity> shotStats_{};
+    std::array<sim::Vec3, roomCapacity> previousVelocity_{};
     std::array<std::vector<PendingHit>, roomCapacity> pendingHits_;
     std::vector<EventPayload> events_;
+    std::vector<DuelFlag> pendingFlags_;
     std::array<bool, roomCapacity> visible_{}, fired_{};
     std::array<std::array<std::int32_t, 2>, roomCapacity> enemyPulse_{};
     std::array<std::optional<Tick>, roomCapacity> firstSight_;
-    std::array<std::optional<std::uint16_t>, roomCapacity> reaction_;
+    std::array<std::optional<std::uint32_t>, roomCapacity> reaction_;
 };
 
 } // namespace

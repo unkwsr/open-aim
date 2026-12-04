@@ -50,6 +50,24 @@ BOOL WINAPI stop_on_ctrl(DWORD event)
 }
 #endif
 
+std::uint64_t unix_seconds()
+{
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count());
+}
+
+std::string hex_tag(const av::net::Tag& tag)
+{
+    constexpr std::string_view digits = "0123456789abcdef";
+    std::string text;
+    text.reserve(tag.size() * 2);
+    for (unsigned char byte : tag) {
+        text += digits[byte >> 4];
+        text += digits[byte & 15];
+    }
+    return text;
+}
+
 std::filesystem::path config_path()
 {
 #ifdef _WIN32
@@ -227,25 +245,54 @@ int serve(std::uint16_t port, bool loopback, bool profileRoomTicks, bool draftDu
                const av::net::DuelState& state) {
             if (historyError) return;
             if (!history.is_open()) history.open("duel-history.jsonl", std::ios::app);
-            std::string roomId;
-            constexpr std::string_view hex = "0123456789abcdef";
-            for (unsigned char byte : room) {
-                roomId += hex[byte >> 4];
-                roomId += hex[byte & 15];
-            }
             const auto& result = state.result;
-            constexpr std::array reasons{"timeout", "elimination", "skipped"};
-            const nlohmann::json entry{{"room", roomId}, {"map", map}, {"setup", setup},
-                {"round", result.round}, {"winner", result.winner}, {"score", state.score},
+            constexpr std::array reasons{"timeout", "elimination", "skipped", "abandoned"};
+            const nlohmann::json entry{{"room", hex_tag(room)}, {"map", map}, {"setup", setup},
+                {"round", result.round}, {"mapGeneration", result.mapGeneration},
+                {"winner", result.winner}, {"score", state.score},
                 {"reason", reasons[static_cast<std::size_t>(result.reason)]},
+                {"outcome", reasons[static_cast<std::size_t>(result.reason)]},
                 {"damageHundredths", result.damage}, {"durationTicks", result.duration},
-                {"reactionTicks", result.reaction}};
+                {"reactionTicks", result.reaction},
+                {"firstShotFired", {result.shots[0].fired, result.shots[1].fired}},
+                {"firstShotHit", {result.shots[0].hit, result.shots[1].hit}},
+                {"counterStrafe", {result.shots[0].counterStrafe, result.shots[1].counterStrafe}},
+                {"hitsByZone", {result.shots[0].zoneHits, result.shots[1].zoneHits}}};
             history << entry.dump() << std::endl;
             if (!history) {
                 historyError = true;
                 std::cerr << "Could not append duel-history.jsonl\n";
             }
-        }, [&](std::string_view map) { return maps.refresh_scenes(map); });
+        }, [&](std::string_view map) { return maps.refresh_scenes(map); },
+        [&](const av::net::Tag& room, std::string_view map, const av::net::DuelFlag& flag) {
+            constexpr std::array reasons{"stuckSpawn", "seenAtSpawn", "unfairAngle", "other"};
+            const auto roomId = hex_tag(room);
+            const auto flagId = roomId + "-" + std::to_string(flag.mapGeneration) +
+                "-" + std::to_string(flag.round) + "-" + std::to_string(flag.seat);
+            const nlohmann::json entry{{"id", flagId}, {"time", unix_seconds()}, {"room", roomId},
+                {"map", map}, {"scene", flag.scene}, {"round", flag.round},
+                {"mapGeneration", flag.mapGeneration},
+                {"seat", flag.seat}, {"reason", reasons[static_cast<std::size_t>(flag.reason)]},
+                {"tick", flag.tick}};
+            const std::filesystem::path outbox = "duel-flag-outbox";
+            const auto pending = outbox / (flagId + ".json");
+            const auto temporary = outbox / (flagId + ".tmp");
+            std::error_code error;
+            std::filesystem::create_directories(outbox, error);
+            if (error) return false;
+            const auto payload = entry.dump();
+            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+            file << payload << '\n';
+            file.close();
+            if (file) std::filesystem::rename(temporary, pending, error);
+            if (!file || error) {
+                std::cerr << "Could not queue Duel scene flag\n";
+                std::filesystem::remove(temporary, error);
+                return false;
+            }
+            std::ofstream("duel-flags.jsonl", std::ios::app) << payload << '\n';
+            return true;
+        });
     UdpSocket socket;
     socket.bind(port, loopback);
     std::optional<UdpSocket> admin;

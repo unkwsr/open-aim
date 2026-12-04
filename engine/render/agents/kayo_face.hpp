@@ -1,6 +1,7 @@
 #pragma once
 
-#include <glm/mat4x4.hpp>
+#include "agent_data.hpp"
+
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace av::agents {
 
@@ -34,9 +36,13 @@ struct KayoFaceConfig {
     std::string atlas_path;
     unsigned columns{8};
     unsigned rows{4};
-    glm::vec3 local_offset{};
-    glm::vec3 local_rotation_deg{};
-    glm::vec2 quad_size{16.f, 12.f};
+    glm::vec2 visor_uv_seed{0.806f, 0.4165f};
+    unsigned visor_triangles{67};
+    unsigned visor_vertices{44};
+    glm::vec3 sphere_center{0.f, -4.97f, 6.78f};
+    float sphere_radius{9.35f};
+    glm::vec2 face_arc{13.5f, 10.f};
+    glm::vec2 face_center{0.f, 0.f};
     float emissive_gain{1.6f};
     float glitch_hz{10.f};
     float glitch_uv_scale{0.015f};
@@ -74,7 +80,13 @@ struct FaceRuntime {
 [[nodiscard]] glm::vec2 face_glitch_uv(const FaceStateSpec& spec, float glitch_hz,
                                          float glitch_uv_scale, double seconds,
                                          unsigned actor_id) noexcept;
-[[nodiscard]] glm::mat4 face_local_transform(const KayoFaceConfig& config) noexcept;
+struct VisorFace {
+    std::vector<Vertex> vertices; // copies of the island vertices, uv replaced
+    std::vector<std::uint16_t> indices; // remapped into vertices
+};
+
+[[nodiscard]] std::optional<VisorFace> build_visor_face(
+    const Mesh& mesh, unsigned head_bone, const KayoFaceConfig& config);
 [[nodiscard]] bool face_vfx_enabled(bool instance_flag) noexcept;
 
 }

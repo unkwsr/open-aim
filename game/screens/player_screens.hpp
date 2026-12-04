@@ -56,6 +56,7 @@ private:
     void update_creator();
     void update_duel_setups();
     void update_combat_report();
+    void update_duel_summary();
     void apply_translations();
 
     bool handle_settings_action(const std::string& action, Rml::Element* element);
@@ -98,7 +99,7 @@ private:
     MenuAction action_{MenuAction::none};
     bool update_{true};
     bool update_duel_panel_{true};
-    std::array<std::string, 3> duel_panel_markup_;
+    std::array<std::string, 4> duel_panel_markup_;
     int drill_columns_{4};
     std::string error_;
     std::string room_status_;

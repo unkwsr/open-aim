@@ -6,7 +6,7 @@
 namespace av::net {
 namespace {
 
-enum class WireEvent : std::uint8_t { shot, hit, kill, phase, pause, vote, flag, foley };
+enum class WireEvent : std::uint8_t { shot, hit, kill, phase, pause, vote, flag, foley, skins };
 
 void write_point(Writer& w, const EventPoint& point)
 {
@@ -120,6 +120,13 @@ void write_payload(Writer& w, const FoleyEvent& f)
     write_point(w, f.position);
 }
 
+void write_payload(Writer& w, const SkinsEvent& s)
+{
+    w.put(static_cast<std::uint8_t>(WireEvent::skins));
+    w.put(s.seat);
+    write_slot_skins(w, s.skins);
+}
+
 bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
 {
     std::uint8_t type = 0;
@@ -178,11 +185,30 @@ bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
         f.cue = static_cast<FoleyCue>(cue);
         return read_point(r, f.position);
     }
+    case WireEvent::skins: {
+        auto& s = payload.emplace<SkinsEvent>();
+        return r.get(s.seat) && s.seat < 2 && read_slot_skins(r, s.skins);
+    }
     }
     return false;
 }
 
 } // namespace
+
+void write_slot_skins(Writer& writer, const SlotSkins& skins)
+{
+    for (const auto& skin : skins) {
+        write_identity(writer, skin, maxSkinIdentity);
+    }
+}
+
+bool read_slot_skins(Reader& reader, SlotSkins& skins)
+{
+    for (auto& skin : skins) {
+        if (!read_identity(reader, skin, maxSkinIdentity)) return false;
+    }
+    return true;
+}
 
 std::size_t write_events(Writer& writer, std::uint64_t through,
                          std::span<const RoomEvent> events, std::size_t eventBytes)

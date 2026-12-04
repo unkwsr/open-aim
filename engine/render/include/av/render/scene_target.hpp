@@ -18,8 +18,7 @@ class SceneTarget
     {
         return samples_;
     }
-    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output,
-                float death_tint = 0, float fade = 0);
+    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output, float fade = 0);
 
   private:
     unsigned width_{}, height_{}, samples_{};

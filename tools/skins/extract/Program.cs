@@ -216,7 +216,17 @@ foreach (var file in hits)
                 // Unsupported export type, ignore it.
             }
         }
-        await session.RunAsync(outDir, new ExportOptions(meshFormat: format));
+        var results = await session.RunAsync(outDir, new ExportOptions(meshFormat: format));
+        var failed = results.Where(result => !result.Success).ToArray();
+        foreach (var result in failed)
+        {
+            Console.WriteLine($"FAIL {result.ObjectPath}: {result.Error?.Message ?? "no output"}");
+        }
+        if (failed.Length > 0)
+        {
+            fail++;
+            continue;
+        }
         ok++;
     }
     catch (Exception error)

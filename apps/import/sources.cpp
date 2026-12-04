@@ -4,10 +4,12 @@
 #include "av/core/json.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 namespace av::import {
 namespace {
@@ -163,6 +165,40 @@ void merge_visual(assets::Scene& scene, const json& sidecar,
     }
 }
 
+void add_visual_floors(assets::Scene& scene, const json& sidecar)
+{
+    constexpr std::array<float, 16> identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    for (const auto& floor : visual_entries(sidecar, "floors")) {
+        const auto low = floor.at("min").get<std::array<float, 2>>();
+        const auto high = floor.at("max").get<std::array<float, 2>>();
+        const float height = floor.at("height");
+        const auto name = floor.at("material").get<std::string>();
+        const auto material = std::ranges::find(scene.materials, name, &assets::Material::name);
+        if (!std::isfinite(height) || !std::ranges::all_of(low, [](float x) { return std::isfinite(x); }) ||
+            !std::ranges::all_of(high, [](float x) { return std::isfinite(x); }) ||
+            low[0] >= high[0] || low[1] >= high[1] || material == scene.materials.end()) {
+            throw std::runtime_error("Invalid map visual floor using " + name);
+        }
+        assets::Primitive primitive;
+        primitive.material = static_cast<std::uint32_t>(material - scene.materials.begin());
+        primitive.indices = {0, 1, 2, 0, 2, 3};
+        for (const auto& [x, z] : {low, std::array{low[0], high[1]}, high, std::array{high[0], low[1]}}) {
+            primitive.vertices.push_back({{x, height, z}, {0, 1, 0}, {1, 0, 0, -1}, {x, z}});
+        }
+        const auto mesh = static_cast<std::uint32_t>(scene.meshes.size());
+        const auto node = static_cast<std::uint32_t>(scene.nodes.size());
+        auto id = "AimValFloor" + std::to_string(node);
+        if (floor.contains("lightmapInstance")) {
+            // Reuse a single baked sample from the adjoining floor for this unbaked patch.
+            id += '#' + std::to_string(floor.at("lightmapInstance").get<unsigned>());
+            for (auto& vertex : primitive.vertices) vertex.uv1 = {.5f, .5f};
+        }
+        scene.meshes.push_back({id, {std::move(primitive)}});
+        scene.nodes.push_back({id, mesh, assets::no_index, identity, identity, {}});
+        scene.roots.push_back(node);
+    }
+}
+
 }
 
 std::uint64_t Inputs::key() const
@@ -182,6 +218,19 @@ std::uint64_t Inputs::key() const
     }
     sources.insert(sources.end(), dependencies.begin(), dependencies.end());
     return assets::hash_sources(sources);
+}
+
+assets::SceneCounts Inputs::expected_scene_counts() const
+{
+    auto counts = assets::read_glb_counts(glb->path);
+    if (map_visual) {
+        const auto sidecar = read_json(map_visual->path);
+        const auto floors = visual_entries(sidecar, "floors").size();
+        counts.nodes += floors;
+        counts.meshes += floors;
+        counts.primitives += floors;
+    }
+    return counts;
 }
 
 assets::Pack Inputs::build(std::uint64_t source_key) const
@@ -204,6 +253,7 @@ assets::Pack Inputs::build(std::uint64_t source_key) const
         }
         const auto sidecar = read_json(map_visual->path);
         merge_visual(pack.scene, sidecar, textures);
+        add_visual_floors(pack.scene, sidecar);
         for (const auto& emitter : assets::read_map_emitters(sidecar)) {
             if (!emitter.mesh.empty() &&
                 std::ranges::count(pack.scene.meshes, emitter.mesh, &assets::Mesh::name) != 1) {
@@ -379,6 +429,38 @@ Inputs Sources::viewmodel(const std::string& id) const
     return inputs;
 }
 
+Inputs Sources::skin3p(const std::string& id) const
+{
+    const std::string dir = "aim-skin3p/";
+    Inputs inputs;
+    append(inputs, require(dir + id + ".json"), "mesh.json");
+    append(inputs, require(dir + id + ".bin"), "mesh.bin");
+
+    std::set<std::string> refs;
+    find_references(read_json(require(dir + id + ".json").path), refs);
+    for (const auto& ref : refs) {
+        if (ref.ends_with(".bin")) {
+            continue;
+        }
+        auto source = resolve(dir + ref);
+        if (!source) {
+            source = resolve("aim-viewmodel/" + ref);
+        }
+        if (!source) {
+            throw std::runtime_error("missing skin 3P texture " + ref + " for " + id);
+        }
+        append(inputs, std::move(*source), ref, usage_for(ref));
+    }
+    return inputs;
+}
+
+bool Sources::has_skin3p(const std::string& id) const
+{
+    const std::string dir = "aim-skin3p/";
+    return layers_.resolve(dir + id + ".json").has_value() &&
+           layers_.resolve(dir + id + ".bin").has_value();
+}
+
 std::set<std::string> Sources::viewmodels() const
 {
     const auto entries = names("aim-viewmodel");
@@ -397,6 +479,32 @@ std::set<std::string> Sources::viewmodels() const
         throw std::runtime_error("missing viewmodels in aim-viewmodel; check AIMVAL_UPSTREAM");
     }
     return result;
+}
+
+Inputs Sources::staged_agent(const fs::path& folder) const
+{
+    Inputs inputs;
+    for (const auto* name : {"mesh.json", "mesh.bin"}) {
+        const auto file = folder / name;
+        if (!fs::is_regular_file(file)) {
+            throw std::runtime_error("missing extracted agent mesh file " + file.string() +
+                                     "; run node tools/agents/import-kayo-rig.cjs");
+        }
+        append(inputs, {name, file}, name);
+    }
+    for (const auto& [name, usage] : {std::pair{"kayo-albedo.png", ImageUsage::color},
+                                     std::pair{"kayo-orm.png", ImageUsage::linear},
+                                     std::pair{"kayo-mask.png", ImageUsage::linear}}) {
+        const auto file = folder / name;
+        if (!fs::is_regular_file(file)) {
+            throw std::runtime_error("missing extracted agent texture " + file.string());
+        }
+        const std::string_view file_name(name);
+        const std::string_view logical = file_name.starts_with("kayo-albedo") ? "albedo"
+            : file_name.starts_with("kayo-orm") ? "orm" : "mask";
+        append(inputs, {name, file}, std::string(logical), usage);
+    }
+    return inputs;
 }
 
 }

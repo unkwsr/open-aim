@@ -21,8 +21,8 @@ client (Windows)                VPS
 ```
 
 - Lobby service: `POST /rooms {map, mode}` returns a six-character code (no 0/O/1/I). `POST /join {code}` returns the map, mode, weapon, game endpoint and a short-lived room token. Rooms close when empty for 60 s.
-- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. The current AV8 transport uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
-- Windows client: use Online to host a room or enter its code. The launcher forwards `aimval://join/<code>` to `aimval.exe --join <code>`. The HUD shows the code, phase, score and round results. Escape leaves the room.
+- Game server: one Linux process hosts many rooms. Map collision is loaded once per map and shared read-only. AV12 uses authenticated UDP and signed join tokens. GameNetworkingSockets and encrypted game traffic remain open.
+- Windows client: use Online to host a room or enter its code. The launcher forwards `aimval://join/<code>` to `aimval.exe --join <code>`. The HUD shows the code, phase, score and round results. Escape opens the match overlay with Resume, Settings and Leave.
 - Identity: a display name at first; Discord sign-in later if the Workshop question settles on Discord.
 
 ## Netcode model
@@ -99,11 +99,23 @@ Drills' `shooter` behavior keeps working for offline drills; the duel bot is a s
 
 ### Round flow
 
+AV12 carries the last settled scene with its own map, map generation, scene ID and round.
+Reaction and active fight duration use 32-bit ticks, with `0xffffffff` reserved for a missing
+reaction. The same scene records feed the server history and both seats' summaries.
+The lobby can fetch missed records by session and seat, in pages of up to eight.
+A reconnect abandons the interrupted scene and draws a fresh one. The initial
+map grace is 90 seconds after the first peer joins. A later disconnected
+seat has a separate 60-second reservation.
+
+Pause and its three-second resume countdown hold the phase clock. At the end of
+the countdown the same phase resumes with its remaining ticks. Death and fade
+keep their shared origin. Host and guest use the same terminal summary.
+
 1. Pick a setup by weight, skipping the last two used when possible, and randomly assign sides with the room seed.
 2. Freeze: both players placed at random points in their areas with random yaw in range; movement locked for `freezeSeconds`, mouse look allowed.
 3. Fight until one dies or `timeLimit` passes (draw).
 4. Short result card (winner, damage, time to kill, reaction time), then the next setup. No buy phase.
-5. Session ends at a target score or by leaving; per-setup win rates and reaction stats go to history.
+5. The session ends at its scene limit or by leaving. Per-setup outcomes and reaction stats go to history.
 
 Solo Duels: the same room flow with the duel bot as the opponent at the rank the player picks.
 
@@ -130,4 +142,4 @@ These are CounterStrikeSharp (C#) plugins. Port ideas and data shapes, not code,
 
 ## Ruleset
 
-Duels use the VALORANT movement calibration (`data/rulesets/valorant.json` over `upstream.json`), the same for both players in a room. `engine/net` compiles the calibration into `network_movement_rules()`, so the server simulation and every client share the same numbers. A room cannot split its movement math within one build, and the game UDP version (`AV8`, `gameUdpVersion` in `engine/net/include/av/net/transport.hpp`) rejects a client or server from another movement build before the handshake, so an old prediction cannot join a new room. The client setting and `--movement-ruleset` change drills and Creator play only; they never change Duel movement. The server status reply names the compiled ruleset (`movementRuleset`).
+Duels use the VALORANT movement calibration (`data/rulesets/valorant.json` over `upstream.json`), the same for both players in a room. `engine/net` compiles the calibration into `network_movement_rules()`, so the server simulation and every client share the same numbers. The game UDP version (`AV12`, `gameUdpVersion` in `engine/net/include/av/net/transport.hpp`) rejects clients and servers with earlier transport layouts. The client setting and `--movement-ruleset` select movement in drills and Creator play. The server status reply names the compiled ruleset (`movementRuleset`).

@@ -1,0 +1,11 @@
+{
+  "floors": [
+    {
+      "min": [-19.1, 15.85],
+      "max": [-14.45, 29.0],
+      "height": 1.97,
+      "material": "Stone_Old_Floor_M0_MI",
+      "lightmapInstance": 3090
+    }
+  ]
+}

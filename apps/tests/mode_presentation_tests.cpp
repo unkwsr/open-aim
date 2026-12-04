@@ -1,4 +1,7 @@
+#include "../client/death_camera.hpp"
 #include "../client/online_session.hpp"
+#include "../client/overlay.hpp"
+#include "../client/duel_announcer.hpp"
 
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
@@ -10,6 +13,7 @@
 #include <cstdlib>
 #include <doctest/doctest.h>
 #include <fstream>
+#include <limits>
 #include <numbers>
 #include <set>
 #include <thread>
@@ -87,7 +91,7 @@ struct SnapshotFeed {
         REQUIRE(read_kind(connected) == Kind::connect);
         key = session_key(proof, token);
         Writer welcome;
-        welcome.put(Tick{1});
+        write_welcome(welcome, 1, 0);
         REQUIRE(server.send(peer, seal(Kind::welcome, {id, 1, 0}, welcome.data, key)));
         step(0);
         REQUIRE(session->client().id() == id);
@@ -187,6 +191,36 @@ av::InputSample aim_at(const av::MapCamera& camera, Vec3 target, double degrees_
     return input;
 }
 
+av::net::Snapshot announcer_snapshot(av::net::Tick tick, av::net::DuelPhase phase,
+                                     std::uint32_t round, std::uint32_t scene_limit,
+                                     std::array<std::uint32_t, 2> score,
+                                     std::uint8_t slot = 0, bool paused = false,
+                                     std::uint32_t result_round = 0, std::uint8_t winner = 0)
+{
+    using namespace av::net;
+    Snapshot snapshot;
+    snapshot.tick = tick;
+    snapshot.generation = 1;
+    snapshot.players[0].id = 1;
+    snapshot.players[0].weapon.slot = 1;
+    snapshot.players[0].weapon.health = 10000;
+    snapshot.players[1].id = 2;
+    snapshot.players[1].weapon.slot = 1;
+    snapshot.players[1].weapon.health = 10000;
+    DuelState duel;
+    duel.phase = phase;
+    duel.round = round;
+    duel.slot = slot;
+    duel.deadline = tick + 200;
+    duel.sceneLimit = static_cast<std::uint16_t>(scene_limit);
+    duel.score = score;
+    duel.paused = paused;
+    duel.result.round = result_round;
+    duel.result.winner = winner;
+    snapshot.duel = std::move(duel);
+    return snapshot;
+}
+
 }
 
 TEST_CASE("Ingame HUD ability bar uses the scaled bottom-center anchors")
@@ -282,11 +316,24 @@ TEST_CASE("D8 combat report from a scripted Duel exchange")
         duel.step({}, player, settings, tick_seconds, {}, true);
     REQUIRE(snapshot.duel->phase == av::net::DuelPhase::death);
     for (int i = 0; i < 8; ++i) duel.step({}, player, settings, tick_seconds, {}, true);
-    const auto frame = duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view());
+    const auto live_cam = duel.camera(settings.fov_16_9);
+    const auto frame = duel.presentation(live_cam, duel.remote_view());
     REQUIRE(frame.combat_report);
     REQUIRE(frame.death_age);
     CHECK(*frame.death_age < 1.2);
     CHECK(frame.fade == 0);
+    const auto death_cam = aimval::death_camera_pose({
+        live_cam.eye,
+        live_cam.yaw,
+        live_cam.pitch,
+        static_cast<float>(settings.fov_16_9),
+        *frame.death_age,
+        0.0,
+        0.0,
+        std::numeric_limits<float>::infinity(),
+    });
+    CHECK(death_cam.roll == 0.f);
+    CHECK(death_cam.eye[1] > live_cam.eye[1]);
     const auto& report = *frame.combat_report;
     REQUIRE(report.opponents.size() == 1);
     const auto& row = report.opponents.front();
@@ -559,7 +606,7 @@ TEST_CASE("D8 combat report uses the lethal drill shooter")
     fs::create_directories(root / "data/drills");
     fs::create_directories(root / "data/rulesets");
     for (const auto* file : {"upstream-drills.json", "upstream.json", "upstream-weapons.json",
-                             "player-loadout.json"}) {
+                             "player-loadout.json", "valorant.json"}) {
         fs::copy_file(source / "data/rulesets" / file, root / "data/rulesets" / file,
                       fs::copy_options::overwrite_existing);
     }
@@ -802,6 +849,19 @@ TEST_CASE("mode_presentation")
     const std::set<std::string> expected{"decal", "tracer"};
     CHECK(drill_log.effects == expected);
     CHECK(duel_log.effects == expected);
+
+    // Offline audio parity log for the pending drill versus solo Duel listening pass.
+    const auto validation = root / "build/validation";
+    std::filesystem::create_directories(validation);
+    json audio_log;
+    audio_log["note"] = "offline cue counts; listening pass for side, height and announcer fit is open";
+    for (unsigned cue = 0; cue < static_cast<unsigned>(Cue::count); ++cue) {
+        audio_log["drill"][cue_names[cue]] = drill_audio.requested[cue];
+        audio_log["duel_local"][cue_names[cue]] =
+            duel_audio.requested[cue] - duel_audio.remote_requested[cue];
+        audio_log["duel_remote"][cue_names[cue]] = duel_audio.remote_requested[cue];
+    }
+    std::ofstream(validation / "d9-drill-solo-audio.json") << audio_log.dump(2) << '\n';
 }
 
 TEST_CASE("D7 shot confirmation preserves the predicted tracer and replaces the spark with a decal")
@@ -977,6 +1037,86 @@ TEST_CASE("D9 both Duel clients route positioned audio over loopback")
     CHECK(local(audio_second, Cue::loss) == 1);
 }
 
+TEST_CASE("D9 Duel announcer maps official lines and stays silent where no line fits")
+{
+    using av::net::DuelPhase;
+    using Event = aimval::DuelAnnouncer::Event;
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    aimval::DrillAudio audio(root, false);
+    aimval::DuelAnnouncer announcer;
+    const auto step = [&](const av::net::Snapshot& snapshot) {
+        announcer.update(snapshot, audio);
+    };
+
+    step(announcer_snapshot(1, DuelPhase::loading, 1, 50, {0, 0}));
+    CHECK(announcer.requested(Event::session_start) == 1);
+    step(announcer_snapshot(200, DuelPhase::freeze, 1, 50, {0, 0}));
+    CHECK(announcer.requested(Event::first_scene) == 1);
+    step(announcer_snapshot(201, DuelPhase::freeze, 1, 50, {0, 0}));
+    CHECK(announcer.requested(Event::first_scene) == 1);
+    step(announcer_snapshot(202, DuelPhase::fight, 1, 50, {0, 0}));
+    CHECK(announcer.requested(Event::first_scene) == 1);
+
+    step(announcer_snapshot(400, DuelPhase::result, 1, 50, {1, 0}, 0, false, 1, 1));
+    CHECK(announcer.requested(Event::lead_taken) == 1);
+    step(announcer_snapshot(401, DuelPhase::result, 1, 50, {1, 0}, 0, false, 1, 1));
+    CHECK(announcer.requested(Event::lead_taken) == 1);
+    step(announcer_snapshot(600, DuelPhase::result, 2, 50, {1, 1}, 0, false, 2, 0));
+    CHECK(announcer.requested(Event::tied) == 1);
+    step(announcer_snapshot(800, DuelPhase::result, 3, 50, {1, 2}, 0, false, 3, 2));
+    CHECK(announcer.requested(Event::lead_lost) == 1);
+
+    step(announcer_snapshot(1000, DuelPhase::freeze, 41, 50, {1, 2}));
+    CHECK(announcer.requested(Event::ten_left) == 1);
+    step(announcer_snapshot(1001, DuelPhase::freeze, 41, 50, {1, 2}));
+    CHECK(announcer.requested(Event::ten_left) == 1);
+    step(announcer_snapshot(1200, DuelPhase::freeze, 50, 50, {1, 2}));
+    CHECK(announcer.requested(Event::last_scene) == 1);
+
+    step(announcer_snapshot(1300, DuelPhase::paused, 50, 50, {1, 2}, 0, true));
+    CHECK(announcer.requested(Event::pause) == 1);
+    step(announcer_snapshot(1400, DuelPhase::freeze, 50, 50, {1, 2}));
+    CHECK(announcer.requested(Event::resume) == 1);
+
+    step(announcer_snapshot(1600, DuelPhase::complete, 50, 50, {1, 2}, 0, false, 50, 2));
+    CHECK(announcer.requested(Event::defeat) == 1);
+    CHECK(announcer.requested(Event::victory) == 0);
+    CHECK(announcer.played(Event::defeat) == 0);
+
+    aimval::DuelAnnouncer winner;
+    winner.update(announcer_snapshot(1, DuelPhase::loading, 1, 50, {0, 0}), audio);
+    winner.update(announcer_snapshot(200, DuelPhase::freeze, 1, 50, {0, 0}), audio);
+    winner.update(announcer_snapshot(400, DuelPhase::result, 1, 50, {0, 1}, 0, false, 1, 2),
+                  audio);
+    CHECK(winner.requested(Event::lead_lost) == 1);
+    winner.update(announcer_snapshot(600, DuelPhase::result, 2, 50, {1, 1}, 0, false, 2, 1),
+                  audio);
+    CHECK(winner.requested(Event::tied) == 1);
+    winner.update(announcer_snapshot(800, DuelPhase::result, 3, 50, {2, 1}, 0, false, 3, 1),
+                  audio);
+    CHECK(winner.requested(Event::lead_taken) == 1);
+    CHECK(winner.requested(Event::victory) == 0);
+    winner.update(announcer_snapshot(1000, DuelPhase::complete, 3, 50, {2, 1}, 0, false, 3, 1),
+                  audio);
+    CHECK(winner.requested(Event::victory) == 1);
+    CHECK(winner.requested(Event::defeat) == 0);
+
+    // The same score line is lead taken for one seat and lead lost for the other.
+    aimval::DuelAnnouncer other_seat;
+    other_seat.update(announcer_snapshot(1, DuelPhase::loading, 1, 50, {0, 0}, 1), audio);
+    other_seat.update(announcer_snapshot(200, DuelPhase::freeze, 1, 50, {0, 0}, 1), audio);
+    other_seat.update(announcer_snapshot(400, DuelPhase::result, 1, 50, {1, 0}, 1, false, 1, 1),
+                      audio);
+    CHECK(other_seat.requested(Event::lead_lost) == 1);
+    CHECK(other_seat.requested(Event::lead_taken) == 0);
+
+    for (const auto event : {Event::lead_taken, Event::lead_lost, Event::tied, Event::defeat,
+                             Event::pause, Event::resume}) {
+        CAPTURE(aimval::DuelAnnouncer::name(event));
+        CHECK(announcer.requested(event) > 0);
+    }
+}
+
 TEST_CASE("OnlineSession accepts every lobby random-tier loadout")
 {
     for (const std::string_view weapon : {"random-early", "random-mid", "random-end", "vandal"}) {
@@ -987,6 +1127,54 @@ TEST_CASE("OnlineSession accepts every lobby random-tier loadout")
     CHECK_FALSE(valid_room_loadout("random-invalid"));
     CHECK_FALSE(valid_room_loadout("../vandal"));
     CHECK_FALSE(valid_room_loadout("abcdefghijklmnopqrstuvwxyz"));
+}
+
+TEST_CASE("OnlineSession names the opponent while a Duel waits for a reconnect")
+{
+    SnapshotFeed feed;
+    feed.session->set_opponent_name("Reyna");
+    feed.send(feed.duel(60, av::net::DuelPhase::waiting, false));
+    CHECK(feed.session->status() == "Waiting for Reyna");
+    feed.session->set_opponent_name({});
+    CHECK(feed.session->status() == "Waiting for opponent");
+}
+
+TEST_CASE("OnlineSession keeps the current terrain when a staged load falls back")
+{
+    SnapshotFeed feed;
+    const auto initial = feed.session->terrain();
+    REQUIRE(initial);
+    auto loading = feed.duel(10, av::net::DuelPhase::loading, false);
+    loading.duel->loadId = 7;
+    loading.duel->loadingMap = "abyss";
+    loading.duel->map = "ascent";
+    feed.send(loading);
+    REQUIRE(feed.session->client().latest().duel->phase == av::net::DuelPhase::loading);
+    auto staged = std::make_shared<av::net::MovementMap>();
+    feed.session->stage_map(7, "abyss", staged);
+    REQUIRE(feed.session->has_staged_map());
+
+    // The server kept the previous map when the load timed out. The staged
+    // terrain must not replace the terrain the session is actually using.
+    auto fallback = feed.duel(11, av::net::DuelPhase::freeze, false);
+    fallback.duel->loadId = 7;
+    fallback.duel->map = "ascent";
+    fallback.duel->round = 1;
+    feed.send(fallback);
+    CHECK(feed.session->client().latest().duel->phase == av::net::DuelPhase::freeze);
+    CHECK_FALSE(feed.session->has_staged_map());
+    CHECK(feed.session->map() == "ascent");
+    CHECK(feed.session->terrain() == initial);
+    CHECK(feed.session->status().find("Map change failed") != std::string::npos);
+
+    loading.tick = 12;
+    loading.duel->loadId = 8;
+    loading.duel->loadingMap = "ascent";
+    feed.send(loading);
+    fallback.tick = 13;
+    fallback.duel->loadId = 8;
+    feed.send(fallback);
+    CHECK(feed.session->status().find("Map change failed") == std::string::npos);
 }
 
 TEST_CASE("OnlineSession slot requests reconcile with PvP snapshots")
@@ -1036,7 +1224,7 @@ TEST_CASE("OnlineSession slot requests reconcile with PvP snapshots")
     constexpr std::uint64_t id = 1;
     const auto key = session_key(proof, token);
     Writer welcome;
-    welcome.put(Tick{1});
+    write_welcome(welcome, 1, 0);
     REQUIRE(server.send(peer, seal(Kind::welcome, {id, 1, 0}, welcome.data, key)));
     std::uint64_t sequence = 1;
     const auto snapshot_at = [&](Tick tick, std::uint8_t slot, std::uint16_t health) {
@@ -1233,4 +1421,82 @@ TEST_CASE("OnlineSession clears staged map name and terrain on load failure")
         CHECK(session.map() == "ascent");
         CHECK(session.terrain() == initial_terrain);
     }
+}
+
+TEST_CASE("Duel status drops score and room code across phases")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    CHECK(feed.session->status() == "Connecting");
+
+    auto make_duel = [&](Tick tick, DuelPhase phase, std::uint32_t round,
+                         std::uint32_t limit, std::uint32_t s0, std::uint32_t s1) {
+        auto snap = feed.duel(tick, phase, phase == DuelPhase::death);
+        snap.duel->round = round;
+        snap.duel->sceneLimit = limit;
+        snap.duel->score = {s0, s1};
+        snap.duel->deadline = phase == DuelPhase::paused ? 0 : tick + 307;
+        return snap;
+    };
+
+    feed.send(make_duel(1, DuelPhase::waiting, 1, 100, 0, 0));
+    CHECK(feed.session->status() == "Waiting for opponent");
+
+    feed.send(make_duel(2, DuelPhase::loading, 1, 100, 0, 0));
+    CHECK(feed.session->status() == "Loading map");
+
+    feed.send(make_duel(3, DuelPhase::paused, 1, 100, 0, 0));
+    CHECK(feed.session->status() == "Paused");
+
+    feed.send(make_duel(4, DuelPhase::freeze, 3, 100, 2, 1));
+    CHECK(feed.session->status() == "Get ready | Scene 3 / 100 | 2.4 s");
+
+    feed.send(make_duel(5, DuelPhase::fight, 3, 100, 2, 1));
+    CHECK(feed.session->status() == "Scene 3 / 100");
+    CHECK(feed.session->status().find(" - ") == std::string::npos);
+    CHECK(feed.session->status().find("Room") == std::string::npos);
+
+    auto death = make_duel(6, DuelPhase::death, 3, 100, 3, 1);
+    death.duel->result.winner = 1;
+    death.duel->result.reason = DuelEnd::elimination;
+    death.duel->result.damage = {14000, 5000};
+    death.duel->result.duration = 233; // 1.8203 s
+    death.duel->result.reaction = {27, missingReaction}; // 210.9 ms
+    feed.send(std::move(death));
+    CHECK(feed.session->status() ==
+          "Round won | Scene 3 / 100 | 140 damage | 1.82 s | 211 ms reaction");
+
+    feed.send(make_duel(7, DuelPhase::fight, 4, 0, 2, 2));
+    CHECK(feed.session->status() == "Scene 4");
+
+    feed.send(make_duel(8, DuelPhase::complete, 100, 100, 60, 40));
+    CHECK(feed.session->status() == "Match complete | Scene 100 / 100");
+}
+
+TEST_CASE("Overlay row layout places stats left-to-right and room code top-right")
+{
+    for (const auto& [w, h] : std::array<std::pair<float, float>, 2>{
+             {{1920.f, 1080.f}, {2560.f, 1440.f}}}) {
+        const float scale = h / 1080.f;
+        const auto row = aimval::overlay_row_layout(
+            {175.f * scale, 230.f * scale, 200.f * scale},
+            true, true, 181.f * scale, w, scale);
+        REQUIRE(row.rtt.has_value());
+        REQUIRE(row.loss.has_value());
+        REQUIRE(row.room.has_value());
+        for (const auto& box : {row.fps, *row.rtt, *row.loss, *row.room}) {
+            CHECK(box.y0 == 0.f);
+            CHECK(box.y1 == doctest::Approx(32.f * scale));
+            CHECK(box.x1 > box.x0);
+        }
+        CHECK(row.fps.x0 == doctest::Approx(4.f * scale));
+        CHECK(row.rtt->x0 == doctest::Approx(row.fps.x1 + 6.f * scale));
+        CHECK(row.loss->x0 == doctest::Approx(row.rtt->x1 + 6.f * scale));
+        CHECK(row.room->x0 > row.loss->x1);
+        CHECK(row.room->x1 == doctest::Approx(w - 4.f * scale));
+    }
+    const auto drill = aimval::overlay_row_layout({175.f, 0.f, 0.f}, false, false, 0.f, 1920.f, 1.f);
+    CHECK_FALSE(drill.rtt.has_value());
+    CHECK_FALSE(drill.loss.has_value());
+    CHECK_FALSE(drill.room.has_value());
 }

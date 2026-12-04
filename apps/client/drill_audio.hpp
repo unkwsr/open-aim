@@ -15,8 +15,12 @@ public:
               bool silent_movement = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
+    void set_announcer_volume(float volume);
+    bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);
     void positioned(av::audio::Cue, std::string_view weapon, av::sim::Vec3 source, bool occluded = false);
+    void enemy_fire(std::string_view weapon, av::sim::Vec3 source, av::sim::Vec3 direction,
+                    bool occluded = false, bool drill = false);
     void round_cue(av::audio::Cue cue) { emit(cue, {}); }
     void confirm_hit(std::string_view weapon, bool headshot);
     void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
@@ -54,7 +58,9 @@ private:
     bool airborne_{};
     double airborne_height_{}, step_time_{};
     glm::vec3 listener_{};
-    std::optional<float> volume_;
+    std::optional<float> master_volume_;
+    float effects_volume_{1};
+    float announcer_volume_{1};
     bool trace_enabled_{};
 };
 

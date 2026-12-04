@@ -58,15 +58,18 @@ struct ActorConstants {
 
 struct Model {
     ComPtr<ID3D11Buffer> vertex, index;
-    ComPtr<ID3D11ShaderResourceView> albedo, orm;
+    ComPtr<ID3D11ShaderResourceView> albedo, orm, mask;
     std::vector<glm::mat4> inverse_bind;
     unsigned index_count{};
+    float alpha_cutoff{};
+    bool double_sided{};
 };
 
 struct Animation {
     GaitState gait;
     FaceRuntime face;
     double last_draw{-1}, fade_start{-1};
+    std::uint64_t born{};
     std::string clip;
     Pose current, previous;
 };
@@ -122,10 +125,11 @@ ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device, ID3D11DeviceConte
 
 // port: app/site/next/js/CnrSARj_.js (beautified 5706-5743) @f74986c
 // port: app/site/next/js/BiMsX6Xn.js (beautified 7011-7046, 8194-8195) @f74986c
-std::string advance(Animation& state, const Instance& actor, double seconds, const Rig& rig)
+std::string advance(Animation& state, const Instance& actor, double seconds, const Rig& rig,
+                    std::string_view weapon)
 {
     return advance_gait(state.gait, actor.position, actor.velocity, actor.has_velocity,
-        actor.grounded, actor.yaw, actor.crouch, actor.motion, actor.weapon,
+        actor.grounded, actor.yaw, actor.crouch, actor.motion, weapon,
         actor.ads || actor.scoped, actor.snapshot_gait, actor.born, actor.id, seconds, rig);
 }
 
@@ -133,6 +137,12 @@ std::string advance(Animation& state, const Instance& actor, double seconds, con
 const Pose& animate(Animation& state, const Instance& actor, std::string clip,
                     const Rig& rig, double seconds)
 {
+    if (state.born != actor.born) {
+        state.born = actor.born;
+        state.last_draw = -1;
+        state.fade_start = -1;
+        state.clip.clear();
+    }
     if (state.last_draw < 0 || seconds - state.last_draw >= .25) {
         state.fade_start = -1;
     } else if (clip != state.clip) {
@@ -153,24 +163,34 @@ const Pose& animate(Animation& state, const Instance& actor, std::string clip,
     return state.current;
 }
 
-Model upload(ID3D11Device* device, ID3D11DeviceContext* context, Mesh mesh)
+Model upload_geometry(ID3D11Device* device, std::span<const Vertex> vertices,
+                      std::span<const std::uint16_t> indices, std::vector<glm::mat4> inverse_bind)
 {
     Model model;
-    model.vertex = buffer(device, unsigned(mesh.vertices.size() * sizeof(Vertex)),
-                          D3D11_BIND_VERTEX_BUFFER, mesh.vertices.data());
-    model.index = buffer(device, unsigned(mesh.indices.size() * sizeof(std::uint16_t)),
-                         D3D11_BIND_INDEX_BUFFER, mesh.indices.data());
+    model.vertex = buffer(device, unsigned(vertices.size() * sizeof(Vertex)),
+                          D3D11_BIND_VERTEX_BUFFER, vertices.data());
+    model.index = buffer(device, unsigned(indices.size() * sizeof(std::uint16_t)),
+                         D3D11_BIND_INDEX_BUFFER, indices.data());
+    model.inverse_bind = std::move(inverse_bind);
+    model.index_count = static_cast<unsigned>(indices.size());
+    return model;
+}
+
+Model upload(ID3D11Device* device, ID3D11DeviceContext* context, Mesh mesh)
+{
+    Model model = upload_geometry(device, mesh.vertices, mesh.indices, std::move(mesh.inverse_bind));
     model.albedo = texture(device, context, mesh.albedo);
     model.orm = texture(device, context, mesh.orm);
-    model.inverse_bind = std::move(mesh.inverse_bind);
-    model.index_count = static_cast<unsigned>(mesh.indices.size());
+    model.mask = texture(device, context, mesh.mask);
+    model.alpha_cutoff = mesh.alpha_cutoff;
+    model.double_sided = mesh.double_sided;
     return model;
 }
 
 void draw_model(ID3D11DeviceContext* context, const Model& model)
 {
-    ID3D11ShaderResourceView* images[]{model.albedo.Get(), model.orm.Get()};
-    context->PSSetShaderResources(0, 2, images);
+    ID3D11ShaderResourceView* images[]{model.albedo.Get(), model.orm.Get(), model.mask.Get()};
+    context->PSSetShaderResources(0, 3, images);
     constexpr UINT stride = sizeof(Vertex), offset = 0;
     context->IASetVertexBuffers(0, 1, model.vertex.GetAddressOf(), &stride, &offset);
     context->IASetIndexBuffer(model.index.Get(), DXGI_FORMAT_R16_UINT, 0);
@@ -183,7 +203,7 @@ struct Renderer::Data {
     Data(ID3D11Device*, fs::path);
     Model& model(ID3D11DeviceContext*, std::string_view look);
     std::span<const Model> gun(ID3D11DeviceContext*, std::string_view weapon,
-                               std::string_view stock_weapon);
+                               std::string_view stock_weapon, std::string_view skin);
 
     fs::path folder;
     fs::path root;
@@ -201,13 +221,14 @@ struct Renderer::Data {
     ComPtr<ID3D11SamplerState> gun_sampler;
     unsigned anisotropy{};
     ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11RasterizerState> gun_raster;
     ComPtr<ID3D11RasterizerState> face_raster;
     ComPtr<ID3D11DepthStencilState> face_depth;
     ComPtr<ID3D11BlendState> face_blend;
     ComPtr<ID3D11Buffer> scene_cb, actor_cb;
-    ComPtr<ID3D11Buffer> face_vertex, face_index;
     ComPtr<ID3D11ShaderResourceView> face_atlas;
     std::map<std::string, Model, std::less<>> models;
+    std::map<std::string, Model, std::less<>> face_models;
     std::map<std::string, std::vector<Model>, std::less<>> guns;
     std::set<std::string, std::less<>> looks;
     std::set<std::string, std::less<>> weapons;
@@ -223,7 +244,7 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
             const auto name = entry.path().stem().string();
             if (name.starts_with("weapon-")) {
                 weapons.insert(name.substr(7));
-            } else if (name != "rig") {
+            } else if (name != "rig" && name != "kayo-rig") {
                 looks.insert(name);
             }
         }
@@ -261,6 +282,12 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     state.MultisampleEnable = TRUE;
     require(gpu->CreateRasterizerState(&state, &raster), "Create agent rasterizer");
     state.CullMode = D3D11_CULL_NONE;
+    require(gpu->CreateRasterizerState(&state, &gun_raster), "Create agent weapon rasterizer");
+    state.CullMode = D3D11_CULL_BACK;
+    state.DepthBias = -16;
+    state.SlopeScaledDepthBias = -1.0f;
+    state.DepthClipEnable = TRUE;
+    state.MultisampleEnable = TRUE;
     require(gpu->CreateRasterizerState(&state, &face_raster), "Create agent face rasterizer");
     D3D11_DEPTH_STENCIL_DESC depth_desc{};
     depth_desc.DepthEnable = TRUE;
@@ -284,31 +311,53 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
 // port: app/site/next/js/CnrSARj_.js (beautified 5162-5203) @f74986c
 Model& Renderer::Data::model(ID3D11DeviceContext* context, std::string_view look)
 {
+    const auto load = [&](std::string_view id) -> Model& {
+        if (const auto found = models.find(id); found != models.end()) return found->second;
+        auto mesh = rig.mesh(folder / (std::string(id) + ".pack"));
+        auto projected = face_config && (id == "kayo" || id == "kayo-local")
+            ? build_visor_face(mesh, rig.head(), *face_config) : std::nullopt;
+        if (projected) {
+            face_models.emplace(id, upload_geometry(device.Get(), projected->vertices,
+                                                     projected->indices, mesh.inverse_bind));
+        }
+        return models.emplace(id, upload(device.Get(), context, std::move(mesh))).first->second;
+    };
+    if (look == "kayo" && looks.contains("kayo-local")) {
+        try {
+            return load("kayo-local");
+        } catch (const std::exception& error) {
+            looks.erase("kayo-local");
+            av::log(av::LogLevel::warning, std::string("Could not load optional agent: ") + error.what());
+        }
+    }
     if (!looks.contains(look)) {
         look = "default";
     }
-    if (const auto found = models.find(look); found != models.end()) {
-        return found->second;
-    }
-    return models.emplace(look, upload(device.Get(), context,
-        rig.mesh(folder / (std::string(look) + ".pack")))).first->second;
+    return load(look);
 }
 
 std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::string_view weapon,
-                                           std::string_view stock_weapon)
+                                           std::string_view stock_weapon, std::string_view skin)
 {
-    const auto resolved = resolve_weapon_pack(weapons, weapon, stock_weapon);
-    if (resolved.empty()) {
-        return {};
+    const auto resolved = resolve_skin_pack(weapons, skin, weapon, stock_weapon);
+    const auto stock = resolve_weapon_pack(weapons, stock_weapon, weapon);
+    for (const auto id : {resolved, stock}) {
+        if (id.empty()) continue;
+        auto [entry, inserted] = guns.try_emplace(std::string(id));
+        if (inserted) {
+            try {
+                for (auto& mesh : rig.weapon(folder / ("weapon-" + std::string(id) + ".pack"))) {
+                    entry->second.push_back(upload(device.Get(), context, std::move(mesh)));
+                }
+            } catch (const std::exception& error) {
+                entry->second.clear();
+                av::log(av::LogLevel::warning,
+                        "Could not load 3P weapon " + std::string(id) + ": " + error.what());
+            }
+        }
+        if (!entry->second.empty()) return entry->second;
     }
-    if (const auto found = guns.find(resolved); found != guns.end()) {
-        return found->second;
-    }
-    std::vector<Model> parts;
-    for (auto& mesh : rig.weapon(folder / ("weapon-" + std::string(resolved) + ".pack"))) {
-        parts.push_back(upload(device.Get(), context, std::move(mesh)));
-    }
-    return guns.emplace(resolved, std::move(parts)).first->second;
+    return {};
 }
 
 Renderer::Renderer(ID3D11Device* device, const fs::path& root)
@@ -336,18 +385,6 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
                         ComPtr<ID3D11DeviceContext> immediate;
                         device->GetImmediateContext(&immediate);
                         data_->face_atlas = texture(device, immediate.Get(), decoded);
-                        const float hw = face.quad_size.x * 0.5f;
-                        const float hh = face.quad_size.y * 0.5f;
-                        const auto bone = static_cast<std::uint8_t>(data_->rig.head());
-                        const std::array<Vertex, 4> quad{{
-                            {{-hw, hh, 0}, {0, 0, 1}, {0, 0}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                            {{hw, hh, 0}, {0, 0, 1}, {1, 0}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                            {{hw, -hh, 0}, {0, 0, 1}, {1, 1}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                            {{-hw, -hh, 0}, {0, 0, 1}, {0, 1}, {bone, 0, 0, 0}, {1, 0, 0, 0}},
-                        }};
-                        const std::array<std::uint16_t, 6> indices{0, 1, 2, 0, 2, 3};
-                        data_->face_vertex = buffer(device, sizeof(quad), D3D11_BIND_VERTEX_BUFFER, quad.data());
-                        data_->face_index = buffer(device, sizeof(indices), D3D11_BIND_INDEX_BUFFER, indices.data());
                         data_->face_config = std::move(face);
                     }
                 }
@@ -430,8 +467,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     // port: app/site/next/js/BiMsX6Xn.js (beautified 37000-37030) @f74986c
     const float gain = mapped ? .32f : .48f;
     const auto& light = d.light;
-    const auto shadow = ground_shadows ? ground_shadows->parameters(0, 0, 0) : GroundShadowParams{};
-    const auto contact = shadow.count && shadow.mode == static_cast<unsigned>(AgentShadowMode::capsules)
+    const auto shadow = ground_shadows ? ground_shadows->parameters() : GroundShadowParams{};
+    const auto contact = shadow.count && shadow.mode == static_cast<unsigned>(AgentShadowMode::blob)
         ? shadow.contact_strength : 0.f;
     const float sun_gain = gain * light.sun.intensity * environment.key;
     const float hemi = light.sky.intensity * environment.ambient;
@@ -464,7 +501,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         if (created) {
             animation.gait.at = -1;
         }
-        auto clip = advance(animation, bot, seconds, d.rig);
+        auto clip = advance(animation, bot, seconds, d.rig,
+                            resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon));
         // port: app/site/next/js/CnrSARj_.js (beautified 6388-6389, 6722-6744) @f74986c
         const BoundingSphere bounds{{bot.position.x, bot.position.y + bot.scale, bot.position.z},
                                     2 * bot.scale};
@@ -476,7 +514,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         d.actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
         std::array<glm::mat4, max_bones> joints{};
         d.rig.matrices(pose, joints);
-        if (bot.aim_pitch_enabled && bot.snapshot_gait) {
+        if (bot.aim_pitch_enabled) {
             d.rig.apply_pitch(joints, bot.pitch);
         }
         d.rig.align_head(d.actor.model, joints, bot.head);
@@ -503,48 +541,57 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
         if (d.face_config && d.face_atlas && bot.look == "kayo" && face_vfx_enabled(bot.face_vfx)) {
-            const auto& fc = *d.face_config;
-            const auto fstate = step_face_state(animation.face, fc, seconds, bot.born,
-                bot.ads || bot.scoped, bot.firing, bot.hit, bot.dead);
-            const auto& spec = fc.state(fstate);
-            const unsigned frame = face_frame_index(spec, seconds - animation.face.state_start);
-            const glm::vec2 frame_uv = face_frame_uv(frame, fc.columns, fc.rows);
-            const glm::vec2 glitch_uv = face_glitch_uv(spec, fc.glitch_hz, fc.glitch_uv_scale,
-                                                       seconds, bot.id);
-            const auto saved_head = joints[d.rig.head()];
-            d.actor.bones = joints;
-            d.actor.bones[d.rig.head()] = saved_head * face_local_transform(fc);
-            d.actor.options = {frame_uv.x, frame_uv.y, 1.f / float(fc.columns), 1.f / float(fc.rows)};
-            d.actor.outline_rgb = {0, 0, 0, 0};
-            d.actor.team_tint = {glitch_uv.x, glitch_uv.y, fc.emissive_gain, 0};
-            d.actor.contact = {};
-            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
-            context->RSSetState(d.face_raster.Get());
-            context->OMSetDepthStencilState(d.face_depth.Get(), 0);
-            context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
-            context->PSSetShader(d.face_ps.Get(), nullptr, 0);
-            ID3D11ShaderResourceView* face_images[]{d.face_atlas.Get()};
-            context->PSSetShaderResources(0, 1, face_images);
-            constexpr UINT stride = sizeof(Vertex), offset = 0;
-            context->IASetVertexBuffers(0, 1, d.face_vertex.GetAddressOf(), &stride, &offset);
-            context->IASetIndexBuffer(d.face_index.Get(), DXGI_FORMAT_R16_UINT, 0);
-            context->DrawIndexed(6, 0, 0);
-            context->RSSetState(d.raster.Get());
-            context->OMSetDepthStencilState(nullptr, 0);
-            context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
-            context->PSSetShader(d.ps.Get(), nullptr, 0);
+            const auto local = d.models.find("kayo-local");
+            const auto face_key = local != d.models.end() && &local->second == &model
+                ? "kayo-local" : "kayo";
+            if (const auto face_it = d.face_models.find(face_key); face_it != d.face_models.end()) {
+                const auto& fc = *d.face_config;
+                const auto fstate = step_face_state(animation.face, fc, seconds, bot.born,
+                    bot.ads || bot.scoped, bot.firing, bot.hit, bot.dead);
+                const auto& spec = fc.state(fstate);
+                const unsigned frame = face_frame_index(spec, seconds - animation.face.state_start);
+                const glm::vec2 frame_uv = face_frame_uv(frame, fc.columns, fc.rows);
+                const glm::vec2 glitch_uv = face_glitch_uv(spec, fc.glitch_hz, fc.glitch_uv_scale,
+                                                           seconds, bot.id);
+                d.actor.options = {frame_uv.x, frame_uv.y, 1.f / float(fc.columns), 1.f / float(fc.rows)};
+                d.actor.outline_rgb = {0, 0, 0, 0};
+                d.actor.team_tint = {glitch_uv.x, glitch_uv.y, fc.emissive_gain, 0};
+                d.actor.contact = {};
+                context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
+                context->RSSetState(d.face_raster.Get());
+                context->OMSetDepthStencilState(d.face_depth.Get(), 0);
+                context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+                context->PSSetShader(d.face_ps.Get(), nullptr, 0);
+                ID3D11ShaderResourceView* face_images[]{d.face_atlas.Get()};
+                context->PSSetShaderResources(0, 1, face_images);
+                constexpr UINT stride = sizeof(Vertex), offset = 0;
+                context->IASetVertexBuffers(0, 1, face_it->second.vertex.GetAddressOf(), &stride, &offset);
+                context->IASetIndexBuffer(face_it->second.index.Get(), DXGI_FORMAT_R16_UINT, 0);
+                context->DrawIndexed(face_it->second.index_count, 0, 0);
+                context->RSSetState(d.raster.Get());
+                context->OMSetDepthStencilState(nullptr, 0);
+                context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+                context->PSSetShader(d.ps.Get(), nullptr, 0);
+            }
         }
-        const auto gun = d.gun(context, bot.weapon, bot.stock_weapon);
+        const auto gun = d.gun(context, bot.weapon, bot.stock_weapon, bot.skin);
         if (!gun.empty()) {
             d.actor.bones = joints;
-            d.actor.options = {0, 1.f, 0, 0};
             d.actor.outline_rgb = {0, 0, 0, 0};
             d.actor.team_tint = {0, 0, 0, 0};
             d.actor.contact = {};
-            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
             context->PSSetSamplers(0, 1, d.gun_sampler.GetAddressOf());
             for (const auto& part : gun) {
+                d.actor.options = {0, 1.f, part.alpha_cutoff > 0 ? 1.f : 0.f,
+                                   part.alpha_cutoff};
+                context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
+                if (part.double_sided) {
+                    context->RSSetState(d.gun_raster.Get());
+                }
                 draw_model(context, part);
+                if (part.double_sided) {
+                    context->RSSetState(d.raster.Get());
+                }
             }
         }
     }

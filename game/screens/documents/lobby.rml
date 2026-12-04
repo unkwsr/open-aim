@@ -69,6 +69,10 @@
                 <div id="panel-stats"></div>
             </section>
             <section class="duel-panel-section es-line">
+                <h2>History</h2>
+                <div id="panel-history"></div>
+            </section>
+            <section class="duel-panel-section es-line">
                 <h2>Leaderboard</h2>
                 <div id="panel-leaderboard"></div>
             </section>

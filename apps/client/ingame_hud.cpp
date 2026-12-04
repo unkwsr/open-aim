@@ -426,7 +426,7 @@ void IngameHud::draw_minimap(ID3D11DeviceContext* ctx, unsigned width, unsigned 
     const float backing_r = 140.f * scale;
     const float map_r = 135.f * scale;
     const float cx_px = 12.f * scale + backing_r;
-    const float cy_px = 12.f * scale + backing_r;
+    const float cy_px = 40.f * scale + backing_r;
     const float w = static_cast<float>(width);
     const float h = static_cast<float>(height);
 
@@ -500,17 +500,19 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     const float bar_left = cx - 422.f * scale;
     const float readout_y = bottom - 58.f * scale;
 
-    draw_sprite(ctx, bottom_separator_,
-                {abilities.row_left, abilities.charge_top, 4.f * abilities.pitch, 1.f * scale},
-                width, height, {0.90f, 0.93f, 0.95f, 0.44f});
+    if (!data.dead) {
+        draw_sprite(ctx, bottom_separator_,
+                    {abilities.row_left, abilities.charge_top, 4.f * abilities.pitch, 1.f * scale},
+                    width, height, {0.90f, 0.93f, 0.95f, 0.44f});
 
-    // Left health outline (TX_bottomhud_outline) and right mirrored ammo outline.
-    const float out_w = 206.f * scale;
-    const float out_h = 56.f * scale;
-    draw_sprite(ctx, bottom_outline_, {bar_left, bar_bottom - out_h, out_w, out_h},
-                width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, false);
-    draw_sprite(ctx, bottom_outline_, {cx + 216.f * scale, bar_bottom - out_h, out_w, out_h},
-                width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, true);
+        // Left health outline (TX_bottomhud_outline) and right mirrored ammo outline.
+        const float out_w = 206.f * scale;
+        const float out_h = 56.f * scale;
+        draw_sprite(ctx, bottom_outline_, {bar_left, bar_bottom - out_h, out_w, out_h},
+                    width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, false);
+        draw_sprite(ctx, bottom_outline_, {cx + 216.f * scale, bar_bottom - out_h, out_w, out_h},
+                    width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, true);
+    }
 
     // Top-center timer plate, score plates, ornaments, and the thin wing lines.
     const float top_line_y = 17.f * scale;
@@ -541,75 +543,77 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                     width, height, {0.55f, 0.58f, 0.60f, 0.30f}, 0.f, true);
     }
 
-    int agent_idx = -1;
-    if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
-    else if (data.agent == av::sim::AgentId::neon) agent_idx = 1;
-    else if (data.agent == av::sim::AgentId::chamber) agent_idx = 2;
+    if (!data.dead) {
+        int agent_idx = -1;
+        if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
+        else if (data.agent == av::sim::AgentId::neon) agent_idx = 1;
+        else if (data.agent == av::sim::AgentId::chamber) agent_idx = 2;
 
-    for (int i = 0; i < 4; ++i) {
-        const auto& slot = data.abilities[i];
-        const float slot_cx = abilities.slot_cx(i);
+        for (int i = 0; i < 4; ++i) {
+            const auto& slot = data.abilities[i];
+            const float slot_cx = abilities.slot_cx(i);
 
-        if (i < 3) {
-            const float separator_width = legacy_ability_layout
-                ? abilities.slot - abilities.charge_width + 2.f * scale
-                : abilities.pitch - abilities.slot;
-            draw_sprite(ctx, bottom_separator_,
-                        {slot_cx + abilities.slot * .5f - (legacy_ability_layout ? scale : 0.f),
-                         abilities.charge_top, separator_width, scale},
-                        width, height, {0.90f, 0.93f, 0.95f, 0.64f});
-        }
-
-        if (agent_idx >= 0) {
-            const float icon_sz = abilities.icon_size;
-            std::array<float, 4> tint{0.62f, 0.66f, 0.70f, 0.38f};
-            if (slot.active || slot.primed) {
-                tint = {0.34f, 0.94f, 0.72f, 1.0f};
-            } else if (slot.available && slot.charges > 0) {
-                tint = {0.96f, 0.97f, 0.98f, 0.96f};
+            if (i < 3) {
+                const float separator_width = legacy_ability_layout
+                    ? abilities.slot - abilities.charge_width + 2.f * scale
+                    : abilities.pitch - abilities.slot;
+                draw_sprite(ctx, bottom_separator_,
+                            {slot_cx + abilities.slot * .5f - (legacy_ability_layout ? scale : 0.f),
+                             abilities.charge_top, separator_width, scale},
+                            width, height, {0.90f, 0.93f, 0.95f, 0.64f});
             }
-            draw_sprite(ctx, ability_icons_[agent_idx][i],
-                        {slot_cx - icon_sz * 0.5f, abilities.icon_cy - icon_sz * 0.5f, icon_sz, icon_sz},
-                        width, height, tint);
-        }
 
-        // The ultimate pips occupy the charge ornament in the new layout.
-        const float ornament_width = legacy_ability_layout ? abilities.charge_width : abilities.slot;
-        draw_sprite(ctx, charge_ornament_,
-                    {slot_cx - ornament_width * .5f, abilities.charge_top,
-                     ornament_width, abilities.charge_height},
-                    width, height, {0.88f, 0.91f, 0.94f, slot.available ? 0.60f : 0.30f});
-        if (!legacy_ability_layout && i == 3 && slot.max_charges > 1) {
-            continue;
-        }
-
-        const int segs = std::clamp(i == 3 ? 1 : slot.max_charges, 1, 4);
-        for (int s = 0; s < segs; ++s) {
-            const bool filled = slot.available && (i == 3 ? slot.charges > 0 : s < slot.charges);
-            std::array<float, 4> scol{0.62f, 0.66f, 0.70f, 0.30f};
-            if (slot.active || slot.primed) {
-                scol = {0.34f, 0.94f, 0.72f, 0.96f};
-            } else if (filled) {
-                scol = {0.94f, 0.96f, 0.98f, 0.92f};
+            if (agent_idx >= 0) {
+                const float icon_sz = abilities.icon_size;
+                std::array<float, 4> tint{0.62f, 0.66f, 0.70f, 0.38f};
+                if (slot.active || slot.primed) {
+                    tint = {0.34f, 0.94f, 0.72f, 1.0f};
+                } else if (slot.available && slot.charges > 0) {
+                    tint = {0.96f, 0.97f, 0.98f, 0.96f};
+                }
+                draw_sprite(ctx, ability_icons_[agent_idx][i],
+                            {slot_cx - icon_sz * 0.5f, abilities.icon_cy - icon_sz * 0.5f, icon_sz, icon_sz},
+                            width, height, tint);
             }
-            draw_sprite(ctx, charge_segs_[segs - 1][s],
-                        {slot_cx - abilities.charge_width * .5f, abilities.charge_top,
-                         abilities.charge_width, abilities.charge_height},
-                        width, height, scol);
-        }
-    }
 
-    if (!data.is_melee) {
-        draw_sprite(ctx, ammo_icon_,
-                    {cx + 366.f * scale, readout_y - 12.f * scale,
-                     24.f * scale, 24.f * scale},
-                    width, height, {0.92f, 0.94f, 0.97f, 0.92f});
-    }
-    if (data.armor) {
-        draw_sprite(ctx, armor_icon_,
-                    {cx - 417.f * scale, readout_y - 17.f * scale,
-                     34.f * scale, 34.f * scale},
-                    width, height, {0.94f, 0.96f, 0.98f, 0.88f});
+            // The ultimate pips occupy the charge ornament in the new layout.
+            const float ornament_width = legacy_ability_layout ? abilities.charge_width : abilities.slot;
+            draw_sprite(ctx, charge_ornament_,
+                        {slot_cx - ornament_width * .5f, abilities.charge_top,
+                         ornament_width, abilities.charge_height},
+                        width, height, {0.88f, 0.91f, 0.94f, slot.available ? 0.60f : 0.30f});
+            if (!legacy_ability_layout && i == 3 && slot.max_charges > 1) {
+                continue;
+            }
+
+            const int segs = std::clamp(i == 3 ? 1 : slot.max_charges, 1, 4);
+            for (int s = 0; s < segs; ++s) {
+                const bool filled = slot.available && (i == 3 ? slot.charges > 0 : s < slot.charges);
+                std::array<float, 4> scol{0.62f, 0.66f, 0.70f, 0.30f};
+                if (slot.active || slot.primed) {
+                    scol = {0.34f, 0.94f, 0.72f, 0.96f};
+                } else if (filled) {
+                    scol = {0.94f, 0.96f, 0.98f, 0.92f};
+                }
+                draw_sprite(ctx, charge_segs_[segs - 1][s],
+                            {slot_cx - abilities.charge_width * .5f, abilities.charge_top,
+                             abilities.charge_width, abilities.charge_height},
+                            width, height, scol);
+            }
+        }
+
+        if (!data.is_melee) {
+            draw_sprite(ctx, ammo_icon_,
+                        {cx + 366.f * scale, readout_y - 12.f * scale,
+                         24.f * scale, 24.f * scale},
+                        width, height, {0.92f, 0.94f, 0.97f, 0.92f});
+        }
+        if (data.armor) {
+            draw_sprite(ctx, armor_icon_,
+                        {cx - 417.f * scale, readout_y - 17.f * scale,
+                         34.f * scale, 34.f * scale},
+                        width, height, {0.94f, 0.96f, 0.98f, 0.88f});
+        }
     }
 
     // 2. ImGui DrawList pass: crisp chamfered frames, pips, markers, and Bahnschrift readouts.
@@ -630,7 +634,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     if (has_map_) {
         const float radius_px = 135.f * scale;
         const float mm_cx = 12.f * scale + 140.f * scale;
-        const float mm_cy = 12.f * scale + 140.f * scale;
+        const float mm_cy = 40.f * scale + 140.f * scale;
         dl->AddCircle({mm_cx, mm_cy}, 140.f * scale, IM_COL32(224, 230, 234, 120), 96, 1.4f * scale);
         constexpr float view_radius_meters = 90.f;
         const float cos_y = std::cos(data.player_yaw);
@@ -696,63 +700,65 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                            IM_COL32(246, 248, 250, 245), right_str.c_str());
     }
 
-    // Bottom readouts: health right edge, armor shield left, ammo right edge.
-    if (data.health) {
-        const auto hp_str = std::format("{}", std::max(0, *data.health));
-        draw_right_text(dl, f_big, 36.f * scale, {cx - 320.f * scale, readout_y},
-                        *data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
-                        hp_str.c_str());
-    }
-    if (data.armor) {
-        const auto ar_str = std::format("{}", *data.armor);
-        draw_centered_text(dl, f_small, 14.f * scale,
-                           {cx - 400.f * scale, readout_y},
-                           IM_COL32(236, 240, 244, 240), ar_str.c_str());
-    }
-
-    // Ability key labels and ult points.
-    for (int i = 0; i < 4; ++i) {
-        const auto& slot = data.abilities[i];
-        const float slot_cx = abilities.slot_cx(i);
-
-        if (i == 3 && slot.max_charges > 1) {
-            const int count = std::min(slot.max_charges, 8);
-            const float pip_step = 8.5f * scale;
-            const float pip_x0 = slot_cx - (count - 1) * pip_step * 0.5f;
-            const float pip_y = abilities.pip_cy;
-            const float pr = 2.6f * scale;
-            for (int p = 0; p < count; ++p) {
-                const float px = pip_x0 + p * pip_step;
-                const bool lit = slot.available && p < slot.charges;
-                const ImU32 pcol = slot.active ? IM_COL32(86, 232, 184, 245)
-                                 : lit ? IM_COL32(236, 242, 246, 235)
-                                       : IM_COL32(120, 128, 138, 90);
-                const ImVec2 d[4] = {{px, pip_y - pr}, {px + pr, pip_y}, {px, pip_y + pr}, {px - pr, pip_y}};
-                dl->AddConvexPolyFilled(d, 4, pcol);
-            }
+    if (!data.dead) {
+        // Bottom readouts: health right edge, armor shield left, ammo right edge.
+        if (data.health) {
+            const auto hp_str = std::format("{}", std::max(0, *data.health));
+            draw_right_text(dl, f_big, 36.f * scale, {cx - 320.f * scale, readout_y},
+                            *data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
+                            hp_str.c_str());
+        }
+        if (data.armor) {
+            const auto ar_str = std::format("{}", *data.armor);
+            draw_centered_text(dl, f_small, 14.f * scale,
+                               {cx - 400.f * scale, readout_y},
+                               IM_COL32(236, 240, 244, 240), ar_str.c_str());
         }
 
-        draw_centered_text(dl, f_small, 10.f * scale,
-                           {slot_cx, abilities.key_cy},
-                           slot.available ? IM_COL32(230, 236, 242, 230) : IM_COL32(160, 168, 178, 120),
-                           slot.key.c_str());
-    }
+        // Ability key labels and ult points.
+        for (int i = 0; i < 4; ++i) {
+            const auto& slot = data.abilities[i];
+            const float slot_cx = abilities.slot_cx(i);
 
-    // Right ammo readout.
-    if (data.is_melee) {
-        draw_centered_text(dl, f_med, 28.f * scale,
-                           {cx + 374.f * scale, readout_y},
-                           IM_COL32(220, 226, 232, 210), "--");
-    } else {
-        const auto mag_str = std::format("{}", std::max(0, data.magazine));
-        draw_right_text(dl, f_big, 36.f * scale,
-                        {cx + 361.f * scale, readout_y},
-                        data.magazine <= 5 ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
-                        mag_str.c_str());
-        const auto res_str = std::format("{}", std::max(0, data.reserve));
-        draw_right_text(dl, f_small, 16.f * scale,
-                        {cx + 416.f * scale, readout_y},
-                        IM_COL32(220, 226, 234, 220), res_str.c_str());
+            if (i == 3 && slot.max_charges > 1) {
+                const int count = std::min(slot.max_charges, 8);
+                const float pip_step = 8.5f * scale;
+                const float pip_x0 = slot_cx - (count - 1) * pip_step * 0.5f;
+                const float pip_y = abilities.pip_cy;
+                const float pr = 2.6f * scale;
+                for (int p = 0; p < count; ++p) {
+                    const float px = pip_x0 + p * pip_step;
+                    const bool lit = slot.available && p < slot.charges;
+                    const ImU32 pcol = slot.active ? IM_COL32(86, 232, 184, 245)
+                                     : lit ? IM_COL32(236, 242, 246, 235)
+                                           : IM_COL32(120, 128, 138, 90);
+                    const ImVec2 d[4] = {{px, pip_y - pr}, {px + pr, pip_y}, {px, pip_y + pr}, {px - pr, pip_y}};
+                    dl->AddConvexPolyFilled(d, 4, pcol);
+                }
+            }
+
+            draw_centered_text(dl, f_small, 10.f * scale,
+                               {slot_cx, abilities.key_cy},
+                               slot.available ? IM_COL32(230, 236, 242, 230) : IM_COL32(160, 168, 178, 120),
+                               slot.key.c_str());
+        }
+
+        // Right ammo readout.
+        if (data.is_melee) {
+            draw_centered_text(dl, f_med, 28.f * scale,
+                               {cx + 374.f * scale, readout_y},
+                               IM_COL32(220, 226, 232, 210), "--");
+        } else {
+            const auto mag_str = std::format("{}", std::max(0, data.magazine));
+            draw_right_text(dl, f_big, 36.f * scale,
+                            {cx + 361.f * scale, readout_y},
+                            data.magazine <= 5 ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
+                            mag_str.c_str());
+            const auto res_str = std::format("{}", std::max(0, data.reserve));
+            draw_right_text(dl, f_small, 16.f * scale,
+                            {cx + 416.f * scale, readout_y},
+                            IM_COL32(220, 226, 234, 220), res_str.c_str());
+        }
     }
 
     ImGui::Render();

@@ -187,6 +187,12 @@ public:
     [[nodiscard]] const av::sim::DrillBlind& blind() const { return round_.blind(); }
     [[nodiscard]] const av::sim::FlashRules& flash_rules() const { return round_.flash_rules(); }
     [[nodiscard]] std::span<const av::sim::Triangle> blocks() const { return blocks_; }
+    [[nodiscard]] const av::sim::ProjectileWorld* camera_world() const { return &projectiles_; }
+    [[nodiscard]] std::array<float, 3> local_feet() const
+    {
+        const auto& pos = round_.player().position;
+        return {static_cast<float>(pos.x), static_cast<float>(pos.y), static_cast<float>(pos.z)};
+    }
     [[nodiscard]] const DrillShotEffects& shot_effects() const { return shot_effects_; }
     [[nodiscard]] std::span<const DrillKillEvent> kill_events() const { return kill_events_; }
     [[nodiscard]] av::InputSample scripted_input(const PlayerSettings&, const Settings&);

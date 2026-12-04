@@ -25,7 +25,7 @@ constexpr std::array<const char*, 7> settings_tabs{
     "Sensitivity", "Crosshair", "Keybinds", "Video", "Audio", "Language", "Import"
 };
 
-constexpr std::array<std::pair<const char*, const char*>, 22> keybind_actions{{
+constexpr std::array<std::pair<const char*, const char*>, 27> keybind_actions{{
     {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
     {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
     {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
@@ -33,6 +33,9 @@ constexpr std::array<std::pair<const char*, const char*>, 22> keybind_actions{{
     {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
     {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
     {"ultimate", "Ultimate"}, {"bigMap", "Map"}, {"buyMenu", "Buy menu"},
+    {"flagStuck", "Flag stuck spawn"}, {"flagSeen", "Flag seen at spawn"},
+    {"flagAngle", "Flag unfair angle"}, {"flagOther", "Flag other"},
+    {"skipVote", "Skip scene vote"},
 }};
 
 constexpr std::array<const char*, 9> xh_colors{
@@ -561,7 +564,7 @@ void PlayerScreens::update_settings()
             "class='st-map-density' min='0' max='1' step='0.01' value='{}'/></div></div>",
             t("Map effect density"), menus_.settings_.map_vfx_density);
         video_choices("Agent shadows", "vid-agent-shadows", menus_.settings_.agent_shadows,
-                      std::array{"Off", "Blob", "Capsules"}, std::array{0, 1, 2});
+                      std::array{"Off", "Blob"}, std::array{0, 1});
 
         const int monitor_count = std::max(1, GetSystemMetrics(SM_CMONITORS));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
@@ -650,10 +653,13 @@ void PlayerScreens::update_settings()
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Audio"));
         const int master_pct = int(std::lround(menus_.settings_.volume * 100.0f));
         const int sfx_pct = int(std::lround(menus_.ui_prefs_.sfx_volume * 100.0f));
+        const int announcer_pct = int(std::lround(menus_.settings_.announcer_volume * 100.0f));
         body += num_row("vol-master", "Master volume",
                         std::format("{}%", master_pct), std::format("{}", master_pct), -10, 10);
         body += num_row("vol-sfx", "SFX volume",
                         std::format("{}%", sfx_pct), std::format("{}", sfx_pct), -10, 10);
+        body += num_row("vol-announcer", "Announcer volume",
+                        std::format("{}%", announcer_pct), std::format("{}", announcer_pct), -10, 10);
     } else if (active_tab == 5) {
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Interface language"));
         body += "<div class='lang-grid'>";
@@ -810,6 +816,9 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
                 menus_.ui_prefs_.sfx_volume + float(delta) / 100.0f, 0.0f, 1.0f);
             menus_.save_ui_prefs();
             return true;
+        } else if (field == "vol-announcer") {
+            s.announcer_volume = std::clamp(
+                s.announcer_volume + float(delta) / 100.0f, 0.0f, 1.0f);
         } else if (field.starts_with("xh:")) {
             const auto key = field.substr(3);
             auto& target = (key == "sniperDotThickness" || key == "sniperDotOpacity")
@@ -1000,7 +1009,7 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
-    if (action == "vid-agent-shadows" && index >= 0 && index <= 2) {
+    if (action == "vid-agent-shadows" && index >= 0 && index <= 1) {
         s.agent_shadows = index;
         menus_.save();
         return true;
@@ -1186,6 +1195,8 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
         num_edit_field_.clear();
         update_ = true;
         return;
+    } else if (field == "vol-announcer") {
+        s.announcer_volume = std::clamp(float(val) / 100.0f, 0.0f, 1.0f);
     } else if (field.starts_with("xh:")) {
         const auto key = field.substr(3);
         auto& target = (key == "sniperDotThickness" || key == "sniperDotOpacity")

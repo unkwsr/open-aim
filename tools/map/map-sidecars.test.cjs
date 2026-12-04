@@ -31,7 +31,19 @@ for (const name of sidecars) {
         assert.ok(document && typeof document === "object" && !Array.isArray(document));
         const materials = document.materials ?? [];
         const effects = document.vfx ?? [];
-        assert.ok(Array.isArray(materials) && Array.isArray(effects));
+        const floors = document.floors ?? [];
+        assert.ok(Array.isArray(materials) && Array.isArray(effects) && Array.isArray(floors));
+        for (const floor of floors) {
+            assert.ok(typeof floor.material === "string" && floor.material.length > 0);
+            assert.ok(number(floor.height));
+            if ("lightmapInstance" in floor) {
+                assert.ok(Number.isSafeInteger(floor.lightmapInstance) && floor.lightmapInstance >= 0);
+            }
+            for (const limit of [floor.min, floor.max]) {
+                assert.ok(Array.isArray(limit) && limit.length === 2 && limit.every(number));
+            }
+            assert.ok(floor.min.every((value, axis) => value < floor.max[axis]));
+        }
         const materialNames = new Set();
         for (const [index, material] of materials.entries()) {
             const where = `${name} materials[${index}]`;

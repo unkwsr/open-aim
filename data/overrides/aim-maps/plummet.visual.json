@@ -1,29 +1,4 @@
 {
-  "materials": [
-    {
-      "name": "PLUM_Props_Crates_RadianiteCrystal_01_MI",
-      "emissive": "plummet.radianite-crystal-emissive.png",
-      "emissiveGain": 1.6,
-      "panner": [
-        {
-          "map": "emissive",
-          "u": 0.004,
-          "v": 0.012
-        }
-      ]
-    },
-    {
-      "name": "PLUM_Props_Crates_Radianite_01_MI",
-      "emissive": "plummet.radianite-crate-emissive.png",
-      "emissiveGain": 1,
-      "panner": [
-        {
-          "map": "emissive",
-          "u": 0.002,
-          "v": 0.008
-        }
-      ]
-    }
-  ],
+  "materials": [],
   "vfx": []
 }

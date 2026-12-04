@@ -16,7 +16,7 @@ void require(HRESULT hr)
 constexpr char shader[] = R"(
 Texture2D image : register(t0);
 SamplerState linearClamp : register(s0);
-cbuffer Post : register(b0) { float fxaa; float deathTint; float fade; float pad; }
+cbuffer Post : register(b0) { float fxaa; float fade; float2 pad; }
 struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
 Vertex vs(uint id : SV_VertexID) {
     Vertex v; v.uv = float2((id << 1) & 2, id & 2);
@@ -44,7 +44,6 @@ float3 antiAlias(float2 uv, float3 c) {
 float4 ps(Vertex v) : SV_TARGET {
     float3 c = image.Sample(linearClamp,v.uv).rgb;
     if (fxaa > 0) c = antiAlias(v.uv, c);
-    c = lerp(c, luma(c).xxx, .8 * deathTint) * (1.0 - .42 * deathTint);
     return float4(c * (1.0 - fade), 1);
 })";
 } // namespace
@@ -133,14 +132,13 @@ void SceneTarget::reset(ID3D11Device *device, unsigned w, unsigned h, unsigned s
     }
 }
 
-void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *output,
-                         float death_tint, float fade)
+void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *output, float fade)
 {
     context->OMSetRenderTargets(0, nullptr, nullptr);
     if (resolved_)
         context->ResolveSubresource(resolved_.Get(), 0, color_.Get(), 0,
                                     DXGI_FORMAT_R8G8B8A8_UNORM);
-    if (!fxaa_ && death_tint == 0 && fade == 0)
+    if (!fxaa_ && fade == 0)
     {
         ComPtr<ID3D11Resource> resource;
         output->GetResource(&resource);
@@ -158,7 +156,7 @@ void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *o
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs_.Get(), nullptr, 0);
         context->PSSetShader(ps_.Get(), nullptr, 0);
-        const float post[]{fxaa_ ? 1.f : 0.f, death_tint, fade, 0};
+        const float post[]{fxaa_ ? 1.f : 0.f, fade, 0, 0};
         context->UpdateSubresource(post_constants_.Get(), 0, nullptr, post, 0, 0);
         context->PSSetConstantBuffers(0, 1, post_constants_.GetAddressOf());
         context->PSSetSamplers(0, 1, sampler_.GetAddressOf());

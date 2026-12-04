@@ -94,16 +94,16 @@ test('health reports the running game and shared admin protocols alongside the H
         const room = { map: 'ascent', mode: 'duel' };
         const combinations = [
             [{ version: '0.1.0' }, null, null],
-            [{ gameUdpVersion: 'AV8', adminProtocolVersion: 'AV3' }, 'AV8', 'AV3'],
+            [{ gameUdpVersion: 'AV12', adminProtocolVersion: 'AV3' }, 'AV12', 'AV3'],
             [{ gameUdpVersion: 'AV4', adminProtocolVersion: 'AV3' }, 'AV4', 'AV3'],
-            [{ gameUdpVersion: 'AV8', adminProtocolVersion: 'AV1' }, 'AV8', null]
+            [{ gameUdpVersion: 'AV12', adminProtocolVersion: 'AV1' }, 'AV12', null]
         ];
         for (const [advertised, gameUdpVersion, adminProtocolVersion] of combinations) {
             status = advertised;
             assert.deepEqual(await call('/health'), [200, {
                 ok: true, lobbyApiVersion: 2, gameUdpVersion, adminProtocolVersion
             }]);
-            if (advertised.version || (gameUdpVersion === 'AV8' && adminProtocolVersion === 'AV3')) {
+            if (advertised.version || (gameUdpVersion === 'AV12' && adminProtocolVersion === 'AV3')) {
                 // Old clients use the same unversioned routes with either compatible server.
                 const [created, { code }] = await call('/rooms', room);
                 assert.equal(created, 201);
@@ -354,9 +354,11 @@ test('AV3 signs session status, end and legacy existence exchanges', async t => 
         assert.deepEqual(request.subarray(52), signature(request.subarray(0, 52)));
         if (kind === 16) active = false;
         assert.ok([12, 14, 16].includes(kind));
-        const body = Buffer.alloc(29);
+        const body = Buffer.alloc(37);
         body[0] = Number(active);
         [3, 10, 2, 1, 2, 10, 1].forEach((count, i) => body.writeUInt32LE(count, 1 + i * 4));
+        body.writeUInt32LE(13, 29);
+        body.writeUInt32LE(0xffffffff, 33);
         const claims = Buffer.concat([
             Buffer.from([65, 86, 51, kind === 12 ? 13 : 15]), nonce,
             kind === 12 ? (active ? room : Buffer.alloc(16)) : body
@@ -365,7 +367,7 @@ test('AV3 signs session status, end and legacy existence exchanges', async t => 
     });
     const options = { host: '127.0.0.1', port: server.address().port, secret, room: room.toString('hex') };
     const report = {
-        active: true, mapGeneration: 3,
+        active: true, mapGeneration: 3, sceneCount: 13, reservationTicks: null,
         seats: [{ wins: 10, losses: 2, draws: 1 }, { wins: 2, losses: 10, draws: 1 }]
     };
     assert.equal(await roomExists(options), true);
@@ -677,4 +679,55 @@ test('rejects incomplete or invalid edits without changing the party', async t =
     assert.equal((await from(host, 'update', { name: 'Host', ready: true }))[0], 409);
     assert.equal((await from(host, 'kick', { seat: 1 }))[0], 409);
     assert.deepEqual((await from(host, 'poll'))[1], before);
+});
+
+test('both seats can recover the same scene records after leave and a rematch', async t => {
+    const rooms = new Map();
+    const ending = [];
+    const rows = Array.from({ length: 9 }, (_, index) => ({ round: index + 1 }));
+    const totals = [{ wins: 2, losses: 1, draws: 0 }, { wins: 1, losses: 2, draws: 0 }];
+    const report = room => ({ active: rooms.get(room), mapGeneration: 1, seats: totals,
+        sceneCount: rows.length, reservationTicks: 320 });
+    const { call } = await fixture(t, {
+        create: async () => {
+            const id = (rooms.size + 1).toString(16).padStart(32, '0');
+            rooms.set(id, true);
+            return id;
+        },
+        status: async ({ room }) => report(room),
+        end: async ({ room }) => {
+            ending.push(room);
+            rooms.set(room, false);
+            return report(room);
+        },
+        scene: async ({ index }) => rows[index]
+    });
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', name: 'Host' });
+    const { code } = host;
+    const [, guest] = await party({ op: 'join', code, name: 'Guest' });
+    const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
+    const ready = (seat, revision) => from(seat, 'update', {
+        name: seat.players.find(player => player.you).name, ready: true, revision
+    });
+    await ready(host, guest.revision);
+    await ready(guest, guest.revision);
+    const [session] = rooms.keys();
+    const [, reconnect] = await from(host, 'reconnect', { session });
+    assert.equal(reconnect.state, 'active');
+    assert.equal(reconnect.reservationTicks, 320);
+    assert.ok(reconnect.token);
+    const [, closed] = await from(guest, 'finish', { session, leave: true });
+    assert.equal(closed.state, 'completed');
+    assert.deepEqual(closed.rows, rows.slice(0, 8));
+    assert.deepEqual((await from(host, 'results', { session, from: 8 }))[1].rows, rows.slice(8));
+    assert.deepEqual((await from(guest, 'finish', { session, leave: true }))[1], closed);
+    assert.deepEqual(ending, [session]);
+    const [, replacement] = await party({ op: 'join', code, name: 'Replacement' });
+    await ready(host, replacement.revision);
+    await ready(replacement, replacement.revision);
+    const [, next] = rooms.keys();
+    assert.notEqual(next, session);
+    assert.equal((await from(guest, 'reconnect', { session: next }))[1].state, 'expired');
+    assert.deepEqual((await from(guest, 'results', { session }))[1], closed);
 });

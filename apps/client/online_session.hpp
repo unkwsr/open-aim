@@ -2,6 +2,7 @@
 
 #include "client.hpp"
 #include "drill_session.hpp"
+#include "duel_announcer.hpp"
 #include "av/input/raw_input.hpp"
 #include "av/net/client.hpp"
 #include "av/net/duels.hpp"
@@ -10,6 +11,9 @@
 
 #include <bitset>
 #include <future>
+#include <map>
+#include <set>
+#include <utility>
 
 namespace aimval {
 
@@ -23,6 +27,7 @@ struct RoomConnection {
     std::shared_ptr<LocalDuel> local;
     std::string ticket;
     bool bot{};
+    std::wstring lobby;
 };
 
 [[nodiscard]] nlohmann::json duel_lobby_request(const std::filesystem::path& root,
@@ -78,21 +83,57 @@ public:
     [[nodiscard]] int reserve() const { return loadout_.weapon().reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
     [[nodiscard]] bool minimap_enemy_visible() const { return enemy_visible_on_minimap_; }
+    [[nodiscard]] std::optional<av::sim::DuelSessionSummary> take_summary()
+    {
+        return std::exchange(summary_, std::nullopt);
+    }
+    [[nodiscard]] bool handles_disconnect() const { return !connection_.ticket.empty(); }
+    void finish_match(bool leave_party);
+    void poll_history(const std::filesystem::path& profile);
     [[nodiscard]] bool has_staged_map() const { return staged_map_.has_value(); }
     [[nodiscard]] const std::shared_ptr<av::net::MovementMap>& terrain() const
     {
         return connection_.terrain;
     }
+    [[nodiscard]] const av::sim::ProjectileWorld* camera_world() const
+    {
+        return connection_.terrain ? &connection_.terrain->projectiles : nullptr;
+    }
+    [[nodiscard]] std::array<float, 3> local_feet() const
+    {
+        const auto feet = client_.local_pose();
+        return {static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)};
+    }
+    [[nodiscard]] bool is_death_paused() const { return paused_death_tick_.has_value(); }
     void stage_map(std::uint32_t loadId, std::string map,
                    std::shared_ptr<av::net::MovementMap> terrain);
     void fail_map_load(std::uint32_t load_id);
+    [[nodiscard]] bool host() const
+    {
+        const auto& duel = client_.latest().duel;
+        return duel && duel->slot == 0;
+    }
+    [[nodiscard]] bool paused() const
+    {
+        const auto& duel = client_.latest().duel;
+        return duel && duel->paused;
+    }
+    void request_map(std::string_view map) { client_.request_map(map); }
+    void pause() { client_.duel_control(av::net::DuelControl::pause); }
+    void resume() { client_.duel_control(av::net::DuelControl::resume); }
+    void end_session() { client_.duel_control(av::net::DuelControl::endSession); }
+    void skip_scene() { client_.duel_control(av::net::DuelControl::skip); }
+    void flag_scene(av::net::DuelFlagReason reason);
 
 private:
     void reconcile_weapon(const av::net::Snapshot&, const av::net::PlayerState&);
     av::net::PlayerState predict(av::net::PlayerState, const av::sim::PlayerInput&);
     void combat_feedback(DrillAudio*);
     void round_audio(DrillAudio&, const av::net::Snapshot&);
+    void sync_duel(const std::optional<av::net::DuelState>& duel);
+    void record_result(const av::net::DuelResult&, std::size_t seat);
     RoomConnection connection_;
+    std::filesystem::path root_;
     struct StagedMap {
         std::uint32_t load_id;
         std::string name;
@@ -129,6 +170,10 @@ private:
     std::uint64_t combat_opponent_{};
     std::uint32_t combat_generation_{};
     std::optional<av::net::Tick> paused_death_tick_;
+    std::optional<av::net::DuelFlagReason> pending_flag_;
+    std::pair<std::uint32_t, std::uint32_t> pending_flag_scene_;
+    std::string flag_notice_;
+    av::net::Tick flag_notice_until_ = 0;
     std::string opponent_name_;
     std::vector<DrillKillEvent> kills_;
     double confirmed_hit_until_{}, last_kill_time_{-10};
@@ -138,9 +183,17 @@ private:
     std::uint32_t audio_generation_{};
     std::optional<av::net::Tick> countdown_second_;
     bool fight_cue_played_{}, result_cue_played_{};
+    DuelAnnouncer announcer_;
     std::uint64_t shots_{};
     std::optional<av::net::UdpSocket> socket_;
     av::net::Client client_;
+    enum class DuelSync { playing, reconnecting, admitting, finishing, completed, expired };
+    DuelSync duel_sync_{DuelSync::playing};
+    std::future<nlohmann::json> duel_request_;
+    std::chrono::steady_clock::time_point next_duel_request_{}, reconnect_deadline_{};
+    unsigned duel_retries_{};
+    bool requested_leave_{};
+    bool finish_for_leave_{};
     av::sim::TickAccumulator ticks_;
     av::net::Tick tick_{};
     av::ViewAngles view_;
@@ -150,8 +203,16 @@ private:
     bool enemy_visible_on_minimap_{false};
     av::sim::Vec3 round_spawn_{};
     av::net::Tick round_start_tick_{0};
-    std::future<void> history_write_;
-    std::uint32_t recorded_map_generation_{}, recorded_round_{};
+    std::future<std::vector<std::uint32_t>> history_write_;
+    std::chrono::steady_clock::time_point next_history_write_{};
+    std::map<std::uint32_t, av::sim::DuelSceneRecord> scene_results_;
+    std::set<std::uint32_t> pending_history_;
+    std::string session_;
+    std::optional<av::sim::DuelSessionSummary> summary_;
+    bool summary_attempted_{};
+    std::uint32_t result_cursor_{}, server_scene_count_{};
+    std::optional<std::pair<std::uint32_t, std::uint32_t>> pending_map_outcome_;
+    av::net::Tick map_failure_until_{};
     struct SlotRequest {
         int slot;
         std::optional<av::net::Tick> first_sent;

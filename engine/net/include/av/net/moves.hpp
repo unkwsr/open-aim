@@ -46,7 +46,9 @@ struct MoveBatch {
     std::array<ShotViews, moveRedundancy> views{};
     std::uint64_t eventAck = 0;
     DuelControl control = DuelControl::none;
-    SlotSkins skins;
+    std::optional<SlotSkins> skins;
+    // Only sent with changeMap. The id is one label byte plus up to maxDuelMapId bytes.
+    std::string map;
 };
 
 [[nodiscard]] std::string encode_moves(const MoveBatch& batch);

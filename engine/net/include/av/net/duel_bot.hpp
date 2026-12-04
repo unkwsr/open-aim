@@ -26,6 +26,8 @@ struct BotProfile {
 class DuelBot {
 public:
     DuelBot(BotProfile profile, std::uint32_t seed);
+    void set_skins(SlotSkins skins) { skins_ = std::move(skins); }
+    [[nodiscard]] const SlotSkins& skins() const { return skins_; }
     [[nodiscard]] sim::PlayerInput input(const Client& client, Tick now,
                                          const sim::ProjectileWorld* world = nullptr);
 
@@ -36,6 +38,7 @@ private:
 
     BotProfile profile_;
     std::mt19937 random_;
+    SlotSkins skins_{};
     std::uint32_t round_ = 0;
     sim::Vec3 spawn_{};
     sim::ViewAngles aim_{}, flickFrom_{};

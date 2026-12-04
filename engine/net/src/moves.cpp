@@ -21,10 +21,9 @@ std::string encode_moves(const MoveBatch& batch)
     writer.put(static_cast<std::uint8_t>(batch.control));
     writer.put(batch.count);
     writer.put(batch.moves.front().tick);
-    for (std::string_view skin : batch.skins) {
-        skin = skin.substr(0, maxEventIdentity);
-        writer.put(static_cast<std::uint8_t>(skin.size()));
-        writer.data.append(skin);
+    writer.put(static_cast<std::uint8_t>(batch.skins.has_value()));
+    if (batch.skins) {
+        write_slot_skins(writer, *batch.skins);
     }
     for (std::size_t i = 0; i < batch.count; ++i) {
         const auto& move = batch.moves[i];
@@ -48,6 +47,13 @@ std::string encode_moves(const MoveBatch& batch)
             }
         }
     }
+    if (batch.control == DuelControl::changeMap) {
+        if (batch.map.empty() || batch.map.size() > maxDuelMapId) {
+            throw std::invalid_argument("Invalid map change");
+        }
+        writer.put(static_cast<std::uint8_t>(batch.map.size()));
+        writer.data.append(batch.map);
+    }
     return writer.data;
 }
 
@@ -57,19 +63,21 @@ std::optional<MoveBatch> decode_moves(Reader& body)
     Tick newest = 0;
     std::uint8_t control = 0;
     if (!body.get(batch.eventAck) || !body.get(control)
-        || control > static_cast<std::uint8_t>(DuelControl::mapFailed)
+        || control > static_cast<std::uint8_t>(DuelControl::endSession)
         || !body.get(batch.count) || batch.count == 0 || batch.count > moveRedundancy
         || !body.get(newest) || newest < batch.count - 1u) {
         return std::nullopt;
     }
     batch.control = static_cast<DuelControl>(control);
-    for (auto& skin : batch.skins) {
-        std::uint8_t length = 0;
-        if (!body.get(length) || length > maxEventIdentity || length > body.rest.size()) {
+    std::uint8_t hasSkins = 0;
+    if (!body.get(hasSkins) || hasSkins > 1) {
+        return std::nullopt;
+    }
+    if (hasSkins) {
+        auto& skins = batch.skins.emplace();
+        if (!read_slot_skins(body, skins)) {
             return std::nullopt;
         }
-        skin = body.rest.substr(0, length);
-        body.rest.remove_prefix(length);
     }
     for (std::size_t i = 0; i < batch.count; ++i) {
         auto& move = batch.moves[i];
@@ -89,6 +97,15 @@ std::optional<MoveBatch> decode_moves(Reader& body)
             }
             if (view.tick != noView) batch.views[i][shot] = view;
         }
+    }
+    if (batch.control == DuelControl::changeMap) {
+        std::uint8_t length = 0;
+        if (!body.get(length) || length == 0 || length > maxDuelMapId
+            || length > body.rest.size()) {
+            return std::nullopt;
+        }
+        batch.map.assign(body.rest.substr(0, length));
+        body.rest.remove_prefix(length);
     }
     return body.rest.empty() ? std::optional(batch) : std::nullopt;
 }

@@ -25,8 +25,9 @@ struct Exchange {
     };
 
     explicit Exchange(std::size_t limit = 1, SimulationFactory factory = make_placeholder_simulation,
-                      SoloBotFactory solo = {})
-        : rooms(limit, secret, std::move(factory), RewindMode::enabled, std::move(solo)) {}
+                      SoloBotFactory solo = {}, DuelFlagSink flags = {})
+        : rooms(limit, secret, std::move(factory), RewindMode::enabled, std::move(solo), {},
+                {}, std::move(flags)) {}
 
     Challenge challenge(UdpEndpoint from, Tick tick, Kind kind = Kind::hello)
     {
@@ -70,12 +71,14 @@ struct Exchange {
         return id;
     }
 
-    static std::string connect(const Challenge& proof, const RoomToken& token)
+    static std::string connect(const Challenge& proof, const RoomToken& token,
+                               const SlotSkins& skins = {})
     {
         auto writer = message(Kind::connect);
         writer.put(proof.nonce);
         writer.put(proof.cookie);
         write_token(writer, token);
+        write_slot_skins(writer, skins);
         return writer.data;
     }
 
@@ -99,7 +102,7 @@ struct Exchange {
         replies.clear();
         rooms.admin(lobby, request.data, tick, send);
         REQUIRE(replies.size() == 1);
-        REQUIRE(replies[0].size() <= request.data.size());
+        REQUIRE(replies[0].size() <= maxDatagram);
         Reader body(replies[0]);
         REQUIRE(read_kind(body) == Kind::sessionReport);
         Tag nonce, signature;
@@ -113,9 +116,12 @@ struct Exchange {
         for (auto& seat : counters) {
             for (auto& count : seat) REQUIRE(body.get(count));
         }
+        std::uint32_t scenes, reservation;
+        REQUIRE(body.get(scenes));
+        REQUIRE(body.get(reservation));
         REQUIRE(body.get(signature));
         REQUIRE(body.rest.empty());
-        REQUIRE(same_tag(signature, mac(secret, std::string_view(replies[0]).substr(0, 49))));
+        REQUIRE(same_tag(signature, mac(secret, std::string_view(replies[0]).substr(0, replies[0].size() - 16))));
         return std::tuple(active != 0, generation, counters);
     }
 
@@ -150,10 +156,14 @@ struct DuelFixture {
     av::sim::MovementRules movement = network_movement_rules();
     std::shared_ptr<DuelRules> rules = std::make_shared<DuelRules>(data / "rulesets");
     std::shared_ptr<std::vector<DuelSetup>> setups = std::make_shared<std::vector<DuelSetup>>();
+    std::vector<std::tuple<Tag, std::string, DuelFlag>> flags;
     Exchange exchange{1, [&](auto, auto) {
         return make_duel_simulation(std::make_shared<MovementMap>(), movement, rules, setups, 105);
     }, [&](auto rank) {
         return std::make_unique<DuelBot>(BotProfile::load(data / "duels/bot-ranks.json", rank), 42);
+    }, [&](const Tag& room, std::string_view map, const DuelFlag& flag) {
+        flags.emplace_back(room, std::string(map), flag);
+        return true;
     }};
 
     DuelFixture()
@@ -275,6 +285,99 @@ TEST_CASE("Duel clients acknowledge staged maps over UDP and skipped scenes leav
         }
         CHECK(phases == std::vector<DuelPhase>{DuelPhase::loading, DuelPhase::freeze,
             DuelPhase::result, DuelPhase::loading, DuelPhase::freeze});
+    }
+}
+
+TEST_CASE("Duel room flag reasons reach the server sink once per seat")
+{
+    DuelFixture fixture;
+    auto& net = fixture.exchange;
+    const auto room = net.create(net.create_request(0, "duels"), 0);
+    REQUIRE(room != Tag{});
+    const auto predict = [](PlayerState state, const av::sim::PlayerInput&) { return state; };
+    const std::array endpoints{UdpEndpoint{20, 9100}, UdpEndpoint{20, 9101}};
+    std::array clients{Client(issue_token(net.secret, room, 1030), predict),
+                       Client(issue_token(net.secret, room, 1030), predict)};
+    for (std::size_t i = 0; i < clients.size(); ++i) net.join(clients[i], endpoints[i], 1);
+    const auto deliver = [&](Tick tick) {
+        for (std::size_t i = 0; i < clients.size(); ++i)
+            net.rooms.receive(endpoints[i], clients[i].step(tick, {}), tick, 1000, net.send);
+        net.rooms.step(tick, [&](UdpEndpoint to, std::string_view packet) {
+            clients[to == endpoints[1]].receive(packet, tick);
+        });
+    };
+    deliver(2);
+    REQUIRE(clients[0].latest().duel);
+    REQUIRE(clients[0].latest().duel->phase == DuelPhase::freeze);
+    clients[0].duel_control(DuelControl::flagSeen);
+    clients[1].duel_control(DuelControl::flagAngle);
+    deliver(3);
+    REQUIRE(fixture.flags.size() == 2);
+    CHECK(std::get<0>(fixture.flags[0]) == room);
+    CHECK(std::get<1>(fixture.flags[0]) == "ascent");
+    CHECK(std::get<2>(fixture.flags[0]).seat == 0);
+    CHECK(std::get<2>(fixture.flags[0]).reason == DuelFlagReason::seenAtSpawn);
+    CHECK(std::get<2>(fixture.flags[0]).scene == "test");
+    CHECK(std::get<2>(fixture.flags[1]).seat == 1);
+    CHECK(std::get<2>(fixture.flags[1]).reason == DuelFlagReason::unfairAngle);
+    clients[0].duel_control(DuelControl::flagStuck);
+    deliver(4);
+    CHECK(fixture.flags.size() == 2);
+}
+
+TEST_CASE("A host client map request crosses the input wire and both seats load it")
+{
+    DuelFixture fixture;
+    auto lists = std::make_shared<DuelSceneLists>();
+    REQUIRE(lists->publish(std::make_shared<DuelSceneList>(DuelSceneList{1, *fixture.setups})));
+    const auto map = DuelMap{std::make_shared<MovementMap>(), lists};
+    Exchange net(1, [&](std::string_view name, std::string_view) {
+        return make_duel_simulation(map, fixture.movement, fixture.rules, 105, "vandal", name,
+            [&](std::string_view) { return std::optional(map); });
+    });
+    const auto room = net.create(net.create_request(0, "duels"), 0);
+    REQUIRE(room != Tag{});
+    const auto predict = [](PlayerState state, const av::sim::PlayerInput&) { return state; };
+    const std::array endpoints{UdpEndpoint{10, 9000}, UdpEndpoint{10, 9001}};
+    std::array clients{Client(issue_token(net.secret, room, 1030), predict),
+                       Client(issue_token(net.secret, room, 1030), predict)};
+    for (std::size_t i = 0; i < clients.size(); ++i) net.join(clients[i], endpoints[i], 1);
+    Tick now = 2;
+    const auto deliver = [&](Tick tick) {
+        for (std::size_t i = 0; i < clients.size(); ++i)
+            net.rooms.receive(endpoints[i], clients[i].step(tick, {}), tick, 1000, net.send);
+        net.rooms.step(tick, [&](UdpEndpoint to, std::string_view packet) {
+            clients[to == endpoints[1]].receive(packet, tick);
+        });
+    };
+    const auto state = [&]() -> const DuelState& { return *clients[0].latest().duel; };
+    deliver(now);
+    REQUIRE(state().phase == DuelPhase::loading);
+    for (auto& client : clients) client.map_ready(state().loadId);
+    deliver(++now);
+    REQUIRE(state().phase == DuelPhase::freeze);
+    CHECK(state().map == "ascent");
+    CHECK(state().mapGeneration == 1);
+
+    for (auto& client : clients) client.duel_control(DuelControl::skip);
+    deliver(++now);
+    REQUIRE(state().phase == DuelPhase::result);
+    clients[0].request_map("abyss");
+    while (state().phase != DuelPhase::loading && now < 400) deliver(++now);
+    REQUIRE(state().phase == DuelPhase::loading);
+    CHECK(state().loadingMap == "abyss");
+    CHECK(state().mapGeneration == 1);
+
+    for (auto& client : clients) client.map_ready(state().loadId);
+    deliver(++now);
+    REQUIRE(state().phase == DuelPhase::freeze);
+    CHECK(state().map == "abyss");
+    CHECK(state().mapGeneration == 2);
+    CHECK(state().round == 2);
+    for (const auto& client : clients) {
+        REQUIRE(client.latest().duel);
+        CHECK(client.latest().duel->map == "abyss");
+        CHECK(client.latest().duel->mapGeneration == 2);
     }
 }
 
@@ -450,19 +553,20 @@ TEST_CASE("Launched Duel closes if only one seat connects and stays connected")
     const UdpEndpoint host{10, 9000};
     Client client(issue_token(net.secret, room, 1030, seats[0]), predict_placeholder_move);
     net.join(client, host, 1);
-    for (Tick tick = 1; tick <= emptyRoomTimeout; tick += peerTimeout - 1) {
+    const Tick deadline = 1 + duelLoadTimeout;
+    for (Tick tick = 1; tick <= deadline; tick += peerTimeout - 1) {
         net.rooms.receive(host, client.step(tick, {}), tick, 1000, net.send);
         net.rooms.step(tick, [&](UdpEndpoint, std::string_view packet) {
             client.receive(packet, tick);
         });
     }
-    CHECK(std::get<0>(net.status(room, emptyRoomTimeout - 1)));
-    net.rooms.step(emptyRoomTimeout, [&](UdpEndpoint, std::string_view packet) {
-        client.receive(packet, emptyRoomTimeout);
+    CHECK(std::get<0>(net.status(room, deadline - 1)));
+    net.rooms.step(deadline, [&](UdpEndpoint, std::string_view packet) {
+        client.receive(packet, deadline);
     });
     REQUIRE(client.latest().duel);
     CHECK(client.latest().duel->phase == DuelPhase::complete);
-    CHECK_FALSE(std::get<0>(net.status(room, emptyRoomTimeout)));
+    CHECK_FALSE(std::get<0>(net.status(room, deadline)));
     CHECK(net.rooms.peer_count() == 1);
 }
 
@@ -505,6 +609,121 @@ TEST_CASE("Solo bot disconnects with the human and returns when their seat recon
         CHECK_FALSE(std::get<0>(net.status(room, drop + emptyRoomTimeout)));
         CHECK(net.rooms.room_count() == 0);
     }
+}
+
+TEST_CASE("A Client retries a reserved-seat reconnect until the old peer times out")
+{
+    Exchange net;
+    const std::array seats{random_tag(), random_tag()};
+    const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
+    const UdpEndpoint first{10, 9000}, second{11, 9001};
+    const auto predict = [](PlayerState state, av::sim::PlayerInput const&) { return state; };
+    Client client(issue_token(net.secret, room, 1030, seats[0]), predict);
+    net.join(client, first, 1);
+    REQUIRE(client.status() == Client::Status::connected);
+    const auto oldId = client.id();
+
+    // The crashed peer keeps the seat until peerTimeout has passed on the server.
+    const Tick drop = 1 + peerTimeout;
+    const SendPacket discard = [](UdpEndpoint, std::string_view) {};
+    for (Tick tick = 2; tick < drop; ++tick) net.rooms.step(tick, discard);
+    REQUIRE(net.rooms.peer_count() == 1);
+
+    Tick clock = drop - 1;
+    const SendPacket toClient = [&](UdpEndpoint to, std::string_view packet) {
+        if (to == second) client.receive(packet, clock);
+    };
+    const auto pump = [&](Tick tick) {
+        clock = tick;
+        if (const auto packet = client.step(tick, {}); !packet.empty()) {
+            net.rooms.receive(second, packet, tick, 1000, toClient);
+        }
+        net.rooms.step(tick, toClient);
+    };
+
+    client.reconnect(issue_token(net.secret, room, 1030, seats[0]));
+    pump(drop - 1);
+    CHECK(client.status() == Client::Status::joining);
+    pump(drop);
+    CHECK(client.status() == Client::Status::joining);
+    CHECK(net.rooms.peer_count() == 0);
+    for (Tick tick = drop + 1; tick <= drop + 20; ++tick) pump(tick);
+    REQUIRE(client.status() == Client::Status::connected);
+    CHECK(client.id() != oldId);
+    CHECK(net.rooms.peer_count() == 1);
+}
+
+TEST_CASE("A Client reconnect restarts RTT and loss measurement from welcome")
+{
+    using namespace std::chrono_literals;
+    const auto token = issue_token(random_secret(), random_tag(), 30);
+    const auto endpoint = UdpEndpoint{40, 9000};
+    Client::Clock::time_point now{};
+    Client client(token, [](PlayerState state, const av::sim::PlayerInput&) { return state; },
+                  [&] { return now; });
+    Tick tick = 0;
+    const auto handshake = [&](const RoomToken& credential, std::uint64_t session) {
+        const auto helloPacket = client.step(tick, {});
+        Reader hello(helloPacket);
+        REQUIRE(read_kind(hello) == Kind::hello);
+        Challenge proof;
+        REQUIRE(hello.get(proof.nonce));
+        proof.cookie = random_tag();
+        auto challenge = message(Kind::challenge);
+        challenge.put(proof.nonce);
+        challenge.put(proof.cookie);
+        client.receive(challenge.data, tick);
+        REQUIRE_FALSE(client.step(tick, {}).empty());
+        const auto key = session_key(proof, credential);
+        Writer welcome;
+        write_welcome(welcome, 1, 0);
+        client.receive(seal(Kind::welcome, {session, 1, 0}, welcome.data, key), tick);
+        REQUIRE(client.status() == Client::Status::connected);
+        return key;
+    };
+    const auto snapshot = [&](const Tag& key, Tick at, std::uint64_t sequence,
+                              std::uint64_t ack, Client::Clock::duration elapsed) {
+        now = Client::Clock::time_point{} + elapsed;
+        const auto payload = encode_snapshot(Snapshot{at, {}}, 0, SnapshotHistory{});
+        client.receive(seal(Kind::snapshot, {client.id(), sequence, ack}, payload, key), tick);
+    };
+
+    const auto firstKey = handshake(token, 1);
+    tick += 1;
+    now = Client::Clock::time_point{};
+    REQUIRE_FALSE(client.step(tick, {}).empty());
+    snapshot(firstKey, 1, 2, 1, 40ms);
+    tick += 1;
+    REQUIRE_FALSE(client.step(tick, {}).empty());
+    snapshot(firstKey, 2, 4, 2, 80ms);
+    tick += 1;
+    now = Client::Clock::time_point{} + 500ms;
+    (void)client.step(tick, {});
+    REQUIRE(client.network_stats().rttMs.has_value());
+    REQUIRE(client.network_stats().packetLossPercent.has_value());
+    CHECK(*client.network_stats().rttMs == doctest::Approx(40));
+    CHECK(*client.network_stats().packetLossPercent == doctest::Approx(100.0 / 3));
+
+    const auto nextToken = issue_token(random_secret(), random_tag(), 30);
+    client.reconnect(nextToken);
+    CHECK_FALSE(client.network_stats().rttMs.has_value());
+    CHECK_FALSE(client.network_stats().packetLossPercent.has_value());
+    CHECK(client.snapshot_count() == 0);
+
+    tick += 1;
+    const auto secondKey = handshake(nextToken, 2);
+    tick += 1;
+    now = Client::Clock::time_point{} + 500ms;
+    REQUIRE_FALSE(client.step(tick, {}).empty());
+    snapshot(secondKey, 1, 2, 1, 540ms);
+    tick += 1;
+    now = Client::Clock::time_point{} + 1000ms;
+    (void)client.step(tick, {});
+    REQUIRE(client.network_stats().rttMs.has_value());
+    CHECK(*client.network_stats().rttMs == doctest::Approx(40));
+    REQUIRE(client.network_stats().packetLossPercent.has_value());
+    CHECK(*client.network_stats().packetLossPercent == doctest::Approx(0));
+    CHECK(client.snapshot_count() == 1);
 }
 
 TEST_CASE("Solo bot tears down and releases room capacity when the human leaves")
@@ -1108,6 +1327,82 @@ TEST_CASE("Duel room creation with no playable scenes returns RoomError::noPlaya
     rooms.admin(lobby, request, 2, send);
     r = Reader(reply);
     REQUIRE(read_kind(r) == Kind::roomError);
+}
+
+TEST_CASE("Equipped slot skins exchange via connect/welcome and reliable skin events")
+{
+    DuelFixture fixture;
+    auto& net = fixture.exchange;
+    const std::array seats{random_tag(), random_tag()};
+    const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
+    const UdpEndpoint hostEndpoint{10, 9000}, guestEndpoint{11, 9001};
+    const SlotSkins hostSkins{"prelude-chaos-vandal-standard", "sheriff-default", "knife-default"};
+    const SlotSkins guestSkins{"prelude-chaos-vandal-blue", "ghost-default", "melee-prime"};
+    const SlotSkins updatedGuest{"reaver-vandal-red", "ghost-default", "melee-prime"};
+
+    const auto hostToken = issue_token(net.secret, room, 1030, seats[0]);
+    const auto guestToken = issue_token(net.secret, room, 1030, seats[1]);
+    Client host(hostToken, predict_placeholder_move);
+    Client guest(guestToken, predict_placeholder_move);
+    host.set_skins(hostSkins);
+    guest.set_skins(guestSkins);
+
+    // Host joins first; welcome syncs host seat skins while guest is still empty.
+    const auto hostProof = net.join(host, hostEndpoint, 1);
+    const auto hostKey = session_key(hostProof, hostToken);
+    CHECK(host.remote_skins() == SlotSkins{});
+
+    // Steady move packets omit skins once welcome confirmed them.
+    {
+        const auto steadyPacket = host.step(1, {});
+        Header header;
+        Reader body({});
+        REQUIRE(open(Kind::input, steadyPacket, hostKey, header, body));
+        const auto batch = decode_moves(body);
+        REQUIRE(batch);
+        CHECK_FALSE(batch->skins.has_value());
+    }
+
+    // Guest joins second and receives host's skins immediately inside welcome.
+    const auto guestProof = net.join(guest, guestEndpoint, 1);
+    const auto guestKey = session_key(guestProof, guestToken);
+    CHECK(guest.remote_skins() == hostSkins);
+
+    // Server step delivers SkinsEvent for guest to host via snapshot.
+    const auto stepAndDeliver = [&](Tick tick) {
+        net.rooms.step(tick, [&](UdpEndpoint endpoint, std::string_view bytes) {
+            if (endpoint == hostEndpoint) host.receive(bytes, tick);
+            else if (endpoint == guestEndpoint) guest.receive(bytes, tick);
+        });
+    };
+    stepAndDeliver(2);
+    CHECK(host.remote_skins() == guestSkins);
+
+    // Mid-match skin change is sent until server acks, then omitted again.
+    guest.set_skins(updatedGuest);
+    {
+        const auto changePacket = guest.step(2, {});
+        Header header;
+        Reader body({});
+        REQUIRE(open(Kind::input, changePacket, guestKey, header, body));
+        const auto batch = decode_moves(body);
+        REQUIRE(batch);
+        CHECK(batch->skins == updatedGuest);
+        net.rooms.receive(guestEndpoint, changePacket, 3, 1000, net.send);
+    }
+    stepAndDeliver(3);
+    CHECK(host.remote_skins() == updatedGuest);
+
+    // After receiving server snapshot acking the skin packet, guest stops sending skins.
+    {
+        const auto steadyGuestPacket = guest.step(3, {});
+        Header header;
+        Reader body({});
+        REQUIRE(open(Kind::input, steadyGuestPacket, guestKey, header, body));
+        const auto batch = decode_moves(body);
+        REQUIRE(batch);
+        CHECK_FALSE(batch->skins.has_value());
+    }
 }
 
 } // namespace

@@ -72,22 +72,31 @@ Writer message(Kind kind)
 
 std::optional<Kind> read_kind(Reader& reader)
 {
-    static_assert(gameUdpVersion.size() == adminProtocolVersion.size());
-    if (reader.rest.size() > maxDatagram || reader.rest.size() < gameUdpVersion.size() + 1) {
+    if (reader.rest.size() > maxDatagram) {
         return std::nullopt;
     }
-    const auto prefix = reader.rest.substr(0, gameUdpVersion.size());
-    reader.rest.remove_prefix(gameUdpVersion.size());
-    std::uint8_t kind = 0;
-    if (!reader.get(kind) || kind < static_cast<unsigned>(Kind::hello)
-        || kind > static_cast<unsigned>(Kind::roomError)) {
-        return std::nullopt;
+    const auto parse = [&](std::string_view version) -> std::optional<Kind> {
+        if (reader.rest.size() < version.size() + 1
+            || reader.rest.substr(0, version.size()) != version) {
+            return std::nullopt;
+        }
+        Reader candidate(reader.rest.substr(version.size()));
+        std::uint8_t kind = 0;
+        if (!candidate.get(kind) || kind < static_cast<unsigned>(Kind::hello)
+            || kind > static_cast<unsigned>(Kind::sceneReport)) {
+            return std::nullopt;
+        }
+        const auto type = static_cast<Kind>(kind);
+        if ((type >= Kind::adminHello) != (version == adminProtocolVersion)) {
+            return std::nullopt;
+        }
+        reader.rest = candidate.rest;
+        return type;
+    };
+    if (const auto kind = parse(gameUdpVersion)) {
+        return kind;
     }
-    const auto type = static_cast<Kind>(kind);
-    if (prefix != (type >= Kind::adminHello ? adminProtocolVersion : gameUdpVersion)) {
-        return std::nullopt;
-    }
-    return type;
+    return parse(adminProtocolVersion);
 }
 
 std::string hello(Kind kind, const Tag& nonce)

@@ -63,6 +63,22 @@ void DrillAudio::positioned(av::audio::Cue cue, std::string_view weapon,
     play(cue, weapon, {}, 1, point, bank_.spatial_mix(cue, listener_, point, occluded, weapon));
 }
 
+void DrillAudio::enemy_fire(std::string_view weapon, av::sim::Vec3 source,
+                            av::sim::Vec3 direction, bool occluded, bool drill)
+{
+    const auto point = position(source);
+    const auto shot = position(direction);
+    const auto mix = bank_.spatial_mix(av::audio::Cue::enemy, listener_, point, occluded,
+                                       weapon, drill, shot);
+    if (trace_enabled_) {
+        const auto aspect = bank_.gunfire_aspect(listener_, point, shot);
+        trace(std::format("enemy-fire weapon={} aspect={} gain={:.3f} pitch={:.3f}",
+                          weapon, av::audio::gunfire_aspect_names[static_cast<unsigned>(aspect)],
+                          mix.gain, mix.pitch));
+    }
+    play(av::audio::Cue::enemy, weapon, {}, 1, point, mix);
+}
+
 void DrillAudio::preload(std::string_view weapon, std::string skin)
 {
     bank_.preload(mixer, weapon, skin);
@@ -71,13 +87,35 @@ void DrillAudio::preload(std::string_view weapon, std::string skin)
 
 void DrillAudio::set_volume(float master, float effects)
 {
-    const auto gain = master * effects;
-    if (gain == volume_) return;
-    volume_ = gain;
-    mixer.volume(gain);
+    if (master == master_volume_ && effects == effects_volume_) return;
+    master_volume_ = master;
+    effects_volume_ = effects;
+    mixer.volume(master);
+    mixer.channel_gains(effects_volume_, announcer_volume_);
     if (trace_enabled_) {
-        trace(std::format("volume master={:.3f} effects={:.3f} gain={:.3f}", master, effects, gain));
+        trace(std::format("volume master={:.3f} effects={:.3f}", master, effects));
     }
+}
+
+void DrillAudio::set_announcer_volume(float volume)
+{
+    const auto value = std::clamp(volume, 0.f, 1.f);
+    if (value == announcer_volume_) return;
+    announcer_volume_ = value;
+    mixer.channel_gains(effects_volume_, announcer_volume_);
+    if (trace_enabled_) {
+        trace(std::format("announcer volume={:.3f}", announcer_volume_));
+    }
+}
+
+bool DrillAudio::announcer(std::string_view event)
+{
+    const bool started = bank_.play_announcer(mixer, event, 1.f);
+    if (trace_enabled_) {
+        trace(std::format("announcer event={} volume={:.3f} played={}", event,
+                          announcer_volume_, started));
+    }
+    return started;
 }
 
 void DrillAudio::confirm_hit(std::string_view weapon, bool headshot)
@@ -250,9 +288,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         if (bot != round.bots().end()) {
             const auto& equipped = bot->body->weapon;
             const auto weapon = equipped ? std::string_view(*equipped) : "vandal";
-            const auto point = position(shot.origin);
-            play(Cue::enemy, weapon, {}, 1, point,
-                 bank_.spatial_mix(Cue::enemy, listener_, point, false, weapon, true));
+            enemy_fire(weapon, shot.origin, shot.direction, false, true);
         }
     }
 }

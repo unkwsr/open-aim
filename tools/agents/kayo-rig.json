@@ -1,0 +1,15 @@
+{
+  "agent": "kayo",
+  "note": "KAY/O (Grenadier) third-person mesh from the player's own VALORANT install. tools/skins/extract writes the PSK, GLB and textures; tools/agents/import-kayo-rig.cjs retargets the mesh onto the 117-bone rig.pack that already carries the extracted game clips. Extracted bytes stay in the ignored build and assets-local folders.",
+  "source": {
+    "psk": "ShooterGame/Content/Characters/Grenadier/S0/3P/Models/TP_Grenadier_S0_Skelmesh.psk",
+    "glb": "ShooterGame/Content/Characters/Grenadier/S0/3P/Models/TP_Grenadier_S0_Skelmesh.glb",
+    "albedo": "ShooterGame/Content/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Team01_PO_DF.png",
+    "mrae": "ShooterGame/Content/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Team01_PO_MRAE.png",
+    "mask": "ShooterGame/Content/Characters/Grenadier/S0/3P/Materials/TeamColors/TP_Grenadier_S0_Team01_PO_Mask.png"
+  },
+  "target": {
+    "rig": "content/agents/rig.pack",
+    "clips": "extracted game clips already packed in rig.pack"
+  }
+}

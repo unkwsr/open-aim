@@ -188,9 +188,8 @@ Options parse(int argc, wchar_t** argv)
         } else if (flag == L"--agent-shadows") {
             const auto value = arg();
             if (value == L"off") result.agent_shadows = av::AgentShadowMode::off;
-            else if (value == L"blob") result.agent_shadows = av::AgentShadowMode::blob;
-            else if (value == L"capsules") result.agent_shadows = av::AgentShadowMode::capsules;
-            else throw std::runtime_error("--agent-shadows must be off, blob or capsules");
+            else if (value == L"blob" || value == L"capsules") result.agent_shadows = av::AgentShadowMode::blob;
+            else throw std::runtime_error("--agent-shadows must be off or blob");
         } else if (flag == L"--d3d-debug") {
             result.d3d_debug = true;
         } else if (flag == L"--menu-flow") {
@@ -244,6 +243,9 @@ Options parse(int argc, wchar_t** argv)
                 result.rml_ui = true;
             } else if (value == L"combat-report") {
                 result.menu_capture = Screen::combat_report;
+                result.rml_ui = true;
+            } else if (value == L"duel-summary") {
+                result.menu_capture = Screen::duel_summary;
                 result.rml_ui = true;
             } else {
                 throw std::runtime_error("Unknown menu screen");
@@ -312,8 +314,9 @@ Options parse(int argc, wchar_t** argv)
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
     }
-    if (result.shot_size && result.map_mode != MapMode::shot) {
-        throw std::runtime_error("--shot-size requires --shot");
+    if (result.shot_size && result.map_mode != MapMode::shot && !result.death_shot &&
+        result.online.solo.map.empty()) {
+        throw std::runtime_error("--shot-size requires --shot, --death-shot or --solo-duel");
     }
     if (result.viewmodel_state) {
         const bool solo_capture = !result.online.solo.map.empty() && result.output.has_value();
@@ -390,7 +393,7 @@ Options parse(int argc, wchar_t** argv)
         result.capture = false;
     }
     if (result.death_shot) {
-        if ((!solo && !result.duel_preview && !result.play_test) || result.smoke ||
+        if ((!solo && !result.duel_preview && !result.play_test && !result.join_code) || result.smoke ||
             result.death_shot->extension() != L".png" ||
             result.weapon_view.seconds < 0 || result.weapon_view.seconds >= 2) {
             throw std::runtime_error("--death-shot requires a PNG path, a Duel or play test, and a delay under 2 seconds");
@@ -449,6 +452,7 @@ Options parse(int argc, wchar_t** argv)
     Menus::configure_duel_panel(result.online.lobby,
         result.menu_capture == Screen::drills && !result.online.lobby.empty(), menu_size);
     Menus::configure_combat_report_fixture(result.menu_capture == Screen::combat_report);
+    Menus::configure_duel_summary_fixture(result.menu_capture == Screen::duel_summary);
     return result;
 }
 

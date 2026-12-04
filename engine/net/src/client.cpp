@@ -16,6 +16,59 @@ Client::Client(RoomToken token, PredictMove predict, std::function<Clock::time_p
     }
 }
 
+void Client::reconnect(RoomToken token)
+{
+    token_ = std::move(token);
+    nonce_ = random_tag();
+    proof_.reset();
+    key_ = {};
+    status_ = Status::joining;
+    started_.reset();
+    joinTimeout_ = rejoinTimeout;
+    nextRetry_ = 0;
+    firstConnect_ = 0;
+    nextMove_ = 0;
+    lastPacket_ = 0;
+    session_ = 0;
+    sequence_ = 0;
+    snapshotAck_ = 0;
+    eventAck_ = 0;
+    eventClock_ = localEventClock_ = 0;
+    events_.clear();
+    previousSequence_ = 0;
+    snapshots_ = 0;
+    previous_ = {};
+    latest_ = {};
+    ring_.clear();
+    history_ = {};
+    batch_ = {};
+    roomSkins_ = {};
+    seat_ = 0;
+    skinsSynced_ = false;
+    skinsSeqMin_ = 0;
+    duelControl_.reset();
+    readyLoad_ = 0;
+    mapLoadResult_ = DuelControl::none;
+    pending_.clear();
+    predicted_ = {};
+    correction_ = {};
+    blendTicks_ = 0;
+    spawned_ = false;
+    corrections_ = 0;
+    currentLocalTick_ = 0;
+    lastSnapshotLocalTick_ = 0;
+    // A new connection measures its own round trip and loss from welcome.
+    inputSendTimes_ = {};
+    newestMeasuredAck_ = 0;
+    rttSamples_.clear();
+    lossBaseline_ = 0;
+    newestSnapshot_ = 0;
+    snapshotHighs_.clear();
+    receivedSnapshots_.clear();
+    nextStatsUpdate_.reset();
+    networkStats_ = {};
+}
+
 void Client::record_snapshot(const Header& header, Clock::time_point now)
 {
     // A late snapshot can fill a gap even if it is too old for reconciliation.
@@ -245,8 +298,19 @@ std::optional<RemoteView> Client::remote_view(std::uint16_t fraction) const
 
 void Client::duel_control(DuelControl command)
 {
-    if (latest_.duel && command > DuelControl::mapReady && command < DuelControl::mapFailed)
-        duelControl_ = {latest_.duel->round, command};
+    if (!latest_.duel || command == DuelControl::none || command == DuelControl::mapReady
+        || command == DuelControl::mapFailed) {
+        return;
+    }
+    duelControl_ = PendingControl{latest_.duel->round, latest_.duel->mapGeneration, command, {}, 0};
+}
+
+void Client::request_map(std::string_view map)
+{
+    if (!latest_.duel || map.empty() || map.size() > maxDuelMapId || map == latest_.duel->map)
+        return;
+    duelControl_ = PendingControl{latest_.duel->round, latest_.duel->mapGeneration, DuelControl::changeMap,
+                                  std::string(map), 0};
 }
 
 std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews* shotViews)
@@ -257,7 +321,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
         if (!started_) {
             started_ = localTick;
         }
-        if (localTick - *started_ >= peerTimeout) {
+        if (localTick - *started_ >= joinTimeout_) {
             status_ = Status::timedOut;
             return {};
         }
@@ -272,6 +336,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
         packet.put(proof_->nonce);
         packet.put(proof_->cookie);
         write_token(packet, token_);
+        write_slot_skins(packet, skins_);
         return packet.data;
     }
     case Status::connected:
@@ -314,20 +379,35 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
         ++batch_.count;
     }
     batch_.eventAck = eventAck_;
-    batch_.skins = skins_;
+    if (skinsSynced_) batch_.skins.reset();
+    else batch_.skins = skins_;
     batch_.control = DuelControl::none;
+    batch_.map.clear();
     if (const auto& duel = latest_.duel) {
         if (duel->phase == DuelPhase::loading && readyLoad_ && readyLoad_ == duel->loadId) {
             batch_.control = mapLoadResult_;
         } else if (duelControl_) {
-            const auto [round, command] = *duelControl_;
+            auto& pending = *duelControl_;
+            if (pending.since == 0) pending.since = localTick;
             const auto bit = 1u << duel->slot;
-            const bool accepted = (command == DuelControl::skip && (duel->votes & bit))
-                || (command == DuelControl::flag && (duel->flags & bit))
-                || (command == DuelControl::pause && duel->paused)
-                || (command == DuelControl::resume && !duel->paused);
-            if (round != duel->round || accepted) duelControl_.reset();
-            else batch_.control = command;
+            const bool accepted = (pending.command == DuelControl::skip && (duel->votes & bit))
+                || (is_flag_control(pending.command) && ((duel->flags | duel->flagFailures) & bit))
+                || (pending.command == DuelControl::pause && duel->paused)
+                || (pending.command == DuelControl::resume && (!duel->paused || duel->deadline))
+                || (pending.command == DuelControl::changeMap
+                    && duel->phase == DuelPhase::loading &&
+                    (duel->loadingMap == pending.map || pending.map == "random"))
+                || (pending.command == DuelControl::endSession
+                    && duel->phase == DuelPhase::complete);
+            const bool expired = localTick >= pending.since
+                && localTick - pending.since > 2 * tickRate;
+            if (pending.round != duel->round || pending.mapGeneration != duel->mapGeneration ||
+                accepted || expired) {
+                duelControl_.reset();
+            } else {
+                batch_.control = pending.command;
+                if (pending.command == DuelControl::changeMap) batch_.map = pending.map;
+            }
         }
     }
     auto packet = seal(Kind::input, {session_, ++sequence_, snapshotAck_}, encode_moves(batch_), key_);
@@ -352,11 +432,23 @@ void Client::receive(std::string_view packet, Tick localTick)
     } else if (status_ == Status::joining && kind == Kind::welcome && proof_
                && open(*kind, packet, key_, header, body)) {
         Tick tick = 0;
-        if (!body.get(tick) || !body.rest.empty()) {
+        std::uint8_t seat = 0;
+        std::array<SlotSkins, roomCapacity> welcomeSkins{};
+        if (!body.get(tick) || !body.get(seat) || seat >= roomCapacity) {
+            return;
+        }
+        for (auto& slotSkins : welcomeSkins) {
+            if (!read_slot_skins(body, slotSkins)) return;
+        }
+        if (!body.rest.empty()) {
             return;
         }
         status_ = Status::connected;
         session_ = header.session;
+        seat_ = seat;
+        roomSkins_ = std::move(welcomeSkins);
+        skinsSynced_ = (roomSkins_[seat_] == skins_);
+        skinsSeqMin_ = skinsSynced_ ? 0 : sequence_ + 1;
         lossBaseline_ = newestSnapshot_ = header.sequence;
         predicted_.id = session_;
         lastPacket_ = localTick;
@@ -371,6 +463,10 @@ void Client::receive(std::string_view packet, Tick localTick)
         record_snapshot(header, now_());
         if (header.sequence <= snapshotAck_) {
             return;
+        }
+        if (!skinsSynced_ && header.ack >= skinsSeqMin_) {
+            roomSkins_[seat_] = skins_;
+            skinsSynced_ = true;
         }
         EventBatch batch;
         const auto snapshot = decode_snapshot(body, history_, &batch);
@@ -390,6 +486,9 @@ void Client::receive(std::string_view packet, Tick localTick)
         for (auto& event : batch.events) {
             if (event.id <= eventAck_) continue;
             eventAck_ = event.id;
+            if (const auto* skins = std::get_if<SkinsEvent>(&event.payload)) {
+                roomSkins_[skins->seat] = skins->skins;
+            }
             if (event.expiry && (event.expiry <= eventClock_ || event.generation != latest_.generation))
                 continue;
             if (events_.size() == eventHistory) events_.pop_front();

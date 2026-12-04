@@ -1,10 +1,12 @@
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <numbers>
 #include <set>
 #include <sstream>
 
@@ -202,6 +204,30 @@ bool ambient_loop_hint(std::string_view event, std::string_view file)
     return has_loop(event) || has_loop(file);
 }
 
+std::optional<unsigned> cue_index(std::string_view name)
+{
+    for (unsigned i = 0; i < cue_names.size(); ++i) {
+        if (cue_names[i] == name) return i;
+    }
+    return std::nullopt;
+}
+
+}
+
+float FalloffCurve::sample(float distance) const
+{
+    if (points.empty() || distance < 0) return 0;
+    if (distance <= points.front().at_m) return points.front().gain;
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        if (distance <= points[i].at_m) {
+            const auto& a = points[i - 1];
+            const auto& b = points[i];
+            const auto span = b.at_m - a.at_m;
+            const auto t = span > 0 ? (distance - a.at_m) / span : 1.f;
+            return a.gain + (b.gain - a.gain) * t;
+        }
+    }
+    return 0;
 }
 
 Bank::Bank(const std::filesystem::path& root)
@@ -228,6 +254,15 @@ Bank::Bank(const std::filesystem::path& root)
         occlusion_enabled_ = spatial.at("occlusion_enabled").get<bool>();
         enemy_equip_enabled_ = spatial.at("enemy_equip_enabled").get<bool>();
         drill_gunfire_linear_falloff_ = spatial.value("drill_gunfire_linear_falloff", false);
+        reference_falloff_ = spatial.value("reference_falloff", false);
+        directional_gunfire_ = spatial.value("directional_gunfire", false);
+        direction_angle_deg_ = spatial.value("direction_angle_deg", 45.f);
+        if (const auto gains = spatial.find("direction_gain"); gains != spatial.end()) {
+            for (unsigned i = 0; i < static_cast<unsigned>(GunfireAspect::count); ++i) {
+                direction_gains_[i] = gains->value(std::string(gunfire_aspect_names[i]),
+                                                   direction_gains_[i]);
+            }
+        }
         const auto& fallback = cues.at("fallback");
         stock_actions_enabled_ = fallback.at("stock_actions_enabled").get<bool>();
         const auto& rounds = cues.at("round_clips");
@@ -242,6 +277,39 @@ Bank::Bank(const std::filesystem::path& root)
             if (const auto clip = rounds.find(name); clip != rounds.end()) {
                 extra_clips_[i].path = clip->get<std::string>();
             }
+        }
+    }
+    const auto reference_file = root / "data/audio/spatial-reference.json";
+    if (std::filesystem::is_regular_file(reference_file)) {
+        const auto reference = read_json(reference_file);
+        for (const auto& [name, entry] : reference.at("curves").items()) {
+            FalloffCurve curve;
+            curve.range_m = entry.at("range_m").get<float>();
+            for (const auto& point : entry.at("points")) {
+                if (!point.is_array() || point.size() != 2) continue;
+                curve.points.push_back({point[0].get<float>(), point[1].get<float>()});
+            }
+            falloff_curves_.emplace(name, std::move(curve));
+        }
+        for (const auto& [cue, name] : reference.at("cues").items()) {
+            const auto index = cue_index(cue);
+            const auto curve = falloff_curves_.find(name.get<std::string>());
+            if (index && curve != falloff_curves_.end()) cue_curves_[*index] = &curve->second;
+        }
+    }
+    const auto announcer_file = root / "data/audio/announcer.json";
+    if (std::filesystem::is_regular_file(announcer_file)) {
+        const auto announcer = read_json(announcer_file);
+        announcer_gain_ = announcer.value("volume", 1.f);
+        for (const auto& [event, entry] : announcer.at("events").items()) {
+            AnnouncerLine line;
+            line.event = event;
+            line.source = entry.value("source", std::string{});
+            line.media = entry.value("media", std::string{});
+            if (const auto name = entry.value("line", std::string{}); !name.empty()) {
+                line.clip = "media/announcer/" + event + ".wav";
+            }
+            announcer_.push_back(std::move(line));
         }
     }
     const auto ambience_file = root / "data" / "map-ambience.json";
@@ -434,6 +502,9 @@ std::vector<std::string> Bank::references() const
     for (const auto& clip : extra_clips_) {
         if (!clip.path.empty()) refs.insert(clip.path);
     }
+    for (const auto& line : announcer_) {
+        if (!line.clip.empty() && resolve(line.clip)) refs.insert(line.clip);
+    }
     refs.insert(headhunter_fire.begin(), headhunter_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
     std::vector<Skin> all(std::begin(skins), std::end(skins));
@@ -506,23 +577,79 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
 }
 
 SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool occluded,
-                             std::string_view weapon, bool drill_fire) const
+                             std::string_view weapon, bool drill_fire,
+                             std::optional<glm::vec3> shot_direction) const
 {
     const auto delta = source - listener;
     const auto distance = glm::length(delta);
-    if (cue == Cue::enemy && drill_fire && !drill_gunfire_linear_falloff_) {
-        return {1.f / (1.f + distance / 14.f), 1.f};
+    if (cue == Cue::equip && !enemy_equip_enabled_) {
+        return {0, 1};
     }
-    auto range = ranges_[static_cast<unsigned>(cue)];
-    if (cue == Cue::enemy) {
-        const auto suppressed = suppressed_fire_ranges_.find(weapon);
-        if (suppressed != suppressed_fire_ranges_.end()) range = suppressed->second;
+    const auto* curve = reference_falloff_
+        ? cue_curves_[static_cast<unsigned>(cue)] : nullptr;
+    float gain = 0;
+    if (cue == Cue::enemy && drill_fire && !drill_gunfire_linear_falloff_ && !curve) {
+        gain = 1.f / (1.f + distance / 14.f);
+    } else if (curve) {
+        gain = curve->sample(distance);
+        if (gain <= 0) return {0, 1};
+    } else {
+        auto range = ranges_[static_cast<unsigned>(cue)];
+        if (cue == Cue::enemy) {
+            const auto suppressed = suppressed_fire_ranges_.find(weapon);
+            if (suppressed != suppressed_fire_ranges_.end()) range = suppressed->second;
+        }
+        if (!(distance < range)) return {0, 1};
+        gain = 1 - distance / range;
     }
-    if (!(distance < range) || (cue == Cue::equip && !enemy_equip_enabled_)) return {0, 1};
-    const auto gain = 1 - distance / range;
+    if (cue == Cue::enemy && directional_gunfire_ && shot_direction) {
+        const auto aspect = gunfire_aspect(listener, source, *shot_direction);
+        gain *= direction_gains_[static_cast<unsigned>(aspect)];
+        // A silenced shot carries less to the side and away than toward the listener.
+        if (aspect != GunfireAspect::toward && suppressed_fire_ranges_.contains(weapon)) {
+            gain *= .8f;
+        }
+    }
     const auto pitch = delta.y > elevation_ ? above_pitch_ :
                        delta.y < -elevation_ ? below_pitch_ : 1.f;
     return {gain * (occluded && occlusion_enabled_ ? occluded_gain_ : 1.f), pitch};
+}
+
+GunfireAspect Bank::gunfire_aspect(glm::vec3 listener, glm::vec3 source,
+                                   glm::vec3 direction) const
+{
+    const auto to_listener = listener - source;
+    if (glm::length(direction) < 1e-6f || glm::length(to_listener) < 1e-6f) {
+        return GunfireAspect::beside;
+    }
+    const auto dot = glm::dot(glm::normalize(direction), glm::normalize(to_listener));
+    const auto threshold = std::cos(direction_angle_deg_ * std::numbers::pi / 180.f);
+    if (dot >= threshold) return GunfireAspect::toward;
+    if (dot <= -threshold) return GunfireAspect::away;
+    return GunfireAspect::beside;
+}
+
+float Bank::gunfire_gain(GunfireAspect aspect) const
+{
+    return direction_gains_[static_cast<unsigned>(aspect)];
+}
+
+const AnnouncerLine* Bank::announcer_line(std::string_view event) const
+{
+    for (const auto& line : announcer_) {
+        if (line.event == event) return &line;
+    }
+    return nullptr;
+}
+
+bool Bank::play_announcer(Mixer& mixer, std::string_view event, float volume)
+{
+    const auto* line = announcer_line(event);
+    if (!line || line->clip.empty()) return false;
+    const auto path = resolve(line->clip);
+    if (!path) return false;
+    return mixer.play(*path, announcer_gain_ * std::clamp(volume, 0.f, 1.f), 1, {},
+                      VoiceGroup::announcer);
 }
 
 bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin,

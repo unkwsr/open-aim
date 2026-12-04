@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <functional>
+#include <vector>
 
 namespace av::net {
 
@@ -37,10 +38,12 @@ public:
     [[nodiscard]] virtual std::uint32_t round() const { return 0; }
     [[nodiscard]] virtual bool finished() const { return false; }
     [[nodiscard]] virtual const DuelState* duel_state() const { return nullptr; }
-    virtual void wait_for_reconnect() {}
-    virtual void end_session() {}
+    virtual void wait_for_reconnect(Tick = 0) {}
+    virtual void end_session(Tick = 0) {}
     virtual bool request_map(std::string_view) { return false; }
-    virtual void duel_control(std::size_t, DuelControl, const DuelState&, Tick) {}
+    virtual void duel_control(std::size_t, DuelControl, const DuelState&, Tick, std::string_view = {}) {}
+    [[nodiscard]] virtual std::vector<DuelFlag> take_flags() { return {}; }
+    virtual void fail_flag(const DuelFlag&) {}
     virtual void set_solo(bool) {}
     virtual bool set_duel_timing(DuelTiming timing) { return !timing.freeze && !timing.limit; }
     [[nodiscard]] virtual std::size_t duel_storage_bytes() const { return 0; }

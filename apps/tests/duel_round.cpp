@@ -153,10 +153,11 @@ struct Scenes {
         players = room->step(tick, moves);
     }
 
-    void command(std::size_t seat, net::DuelControl command, net::Tick now)
+    void command(std::size_t seat, net::DuelControl command, net::Tick now,
+                 std::string_view map = {})
     {
         const auto seen = state();
-        room->duel_control(seat, command, seen, now);
+        room->duel_control(seat, command, seen, now, map);
     }
 };
 
@@ -413,21 +414,28 @@ TEST_CASE("Duel pause offsets phase clocks and skips close after one scene")
     f.command(0, DuelControl::pause, 2);
     REQUIRE(f.state().phase == paused);
     f.at(40);
-    CHECK(f.state().deadline == deadline);
+    CHECK(f.state().deadline == 0);
     f.command(1, DuelControl::resume, 41);
     CHECK(f.state().phase == paused);
     f.command(0, DuelControl::resume, 41);
-    CHECK(f.state().phase == freeze);
-    CHECK(f.state().deadline == deadline + 39);
+    CHECK(f.state().phase == paused);
+    CHECK(f.state().deadline == 41 + 384);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == freeze);
+    CHECK(f.state().deadline == 41 + 384 + deadline - 2);
     f.at(f.state().deadline);
     REQUIRE(f.state().phase == fight);
     deadline = f.state().deadline;
-    f.command(0, DuelControl::pause, f.tick + 1);
+    const auto fightPause = f.tick + 1;
+    f.command(0, DuelControl::pause, fightPause);
     f.at(deadline + 15);
     CHECK(f.state().phase == paused);
     f.command(0, DuelControl::resume, f.tick);
-    CHECK(f.state().phase == fight);
-    CHECK(f.state().deadline > f.tick);
+    CHECK(f.state().phase == paused);
+    CHECK(f.state().deadline == f.tick + 384);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == fight);
+    CHECK(f.state().deadline == f.tick + deadline - fightPause);
     const auto previous = f.state();
     f.command(0, DuelControl::skip, f.tick + 1);
     f.at(f.tick + 1);
@@ -450,6 +458,263 @@ TEST_CASE("Duel pause offsets phase clocks and skips close after one scene")
     f.room->end_session();
     CHECK(f.state().phase == complete);
     f.at(f.tick + 400);
+    CHECK(f.state().phase == complete);
+}
+
+TEST_CASE("D13 scene result records first shot, counter strafe and zone hits")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    f.rules->health = 1;
+    f.rules->loadoutArmor["vandal"] = 0;
+    REQUIRE(f.publish(1, {Scenes::scene("stats")}));
+    f.start();
+    f.at(1);
+    for (std::size_t i = 0; i < f.moves.size(); ++i)
+        f.moves[i].input.yaw = f.players[i].movement.position.z > 0 ? 0 : 32768;
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == fight);
+    // Build forward speed, then hold the opposite key on the first shot.
+    f.moves[0].input.moveAxes[0] = 127;
+    for (int i = 0; i < 20; ++i) f.at(f.tick + 1);
+    REQUIRE(std::hypot(f.players[0].movement.velocity.x, f.players[0].movement.velocity.z) > 1.0);
+    f.moves[0].input.moveAxes[0] = -127;
+    f.moves[0].input.shotCount = 1;
+    f.at(f.tick + 1);
+    REQUIRE(f.room->fire(f.moves[0], {}, f.room->hitboxes(f.players)) == f.moves[1].id);
+    f.room->finish_tick();
+    REQUIRE(f.state().phase == death);
+    const auto& sceneResult = f.state().result;
+    CHECK(sceneResult.reason == net::DuelEnd::elimination);
+    CHECK(sceneResult.winner == 1);
+    CHECK(sceneResult.shots[0].fired);
+    CHECK(sceneResult.shots[0].hit);
+    CHECK(sceneResult.shots[0].counterStrafe);
+    CHECK_FALSE(sceneResult.shots[1].fired);
+    CHECK(sceneResult.shots[0].zoneHits[0] + sceneResult.shots[0].zoneHits[1] +
+          sceneResult.shots[0].zoneHits[2] == 1);
+    CHECK(sceneResult.shots[1].zoneHits[0] + sceneResult.shots[1].zoneHits[1] +
+          sceneResult.shots[1].zoneHits[2] == 0);
+    CHECK(sceneResult.damage[0] > 0);
+    CHECK(sceneResult.reaction[0] != net::missingReaction);
+
+    Scenes miss;
+    miss.rules->health = 1;
+    miss.rules->loadoutArmor["vandal"] = 0;
+    REQUIRE(miss.publish(1, {Scenes::scene("miss")}));
+    miss.start();
+    miss.at(1);
+    for (std::size_t i = 0; i < miss.moves.size(); ++i)
+        miss.moves[i].input.yaw = miss.players[i].movement.position.z > 0 ? 16384 : 49152;
+    miss.at(miss.state().deadline);
+    REQUIRE(miss.state().phase == fight);
+    miss.moves[0].input.shotCount = 1;
+    miss.at(miss.tick + 1);
+    CHECK(miss.room->fire(miss.moves[0], {}, miss.room->hitboxes(miss.players)) == 0);
+    miss.room->finish_tick();
+    REQUIRE(miss.state().phase == fight);
+    for (std::size_t i = 0; i < miss.moves.size(); ++i)
+        miss.moves[i].input.yaw = miss.players[i].movement.position.z > 0 ? 0 : 32768;
+    bool lethal = false;
+    for (int i = 0; i < 40 && !lethal; ++i) {
+        miss.at(miss.tick + 1);
+        miss.moves[0].input.shotCount = 1;
+        lethal = miss.room->fire(miss.moves[0], {}, miss.room->hitboxes(miss.players)) != 0;
+        miss.room->finish_tick();
+    }
+    REQUIRE(lethal);
+    CHECK(miss.state().result.shots[0].fired);
+    CHECK_FALSE(miss.state().result.shots[0].hit);
+    CHECK(miss.state().result.reaction[0] == net::missingReaction);
+    CHECK(miss.state().result.shots[0].zoneHits[0] + miss.state().result.shots[0].zoneHits[1] +
+          miss.state().result.shots[0].zoneHits[2] == 1);
+}
+
+TEST_CASE("Duel flags record one reason per seat and scene for the website")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    using net::DuelFlagReason;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("one"), Scenes::scene("two")}));
+    f.start();
+    f.at(1);
+    REQUIRE(f.state().phase == freeze);
+    const auto first = f.room->setup_id();
+    f.command(0, DuelControl::flagStuck, 2);
+    auto flags = f.room->take_flags();
+    REQUIRE(flags.size() == 1);
+    CHECK(flags[0].seat == 0);
+    CHECK(flags[0].reason == DuelFlagReason::stuckSpawn);
+    CHECK(flags[0].round == 1);
+    CHECK(flags[0].tick == 2);
+    CHECK(flags[0].scene == first);
+    CHECK(f.state().flags == 1);
+    f.command(0, DuelControl::flagSeen, 3);
+    CHECK(f.room->take_flags().empty());
+    CHECK(f.state().flags == 1);
+    f.command(1, DuelControl::flagAngle, 4);
+    flags = f.room->take_flags();
+    REQUIRE(flags.size() == 1);
+    CHECK(flags[0].seat == 1);
+    CHECK(flags[0].reason == DuelFlagReason::unfairAngle);
+    CHECK(f.state().flags == 3);
+    f.at(f.state().deadline);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == result);
+    f.command(0, DuelControl::flagOther, f.tick + 1);
+    CHECK(f.room->take_flags().empty());
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == freeze);
+    CHECK(f.state().round == 2);
+    CHECK(f.state().flags == 0);
+    const auto second = f.room->setup_id();
+    f.command(1, DuelControl::flagOther, f.tick + 1);
+    flags = f.room->take_flags();
+    REQUIRE(flags.size() == 1);
+    CHECK(flags[0].reason == DuelFlagReason::other);
+    CHECK(flags[0].scene == second);
+    CHECK(flags[0].round == 2);
+}
+
+TEST_CASE("A pause during death keeps the 256 tick gap between death and next freeze")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("death")}));
+    f.start("ascent");
+    f.at(1);
+    REQUIRE(f.state().phase == loading);
+    f.command(1, DuelControl::mapReady, 2);
+    f.at(2);
+    f.command(0, DuelControl::mapReady, 3);
+    f.at(3);
+    REQUIRE(f.state().phase == freeze);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == fight);
+
+    const std::size_t shooter = f.players[0].movement.position.z > 0 ? 0 : 1;
+    for (int attempt = 0; attempt < 300 && f.state().phase == fight; ++attempt) {
+        f.at(f.tick + 1);
+        if (f.state().phase != fight) break;
+        f.moves[shooter].input.shotCount = 1;
+        f.room->fire(f.moves[shooter], {}, f.room->hitboxes(f.players));
+        f.moves[shooter].input.shotCount = 0;
+        f.room->finish_tick();
+    }
+    REQUIRE(f.state().phase == death);
+    const auto deathTick = f.state().deathTick;
+    const auto nextFreeze = f.state().nextFreeze;
+    CHECK(nextFreeze == deathTick + 256);
+
+    const auto pauseAt = f.tick + 1;
+    f.command(0, DuelControl::pause, pauseAt);
+    REQUIRE(f.state().phase == paused);
+    f.at(pauseAt + 20);
+    CHECK(f.state().phase == paused);
+    f.command(0, DuelControl::resume, pauseAt + 20);
+    CHECK(f.state().phase == paused);
+    f.at(pauseAt + 20 + 384);
+    CHECK(f.state().phase == death);
+    CHECK(f.state().deathTick == deathTick + 404);
+    CHECK(f.state().nextFreeze == f.state().deathTick + 256);
+    CHECK(f.state().nextFreeze == nextFreeze + 404);
+    CHECK(f.state().deadline == deathTick + 154 + 404);
+
+    f.at(f.state().deadline - 1);
+    CHECK(f.state().phase == death);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == result);
+    f.at(f.state().nextFreeze);
+    REQUIRE(f.state().phase == freeze);
+    CHECK(f.state().deathTick == 0);
+}
+
+TEST_CASE("Host change map control waits for the next draw and keeps session counters")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("old")}));
+    auto next = std::make_shared<net::DuelSceneLists>();
+    REQUIRE(next->publish(std::make_shared<net::DuelSceneList>(
+        net::DuelSceneList{1, {Scenes::scene("new", 5)}})));
+    f.start("ascent", [&](std::string_view map) -> std::optional<net::DuelMap> {
+        if (map == "abyss") return net::DuelMap{f.map, next};
+        return std::nullopt;
+    });
+    f.at(1);
+    REQUIRE(f.state().phase == loading);
+    f.command(1, DuelControl::mapReady, 2);
+    f.at(2);
+    f.command(0, DuelControl::mapReady, 3);
+    f.at(3);
+    REQUIRE(f.state().phase == freeze);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == fight);
+
+    const auto round = f.state().round;
+    const auto score = f.state().score;
+    f.command(1, DuelControl::changeMap, f.tick, "abyss");
+    f.command(0, DuelControl::changeMap, f.tick + 1, "abyss");
+    f.command(0, DuelControl::skip, f.tick + 1);
+    f.command(1, DuelControl::skip, f.tick + 1);
+    f.at(f.tick + 1);
+    REQUIRE(f.state().phase == result);
+    CHECK(f.state().result.reason == net::DuelEnd::skipped);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == loading);
+    CHECK(f.state().loadingMap == "abyss");
+
+    f.command(1, DuelControl::mapReady, f.tick + 1);
+    f.command(0, DuelControl::mapReady, f.tick + 1);
+    f.at(f.tick + 1);
+    REQUIRE(f.state().phase == freeze);
+    CHECK(f.state().map == "abyss");
+    CHECK(f.state().mapGeneration == 2);
+    CHECK(f.state().round == round + 1);
+    CHECK(f.state().score == score);
+    CHECK(f.room->setup_id() == "new");
+    CHECK(f.players[0].movement.position.x == doctest::Approx(5));
+}
+
+TEST_CASE("Host end session leaves a paused Duel, guests cannot end it")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("end")}));
+    f.start("ascent");
+    f.at(1);
+    REQUIRE(f.state().phase == loading);
+    f.command(1, DuelControl::mapReady, 2);
+    f.at(2);
+    f.command(0, DuelControl::mapReady, 3);
+    f.at(3);
+    REQUIRE(f.state().phase == freeze);
+    f.command(0, DuelControl::pause, 4);
+    REQUIRE(f.state().phase == paused);
+    f.command(1, DuelControl::endSession, 5);
+    CHECK(f.state().phase == paused);
+    f.command(0, DuelControl::endSession, 5);
+    CHECK(f.state().phase == complete);
+    f.at(200);
+    CHECK(f.state().phase == complete);
+}
+
+TEST_CASE("Host end session works while the first map is loading")
+{
+    using enum net::DuelPhase;
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("load-end")}));
+    f.start("ascent");
+    f.at(1);
+    REQUIRE(f.state().phase == loading);
+    f.command(1, DuelControl::endSession, 2);
+    CHECK(f.state().phase == loading);
+    f.command(0, DuelControl::endSession, 2);
     CHECK(f.state().phase == complete);
 }
 
@@ -541,9 +806,11 @@ TEST_CASE("Duel simultaneous lethal hits draw and retain both players through de
     f.at(killed + 258);
     CHECK(f.state().phase == paused);
     f.command(0, net::DuelControl::resume, killed + 258);
+    CHECK(f.state().phase == paused);
+    f.at(killed + 258 + 384);
     CHECK(f.state().phase == death);
-    CHECK(f.state().deathTick == killed + 257);
-    const auto next = killed + 256 + 257;
+    CHECK(f.state().deathTick == killed + 257 + 384);
+    const auto next = killed + 256 + 257 + 384;
     CHECK(f.state().nextFreeze == next);
     CHECK(f.state().nextFreeze - f.state().deathTick == 256);
     f.at(next - 1);

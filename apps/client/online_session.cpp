@@ -35,6 +35,30 @@ constexpr std::string_view code_chars =
 constexpr av::net::UdpEndpoint local_endpoint{0, 1};
 constexpr std::uint64_t local_time = 1;
 
+std::string_view flag_name(av::net::DuelFlagReason reason)
+{
+    using enum av::net::DuelFlagReason;
+    switch (reason) {
+    case stuckSpawn: return "Stuck spawn";
+    case seenAtSpawn: return "Seen at spawn";
+    case unfairAngle: return "Unfair angle";
+    case other: return "Other";
+    }
+    return "Other";
+}
+
+av::net::DuelControl flag_control(av::net::DuelFlagReason reason)
+{
+    using enum av::net::DuelFlagReason;
+    switch (reason) {
+    case stuckSpawn: return av::net::DuelControl::flagStuck;
+    case seenAtSpawn: return av::net::DuelControl::flagSeen;
+    case unfairAngle: return av::net::DuelControl::flagAngle;
+    case other: return av::net::DuelControl::flagOther;
+    }
+    return av::net::DuelControl::flagOther;
+}
+
 struct HttpClose {
     void operator()(HINTERNET handle) const { WinHttpCloseHandle(handle); }
 };
@@ -117,10 +141,14 @@ private:
         const auto size = static_cast<DWORD>(body.size());
         // A cold local Debug server can take longer than 30 seconds to load collision.
         // The lobby waits up to 240 seconds for room creation, including the map load.
-        const bool local_create = !secure_ && route == L"/rooms";
+        const auto operation = payload ? payload->value("op", std::string{}) : std::string{};
+        const bool local_create = !secure_ && (route == L"/rooms" || operation == "update");
+        const bool session_action = operation == "reconnect" || operation == "finish" ||
+                                    operation == "results";
         if (!request || !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE,
                                           &disable, sizeof(disable)) ||
             (local_create && !WinHttpSetTimeouts(request.get(), 5000, 5000, 5000, 245000)) ||
+            (session_action && !WinHttpSetTimeouts(request.get(), 2000, 2000, 2000, 5000)) ||
             !WinHttpSendRequest(request.get(), headers_.c_str(), DWORD(-1),
                                 payload ? body.data() : nullptr, size, size, 0)
             || !WinHttpReceiveResponse(request.get(), nullptr)) {
@@ -256,7 +284,7 @@ nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohm
 {
     Lobby lobby(root, lobby_override);
     const auto& operation = command.at("op");
-    if (operation != "list" && operation != "poll" && operation != "leave") lobby.check_protocols();
+    if (operation == "host" || operation == "join") lobby.check_protocols();
     return lobby.post(L"/party", command);
 }
 
@@ -300,19 +328,24 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
         throw std::runtime_error("Room map changed while loading");
     }
     if (!terrain) terrain = load_online_terrain(root, map);
-    return {std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain), {},
-            std::move(request.ticket), join.contains("bot") || !request.bot.empty()};
+    RoomConnection result{std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain),
+                          {}, std::move(request.ticket),
+                          join.contains("bot") || !request.bot.empty()};
+    result.lobby = std::wstring(lobby_override);
+    return result;
 }
 
-RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection,
-                                std::wstring_view lobby_override)
+namespace {
+
+RoomConnection exchanged_room_token(const std::filesystem::path& root, RoomConnection connection,
+                                    std::wstring_view lobby_override)
 {
     Lobby lobby(root, lobby_override);
     lobby.check_protocols();
     const auto join = lobby.post(L"/join", {{"code", connection.code}, {"ticket", connection.ticket}});
-    if (join.value("map", connection.map) != connection.map ||
-        join.value("mode", connection.mode) != connection.mode ||
-        join.value("weapon", connection.weapon) != connection.weapon) {
+    if (join.value("mode", connection.mode) != connection.mode ||
+        join.value("weapon", connection.weapon) != connection.weapon ||
+        join.value("map", connection.map) != connection.map) {
         throw std::runtime_error("Room changed while loading");
     }
     const auto address = join.at("address").get<std::string>();
@@ -322,13 +355,22 @@ RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnectio
         throw std::runtime_error("Invalid lobby game endpoint");
     }
     connection.token = parse_token(join.at("token").get<std::string>());
-    av::net::UdpSocket sockets;
     connection.server = av::net::UdpSocket::resolve(address.c_str(), static_cast<std::uint16_t>(port));
+    connection.lobby = std::wstring(lobby_override);
     return connection;
 }
 
+} // namespace
+
+RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection,
+                                std::wstring_view lobby_override)
+{
+    return exchanged_room_token(root, std::move(connection), lobby_override);
+}
+
 OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::path& root)
-    : connection_(std::move(connection)), rules_(av::net::network_movement_rules()),
+    : connection_(std::move(connection)), root_(root),
+      rules_(av::net::network_movement_rules()),
       weapons_(av::sim::WeaponRules::load(root / "data/rulesets/upstream-weapons.json",
                                           root / "data/rulesets/upstream.json")),
       loadout_rules_(DrillLoadoutRules::load(root / "data/rulesets/player-loadout.json")),
@@ -338,6 +380,7 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
       })
 {
     loadout_.reset(connection_.weapon.starts_with("random-") ? "vandal" : connection_.weapon);
+    for (const unsigned char byte : connection_.token.room) session_ += std::format("{:02x}", byte);
     gun_ = previous_gun_ = loadout_.gun();
     client_.set_weapon_reconcile([this](const auto& snapshot, const auto& player) {
         reconcile_weapon(snapshot, player);
@@ -346,6 +389,192 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
         shot_effects_.configure(av::read_json(file).at("headshot"));
     }
     if (!connection_.local) socket_.emplace().bind(0);
+}
+
+void OnlineSession::finish_match(bool leave_party)
+{
+    if (duel_sync_ != DuelSync::playing && duel_sync_ != DuelSync::admitting &&
+        duel_sync_ != DuelSync::reconnecting) return;
+    if (!handles_disconnect()) {
+        end_session();
+        return;
+    }
+    requested_leave_ = true;
+    finish_for_leave_ = leave_party;
+    duel_sync_ = DuelSync::finishing;
+    reconnect_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    next_duel_request_ = {};
+}
+
+void OnlineSession::record_result(const av::net::DuelResult& result, std::size_t seat)
+{
+    using namespace av::net;
+    if (!result.round || seat >= roomCapacity || result.winner > roomCapacity ||
+        result.reason > DuelEnd::abandoned || scene_results_.contains(result.round)) return;
+    av::sim::DuelSceneRecord row;
+    row.session = session_;
+    row.mapGeneration = result.mapGeneration;
+    row.scene = result.round;
+    row.sceneId = result.scene;
+    row.map = result.map.empty() ? connection_.map : result.map;
+    row.opponent = !opponent_name_.empty() ? opponent_name_ : connection_.bot ? "Bot" : "Opponent";
+    row.bot = connection_.bot;
+    row.won = result.winner == seat + 1;
+    row.skipped = result.reason == DuelEnd::skipped;
+    using av::sim::DuelOutcome;
+    switch (result.reason) {
+    case DuelEnd::timeout: row.outcome = DuelOutcome::timeout; break;
+    case DuelEnd::elimination:
+        row.outcome = result.winner ? DuelOutcome::elimination : DuelOutcome::trade;
+        break;
+    case DuelEnd::skipped: row.outcome = DuelOutcome::skipped; break;
+    case DuelEnd::abandoned: row.outcome = DuelOutcome::abandoned; break;
+    }
+    constexpr double tick_ms = av::sim::tick_seconds * 1000;
+    if (result.reaction[seat] != missingReaction) row.reactionMs = result.reaction[seat] * tick_ms;
+    if (row.won && result.reason == DuelEnd::elimination)
+        row.timeToKillMs = result.duration * tick_ms;
+    row.damageDealt = result.damage[seat];
+    row.damageTaken = result.damage[1 - seat];
+    const auto& shots = result.shots[seat];
+    std::ranges::copy(shots.zoneHits, row.hits.begin());
+    if (shots.fired) {
+        row.firstShotHit = shots.hit;
+        row.counterStrafe = shots.counterStrafe;
+    }
+    scene_results_.emplace(result.round, std::move(row));
+    pending_history_.insert(result.round);
+    while (scene_results_.contains(result_cursor_ + 1)) ++result_cursor_;
+}
+
+void OnlineSession::poll_history(const std::filesystem::path& profile)
+{
+    using namespace std::chrono_literals;
+    const auto now = std::chrono::steady_clock::now();
+    if (history_write_.valid() && history_write_.wait_for(0s) == std::future_status::ready) {
+        try {
+            for (const auto round : history_write_.get()) pending_history_.erase(round);
+        } catch (const std::exception& error) {
+            next_history_write_ = now + 2s;
+            av::log(av::LogLevel::warning, std::string("Could not record Duel scene: ") + error.what());
+        }
+    }
+    if (profile.empty() || preview() || history_write_.valid() || pending_history_.empty() ||
+        now < next_history_write_) return;
+    std::vector<av::sim::DuelSceneInput> rows;
+    for (const auto round : pending_history_) {
+        rows.push_back(scene_results_.at(round));
+        if (rows.size() == 32) break;
+    }
+    history_write_ = std::async(std::launch::async, [profile, rows = std::move(rows)] {
+        av::sim::DrillHistory db(profile);
+        std::vector<std::uint32_t> written;
+        for (const auto& row : rows) {
+            db.append_duel(row);
+            written.push_back(row.scene);
+        }
+        return written;
+    });
+}
+
+void OnlineSession::sync_duel(const std::optional<av::net::DuelState>& duel)
+{
+    using namespace av::net;
+    using namespace std::chrono_literals;
+    const auto now = std::chrono::steady_clock::now();
+    const auto status = client_.status();
+    if (duel && duel->result.round && !preview()) record_result(duel->result, duel->slot);
+
+    if (duel && duel->phase == DuelPhase::complete) {
+        if (!handles_disconnect()) duel_sync_ = DuelSync::completed;
+        else if (duel_sync_ == DuelSync::playing || duel_sync_ == DuelSync::admitting) {
+            duel_sync_ = DuelSync::finishing;
+            reconnect_deadline_ = now + 60s;
+        }
+    }
+    if (duel_sync_ == DuelSync::admitting && status == Client::Status::connected) {
+        duel_sync_ = DuelSync::playing;
+        reconnect_deadline_ = {};
+        duel_retries_ = 0;
+    }
+    if (handles_disconnect() && status == Client::Status::timedOut &&
+        (duel_sync_ == DuelSync::playing || duel_sync_ == DuelSync::admitting)) {
+        duel_sync_ = DuelSync::reconnecting;
+        if (reconnect_deadline_ == std::chrono::steady_clock::time_point{})
+            reconnect_deadline_ = now + 60s;
+    }
+
+    if (duel_request_.valid() && duel_request_.wait_for(0s) == std::future_status::ready) {
+        try {
+            const auto response = duel_request_.get();
+            if (response.at("state") == "expired") {
+                duel_sync_ = DuelSync::expired;
+            } else if (response.contains("token") && duel_sync_ == DuelSync::reconnecting) {
+                const auto token = parse_token(response.at("token").get<std::string>());
+                if (token.room != connection_.token.room)
+                    throw std::runtime_error("Lobby returned another Duel session");
+                if (response.at("reservationTicks").is_number_unsigned()) {
+                    const auto ticks = response.at("reservationTicks").get<Tick>();
+                    const auto remaining = std::chrono::milliseconds(ticks * 1000 / tickRate);
+                    reconnect_deadline_ = std::min(reconnect_deadline_, now + remaining + 1s);
+                }
+                if (now < reconnect_deadline_) {
+                    socket_.emplace().bind(0);
+                    connection_.token = token;
+                    staged_map_.reset();
+                    client_.reconnect(token);
+                    duel_sync_ = DuelSync::admitting;
+                }
+            } else if (response.contains("rows")) {
+                const auto seat = response.at("seat").get<std::size_t>();
+                server_scene_count_ = response.at("count").get<std::uint32_t>();
+                for (const auto& row : response.at("rows")) record_result(row.get<DuelResult>(), seat);
+                if (response.at("state") == "completed") {
+                    requested_leave_ = false;
+                    if (result_cursor_ >= server_scene_count_) duel_sync_ = DuelSync::completed;
+                    else if (duel_sync_ != DuelSync::finishing) {
+                        duel_sync_ = DuelSync::finishing;
+                        reconnect_deadline_ = now + 60s;
+                    }
+                }
+            }
+            duel_retries_ = 0;
+            next_duel_request_ = now + 500ms;
+        } catch (const std::exception& error) {
+            const auto delay = 1u << std::min(duel_retries_++, 2u);
+            next_duel_request_ = now + std::chrono::seconds(delay);
+            av::log(av::LogLevel::warning, std::string("Duel lobby request failed: ") + error.what());
+        }
+    }
+    if (duel_sync_ == DuelSync::reconnecting || duel_sync_ == DuelSync::admitting ||
+        duel_sync_ == DuelSync::finishing) {
+        if (now >= reconnect_deadline_) duel_sync_ = DuelSync::expired;
+    }
+
+    if (duel_sync_ == DuelSync::completed || duel_sync_ == DuelSync::expired) {
+        if (!summary_attempted_ && !preview()) {
+            summary_attempted_ = true;
+            std::vector<av::sim::DuelSceneRecord> rows;
+            for (const auto& [round, row] : scene_results_) rows.push_back(row);
+            summary_ = av::sim::summarize_duel_session(session_, std::move(rows));
+            if (summary_->map.empty()) summary_->map = connection_.map;
+            if (summary_->opponent.empty()) summary_->opponent = opponent_name_;
+        }
+        return;
+    }
+    if (!handles_disconnect() || duel_request_.valid() || now < next_duel_request_) return;
+    const bool gap = duel && duel->result.round > result_cursor_;
+    const char* operation = nullptr;
+    if (duel_sync_ == DuelSync::reconnecting) operation = "reconnect";
+    if (duel_sync_ == DuelSync::finishing) operation = requested_leave_ ? "finish" : "results";
+    if (duel_sync_ == DuelSync::playing && gap) operation = "results";
+    if (operation) {
+        nlohmann::json command{{"op", operation}, {"code", connection_.code},
+            {"ticket", connection_.ticket}, {"session", session_}, {"from", result_cursor_}};
+        if (finish_for_leave_) command["leave"] = true;
+        duel_request_ = std::async(std::launch::async, duel_lobby_request, root_,
+                                   std::move(command), connection_.lobby);
+    }
 }
 
 std::string_view OnlineSession::slot_weapon(int slot) const
@@ -452,6 +681,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         held_.reset();
         jump_ = click_ = reload_ = alternate_ = false;
     }
+    const auto& current_duel = client_.latest().duel;
     for (const auto& edge : sample.edges) {
         if (!active || edge.key >= held_.size()) continue;
         const bool fresh_down = edge.down && !held_[edge.key];
@@ -476,6 +706,27 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                         desired_zoom_ = 0;
                     }
                 }
+                const bool can_flag = current_duel
+                    && (current_duel->phase == DuelPhase::freeze
+                        || current_duel->phase == DuelPhase::fight
+                        || current_duel->phase == DuelPhase::death
+                        || current_duel->phase == DuelPhase::result)
+                    && !(current_duel->flags & (1u << current_duel->slot));
+                if (can_flag) {
+                    const auto reason = [&]() -> std::optional<DuelFlagReason> {
+                        if (bound("flagStuck", edge.key)) return DuelFlagReason::stuckSpawn;
+                        if (bound("flagSeen", edge.key)) return DuelFlagReason::seenAtSpawn;
+                        if (bound("flagAngle", edge.key)) return DuelFlagReason::unfairAngle;
+                        if (bound("flagOther", edge.key)) return DuelFlagReason::other;
+                        return std::nullopt;
+                    }();
+                    if (reason) flag_scene(*reason);
+                }
+                if (current_duel && bound("skipVote", edge.key)
+                    && (current_duel->phase == DuelPhase::freeze
+                        || current_duel->phase == DuelPhase::fight)) {
+                    client_.duel_control(DuelControl::skip);
+                }
             }
         }
     }
@@ -497,40 +748,39 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     }
     const auto& snapshot = client_.latest();
     const auto& duel = snapshot.duel;
-    if (history_write_.valid() && history_write_.wait_for(std::chrono::seconds(0)) ==
-            std::future_status::ready) {
-        try {
-            history_write_.get();
-        } catch (const std::exception& error) {
-            av::log(av::LogLevel::warning, std::string("Could not record Duel scene: ") + error.what());
+    if (pending_flag_) {
+        if (!duel || pending_flag_scene_ != std::pair(duel->mapGeneration, duel->round)) {
+            pending_flag_.reset();
+        } else if ((duel->flags | duel->flagFailures) & (1u << duel->slot)) {
+            flag_notice_ = duel->flagFailures & (1u << duel->slot) ? "Could not record flag" :
+                std::string("Flag recorded: ") + std::string(flag_name(*pending_flag_));
+            flag_notice_until_ = tick_ + 3 * av::net::tickRate;
+            pending_flag_.reset();
         }
     }
-    if (duel && duel->mapGeneration != recorded_map_generation_) {
-        recorded_map_generation_ = duel->mapGeneration;
-        recorded_round_ = 0;
-    }
-    if (!player.profile_directory.empty() && !preview() && !history_write_.valid() &&
-        duel && duel->result.round > recorded_round_) {
-        recorded_round_ = duel->result.round;
-        const auto& room = connection_.token.room;
-        history_write_ = std::async(std::launch::async,
-            [directory = player.profile_directory, session = std::string(room.begin(), room.end()),
-             generation = duel->mapGeneration, result = duel->result,
-             slot = duel->slot, bot = connection_.bot] {
-                const bool won = result.winner == slot + 1;
-                const bool skipped = result.reason == av::net::DuelEnd::skipped;
-                constexpr double tick_ms = av::sim::tick_seconds * 1000;
-                std::optional<double> reaction, ttk;
-                if (result.reaction[slot] != UINT16_MAX) reaction = result.reaction[slot] * tick_ms;
-                if (won && result.reason == av::net::DuelEnd::elimination) ttk = result.duration * tick_ms;
-                av::sim::DrillHistory(directory).append_duel(session, generation, result.round,
-                                                           bot, won, skipped, reaction, ttk);
-            });
+    sync_duel(duel);
+    poll_history(player.profile_directory);
+    if (duel && duel->phase == av::net::DuelPhase::loading) {
+        if (!duel->loadingMap.empty() && duel->loadingMap != duel->map) {
+            pending_map_outcome_ = {duel->loadId, duel->mapGeneration};
+        } else {
+            pending_map_outcome_.reset();
+        }
+        map_failure_until_ = 0;
+    } else if (pending_map_outcome_) {
+        if (duel && duel->phase != av::net::DuelPhase::complete &&
+            *pending_map_outcome_ == std::pair(duel->loadId, duel->mapGeneration)) {
+            map_failure_until_ = tick_ + 4 * av::net::tickRate;
+        }
+        pending_map_outcome_.reset();
     }
     if (staged_map_ && (!duel || duel->phase != av::net::DuelPhase::loading ||
                         duel->loadId != staged_map_->load_id)) {
+        // A load that falls back keeps the current map and terrain. A same-map
+        // reload has nothing to commit either, so only a real map change moves
+        // the staged terrain into the session.
         if (duel && duel->loadId == staged_map_->load_id && duel->map == staged_map_->name &&
-            staged_map_->terrain) {
+            staged_map_->name != connection_.map && staged_map_->terrain) {
             connection_.map = std::move(staged_map_->name);
             connection_.terrain = std::move(staged_map_->terrain);
         }
@@ -567,7 +817,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         }
     }
     gun_ = loadout_.gun();
-    if (active) {
+    const auto self_it = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
+    const bool local_dead = self_it != snapshot.players.end() &&
+                            self_it->weapon.slot != 0 && self_it->weapon.health == 0;
+    if (active && !local_dead) {
         view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
             settings.pitch_limit,
             av::sim::weapon_sensitivity(gun_, loadout_.weapon(), player.ads, player.scope));
@@ -649,10 +902,11 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             };
             if (!packet.empty()) local->rooms->receive(local_endpoint, packet, tick_, local_time, receive);
             (void)local->rooms->step(tick_, receive);
-        } else if (!packet.empty()) {
+        } else if (socket_ && !packet.empty()) {
             (void)socket_->send(connection_.server, packet);
         }
     }
+    if (audio) audio->set_announcer_volume(player.announcer_volume);
     combat_feedback(audio);
     shot_effects_.expire(seconds());
     const auto active_remote = remote_view();
@@ -746,6 +1000,13 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             !duel_visible(connection_.terrain->projectiles, pose.eye, ray_end);
         audio->positioned(cue, weapon, point, occluded);
     };
+    const auto enemy_fire = [&](std::string_view weapon, const EventPoint& origin,
+                                const EventPoint& direction) {
+        const auto point = vector(origin);
+        const bool occluded = audio->bank().occlusion_enabled() && connection_.terrain &&
+            !duel_visible(connection_.terrain->projectiles, pose.eye, point);
+        audio->enemy_fire(weapon, point, vector(direction), occluded);
+    };
     for (const auto& event : client_.take_events(tick_)) {
         if (event.generation != snapshot.generation) continue;
         if (const auto* shot = std::get_if<ShotEvent>(&event.payload)) {
@@ -756,7 +1017,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
                 auto& heard = enemy_audio_ids_[shot->shot % enemy_audio_ids_.size()];
                 if (heard != shot->shot) {
                     heard = shot->shot;
-                    positioned(Cue::enemy, slot_weapon(int(shot->slot) - 1), shot->origin);
+                    enemy_fire(slot_weapon(int(shot->slot) - 1), shot->origin, shot->direction);
                 }
             }
         } else if (const auto* foley = std::get_if<FoleyEvent>(&event.payload);
@@ -821,6 +1082,7 @@ void OnlineSession::round_audio(DrillAudio& audio, const av::net::Snapshot& snap
         !std::exchange(result_cue_played_, true)) {
         audio.round_cue(duel.result.winner == duel.slot + 1 ? Cue::win : Cue::loss);
     }
+    announcer_.update(snapshot, audio);
 }
 
 av::MapCamera OnlineSession::camera(double fov) const
@@ -1052,25 +1314,56 @@ void OnlineSession::fail_map_load(std::uint32_t load_id)
     }
 }
 
+void OnlineSession::flag_scene(av::net::DuelFlagReason reason)
+{
+    using enum av::net::DuelPhase;
+    const auto& duel = client_.latest().duel;
+    if (!duel || !duel->round || (duel->flags & (1u << duel->slot))
+        || (duel->phase != freeze && duel->phase != fight &&
+            duel->phase != death && duel->phase != result)) return;
+    client_.duel_control(flag_control(reason));
+    pending_flag_ = reason;
+    pending_flag_scene_ = {duel->mapGeneration, duel->round};
+}
+
 std::string OnlineSession::status() const
 {
     using av::net::DuelPhase;
     const auto& snapshot = client_.latest();
-    const auto room = preview() ? std::string("Duel preview") : "Room " + connection_.code;
-    if (!client_.snapshot_count()) return "Connecting | " + room;
-    if (!snapshot.duel) return "PvP | " + room;
+    if (duel_sync_ == DuelSync::reconnecting || duel_sync_ == DuelSync::admitting) {
+        return "Reconnecting";
+    }
+    if (duel_sync_ == DuelSync::finishing) return "Loading results";
+    if (duel_sync_ == DuelSync::expired || client_.status() == av::net::Client::Status::timedOut) {
+        return "Connection lost";
+    }
+    if (!client_.snapshot_count()) return "Connecting";
+    if (!snapshot.duel) return "PvP";
     const auto& duel = *snapshot.duel;
     if (duel.phase == DuelPhase::waiting) {
-        return "Waiting for opponent | " + room;
+        const auto& name = opponent_name_.empty() ? std::string("opponent") : opponent_name_;
+        return std::format("Waiting for {}", name);
     }
-    if (duel.phase == DuelPhase::loading) return "Loading map | " + room;
-    if (duel.phase == DuelPhase::paused) return "Paused | " + room;
+    if (duel.phase == DuelPhase::loading) return "Loading map";
+    if (duel.phase == DuelPhase::paused) {
+        if (duel.deadline > snapshot.tick) {
+            const auto seconds = (duel.deadline - snapshot.tick) * av::sim::tick_seconds;
+            return std::format("Resuming in {:.1f} s", seconds);
+        }
+        return "Paused";
+    }
     const auto you = duel.slot;
     const auto round = duel.sceneLimit > 0
-        ? std::format("Scene {} / {} | {} - {}", duel.round, duel.sceneLimit,
-                      duel.score[you], duel.score[1 - you])
-        : std::format("Scene {} | {} - {}", duel.round, duel.score[you], duel.score[1 - you]);
-    if (duel.phase == DuelPhase::complete) return "Match complete | " + round + " | " + room;
+        ? std::format("Scene {} / {}", duel.round, duel.sceneLimit)
+        : std::format("Scene {}", duel.round);
+    std::string suffix;
+    if (map_failure_until_ > tick_) suffix += " | Map change failed";
+    if (flag_notice_until_ > tick_ && !flag_notice_.empty()) suffix += " | " + flag_notice_;
+    if (duel.votes && (duel.phase == DuelPhase::freeze || duel.phase == DuelPhase::fight)) {
+        const auto votes = static_cast<unsigned>((duel.votes & 1) + ((duel.votes >> 1) & 1));
+        suffix += std::format(" | Skip vote {}/2", votes);
+    }
+    if (duel.phase == DuelPhase::complete) return "Match complete | " + round;
     if (duel.phase == DuelPhase::death || duel.phase == DuelPhase::result) {
         const auto& result = duel.result;
         const auto outcome = result.reason == av::net::DuelEnd::skipped ? "Round skipped" :
@@ -1079,18 +1372,18 @@ std::string OnlineSession::status() const
                              result.winner == you + 1 ? "Round won" : "Round lost";
         auto text = std::format("{} | {} | {:.0f} damage | {:.2f} s", outcome, round,
                                 result.damage[you] / 100.0, result.duration * av::sim::tick_seconds);
-        if (result.reaction[you] != UINT16_MAX) {
+        if (result.reaction[you] != av::net::missingReaction) {
             text += std::format(" | {:.0f} ms reaction",
                                 result.reaction[you] * av::sim::tick_seconds * 1000);
         }
-        return text;
+        return text + suffix;
     }
     if (duel.phase == DuelPhase::freeze) {
         const auto seconds = (duel.deadline > snapshot.tick ? duel.deadline - snapshot.tick : 0) *
                              av::sim::tick_seconds;
-        return std::format("Get ready | {} | {:.1f} s", round, seconds);
+        return std::format("Get ready | {} | {:.1f} s", round, seconds) + suffix;
     }
-    return round + " | " + room;
+    return round + suffix;
 }
 
 }

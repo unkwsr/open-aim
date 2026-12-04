@@ -5,6 +5,8 @@
 #include "../../engine/render/src/map_vfx.hpp"
 #include "../../engine/render/src/shadow_cascades.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <d3dcompiler.h>
 #include <d3d11sdklayers.h>
 #include <doctest/doctest.h>
@@ -241,10 +243,43 @@ TEST_CASE("Map without visual sidecar preserves the pre-section 6 WARP pixels")
     }
     av::agents::GroundShadows shadows(AV_TEST_SOURCE_ROOT);
     av::agents::Instance caster{.position = {.25f, -.5f, -3.55f}};
-    shadows.prepare(context.Get(), av::AgentShadowMode::capsules, {&caster, 1}, {});
-    CHECK(pixels(&shadows).second < unshadowed.second);
     shadows.prepare(context.Get(), av::AgentShadowMode::blob, {&caster, 1}, {});
     CHECK(pixels(&shadows).first == pre_section_6);
+    {
+        aimval::DrillDraw drill_draw(device.Get(), std::filesystem::path(AV_TEST_SOURCE_ROOT));
+        const std::array floor{
+            av::sim::Triangle{av::sim::Vec3{-4, 0, -4}, av::sim::Vec3{4, 0, -4},
+                              av::sim::Vec3{4, 0, 4}},
+            av::sim::Triangle{av::sim::Vec3{-4, 0, -4}, av::sim::Vec3{4, 0, 4},
+                              av::sim::Vec3{-4, 0, 4}},
+        };
+        const av::MapCamera floor_cam{{0, 2.f, 0}, 0, -.78539816f};
+        const auto floor_center = [&](av::AgentShadowMode mode, float caster_y) {
+            av::agents::Instance foot_caster{.position = {0.f, caster_y, -2.f}};
+            drill_draw.prepare_agent_shadows(context.Get(), mode, {&foot_caster, 1}, floor_cam);
+            constexpr float sky[]{.07f, .10f, .13f, 1};
+            context->ClearRenderTargetView(target.Get(), sky);
+            drill_draw.draw(context.Get(), target.Get(), nullptr, size, size, floor_cam, {}, floor,
+                            {}, 0, {}, {}, {}, {}, {}, {}, {}, 1, false);
+            context->OMSetRenderTargets(0, nullptr, nullptr);
+            context->CopyResource(staging.Get(), texture.Get());
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+            const auto* bytes = static_cast<const unsigned char*>(mapped.pData);
+            const unsigned green = bytes[size / 2 * mapped.RowPitch + size / 2 * 4 + 1];
+            context->Unmap(staging.Get(), 0);
+            return green;
+        };
+        const int baseline_green = static_cast<int>(floor_center(av::AgentShadowMode::off, 0.f));
+        CHECK(baseline_green > 50);
+        for (const float height : {0.f, 0.5f}) {
+            const float t = std::clamp((height - .1f) / 1.4f, 0.f, 1.f);
+            const float fade = 1.f - t * t * (3.f - 2.f * t);
+            const int expected = static_cast<int>(std::lround(baseline_green * (1.f - .35f * fade)));
+            const int actual = static_cast<int>(floor_center(av::AgentShadowMode::blob, height));
+            CHECK(std::abs(actual - expected) <= 2);
+        }
+    }
     const auto passes = [&](float x) {
         av::MapCamera camera;
         camera.eye[0] = x;
@@ -401,17 +436,17 @@ TEST_CASE("Scene AA resolves all sample modes, resizes and switches FXAA live")
             CHECK(pixel[2] == 191);
             context->Unmap(readback.Get(), 0);
             context->ClearRenderTargetView(scene.target(), color);
-            scene.finish(context.Get(), target.Get(), 1, .5f);
+            scene.finish(context.Get(), target.Get(), .5f);
             context->OMSetRenderTargets(0, nullptr, nullptr);
             context->CopyResource(readback.Get(), output.Get());
             REQUIRE(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
             pixel = static_cast<const unsigned char *>(mapped.pData);
-            CHECK(pixel[0] > 0);
-            CHECK(pixel[2] < 96);
-            CHECK(int(pixel[2]) - int(pixel[0]) < 20);
+            CHECK(pixel[0] == 32);
+            CHECK(pixel[1] == 64);
+            CHECK(pixel[2] == 96);
             context->Unmap(readback.Get(), 0);
             context->ClearRenderTargetView(scene.target(), color);
-            scene.finish(context.Get(), target.Get(), 1, 1);
+            scene.finish(context.Get(), target.Get(), 1);
             context->OMSetRenderTargets(0, nullptr, nullptr);
             context->CopyResource(readback.Get(), output.Get());
             REQUIRE(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)));

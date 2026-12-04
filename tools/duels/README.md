@@ -9,7 +9,23 @@ node tools/duels/verify-coordinates.mjs
 node tools/duels/draft-setups.mjs ascent
 node tools/duels/draft-setups.mjs --all [--verbose]
 node tools/duels/validate-setups.mjs [map ...]
+node tools/duels/flag-scenes.mjs --scenes ascent.json --flags duel-flags.jsonl
 ```
+
+`flag-scenes.mjs` appends the game server's scene flags to the matching website
+scene `notes` so the Duel editor can review them. It skips duplicate notes and
+leaves every spawn and side field untouched. `--out` writes an aside file and
+`--since` ignores older flags. Tests: `node --test tools/duels/flag-scenes.test.mjs`.
+
+The game server also queues each accepted flag in `duel-flag-outbox`. Run
+`node tools/duels/forward-flags.mjs` with `AIMVAL_FLAG_OUTBOX` set to that
+directory, `AIMVAL_FLAG_ENDPOINT` set to the dashboard's authenticated
+`/internal/duels/` endpoint through the service's loopback connection, and
+`AIMVAL_FLAG_KEY_FILE` set to the dashboard service key file. The forwarder
+checks every five seconds and removes a flag only after the website accepts
+its stable ID. `--once` runs one check for a local fixture or a service timer.
+The client confirms when the server has queued the flag.
+The dashboard's loopback flag route uses `DASHBOARD_DUEL_FLAGS=1`.
 
 `AIMVAL_UPSTREAM` points at the upstream clone (default `<repo>/.upstream/open-aim`).
 

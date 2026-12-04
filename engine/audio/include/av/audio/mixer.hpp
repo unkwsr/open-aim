@@ -8,7 +8,7 @@
 
 namespace av::audio {
 
-enum class VoiceGroup { general, feedback, kill, action, ambience, remote_action };
+enum class VoiceGroup { general, feedback, kill, action, ambience, remote_action, announcer };
 
 class Mixer {
 public:
@@ -18,6 +18,7 @@ public:
     explicit Mixer(bool playback = false);
     ~Mixer();
     void volume(float gain);
+    void channel_gains(float effects, float announcer);
     void listener(glm::vec3 position, glm::vec3 direction);
     bool preload(const std::filesystem::path& path);
     bool play(const std::filesystem::path& path, float gain = 1, float pitch = 1,

@@ -21,5 +21,10 @@
   "ultimate": [88],
   "bigMap": [77],
   "buyMenu": [66],
+  "flagStuck": [112],
+  "flagSeen": [113],
+  "flagAngle": [114],
+  "flagOther": [115],
+  "skipVote": [116],
   "exit": [27]
 }

@@ -146,7 +146,7 @@ Ryan chose to always send the opponent (no server-side hiding) because Duels are
 
 ### D8 Death and scene transition
 
-- Victim: the camera drops to the floor with a roll, the viewmodel falls away, the screen desaturates and darkens, and the killer stays drawn and highlighted.
+- Victim: the camera pulls back and up along a collision-clamped ease-out path with zero roll and full color, pitches slightly down toward the death spot while layering client-only mouse look, hides the viewmodel and bottom HUD while keeping the top score/timer wings and minimap, draws the victim's own KAY/O body falling, and keeps the killer highlighted until the black fade.
 - Combat report on the right of the screen, 1:1 with Valorant's own death screen: the killer's name, agent, weapon and HP and armor left, then damage dealt and damage taken with the hits by head, body and legs shown on the body figure. Build it from the game's own HUD widget, found in the paks with FModel or the CUE4Parse tooling (search widget blueprints for names like `CombatReport`, `DeathRecap`, `KillerInfo` and `Damage`). Copy the widget's anchors, offsets, sizes, fonts, colors and textures from the export instead of eyeballing a screenshot. The same panel shows in every mode where the player can die (the all-modes rule in SPEC.md).
 - The combat report is checked against a reference capture of Valorant's death screen at the same resolution with `tools/render/compare-shots.mjs` style SSIM plus a side by side image Ryan can judge.
 - Killer: KAY/O death animation (or a fall and fade if no death clip can be extracted), kill banner and kill sound.
@@ -202,7 +202,7 @@ Ryan chose to always send the opponent (no server-side hiding) because Duels are
 ### D14 Connection handling
 
 - Network RTT and packet loss next to Client FPS, in every online mode (overnight item M2 defines the measurement).
-- The server owns the session (overnight contract A2): stable seat IDs from the lobby ticket, and the lobby entry stays alive for the whole session, Unlimited and rematch included (today it expires 180 s after start, `lobby.mjs:18`).
+- The server owns the session (overnight contract A2). The lobby ticket identifies a stable seat, and an active session keeps the lobby entry alive. Unlimited sessions and rematches retain the party.
 - If a player drops, the room pauses for up to 60 s, shows "Waiting for <name>" and resumes with a new scene on reconnect, also when the drop happened during freeze. Reconnect uses a short-lived credential bound to the reserved seat and a new UDP connection. After 60 s the session ends with the summary.
 - Leaving ends the session for both, with a summary both can still open.
 - Tests: both players dropping, reconnect from a different endpoint, solo bot teardown, and a telemetry check with injected loss and reordering.

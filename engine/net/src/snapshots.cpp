@@ -1,9 +1,35 @@
 #include "av/net/snapshots.hpp"
+#include <nlohmann/json.hpp>
 
 #include <cmath>
 #include <tuple>
 
 namespace av::net {
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DuelShotStats, fired, hit, counterStrafe, zoneHits)
+
+void to_json(nlohmann::json& json, const DuelResult& result)
+{
+    json = {{"round", result.round}, {"setup", result.setup}, {"winner", result.winner},
+            {"damage", result.damage}, {"reaction", result.reaction}, {"duration", result.duration},
+            {"reason", result.reason}, {"scene", result.scene}, {"shots", result.shots},
+            {"map", result.map}, {"mapGeneration", result.mapGeneration}};
+}
+
+void from_json(const nlohmann::json& json, DuelResult& result)
+{
+    json.at("round").get_to(result.round);
+    json.at("setup").get_to(result.setup);
+    json.at("winner").get_to(result.winner);
+    json.at("damage").get_to(result.damage);
+    json.at("reaction").get_to(result.reaction);
+    json.at("duration").get_to(result.duration);
+    json.at("reason").get_to(result.reason);
+    json.at("scene").get_to(result.scene);
+    json.at("shots").get_to(result.shots);
+    json.at("map").get_to(result.map);
+    json.at("mapGeneration").get_to(result.mapGeneration);
+}
 namespace {
 
 const Snapshot emptySnapshot;
@@ -34,6 +60,22 @@ void write_text(Writer& writer, std::string_view text, std::size_t limit)
     text = text.substr(0, limit);
     writer.put(static_cast<std::uint8_t>(text.size()));
     writer.data.append(text);
+}
+
+bool read_shots(Reader& reader, std::array<DuelShotStats, 2>& shots)
+{
+    for (auto& stats : shots) {
+        std::uint8_t fired = 0, hit = 0, counterStrafe = 0;
+        if (!reader.get(fired) || fired > 1 || !reader.get(hit) || hit > 1
+            || !reader.get(counterStrafe) || counterStrafe > 1) return false;
+        stats.fired = fired != 0;
+        stats.hit = hit != 0;
+        stats.counterStrafe = counterStrafe != 0;
+        for (auto& count : stats.zoneHits) {
+            if (!reader.get(count)) return false;
+        }
+    }
+    return true;
 }
 
 bool read_text(Reader& reader, std::string& text, std::size_t limit)
@@ -125,11 +167,20 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         for (auto value : d.result.damage) writer.put(value);
         for (auto value : d.result.reaction) writer.put(value);
         writer.put(d.result.duration);
+        for (const auto& shots : d.result.shots) {
+            writer.put(static_cast<std::uint8_t>(shots.fired));
+            writer.put(static_cast<std::uint8_t>(shots.hit));
+            writer.put(static_cast<std::uint8_t>(shots.counterStrafe));
+            for (auto value : shots.zoneHits) writer.put(value);
+        }
         writer.put(static_cast<std::uint8_t>(d.paused));
         writer.put(d.votes);
         writer.put(d.flags);
+        writer.put(d.flagFailures);
         writer.put(static_cast<std::uint8_t>(d.result.reason));
         write_text(writer, d.result.scene, maxDuelSceneId);
+        write_text(writer, d.result.map, maxDuelMapId);
+        writer.put(d.result.mapGeneration);
         writer.put(d.mapGeneration);
         writer.put(d.loadId);
         writer.put(d.sceneLimit);
@@ -212,10 +263,14 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             || !body.get(d.result.damage[0]) || !body.get(d.result.damage[1])
             || !body.get(d.result.reaction[0]) || !body.get(d.result.reaction[1])
             || !body.get(d.result.duration)
+            || !read_shots(body, d.result.shots)
             || !body.get(paused) || paused > 1
             || !body.get(d.votes) || d.votes > 3 || !body.get(d.flags) || d.flags > 3
-            || !body.get(reason) || reason > static_cast<std::uint8_t>(DuelEnd::skipped)
+            || !body.get(d.flagFailures) || d.flagFailures > 3
+            || !body.get(reason) || reason > static_cast<std::uint8_t>(DuelEnd::abandoned)
             || !read_text(body, d.result.scene, maxDuelSceneId)
+            || !read_text(body, d.result.map, maxDuelMapId)
+            || !body.get(d.result.mapGeneration)
             || !body.get(d.mapGeneration) || !body.get(d.loadId) || !body.get(d.sceneLimit)
             || !body.get(d.deathTick) || !body.get(d.nextFreeze)
             || !read_text(body, d.map, maxDuelMapId)

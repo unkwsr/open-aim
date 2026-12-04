@@ -106,12 +106,15 @@ request registers two derived seat keys in host and guest order. Each
 credential has its own nonce and is redeemed at most once, including when
 multiple credentials are requested in the same second.
 
-The AV3 `roomSessionStatus` helper returns `{ active, mapGeneration, seats }`
+The AV3 `roomSessionStatus` helper returns
+`{ active, mapGeneration, seats, sceneCount, reservationTicks }`
 with `{ wins, losses, draws }` in registered seat order. Map generation starts
 at 1 after the first load and advances on each map load. Scene changes on the
 same map keep the current generation. The counters describe completed scenes
 only, and are accumulated by the game server. `endRoomSession` returns the
-same report after ending play. Update the game server and lobby together.
+same report after ending play. `reservationTicks` is null while no admission
+deadline applies. `roomSessionScene` reads an indexed record for the lobby's
+authenticated session results path. Update the game server and lobby together.
 
 `loadRoomMap({ host, port, secret, room, map })` queues a Duel map change at the
 next scene boundary. The client stages its collision and render assets and
@@ -121,7 +124,7 @@ failed load resumes the previous map.
 
 Game packets use raw UDP with authenticated headers and a source-bound handshake.
 The wire format has no encryption or protection against a party that observes
-the entire game handshake. Use matching AV8 server and netbot builds. The lobby
+the entire game handshake. Use matching AV12 server and netbot builds. The lobby
 admin protocol is AV3.
 
 ## Duel scene feed
@@ -181,8 +184,8 @@ Run the server from a working directory containing `data/rulesets/` and
 approved file is absent. Setup edits take effect after the cached map reloads.
 The server appends results to `duel-history.jsonl` in its working directory.
 Each entry records the room, map, setup ID, score, damage in hundredths of a
-point, and fight and reaction times in 128 Hz ticks. Reaction value 65535
-means the player had no recorded shot after first sight.
+point, and fight and reaction times in 128 Hz ticks. Reaction value 4294967295
+means the first shot had no preceding sight event.
 
 From the same data directory, run `aimval_bot --join CODE --rank radiant
 --seed 42`. It needs curl on PATH and reads the profiles in

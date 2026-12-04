@@ -21,6 +21,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <random>
 #include <stdexcept>
 
@@ -39,6 +40,7 @@ constexpr float control_height = 32;
 std::wstring duel_lobby_override;
 bool capture_duel_panel{};
 bool capture_combat_report_fixture{};
+bool capture_duel_summary_fixture{};
 std::optional<std::array<int, 2>> menu_capture_size;
 
 ImVec4 ink(COLORREF value)
@@ -149,6 +151,63 @@ void Menus::configure_combat_report_fixture(bool enabled)
     capture_combat_report_fixture = enabled;
 }
 
+void Menus::configure_duel_summary_fixture(bool enabled)
+{
+    capture_duel_summary_fixture = enabled;
+}
+
+namespace {
+
+av::sim::DuelSessionSummary duel_summary_fixture()
+{
+    av::sim::DuelSessionSummary summary;
+    summary.session = "fixture";
+    summary.map = "ascent";
+    summary.opponent = "Rival";
+    summary.scenes = 6;
+    summary.wins = 4;
+    summary.losses = 1;
+    summary.draws = 1;
+    summary.skipped = 0;
+    summary.damageDealt = 52000;
+    summary.damageTaken = 31000;
+    summary.hits = {9, 24, 5};
+    summary.reactionMs = 198;
+    summary.timeToKillMs = 438;
+    summary.firstShotAccuracy = 0.67;
+    summary.counterStrafeRate = 0.5;
+    constexpr std::array outcomes{av::sim::DuelOutcome::elimination,
+                                  av::sim::DuelOutcome::elimination,
+                                  av::sim::DuelOutcome::timeout,
+                                  av::sim::DuelOutcome::elimination,
+                                  av::sim::DuelOutcome::elimination,
+                                  av::sim::DuelOutcome::elimination};
+    for (std::size_t i = 0; i < outcomes.size(); ++i) {
+        av::sim::DuelSceneRecord round;
+        round.session = summary.session;
+        round.mapGeneration = 1;
+        round.scene = static_cast<std::uint32_t>(i + 1);
+        round.sceneId = std::format("ascent-{}", i + 1);
+        round.map = summary.map;
+        round.opponent = summary.opponent;
+        round.won = outcomes[i] == av::sim::DuelOutcome::elimination && i != 1;
+        round.outcome = outcomes[i];
+        round.damageDealt = 8500 + static_cast<std::int64_t>(i) * 400;
+        round.damageTaken = 4200 + static_cast<std::int64_t>(i) * 250;
+        round.hits = {1 + static_cast<std::int64_t>(i % 3),
+                      3 + static_cast<std::int64_t>(i % 4),
+                      static_cast<std::int64_t>(i % 2)};
+        round.reactionMs = 170.0 + static_cast<double>(i) * 15;
+        round.timeToKillMs = 380.0 + static_cast<double>(i) * 30;
+        round.firstShotHit = i % 3 != 1;
+        round.counterStrafe = i % 2 == 0;
+        summary.rounds.push_back(std::move(round));
+    }
+    return summary;
+}
+
+}
+
 Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::path file,
              PlayerSettings settings, Screen initial, int initial_tab, bool use_rml,
              std::optional<std::string> movement_ruleset)
@@ -172,6 +231,9 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     if (capture_combat_report_fixture) {
         combat_report_ = combat_report_fixture();
+    }
+    if (capture_duel_summary_fixture) {
+        duel_summary_ = duel_summary_fixture();
     }
     if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
             return settings_.duel_weapon == "random-" + tier.first ||
@@ -246,7 +308,7 @@ bool Menus::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
     if (!open() && overlay_visible) {
         if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
             if (!(lp & (1 << 30))) {
-                match_request_ = MatchOverlayAction::resume;
+                request_match_overlay(MatchOverlayAction::resume);
             }
             return true;
         }
@@ -418,9 +480,28 @@ void Menus::close_match_overlay()
     clear_match_messages();
 }
 
-MatchOverlayAction Menus::poll_match_overlay()
+void Menus::request_match_overlay(MatchOverlayAction action, std::string map)
 {
-    return match_request_.exchange(MatchOverlayAction::none);
+    std::lock_guard lock(match_message_mutex_);
+    match_request_ = {action, std::move(map)};
+}
+
+MatchOverlayRequest Menus::poll_match_overlay()
+{
+    std::lock_guard lock(match_message_mutex_);
+    return std::exchange(match_request_, {});
+}
+
+void Menus::set_match_controls(MatchOverlayControls value)
+{
+    std::lock_guard lock(match_message_mutex_);
+    match_controls_ = std::move(value);
+}
+
+MatchOverlayControls Menus::match_controls()
+{
+    std::lock_guard lock(match_message_mutex_);
+    return match_controls_;
 }
 
 void Menus::open_match_settings()
@@ -485,14 +566,50 @@ void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
     ImGui::TextUnformatted("Match");
     ImGui::Spacing();
     if (ImGui::Button("Resume", {260, 36})) {
-        match_request_ = MatchOverlayAction::resume;
+        request_match_overlay(MatchOverlayAction::resume);
     }
     if (ImGui::Button("Settings", {260, 36})) {
-        match_request_ = MatchOverlayAction::settings;
+        request_match_overlay(MatchOverlayAction::settings);
     }
     if (ImGui::Button("Leave", {260, 36})) {
-        match_request_ = MatchOverlayAction::leave;
+        request_match_overlay(MatchOverlayAction::leave);
     }
+    const auto controls = match_controls();
+    if (controls.duel) {
+        if (ImGui::Button("Vote to skip", {260, 36})) request_match_overlay(MatchOverlayAction::skip);
+        if (ImGui::BeginCombo("Flag scene", "Choose reason")) {
+            for (const auto& [label, action] : {
+                std::pair{"Stuck spawn", MatchOverlayAction::flag_stuck},
+                std::pair{"Seen at spawn", MatchOverlayAction::flag_seen},
+                std::pair{"Unfair angle", MatchOverlayAction::flag_angle},
+                std::pair{"Other", MatchOverlayAction::flag_other}}) {
+                if (ImGui::Selectable(label)) request_match_overlay(action);
+            }
+            ImGui::EndCombo();
+        }
+    }
+    if (controls.host) {
+        if (ImGui::Button(controls.paused ? "Resume match" : "Pause match", {260, 36}))
+            request_match_overlay(controls.paused ? MatchOverlayAction::unpause : MatchOverlayAction::pause);
+        if (ImGui::BeginCombo("Map", match_map_selection_ == "random"
+                                     ? "Random" : map_name(match_map_selection_))) {
+            if (ImGui::Selectable("Random", match_map_selection_ == "random"))
+                match_map_selection_ = "random";
+            for (const auto id : av::sim::upstream_map_ids()) {
+                if (id != controls.map && ImGui::Selectable(map_name(std::string(id)),
+                                                             match_map_selection_ == id))
+                    match_map_selection_ = id;
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::Button("Change map", {260, 36}))
+            request_match_overlay(MatchOverlayAction::change_map, match_map_selection_);
+        if (ImGui::Button("Back to lobby", {260, 36}))
+            request_match_overlay(MatchOverlayAction::back_to_lobby);
+        if (ImGui::Button("End session", {260, 36}))
+            request_match_overlay(MatchOverlayAction::end_session);
+    }
+    if (!controls.status.empty()) ImGui::TextUnformatted(controls.status.c_str());
     ImGui::End();
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -901,6 +1018,7 @@ void Menus::poll_duel_panel()
         duel_list_failed_ = result.list.is_null();
         duel_list_ = std::move(result.list);
         if (result.stats) duel_stats_ = *result.stats;
+        duel_history_ = std::move(result.history);
         if (player_screens_) player_screens_->invalidate_duel_panel();
     }
     const auto window = static_cast<HWND>(window_);
@@ -921,7 +1039,9 @@ void Menus::poll_duel_panel()
         }
         if (!profile.empty()) {
             try {
-                update.stats = av::sim::DrillHistory(profile).duel_stats();
+                av::sim::DrillHistory history(profile);
+                update.stats = history.duel_stats();
+                update.history = history.duel_history(8);
             } catch (const std::exception&) {
                 // A local history failure does not hide the lobby response.
             }
@@ -934,6 +1054,33 @@ void Menus::copy_match_code(bool invite)
 {
     const auto& code = party_state.at("code").get_ref<const std::string&>();
     ImGui::SetClipboardText((invite ? "aimval://join/" + code : code).c_str());
+}
+
+void Menus::open_duel_history(std::size_t index)
+{
+    if (index >= duel_history_.size() || settings_.profile_directory.empty()) return;
+    try {
+        auto summary = av::sim::DrillHistory(settings_.profile_directory)
+                           .duel_session(duel_history_[index].session);
+        if (summary) {
+            duel_summary_ = std::move(summary);
+            set_screen(Screen::duel_summary);
+        }
+    } catch (const std::exception& failure) {
+        error(failure.what());
+    }
+}
+
+void Menus::close_duel_summary(bool rematch)
+{
+    duel_rematch_pending = rematch && !party_state.is_null();
+    if (party_state.is_null()) {
+        set_screen(Screen::drills);
+        return;
+    }
+    party_command = {{"op", "poll"}, {"code", party_state.at("code")},
+                     {"ticket", party_state.at("ticket")}};
+    set_screen(Screen::duel_lobby);
 }
 
 MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool reflex_available)
@@ -968,6 +1115,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         : screen_ == Screen::agent_picker ? "Pick your agent"
         : screen_ == Screen::pause ? "Paused"
         : screen_ == Screen::results ? "Results"
+        : screen_ == Screen::duel_summary ? "Duel summary"
         : screen_ == Screen::online ? "Online"
         : screen_ == Screen::servers ? "Servers"
         : screen_ == Screen::duel_lobby ? "Duel lobby"
@@ -987,6 +1135,13 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
     MenuAction action{};
     switch (screen_) {
     case Screen::drills:
+        poll_duel_panel();
+        for (std::size_t i = 0; i < duel_history_.size(); ++i) {
+            const auto& history = duel_history_[i];
+            ImGui::PushID(static_cast<int>(i));
+            if (button(("Duel on " + history.map).c_str(), 140)) open_duel_history(i);
+            ImGui::PopID();
+        }
         if (button("Online")) {
             error({});
             set_screen(Screen::online);
@@ -1157,6 +1312,42 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         if (button("Drills") || esc) {
             action = MenuAction::leave;
         }
+        break;
+    case Screen::duel_summary:
+        if (duel_summary_) {
+            const auto ms = [](std::optional<double> value) {
+                return value ? std::format("{:.0f} ms", *value) : std::string("-");
+            };
+            const auto percent = [](std::optional<double> value) {
+                return value ? std::format("{:.0f}%", *value * 100) : std::string("-");
+            };
+            ImGui::Text("%s   %s",
+                        duel_summary_->map.empty() ? "Duel" : map_name(duel_summary_->map),
+                        duel_summary_->opponent.c_str());
+            ImGui::Text("Scenes %lld   Won %lld   Lost %lld   Skipped %lld",
+                        static_cast<long long>(duel_summary_->scenes),
+                        static_cast<long long>(duel_summary_->wins),
+                        static_cast<long long>(duel_summary_->losses),
+                        static_cast<long long>(duel_summary_->skipped));
+            ImGui::Text("Reaction %s   Time to kill %s",
+                        ms(duel_summary_->reactionMs).c_str(),
+                        ms(duel_summary_->timeToKillMs).c_str());
+            ImGui::Text("First shot %s   Counter strafe %s",
+                        percent(duel_summary_->firstShotAccuracy).c_str(),
+                        percent(duel_summary_->counterStrafeRate).c_str());
+            ImGui::Text("Damage dealt %.0f   Damage taken %.0f",
+                        duel_summary_->damageDealt / 100.0, duel_summary_->damageTaken / 100.0);
+            ImGui::Text("Hits %lld head / %lld body / %lld legs",
+                        static_cast<long long>(duel_summary_->hits[0]),
+                        static_cast<long long>(duel_summary_->hits[1]),
+                        static_cast<long long>(duel_summary_->hits[2]));
+        }
+        if (!party_state.is_null()) {
+            if (button("Rematch", 160, true)) close_duel_summary(true);
+            ImGui::SameLine();
+        }
+        if (button(party_state.is_null() ? "Back to menu" : "Back to lobby", 160) || esc)
+            close_duel_summary();
         break;
     case Screen::collection:
         if (button("Back") || esc) {

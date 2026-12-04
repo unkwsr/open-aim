@@ -103,6 +103,7 @@ const char* document_name(Screen screen)
     case Screen::duel_setups: return "ui/screens/duel_setups.rml";
     case Screen::combat_report: return "ui/screens/combat_report.rml";
     case Screen::match_overlay: return "ui/screens/match_overlay.rml";
+    case Screen::duel_summary: return "ui/screens/duel_summary.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
     }
 }
@@ -181,6 +182,73 @@ void PlayerScreens::update_combat_report()
             std::lround(opp.damage_taken));
     }
     set_text(document_, "cr-body", rows);
+}
+
+void PlayerScreens::update_duel_summary()
+{
+    const auto& summary = menus_.duel_summary_;
+    if (!document_ || !summary) return;
+    const bool in_party = !menus_.party_state.is_null();
+    document_->GetElementById("summary-rematch")->SetProperty("display", in_party ? "block" : "none");
+    set_text(document_, "summary-leave", in_party ? "Back to lobby" : "Back to menu");
+    const auto ms = [](std::optional<double> value) {
+        return value ? std::format("{:.0f} ms", *value) : std::string("-");
+    };
+    const auto percent = [](std::optional<double> value) {
+        return value ? std::format("{:.0f}%", *value * 100) : std::string("-");
+    };
+    const auto yes_no = [](std::optional<bool> value) {
+        if (!value) return std::string("-");
+        return *value ? std::string("Yes") : std::string("No");
+    };
+    set_text(document_, "summary-score", std::format("{} - {}", summary->wins, summary->losses));
+    set_text(document_, "summary-map",
+             markup(summary->map.empty() ? "Duel" : menus_.map_name(summary->map)));
+    set_text(document_, "summary-opponent", markup(summary->opponent));
+    set_text(document_, "summary-scenes", std::format("{}", summary->scenes));
+    set_text(document_, "summary-won", std::format("{}", summary->wins));
+    set_text(document_, "summary-lost", std::format("{}", summary->losses));
+    set_text(document_, "summary-skipped", std::format("{}", summary->skipped));
+    set_text(document_, "summary-reaction", ms(summary->reactionMs));
+    set_text(document_, "summary-ttk", ms(summary->timeToKillMs));
+    set_text(document_, "summary-first-shot", percent(summary->firstShotAccuracy));
+    set_text(document_, "summary-counter-strafe", percent(summary->counterStrafeRate));
+    set_text(document_, "summary-damage-dealt", std::format("{:.0f}", summary->damageDealt / 100.0));
+    set_text(document_, "summary-damage-taken", std::format("{:.0f}", summary->damageTaken / 100.0));
+    set_text(document_, "summary-hits", std::format("{} / {} / {}", summary->hits[0],
+                                                   summary->hits[1], summary->hits[2]));
+    set_text(document_, "summary-win-rate",
+             summary->scenes ? std::format("{:.0f}%", 100.0 * summary->wins / summary->scenes)
+                             : std::string("-"));
+    std::string rows;
+    for (const auto& round : summary->rounds) {
+        const auto result = round.skipped ? std::string("Skipped")
+            : round.won ? std::string("Won")
+            : round.outcome == av::sim::DuelOutcome::timeout ? std::string("Draw")
+            : round.outcome == av::sim::DuelOutcome::trade ? std::string("Trade")
+            : round.outcome == av::sim::DuelOutcome::abandoned ? std::string("Abandoned")
+            : std::string("Lost");
+        const auto result_class = round.won ? "es-green"
+            : round.skipped || round.outcome == av::sim::DuelOutcome::timeout ? "es-muted"
+            : "es-red-2";
+        const auto scene = !round.sceneId.empty() ? markup(round.sceneId)
+            : std::format("Scene {}", round.scene);
+        rows += std::format(
+            "<div class='summary-round-row es-line'><span>{}</span>"
+            "<span class='{}'>{}</span><span>{}</span><span>{}</span>"
+            "<span>{}</span><span>{}</span><span>{}</span></div>",
+            scene, result_class, result,
+            round.skipped ? std::string("-")
+                : std::format("{:.0f}/{:.0f}", round.damageDealt / 100.0,
+                              round.damageTaken / 100.0),
+            round.skipped ? std::string("-") : ms(round.reactionMs),
+            round.skipped ? std::string("-") : ms(round.timeToKillMs),
+            round.skipped ? std::string("-") : yes_no(round.firstShotHit),
+            round.skipped ? std::string("-") : yes_no(round.counterStrafe));
+    }
+    set_text(document_, "summary-rounds",
+             rows.empty() ? "<div class='duel-panel-empty es-muted'>No scenes recorded</div>"
+                          : rows);
 }
 
 void PlayerScreens::set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml)
@@ -729,6 +797,9 @@ void PlayerScreens::update_duel_panel()
     const auto ms = [](std::optional<double> value) {
         return value ? std::format("{:.0f}", *value) : std::string("-");
     };
+    const auto percent = [](std::optional<double> value) {
+        return value ? std::format("{:.0f}%", *value * 100) : std::string("-");
+    };
     stat("Scenes", [](const auto& s) { return s.scenes; });
     stat("Won", [](const auto& s) { return s.won; });
     stat("Win rate", [](const auto& s) {
@@ -736,6 +807,37 @@ void PlayerScreens::update_duel_panel()
     });
     stat("Reaction (ms)", [&](const auto& s) { return ms(s.reactionMs); });
     stat("Time to kill (ms)", [&](const auto& s) { return ms(s.timeToKillMs); });
+    stat("First shot", [&](const auto& s) { return percent(s.firstShotAccuracy); });
+    stat("Counter strafe", [&](const auto& s) { return percent(s.counterStrafeRate); });
+
+    std::string history;
+    for (std::size_t i = 0; i < menus_.duel_history_.size(); ++i) {
+        const auto& record = menus_.duel_history_[i];
+        const auto opponent = record.opponent.empty()
+            ? (record.bot ? std::string("Bot") : std::string("Opponent")) : record.opponent;
+        const auto result = record.skipped ? std::string("Skipped")
+            : record.won ? std::string("Won")
+            : record.outcome == av::sim::DuelOutcome::timeout ? std::string("Draw")
+            : record.outcome == av::sim::DuelOutcome::trade ? std::string("Trade")
+            : record.outcome == av::sim::DuelOutcome::abandoned ? std::string("Abandoned")
+            : std::string("Lost");
+        const auto result_class = record.won ? "es-green"
+            : record.skipped || record.outcome == av::sim::DuelOutcome::timeout ? "es-muted"
+            : "es-red-2";
+        const auto scene = record.sceneId.empty()
+            ? std::format("Scene {}", record.scene) : record.sceneId;
+        history += std::format(
+            "<button class='duel-panel-history-row es-line' action='open-duel-history' index='{}'>"
+            "<span class='duel-panel-history-result {}'>{}</span>"
+            "<span class='duel-panel-history-meta'>{}</span>"
+            "<span class='duel-panel-history-scene es-muted'>{}</span></button>",
+            i, result_class, result,
+            markup(record.map.empty() ? "Duel" : menus_.map_name(record.map)),
+            markup(opponent), markup(scene));
+    }
+    if (history.empty()) {
+        history = "<div class='duel-panel-empty es-muted'>No Duel scenes yet</div>";
+    }
 
     std::string board;
     const auto leaderboard = result.find("leaderboard");
@@ -769,7 +871,8 @@ void PlayerScreens::update_duel_panel()
     };
     update(0, "panel-lobbies", std::move(lobbies));
     update(1, "panel-stats", std::move(stats));
-    update(2, "panel-leaderboard", std::move(board));
+    update(2, "panel-history", std::move(history));
+    update(3, "panel-leaderboard", std::move(board));
 }
 
 void PlayerScreens::update_content()
@@ -842,6 +945,10 @@ void PlayerScreens::update_content()
     }
     if (screen_ == Screen::combat_report) {
         update_combat_report();
+        return;
+    }
+    if (screen_ == Screen::duel_summary) {
+        update_duel_summary();
         return;
     }
 
@@ -1011,6 +1118,8 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             action_ = MenuAction::resume;
         } else if (screen == Screen::results) {
             action_ = MenuAction::leave;
+        } else if (screen == Screen::duel_summary) {
+            menus_.close_duel_summary();
         } else if (screen == Screen::collection) {
             menus_.set_screen(Screen::drills);
         } else if (screen == Screen::creator || screen == Screen::online) {
@@ -1024,6 +1133,30 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         } else if (screen == Screen::settings) {
             menus_.return_from_settings();
         }
+    }
+    if (screen == Screen::match_overlay) {
+        const auto controls = menus_.match_controls();
+        auto* scene = document_->GetElementById("overlay-scene");
+        scene->SetProperty("display", controls.duel ? "flex" : "none");
+        auto* host = document_->GetElementById("overlay-host");
+        host->SetProperty("display", controls.host ? "flex" : "none");
+        if (controls.host) {
+            set_text(document_, "overlay-pause", controls.paused ? "Resume match" : "Pause match");
+            auto* maps = static_cast<Rml::ElementFormControlSelect*>(document_->GetElementById("overlay-map"));
+            if (maps->GetAttribute<Rml::String>("current-map", "-") != controls.map) {
+                maps->SetAttribute("current-map", controls.map);
+                maps->RemoveAll();
+                maps->Add("Random", "random");
+                for (const auto id : av::sim::upstream_map_ids()) {
+                    if (id != controls.map) maps->Add(markup(menus_.map_name(std::string(id))),
+                                                       std::string(id));
+                }
+                maps->SetValue("random");
+            }
+        }
+        auto* status = document_->GetElementById("overlay-status");
+        status->SetProperty("display", controls.status.empty() ? "none" : "block");
+        set_text(document_, "overlay-status", markup(controls.status));
     }
     if (screen == Screen::combat_report) {
         if (auto* panel = document_->GetElementById("combat-report-panel"))
@@ -1165,6 +1298,14 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 {
     const auto action = element->GetAttribute<Rml::String>("action", {});
     const int index = element->GetAttribute<int>("index", -1);
+    if (action == "summary-leave" || action == "summary-rematch") {
+        menus_.close_duel_summary(action == "summary-rematch");
+        return;
+    }
+    if (action == "open-duel-history" && index >= 0) {
+        menus_.open_duel_history(static_cast<std::size_t>(index));
+        return;
+    }
     if (action == "creator-map" && event) {
         handle_creator_map(*event);
         return;
@@ -1292,6 +1433,25 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
         menus_.request_match_overlay(MatchOverlayAction::settings);
     } else if (action == "overlay-leave") {
         menus_.request_match_overlay(MatchOverlayAction::leave);
+    } else if (action == "overlay-pause") {
+        menus_.request_match_overlay(menus_.match_controls().paused
+            ? MatchOverlayAction::unpause : MatchOverlayAction::pause);
+    } else if (action == "overlay-map") {
+        auto* maps = static_cast<Rml::ElementFormControl*>(document_->GetElementById("overlay-map"));
+        menus_.request_match_overlay(MatchOverlayAction::change_map, maps->GetValue());
+    } else if (action == "overlay-lobby") {
+        menus_.request_match_overlay(MatchOverlayAction::back_to_lobby);
+    } else if (action == "overlay-end") {
+        menus_.request_match_overlay(MatchOverlayAction::end_session);
+    } else if (action == "overlay-skip") {
+        menus_.request_match_overlay(MatchOverlayAction::skip);
+    } else if (action == "overlay-flag") {
+        auto* reason = static_cast<Rml::ElementFormControl*>(document_->GetElementById("overlay-flag"));
+        const auto value = reason->GetValue();
+        const auto command = value == "stuck" ? MatchOverlayAction::flag_stuck :
+            value == "seen" ? MatchOverlayAction::flag_seen :
+            value == "angle" ? MatchOverlayAction::flag_angle : MatchOverlayAction::flag_other;
+        menus_.request_match_overlay(command);
     } else if (action == "resume") {
         action_ = MenuAction::resume;
     } else if (action == "finish") {

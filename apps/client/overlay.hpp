@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 #include <cmath>
 #include <optional>
@@ -42,7 +44,47 @@ struct OverlayNetworkStats {
     std::optional<double> packet_loss_percent;
     bool show_rtt = false;
     bool show_packet_loss = false;
+    std::string room_code;
 };
+
+struct OverlayBox {
+    float x0{};
+    float y0{};
+    float x1{};
+    float y1{};
+};
+
+struct OverlayRowLayout {
+    OverlayBox fps;
+    std::optional<OverlayBox> rtt;
+    std::optional<OverlayBox> loss;
+    std::optional<OverlayBox> room;
+};
+
+// Computes top-row stat boxes left-to-right and an optional right-aligned room box.
+[[nodiscard]] inline OverlayRowLayout overlay_row_layout(
+    std::array<float, 3> widths, bool show_rtt, bool show_loss,
+    float room_width, float screen_w, float scale) noexcept
+{
+    OverlayRowLayout out;
+    const float height = 32.f * scale;
+    const float pad_x = 8.f * scale;
+    const float gap = 6.f * scale;
+    float left = 4.f * scale;
+    const auto place = [&](float text_width) {
+        const OverlayBox box{left, 0.f, left + text_width + pad_x, height};
+        left = box.x1 + gap;
+        return box;
+    };
+    out.fps = place(widths[0]);
+    if (show_rtt) out.rtt = place(widths[1]);
+    if (show_loss) out.loss = place(widths[2]);
+    if (room_width > 0.f) {
+        const float right = screen_w - 4.f * scale;
+        out.room = OverlayBox{right - (room_width + pad_x), 0.f, right, height};
+    }
+    return out;
+}
 
 class Overlay {
 public:

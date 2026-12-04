@@ -80,7 +80,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | Open Duel lobbies list | N/A (no room) | N/A (no room list for Creator play) | N/A (solo room uses a bot) | Shared | N/A (PvP rooms use the Online menu) |
 | Duel scene stats | N/A (uses drill stats) | N/A (uses drill stats) | Shared | Shared | N/A (no Duel scenes) |
 | Duel leaderboard standings | N/A (no online match) | N/A (no online match) | N/A (bot matches do not rank) | Shared | N/A (no Duel results) |
-| Local Duel scene history recording | N/A (uses drill history) | N/A (uses drill history) | Shared | Shared | N/A (no Duel scenes) |
+| Local Duel scene history and session summary | N/A (uses drill history) | N/A (uses drill history) | Shared | Shared, with seat-scoped result recovery | N/A (no Duel scenes) |
 
 ## In-match presentation
 
@@ -103,12 +103,12 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Death combat report panel | Shared (end-round deaths) | Shared (end-round deaths) | Shared | Shared | Shared |
 | Positioned enemy gunfire, movement, land and reload | Shared (provisional values, shooter actors) | Shared (provisional values, shooter actors) | Shared (provisional values) | Shared (provisional values) | Shared (provisional values) |
 | Duel countdown, fight, win and loss cues | N/A (no Duel scene) | N/A (no Duel scene) | Routed (official clips pending) | Routed (official clips pending) | N/A (no Duel scene) |
-| Duel announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9 step 21) | Missing (D9 step 21) | N/A (no Duel scene) |
-| Duel opponent animations and visible third-person weapons | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D5) | Missing (D5) | N/A (no Duel scene) |
+| Duel announcer | N/A (no Duel scene) | N/A (no Duel scene) | Optional local clips | Optional local clips | N/A (no Duel scene) |
+| Duel opponent animations and visible third-person weapons | N/A (no Duel scene) | N/A (no Duel scene) | Shared, source clip coverage pending | Shared, local skin with stock fallback | Shared, local skin with stock fallback |
 | Duel minimap sight filter and scene spawn pulses | N/A (no Duel scene) | N/A (no Duel scene) | Shared | Shared | N/A (no Duel scene) |
-| Duel host overlay, change map, pause/resume and end session | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D11) | Missing (D11) | N/A (no Duel scene) |
-| Duel scene flags and skip vote | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D12) | Missing (D12) | N/A (no Duel scene) |
-| Duel reconnect and leave summary | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D14) | Missing (D14) | N/A (no Duel scene) |
+| Duel host overlay, change map, pause/resume and end session | N/A (no Duel scene) | N/A (no Duel scene) | Shared | Shared | N/A (no Duel scene) |
+| Duel scene flags and skip vote | N/A (no Duel scene) | N/A (no Duel scene) | Shared in server rooms | Shared, website rollout pending | N/A (no Duel scene) |
+| Duel reconnect and leave summary | N/A (no Duel scene) | N/A (no Duel scene) | Reserved seats in party rooms | Shared | Connection timeout and leave |
 | In-match Settings access | Shared | Shared | Shared Escape overlay | Shared Escape overlay | Shared Escape overlay |
 | Network buffering | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Valorant lighting for maps and first-person models | Shared | Shared | Shared | Shared | Shared |
