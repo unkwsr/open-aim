@@ -10,6 +10,7 @@
 
 #include "av/core/clock.hpp"
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
 #include "av/input/raw_input.hpp"
 #include "av/render/d3d11_renderer.hpp"
 #include "crosshair.hpp"
@@ -1206,8 +1207,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
-            // Drills retain the opening weapon's kill-banner family.
-            frame.kill_skin = drill_skin.id;
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
@@ -1297,8 +1296,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         });
                         if (quit_during_load) break;
                         online->stage_map(attempted_online_load, staged_online_name, std::move(terrain));
-                    } catch (const std::exception&) {
+                    } catch (const std::exception& error) {
                         staged_online_map.reset();
+                        online->fail_map_load(attempted_online_load);
+                        av::log(av::LogLevel::warning, error.what());
                     }
                     if (options.threaded) render_thread.emplace(settings.lag, draw, id - 1);
                     continue;
@@ -1330,7 +1331,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.weapon = online->weapon_view(alpha);
             const auto remote = ready ? online->remote_view() : std::nullopt;
             presentation.emplace(online->presentation(frame.map_camera, remote));
-            frame.kill_skin = slot_skins[presentation->slot].id;
             if (remote) {
                 frame.remote_view = remote->time;
                 const auto& p = remote->player;
@@ -1361,6 +1361,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& p = *presentation;
             frame.viewmodel = slot_viewmodels[p.slot];
             active_skin = slot_skins[p.slot].id;
+            frame.kill_skin = active_skin;
             frame.hud = p.crosshair;
             frame.ingame_hud = std::move(presentation->hud);
             if (p.effects) {

@@ -47,7 +47,11 @@ public:
     void receive(std::string_view packet, Tick localTick);
     [[nodiscard]] std::string leave();
     [[nodiscard]] std::vector<RoomEvent> take_events(Tick localTick);
-    void map_ready(std::uint32_t loadId) { readyLoad_ = loadId; }
+    void map_ready(std::uint32_t loadId, bool success = true)
+    {
+        readyLoad_ = loadId;
+        mapLoadResult_ = success ? DuelControl::mapReady : DuelControl::mapFailed;
+    }
     void duel_control(DuelControl command);
 
     [[nodiscard]] Status status() const { return status_; }
@@ -115,6 +119,7 @@ private:
     MoveBatch batch_;
     std::optional<std::pair<std::uint32_t, DuelControl>> duelControl_;
     std::uint32_t readyLoad_ = 0;
+    DuelControl mapLoadResult_ = DuelControl::none;
     std::deque<PredictedMove> pending_;
     PlayerState predicted_;
     sim::Vec3 correction_{};

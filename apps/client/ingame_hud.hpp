@@ -49,7 +49,7 @@ struct IngameHudData {
     double timer_seconds{};
     int left_score{};
     int right_score{};
-    bool show_scores{true};
+    bool show_scores{};
 
     av::sim::AgentId agent{av::sim::AgentId::none};
     bool abilities_enabled{};
