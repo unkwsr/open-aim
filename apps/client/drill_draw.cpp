@@ -316,7 +316,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
                      std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
                      const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
-                     bool ssao)
+                     bool ssao, bool map_shadows_bound)
 {
     const bool mapped = depth != nullptr;
     if (!depth) {
@@ -388,7 +388,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         draw_geometry(context, target, depth, width, height, camera, false, ssao && !mapped);
     }
     agents_.draw(context, target, depth, width, height, camera, environment, mapped, seconds,
-                 agents, anisotropy, &ground_shadows_);
+                 agents, anisotropy, &ground_shadows_, map_shadows_bound);
 
     mesh_.clear();
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};

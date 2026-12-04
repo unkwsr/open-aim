@@ -47,6 +47,7 @@ if(NOT AIMVAL_HEADLESS)
         assets_pack_tests.cpp
         assets_scene_tests.cpp
         ../import/sources.cpp
+        ../import/skin_plan.cpp
         input_tests.cpp
         latency_tests.cpp
         server_tests.cpp
@@ -80,6 +81,8 @@ if(NOT AIMVAL_HEADLESS)
         COMMAND aimval_tests --test-case=VALORANT*settings*file*sharing*)
     add_test(NAME aimval_raw_input_focus_release
         COMMAND aimval_tests --test-case=Raw*input*releases*mouse*clipping*)
+    add_test(NAME aimval_shadow_rendering
+        COMMAND aimval_tests "--test-case=Map*shadow*shaders*,Map*VFX*cards*,Map*without*visual*sidecar*,Shadow*cascade*projections*,Arena*SSAO*,Agent*shadow*config*,Agent*enemy*highlight*")
     add_test(NAME aimval_online_launch COMMAND aimval_tests --test-case=online_launch)
     add_test(NAME aimval_mode_presentation COMMAND aimval_tests --test-case=mode_presentation)
 endif()
@@ -154,6 +157,7 @@ add_executable(aimval_import_test
     ../import/main.cpp
     ../import/sources.cpp
     ../import/agent_sources.cpp
+    ../import/skin_plan.cpp
 )
 target_link_libraries(aimval_import_test PRIVATE av_assets av_core av_platform av_audio)
 target_compile_definitions(aimval_import_test PRIVATE AIMVAL_TEST_WATCH_OVERRIDES=1)

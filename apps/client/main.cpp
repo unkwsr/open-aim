@@ -79,6 +79,8 @@ Options parse(int argc, wchar_t** argv)
             if (result.map_mode == MapMode::shot) {
                 result.pose = number(arg());
             }
+        } else if (flag == L"--hold-bench-poses") {
+            result.hold_bench_poses = true;
         } else if (flag == L"--viewmodel") {
             result.viewmodel = arg();
             if (result.viewmodel.empty()) {
@@ -150,6 +152,8 @@ Options parse(int argc, wchar_t** argv)
             result.map_video.shadows = false;
         } else if (flag == L"--no-shadow-cascades") {
             result.map_video.shadow_cascades = false;
+        } else if (flag == L"--no-far-shadow-cache") {
+            result.map_video.cache_far_shadow = false;
         } else if (flag == L"--no-ssao") {
             result.map_video.ssao = false;
         } else if (flag == L"--agent-shadows") {

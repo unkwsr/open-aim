@@ -7,7 +7,12 @@
         {"center_height": 0.35, "lateral_offset": -0.16, "radius": 0.16, "half_height": 0.30},
         {"center_height": 0.35, "lateral_offset": 0.16, "radius": 0.16, "half_height": 0.30}
       ],
+      "status": "provisional",
       "source_angle_degrees": 0.53,
+      "capsule_strength": 0.4,
+      "penumbra_min": 0.06,
+      "penumbra_max": 0.18,
+      "minimum_sun_y": 0.35,
       "contact_strength": 0.35,
       "blob": {"diameter": 1.1, "opacity": 0.35, "soft_edge": 0.35}
     }

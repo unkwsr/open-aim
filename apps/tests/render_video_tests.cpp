@@ -1,5 +1,6 @@
 #include "av/render/scene_target.hpp"
 #include "av/assets/pack.hpp"
+#include "agents/ground_shadows.hpp"
 #include "../client/drill_draw.hpp"
 #include "../../engine/render/src/map_vfx.hpp"
 #include "../../engine/render/src/shadow_cascades.hpp"
@@ -18,6 +19,7 @@ TEST_CASE("Map, arena and agent shadow shaders compile")
     constexpr char source[] =
 #include "agents/ground_shadow_shader.inc"
 #include "src/ssao_shader.inc"
+#include "src/sun_shadow_shader.inc"
 #include "../../engine/render/src/map_shader.inc"
     ;
     constexpr char arena[] =
@@ -26,6 +28,7 @@ TEST_CASE("Map, arena and agent shadow shaders compile")
 #include "../client/drill_geometry_shader.inc"
     ;
     constexpr char agent[] =
+#include "src/sun_shadow_shader.inc"
 #include "agents/agent_shader.inc"
     ;
     const auto compile = [](std::string_view text, const char* entry, const char* profile) {
@@ -50,9 +53,19 @@ TEST_CASE("Map, arena and agent shadow shaders compile")
     compile(arena, "ssao_ps", "ps_5_0");
 }
 
-TEST_CASE("Map VFX cards fade against scene depth and switch off at either sample count")
+namespace {
+namespace assets = av::assets;
+
+void fixture_blob(assets::Pack& pack, std::string_view id, std::string_view name,
+                  std::string_view data)
 {
-    namespace assets = av::assets;
+    const auto bytes = std::as_bytes(std::span(data));
+    pack.blobs.push_back({"aim-maps/" + std::string(id) + "." + std::string(name),
+                          {bytes.begin(), bytes.end()}});
+}
+
+assets::Pack map_fixture(std::string_view id)
+{
     assets::Pack pack;
     auto& material = pack.scene.materials.emplace_back();
     material.base_color = {0.1f, 0.1f, 0.1f, 1};
@@ -76,14 +89,17 @@ TEST_CASE("Map VFX cards fade against scene depth and switch off at either sampl
     auto& image = pack.images.emplace_back();
     image.name = "aim-maps/mask.png";
     image.texture.mips.push_back({1, 1, {255, 255, 255, 255}});
-    const auto blob = [&](std::string name, std::string_view data) {
-        const auto bytes = std::as_bytes(std::span(data));
-        pack.blobs.push_back({"aim-maps/visual-fixture." + name, {bytes.begin(), bytes.end()}});
-    };
-    blob("lightmaps.json", R"({"inst":{},"atlases":{}})");
-    blob("pvs.json", R"({"cell":1,"layer":1,"batches":[],"cells":{}})");
-    blob("lights.json", R"({"lights":[],"fogs":[]})");
-    blob("visual.json", R"({"vfx":[
+    fixture_blob(pack, id, "lightmaps.json", R"({"inst":{},"atlases":{}})");
+    fixture_blob(pack, id, "pvs.json", R"({"cell":1,"layer":1,"batches":[],"cells":{}})");
+    fixture_blob(pack, id, "lights.json", R"({"lights":[],"fogs":[]})");
+    return pack;
+}
+}
+
+TEST_CASE("Map VFX cards fade against scene depth and switch off at either sample count")
+{
+    auto pack = map_fixture("visual-fixture");
+    fixture_blob(pack, "visual-fixture", "visual.json", R"({"vfx":[
         {"kind":"card","position":[0,0,-3.5],"size":[2,2,1],"color":[0,5,0,1],
          "depthFade":2,"layers":[{"texture":"mask.png"},{"texture":"mask.png","speed":[0,0.3]}]},
         {"kind":"particle","mesh":"panel","position":[0,0,-6],"size":[0.2,0.2,0.2],
@@ -145,6 +161,104 @@ TEST_CASE("Map VFX cards fade against scene depth and switch off at either sampl
     }
 }
 
+TEST_CASE("Map without visual sidecar preserves the pre-section 6 WARP pixels")
+{
+    bool baked = false;
+    SUBCASE("Unbaked textured emission") { baked = false; }
+    SUBCASE("Baked textured material") { baked = true; }
+
+    auto pack = map_fixture("legacy-visual-fixture");
+    auto& material = pack.scene.materials.front();
+    material.emissive = {.12f, .25f, .06f};
+    material.emissive_texture.texture = 0;
+    pack.scene.textures.emplace_back().mips.push_back({1, 1, {127, 211, 31, 255}});
+    if (baked) {
+        material.metallic_roughness_texture.texture = 1;
+        pack.scene.textures.emplace_back().mips.push_back({1, 1, {255, 100, 200, 255}});
+        pack.scene.nodes.front().name = "panel#1";
+        pack.blobs.erase(pack.blobs.begin()); // Replace the fixture's empty lightmaps.
+        fixture_blob(pack, "legacy-visual-fixture", "lightmaps.json", R"({
+            "inst":{"1":{"a":0,"cs":[1,1],"cb":[0,0]}},
+            "atlases":{"0":{"irr":"irr.png","sh":"sh.png"}},
+            "K":2,"shRange":1,"shL0":1
+        })");
+        pack.images.push_back({"aim-maps/irr.png", {}});
+        pack.images.back().texture.mips.push_back({1, 1, {90, 100, 110, 255}});
+        pack.images.push_back({"aim-maps/sh.png", {}});
+        pack.images.back().texture.mips.push_back({1, 1, {127, 127, 127, 255}});
+    }
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "legacy-visual-fixture.pack";
+    std::filesystem::create_directories(path.parent_path());
+    assets::write_pack(path, pack);
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    av::StaticMap map(device.Get(), path);
+    constexpr unsigned size = 32;
+    D3D11_TEXTURE2D_DESC desc{size, size, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> texture, staging;
+    ComPtr<ID3D11RenderTargetView> target;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &target)));
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+
+    av::MapVideo video;
+    const auto pixels = [&](const av::agents::GroundShadows* shadows = nullptr) {
+        CHECK(map.draw(context.Get(), target.Get(), size, size, {}, {}, video, false, -1,
+                       {}, shadows).drawn == 1);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(staging.Get(), texture.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        // FNV-1a over the tightly packed RGBA8 pixels, excluding row padding.
+        std::uint64_t hash = 14695981039346656037ull;
+        const auto* bytes = static_cast<const unsigned char*>(mapped.pData);
+        for (unsigned y = 0; y < size; ++y) {
+            for (unsigned x = 0; x < size * 4; ++x) {
+                hash = (hash ^ bytes[y * mapped.RowPitch + x]) * 1099511628211ull;
+            }
+        }
+        const auto center = bytes[size / 2 * mapped.RowPitch + size / 2 * 4 + 1];
+        context->Unmap(staging.Get(), 0);
+        return std::pair{hash, center};
+    };
+    // Captured with the StaticMap renderer and shader at b641eab, before visual sidecars.
+    const auto pre_section_6 = baked ? 788411573228901157ull : 15259778034869050149ull;
+    video.map_vfx = false;
+    CHECK(pixels().first == pre_section_6);
+    video.map_vfx = true;
+    const auto unshadowed = pixels();
+    CHECK(unshadowed.first == pre_section_6);
+
+    if (baked) {
+        return;
+    }
+    av::agents::GroundShadows shadows(AV_TEST_SOURCE_ROOT);
+    av::agents::Instance caster{.position = {.25f, -.5f, -3.55f}};
+    shadows.prepare(context.Get(), av::AgentShadowMode::capsules, {&caster, 1}, {});
+    CHECK(pixels(&shadows).second < unshadowed.second);
+    shadows.prepare(context.Get(), av::AgentShadowMode::blob, {&caster, 1}, {});
+    CHECK(pixels(&shadows).first == pre_section_6);
+    const auto passes = [&](float x) {
+        av::MapCamera camera;
+        camera.eye[0] = x;
+        return map.draw(context.Get(), target.Get(), size, size, camera, {}, video, false)
+            .shadow_passes;
+    };
+    CHECK(passes(0) == 2);
+    CHECK(passes(.5f) == 2);
+    CHECK(passes(1.5f) == 3);
+    CHECK(passes(1.5f) == 2);
+    video.cache_far_shadow = false;
+    CHECK(passes(1.5f) == 3);
+}
+
 TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap")
 {
     using namespace av::map_detail;
@@ -159,7 +273,7 @@ TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap"
     const auto sun = XMVector3Normalize(XMVectorSet(1, 2, 1, 0));
     const BoundingBox map_bounds{{0, 0, 0}, {100, 100, 100}};
     for (unsigned index = 0; index < cascade_splits.size(); ++index) {
-        const auto fit = fit_shadow_cascade(index, view, projection, sun, map_bounds);
+        const auto fit = fit_shadow_cascade(index, view, projection, shadow_light_view(sun), map_bounds);
         BoundingFrustum slice;
         BoundingFrustum::CreateFromMatrix(slice, projection, true);
         slice.Near = index ? cascade_blend_start(index - 1) : camera_near;
@@ -176,7 +290,10 @@ TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap"
             CHECK(XMVectorGetZ(clip) < 1.f);
             XMFLOAT3 caster_center;
             XMStoreFloat3(&caster_center, world + sun * 10);
-            CHECK(fit.casters.Intersects(BoundingBox{caster_center, {.1f, .1f, .1f}}));
+            BoundingBox caster_light_space;
+            BoundingBox{caster_center, {.1f, .1f, .1f}}.Transform(caster_light_space,
+                                                                 shadow_light_view(sun));
+            CHECK(fit.casters.Intersects(caster_light_space));
         }
     }
 }

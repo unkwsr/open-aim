@@ -17,6 +17,7 @@ struct ShadowCapsule {
 struct GroundShadowConfig {
     std::array<ShadowCapsule, 4> capsules;
     float source_angle_degrees;
+    std::array<float, 4> capsule_tuning;
     float contact_strength;
     float blob_diameter;
     float blob_opacity;
@@ -30,6 +31,7 @@ struct GroundShadowParams {
     std::array<ShadowCapsule, 4> capsules{};
     std::array<float, 4> blob{};
     std::array<float, 4> light{};
+    std::array<float, 4> capsule_tuning{};
     unsigned count{};
     unsigned mode{};
     float source_angle_tan{};

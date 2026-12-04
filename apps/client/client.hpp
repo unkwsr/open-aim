@@ -25,6 +25,7 @@ struct Options {
     bool smoke{};
     bool latency_report{};
     MapMode map_mode{};
+    bool hold_bench_poses{};
     std::wstring map;
     unsigned pose{};
     std::wstring viewmodel;
