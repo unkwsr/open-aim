@@ -259,6 +259,132 @@ TEST_CASE("Duel session reserves both tickets across simultaneous drops")
     }
 }
 
+TEST_CASE("Duel session attributes wins and losses to the reserved seat")
+{
+    struct SettledDuel final : RoomSimulation {
+        DuelState state;
+        PlayerStates step(Tick, const std::array<PlayerMove, roomCapacity>& moves) override
+        {
+            if (moves[0].id && moves[1].id) state.result.round = state.round = 1;
+            return {};
+        }
+        Hitboxes hitboxes(const PlayerStates&) const override { return {}; }
+        std::uint64_t fire(const PlayerMove&, av::sim::ShotInput, const Hitboxes&) override
+        {
+            return 0;
+        }
+        const DuelState* duel_state() const override { return &state; }
+    };
+    for (const std::uint8_t winner : {1, 2}) {
+        CAPTURE(winner);
+        Exchange net(1, [winner](auto, auto) {
+            auto sim = std::make_unique<SettledDuel>();
+            sim->state.result.winner = winner;
+            return sim;
+        });
+        const std::array seats{random_tag(), random_tag()};
+        const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
+        net.redeem({11, 9001}, issue_token(net.secret, room, 1030, seats[1]), 1);
+        net.redeem({10, 9000}, issue_token(net.secret, room, 1030, seats[0]), 1);
+        REQUIRE(net.rooms.peer_count() == 2);
+        net.rooms.step(1, net.send);
+        net.rooms.step(2, net.send);
+        const auto counters = std::get<2>(net.status(room, 2));
+        CHECK(counters[winner - 1] == std::array<std::uint32_t, 3>{1, 0, 0});
+        CHECK(counters[2 - winner] == std::array<std::uint32_t, 3>{0, 1, 0});
+    }
+}
+
+TEST_CASE("Duel tickets cannot redeem the other seat or replace a connected peer")
+{
+    DuelFixture fixture;
+    auto& net = fixture.exchange;
+    const std::array seats{random_tag(), random_tag()};
+    const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
+    const UdpEndpoint host{10, 9000}, other{11, 9001};
+    const auto hostToken = issue_token(net.secret, room, 1030, seats[0]);
+    net.redeem(host, hostToken, 1);
+    REQUIRE(net.replies.size() == 1);
+    net.redeem(other, hostToken, 2);
+    CHECK(net.replies.empty());
+    net.redeem(other, issue_token(net.secret, room, 1030, seats[0]), 2);
+    CHECK(net.replies.empty());
+    REQUIRE(net.rooms.peer_count() == 1);
+    Client guest(issue_token(net.secret, room, 1030, seats[1]), predict_placeholder_move);
+    net.join(guest, other, 2);
+    net.rooms.step(2, [&](UdpEndpoint endpoint, std::string_view packet) {
+        if (endpoint == other) guest.receive(packet, 2);
+    });
+    REQUIRE(guest.latest().duel);
+    CHECK(guest.latest().duel->slot == 1);
+}
+
+TEST_CASE("Launched Duel closes if only one seat connects and stays connected")
+{
+    DuelFixture fixture;
+    auto& net = fixture.exchange;
+    const std::array seats{random_tag(), random_tag()};
+    const auto room = net.create(net.create_request(0, "duels", {}, seats), 0);
+    const UdpEndpoint host{10, 9000};
+    Client client(issue_token(net.secret, room, 1030, seats[0]), predict_placeholder_move);
+    net.join(client, host, 1);
+    for (Tick tick = 1; tick <= emptyRoomTimeout; tick += peerTimeout - 1) {
+        net.rooms.receive(host, client.step(tick, {}), tick, 1000, net.send);
+        net.rooms.step(tick, [&](UdpEndpoint, std::string_view packet) {
+            client.receive(packet, tick);
+        });
+    }
+    CHECK(std::get<0>(net.status(room, emptyRoomTimeout - 1)));
+    net.rooms.step(emptyRoomTimeout, [&](UdpEndpoint, std::string_view packet) {
+        client.receive(packet, emptyRoomTimeout);
+    });
+    REQUIRE(client.latest().duel);
+    CHECK(client.latest().duel->phase == DuelPhase::complete);
+    CHECK_FALSE(std::get<0>(net.status(room, emptyRoomTimeout)));
+    CHECK(net.rooms.peer_count() == 1);
+}
+
+TEST_CASE("Solo bot disconnects with the human and returns when their seat reconnects")
+{
+    DuelFixture fixture;
+    auto& net = fixture.exchange;
+    const std::array seats{random_tag(), Tag{}};
+    const auto room = net.create(net.create_request(0, "duels", "iron", seats), 0);
+    const UdpEndpoint first{10, 9000}, second{11, 9001};
+    Client human(issue_token(net.secret, room, 1030, seats[0]), predict_placeholder_move);
+    net.join(human, first, 1);
+    auto deliver = [&](Tick tick) {
+        net.rooms.step(tick, [&](UdpEndpoint, std::string_view packet) { human.receive(packet, tick); });
+    };
+    for (Tick tick = 1; tick <= 5; ++tick) deliver(tick);
+    REQUIRE(net.rooms.peer_count() == 2);
+    REQUIRE(human.latest().duel);
+    CHECK(human.latest().duel->round >= 1);
+    const auto oldId = human.id();
+    const Tick drop = 1 + peerTimeout;
+    deliver(drop);
+    CHECK(net.rooms.peer_count() == 0);
+    CHECK(std::get<0>(net.status(room, drop)));
+    SUBCASE("Reconnect starts another scene")
+    {
+        const auto round = human.latest().duel->round;
+        human = Client(issue_token(net.secret, room, 1030, seats[0]), predict_placeholder_move);
+        net.join(human, second, drop + 1);
+        for (Tick tick = drop + 1; tick <= drop + 5; ++tick) deliver(tick);
+        REQUIRE(net.rooms.peer_count() == 2);
+        CHECK(human.id() != oldId);
+        REQUIRE(human.latest().duel);
+        CHECK(human.latest().duel->slot == 0);
+        CHECK(human.latest().duel->round == round + 1);
+    }
+    SUBCASE("Bot room ends when its reconnect deadline elapses")
+    {
+        deliver(drop + emptyRoomTimeout);
+        CHECK_FALSE(std::get<0>(net.status(room, drop + emptyRoomTimeout)));
+        CHECK(net.rooms.room_count() == 0);
+    }
+}
+
 TEST_CASE("Solo bot tears down and releases room capacity when the human leaves")
 {
     DuelFixture fixture;

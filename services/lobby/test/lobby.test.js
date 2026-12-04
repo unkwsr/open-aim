@@ -248,6 +248,9 @@ test('moves the host role in the lobby and follows server status past 180 second
     assert.deepEqual(await party('leave', { ticket: guest.ticket }), [200, {
         ok: true, closed: true, mapGeneration: 2, results: seats[0]
     }]);
+    assert.deepEqual(await party('leave', { ticket: other.ticket }), [200, {
+        ok: true, closed: true, mapGeneration: 2, results: seats[1]
+    }]);
     assert.deepEqual(await party('poll', { ticket: other.ticket }), [200, {
         closed: true, mapGeneration: 2, results: seats[1]
     }]);

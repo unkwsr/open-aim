@@ -180,6 +180,10 @@ export function createLobby({
             if (entry?.players) expireParty(code, entry);
             if (!codes.has(code)) {
                 if (op === 'poll') return closedParty(code, body.ticket);
+                if (op === 'leave') {
+                    const summary = closedParty(code, body.ticket);
+                    if ('results' in summary) return { ok: true, ...summary };
+                }
                 throw new RequestError(404, 'Room closed or code unknown');
             }
             if (!entry.players && op === 'join') return { legacy: true, code };

@@ -482,6 +482,9 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
             room->second.map = map;
             room->second.bot = std::move(bot);
             room->second.seats = seats;
+            if (seats[1] != Tag{}) {
+                room->second.reconnectUntil = now + emptyRoomTimeout;
+            }
         }
         state.adminResults.emplace(proof.nonce, AdminResult{now + adminRetention, roomId});
     }
