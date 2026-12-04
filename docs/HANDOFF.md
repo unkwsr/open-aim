@@ -99,6 +99,7 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 
 - Step 9 applies the 8 Glitched (`Vulcan`) team tints from `Factions_Vulcan_VisualDataSet` (`data/render/kayo-tints.json`) and the 4 Enemy Highlight options from `SDA_Int_ColorBlindMode` / `TeamColorCollection` to the existing 3P `content/agents/kayo.pack` model and the existing 1P viewmodel arms through shader constants.
 - Step 22 work: extract KAY/O 1P arms (`ShooterGame/Content/Characters/Grenadier/S0/1P/Models/FP_Grenadier_S0_Skelmesh` with `FP_Grenadier_S0_Vulcan_T{1..8}_P{1,2}_MI` materials and `FP_Grenadier_S0_Team_Mask`), retarget weapon viewmodel arm animations onto the KAY/O 1P skeleton, and capture all 8 team colors on both 1P arms and 3P model under all 4 Enemy Highlight options plus two-client installed checks.
+- Audit: round 1 failed on unguarded `<img>` in the Duel lobby preview, missing `armTint` in `ps_emissive`, and uninitialized `duel_own_color` / ImGui picker parity (`03565f5`). Round 2 passed the preview fallback and `ps_emissive`, and caught a member init-order bug on `duel_own_color` (`menus.cpp:156`), fixed in the constructor body. Passed by lead after verifying the build and 36/36 touched C++ tests plus 12/12 lobby tests.
 
 ### D1b Own skin in Duels
 

@@ -152,9 +152,9 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
       default_settings_(settings_), ui_prefs_path_(ui_preferences_path(path_)),
       ui_prefs_(load_ui_preferences(ui_prefs_path_)), screen_(initial),
-      settings_tab_(initial_tab), use_rml_(use_rml && !has_imgui_preference(path_)),
-      duel_own_color(std::clamp(settings_.duel_color, 0, 7))
+      settings_tab_(initial_tab), use_rml_(use_rml && !has_imgui_preference(path_))
 {
+    duel_own_color = std::clamp(settings_.duel_color, 0, 7);
     const auto data = av::executable_folder() / "data";
     settings_.profile_directory = default_settings_.profile_directory = path_.parent_path();
     const auto duel_rules = av::read_json(data / "rulesets/duels.json");
