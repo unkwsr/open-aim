@@ -54,7 +54,7 @@ function buildTextures(actorxRoot) {
     orm[i + 1] = mrae.rgba[i + 1];
     orm[i + 2] = mrae.rgba[i];
     orm[i + 3] = 255;
-    // UE4 Team_Mask alpha is 0 on Color Tint A emissive panels and 255 elsewhere.
+    // Rendered UV0 shows inverse alpha isolating the emissive panels within the RGB regions.
     const emit = 255 - teamMask.rgba[i + 3];
     mask[i] = emit;
     mask[i + 1] = emit;
@@ -105,7 +105,7 @@ function main() {
       normalScaleY: -1,
       roughness: 1.0,
       metalness: 1.0,
-      emissiveFactor: [4.0, 4.0, 4.0]
+      emissiveFactor: [20.0, 20.0, 20.0]
     },
     offsets: {
       'arms.mesh': [0, packed.blob.length]

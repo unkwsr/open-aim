@@ -266,12 +266,23 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Commit `437a725`: `--lobby`, `--solo-duel`, `--weapon`, `--bot-rank` and `tools\server\local-duel.ps1` (section above).
 - Seen in its capture, not investigated: ragged black edges on the wall left of the Ascent spawn.
 
+### Visual parity section 3
+
+- Video saves KAY/O arms in Duels at `viewmodel.kayo_arms`. `--kayo-arms` and `--no-kayo-arms` override the saved choice for that launch. The existing online session passes the choice to the viewmodel. Drills and Creator have no Duel team tint and keep their regular arms.
+- The first enabled Duel draw loads the arms pack. Viewmodels on the same device and pack path reuse the rig, mesh and textures. Each weapon maps its own animation rig.
+- The T2 P1 material export sets Emissive Brightness to 20.0. The importer uses 20.0. On the direct viewmodel pass, the shader fits masked emission into display range by dividing RGB by one plus its peak channel before applying the mask. The HDR emissive pass retains the exported gain.
+- Front and top renders of UV0 through UV7 are in `captures/vp3-fix/mask-uv-front.png` and `mask-uv-top.png` in the overnight capture folder. UV1 through UV7 in the extracted GLB are all (0, 0), so each samples a single texel. On UV0, RGB labels group the shell surfaces and inverse alpha isolates the emissive insets at the forearms and knuckles. Inverse alpha above 0.5 covered 6.33% of the front view and 6.55% of the top view. The pack keeps inverse alpha on UV0.
+- The default Vandal and KAY/O bind offsets agree to within 0.0002 cm across all 104 shared bones. The idle clip moves the left clavicle 32.8 cm from bind. Dropping that translation lifts the arm across the screen, as shown in `solo-duel-idle-rotation-only.png`. Retargeting preserves clip translation deltas where the bind offsets agree within 0.001 cm. Other matched bones keep the target bind translation and scale, and the 24 added hardware bones stay at their local bind transforms.
+- The solo Duel PNG harness supports `--state idle`, `--state fire` and `--state reload`. Fire and reload hold the corresponding weapon poses for capture without sending gameplay inputs.
+- Inspected the 1920 x 1080 Ascent solo Duel idle, firing, reload and switch-off PNGs in `captures/vp3-fix/`. The purple panels remain localized, the visible arms show no stretching, and the off capture shows the stock arms. The full eight-color 2560 x 1440 matrix and a mask-off PNG remain open.
+- The Dev build and the three focused settings, retarget and GPU cache tests passed, with 41 assertions including manifest checks against the regenerated local pack. The test used a worktree-local output from `tools/agents/import-kayo-arms.cjs` and `aimval_import --viewmodel kayo-player-arms`. Regenerate the shared pack during integration to pick up the new gain.
+
 ### VP section 6 map visuals
 
 - Optional `aim-maps/<map>.visual.json` files add material variants and effects to the existing map pack. The original material stays available for comparisons. Map visuals run in the common static map draw, including drills, Creator, Duels and PvP.
 - For authored channels, use the GLB material's exact name. Supply tangent-space normals in glTF convention, MRA images with roughness in green and metallic in blue, and sRGB emissive images. `panner` accepts `baseColor`, `normal`, `mra` and `emissive`, in UV units per second. Place each referenced image beside the sidecar in the content layer.
 - A `vfx` entry uses `kind: "card"` or `kind: "particle"`, a world-space `position` and `size` in metres, `color` as linear RGBA, and one or two `layers` with `texture`, `scale` and `speed`. Masks use red times alpha. `depthFade` is in metres. Particles reference a unique uninstanced GLB `mesh` and accept `rate`, `lifetime`, `velocity`, `displacement` and `frequency`. `node tools/map/build-map-sidecar.cjs <map>.visual.json <part.json> ...` combines authored sidecar parts.
-- In `apps/client/frame_loop.cpp`, add the following to the block that copies Video settings into `video`, next to `video.ssao`. The frame-loop owner has this hook.
+- Applied in `88305a1`: `apps/client/frame_loop.cpp` copies the Map effects settings into `video` next to `video.ssao`:
 
   ```cpp
   video.map_vfx &= menus->settings().map_vfx; video.map_vfx_density = menus->settings().map_vfx_density;

@@ -432,6 +432,9 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
 {
     using av::sim::MoveButton;
     using namespace av::net;
+    kayo_arms_ = settings.kayo_arms_override.value_or(player.kayo_arms);
+    capture_fire_seconds_ = settings.duel_capture_pose.fire_seconds;
+    capture_reload_seconds_ = settings.duel_capture_pose.reload_seconds;
     kills_.clear();
     aim_spring_.step(static_cast<float>(elapsed));
     land_shake_.advance(static_cast<float>(elapsed));
@@ -793,6 +796,7 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
         std::lerp(previous_movement_.velocity.z, cur_move.velocity.z, interp),
     };
     av::ViewmodelInput model;
+    model.kayo_arms_enabled = kayo_arms_;
     const double prev_sec = previous_gun_.tick * av::sim::tick_seconds;
     const double cur_sec = gun_.tick * av::sim::tick_seconds;
     model.seconds = model.equip_seconds = static_cast<float>(std::lerp(prev_sec, cur_sec, interp));
@@ -833,6 +837,12 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     if (gun_.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0, definition.reloadSeconds -
             (gun_.reloadEndTick - (gun_.tick - 1 + interp)) * av::sim::tick_seconds));
+    }
+    if (capture_fire_seconds_ >= 0.f || capture_reload_seconds_ >= 0.f) {
+        model.equip_seconds = -1.f;
+        model.fire_seconds = capture_fire_seconds_;
+        model.fire_tick = capture_fire_seconds_ >= 0.f ? 0 : -1;
+        model.reload_seconds = capture_reload_seconds_;
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(

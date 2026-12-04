@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <numbers>
 
 TEST_CASE("fpgraph matches upstream bone transforms")
@@ -400,7 +401,7 @@ TEST_CASE("kayo 1p arm bone map preserves hardware bones at bind pose")
     const nlohmann::json target_spec = {
         {"names", {"Root", "L_Elbow", "L_ElbowPlate", "R_Elbow", "R_KnifeCartridge"}},
         {"parents", {-1, 0, 1, 0, 3}},
-        {"t", {0, 0, 0,  10, 0, 0,  0, 2, 0,  -10, 0, 0,  0, -3, 0}},
+        {"t", {0, 0, 0,  8, 0, 0,  0, 2, 0,  -10, 0, 0,  0, -3, 0}},
         {"q", {0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1}}
     };
     const auto source_rig = av::vm::read_rig(source_spec);
@@ -415,12 +416,17 @@ TEST_CASE("kayo 1p arm bone map preserves hardware bones at bind pose")
 
     auto animated = source_rig.bind;
     animated[1].position = {15.f, 5.f, 0.f};
-    const auto remapped = av::vm::remap_arm_pose(target_rig, animated, bone_map);
-    CHECK(remapped[1].position == glm::vec3{15.f, 5.f, 0.f});
+    animated[1].rotation = {0.f, 0.f, 0.f, 1.f};
+    animated[1].scale = {2.f, 2.f, 2.f};
+    animated[2].position.y = 1.f;
+    const auto remapped = av::vm::remap_arm_pose(target_rig, source_rig, animated, bone_map);
+    CHECK(remapped[1].position == target_rig.bind[1].position);
+    CHECK(remapped[1].rotation == animated[1].rotation);
+    CHECK(remapped[1].scale == target_rig.bind[1].scale);
     CHECK(remapped[2].position == glm::vec3{0.f, 2.f, 0.f});
     const auto world = target_rig.world(remapped);
-    CHECK(glm::vec3(world[2][3]) == glm::vec3{15.f, 7.f, 0.f});
-    CHECK(glm::vec3(world[4][3]) == glm::vec3{-10.f, -3.f, 0.f});
+    CHECK(glm::vec3(world[2][3]) == glm::vec3{8.f, -2.f, 0.f});
+    CHECK(glm::vec3(world[4][3]) == glm::vec3{-10.f, -2.f, 0.f});
 
     const auto kayo_pack_path = std::filesystem::path(AV_TEST_SOURCE_ROOT) /
         "content-src/packs/viewmodels/kayo-player-arms.pack";
@@ -534,7 +540,7 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
             {"teamMaskChannel", 0},
             {"roughness", 1.0},
             {"metalness", 0.0},
-            {"emissiveFactor", {4.0, 4.0, 4.0}}
+            {"emissiveFactor", {20.0, 20.0, 20.0}}
         }},
         {"offsets", {{"arms.mesh", {0, kayo_bytes.size()}}}}
     };
@@ -547,8 +553,6 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
     kayo_pack.images.push_back({"aim-viewmodel/kayo-test-df.png", solid_tex({30, 30, 30, 255}, true)});
     kayo_pack.images.push_back({"aim-viewmodel/kayo-test-mask.png", split_mask()});
     const auto kayo_pack_path = dir / "kayo-player-arms.pack";
-    av::assets::write_pack(kayo_pack_path, kayo_pack);
-
     av::Viewmodel vm(gpu.Get(), weapon_pack_path, source, "kayo-test-weapon");
 
     D3D11_TEXTURE2D_DESC rt_desc{};
@@ -582,7 +586,14 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
 
     const float clear[4]{0, 0, 0, 1};
     av::ViewmodelInput input;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    vm.draw(context.Get(), rtv.Get(), 16, 8, input);
+    input.kayo_arms_enabled = false;
     input.team_tint = 4; // Yellow
+    vm.draw(context.Get(), rtv.Get(), 16, 8, input);
+    const auto fallback_pixel = read_pixel(13, 4);
+    // The first enabled Duel draw can still load a pack added after those frames.
+    av::assets::write_pack(kayo_pack_path, kayo_pack);
     input.tint_enabled = true;
     input.kayo_arms_enabled = true;
 
@@ -594,7 +605,7 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
     CHECK(unmasked[0] < 60);
     CHECK(masked[0] > 150);
     CHECK(masked[1] > 100);
-    CHECK(masked[2] < masked[1]);
+    CHECK(masked[2] < 100);
 
     // Mask-off: same arms, no team tint emission.
     input.tint_enabled = false;
@@ -608,7 +619,16 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
     input.tint_enabled = true;
     input.kayo_arms_enabled = false;
     context->ClearRenderTargetView(rtv.Get(), clear);
-    CHECK_NOTHROW(vm.draw(context.Get(), rtv.Get(), 16, 8, input));
+    vm.draw(context.Get(), rtv.Get(), 16, 8, input);
+    CHECK(read_pixel(13, 4) == fallback_pixel);
+
+    // A new instance draws from the same GPU resources even if the disk pack is unreadable.
+    std::ofstream(kayo_pack_path, std::ios::binary | std::ios::trunc) << "invalid";
+    av::Viewmodel second(gpu.Get(), weapon_pack_path, source, "kayo-test-weapon");
+    input.kayo_arms_enabled = true;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    second.draw(context.Get(), rtv.Get(), 16, 8, input);
+    CHECK(read_pixel(13, 4) == masked);
 
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);

@@ -149,6 +149,7 @@ void Menus::settings_page(double fov, bool reflex_available)
             }
             changed |= ImGui::Checkbox("Valorant lighting", &settings_.valorant_lighting);
             changed |= ImGui::Checkbox("Skybox", &settings_.skybox);
+            changed |= ImGui::Checkbox("KAY/O arms in Duels", &settings_.kayo_arms);
             changed |= ImGui::Checkbox("Cascaded sun shadows", &settings_.shadow_cascades);
             changed |= ImGui::Checkbox("Ambient occlusion", &settings_.ssao);
             changed |= ImGui::Checkbox("Map effects", &settings_.map_vfx);

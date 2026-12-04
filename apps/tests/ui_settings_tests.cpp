@@ -184,6 +184,25 @@ TEST_CASE("Video shadow settings round-trip and retain defaults for invalid valu
     }
 }
 
+TEST_CASE("KAY/O arms Video setting round-trips")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "kayo-arms-settings/settings.json";
+    fs::create_directories(path.parent_path());
+    for (const auto legacy : {R"({})", R"({"viewmodel":false})",
+                             R"({"viewmodel":{"kayo_arms":"off"}})"}) {
+        std::ofstream(path) << legacy;
+        CHECK(load_player_settings(path, {}).kayo_arms);
+    }
+    for (const bool enabled : {false, true}) {
+        PlayerSettings values;
+        values.kayo_arms = enabled;
+        save_player_settings(path, values);
+        PlayerSettings defaults;
+        defaults.kayo_arms = !enabled;
+        CHECK(load_player_settings(path, defaults).kayo_arms == enabled);
+    }
+}
+
 namespace aimval { HANDLE open_valorant_settings(const fs::path& file); }
 
 TEST_CASE("VALORANT settings file sharing permits another process to rename and delete")

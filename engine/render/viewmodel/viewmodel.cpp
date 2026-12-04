@@ -9,6 +9,7 @@
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
 #include "av/render/d3d11_renderer.hpp"
 
 #include <d3dcompiler.h>
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <unordered_map>
@@ -555,6 +557,174 @@ glm::vec3 compute_silencer_muzzle_offset(const json& manifest, std::span<const s
     return glm::vec3(glm::inverse(muzzle_world) * glm::vec4(tip_view, 1.f));
 }
 
+using ViewTextures = std::unordered_map<std::string, ViewTexture>;
+
+const ViewTexture& texture_from(ID3D11Device* gpu, ViewTextures& textures,
+                                const assets::Pack& source_pack, std::string name, bool color,
+                                std::array<std::uint8_t, 4> fallback)
+{
+    const bool has_name = !name.empty();
+    if (name.starts_with('/')) {
+        name.erase(0, 1);
+    } else if (has_name) {
+        name.insert(0, "aim-viewmodel/");
+    }
+    const auto key = has_name ? name + (color ? ":color" : ":linear")
+        : std::to_string(fallback[0]) + ":" + std::to_string(fallback[2]);
+    if (const auto it = textures.find(key); it != textures.end()) {
+        return it->second;
+    }
+    const auto found = std::ranges::find(source_pack.images, name, &assets::PackedImage::name);
+    if (has_name && found == source_pack.images.end()) {
+        throw std::runtime_error("Missing packed viewmodel texture: " + name);
+    }
+    const assets::Texture solid{assets::TextureFormat::rgba8, color,
+        {{1, 1, {fallback.begin(), fallback.end()}}}};
+    const bool flip = name.starts_with("aim-viewmodel/gaia-vandal-white-") ||
+                      name.starts_with("aim-viewmodel/damascus-karambit-");
+    return textures.emplace(key, upload(gpu, has_name ? found->texture : solid, color, flip))
+        .first->second;
+}
+
+std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
+                                     const assets::Pack& source_pack, const json& spec,
+                                     const json& overrides, bool is_arms = false)
+{
+    // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
+    const auto optional_value = []<typename T>(const json& obj, std::string_view key,
+                                               T fallback) -> T {
+        if (!obj.is_object()) {
+            return fallback;
+        }
+        const auto it = obj.find(key);
+        if (it == obj.end() || it->is_null()) {
+            return fallback;
+        }
+        return it->get<T>();
+    };
+    const auto optional_string = [&](const json& obj, std::string_view key,
+                                     std::string fallback = {}) -> std::string {
+        return optional_value(obj, key, std::move(fallback));
+    };
+    const auto optional_bool = [&](const json& obj, std::string_view key, bool fallback) -> bool {
+        return optional_value(obj, key, fallback);
+    };
+    const auto optional_float = [&](const json& obj, std::string_view key, float fallback) -> float {
+        return optional_value(obj, key, fallback);
+    };
+    std::vector<Material> result;
+    for (const auto& settings : overrides) {
+        Material& mat = result.emplace_back();
+        mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
+        const auto emit = [&]() -> std::array<float, 3> {
+            if (const auto it = settings.find("emissiveFactor");
+                it != settings.end() && it->is_array()) {
+                return it->get<std::array<float, 3>>();
+            }
+            if (const auto it = spec.find("emissiveFactor");
+                it != spec.end() && it->is_array()) {
+                return it->get<std::array<float, 3>>();
+            }
+            return {0.f, 0.f, 0.f};
+        }();
+        mat.emissive = {emit[0], emit[1], emit[2], optional_float(settings, "alphaCutoff", 0.f)};
+        if (const auto base_it = settings.find("baseColorFactor");
+            base_it != settings.end() && !base_it->is_null()) {
+            mat.tint = vector4(*base_it);
+        }
+        mat.values.x = optional_float(settings, "normalScale",
+            optional_float(spec, "normalScale", 1.f));
+        mat.values.y = optional_float(settings, "normalScaleY",
+            optional_float(spec, "normalScaleY", mat.values.x));
+        mat.values.z = optional_float(settings, "roughness",
+            optional_float(spec, "roughness", is_arms ? .85f : .52f));
+        mat.values.w = optional_float(settings, "metalness",
+            optional_float(spec, "metalness", is_arms ? 0.f : .15f));
+        if (!is_arms) {
+            mat.surface.x = settings.empty() ? .45f : 1.f;
+            mat.surface.y = .45f;
+        }
+        const auto maps_it = settings.find("materialMaps");
+        const json maps = (maps_it != settings.end() && maps_it->is_object())
+            ? *maps_it
+            : json::object();
+        const auto sigil = settings.find("sigilSurface");
+        const bool has_sigil = sigil != settings.end() && sigil->is_object();
+        if (has_sigil) {
+            mat.surface.w = 1.f;
+            const auto gain = sigil->at("emission").get<float>();
+            mat.emissive = {gain, gain, gain, mat.emissive.w};
+            mat.surface.y = optional_float(settings, "envMapIntensity", .45f);
+        }
+        const auto color = optional_string(maps, "map",
+            optional_string(settings, "colorMap",
+                optional_bool(settings, "baseColorTexture", true)
+                    ? optional_string(spec, "texture") : ""));
+        const auto normal = optional_string(maps, "normalMap",
+            optional_string(settings, "normalMap",
+                optional_bool(settings, "normalTexture", true)
+                    ? optional_string(spec, "normalTexture") : ""));
+        const auto orm = optional_string(maps, "roughnessMap",
+            optional_string(settings, "ormMap",
+                optional_bool(settings, "ormTexture", true)
+                    ? optional_string(spec, "ormTexture") : ""));
+        const auto explicit_emissive = optional_string(maps, "emissiveMap",
+            optional_bool(settings, "emissiveTexture", true)
+                ? optional_string(spec, "emissiveTexture") : "");
+        const auto aem = optional_string(maps, "aoMap");
+        const auto kuronami = optional_string(settings, "kuronamiMaps");
+        const bool decal_mask = kuronami == "decal";
+        const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
+            !aem.empty() && !kuronami.empty();
+        const auto glow = has_sigil ? aem
+            : !explicit_emissive.empty() ? explicit_emissive
+            : aem_mask ? aem : "";
+        if (decal_mask) {
+            mat.glow_mask.x = 2.f;
+        } else if (aem_mask) {
+            mat.glow_mask.x = 1.f;
+        }
+        const auto team_mask = optional_string(maps, "teamMask",
+            optional_string(settings, "teamMask", optional_string(spec, "teamMask")));
+        if (!team_mask.empty()) {
+            const auto& mask_tex = texture_from(gpu, textures, source_pack, team_mask, false, {0, 0, 0, 255});
+            mat.arm_mask = mask_tex.legacy.Get();
+            mat.valorant_arm_mask = mask_tex.enhanced();
+            const int channel = optional_value(settings, "teamMaskChannel",
+                optional_value(spec, "teamMaskChannel", 0));
+            mat.arm_mask_info = {static_cast<float>(channel), 1.f, 0.f, 0.f};
+        }
+        if (const auto iri_it = settings.find("iridescence");
+            iri_it != settings.end() && iri_it->is_object()) {
+            const auto& iridescence = *iri_it;
+            if (optional_value(iridescence, "mode", 1) == 2) {
+                mat.iridescence = {optional_float(iridescence, "minU", .77f),
+                                   optional_float(iridescence, "maxU", .83f),
+                                   optional_float(iridescence, "sheen", .03f), 2.f};
+            } else {
+                const float intensity = optional_float(iridescence, "intensity", 0.f);
+                mat.iridescence = {optional_float(iridescence, "diffuseOffset", 0.f),
+                                   optional_float(iridescence, "contrast", 1.f),
+                                   intensity, intensity > 0 ? 1.f : 0.f};
+            }
+        }
+        const bool linear_glow = has_sigil || aem_mask || glow.find("-orm.") != std::string::npos ||
+            glow.find("-aem.") != std::string::npos || glow.find("_AEM.") != std::string::npos;
+        const std::array<const ViewTexture*, 6> bound{
+            &texture_from(gpu, textures, source_pack, color, true, {255, 255, 255, 255}),
+            &texture_from(gpu, textures, source_pack, normal, false, {128, 128, 255, 255}),
+            &texture_from(gpu, textures, source_pack, orm, false, {255, 255, 255, 255}),
+            &texture_from(gpu, textures, source_pack, glow, !linear_glow, {255, 255, 255, 255}),
+            &texture_from(gpu, textures, source_pack, optional_string(maps, "iridescenceMask"), false, {0, 0, 0, 255}),
+            &texture_from(gpu, textures, source_pack, optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
+        for (std::size_t slot = 0; slot < bound.size(); ++slot) {
+            mat.textures[slot] = bound[slot]->legacy.Get();
+            mat.valorant_textures[slot] = bound[slot]->enhanced();
+        }
+    }
+    return result;
+}
+
 }
 
 struct Viewmodel::Impl {
@@ -568,14 +738,16 @@ struct Viewmodel::Impl {
     };
 
     struct KayoArms {
+        ComPtr<ID3D11Device> device;
         Rig rig;
         Mesh mesh;
-        std::vector<int> bone_map;
+        ViewTextures textures;
     };
 
     Impl(ID3D11Device* device, const std::filesystem::path& file,
          const std::filesystem::path& root, std::string_view id);
     void prepare(const ViewmodelInput& input);
+    void load_kayo_arms();
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
     void resize(unsigned width, unsigned height, unsigned samples);
@@ -621,32 +793,55 @@ struct Viewmodel::Impl {
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
-    std::unordered_map<std::string, ViewTexture> textures;
+    ViewTextures textures;
     std::unique_ptr<vfx::System> effects;
     std::optional<av::agents::KayoTintTable> tints;
-    std::optional<KayoArms> kayo_arms;
+    std::array<std::filesystem::path, 4> kayo_pack_candidates;
+    bool kayo_load_attempted{};
+    std::shared_ptr<const KayoArms> kayo_arms;
+    std::vector<int> kayo_bone_map;
 };
 
-std::optional<std::filesystem::path> find_kayo_arms_pack(
-    const std::filesystem::path& weapon_pack, const std::filesystem::path& root,
-    std::string_view kayo_pack_name)
+void Viewmodel::Impl::load_kayo_arms()
 {
-    if (kayo_pack_name.empty()) {
-        return std::nullopt;
-    }
-    const std::string filename = std::string(kayo_pack_name) + ".pack";
-    const std::array<std::filesystem::path, 4> candidates{
-        weapon_pack.parent_path() / filename,
-        pack_root(root) / "viewmodels" / filename,
-        root / "content-src" / "packs" / "viewmodels" / filename,
-        root / "content-src" / "viewmodels" / filename};
+    kayo_load_attempted = true;
     std::error_code error;
-    for (const auto& candidate : candidates) {
-        if (!candidate.empty() && std::filesystem::is_regular_file(candidate, error)) {
-            return candidate;
+    for (const auto& candidate : kayo_pack_candidates) {
+        if (candidate.empty() || !std::filesystem::is_regular_file(candidate, error)) {
+            continue;
+        }
+        const auto canonical = std::filesystem::weakly_canonical(candidate, error);
+        const auto& path = error ? candidate : canonical;
+        try {
+            // Keep uploads alive between weapon swaps. Each rig still needs its own source map.
+            static std::mutex cache_mutex;
+            static std::unordered_map<ID3D11Device*, std::unordered_map<
+                std::filesystem::path, std::shared_ptr<const KayoArms>>> cache;
+            const std::lock_guard lock(cache_mutex);
+            auto& packs = cache[device.Get()];
+            if (const auto found = packs.find(path); found != packs.end()) {
+                kayo_arms = found->second;
+            } else {
+                auto loaded = std::make_shared<KayoArms>();
+                loaded->device = device;
+                const auto pack = assets::read_pack(path);
+                const auto stem = "aim-viewmodel/" + candidate.stem().string();
+                const auto manifest = parse(blob(pack, stem + ".json"));
+                const auto& spec = manifest.at("arms");
+                loaded->rig = read_rig(spec.at("skeleton"));
+                const auto materials = materials_from(device.Get(), loaded->textures, pack, spec,
+                                                      json::array({json::object()}), true);
+                loaded->mesh = mesh(device.Get(), manifest, blob(pack, stem + ".bin").bytes,
+                                    "arms", loaded->rig, true, materials);
+                kayo_arms = packs.emplace(path, std::move(loaded)).first->second;
+            }
+            kayo_bone_map = map_arm_bones(kayo_arms->rig, arms);
+            return;
+        } catch (const std::exception& exception) {
+            kayo_arms.reset();
+            av::log(LogLevel::warning, std::string("KAY/O arms unavailable: ") + exception.what());
         }
     }
-    return std::nullopt;
 }
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
@@ -759,191 +954,25 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
 
-    const auto texture_from = [&](const assets::Pack& source_pack, std::string name, bool color,
-                                  std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
-        const bool has_name = !name.empty();
-        if (name.starts_with('/')) {
-            name.erase(0, 1);
-        } else if (has_name) {
-            name.insert(0, "aim-viewmodel/");
-        }
-        const auto key = has_name ? name + (color ? ":color" : ":linear")
-            : std::to_string(fallback[0]) + ":" + std::to_string(fallback[2]);
-        if (const auto it = textures.find(key); it != textures.end()) {
-            return it->second;
-        }
-        const auto found = std::ranges::find(source_pack.images, name, &assets::PackedImage::name);
-        if (has_name && found == source_pack.images.end()) {
-            throw std::runtime_error("Missing packed viewmodel texture: " + name);
-        }
-        const assets::Texture solid{assets::TextureFormat::rgba8, color,
-            {{1, 1, {fallback.begin(), fallback.end()}}}};
-        const bool flip = name.starts_with("aim-viewmodel/gaia-vandal-white-") ||
-                          name.starts_with("aim-viewmodel/damascus-karambit-");
-        return textures.emplace(key, upload(gpu, has_name ? found->texture : solid, color, flip))
-            .first->second;
-    };
     const auto texture = [&](std::string name, bool color,
                              std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
-        return texture_from(pack, std::move(name), color, fallback);
+        return texture_from(gpu, textures, pack, std::move(name), color, fallback);
     };
 
-    // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
-    const auto optional_value = []<typename T>(const json& obj, std::string_view key,
-                                               T fallback) -> T {
-        if (!obj.is_object()) {
-            return fallback;
-        }
-        const auto it = obj.find(key);
-        if (it == obj.end() || it->is_null()) {
-            return fallback;
-        }
-        return it->get<T>();
-    };
-    const auto optional_string = [&](const json& obj, std::string_view key,
-                                     std::string fallback = {}) -> std::string {
-        return optional_value(obj, key, std::move(fallback));
-    };
-    const auto optional_bool = [&](const json& obj, std::string_view key, bool fallback) -> bool {
-        return optional_value(obj, key, fallback);
-    };
-    const auto optional_float = [&](const json& obj, std::string_view key, float fallback) -> float {
-        return optional_value(obj, key, fallback);
-    };
-    const auto materials_from = [&](const assets::Pack& source_pack, const json& spec,
-                                    const json& overrides, bool is_arms = false) {
-        std::vector<Material> result;
-        for (const auto& settings : overrides) {
-            Material& mat = result.emplace_back();
-            mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
-            const auto emit = [&]() -> std::array<float, 3> {
-                if (const auto it = settings.find("emissiveFactor");
-                    it != settings.end() && it->is_array()) {
-                    return it->get<std::array<float, 3>>();
-                }
-                if (const auto it = spec.find("emissiveFactor");
-                    it != spec.end() && it->is_array()) {
-                    return it->get<std::array<float, 3>>();
-                }
-                return {0.f, 0.f, 0.f};
-            }();
-            mat.emissive = {emit[0], emit[1], emit[2], optional_float(settings, "alphaCutoff", 0.f)};
-            if (const auto base_it = settings.find("baseColorFactor");
-                base_it != settings.end() && !base_it->is_null()) {
-                mat.tint = vector4(*base_it);
-            }
-            mat.values.x = optional_float(settings, "normalScale",
-                optional_float(spec, "normalScale", 1.f));
-            mat.values.y = optional_float(settings, "normalScaleY",
-                optional_float(spec, "normalScaleY", mat.values.x));
-            mat.values.z = optional_float(settings, "roughness",
-                optional_float(spec, "roughness", is_arms ? .85f : .52f));
-            mat.values.w = optional_float(settings, "metalness",
-                optional_float(spec, "metalness", is_arms ? 0.f : .15f));
-            if (!is_arms) {
-                mat.surface.x = settings.empty() ? .45f : 1.f;
-                mat.surface.y = .45f;
-            }
-            const auto maps_it = settings.find("materialMaps");
-            const json maps = (maps_it != settings.end() && maps_it->is_object())
-                ? *maps_it
-                : json::object();
-            const auto sigil = settings.find("sigilSurface");
-            const bool has_sigil = sigil != settings.end() && sigil->is_object();
-            if (has_sigil) {
-                mat.surface.w = 1.f;
-                const auto gain = sigil->at("emission").get<float>();
-                mat.emissive = {gain, gain, gain, mat.emissive.w};
-                mat.surface.y = optional_float(settings, "envMapIntensity", .45f);
-            }
-            const auto color = optional_string(maps, "map",
-                optional_string(settings, "colorMap",
-                    optional_bool(settings, "baseColorTexture", true)
-                        ? optional_string(spec, "texture") : ""));
-            const auto normal = optional_string(maps, "normalMap",
-                optional_string(settings, "normalMap",
-                    optional_bool(settings, "normalTexture", true)
-                        ? optional_string(spec, "normalTexture") : ""));
-            const auto orm = optional_string(maps, "roughnessMap",
-                optional_string(settings, "ormMap",
-                    optional_bool(settings, "ormTexture", true)
-                        ? optional_string(spec, "ormTexture") : ""));
-            const auto explicit_emissive = optional_string(maps, "emissiveMap",
-                optional_bool(settings, "emissiveTexture", true)
-                    ? optional_string(spec, "emissiveTexture") : "");
-            const auto aem = optional_string(maps, "aoMap");
-            const auto kuronami = optional_string(settings, "kuronamiMaps");
-            const bool decal_mask = kuronami == "decal";
-            const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
-                !aem.empty() && !kuronami.empty();
-            const auto glow = has_sigil ? aem
-                : !explicit_emissive.empty() ? explicit_emissive
-                : aem_mask ? aem : "";
-            if (decal_mask) {
-                mat.glow_mask.x = 2.f;
-            } else if (aem_mask) {
-                mat.glow_mask.x = 1.f;
-            }
-            const auto team_mask = optional_string(maps, "teamMask",
-                optional_string(settings, "teamMask", optional_string(spec, "teamMask")));
-            if (!team_mask.empty()) {
-                const auto& mask_tex = texture_from(source_pack, team_mask, false, {0, 0, 0, 255});
-                mat.arm_mask = mask_tex.legacy.Get();
-                mat.valorant_arm_mask = mask_tex.enhanced();
-                const int channel = optional_value(settings, "teamMaskChannel",
-                    optional_value(spec, "teamMaskChannel", 0));
-                mat.arm_mask_info = {static_cast<float>(channel), 1.f, 0.f, 0.f};
-            }
-            if (const auto iri_it = settings.find("iridescence");
-                iri_it != settings.end() && iri_it->is_object()) {
-                const auto& iridescence = *iri_it;
-                if (optional_value(iridescence, "mode", 1) == 2) {
-                    mat.iridescence = {optional_float(iridescence, "minU", .77f),
-                                       optional_float(iridescence, "maxU", .83f),
-                                       optional_float(iridescence, "sheen", .03f), 2.f};
-                } else {
-                    const float intensity = optional_float(iridescence, "intensity", 0.f);
-                    mat.iridescence = {optional_float(iridescence, "diffuseOffset", 0.f),
-                                       optional_float(iridescence, "contrast", 1.f),
-                                       intensity, intensity > 0 ? 1.f : 0.f};
-                }
-            }
-            const bool linear_glow = has_sigil || aem_mask || glow.find("-orm.") != std::string::npos ||
-                glow.find("-aem.") != std::string::npos || glow.find("_AEM.") != std::string::npos;
-            const std::array<const ViewTexture*, 6> bound{
-                &texture_from(source_pack, color, true, {255, 255, 255, 255}),
-                &texture_from(source_pack, normal, false, {128, 128, 255, 255}),
-                &texture_from(source_pack, orm, false, {255, 255, 255, 255}),
-                &texture_from(source_pack, glow, !linear_glow, {255, 255, 255, 255}),
-                &texture_from(source_pack, optional_string(maps, "iridescenceMask"), false, {0, 0, 0, 255}),
-                &texture_from(source_pack, optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
-            for (std::size_t slot = 0; slot < bound.size(); ++slot) {
-                mat.textures[slot] = bound[slot]->legacy.Get();
-                mat.valorant_textures[slot] = bound[slot]->enhanced();
-            }
-        }
-        return result;
-    };
     const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
-        return materials_from(pack, spec, overrides, is_arms);
+        return materials_from(gpu, textures, pack, spec, overrides, is_arms);
     };
     const json default_material = json::array({json::object()});
     const auto arm_materials = materials(manifest.at("arms"), default_material, true);
     const auto gun_materials = materials(gun_spec, manifest.value("skinMaterials", default_material));
     meshes.push_back(mesh(gpu, manifest, payload, "arms", arms, true, arm_materials));
-    if (const auto kayo_path = find_kayo_arms_pack(
-            file, root, graph_paths.value("kayo_arms", std::string{"kayo-player-arms"}))) {
-        const auto kayo_pack = assets::read_pack(*kayo_path);
-        const auto kayo_stem = "aim-viewmodel/" + kayo_path->stem().string();
-        const auto kayo_manifest = parse(blob(kayo_pack, kayo_stem + ".json"));
-        const auto& kayo_payload = blob(kayo_pack, kayo_stem + ".bin").bytes;
-        KayoArms ka;
-        ka.rig = read_rig(kayo_manifest.at("arms").at("skeleton"));
-        ka.bone_map = map_arm_bones(ka.rig, arms);
-        const auto ka_materials =
-            materials_from(kayo_pack, kayo_manifest.at("arms"), default_material, true);
-        ka.mesh = mesh(gpu, kayo_manifest, kayo_payload, "arms", ka.rig, true, ka_materials);
-        kayo_arms = std::move(ka);
+    const auto kayo_name = graph_paths.value("kayo_arms", std::string{"kayo-player-arms"});
+    if (!kayo_name.empty()) {
+        const auto filename = kayo_name + ".pack";
+        kayo_pack_candidates = {file.parent_path() / filename,
+            pack_root(root) / "viewmodels" / filename,
+            root / "content-src" / "packs" / "viewmodels" / filename,
+            root / "content-src" / "viewmodels" / filename};
     }
     for (const std::string part :
          {"gun", "magazine", "magazineSpare", "redDot", "scope", "silencer", "bullets",
@@ -1209,9 +1238,14 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     EvaluatedPose pose;
     pose.aw = arms.world(a);
-    if (kayo_arms && input.kayo_arms_enabled && input.team_tint >= 0) {
-        const auto ka_pose = remap_arm_pose(kayo_arms->rig, a, kayo_arms->bone_map);
-        pose.kaw = kayo_arms->rig.world(ka_pose);
+    if (input.kayo_arms_enabled && input.team_tint >= 0) {
+        if (!kayo_load_attempted) {
+            load_kayo_arms();
+        }
+        if (kayo_arms) {
+            const auto ka_pose = remap_arm_pose(kayo_arms->rig, arms, a, kayo_bone_map);
+            pose.kaw = kayo_arms->rig.world(ka_pose);
+        }
     }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1}, {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
