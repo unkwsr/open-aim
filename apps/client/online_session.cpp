@@ -761,7 +761,8 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             const auto slot = snapshot.players[foley->seat].weapon.slot;
             positioned(cue, slot ? slot_weapon(int(slot) - 1) : start_weapon(), foley->position);
         } else if (const auto* hit = std::get_if<HitEvent>(&event.payload);
-                   hit && hit->damage && (snapshot.duel || event.tick > combat_life_ended_)) {
+                   hit && hit->damage && event.generation == snapshot.generation &&
+                   event.tick > combat_life_ended_) {
             combat_participant_.record(hit->shooter == seat, static_cast<av::sim::HitZone>(hit->zone),
                                        hit->damage / 100.0);
             if (hit->victim == seat) {

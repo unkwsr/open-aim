@@ -44,6 +44,136 @@ void log_presentation(PresentationLog& log, const SessionPresentation& frame)
     if (!frame.kills.empty()) log.effects.insert("kill banner");
 }
 
+struct SnapshotFeed {
+    std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    av::net::UdpSocket server;
+    std::unique_ptr<OnlineSession> session;
+    PlayerSettings player;
+    Settings settings{};
+    av::net::UdpEndpoint peer{};
+    av::net::Tag key;
+    std::uint64_t id = 1, sequence = 1, events_sent = 0;
+    std::array<char, av::net::maxDatagram> buffer{};
+
+    explicit SnapshotFeed(std::string mode = "duels", std::string_view weapon = "vandal")
+    {
+        using namespace av::net;
+        server.bind(0, true);
+        const auto token = issue_token(random_secret(), random_tag(), 30);
+        const auto address = UdpSocket::resolve("127.0.0.1", server.port());
+        session = std::make_unique<OnlineSession>(
+            RoomConnection{"TEST23", "ascent", std::move(mode), std::string(weapon), token,
+                           address, std::make_shared<MovementMap>()}, root);
+        player.binds = av::read_json(root / "data/input/default-binds.json");
+        settings.yaw_per_count = .01;
+        settings.pitch_limit = 89;
+        settings.fov_16_9 = 103;
+        step(tick_seconds);
+        const auto hello = receive();
+        REQUIRE_FALSE(hello.empty());
+        Reader reader(hello);
+        REQUIRE(read_kind(reader) == Kind::hello);
+        Challenge proof{};
+        REQUIRE(reader.get(proof.nonce));
+        proof.cookie = random_tag();
+        auto challenge = message(Kind::challenge);
+        challenge.put(proof.nonce);
+        challenge.put(proof.cookie);
+        REQUIRE(server.send(peer, challenge.data));
+        step(tick_seconds);
+        const auto connect = receive();
+        REQUIRE_FALSE(connect.empty());
+        Reader connected(connect);
+        REQUIRE(read_kind(connected) == Kind::connect);
+        key = session_key(proof, token);
+        Writer welcome;
+        welcome.put(Tick{1});
+        REQUIRE(server.send(peer, seal(Kind::welcome, {id, 1, 0}, welcome.data, key)));
+        step(0);
+        REQUIRE(session->client().id() == id);
+    }
+
+    std::string receive()
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        do {
+            if (const auto packet = server.receive(buffer, peer)) return std::string(*packet);
+            std::this_thread::yield();
+        } while (std::chrono::steady_clock::now() < deadline);
+        return {};
+    }
+
+    void step(double elapsed = 0)
+    {
+        session->step({}, player, settings, elapsed, {}, true);
+    }
+
+    av::net::RoomEvent event(av::net::EventPayload payload, av::net::Tick tick,
+                             std::uint32_t generation)
+    {
+        return {++events_sent, tick, 0, generation, std::move(payload)};
+    }
+
+    void send(av::net::Snapshot snapshot, std::vector<av::net::RoomEvent> events = {})
+    {
+        using namespace av::net;
+        const auto through = events.empty() ? events_sent : events.front().id - 1;
+        const auto payload = encode_snapshot(snapshot, 0, {}, through, events);
+        REQUIRE(server.send(peer, seal(Kind::snapshot, {id, ++sequence, 0}, payload, key)));
+        step(0);
+        REQUIRE(session->client().latest().tick == snapshot.tick);
+    }
+
+    av::net::Snapshot duel(av::net::Tick tick, av::net::DuelPhase phase, bool dead,
+                           av::net::Tick nextFreeze = 0, std::uint32_t generation = 1,
+                           av::net::DuelEnd reason = av::net::DuelEnd::timeout)
+    {
+        using namespace av::net;
+        Snapshot snapshot;
+        snapshot.tick = tick;
+        snapshot.generation = generation;
+        snapshot.players[0].id = id;
+        snapshot.players[0].weapon.slot = 1;
+        snapshot.players[0].weapon.health = dead ? 0 : 10000;
+        snapshot.players[1].id = id + 1;
+        snapshot.players[1].weapon.slot = 1;
+        snapshot.players[1].weapon.health = 10000;
+        snapshot.players[1].weapon.armor = 5000;
+        DuelState duel;
+        duel.phase = phase;
+        duel.round = 1;
+        duel.slot = 0;
+        duel.deadline = tick + 200;
+        duel.nextFreeze = nextFreeze;
+        duel.mapGeneration = 1;
+        duel.map = "ascent";
+        duel.result.round = phase == DuelPhase::result || phase == DuelPhase::complete ? 1 : 0;
+        duel.result.reason = reason;
+        snapshot.duel = std::move(duel);
+        return snapshot;
+    }
+
+    av::net::Snapshot pvp(av::net::Tick tick, std::uint64_t opponent, bool dead)
+    {
+        using namespace av::net;
+        Snapshot snapshot;
+        snapshot.tick = tick;
+        snapshot.generation = 1;
+        snapshot.players[0].id = id;
+        snapshot.players[0].weapon.slot = 1;
+        snapshot.players[0].weapon.health = dead ? 0 : 10000;
+        snapshot.players[1].id = opponent;
+        snapshot.players[1].weapon.slot = 1;
+        snapshot.players[1].weapon.health = 10000;
+        return snapshot;
+    }
+
+    SessionPresentation frame()
+    {
+        return session->presentation(session->camera(settings.fov_16_9), session->remote_view());
+    }
+};
+
 av::InputSample aim_at(const av::MapCamera& camera, Vec3 target, double degrees_per_count)
 {
     const auto delta = target - Vec3(camera.eye[0], camera.eye[1], camera.eye[2]);
@@ -242,6 +372,52 @@ TEST_CASE("D8 timeout shows Time and fades into the next freeze")
     CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade == 1);
     duel.step({}, player, settings, tick_seconds, {}, true);
     CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade < 1);
+}
+
+TEST_CASE("D8 Duel report drops replayed and previous-life hits")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    feed.send(feed.duel(1, DuelPhase::fight, false));
+    auto hit = [&](std::uint32_t shot, std::uint8_t zone, std::uint16_t damage,
+                   std::uint32_t generation, Tick tick) {
+        return feed.event(HitEvent{shot, 1, 0, zone, damage, 0, {0, 0, 0}, {0, 0, 0}},
+                          tick, generation);
+    };
+    std::vector<RoomEvent> first{
+        hit(1, static_cast<std::uint8_t>(HitZone::body), 1000, 1, 2),
+        hit(2, static_cast<std::uint8_t>(HitZone::head), 500, 1, 2),
+        feed.event(KillEvent{1, 0, 6434, 2512, false, "vandal", {}}, 2, 1)
+    };
+    auto first_death = feed.duel(2, DuelPhase::death, true, 300);
+    first_death.duel->result.damage = {0, 1500};
+    feed.send(std::move(first_death), std::move(first));
+    auto frame = feed.frame();
+    REQUIRE(frame.combat_report);
+    const auto& report = *frame.combat_report;
+    REQUIRE(report.opponents.size() == 1);
+    CHECK(report.opponents.front().hits_taken.head == 1);
+    CHECK(report.opponents.front().hits_taken.body == 1);
+    CHECK(report.opponents.front().damage_taken == doctest::Approx(15));
+
+    feed.send(feed.duel(3, DuelPhase::freeze, false));
+    CHECK_FALSE(feed.frame().combat_report);
+
+    std::vector<RoomEvent> replay{
+        hit(3, static_cast<std::uint8_t>(HitZone::legs), 9000, 1, 2),
+        hit(4, static_cast<std::uint8_t>(HitZone::body), 9000, 0, 4),
+        hit(5, static_cast<std::uint8_t>(HitZone::legs), 250, 1, 4)
+    };
+    auto second_death = feed.duel(4, DuelPhase::death, true, 400);
+    second_death.duel->result.damage = {0, 250};
+    feed.send(std::move(second_death), std::move(replay));
+    const auto live_frame = feed.frame();
+    REQUIRE(live_frame.combat_report);
+    REQUIRE(live_frame.combat_report->opponents.size() == 1);
+    const auto& live = live_frame.combat_report->opponents.front();
+    CHECK(live.hits_taken.legs == 1);
+    CHECK(live.hits_taken.total_hits() == 1);
+    CHECK(live.damage_taken == doctest::Approx(2.5));
 }
 
 TEST_CASE("D8 combat report uses the lethal drill shooter")
