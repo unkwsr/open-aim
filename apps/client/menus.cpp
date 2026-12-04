@@ -284,6 +284,9 @@ void Menus::open_agent_picker()
 
 void Menus::set_screen(Screen next)
 {
+    if (next == Screen::duel_lobby && screen_ != next) {
+        std::snprintf(duel_name_input_.data(), duel_name_input_.size(), "%s", duel_name.c_str());
+    }
     if (screen_ == Screen::playing || next == Screen::playing) {
         auto& io = ImGui::GetIO();
         io.ClearInputKeys();
@@ -491,6 +494,51 @@ std::string Menus::creator_map() const
     return player_screens_ ? player_screens_->creator_place() : std::string{};
 }
 
+void Menus::duel_lobby_action(std::string_view action, const std::string& value)
+{
+    if (connecting || party_busy || !party_command.is_null()) return;
+    if (action == "servers") {
+        if (screen_ != Screen::servers) {
+            servers = nullptr;
+            set_screen(Screen::servers);
+        }
+        party_command = {{"op", "list"}};
+    } else if (action == "host") {
+        party_command = {{"op", "host"}, {"map", room_request.map}, {"name", duel_name}};
+        if (!room_request.weapon.empty()) party_command["weapon"] = room_request.weapon;
+    } else if (action == "join") {
+        if (value.empty()) {
+            error("Enter a room code");
+            return;
+        }
+        party_command = {{"op", "join"}, {"code", value}, {"name", duel_name}};
+    } else {
+        if (party_state.is_null()) return;
+        party_command = {{"code", party_state.at("code")}, {"ticket", party_state.at("ticket")}};
+        if (action == "leave") {
+            party_command["op"] = "leave";
+        } else {
+            const auto& players = party_state.at("players");
+            const auto me = std::ranges::find_if(players, [](const auto& p) { return p.at("you") == true; });
+            const bool ready = me != players.end() && me->at("ready") == true;
+            party_command["op"] = "update";
+            party_command["name"] = value;
+            party_command["ready"] = action == "ready" ? !ready : ready;
+        }
+    }
+    error({});
+}
+
+void Menus::refresh_party()
+{
+    if (player_screens_) player_screens_->invalidate();
+}
+
+void Menus::copy_match_code()
+{
+    ImGui::SetClipboardText(party_state.at("code").get_ref<const std::string&>().c_str());
+}
+
 MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool reflex_available)
 {
     if (use_rml_) {
@@ -522,7 +570,9 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         : screen_ == Screen::agent_picker ? "Pick your agent"
         : screen_ == Screen::pause ? "Paused"
         : screen_ == Screen::results ? "Results"
-        : screen_ == Screen::online ? "Online" : "Drills";
+        : screen_ == Screen::online ? "Online"
+        : screen_ == Screen::servers ? "Servers"
+        : screen_ == Screen::duel_lobby ? "Duel lobby" : "Drills";
     const bool heading = io.Fonts->Fonts.Size > 1;
     if (heading) {
         ImGui::PushFont(io.Fonts->Fonts[1]);
@@ -566,7 +616,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
     case Screen::online: {
         const auto selected_map = selected().map.empty() ? std::string("ascent") : selected().map;
         ImGui::Text("Map: %s", map_name(selected_map));
-        ImGui::BeginDisabled(connecting);
+        ImGui::BeginDisabled(connecting || party_busy);
         if (button("Host PvP")) {
             room_request = {{}, selected_map, "pvp", {}};
             action = MenuAction::connect;
@@ -574,7 +624,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         ImGui::SameLine();
         if (button("Host Duels")) {
             room_request = {{}, selected_map, "duels", {}};
-            action = MenuAction::connect;
+            duel_lobby_action("host");
         }
         if (ImGui::BeginCombo("Solo bot rank", rank_ids[room_rank_].data())) {
             for (int i = 0; i < int(rank_ids.size()); ++i) {
@@ -589,14 +639,56 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         ImGui::InputText("Room code", room_code_.data(), room_code_.size());
         if (button("Join room")) {
             if (room_code_.front()) {
-                room_request = {room_code_.data()};
-                action = MenuAction::connect;
+                duel_lobby_action("join", room_code_.data());
             } else {
                 error("Enter a room code");
             }
         }
         ImGui::SameLine();
+        if (button("Servers")) duel_lobby_action("servers");
+        ImGui::SameLine();
         if (button("Back") || (esc && !connecting)) set_screen(Screen::drills);
+        ImGui::EndDisabled();
+        break;
+    }
+    case Screen::servers:
+        ImGui::BeginDisabled(party_busy);
+        if (button("Refresh")) duel_lobby_action("servers");
+        ImGui::SameLine();
+        if (button("Back") || esc) set_screen(Screen::online);
+        ImGui::EndDisabled();
+        if (servers.is_array() && servers.empty()) ImGui::TextUnformatted("No open duel lobbies");
+        for (const auto& room : servers) {
+            const auto code = room.at("code").get<std::string>();
+            ImGui::PushID(code.c_str());
+            ImGui::Text("%s  %s  1/2", map_name(room.at("map").get<std::string>()), code.c_str());
+            ImGui::SameLine();
+            if (button("Join")) duel_lobby_action("join", code);
+            ImGui::PopID();
+        }
+        break;
+    case Screen::duel_lobby: {
+        if (party_state.is_null()) break;
+        const auto code = party_state.at("code").get<std::string>();
+        ImGui::Text("Match code  %s", code.c_str());
+        ImGui::SameLine();
+        if (button("Copy code")) copy_match_code();
+        bool ready = false;
+        for (const auto& player : party_state.at("players")) {
+            ImGui::Text("%s  %s", player.at("name").get_ref<const std::string&>().c_str(),
+                        player.at("ready") == true ? "Ready" : "Not ready");
+            if (player.at("you") == true) ready = player.at("ready") == true;
+        }
+        if (party_state.at("players").size() == 1) ImGui::TextUnformatted("Open slot");
+        ImGui::InputText("Display name", duel_name_input_.data(), duel_name_input_.size());
+        ImGui::BeginDisabled(connecting);
+        if (button("Save name")) duel_lobby_action("name", duel_name_input_.data());
+        ImGui::SameLine();
+        if (button(ready ? "Unready" : "Ready")) {
+            duel_lobby_action("ready", duel_name_input_.data());
+        }
+        ImGui::SameLine();
+        if (button("Leave lobby") || (esc && !connecting)) duel_lobby_action("leave");
         ImGui::EndDisabled();
         break;
     }

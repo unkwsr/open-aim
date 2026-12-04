@@ -122,7 +122,6 @@ private:
     Sprite top_endpoint_;
     Sprite score_backing_;
     Sprite timer_center_;
-    Sprite ability_backing_;
     Sprite armor_icon_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;

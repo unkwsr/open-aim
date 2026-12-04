@@ -1,0 +1,22 @@
+<rml>
+<head>
+    <title>Servers</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+    <link type="text/rcss" href="duel_lobby.rcss"/>
+</head>
+<body class="center es-bg es-text es-head">
+    <div class="round-panel duel-panel es-panel es-line es-red-top">
+        <div class="panel-head">
+            <h1>Servers</h1>
+            <div class="duel-actions">
+                <button action="online-back" class="es-control">Back</button>
+                <button action="servers" class="es-control">Refresh</button>
+            </div>
+        </div>
+        <div id="error" class="error-banner es-red-2"></div>
+        <div class="server-head es-muted"><span>Map and loadout</span><span>Players</span></div>
+        <div id="server-list" class="server-list"></div>
+    </div>
+</body>
+</rml>

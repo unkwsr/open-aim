@@ -25,7 +25,7 @@
             <select id="room-weapon" class="es-control"></select>
             <div class="room-actions">
                 <button action="host-pvp" class="es-control">Host PvP</button>
-                <button action="host-duels" class="es-control">Host Duels</button>
+                <button action="host-duels" class="es-control">Host duels</button>
                 <button action="host-solo" class="es-primary">Solo Duels</button>
             </div>
         </div>
@@ -34,6 +34,7 @@
             <input id="room-code" class="es-control" type="text" maxlength="6"/>
             <div class="room-actions">
                 <button action="join-room" class="es-primary">Join room</button>
+                <button action="servers" class="es-control">Servers</button>
                 <button action="leave" class="es-control">Back</button>
             </div>
         </div>

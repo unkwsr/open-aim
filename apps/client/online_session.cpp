@@ -129,6 +129,10 @@ public:
         if (status >= 300) {
             if (status == 401 || status == 403) throw std::runtime_error("Lobby access denied");
             if (json.is_object() && json.contains("error") && json["error"].is_string()) {
+                if (status == 404 && route == L"/party" && payload.at("op") == "join" &&
+                    json["error"] == "Route not found") {
+                    return {{"legacy", true}, {"code", payload.at("code")}};
+                }
                 throw std::runtime_error(json["error"].get<std::string>());
             }
             throw std::runtime_error(std::format("Lobby request failed ({})", status));
@@ -210,6 +214,11 @@ RoomConnection preview_room(const std::filesystem::path& root, RoomRequest reque
 
 }
 
+nlohmann::json duel_lobby_request(const std::filesystem::path& root, const nlohmann::json& command)
+{
+    return Lobby(root).post(L"/party", command);
+}
+
 RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request)
 {
     if (!request.preview.is_null()) return preview_room(root, std::move(request));
@@ -226,7 +235,8 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
     if (request.code.size() != 6 || request.code.find_first_not_of(code_chars) != request.code.npos) {
         throw std::runtime_error("Invalid room code");
     }
-    const auto join = lobby.post(L"/join", {{"code", request.code}, {"describe", true}});
+    const auto join = lobby.post(L"/join",
+                                 {{"code", request.code}, {"describe", true}, {"ticket", request.ticket}});
     const auto map = join.value("map", request.map);
     const auto mode = join.value("mode", request.mode);
     const auto weapon = join.value("weapon", std::string("vandal"));
@@ -243,13 +253,14 @@ RoomConnection connect_room(const std::filesystem::path& root, RoomRequest reque
     if (request.map.empty()) {
         terrain->collision = av::sim::CollisionWorld::load_map(map_collision_path(root, map));
     }
-    return {std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain), {}};
+    return {std::move(request.code), map, mode, weapon, {}, {}, std::move(terrain), {},
+            std::move(request.ticket)};
 }
 
 RoomConnection renew_room_token(const std::filesystem::path& root, RoomConnection connection)
 {
     Lobby lobby(root);
-    const auto join = lobby.post(L"/join", {{"code", connection.code}});
+    const auto join = lobby.post(L"/join", {{"code", connection.code}, {"ticket", connection.ticket}});
     if (join.value("map", connection.map) != connection.map ||
         join.value("mode", connection.mode) != connection.mode ||
         join.value("weapon", connection.weapon) != connection.weapon) {
@@ -527,20 +538,20 @@ std::string OnlineSession::status() const
     using av::net::DuelPhase;
     const auto& snapshot = client_.latest();
     const auto room = preview() ? std::string("Duel preview") : "Room " + connection_.code;
-    if (!client_.snapshot_count()) return room + " | Connecting";
-    if (!snapshot.duel) return room + " | PvP";
+    if (!client_.snapshot_count()) return "Connecting | " + room;
+    if (!snapshot.duel) return "PvP | " + room;
     const auto& duel = *snapshot.duel;
     if (duel.phase == DuelPhase::waiting) {
-        return room + " | Waiting for opponent";
+        return "Waiting for opponent | " + room;
     }
     const auto you = duel.slot;
-    const auto other = 1 - you;
-    const auto score = std::format("{} | {} : {}", room, duel.score[you], duel.score[other]);
-    if (duel.phase == DuelPhase::complete) return score + " | Match complete";
+    const auto round = std::format("Round {}", duel.round);
+    if (duel.phase == DuelPhase::complete) return "Match complete | " + room;
     if (duel.phase == DuelPhase::result) {
         const auto& result = duel.result;
-        const auto outcome = !result.winner ? "Draw" : result.winner == you + 1 ? "Win" : "Loss";
-        auto text = std::format("{} | {} | {:.0f} damage | {:.2f} s", score, outcome,
+        const auto outcome = !result.winner ? "Round drawn" :
+                             result.winner == you + 1 ? "Round won" : "Round lost";
+        auto text = std::format("{} | {} | {:.0f} damage | {:.2f} s", outcome, round,
                                 result.damage[you] / 100.0, result.duration * av::sim::tick_seconds);
         if (result.reaction[you] != UINT16_MAX) {
             text += std::format(" | {:.0f} ms reaction",
@@ -548,9 +559,12 @@ std::string OnlineSession::status() const
         }
         return text;
     }
-    const auto seconds = (duel.deadline > snapshot.tick ? duel.deadline - snapshot.tick : 0) *
-                         av::sim::tick_seconds;
-    return std::format("{} | {} {:.1f}", score, duel.phase == DuelPhase::freeze ? "Ready" : "Fight", seconds);
+    if (duel.phase == DuelPhase::freeze) {
+        const auto seconds = (duel.deadline > snapshot.tick ? duel.deadline - snapshot.tick : 0) *
+                             av::sim::tick_seconds;
+        return std::format("Get ready | {} | {:.1f} s", round, seconds);
+    }
+    return round + " | " + room;
 }
 
 }

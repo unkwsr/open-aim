@@ -1,5 +1,19 @@
 # Handoff
 
+## Duel lobbies and HUD on 2026-12-03
+
+Host duels opens a two-seat lobby with an editable display name, copyable match code
+and ready controls. Servers lists open lobbies with player counts. The lobby service
+allocates the game room once both players are ready. The online renderer uses the
+same agent packs as Drills, with hitbox geometry as the missing-pack fallback.
+The result phase now lasts one second, then the map's ready time runs on the loaded
+scene. The round strip clears the timer and score plates, and the bottom HUD has no
+ability backing overlay.
+
+The client and service changes are local. A live test needs the updated Node lobby
+and the game server's updated `data/rulesets/duels.json`. A development client can
+target a loopback lobby through `AIMVAL_LOBBY_URL`.
+
 ## M9 review fixes on 2026-12-03
 
 Closed the independent review findings without marking M9.3 or M9.4 done. M9.4 resolves the

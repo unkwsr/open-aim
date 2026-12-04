@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import {
@@ -14,6 +14,8 @@ const bodyLimit = 512;
 const rateWindowMs = 60_000;
 const maxAddresses = 2048;
 const maxPending = 32;
+const seatLeaseMs = 45_000;
+const matchLeaseMs = 180_000;
 
 class RequestError extends Error {
     constructor(status, message) {
@@ -76,10 +78,11 @@ export function createLobby({
     let creating = 0;
     let cursor = codes.entries();
 
-    function rateAllowed(request) {
+    function rateAllowed(request, partyRoute) {
         const peer = request.socket.remoteAddress;
         const real = request.headers['x-real-ip'];
-        const ip = peer === loopback && typeof real === 'string' && isIP(real) ? real : peer;
+        const address = peer === loopback && typeof real === 'string' && isIP(real) ? real : peer;
+        const ip = partyRoute ? `party:${address}` : address;
         const now = Date.now();
         let limit = addresses.get(ip);
         if (!limit || limit.until <= now) {
@@ -87,7 +90,139 @@ export function createLobby({
             limit = { until: now + rateWindowMs, requests: 0 };
             addresses.set(ip, limit);
         }
-        return ++limit.requests <= rateLimit;
+        return ++limit.requests <= (partyRoute ? rateLimit * 4 : rateLimit);
+    }
+
+    function nextCode() {
+        let code;
+        do {
+            code = Array.from({ length: 6 },
+                () => alphabet[randomInt(alphabet.length)]).join('');
+        } while (codes.has(code));
+        return code;
+    }
+
+    function roomCode(body) {
+        if (typeof body.code !== 'string' || !codeFormat.test(body.code)) {
+            throw new RequestError(400, 'Invalid room code');
+        }
+        return body.code.toUpperCase();
+    }
+
+    function expireParty(code, entry, now = Date.now()) {
+        if (entry.launching) return;
+        if (entry.room) {
+            if (entry.expires <= now) codes.delete(code);
+            return;
+        }
+        const before = entry.players.size;
+        for (const [ticket, player] of entry.players) {
+            if (player.until <= now) entry.players.delete(ticket);
+        }
+        if (entry.players.size === 0) codes.delete(code);
+        if (before !== entry.players.size) {
+            for (const player of entry.players.values()) player.ready = false;
+        }
+    }
+
+    function addPlayer(entry, name) {
+        const ticket = randomBytes(16).toString('hex');
+        entry.players.set(ticket, { name, ready: false, until: Date.now() + seatLeaseMs });
+        return ticket;
+    }
+
+    async function party(body) {
+        const { op } = body;
+        if (op === 'list') {
+            const rooms = [];
+            for (const [code, entry] of codes) {
+                if (!entry.players || entry.room || entry.launching) continue;
+                expireParty(code, entry);
+                if (entry.players.size === 1) {
+                    rooms.push({ code, map: entry.map, weapon: entry.weapon, count: 1 });
+                }
+                if (rooms.length === 32) break;
+            }
+            return { rooms };
+        }
+
+        const name = typeof body.name === 'string' ? body.name.trim() : '';
+        if ((op === 'host' || op === 'join' || op === 'update')
+            && (!name || Array.from(name).length > 24 || /[\p{C}\u2028\u2029]/u.test(name))) {
+            throw new RequestError(400, 'Enter a display name of 1 to 24 characters');
+        }
+        let code, entry, ticket;
+        if (op === 'host') {
+            if (typeof body.map !== 'string' || !label.test(body.map)
+                || !validRoomWeapon('duels', body.weapon)) {
+                throw new RequestError(400, 'Invalid duel map or loadout');
+            }
+            if (codes.size + creating >= maxCodes) {
+                throw new RequestError(503, 'Lobby room limit reached');
+            }
+            code = nextCode();
+            entry = { map: body.map, mode: 'duels', weapon: body.weapon ?? 'vandal',
+                players: new Map() };
+            ticket = addPlayer(entry, name);
+            codes.set(code, entry);
+        } else {
+            code = roomCode(body);
+            entry = codes.get(code);
+            if (entry?.players) expireParty(code, entry);
+            if (!codes.has(code)) {
+                if (op === 'poll') return { closed: true };
+                throw new RequestError(404, 'Room closed or code unknown');
+            }
+            if (!entry.players && op === 'join') return { legacy: true, code };
+            if (op === 'join') {
+                if (entry.players.size >= 2 || entry.room || entry.launching) {
+                    throw new RequestError(409, 'Duel lobby is full or has started');
+                }
+                ticket = addPlayer(entry, name);
+            } else {
+                ticket = body.ticket;
+                const player = entry.players?.get(ticket);
+                if (!player) {
+                    if (op === 'poll') return { closed: true };
+                    throw new RequestError(404, 'Duel lobby seat expired');
+                }
+                if (op === 'leave') {
+                    if (!entry.room && !entry.launching) {
+                        entry.players.delete(ticket);
+                        for (const remaining of entry.players.values()) remaining.ready = false;
+                        expireParty(code, entry);
+                    }
+                    return { ok: true };
+                }
+                if (op !== 'poll' && op !== 'update') {
+                    throw new RequestError(400, 'Invalid lobby action');
+                }
+                player.until = Date.now() + seatLeaseMs;
+                if (op === 'update' && !entry.launching && !entry.room) {
+                    if (typeof body.ready !== 'boolean') {
+                        throw new RequestError(400, 'Invalid ready state');
+                    }
+                    player.name = name;
+                    player.ready = body.ready;
+                    if (entry.players.size === 2 && [...entry.players.values()].every(p => p.ready)) {
+                        const { map, mode, weapon } = entry;
+                        entry.launching = true;
+                        try {
+                            entry.room = await create({ ...admin, map, mode, weapon });
+                            entry.expires = Date.now() + matchLeaseMs;
+                        } catch (error) {
+                            for (const member of entry.players.values()) member.ready = false;
+                            throw error;
+                        } finally {
+                            entry.launching = false;
+                        }
+                    }
+                }
+            }
+        }
+        return { code, ticket, map: entry.map, weapon: entry.weapon, started: !!entry.room,
+            players: [...entry.players].map(([seat, p]) =>
+                ({ name: p.name, ready: p.ready, you: seat === ticket })) };
     }
 
     function checkRoom(code, entry) {
@@ -106,19 +241,25 @@ export function createLobby({
         maxHeaderSize: 4096, requestTimeout: 5000, headersTimeout: 5000,
         connectionsCheckingInterval: 1000
     }, async (request, response) => {
-        if (!rateAllowed(request)) return reply(response, 429, { error: 'Too many requests' });
+        const partyRoute = request.url === '/aimval/lobby/party';
+        if (!rateAllowed(request, partyRoute)) {
+            return reply(response, 429, { error: 'Too many requests' });
+        }
         if (request.method === 'GET' && request.url === '/aimval/lobby/health') {
             return reply(response, 200, { ok: true });
         }
         const createRoute = request.url === '/aimval/lobby/rooms';
-        if (request.method !== 'POST' || (!createRoute && request.url !== '/aimval/lobby/join')) {
+        if (request.method !== 'POST'
+            || (!createRoute && !partyRoute && request.url !== '/aimval/lobby/join')) {
             return reply(response, 404, { error: 'Route not found' });
         }
         if (pending >= maxPending) return reply(response, 503, { error: 'Lobby busy' });
         ++pending;
         try {
             const body = await readBody(request);
-            if (createRoute) {
+            if (partyRoute) {
+                reply(response, 200, await party(body));
+            } else if (createRoute) {
                 if (typeof body.map !== 'string' || typeof body.mode !== 'string'
                     || !label.test(body.map) || !roomModes.has(body.mode)) {
                     throw new RequestError(400, 'Invalid map or mode');
@@ -139,11 +280,7 @@ export function createLobby({
                         ...(body.bot === undefined ? {} : { bot: body.bot }),
                         ...(body.weapon === undefined ? {} : { weapon: body.weapon })
                     });
-                    let code;
-                    do {
-                        code = Array.from({ length: 6 },
-                            () => alphabet[randomInt(alphabet.length)]).join('');
-                    } while (codes.has(code));
+                    const code = nextCode();
                     codes.set(code, { room, map: body.map, mode: body.mode,
                         weapon: body.weapon ?? 'vandal' });
                     reply(response, 201, { code });
@@ -151,17 +288,21 @@ export function createLobby({
                     --creating;
                 }
             } else {
-                if (typeof body.code !== 'string' || !codeFormat.test(body.code)) {
-                    throw new RequestError(400, 'Invalid room code');
-                }
-                const code = body.code.toUpperCase();
+                const code = roomCode(body);
                 const entry = codes.get(code);
+                if (entry?.players && (!entry.players.has(body.ticket) || !entry.room
+                    || entry.expires <= Date.now())) {
+                    throw new RequestError(409, 'Join the duel lobby and ready up first');
+                }
                 if (!entry || !await checkRoom(code, entry)) {
                     throw new RequestError(404, 'Room closed or code unknown');
                 }
                 const { room, map, mode, weapon } = entry;
                 reply(response, 200, { address, port: gamePort, map, mode, weapon,
-                    ...(body.describe === true ? {} : { token: issueRoomToken({ secret, room }) })
+                    ...(body.describe === true ? {} : {
+                        token: issueRoomToken({ secret, room,
+                            ...(entry.players && { seat: body.ticket }) })
+                    })
                 });
             }
         } catch (error) {
@@ -191,7 +332,9 @@ export function createLobby({
                 break;
             }
             // A failed probe is inconclusive. The next pass checks it again.
-            checkRoom(...entry.value).catch(() => {});
+            const [code, room] = entry.value;
+            if (room.players) expireParty(code, room, now);
+            if (codes.has(code) && room.room) checkRoom(code, room).catch(() => {});
         }
     }, sweepMs).unref();
     server.once('close', () => clearInterval(sweep));

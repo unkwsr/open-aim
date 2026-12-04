@@ -24,15 +24,18 @@ function validateSecret(secret) {
     }
 }
 
-export function issueRoomToken({ secret, room, lifetimeSeconds = 30 }) {
+export function issueRoomToken({ secret, room, lifetimeSeconds = 30, seat }) {
     validateSecret(secret);
     if (!/^[0-9a-f]{32}$/.test(room) || !Number.isInteger(lifetimeSeconds)
-        || lifetimeSeconds < 1 || lifetimeSeconds > 60) {
+        || lifetimeSeconds < 1 || lifetimeSeconds > 60
+        || (seat !== undefined && (typeof seat !== 'string' || !/^[0-9a-f]{32}$/.test(seat)))) {
         throw new Error('Invalid room ID or token lifetime');
     }
     const claims = Buffer.alloc(40);
     Buffer.from(room, 'hex').copy(claims);
-    randomBytes(16).copy(claims, 16);
+    const nonce = seat === undefined ? randomBytes(16)
+        : tag(secret, Buffer.from(`AimVal duel seat v1 ${room} ${seat}`));
+    nonce.copy(claims, 16);
     claims.writeBigUInt64LE(BigInt(Math.floor(Date.now() / 1000) + lifetimeSeconds), 32);
     const signature = tag(secret, Buffer.concat([Buffer.from('AimVal room token v1'), claims]));
     return Buffer.concat([claims, signature]).toString('hex');

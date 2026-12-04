@@ -18,8 +18,11 @@ struct RoomConnection {
     av::net::UdpEndpoint server;
     std::shared_ptr<av::net::MovementMap> terrain;
     std::shared_ptr<LocalDuel> local;
+    std::string ticket;
 };
 
+[[nodiscard]] nlohmann::json duel_lobby_request(const std::filesystem::path& root,
+                                                const nlohmann::json& command);
 [[nodiscard]] RoomConnection connect_room(const std::filesystem::path& root, RoomRequest request);
 [[nodiscard]] RoomConnection renew_room_token(const std::filesystem::path& root,
                                               RoomConnection connection);

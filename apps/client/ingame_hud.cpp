@@ -302,7 +302,6 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/top_endpoint.png", top_endpoint_);
     (void)load_sprite("ui/hud/frames/score_backing.png", score_backing_);
     (void)load_sprite("ui/hud/frames/timer_center.png", timer_center_);
-    (void)load_sprite("ui/hud/frames/ability_backing.png", ability_backing_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
     for (int n = 1; n <= 4; ++n) {
         for (int k = 1; k <= n; ++k) {
@@ -495,23 +494,15 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     const float slot_w = 108.f * scale;
     const float ability_w = 96.f * scale;
     const float ability_h = 20.f * scale;
-    const float bar_bottom = static_cast<float>(height) - 30.f * scale;
+    const float bottom = static_cast<float>(height);
+    const float bar_bottom = bottom - 30.f * scale;
     const float bar_left = cx - 422.f * scale;
-    const float charge_top = static_cast<float>(height) - 86.f * scale;
-    const float icon_cy = static_cast<float>(height) - 105.f * scale;
+    const float charge_top = bottom - 86.f * scale;
+    const float icon_cy = bottom - 111.f * scale;
+    const float readout_y = bottom - 58.f * scale;
 
-    // Subtle ability-strip backing; the FModel frame texture is not used because
-    // its baked top line sits above the icons instead of on the charge row.
-    const float ability_bg_w = 256.f * scale;
-    const float ability_bg_h = 100.f * scale;
-    draw_sprite(ctx, ability_backing_,
-                {cx - ability_bg_w, bar_bottom - ability_bg_h, ability_bg_w, ability_bg_h},
-                width, height, {0.020f, 0.026f, 0.030f, 0.14f}, 0.f, false);
-    draw_sprite(ctx, ability_backing_,
-                {cx, bar_bottom - ability_bg_h, ability_bg_w, ability_bg_h},
-                width, height, {0.020f, 0.026f, 0.030f, 0.14f}, 0.f, true);
     draw_sprite(ctx, bottom_separator_,
-                {cx - 256.f * scale, charge_top, 512.f * scale, 1.f * scale},
+                {cx - 2.f * slot_w, charge_top, 4.f * slot_w, 1.f * scale},
                 width, height, {0.90f, 0.93f, 0.95f, 0.44f});
 
     // Left health outline (TX_bottomhud_outline) and right mirrored ammo outline.
@@ -602,13 +593,13 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
     if (!data.is_melee) {
         draw_sprite(ctx, ammo_icon_,
-                    {cx + 406.f * scale, static_cast<float>(height) - 87.f * scale,
+                    {cx + 366.f * scale, readout_y - 12.f * scale,
                      24.f * scale, 24.f * scale},
                     width, height, {0.92f, 0.94f, 0.97f, 0.92f});
     }
     if (data.armor > 0) {
         draw_sprite(ctx, armor_icon_,
-                    {cx - 438.f * scale, static_cast<float>(height) - 90.f * scale,
+                    {cx - 417.f * scale, readout_y - 17.f * scale,
                      34.f * scale, 34.f * scale},
                     width, height, {0.94f, 0.96f, 0.98f, 0.88f});
     }
@@ -675,13 +666,13 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     // Bottom readouts: health right edge, armor shield left, ammo right edge.
     const auto hp_str = std::format("{}", std::max(0, data.health));
     draw_right_text(dl, f_big, 36.f * scale,
-                    {cx - 315.f * scale, static_cast<float>(height) - 75.f * scale},
+                    {cx - 320.f * scale, readout_y},
                     data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
                     hp_str.c_str());
     if (data.armor > 0) {
         const auto ar_str = std::format("{}", data.armor);
         draw_centered_text(dl, f_small, 14.f * scale,
-                           {cx - 421.f * scale, static_cast<float>(height) - 73.f * scale},
+                           {cx - 400.f * scale, readout_y},
                            IM_COL32(236, 240, 244, 240), ar_str.c_str());
     }
 
@@ -716,17 +707,17 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     // Right ammo readout.
     if (data.is_melee) {
         draw_centered_text(dl, f_med, 28.f * scale,
-                           {cx + 432.f * scale, static_cast<float>(height) - 75.f * scale},
+                           {cx + 374.f * scale, readout_y},
                            IM_COL32(220, 226, 232, 210), "--");
     } else {
         const auto mag_str = std::format("{}", std::max(0, data.magazine));
         draw_right_text(dl, f_big, 36.f * scale,
-                        {cx + 400.f * scale, static_cast<float>(height) - 75.f * scale},
+                        {cx + 361.f * scale, readout_y},
                         data.magazine <= 5 ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
                         mag_str.c_str());
         const auto res_str = std::format("{}", std::max(0, data.reserve));
         draw_right_text(dl, f_small, 16.f * scale,
-                        {cx + 462.f * scale, static_cast<float>(height) - 74.f * scale},
+                        {cx + 416.f * scale, readout_y},
                         IM_COL32(220, 226, 234, 220), res_str.c_str());
     }
 

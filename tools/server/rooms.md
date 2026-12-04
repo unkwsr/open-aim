@@ -39,6 +39,12 @@ On the lobby host, import `createRoom` and `issueRoomToken` from
   `{address, port, token, map, mode, weapon}`. `GET health` reports process liveness.
 - Codes live in memory. Authenticated room lookups retire codes after the
   server closes their room and precede every token issuance.
+- The Windows client stages two-player Duels through `POST /aimval/lobby/party`.
+  Hosting reserves a seat and returns a match code. The Servers screen lists
+  parties with one open seat, and either that screen or the code can join one.
+  The service creates the UDP room when both seats are ready. The client then
+  sends the seat ticket to `POST join` for room metadata and game credentials.
+  PvP and Solo Duels still use the direct room flow.
 
 The underlying UDP helpers can also be used directly:
 

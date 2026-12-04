@@ -1,0 +1,27 @@
+.duel-panel { width: 740px; max-width: 94%; }
+.duel-grid { display: flex; gap: 20px; }
+.duel-map { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.duel-map img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.duel-map-label { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px; }
+.duel-map-label strong { display: block; font-size: 20px; }
+.duel-players { flex: 1; min-width: 0; }
+.duel-players label { display: block; margin: 12px 0 5px; }
+.duel-actions { display: flex; align-items: center; gap: 8px; }
+.duel-actions button, .server-row button { height: 34px; line-height: 32px; white-space: nowrap; }
+.duel-code { line-height: 32px; padding: 0 10px; font-size: 16px; }
+.duel-name input { flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 6px 8px; }
+.duel-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+#party-ready { width: 100px; }
+.duel-seat, .server-row, .server-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px; }
+.duel-seat { justify-content: space-between; min-height: 28px; }
+.duel-seat + .duel-seat, .server-row + .server-row { margin-top: 4px; }
+.duel-seat-name { min-width: 0; overflow: hidden; white-space: nowrap; }
+.duel-seat-state { flex-shrink: 0; }
+.server-head { font-size: 13px; padding-right: 96px; }
+.server-head span:first-child, .server-map { flex: 1; min-width: 0; }
+.server-head span:last-child, .server-count { width: 64px; text-align: center; }
+.server-list { max-height: 52vh; min-height: 68px; overflow-y: auto; }
+.server-thumb { width: 84px; height: 48px; }
+.server-map strong { display: block; font-size: 16px; }
+.server-row button { width: 74px; }
+.server-empty { padding: 18px 10px; }

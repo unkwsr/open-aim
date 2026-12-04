@@ -118,3 +118,47 @@ test('keeps codes on a failed probe and sends a generic error', async t => {
     available = true;
     assert.equal((await call('/join', { code }))[0], 200);
 });
+
+test('stages a discoverable duel and opens the game room only after both seats are ready', async t => {
+    const { call, active } = await fixture(t);
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', weapon: 'ghost', name: 'Host' });
+    const { code } = host;
+    const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
+    assert.deepEqual(await party({ op: 'list' }), [200, {
+        rooms: [{ code, map: 'ascent', weapon: 'ghost', count: 1 }]
+    }]);
+    assert.equal(active.size, 0);
+    assert.equal((await call('/join', { code, ticket: host.ticket }))[0], 409);
+
+    const [, guest] = await party({ op: 'join', code: code.toLowerCase(), name: 'Guest' });
+    assert.notEqual(host.ticket, guest.ticket);
+    assert.equal((await party({ op: 'join', code, name: 'Third' }))[0], 409);
+    assert.deepEqual((await party({ op: 'list' }))[1].rooms, []);
+    await from(host, 'update', { name: 'New host', ready: true });
+    assert.equal(active.size, 0);
+    assert.deepEqual((await from(guest, 'poll'))[1].players, [
+        { name: 'New host', ready: true, you: false },
+        { name: 'Guest', ready: false, you: true }
+    ]);
+    await from(guest, 'leave');
+    assert.equal((await from(host, 'poll'))[1].players[0].ready, false);
+    const [, second] = await party({ op: 'join', code, name: 'Guest' });
+    const updates = await Promise.all([
+        from(host, 'update', { name: 'New host', ready: true }),
+        from(second, 'update', { name: 'Guest', ready: true })
+    ]);
+    assert.ok(updates.some(([, lobby]) => lobby.started));
+    assert.equal(active.size, 1);
+    assert.equal((await from(host, 'poll'))[1].started, true);
+    assert.equal((await call('/join', { code }))[0], 409);
+    assert.equal((await call('/join', { code, ticket: guest.ticket }))[0], 409);
+    const [status, game] = await call('/join', { code, ticket: second.ticket });
+    assert.equal(status, 200);
+    assert.equal(game.weapon, 'ghost');
+    const [, renewed] = await call('/join', { code, ticket: second.ticket });
+    const [, other] = await call('/join', { code, ticket: host.ticket });
+    assert.equal(game.token.slice(32, 64), renewed.token.slice(32, 64));
+    assert.notEqual(game.token.slice(32, 64), second.ticket);
+    assert.notEqual(game.token.slice(32, 64), other.token.slice(32, 64));
+});

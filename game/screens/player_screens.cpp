@@ -91,6 +91,8 @@ const char* document_name(Screen screen)
     case Screen::results: return "ui/screens/results.rml";
     case Screen::loading: return "ui/screens/loading.rml";
     case Screen::online: return "ui/screens/online.rml";
+    case Screen::duel_lobby: return "ui/screens/duel_lobby.rml";
+    case Screen::servers: return "ui/screens/servers.rml";
     case Screen::online_hud: return "ui/screens/online_hud.rml";
     case Screen::duel_setups: return "ui/screens/duel_setups.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
@@ -391,6 +393,61 @@ void PlayerScreens::draw_online_hud(const av::D3D11Renderer& renderer, const std
     (void)draw(renderer, Screen::online_hud, false, fov_, reflex_available_);
 }
 
+void PlayerScreens::update_duel_lobby()
+{
+    const auto& lobby = menus_.party_state;
+    if (lobby.is_null()) return;
+    const auto map = lobby.at("map").get<std::string>();
+    const auto image = cover(map);
+    set_text(document_, "duel-map", std::format(
+        "{}<div class='duel-map-label es-scrim'><strong>{}</strong><span class='es-soft'>{}</span></div>",
+        image.empty() ? "" : std::format("<img src='{}'/>", markup(image)),
+        markup(menus_.map_name(map)), markup(title_case(lobby.at("weapon").get<std::string>()))));
+    set_text(document_, "match-code", markup(lobby.at("code").get<std::string>()));
+    const auto& players = lobby.at("players");
+    set_text(document_, "duel-count", std::format("{}/2 players", players.size()));
+    std::string roster;
+    bool ready = false;
+    for (const auto& player : players) {
+        const bool you = player.at("you") == true;
+        const bool member_ready = player.at("ready") == true;
+        if (you) ready = member_ready;
+        roster += std::format(
+            "<div class='duel-seat es-raised'><span class='duel-seat-name'>{}{}</span>"
+            "<span class='duel-seat-state {}'>{}</span></div>",
+            markup(player.at("name").get<std::string>()), you ? " (you)" : "",
+            member_ready ? "es-green" : "es-muted", member_ready ? "Ready" : "Not ready");
+    }
+    if (players.size() == 1) {
+        roster += "<div class='duel-seat es-stage es-muted'>Open slot</div>";
+    }
+    set_text(document_, "duel-roster", roster);
+    set_text(document_, "party-ready", ready ? "Unready" : "Ready");
+}
+
+void PlayerScreens::update_servers()
+{
+    const auto& rooms = menus_.servers;
+    std::string rows;
+    for (const auto& entry : rooms) {
+        const auto map = entry.at("map").get<std::string>();
+        const auto image = cover(map);
+        rows += std::format(
+            "<div class='server-row es-raised'>{}<div class='server-map'><strong>{}</strong>"
+            "<span class='es-muted'>{}</span></div>"
+            "<span class='server-count es-soft'>{}/2</span>"
+            "<button action='join-server' code='{}' class='es-primary'>Join</button></div>",
+            image.empty() ? "" : std::format("<img class='server-thumb' src='{}'/>", markup(image)),
+            markup(menus_.map_name(map)), markup(title_case(entry.at("weapon").get<std::string>())),
+            entry.at("count").get<int>(), markup(entry.at("code").get<std::string>()));
+    }
+    if (rows.empty()) {
+        rows = rooms.is_null() ? "<div class='server-empty es-muted'>Finding lobbies...</div>"
+                               : "<div class='server-empty es-muted'>No open duel lobbies</div>";
+    }
+    set_text(document_, "server-list", rows);
+}
+
 void PlayerScreens::update_content()
 {
     if (i18n_.code() != menus_.ui_prefs_.language) {
@@ -413,8 +470,27 @@ void PlayerScreens::update_content()
         update_online();
         return;
     }
+    if (screen_ == Screen::duel_lobby) {
+        update_duel_lobby();
+        return;
+    }
+    if (screen_ == Screen::servers) {
+        update_servers();
+        return;
+    }
     if (screen_ == Screen::online_hud) {
-        set_text(document_, "room-status", markup(room_status_));
+        std::string status;
+        std::string_view remaining = room_status_;
+        bool first = true;
+        while (!remaining.empty()) {
+            const auto separator = remaining.find(" | ");
+            status += std::format("<span class='{}'>{}</span>",
+                first ? "es-red-wash es-text" : "es-line es-soft", markup(remaining.substr(0, separator)));
+            if (separator == remaining.npos) break;
+            remaining.remove_prefix(separator + 3);
+            first = false;
+        }
+        set_text(document_, "room-status", status);
         return;
     }
     if (screen_ == Screen::settings) {
@@ -516,6 +592,11 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         document_->AddEventListener("keydown", this);
         document_->AddEventListener("change", this);
         document_->AddEventListener("blur", this, true);
+        if (screen == Screen::duel_lobby) {
+            if (auto* name = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"))) {
+                name->SetValue(menus_.duel_name);
+            }
+        }
         document_->Show();
         if (screen == Screen::agent_picker) {
             agent_focus_ = 0;
@@ -566,7 +647,11 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         } else if (screen == Screen::collection) {
             menus_.set_screen(Screen::drills);
         } else if (screen == Screen::creator || screen == Screen::online) {
-            if (!menus_.connecting) menus_.set_screen(Screen::drills);
+            if (!menus_.connecting && !menus_.party_busy) menus_.set_screen(Screen::drills);
+        } else if (screen == Screen::servers) {
+            if (!menus_.party_busy) menus_.set_screen(Screen::online);
+        } else if (screen == Screen::duel_lobby) {
+            menus_.duel_lobby_action("leave");
         } else if (screen == Screen::duel_setups) {
             if (!menus_.connecting) menus_.set_screen(Screen::creator);
         } else if (screen == Screen::settings) {
@@ -738,26 +823,40 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
     } else if (action == "online") {
         menus_.error({});
         menus_.set_screen(Screen::online);
+    } else if (action == "servers") {
+        menus_.duel_lobby_action("servers");
+    } else if (action == "online-back") {
+        if (!menus_.party_busy) menus_.set_screen(Screen::online);
+    } else if (action == "join-server") {
+        menus_.duel_lobby_action("join", element->GetAttribute<Rml::String>("code", {}));
+    } else if (action == "copy-code") {
+        if (!menus_.party_state.is_null()) menus_.copy_match_code();
+    } else if (action == "leave-party") {
+        menus_.duel_lobby_action("leave");
+    } else if (action == "save-name" || action == "ready-party") {
+        auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"));
+        if (field) {
+            menus_.duel_lobby_action(action == "ready-party" ? "ready" : "name", field->GetValue());
+        }
     } else if (action == "host-pvp" || action == "host-duels" ||
                action == "host-solo" || action == "join-room") {
-        if (menus_.connecting) return;
+        if (menus_.connecting || menus_.party_busy) return;
         const auto value = [&](const char* id) {
             auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById(id));
             return field ? field->GetValue() : std::string{};
         };
         if (action == "join-room") {
-            const auto code = value("room-code");
-            if (code.empty()) {
-                menus_.error("Enter a room code");
-                return;
-            }
-            menus_.room_request = {code};
+            menus_.duel_lobby_action("join", value("room-code"));
         } else {
             menus_.room_request = {{}, value("room-map"), action == "host-pvp" ? "pvp" : "duels",
                                    action == "host-solo" ? value("room-rank") : std::string{},
                                    action != "host-pvp" ? value("room-weapon") : std::string{}};
+            if (action == "host-duels") {
+                menus_.duel_lobby_action("host");
+            } else {
+                action_ = MenuAction::connect;
+            }
         }
-        action_ = MenuAction::connect;
     } else if (action == "duel-setups") {
         menus_.error({});
         menus_.set_screen(Screen::duel_setups);
@@ -784,7 +883,7 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
     } else if (action == "retry") {
         action_ = MenuAction::start;
     } else if (action == "leave") {
-        if (menus_.connecting) return;
+        if (menus_.connecting || menus_.party_busy) return;
         if (screen_ == Screen::settings || screen_ == Screen::collection) {
             menus_.set_screen(Screen::drills);
         } else {

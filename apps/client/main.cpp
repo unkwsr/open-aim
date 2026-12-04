@@ -172,6 +172,8 @@ Options parse(int argc, wchar_t** argv)
                 result.menu_capture = Screen::creator;
             } else if (value == L"online") {
                 result.menu_capture = Screen::online;
+            } else if (value == L"servers") {
+                result.menu_capture = Screen::servers;
             } else if (value == L"duel-setups") {
                 result.menu_capture = Screen::duel_setups;
                 result.rml_ui = true;

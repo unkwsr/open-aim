@@ -14,12 +14,13 @@ namespace av { class D3D11Renderer; }
 namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
-                    playing, loading, online, online_hud, duel_setups };
+                    playing, loading, online, online_hud, duel_setups, duel_lobby, servers };
 enum class MenuAction { none, start, resume, finish, leave, quit, connect };
 
 struct RoomRequest {
     std::string code, map, mode, bot, weapon;
     nlohmann::json preview;
+    std::string ticket;
 };
 
 struct Drill {
@@ -72,7 +73,13 @@ public:
     void draw_loading(av::D3D11Renderer&);
     void draw_online_hud(const av::D3D11Renderer&, const std::string& status);
     RoomRequest room_request;
+    nlohmann::json party_command, party_state, servers;
+    std::string duel_name{"Player"};
+    void duel_lobby_action(std::string_view action, const std::string& value = {});
+    void refresh_party();
+    void copy_match_code();
     bool connecting{};
+    bool party_busy{};
     bool using_rml() const { return use_rml_ && bool(player_screens_); }
     void error(std::string value) { error_ = std::move(value); }
 
@@ -110,6 +117,7 @@ private:
     bool changed_binding_{};
     bool escape_{};
     std::array<char, 7> room_code_{};
+    std::array<char, 97> duel_name_input_{};
     int room_rank_{};
     std::string error_;
     DrillResult result_;

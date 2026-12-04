@@ -43,6 +43,8 @@ private:
     void update_content();
     void update_lobby();
     void update_online();
+    void update_duel_lobby();
+    void update_servers();
     void update_settings();
     void update_collection();
     void update_agent_picker();

@@ -1,0 +1,38 @@
+<rml>
+<head>
+    <title>Duel lobby</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+    <link type="text/rcss" href="duel_lobby.rcss"/>
+</head>
+<body class="center es-bg es-text es-head">
+    <div class="round-panel duel-panel es-panel es-line es-red-top">
+        <div class="panel-head">
+            <h1>Duel lobby</h1>
+            <div class="duel-actions">
+                <span id="match-code" class="duel-code es-stage"></span>
+                <button action="copy-code" class="es-control">Copy code</button>
+            </div>
+        </div>
+        <div class="duel-grid">
+            <div id="duel-map" class="duel-map es-raised"></div>
+            <div class="duel-players">
+                <div id="duel-roster"></div>
+                <label for="duel-name">Display name</label>
+                <div class="duel-actions duel-name">
+                    <input id="duel-name" class="es-input" type="text" maxlength="24"/>
+                    <button action="save-name" class="es-control">Save name</button>
+                </div>
+            </div>
+        </div>
+        <div class="duel-footer">
+            <span id="duel-count" class="es-muted"></span>
+            <div class="duel-actions">
+                <button action="leave-party" class="es-control">Leave lobby</button>
+                <button id="party-ready" action="ready-party" class="es-primary">Ready</button>
+            </div>
+        </div>
+        <div id="error" class="error-banner es-red-2"></div>
+    </div>
+</body>
+</rml>
