@@ -34,6 +34,9 @@ struct Frame {
     float reload_seconds{-1};
     float inspect_seconds{-1};
     float ads{};
+    glm::mat4 arms_mount{1};
+    std::span<const std::string> arms_bones{};
+    std::span<const glm::mat4> arms_bone_world{};
 };
 
 // One effect's resolved placement in view space, for the dev diagnostic and tests. `center` is the

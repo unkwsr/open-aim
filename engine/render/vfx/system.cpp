@@ -525,15 +525,18 @@ std::vector<Placement> System::placements(const Frame& frame) const
             placement.active = timed_active(effect, frame.inspect_seconds);
             placement.life = timed_life(effect, frame.inspect_seconds);
         }
-        const int bone = find_effect_bone(frame.bones, effect.bone);
+        const auto& bones = effect.arms && !frame.arms_bones.empty() ? frame.arms_bones : frame.bones;
+        const auto& bone_world = effect.arms && !frame.arms_bone_world.empty() ? frame.arms_bone_world : frame.bone_world;
+        const auto& mount = effect.arms && !frame.arms_bones.empty() ? frame.arms_mount : frame.mount;
+        const int bone = find_effect_bone(bones, effect.bone);
         if (bone < 0) {
             placement.active = false;
             result.push_back(std::move(placement));
             continue;
         }
-        placement.bone = frame.bones[static_cast<std::size_t>(bone)];
+        placement.bone = bones[static_cast<std::size_t>(bone)];
         const auto index = static_cast<std::size_t>(bone);
-        const auto world = frame.mount * frame.bone_world[index] * local_matrix(effect);
+        const auto world = mount * bone_world[index] * local_matrix(effect);
         placement.center = glm::vec3{world[3]};
         placement.axis_locked = !effect.axis.empty();
         placement.extent = effect.extent;
@@ -608,12 +611,15 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             }
             life = timed_life(effect, frame.inspect_seconds);
         }
-        const auto bone = find_effect_bone(frame.bones, effect.bone);
+        const auto& bones = effect.arms && !frame.arms_bones.empty() ? frame.arms_bones : frame.bones;
+        const auto& bone_world = effect.arms && !frame.arms_bone_world.empty() ? frame.arms_bone_world : frame.bone_world;
+        const auto& mount = effect.arms && !frame.arms_bones.empty() ? frame.arms_mount : frame.mount;
+        const auto bone = find_effect_bone(bones, effect.bone);
         if (bone < 0) {
             continue;
         }
         const auto index = static_cast<std::size_t>(bone);
-        const auto world = frame.mount * frame.bone_world[index] * local_matrix(effect);
+        const auto world = mount * bone_world[index] * local_matrix(effect);
         const Mesh& mesh = effect.kind == Kind::mesh ? s.meshes.at(effect.mesh)
                          : effect.kind == Kind::sprite ? s.sprite : s.beam;
 

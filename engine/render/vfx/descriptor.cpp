@@ -148,7 +148,14 @@ int find_effect_bone(std::span<const std::string> names, std::string_view bone)
         return index;
     }
     // Muzzle effects ride the animated Muzzle bone; some rigs only carry MuzzlePoint.
-    return bone == "Muzzle" ? find("MuzzlePoint") : -1;
+    if (bone == "Muzzle") {
+        return find("MuzzlePoint");
+    }
+    if (bone == "L_Palm_VFX") {
+        const int fold = find("L_Palm_Fold");
+        return fold >= 0 ? fold : find("L_Hand");
+    }
+    return -1;
 }
 
 Descriptor parse_descriptor(const json& document, std::string_view chroma)
@@ -242,6 +249,7 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             effect.on_inspect |= text == "inspect";
         }
         effect.no_depth = read(spec, "noDepth", false);
+        effect.arms = read(spec, "arms", false);
         effect.lifetime = read(spec, "lifetime", 0.f);
         effect.delay = read(spec, "delay", 0.f);
         effect.dissolve = curve(spec, "dissolve");

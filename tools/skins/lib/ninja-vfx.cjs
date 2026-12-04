@@ -62,6 +62,11 @@ const colors = {
   'liquid-distort': vfxTexture + 'Ninja_AK_Water_Noise_C_01.png',
   'liquid-lut': vfxTexture + 'Ninja_AK_LUT_Inspect_TEX2.png'
 };
+const optionalColors = {
+  'liquid-lut-v1': ninja + '/Chroma/V1/Equip/Tex/Ninja_AK_LUT_Inspect_TEX2.png',
+  'liquid-lut-v2': ninja + '/Chroma/V2/Particles/Equip/Tex/Ninja_AK_Inspect_TEX2.png',
+  'liquid-lut-v3': ninja + '/Chroma/V3/Equip/Tex/Ninja_AK_Inspect_TEX2.png'
+};
 
 function find(dir, name) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
@@ -86,7 +91,7 @@ const descriptor = {
   levels: {
     base: [],
     vfx: [
-      'body-water',
+      'body-water', 'inspect-water',
       'muzzle-flash', 'muzzle-splash', 'muzzle-glow', 'inspect-shuriken'
     ],
     finisher: []
@@ -110,10 +115,55 @@ const descriptor = {
         standard: {
           rgb: [0.7, 1.2, 2.0], lut: prefix + 'liquid-lut.png', exponent: 1,
           rampFloor: false
+        },
+        v1: {
+          rgb: [0.4, 0.45, 1.3], lut: prefix + 'liquid-lut-v1.png', exponent: 1,
+          rampFloor: false
+        },
+        v2: {
+          rgb: [1.5, 1.6, 2.0], lut: prefix + 'liquid-lut-v2.png', exponent: 1,
+          rampFloor: false
+        },
+        v3: {
+          rgb: [0.9, 0.25, 0.2], lut: prefix + 'liquid-lut-v3.png', exponent: 1,
+          rampFloor: false
         }
       },
       on: ['equip'], lifetime: 1.35,
       fade: { in: [0.42, 0.55], out: [0.82, 0.98] }
+    },
+    'inspect-water': {
+      // AK_Ninja_Inspect_MI on AK_Ninja_VFXWater during inspect.
+      type: 'mesh', mesh: 'water-shell', bone: 'Root',
+      location: [0, 0, 0], rotation: [0, 0, 0], size: [1.04, 1.04, 1.04],
+      alpha: 0.33, cull: 'back',
+      layers: [
+        { texture: prefix + 'liquid-mask.png', scale: [2.5, 1.8], scroll: [0.05, 0.25], power: 1.1 },
+        { texture: prefix + 'liquid-wave.png', scale: [4, 3], scroll: [-0.1, 0.9], power: 0.5, multiply: false }
+      ],
+      distort: {
+        texture: prefix + 'liquid-distort.png', scale: [2, 1.5], scroll: [-0.4, 0.2], strength: 0.05
+      },
+      color: {
+        standard: {
+          rgb: [0.5, 1.1, 1.8], lut: prefix + 'liquid-lut.png', exponent: 1,
+          rampFloor: false
+        },
+        v1: {
+          rgb: [0.4, 0.45, 1.3], lut: prefix + 'liquid-lut-v1.png', exponent: 1,
+          rampFloor: false
+        },
+        v2: {
+          rgb: [1.5, 1.6, 2.0], lut: prefix + 'liquid-lut-v2.png', exponent: 1,
+          rampFloor: false
+        },
+        v3: {
+          rgb: [0.9, 0.25, 0.2], lut: prefix + 'liquid-lut-v3.png', exponent: 1,
+          rampFloor: false
+        }
+      },
+      on: ['inspect'], lifetime: 2.5,
+      fade: { in: [0.1, 0.25], out: [1.9, 2.4] }
     },
     'muzzle-flash': {
       type: 'sprite', bone: 'Muzzle', location: [2, 0, -0.8], axis: 'x', rotation: [0, -4, 0],
@@ -161,6 +211,7 @@ function withChromas(descriptor) {
     if (!color || !color.standard || typeof color.standard !== 'object' ||
         Array.isArray(color.standard)) continue;
     for (const [key, tint] of Object.entries(chromaTint)) {
+      if (color[key]) continue;
       color[key] = {
         ...color.standard,
         rgb: (color.standard.rgb || [1, 1, 1]).map((value, index) => value * tint[index])
@@ -219,6 +270,13 @@ function build({ work, out, ids }) {
   for (const [name, relative] of Object.entries(colors)) {
     const file = prefix + name + '.png';
     fs.copyFileSync(source(actorx, relative), path.join(dir, file));
+    textures.push(file);
+  }
+  for (const [name, relative] of Object.entries(optionalColors)) {
+    const src = path.join(actorx, relative);
+    if (!fs.existsSync(src)) continue;
+    const file = prefix + name + '.png';
+    fs.copyFileSync(src, path.join(dir, file));
     textures.push(file);
   }
   require('./ninja-mesh-vfx.cjs').merge({

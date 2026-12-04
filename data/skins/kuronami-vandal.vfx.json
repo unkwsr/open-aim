@@ -10,6 +10,7 @@
     "base": [],
     "vfx": [
       "body-water",
+      "inspect-water",
       "muzzle-flash",
       "muzzle-splash",
       "muzzle-glow",
@@ -109,23 +110,58 @@
       "inspect-ninja-ak-inspect-mazagine-glowing1-1-mesh",
       "reload-ninja-ak-reload-vfx-impact-0-glow1-boom",
       "reload-ninja-ak-reload-vfx-impact-2-mesh",
+      "reload-ninja-ak-reload-vfx-impact-3-splash",
+      "reload-ninja-ak-reload-vfx-impact-4-water001",
       "reload-ninja-ak-reload-vfx-impact-6-glow2",
       "reload-ninja-ak-reload-vfx-impact-7-glow3",
       "reload-ninja-ak-reload-vfx-impact-8-sweeplight",
+      "reload-ninja-ak-reload-vfx-impact-9-splash",
       "reload-ninja-ak-reload-vfx-impact-10-002",
+      "reload-ninja-ak-reload-vfx-impact-12-water001",
       "reload-ninja-ak-reload-vfx-impact-13-mesh",
+      "reload-ninja-ak-reload-vfx-impact-14-water002",
       "reload-ninja-ak-reload-vfx-impact-15-mesh",
       "reload-ninja-ak-reload-vfx-impact-16-mesh",
       "reload-ninja-ak-reload-vfx-impact-17-mesh",
       "reload-ninja-ak-reload-vfx-impact-18-mesh",
+      "reload-ninja-ak-reload-vfx-003-shuriken-0-wenli",
+      "reload-ninja-ak-reload-vfx-003-shuriken-1-wenli",
+      "reload-ninja-ak-reload-vfx-003-shuriken-2-reloadburst",
+      "reload-ninja-ak-reload-vfx-003-shuriken-3-reloadburst",
       "reload-ninja-ak-reload-vfx-003-shuriken-4-ring",
       "reload-ninja-ak-reload-vfx-003-shuriken-5-ring",
+      "reload-ninja-ak-reload-vfx-003-shuriken-6-reloadburst",
+      "reload-ninja-ak-reload-vfx-003-shuriken-7-reloadburst",
+      "reload-ninja-ak-reload-vfx-003-shuriken-8-splash",
       "reload-ninja-ak-reload-vfx-003-shuriken-12-ring",
       "reload-ninja-ak-reload-vfx-003-shuriken-13-ring",
       "reload-ninja-ak-reload-mazagine-glowing-0-mesh",
       "reload-ninja-ak-reload-mazagine-glowing-1-mesh",
       "reload-ninja-ak-glowing-charginghandle-0-mesh",
-      "reload-ninja-ak-glowing-charginghandle-1-mesh"
+      "reload-ninja-ak-glowing-charginghandle-1-mesh",
+      "reload-ninja-ak-reload-vfx-trails-0-shuidi013",
+      "reload-ninja-ak-reload-vfx-trails-1-output-water005",
+      "reload-ninja-ak-reload-vfx-trails-2-water-drop1a",
+      "reload-ninja-ak-reload-vfx-trails-3-splash",
+      "reload-ninja-ak-reload-vfx-trails-4-water-drop2a",
+      "reload-ninja-ak-reload-vfx-trails-5-shuidi006",
+      "reload-ninja-ak-reload-vfx-trails-6-shuidi012-008",
+      "reload-ninja-ak-reload-vfx-trails-7-xialuo-shuidi",
+      "reload-ninja-ak-reload-vfx-trails-9-iutput-water0022",
+      "reload-ninja-ak-reload-vfx-trails-10-splash",
+      "reload-ninja-ak-reload-vfx-trails-11-shuidi0011-007",
+      "reload-ninja-ak-reload-vfx-trails-13-xialuo-shuidi",
+      "reload-ninja-ak-reload-vfx-trails-14-splash-big",
+      "reload-ninja-ak-reload-vfx-trails-15-splash-big",
+      "reload-ninja-ak-reload-vfx-trails-17-water-drop4",
+      "reload-ninja-ak-reload-vfx-trails-18-iutput-water008",
+      "reload-ninja-ak-reload-vfx-trails-19-output-water001",
+      "reload-ninja-ak-reload-vfx-trails-20-splash-small",
+      "reload-ninja-ak-reload-vfx-trails-21-reloadburst",
+      "reload-ninja-ak-reload-vfx-trails-23-water-drop3a",
+      "reload-ninja-ak-reload-vfx-trails-24-output-water004",
+      "reload-ninja-ak-reload-glow-vfx-003-neo-0-glowing",
+      "reload-ninja-ak-reload-glow-vfx-003-neo-1-fakelight"
     ],
     "finisher": []
   },
@@ -203,31 +239,31 @@
         },
         "v1": {
           "rgb": [
-            0.385,
-            0.66,
-            2.7
+            0.4,
+            0.45,
+            1.3
           ],
-          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "lut": "kuronami-vandal-vfx-liquid-lut-v1.png",
           "exponent": 1,
           "rampFloor": false
         },
         "v2": {
           "rgb": [
-            1.19,
-            2.28,
-            5
+            1.5,
+            1.6,
+            2
           ],
-          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "lut": "kuronami-vandal-vfx-liquid-lut-v2.png",
           "exponent": 1,
           "rampFloor": false
         },
         "v3": {
           "rgb": [
-            0.21,
-            0.12,
-            0.18
+            0.9,
+            0.25,
+            0.2
           ],
-          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "lut": "kuronami-vandal-vfx-liquid-lut-v3.png",
           "exponent": 1,
           "rampFloor": false
         }
@@ -244,6 +280,123 @@
         "out": [
           0.82,
           0.98
+        ]
+      }
+    },
+    "inspect-water": {
+      "type": "mesh",
+      "mesh": "water-shell",
+      "bone": "Root",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        1.04,
+        1.04,
+        1.04
+      ],
+      "alpha": 0.33,
+      "cull": "back",
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2.5,
+            1.8
+          ],
+          "scroll": [
+            0.05,
+            0.25
+          ],
+          "power": 1.1
+        },
+        {
+          "texture": "kuronami-vandal-vfx-liquid-wave.png",
+          "scale": [
+            4,
+            3
+          ],
+          "scroll": [
+            -0.1,
+            0.9
+          ],
+          "power": 0.5,
+          "multiply": false
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-liquid-distort.png",
+        "scale": [
+          2,
+          1.5
+        ],
+        "scroll": [
+          -0.4,
+          0.2
+        ],
+        "strength": 0.05
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.5,
+            1.1,
+            1.8
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.4,
+            0.45,
+            1.3
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut-v1.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.5,
+            1.6,
+            2
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut-v2.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.9,
+            0.25,
+            0.2
+          ],
+          "lut": "kuronami-vandal-vfx-liquid-lut-v3.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 2.5,
+      "fade": {
+        "in": [
+          0.1,
+          0.25
+        ],
+        "out": [
+          1.9,
+          2.4
         ]
       }
     },
@@ -12688,6 +12841,170 @@
         ]
       }
     },
+    "reload-ninja-ak-reload-vfx-impact-3-splash": {
+      "type": "sprite",
+      "extent": [
+        1,
+        1
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "location": [
+        -0.6,
+        -2.5,
+        0
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop003-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.298302,
+            0.980103,
+            1
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.16406610000000002,
+            0.53905665,
+            1.35
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.5071134,
+            1.8621956999999998,
+            2.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.0894906,
+            0.0980103,
+            0.09
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.1,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.09000000000000001,
+          0.1
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-impact-4-water001": {
+      "type": "sprite",
+      "extent": [
+        1,
+        7
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail013-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.937618,
+            6.607701,
+            15
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.6156899000000002,
+            3.63423555,
+            20.25
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.9939506,
+            12.554631899999999,
+            37.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.8812854,
+            0.6607701,
+            1.3499999999999999
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.5,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.45,
+          0.5
+        ]
+      }
+    },
     "reload-ninja-ak-reload-vfx-impact-6-glow2": {
       "type": "mesh",
       "mesh": "reload-ninja-ak-reload-vfx-impact-6-glow2-mesh",
@@ -12934,6 +13251,88 @@
         ]
       }
     },
+    "reload-ninja-ak-reload-vfx-impact-9-splash": {
+      "type": "sprite",
+      "extent": [
+        1,
+        1
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "location": [
+        -0.6,
+        -2.5,
+        0
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop003-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.298302,
+            0.980103,
+            1
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.16406610000000002,
+            0.53905665,
+            1.35
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.5071134,
+            1.8621956999999998,
+            2.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.0894906,
+            0.0980103,
+            0.09
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.1,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.09000000000000001,
+          0.1
+        ]
+      }
+    },
     "reload-ninja-ak-reload-vfx-impact-10-002": {
       "type": "mesh",
       "mesh": "reload-ninja-ak-reload-vfx-impact-10-002-mesh",
@@ -13016,6 +13415,88 @@
         ]
       }
     },
+    "reload-ninja-ak-reload-vfx-impact-12-water001": {
+      "type": "sprite",
+      "extent": [
+        1,
+        3.2
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail012.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            1,
+            1,
+            1
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.55,
+            0.55,
+            1.35
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.7,
+            1.9,
+            2.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.3,
+            0.1,
+            0.09
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.35,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.315,
+          0.35
+        ]
+      }
+    },
     "reload-ninja-ak-reload-vfx-impact-13-mesh": {
       "type": "mesh",
       "mesh": "reload-ninja-ak-reload-vfx-impact-13-mesh-mesh",
@@ -13095,6 +13576,88 @@
         "out": [
           0.45,
           0.5
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-impact-14-water002": {
+      "type": "sprite",
+      "extent": [
+        1,
+        4.5
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-splash-01-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.05797,
+            0.086789,
+            0.420833
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.0318835,
+            0.047733950000000004,
+            0.5681245500000001
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.098549,
+            0.1648991,
+            1.0520825
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.017391,
+            0.008678900000000002,
+            0.03787497
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.3,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.27,
+          0.3
         ]
       }
     },
@@ -13426,6 +13989,320 @@
         ]
       }
     },
+    "reload-ninja-ak-reload-vfx-003-shuriken-0-wenli": {
+      "type": "sprite",
+      "extent": [
+        20,
+        20
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            1,
+            1,
+            1
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.55,
+            0.55,
+            1.35
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.7,
+            1.9,
+            2.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.3,
+            0.1,
+            0.09
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.8,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle2.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.7200000000000001,
+          0.8
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-003-shuriken-1-wenli": {
+      "type": "sprite",
+      "extent": [
+        20,
+        20
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            1,
+            1,
+            1
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.55,
+            0.55,
+            1.35
+          ]
+        },
+        "v2": {
+          "rgb": [
+            1.7,
+            1.9,
+            2.5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.3,
+            0.1,
+            0.09
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.8,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle2.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.7200000000000001,
+          0.8
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-003-shuriken-2-reloadburst": {
+      "type": "sprite",
+      "extent": [
+        15,
+        15
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-t-mask-circle-gradient.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.416667,
+            2.435089,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.32916685,
+            1.33929895,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.1083339,
+            4.6266691,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.7250000999999999,
+            0.24350890000000003,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.35,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.315,
+          0.35
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-003-shuriken-3-reloadburst": {
+      "type": "sprite",
+      "extent": [
+        15,
+        15
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-t-mask-circle-gradient.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.416667,
+            2.435089,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.32916685,
+            1.33929895,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.1083339,
+            4.6266691,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.7250000999999999,
+            0.24350890000000003,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.35,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.315,
+          0.35
+        ]
+      }
+    },
     "reload-ninja-ak-reload-vfx-003-shuriken-4-ring": {
       "type": "mesh",
       "mesh": "reload-ninja-ak-reload-vfx-003-shuriken-4-ring-mesh",
@@ -13635,6 +14512,244 @@
         "out": [
           0.45,
           0.5
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-003-shuriken-6-reloadburst": {
+      "type": "sprite",
+      "extent": [
+        15,
+        15
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-t-mask-circle-gradient.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.416667,
+            2.435089,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.32916685,
+            1.33929895,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.1083339,
+            4.6266691,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.7250000999999999,
+            0.24350890000000003,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.8,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.7200000000000001,
+          0.8
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-003-shuriken-7-reloadburst": {
+      "type": "sprite",
+      "extent": [
+        15,
+        15
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-t-mask-circle-gradient.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.416667,
+            2.435089,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.32916685,
+            1.33929895,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.1083339,
+            4.6266691,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.7250000999999999,
+            0.24350890000000003,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.8,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.7200000000000001,
+          0.8
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-003-shuriken-8-splash": {
+      "type": "sprite",
+      "extent": [
+        0.7,
+        2.5
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Shuriken",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.4,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.36000000000000004,
+          0.4
         ]
       }
     },
@@ -14175,6 +15290,2191 @@
         "out": [
           0.7200000000000001,
           0.8
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-0-shuidi013": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-0-shuidi013-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.0175,
+            0.024991,
+            0.058333
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.009625000000000002,
+            0.01374505,
+            0.07874955000000002
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.029750000000000002,
+            0.047482899999999995,
+            0.1458325
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.00525,
+            0.0024991,
+            0.00524997
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.75,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.675,
+          0.75
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-1-output-water005": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-1-output-water005-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail002-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "clamp": true
+        }
+      ],
+      "dissolve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.0625,
+          0.0198
+        ],
+        [
+          0.125,
+          -0.02945
+        ],
+        [
+          0.1875,
+          -0.02945
+        ],
+        [
+          0.25,
+          -0.02945
+        ],
+        [
+          0.3125,
+          -0.02945
+        ],
+        [
+          0.375,
+          -0.02945
+        ],
+        [
+          0.4375,
+          -0.02945
+        ],
+        [
+          0.5,
+          -0.02945
+        ],
+        [
+          0.5625,
+          -0.02945
+        ],
+        [
+          0.625,
+          -0.02945
+        ],
+        [
+          0.6875,
+          -0.02945
+        ],
+        [
+          0.75,
+          -0.02945
+        ],
+        [
+          0.8125,
+          -0.02945
+        ],
+        [
+          0.875,
+          -0.02945
+        ],
+        [
+          0.9375,
+          -0.02945
+        ],
+        [
+          1,
+          -0.02945
+        ]
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-ninja-ak-water-maximize-tfx.png",
+        "scale": [
+          1,
+          1
+        ],
+        "scroll": [
+          0.2,
+          0.2
+        ],
+        "strength": 0.03
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            1.083334,
+            3.200472,
+            10
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.5958337,
+            1.7602596000000001,
+            13.5
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.8416678,
+            6.0808968,
+            25
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.3250002,
+            0.32004720000000003,
+            0.8999999999999999
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.2,
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.18000000000000002,
+          0.2
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-2-water-drop1a": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-2-water-drop1a-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.007689,
+            0.008784,
+            0.020833
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.00422895,
+            0.004831200000000001,
+            0.02812455
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.0130713,
+            0.0166896,
+            0.052082500000000004
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.0023066999999999996,
+            0.0008784000000000001,
+            0.0018749700000000001
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.6,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.54,
+          0.6
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-3-splash": {
+      "type": "sprite",
+      "extent": [
+        1,
+        1
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.4,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.36000000000000004,
+          0.4
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-4-water-drop2a": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-4-water-drop2a-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.007689,
+            0.008784,
+            0.020833
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.00422895,
+            0.004831200000000001,
+            0.02812455
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.0130713,
+            0.0166896,
+            0.052082500000000004
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.0023066999999999996,
+            0.0008784000000000001,
+            0.0018749700000000001
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.6,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.54,
+          0.6
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-5-shuidi006": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-5-shuidi006-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.0175,
+            0.024991,
+            0.058333
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.009625000000000002,
+            0.01374505,
+            0.07874955000000002
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.029750000000000002,
+            0.047482899999999995,
+            0.1458325
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.00525,
+            0.0024991,
+            0.00524997
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.6,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.54,
+          0.6
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-6-shuidi012-008": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-6-shuidi012-008-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.034375,
+            0.038455,
+            0.083333
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.018906250000000003,
+            0.021150250000000002,
+            0.11249955000000002
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.0584375,
+            0.0730645,
+            0.2083325
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.0103125,
+            0.0038455000000000004,
+            0.00749997
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-purple-lut-02.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.7,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.63,
+          0.7
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-7-xialuo-shuidi": {
+      "type": "sprite",
+      "extent": [
+        1,
+        2
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.45,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.405,
+          0.45
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-9-iutput-water0022": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-9-iutput-water0022-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        1,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail005-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "clamp": true
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-ninja-ak-water-maximize-tfx.png",
+        "scale": [
+          1,
+          1
+        ],
+        "scroll": [
+          0.2,
+          0.2
+        ],
+        "strength": 0.03
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            1.333008,
+            1.83914,
+            2
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.7331544000000001,
+            1.011527,
+            2.7
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            2.2661135999999997,
+            3.494366,
+            5
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.3999024,
+            0.18391400000000002,
+            0.18
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.3,
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.27,
+          0.3
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-10-splash": {
+      "type": "sprite",
+      "extent": [
+        1,
+        1
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.25,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.225,
+          0.25
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-11-shuidi0011-007": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-11-shuidi0011-007-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.025,
+            0.043344,
+            0.125
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.013750000000000002,
+            0.0238392,
+            0.16875
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.0425,
+            0.0823536,
+            0.3125
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.0075,
+            0.0043344,
+            0.01125
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.6,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.54,
+          0.6
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-13-xialuo-shuidi": {
+      "type": "sprite",
+      "extent": [
+        1,
+        2
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.45,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.405,
+          0.45
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-14-splash-big": {
+      "type": "sprite",
+      "extent": [
+        3.5,
+        6
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.6,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.54,
+          0.6
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-15-splash-big": {
+      "type": "sprite",
+      "extent": [
+        1,
+        1
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.45,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.405,
+          0.45
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-17-water-drop4": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-17-water-drop4-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.007689,
+            0.008784,
+            0.020833
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.00422895,
+            0.004831200000000001,
+            0.02812455
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.0130713,
+            0.0166896,
+            0.052082500000000004
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.0023066999999999996,
+            0.0008784000000000001,
+            0.0018749700000000001
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.55,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.49500000000000005,
+          0.55
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-18-iutput-water008": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-18-iutput-water008-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail002-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "clamp": true
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-ninja-ak-water-maximize-tfx.png",
+        "scale": [
+          1,
+          1
+        ],
+        "scroll": [
+          0.2,
+          0.2
+        ],
+        "strength": 0.03
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            3.083334,
+            8.977708,
+            20
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            1.6958337,
+            4.9377394,
+            27
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            5.241667799999999,
+            17.0576452,
+            50
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.9250001999999999,
+            0.8977708,
+            1.7999999999999998
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.72,
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.648,
+          0.72
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-19-output-water001": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-19-output-water001-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail005-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "clamp": true
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-ninja-ak-water-maximize-tfx.png",
+        "scale": [
+          1,
+          1
+        ],
+        "scroll": [
+          0.2,
+          0.2
+        ],
+        "strength": 0.03
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            3.687501,
+            9.39184,
+            15
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            2.0281255500000004,
+            5.1655120000000005,
+            20.25
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            6.2687517,
+            17.844496,
+            37.5
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            1.1062503,
+            0.939184,
+            1.3499999999999999
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.5,
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.45,
+          0.5
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-20-splash-small": {
+      "type": "sprite",
+      "extent": [
+        1.2,
+        2.5
+      ],
+      "flipbook": [
+        2,
+        2
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-waterdrop001-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            0.520834,
+            1.007673,
+            1.2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.2864587,
+            0.55422015,
+            1.62
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.8854178,
+            1.9145787,
+            3
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.1562502,
+            0.1007673,
+            0.108
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 1,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.9,
+          1
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-21-reloadburst": {
+      "type": "sprite",
+      "extent": [
+        10,
+        10
+      ],
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-t-mask-circle-gradient.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.416667,
+            2.435089,
+            2.5
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.32916685,
+            1.33929895,
+            3.375
+          ]
+        },
+        "v2": {
+          "rgb": [
+            4.1083339,
+            4.6266691,
+            6.25
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.7250000999999999,
+            0.24350890000000003,
+            0.22499999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.4,
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.36000000000000004,
+          0.4
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-23-water-drop3a": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-23-water-drop3a-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.007689,
+            0.008784,
+            0.020833
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.00422895,
+            0.004831200000000001,
+            0.02812455
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            0.0130713,
+            0.0166896,
+            0.052082500000000004
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.0023066999999999996,
+            0.0008784000000000001,
+            0.0018749700000000001
+          ],
+          "lut": "kuronami-vandal-vfx-ninj-ak-purple-lut-01.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.55,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-liquid-mask.png",
+          "scale": [
+            2,
+            2
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ],
+          "power": 1
+        }
+      ],
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.49500000000000005,
+          0.55
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-vfx-trails-24-output-water004": {
+      "type": "mesh",
+      "mesh": "reload-ninja-ak-reload-vfx-trails-24-output-water004-mesh",
+      "bone": "Root",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 0.3,
+      "vertexColor": false,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-ninja-ak-water-trail002-tex.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "clamp": true
+        }
+      ],
+      "distort": {
+        "texture": "kuronami-vandal-vfx-ninja-ak-water-maximize-tfx.png",
+        "scale": [
+          1,
+          1
+        ],
+        "scroll": [
+          0.2,
+          0.2
+        ],
+        "strength": 0.03
+      },
+      "color": {
+        "standard": {
+          "rgb": [
+            0.937502,
+            7.923445,
+            25
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            0.5156261,
+            4.357894750000001,
+            33.75
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            1.5937533999999998,
+            15.0545455,
+            62.5
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.28125059999999996,
+            0.7923445,
+            2.25
+          ],
+          "lut": "kuronami-vandal-vfx-ninja-ak-lut-06-tex.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.35,
+      "cull": "",
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.315,
+          0.35
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-glow-vfx-003-neo-0-glowing": {
+      "type": "sprite",
+      "extent": [
+        40,
+        40
+      ],
+      "bone": "L_Palm_VFX",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            0.201389,
+            0.92257,
+            2
+          ]
+        },
+        "v1": {
+          "rgb": [
+            0.11076395000000001,
+            0.5074135000000001,
+            2.7
+          ]
+        },
+        "v2": {
+          "rgb": [
+            0.34236130000000004,
+            1.752883,
+            5
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.060416700000000004,
+            0.092257,
+            0.18
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.4,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle2.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.36000000000000004,
+          0.4
+        ]
+      }
+    },
+    "reload-ninja-ak-reload-glow-vfx-003-neo-1-fakelight": {
+      "type": "sprite",
+      "extent": [
+        35,
+        35
+      ],
+      "bone": "L_Palm_VFX",
+      "arms": true,
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "alpha": 0.35,
+      "vertexColor": false,
+      "color": {
+        "standard": {
+          "rgb": [
+            2.01389,
+            9.225643,
+            20
+          ]
+        },
+        "v1": {
+          "rgb": [
+            1.1076395,
+            5.0741036500000005,
+            27
+          ]
+        },
+        "v2": {
+          "rgb": [
+            3.423613,
+            17.5287217,
+            50
+          ]
+        },
+        "v3": {
+          "rgb": [
+            0.604167,
+            0.9225643,
+            1.7999999999999998
+          ]
+        }
+      },
+      "on": [
+        "reload"
+      ],
+      "delay": 0,
+      "lifetime": 0.65,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-circle2.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0,
+            0
+          ],
+          "power": 1
+        }
+      ],
+      "fade": {
+        "in": [
+          0,
+          0.04
+        ],
+        "out": [
+          0.5850000000000001,
+          0.65
         ]
       }
     }

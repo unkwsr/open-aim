@@ -65,29 +65,38 @@ function merge({ work, gun, prefix, dir, effects, levels, textures, meshes, mesh
     if (!textures.includes(name)) textures.push(name);
   }
   for (const [name, effect] of Object.entries(generated.descriptor.effects)) {
-    const source = generated.meshes[effect.mesh];
-    if (!source?.file || !fs.existsSync(source.file)) continue;
+    const isMesh = effect.type === 'mesh';
+    const source = isMesh ? generated.meshes[effect.mesh] : null;
+    if (isMesh && (!source?.file || !fs.existsSync(source.file))) continue;
     const ring = name.includes('reload-vfx-003-shuriken-ring');
-    if (!gun.names.includes(effect.bone || 'Root')) continue;
+    if (!effect.arms && !gun.names.includes(effect.bone || 'Root')) continue;
     if (!effect.layers?.length) {
       effect.layers = [{
-        texture: prefix + 'liquid-mask.png', scale: [2, 2], scroll: [0.2, 0.1], power: 1
+        texture: prefix + (isMesh ? 'liquid-mask.png' : 'circle2.png'),
+        scale: isMesh ? [2, 2] : [1, 1],
+        scroll: isMesh ? [0.2, 0.1] : [0, 0],
+        power: 1
       }];
-      effect.alpha = 0.35;
+      effect.alpha = isMesh ? 0.35 : 0.4;
     }
-    const mesh = emptyMesh();
-    addGlb(mesh, readGlb(source.file), gun.names, () => 0);
-    boneLocal(mesh, gun, effect.bone || 'Root');
-    const key = name + '-mesh';
-    const packed = packStatic(mesh);
-    meshes[key] = packed.meta;
-    meshEntries.push([key + '.mesh', packed.blob]);
-    effect.mesh = key;
-    effect.cull = '';
+    if (isMesh) {
+      const mesh = emptyMesh();
+      addGlb(mesh, readGlb(source.file), gun.names, () => 0);
+      if (!effect.arms) {
+        boneLocal(mesh, gun, effect.bone || 'Root');
+      }
+      const key = name + '-mesh';
+      const packed = packStatic(mesh);
+      meshes[key] = packed.meta;
+      meshEntries.push([key + '.mesh', packed.blob]);
+      effect.mesh = key;
+      effect.cull = '';
+      const wave = /wave|second/i.test(name);
+      effect.size = (effect.size || [1, 1, 1]).map(value =>
+        value * (wave ? 0.8 : ring ? 2.2 : 1));
+    }
     const wave = /wave|second/i.test(name);
-    effect.size = (effect.size || [1, 1, 1]).map(value =>
-      value * (wave ? 0.8 : ring ? 2.2 : 1));
-    effect.alpha = ring ? 0.6 : wave ? 0.35 : effect.layers?.length ? 0.3 : 0.18;
+    effect.alpha = ring ? 0.6 : wave ? 0.35 : isMesh ? (effect.layers?.length ? 0.3 : 0.18) : 0.35;
     effect.fade = {
       in: [0, 0.04],
       out: [Math.max(0.04, effect.lifetime * 0.9), Math.max(0.05, effect.lifetime)]

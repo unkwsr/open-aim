@@ -138,19 +138,25 @@ function generate({ work, family, prefix, events }) {
       if (!file) continue;
       const emitterList = emitters(readJson(file));
       for (const [index, emitter] of emitterList.entries()) {
-        if (!emitter.enabled || emitter.kind !== 'mesh' || !emitter.mesh) continue;
-        const glb = findCase(gltf, emitter.mesh + '.glb');
-        if (!glb) continue;
-        const key = slug(emitter.mesh);
-        if (!packedMeshes.has(key)) {
-          meshes[key] = { file: glb, bones: ['Root'] };
-          packedMeshes.add(key);
+        if (!emitter.enabled) continue;
+        const isMesh = emitter.kind === 'mesh' && emitter.mesh;
+        const isSprite = emitter.kind === 'sprite';
+        if (!isMesh && !isSprite) continue;
+        let key = null;
+        if (isMesh) {
+          const glb = findCase(gltf, emitter.mesh + '.glb');
+          if (!glb) continue;
+          key = slug(emitter.mesh);
+          if (!packedMeshes.has(key)) {
+            meshes[key] = { file: glb, bones: ['Root'] };
+            packedMeshes.add(key);
+          }
         }
         const mat = material.read(work, emitter.material);
         const layer = layerOf(mat);
         const lut = lutOf(mat);
         const color = colorOf(mat, emitter);
-        const name = slug(`${event}-${system.system}-${index}-${emitter.emitter || 'mesh'}`);
+        const name = slug(`${event}-${system.system}-${index}-${emitter.emitter || (isMesh ? 'mesh' : 'sprite')}`);
         const size = emitter.size.map(value => value > 0 ? value : 1).slice(0, 3);
         const offsetCurve = curveOf(emitter, 'MaskUOffset');
         const dissolve = curveOf(emitter, 'Dissolve');
@@ -158,13 +164,16 @@ function generate({ work, family, prefix, events }) {
         // already in degrees. The descriptor takes UE roll, pitch, yaw in degrees.
         const spawn = system.rotation || [0, 0, 0];
         const rotation = emitter.rotation.map((value, index) => value * 360 + spawn[index]);
+        const subUv = emitter.subUv || [1, 1];
         effects[name] = {
-          type: 'mesh',
-          mesh: key,
+          type: isMesh ? 'mesh' : 'sprite',
+          ...(isMesh ? { mesh: key } : { extent: [size[0], size[1]] }),
+          ...(!isMesh && (subUv[0] > 1 || subUv[1] > 1) ? { flipbook: subUv } : {}),
           bone: system.attach || 'Root',
+          ...(system.arms ? { arms: true } : {}),
           location: emitter.location.map((value, index) => value + (system.offset?.[index] || 0)),
           rotation,
-          size,
+          ...(isMesh ? { size } : {}),
           alpha: 1,
           vertexColor: false,
           ...(layer ? { layers: [{ ...layer, ...(offsetCurve ? { offsetCurve } : {}) }] } : {}),

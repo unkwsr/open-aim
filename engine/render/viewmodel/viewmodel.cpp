@@ -1446,9 +1446,15 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             }
         }
         const std::vector<glm::mat4> gun_bones(gw.begin(), gw.end());
+        const bool use_kayo_arms = kayo_arms && input.kayo_arms_enabled &&
+            input.team_tint >= 0 && !kaw.empty();
+        const auto& arms_rig_ref = use_kayo_arms ? kayo_arms->rig : arms;
+        const auto& arms_world_ref = use_kayo_arms ? kaw : aw;
+        const std::vector<glm::mat4> arms_bones(arms_world_ref.begin(), arms_world_ref.end());
         const vfx::Frame effect_frame{cb.projection, gun_mount, gun.names, gun_bones,
                                       input.seconds, input.fire_seconds, input.equip_seconds,
-                                      input.reload_seconds, input.inspect_seconds, ads};
+                                      input.reload_seconds, input.inspect_seconds, ads,
+                                      mount, arms_rig_ref.names, arms_bones};
         // Dev aid: AIMVAL_VFX_DIAG=<path> prints the animated Muzzle frame next to every effect's
         // resolved center and long axis at the captured fire time, so a muzzle offset can be measured
         // instead of guessed.

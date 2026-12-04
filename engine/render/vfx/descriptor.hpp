@@ -129,6 +129,7 @@ struct Effect {
     bool on_reload{};
     bool on_inspect{};
     bool no_depth{};        // draw over the gun, for a water orb held in front of it
+    bool arms{};            // bind to the arms skeleton instead of the gun skeleton
     float lifetime{};       // seconds, for fire, equip, reload and inspect effects
     float delay{};          // seconds after the event before the effect becomes active
     // Fade windows in seconds relative to delay. Zero width leaves that end unfaded.

@@ -88,6 +88,7 @@ function emitters(document) {
         meshPath: typeData.Mesh?.ObjectPath || '',
         size, location, rotation, color, alpha, lifetime,
         delay: scalar(required.EmitterDelay, 0),
+        subUv: [required.SubImages_Horizontal || 1, required.SubImages_Vertical || 1],
         duration: scalar(required.EmitterDuration, 0),
         enabled: lod.Properties?.bEnabled !== false,
         dynamic,
@@ -115,14 +116,15 @@ function fxcParticles(document) {
     }
     return undefined;
   };
-  const add = (attach, system, offset, rotation) => {
+  const add = (attach, system, offset, rotation, arms = false) => {
     if (!system) return;
     result.push({
       attach: typeof attach === 'string' && attach ? attach : 'Root',
       system: system.split('/').pop().split('.')[0],
       systemPath: system,
       offset: offset || [0, 0, 0],
-      rotation: rotation || [0, 0, 0]
+      rotation: rotation || [0, 0, 0],
+      ...(arms ? { arms: true } : {})
     });
   };
   for (const entry of document) {
@@ -135,6 +137,15 @@ function fxcParticles(document) {
       add(attach, system?.AssetPathName,
         vector(pick(item, 'ParticleSpawnLocationOffset_')) || vector(transform?.Translation),
         rotator(pick(item, 'ParticleSpawnRotationOffset_')) || rotator(transform?.Rotation));
+    }
+    for (const item of properties['Character Particle Info'] || []) {
+      const system = pick(item, 'Particle_') || pick(item, 'FX_');
+      const attach = pick(item, 'VFXAttachPoint_') || pick(item, 'AttachPoint_');
+      const transform = pick(item, 'SpawnTransform_');
+      add(attach, system?.AssetPathName,
+        vector(pick(item, 'ParticleSpawnLocationOffset_')) || vector(transform?.Translation),
+        rotator(pick(item, 'ParticleSpawnRotationOffset_')) || rotator(transform?.Rotation),
+        true);
     }
     for (const item of properties.FXs1P || []) {
       const system = pick(item, 'FX_');
