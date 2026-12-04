@@ -2943,19 +2943,19 @@
     {
       "path": "app/advanced-tracers.js",
       "bytes": 12928,
-      "area": "ui",
+      "area": "fx",
       "note": "Mounted beside the native tracer toggle; settings and renderer share one ES module."
     },
     {
       "path": "app/agent-picker.js",
       "bytes": 15190,
-      "area": "ui",
+      "area": "agents",
       "note": "In-game agent picker (10 Nov 2026): press N in a round (or on the pause screen) to choose Jett,"
     },
     {
       "path": "app/angle-aids.js",
       "bytes": 3821,
-      "area": "ui",
+      "area": "game-core",
       "note": "Pre-aim aids, our own HUD parts (2026-11-11, third version):"
     },
     {
@@ -2991,19 +2991,19 @@
     {
       "path": "app/drill-shuffle.js",
       "bytes": 3726,
-      "area": "ui",
+      "area": "drills",
       "note": "Per-start shuffle for lobby drills made from Creator drills (creator-to-lobby-v1, tools/export-studio-drills.mjs)."
     },
     {
       "path": "app/enemy-rank-cards.js",
       "bytes": 25596,
-      "area": "ui",
+      "area": "drills",
       "note": "Enemy rank on the lobby drill cards (enemy-rank-v1, design C \"big badge on the picture\")."
     },
     {
       "path": "app/enemy-rank.js",
       "bytes": 7487,
-      "area": "ui",
+      "area": "drills",
       "note": "Enemy rank per drill (marker enemy-rank-v1). The lobby's drill cards let you pick how well the bots shoot"
     },
     {
@@ -3027,13 +3027,13 @@
     {
       "path": "app/frame-log.js",
       "bytes": 19941,
-      "area": "ui",
+      "area": "render",
       "note": "Slow-frame recorder (test copy). Every round writes test-data/frame-logs/<time>.json:"
     },
     {
       "path": "app/frame-meter.js",
       "bytes": 4116,
-      "area": "ui",
+      "area": "render",
       "note": "One counter for game-render throughput. Never label rAF/refresh as game FPS."
     },
     {
@@ -3045,7 +3045,7 @@
     {
       "path": "app/interface-mode.js",
       "bytes": 3636,
-      "area": "ui",
+      "area": "settings",
       "note": "Interface mode: \"Enhanced\" (default, the full theme) or \"Performance\", set in"
     },
     {
@@ -3135,7 +3135,7 @@
     {
       "path": "app/shooting-error.js",
       "bytes": 8717,
-      "area": "ui",
+      "area": "game-core",
       "note": "Shooting error graph, like VALORANT's: a thin bar per shot showing how far off the bullet"
     },
     {
@@ -3147,7 +3147,7 @@
     {
       "path": "app/sniper-scopes.js",
       "bytes": 10487,
-      "area": "ui",
+      "area": "weapons",
       "note": "Presentation only: all progress and durations are read from the native ADS state."
     },
     {
@@ -3243,7 +3243,7 @@
     {
       "path": "app/target-workshop.js",
       "bytes": 42098,
-      "area": "ui",
+      "area": "game-core",
       "note": "Target Workshop (lobby tab), rebuilt: design B \"Gallery\" (2-column cards) + full-page Tune screen."
     },
     {
@@ -3363,15 +3363,30 @@
       "bytes": 18253,
       "area": "meta"
     },
-    "port:ui-script": {
-      "files": 22,
-      "bytes": 287230,
-      "area": "ui"
+    "port:fx-logic": {
+      "files": 1,
+      "bytes": 12928,
+      "area": "fx"
+    },
+    "port:agent-logic": {
+      "files": 11,
+      "bytes": 49758,
+      "area": "agents"
+    },
+    "port:game-logic": {
+      "files": 3,
+      "bytes": 54636,
+      "area": "game-core"
     },
     "port:player-data": {
       "files": 1,
       "bytes": 7672,
       "area": "player-data"
+    },
+    "port:ui-script": {
+      "files": 10,
+      "bytes": 129487,
+      "area": "ui"
     },
     "ignore:packaging": {
       "files": 3,
@@ -3383,9 +3398,14 @@
       "bytes": 79007,
       "area": "workshop"
     },
+    "port:drill-logic": {
+      "files": 3,
+      "bytes": 36809,
+      "area": "drills"
+    },
     "port:audio-logic": {
-      "files": 8,
-      "bytes": 40314,
+      "files": 11,
+      "bytes": 50820,
       "area": "audio"
     },
     "review:shell": {
@@ -3393,10 +3413,20 @@
       "bytes": 175067,
       "area": "shell"
     },
+    "port:render-logic": {
+      "files": 5,
+      "bytes": 31543,
+      "area": "render"
+    },
     "import:i18n": {
       "files": 5,
       "bytes": 817728,
       "area": "i18n"
+    },
+    "port:settings": {
+      "files": 3,
+      "bytes": 27269,
+      "area": "settings"
     },
     "port:shell": {
       "files": 1,
@@ -3412,11 +3442,6 @@
       "files": 3,
       "bytes": 29636,
       "area": "shell"
-    },
-    "port:settings": {
-      "files": 2,
-      "bytes": 23633,
-      "area": "settings"
     },
     "review:game-bundle-copy": {
       "files": 15,
@@ -3453,9 +3478,14 @@
       "bytes": 834733233,
       "area": "maps"
     },
+    "port:bot-logic": {
+      "files": 1,
+      "bytes": 11921,
+      "area": "bots"
+    },
     "import:ui-asset": {
-      "files": 61,
-      "bytes": 6336038,
+      "files": 59,
+      "bytes": 6322572,
       "area": "ui"
     },
     "import:skin": {
@@ -3474,9 +3504,24 @@
       "area": "services"
     },
     "port:game-local": {
-      "files": 163,
-      "bytes": 11518017,
+      "files": 138,
+      "bytes": 11421336,
       "area": "game-core"
+    },
+    "port:weapon-logic": {
+      "files": 4,
+      "bytes": 17129,
+      "area": "weapons"
+    },
+    "port:map-logic": {
+      "files": 6,
+      "bytes": 32925,
+      "area": "maps"
+    },
+    "port:workshop-logic": {
+      "files": 2,
+      "bytes": 12711,
+      "area": "workshop"
     },
     "review:game-bundle-meta": {
       "files": 3,
@@ -3567,11 +3612,6 @@
       "files": 3,
       "bytes": 4978,
       "area": "maps"
-    },
-    "port:agent-logic": {
-      "files": 1,
-      "bytes": 6612,
-      "area": "agents"
     },
     "port:bundle-patch": {
       "files": 30,

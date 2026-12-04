@@ -1,5 +1,7 @@
 # M10 parity sweep research
 
+Superseded 2026-12-03 by the M10 audit in `docs/HANDOFF.md`. The table below was a first pass before M8 and M9 landed; several rows (flash drills, backups, migration) have since moved. Use `docs/parity/parity.json` and the M10 section in the handoff as the current record.
+
 ## Summary
 
 The parity ledger has 59 rows; 10 are `done`, 4 are `in-progress`, 44 are `todo`, and `port-flag` is deferred (parity.json:29-87).

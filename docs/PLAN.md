@@ -68,9 +68,9 @@ Gate: shot traces (direction, spread, hit zone, damage) pass for every gun; view
 
 - [x] M5.1 Scene doc v2 loader: blocks, spawn, spawners, actors, rules; the empty arena.
 - [x] M5.2 Bot body and hitboxes per `body` shape; bot animation from `aim-agents`.
-- [x] M5.3 Behaviors: respawn, shooter, cross, strafe, replay (copycat), plus the Creator ones (waves, Dot targets, triggers) as they are listed in the parity file.
+- [ ] M5.3 Behaviors: respawn, shooter, cross, strafe, replay (copycat), Dot targets, triggers, jump and crouch and speed scale. Wave playback is still open and tracked by M7.3 and `bot-creator-kinds`.
 - [x] M5.4 Rules and scoring: duration, scoring modes, fire mode, player death, spawner pick; enemy rank Iron to Radiant with records per rank.
-- [x] M5.5 Results: score, time, hit rate, shooting-error graph; round replay recorder and viewer; history in SQLite.
+- [ ] M5.5 Results: score, time, hit rate and history in SQLite are done. The shooting-error graph and the round replay recorder and viewer are still open and tracked by their parity rows.
 - [x] M5.6 Flash drills (flash effect and turn-away check).
 
 Gate: all 104 drills load and complete in a scripted headless run; drill traces pass.
@@ -146,8 +146,8 @@ Read `docs/research/05-m9-player-data.md`, `06-m9-migration.md`, `07-m9-workshop
 
 Read `docs/research/09-m10-parity-sweep.md` first; it audits every row and lists which todos are already implemented.
 
-- [ ] M10.1 Every `parity.json` row is `done`, `removed-upstream` or explicitly deferred by Ryan.
-- [ ] M10.2 Run a full upstream sync against the newest upstream release using UPSTREAM_SYNC.md and fix what the playbook got wrong.
+- [ ] M10.1 Every `parity.json` row is `done`, `removed-upstream` or explicitly deferred by Ryan. 2026-12-03 audit: 61 rows, 36 done, 1 existing deferral (`port-flag`), 0 removed-upstream, 24 open for Ryan. The open rows are listed in HANDOFF.md with the missing slice. `node tools/parity/check.mjs --complete` stays red until Ryan decides them.
+- [x] M10.2 Run a full upstream sync against the newest upstream release using UPSTREAM_SYNC.md and fix what the playbook got wrong. 2026-12-03: `main` is `f74986c` (1.4.3) and the newest tag is `v1.4.3`, so there is no newer release; the lock stays at `f74986c`. The run found and fixed stale commands, path rules, removed and unclassified path reporting, lock rollback protection and the no-op case (see HANDOFF.md).
 
 Gate: Ryan plays a week of his normal routine in AimVal without opening openVaim.
 

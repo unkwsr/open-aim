@@ -1,5 +1,86 @@
 # Handoff
 
+## M10 parity sweep on 2026-12-03
+
+Audit result: `docs/parity/parity.json` has 61 rows, 36 `done`, 16 `in-progress`, 5 `todo`,
+3 `provisional`, 1 existing `deferred` (`port-flag`) and 0 `removed-upstream`. The 24 rows that
+are not terminal are listed below. No row was deferred in this session; each open row names its
+missing slice and needs Ryan's decision or follow-up work.
+
+Rows left for Ryan:
+
+- Missing player-facing features: `drill-list` (upstream's generated `training-set.json` and a
+  Workshop scene feed), `map-ropes`, `round-replay`, `angle-aids`, `target-workshop`,
+  `shooting-error` graph, `collection` sights, `tracers` advanced panel, `scopes` 2x key only mode,
+  `creator-scene-shuffle`, and the missing `video-settings` controls (resolution, render scale,
+  Potato, smooth aim, culling toggle, interface mode).
+- Partial features with a named gap: `bot-creator-kinds` wave playback, `melee` inspect playback,
+  `sounds` ability audio, `ads-graph` hand IK outside the WGO rig, `creator-core` textured Detailed
+  view and minimap scale, `creator-copycat` recording rounds, `creator-export` upstream and reverse
+  play pass, `updater` live foreground check, `workshop` deployment and read-client decision, and
+  `duel-rooms` (AimVal extension) setup approvals and KAYO variants.
+- Provisional: `jett`, `neon` and `chamber` still need an upstream ability trace before their
+  self-recorded drift fixtures can become parity evidence.
+
+The audit also corrected rows that were overstated: `viewmodel` no longer claims inspect playback,
+`video-settings`, `collection`, `tracers`, `scopes` and `sounds` are no longer marked done with
+missing slices, and `docs/PLAN.md` M5.3 and M5.5 are unchecked for wave playback, round replay and
+the shooting-error graph.
+
+A new `tools/parity/check.mjs` validates the ledger on every `tools/check.ps1` run: unique ids,
+known areas and statuses, a `upstreamRef` that matches `upstream.lock.json`, notes on every row,
+and a test, trace or artifact reference on every `done` row. `--complete` fails while any row is
+open and is the M10.1 gate command.
+
+Upstream sync: `node tools/upstream/sync.mjs --fetch` printed `Up to date at f74986c5b7`.
+`main` is `f74986c` (1.4.3) and the newest tag is `v1.4.3`, so there is no newer release and
+`upstream.lock.json` was not changed. The playbook run found these problems, now fixed:
+
+- Step 1 promised a report even when the clone is already at the lock. The playbook now records
+  the no-op and stops; the tool writes nothing for an empty range.
+- Step 3 ran `aimval_tests --content`, which does not exist. It now runs `aimval_tests` and
+  `ctest --preset dev` for the content, map, collision and PVS tests.
+- Step 5 used a `.trace` extension. The fixtures are `.jsonl` and the flag is `--trace`
+  (`--ability-trace` for abilities).
+- The report task named `content/maps.json`; the map table is `data/maps.json`.
+- The path rules sent readable logic to `ui` by default. `enemy-rank`, `drill-shuffle`,
+  `angle-aids`, `shooting-error`, `target-workshop`, `advanced-tracers`, `frame-meter`,
+  `frame-log`, `sniper-scopes`, the agent kits and local HUDs, map modules, local audio and
+  weapon preparation now go to their owning parity areas. The inventory was regenerated.
+- The drill checker treated `jump` and `path` as unknown bot behaviors and produced false
+  blockers. Both are known schema behaviors.
+- The report now has removed paths, unclassified paths and weak bundle pairs sections, plus tasks
+  for them. `--accept` refuses a target that is not a descendant of the lock or has no changelog
+  version, `--fetch` also fetches tags, report names use versions, and the playbook has a lock
+  handling section that says proof comes before `--accept`.
+
+Commands and results:
+
+- `node tools/upstream/sync.mjs --fetch`: `Up to date at f74986c5b7`.
+- `node tools/upstream/sync.mjs --accept --to 6892af2`: exit 1, `not a descendant of the lock`;
+  `upstream.lock.json` unchanged.
+- `node tools/parity/check.mjs`: 61 rows (36 done, 16 in-progress, 5 todo, 3 provisional,
+  1 deferred), 24 open, ledger structurally valid.
+- `node tools/upstream/inventory.mjs`: regenerated after the rule changes; only area and bucket
+  summaries moved.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1`: 24 of 24 tests passed
+  (552.95 s), then the inventory stability check stopped because the regenerated inventory was not
+  committed yet. The full check is rerun on the committed tree; see the next entry.
+- `node tools/check-slop.mjs` and `node tools/check-gotchas.mjs` on every edited file: clean.
+
+Reviewer checks:
+
+- Run `node tools/parity/check.mjs --complete`. It must stay red until every open row is done,
+  removed-upstream or explicitly deferred by Ryan.
+- Review the 24 open rows and the corrected `video-settings`, `collection`, `tracers`, `scopes`,
+  `sounds` and `viewmodel` notes. Do not tick a row only because code exists.
+- Review `tools/upstream/rules.mjs` and the regenerated inventory side by side; the area moves are
+  the only inventory change.
+- Review `tools/upstream/sync.mjs` lock handling and the no-op path, then run `--accept` against a
+  deliberately older commit to confirm it refuses.
+- The M10 gate is still open: Ryan plays a week of his normal routine in AimVal without opening
+  openVaim, with the build, sessions and any failure recorded under `build/validation/m10/`.
+
 ## M9 defect closeout on 2026-12-03
 
 A second plain launch, with no invite and no notes request, now forwards an empty
@@ -502,6 +583,10 @@ Done:
 Build order (Ryan): M0 to M5, then M6a quick menus together with MD (setup exe, launcher with Live and Dev channels; the first build Ryan plays is installed through it, plus the latency calibration), then PvP and Duels with the duel bot, then full parity (M6b to M10) and Valorant calibration, then skin VFX.
 
 ## Next action
+
+M10: Ryan decides the 24 open parity rows listed in the M10 section, then plays the one-week
+routine gate. `node tools/parity/check.mjs --complete` is the M10.1 check. The M10.2 sync is
+complete at `f74986c` (1.4.3, newest tag `v1.4.3`).
 
 M9: Ryan decides the M9.3 upstream read client after the 2026-12-04 00:01:53 UTC retest (200
 JSON for health, catalog and scene; 404 on the legacy path; no CORS header; no published

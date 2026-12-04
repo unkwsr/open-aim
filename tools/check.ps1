@@ -50,6 +50,9 @@ try {
         Write-Host 'Skipped inventory: no upstream clone found.'
     }
 
+    & node tools/parity/check.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Parity ledger check failed (exit $LASTEXITCODE)." }
+
     $includePattern = '^\s*#\s*include\s*[<"](?:[^>"]*[/\\])?' +
         '(?:windows\.h|d3d11\.h|dxgi[^>"]*|rmlui(?:[/\\.][^>"]*)?)[>"]'
     $forbiddenInclude = Get-ChildItem -LiteralPath 'engine/sim' -File -Recurse -Force |
