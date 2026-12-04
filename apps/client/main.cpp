@@ -291,6 +291,14 @@ Options parse(int argc, wchar_t** argv)
     }
     result.online.validate();
     const bool solo = !result.online.solo.map.empty();
+    const bool duel_smoke = !result.online.smoke_role.empty();
+    if (duel_smoke) {
+        if (result.join_code || result.duel_preview || solo || result.play_test ||
+            result.menu_capture || result.menu_flow || result.map_mode != MapMode::none) {
+            throw std::runtime_error("--duel-smoke requires its own session");
+        }
+        result.capture = false;
+    }
     if (solo && (result.join_code || result.duel_preview || result.play_test ||
                  result.menu_capture || result.menu_flow || result.map_mode != MapMode::none)) {
         throw std::runtime_error("--solo-duel requires its own session");
@@ -303,7 +311,7 @@ Options parse(int argc, wchar_t** argv)
     }
     result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
-                       result.join_code || result.duel_preview || solo;
+                       result.join_code || result.duel_preview || solo || duel_smoke;
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
         result.window.monitor.reset();
@@ -415,7 +423,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             defaults.binds = binds;
             if (options.menu_capture || options.menu_flow || options.play_test ||
                 ((options.join_code || options.duel_preview) && options.smoke) ||
-                (solo && !options.capture)) {
+                (solo && !options.capture) || !options.online.smoke_role.empty()) {
                 defaults.volume = 0;
                 if (options.play_test) {
                     defaults.rank = 1;
@@ -452,7 +460,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
         }
         const auto report = aimval::run(options, settings, binds);
-        if (options.smoke || options.latency_report || options.menu_flow || options.play_test) {
+        if (options.smoke || options.latency_report || options.menu_flow || options.play_test ||
+            !options.online.smoke_role.empty()) {
             std::ofstream output(options.output.value_or(root / "smoke-report.json"));
             output << report.dump(2) << '\n';
             output.close();

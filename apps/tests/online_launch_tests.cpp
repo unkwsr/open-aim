@@ -27,4 +27,13 @@ TEST_CASE("online_launch")
     CHECK(args.solo.bot == "immortal");
     CHECK(args.solo.weapon == "phantom");
     CHECK(aimval::lobby_url(args.lobby, env) == cli);
+
+    aimval::OnlineLaunch smoke;
+    CHECK_THROWS(smoke.set(L"--duel-smoke", L"other"));
+    smoke.set(L"--duel-smoke", L"guest");
+    CHECK_THROWS(smoke.validate());
+    smoke.set(L"--lobby", env);
+    CHECK_THROWS(smoke.validate());
+    smoke.set(L"--lobby", cli);
+    CHECK_NOTHROW(smoke.validate());
 }
