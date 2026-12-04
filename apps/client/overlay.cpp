@@ -50,7 +50,8 @@ Overlay::~Overlay()
 }
 
 void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
-                   double frame_ms, std::int64_t dx, std::int64_t dy)
+                   double frame_ms, std::int64_t dx, std::int64_t dy,
+                   const OverlayNetworkStats& network)
 {
     auto* previous = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(context_);
@@ -72,22 +73,33 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     const float scale = renderer.height() / 1080.f;
     const float size = 24.f * scale;
     auto* font = fps_font_ ? fps_font_ : ImGui::GetFont();
-    const char* label = "Client FPS: ";
-    const auto number = std::format("{}", fps_.update(frame_ms));
-    const float label_width = font->CalcTextSizeA(size, FLT_MAX, 0, label).x;
-    const float width = label_width + font->CalcTextSizeA(size, FLT_MAX, 0, number.c_str()).x;
-    const ImVec2 pos(8.f * scale, 3.f * scale);
     auto* draw = ImGui::GetForegroundDrawList();
-    draw->AddRectFilled({4.f * scale, 0}, {pos.x + width + 4.f * scale, 32.f * scale},
-                        IM_COL32(15, 18, 18, 120));
     const auto text = [&](ImVec2 at, ImU32 color, const char* value) {
         draw->AddText(font, size, {at.x + scale, at.y + scale}, IM_COL32(0, 0, 0, 180), value);
         draw->AddText(font, size, at, color, value);
     };
-    text(pos, IM_COL32(255, 255, 255, 255), label);
-    text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
+    float top = 0.f;
+    const auto stat = [&](const char* label, const std::string& number) {
+        const float label_width = font->CalcTextSizeA(size, FLT_MAX, 0, label).x;
+        const float width = label_width + font->CalcTextSizeA(size, FLT_MAX, 0, number.c_str()).x;
+        const ImVec2 pos(8.f * scale, top + 3.f * scale);
+        draw->AddRectFilled({4.f * scale, top},
+                            {pos.x + width + 4.f * scale, top + 32.f * scale},
+                            IM_COL32(15, 18, 18, 120));
+        text(pos, IM_COL32(255, 255, 255, 255), label);
+        text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
+        top += 32.f * scale;
+    };
+    stat("Client FPS: ", std::format("{}", fps_.update(frame_ms)));
+    if (network.show_rtt) {
+        stat("Network RTT: ", network.rtt_ms ? std::format("{:.0f} ms", *network.rtt_ms) : "--");
+    }
+    if (network.show_packet_loss) {
+        stat("Packet loss: ", network.packet_loss_percent
+             ? std::format("{:.1f}%", *network.packet_loss_percent) : "--");
+    }
 #ifdef AV_DEV_OVERLAY
-    ImGui::SetNextWindowPos(ImVec2(12, 40.f * scale));
+    ImGui::SetNextWindowPos(ImVec2(12, top + 8.f * scale));
     constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
         ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav;

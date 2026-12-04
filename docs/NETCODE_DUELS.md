@@ -40,6 +40,15 @@ client (Windows)                VPS
 
 Tests before any human plays: a bot client with scripted inputs at 0, 40, 80 and 150 ms simulated latency and 2% loss; rewind tests that a shot at a strafing target registers with rewind and misses without it.
 
+Network RTT appears below Client FPS in PvP rooms and in online and solo Duels.
+Each new input acknowledgment measures the time from preparing its input packet for send to
+receiving the server snapshot. A sample includes up to one server tick (7.8 ms) of waiting for that
+snapshot. The overlay refreshes twice a second and shows the median of the last second of samples.
+Packet loss estimates server-to-client loss from snapshot sequence gaps in the last five seconds,
+with late arrivals filling gaps while they are in the window. Video > Stats defaults to Network RTT on
+and Packet loss off. The two network stats are hidden in drills and Creator play because those modes
+have no server.
+
 ## Duels
 
 What Ryan described: pick a map, the server loads both players in and runs one realistic 1v1 situation after another, like Refrag's Duels ("Pick a map, and get thrown straight into consecutive 1v1 fights", [Refrag](https://refrag.gg/blog/refrag-modes-that-are-great-for-co-op-with-friends)). Refrag's exact rules are not public; the round flow below is AimVal's own.

@@ -70,6 +70,7 @@ struct Frame {
     unsigned visible_bots{};
     bool script_target{};
     std::string room_status;
+    OverlayNetworkStats network_stats;
     std::optional<av::net::ShotView> remote_view;
 };
 
@@ -520,7 +521,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
-        overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy);
+        overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy, frame.network_stats);
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
         frame.trace.record(FrameStep::present);
@@ -1266,6 +1267,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.map_camera = ready ? online->camera(settings.fov_16_9, alpha)
                                      : *online_wait_camera;
             frame.room_status = online->status();
+            const auto& network = client.network_stats();
+            frame.network_stats = {network.rttMs, network.packetLossPercent,
+                menus->settings().show_network_rtt, menus->settings().show_packet_loss};
             frame.weapon = online->weapon_view(alpha);
             frame.weapon.left_handed = left_handed;
             frame.hud.ads = frame.weapon.ads > 0;

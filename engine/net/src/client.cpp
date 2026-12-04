@@ -3,13 +3,69 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 
 namespace av::net {
 
-Client::Client(RoomToken token, PredictMove predict) : token_(token), predict_(std::move(predict))
+Client::Client(RoomToken token, PredictMove predict, std::function<Clock::time_point()> now)
+    : token_(token), predict_(std::move(predict)), now_(std::move(now))
 {
     if (!predict_) {
         throw std::invalid_argument("Client prediction requires a movement function");
+    }
+}
+
+void Client::record_snapshot(const Header& header, Clock::time_point now)
+{
+    // A late snapshot can fill a gap even if it is too old for reconciliation.
+    if (header.sequence <= lossBaseline_ || !receivedSnapshots_.insert(header.sequence).second) {
+        return;
+    }
+    if (header.sequence > newestSnapshot_) {
+        newestSnapshot_ = header.sequence;
+        snapshotHighs_.push_back({header.sequence, now});
+    }
+    if (header.ack > newestMeasuredAck_ && header.ack <= sequence_) {
+        newestMeasuredAck_ = header.ack;
+        const auto& sent = inputSendTimes_[header.ack % inputSendTimes_.size()];
+        if (sent.sequence == header.ack) {
+            const auto elapsed = std::chrono::duration<double, std::milli>(now - sent.time);
+            rttSamples_.push_back({now, elapsed.count()});
+        }
+    }
+}
+
+void Client::update_network_stats(Clock::time_point now)
+{
+    using namespace std::chrono_literals;
+    if (nextStatsUpdate_ && now < *nextStatsUpdate_) {
+        return;
+    }
+    nextStatsUpdate_ = now + 500ms;
+    while (!rttSamples_.empty() && rttSamples_.front().time <= now - 1s) {
+        rttSamples_.pop_front();
+    }
+    networkStats_.rttMs.reset();
+    if (!rttSamples_.empty()) {
+        std::vector<double> samples;
+        samples.reserve(rttSamples_.size());
+        for (const auto& sample : rttSamples_) {
+            samples.push_back(sample.ms);
+        }
+        std::ranges::sort(samples);
+        const auto mid = samples.size() / 2;
+        networkStats_.rttMs = (samples[(samples.size() - 1) / 2] + samples[mid]) / 2;
+    }
+
+    while (!snapshotHighs_.empty() && snapshotHighs_.front().time <= now - 5s) {
+        lossBaseline_ = snapshotHighs_.front().sequence;
+        snapshotHighs_.pop_front();
+    }
+    receivedSnapshots_.erase(receivedSnapshots_.begin(), receivedSnapshots_.upper_bound(lossBaseline_));
+    const auto expected = newestSnapshot_ - lossBaseline_;
+    networkStats_.packetLossPercent.reset();
+    if (expected > 0) {
+        networkStats_.packetLossPercent = 100.0 * (expected - receivedSnapshots_.size()) / expected;
     }
 }
 
@@ -150,7 +206,11 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
     if (batch_.count < moveRedundancy) {
         ++batch_.count;
     }
-    return seal(Kind::input, {session_, ++sequence_, snapshotAck_}, encode_moves(batch_), key_);
+    auto packet = seal(Kind::input, {session_, ++sequence_, snapshotAck_}, encode_moves(batch_), key_);
+    const auto now = now_();
+    inputSendTimes_[sequence_ % inputSendTimes_.size()] = {sequence_, now};
+    update_network_stats(now);
+    return packet;
 }
 
 void Client::receive(std::string_view packet, Tick localTick)
@@ -173,6 +233,7 @@ void Client::receive(std::string_view packet, Tick localTick)
         }
         status_ = Status::connected;
         session_ = header.session;
+        lossBaseline_ = newestSnapshot_ = header.sequence;
         predicted_.id = session_;
         lastPacket_ = localTick;
         // The welcome tick predates one inbound leg. Budget one RTT plus four
@@ -180,7 +241,11 @@ void Client::receive(std::string_view packet, Tick localTick)
         nextMove_ = tick + std::min(maxMoveLead - 1, localTick - firstConnect_ + moveRedundancy);
     } else if (status_ == Status::connected && kind == Kind::snapshot
                && open(*kind, packet, key_, header, body)
-               && header.session == session_ && header.sequence > snapshotAck_) {
+               && header.session == session_) {
+        record_snapshot(header, now_());
+        if (header.sequence <= snapshotAck_) {
+            return;
+        }
         const auto snapshot = decode_snapshot(body, history_);
         if (!snapshot || (snapshots_ != 0 && snapshot->tick <= latest_.tick)) {
             return;
