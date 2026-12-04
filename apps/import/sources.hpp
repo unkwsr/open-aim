@@ -22,6 +22,8 @@ struct Inputs {
     std::vector<ImportFile> files;
     std::vector<assets::PackedBlob> generated;
     std::vector<assets::SourceFile> dependencies;
+    std::optional<assets::SourceFile> map_visual;
+    std::vector<ImportFile> map_visual_textures;
 
     [[nodiscard]] std::uint64_t key() const;
     [[nodiscard]] assets::Pack build(std::uint64_t source_key) const;

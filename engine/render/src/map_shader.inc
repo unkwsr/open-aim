@@ -42,6 +42,8 @@ cbuffer Material : register(b1) {
     float4 lightmap;
     uint4 flags;
     Mapping maps[5];
+    float4 scroll[4];
+    float4 emissionParams;
 };
 
 Texture2D albedo : register(t0);
@@ -105,7 +107,11 @@ float2 uv_for(Pixel input, uint index) {
     Mapping map = maps[index];
     float2 uv = (map.rotationUv.z != 0 ? input.uv1 : input.uv) * map.scaleOffset.xy;
     float c = map.rotationUv.x, s = map.rotationUv.y;
-    return float2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + map.scaleOffset.zw;
+    float2 drift = 0;
+    if (index != 3) {
+        drift = scroll[min(index, 3)].xy * lightingParams.y;
+    }
+    return float2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + map.scaleOffset.zw + drift;
 }
 
 // openVaim app/site/next/js/BiMsX6Xn.js:4178-4213 (f74986c), b0, bv and _v.
@@ -383,7 +389,7 @@ float4 shade(Pixel input, bool front, bool masked) {
     float3 rgb;
     [branch] if (valorant) {
         rgb = valorant_light(input, normal, geometric, color.rgb, ao);
-        if (lightmap.x > 0) {
+        if (lightmap.x > 0 && !(flags.x & 16)) {
             rgb += color.rgb * emissive.rgb;
         }
     } else {
@@ -402,16 +408,17 @@ float4 shade(Pixel input, bool front, bool masked) {
         float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
         float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
-        rgb = diffuse * (lit + (lightmap.x > 0 ? emissive.rgb : 0));
-    }
-    if (lightmap.x <= 0) {
-        float3 glow = emissive.rgb;
-        if (flags.x & 16) {
-            glow *= emission.Sample(emissionSampler, uv_for(input, 4)).rgb;
-        } else if (flags.x & 1) {
-            glow *= albedo.Sample(colorSampler, uv_for(input, 0)).rgb;
+        rgb = diffuse * lit;
+        if (lightmap.x > 0 && !(flags.x & 16)) {
+            rgb += diffuse * emissive.rgb;
         }
-        rgb += glow;
+    }
+    if (flags.x & 16) {
+        rgb += emission.Sample(emissionSampler, uv_for(input, 4)).rgb *
+               emissive.rgb * emissionParams.x;
+    } else if (lightmap.x <= 0) {
+        rgb += emissive.rgb * ((flags.x & 1) ?
+            albedo.Sample(colorSampler, uv_for(input, 0)).rgb : float3(1, 1, 1));
     }
     float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams) *
                        agent_ground_visibility(input.world, geometric, agentShadows);
