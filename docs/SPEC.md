@@ -154,6 +154,8 @@ Every upstream feature has a row in [parity/parity.json](parity/parity.json) wit
 - Results and history: score, time, hit rate, shooting-error graph, round replay on the map, history of every run.
 - Settings: VALORANT settings import (sensitivity, ADS and scope multipliers, crosshair, keybinds), Sens tools, video (resolution, stretched 4:3, render scale, FPS cap, Potato mode, map culling), languages (English, Korean, Japanese, Chinese), backups and export.
 
+Every feature, content or presentation change (map ambience, skins, HUD, audio, lighting, hit feedback and the like) applies to every mode at once: drills, Creator play, solo and online Duels, PvP rooms and any later mode. Skip a mode only where the change makes no sense there, and say so in the change's notes. (Ryan, 2026-12-03)
+
 ## UI
 
 First pass (M6a): plain Dear ImGui menus with every function the lobby, settings and results need, so Ryan can test feel as early as possible. Second pass (M6b): screens become RmlUi documents ported from upstream's DOM and CSS. The esports look in `app/theme-esports.css` becomes `data/ui/theme.rcss` with named color, type and spacing tokens; screens never hardcode colors. Ryan's interface rules apply to anything AimVal adds: no eyebrow labels, no subtitles under titles, sentence case, no em or en dashes in copy. Text upstream already ships is ported as is, then fixed only where it breaks those rules.
