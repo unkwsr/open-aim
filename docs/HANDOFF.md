@@ -64,8 +64,9 @@ Commands and results:
 - `node tools/upstream/inventory.mjs`: regenerated after the rule changes; only area and bucket
   summaries moved.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1`: 24 of 24 tests passed
-  (552.95 s), then the inventory stability check stopped because the regenerated inventory was not
-  committed yet. The full check is rerun on the committed tree; see the next entry.
+  (552.27 s), the inventory was stable, the parity ledger was structurally valid and
+  `AimVal checks passed`. The first run after the rule change stopped at the inventory comparison
+  because the regenerated inventory was not committed; the committed rerun passed.
 - `node tools/check-slop.mjs` and `node tools/check-gotchas.mjs` on every edited file: clean.
 
 Reviewer checks:
