@@ -1,0 +1,66 @@
+{
+  "sources": {
+    "hudElement": "/Game/UI/InGame/CombatReport/CombatReportHUDElement_Desktop",
+    "widget": "/Game/UI/InGame/CombatReport/CombatReportWidget_Desktop",
+    "killedBy": "/Game/UI/InGame/CombatReport/KilledBy_Desktop",
+    "interaction": "/Game/UI/InGame/CombatReport/ParticipantCombatInteractionWidget_Desktop",
+    "styles": {
+      "S3": "/Game/UI/AresCommonUI/Shared/Styles/GlobalTextStyles/Style_Text_S3",
+      "P2": "/Game/UI/AresCommonUI/Shared/Styles/GlobalTextStyles/Style_Text_P2",
+      "P2_Cream50": "/Game/UI/AresCommonUI/Shared/Styles/GlobalTextStyles/Style_Text_P2_Cream50"
+    },
+    "textures": {
+      "decalCorner": "/Game/UI/InGame/HUD/Shared/Textures/TX_CombatReport_DecalCorner",
+      "paperDollHead": "/Game/UI/InGame/CombatReport/Textures/TX_UI_CombatReport_PaperDoll_Head",
+      "paperDollBody": "/Game/UI/InGame/CombatReport/Textures/TX_UI_CombatReport_PaperDoll_Body",
+      "paperDollLegs": "/Game/UI/InGame/CombatReport/Textures/TX_UI_CombatReport_PaperDoll_Legs",
+      "barGradient": "/Game/UI/InGame/HUD/KillCallout/Assets/TX_HUD_CombatReport_BarGradiant",
+      "brokenShield": "/Game/UI/InGame/CombatReport/Assets/TX_Icon_broken_shield",
+      "agentKayo": "/Game/UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_Grenadier",
+      "weaponVandal": "/Game/UI/Screens/Shared/Icons/Weapons/Icons/TX_Hud_Rifles_Volcano"
+    }
+  },
+  "layout": {
+    "anchor": { "x": 1.0, "y": 0.5 },
+    "alignment": { "x": 1.0, "y": 0.5 },
+    "offsetRight": 20,
+    "width": 360,
+    "innerWidth": 390,
+    "killedByHeaderHeight": 46,
+    "columnHeaderHeight": 34,
+    "rowHeight": 59,
+    "portraitSize": 58,
+    "weaponIconSize": [102, 32],
+    "weaponIconMax": [120, 28],
+    "paperDollWidth": 20,
+    "paperDollHeight": 45,
+    "paperDollHead": [11, 11],
+    "paperDollBody": [36, 36],
+    "paperDollLegs": [20.8, 41.6],
+    "damageBarWidth": 3,
+    "decalCornerSize": [3, 3],
+    "headerBarSize": [250, 3],
+    "footerPaddingY": 4
+  },
+  "colors": {
+    "cream": "#ECE8E1",
+    "cream50": "rgba(236, 232, 225, 0.50)",
+    "cream65": "rgba(236, 232, 225, 0.65)",
+    "cream75": "rgba(236, 232, 225, 0.75)",
+    "panelBg60": "rgba(15, 25, 35, 0.60)",
+    "rowBg40": "rgba(15, 25, 35, 0.40)",
+    "bodyBg25": "rgba(30, 35, 40, 0.25)",
+    "allyTint10": "rgba(34, 255, 197, 0.10)",
+    "damageBar": "rgba(255, 255, 255, 0.80)",
+    "damageGradient": "rgba(255, 255, 255, 0.30)",
+    "enemyRed": "#FF4655"
+  },
+  "fonts": {
+    "family": "DINNext_Font",
+    "titleSize": 12,
+    "killerNameSize": 14,
+    "labelSize": 9,
+    "opponentNameSize": 10,
+    "hitCountSize": 9
+  }
+}

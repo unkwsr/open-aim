@@ -55,6 +55,7 @@ private:
     void update_agent_picker();
     void update_creator();
     void update_duel_setups();
+    void update_combat_report();
     void apply_translations();
 
     bool handle_settings_action(const std::string& action, Rml::Element* element);

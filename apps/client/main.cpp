@@ -189,6 +189,9 @@ Options parse(int argc, wchar_t** argv)
             } else if (value == L"loading") {
                 result.menu_capture = Screen::loading;
                 result.rml_ui = true;
+            } else if (value == L"combat-report") {
+                result.menu_capture = Screen::combat_report;
+                result.rml_ui = true;
             } else {
                 throw std::runtime_error("Unknown menu screen");
             }
@@ -359,6 +362,7 @@ Options parse(int argc, wchar_t** argv)
     if (menu_size) result.window.borderless = true;
     Menus::configure_duel_panel(result.online.lobby,
         result.menu_capture == Screen::drills && !result.online.lobby.empty(), menu_size);
+    Menus::configure_combat_report_fixture(result.menu_capture == Screen::combat_report);
     return result;
 }
 

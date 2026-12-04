@@ -93,10 +93,10 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 
 ### D8 combat report screen (step 26)
 
-- Blocked on VALORANT pak extraction and client capture: `node tools\game-guard.mjs` exited 1 (`GAME RUNNING: VALORANT-Win64-Shipping.exe (pid 19888). Do not launch or close windows.`).
-- Because the spec requires copying anchors, offsets, sizes, fonts, colors and textures from the game's HUD widget export rather than eyeballing, the 1:1 widget layout and `content-src` asset export wait until VALORANT is closed and `tools\skins\extract` can run.
-- No reference capture of Valorant's death screen exists in the repo. SSIM comparison against Valorant's death screen waits for a reference capture.
-- Landed the shared `CombatReport` struct and `combat_report_fixture()` in `game/screens/combat_report.hpp` for D7/D8, added a unit test in `apps/tests/ui_rml_screens2_tests.cpp`, and added the `Death combat report panel` row to `docs/MODES.md`.
+- Extracted the VALORANT combat report widget layout and textures from the paks (`CombatReportHUDElement_Desktop`, `CombatReportWidget_Desktop`, `KilledBy_Desktop`, `ParticipantCombatInteractionWidget_Desktop`) into `data/ui/combat_report.json` and `assets-local/ui/hud/combat_report/` (reproducible via `tools/skins/extract-combat-report.ps1`).
+- Implemented the 1:1 RmlUi screen (`game/screens/documents/combat_report.rml`, `Screen::combat_report`, `PlayerScreens::update_combat_report()`) driven by `CombatReport` (`game/screens/combat_report.hpp`), plus `--menu-screen combat-report` fixture capture support in `apps/client/main.cpp`.
+- Captured `build/validation/combat-report-2560x1440.png` at 2560x1440 on the secondary monitor and verified all layout, typography, colors, paperdoll hit regions, portrait, weapon icon, HP and armor left.
+- No reference capture of Valorant's death screen exists in the repo, so SSIM comparison waits for a 2560x1440 reference capture.
 
 ## M10 parity sweep on 2026-12-03
 

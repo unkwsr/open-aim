@@ -97,6 +97,7 @@ const char* document_name(Screen screen)
     case Screen::servers: return "ui/screens/servers.rml";
     case Screen::online_hud: return "ui/screens/online_hud.rml";
     case Screen::duel_setups: return "ui/screens/duel_setups.rml";
+    case Screen::combat_report: return "ui/screens/combat_report.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
     }
 }
@@ -106,6 +107,39 @@ const char* document_name(Screen screen)
 std::string PlayerScreens::markup(std::string_view plain)
 {
     return Rml::StringUtilities::EncodeRml(Rml::String(plain));
+}
+
+void PlayerScreens::update_combat_report()
+{
+    if (!document_) {
+        return;
+    }
+    const auto& r = menus_.combat_report();
+    set_text(document_, "cr-killer-agent", markup(r.killer_agent.empty() ? "KAY/O" : r.killer_agent));
+    set_text(document_, "cr-killer-name", markup(r.killer_name.empty() ? "KAY/O" : r.killer_name));
+    set_text(document_, "cr-opp-name", markup(r.killer_name.empty() ? "KAY/O" : r.killer_name));
+    set_text(document_, "cr-killer-hp",
+             std::format("{} HP / {} Armor left", r.killer_health, r.killer_armor));
+    set_text(document_, "cr-killer-weapon", markup(r.killer_weapon.empty() ? "Vandal" : r.killer_weapon));
+    set_text(document_, "cr-dealt-total", std::to_string(r.damage_dealt));
+    set_text(document_, "cr-dealt-head", std::to_string(r.hits_dealt.head));
+    set_text(document_, "cr-dealt-body", std::to_string(r.hits_dealt.body));
+    set_text(document_, "cr-dealt-legs", std::to_string(r.hits_dealt.legs));
+    set_text(document_, "cr-taken-total", std::to_string(r.damage_taken));
+    set_text(document_, "cr-taken-head", std::to_string(r.hits_taken.head));
+    set_text(document_, "cr-taken-body", std::to_string(r.hits_taken.body));
+    set_text(document_, "cr-taken-legs", std::to_string(r.hits_taken.legs));
+    const auto set_hit_class = [&](const char* id, int hits) {
+        if (auto* el = document_->GetElementById(id)) {
+            el->SetClass("cr-doll-hit", hits > 0);
+        }
+    };
+    set_hit_class("cr-dealt-head-img", r.hits_dealt.head);
+    set_hit_class("cr-dealt-body-img", r.hits_dealt.body);
+    set_hit_class("cr-dealt-legs-img", r.hits_dealt.legs);
+    set_hit_class("cr-taken-head-img", r.hits_taken.head);
+    set_hit_class("cr-taken-body-img", r.hits_taken.body);
+    set_hit_class("cr-taken-legs-img", r.hits_taken.legs);
 }
 
 void PlayerScreens::set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml)
@@ -650,6 +684,10 @@ void PlayerScreens::update_content()
     }
     if (screen_ == Screen::duel_setups) {
         update_duel_setups();
+        return;
+    }
+    if (screen_ == Screen::combat_report) {
+        update_combat_report();
         return;
     }
 

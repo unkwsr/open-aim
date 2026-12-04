@@ -36,6 +36,7 @@ constexpr std::string_view type_ids[]{"", "aim", "hold", "flash", "moment"};
 constexpr float control_height = 32;
 std::wstring duel_lobby_override;
 bool capture_duel_panel{};
+bool capture_combat_report_fixture{};
 std::optional<std::array<int, 2>> menu_capture_size;
 
 ImVec4 ink(COLORREF value)
@@ -141,6 +142,11 @@ void Menus::configure_duel_panel(std::wstring lobby, bool capture,
     menu_capture_size = capture_size;
 }
 
+void Menus::configure_combat_report_fixture(bool enabled)
+{
+    capture_combat_report_fixture = enabled;
+}
+
 Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::path file,
              PlayerSettings settings, Screen initial, int initial_tab, bool use_rml)
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
@@ -157,6 +163,9 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     if (settings_.duel_map != "random" && !av::sim::is_upstream_map(settings_.duel_map)) {
         settings_.duel_map = "ascent";
+    }
+    if (capture_combat_report_fixture) {
+        combat_report_ = combat_report_fixture();
     }
     if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
             return settings_.duel_weapon == "random-" + tier.first ||
@@ -872,6 +881,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         break;
     case Screen::playing:
     case Screen::loading:
+    case Screen::combat_report:
         break;
     }
     ImGui::End();
