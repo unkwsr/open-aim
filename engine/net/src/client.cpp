@@ -419,8 +419,10 @@ std::vector<RoomEvent> Client::take_events(Tick localTick)
     const auto now = eventClock_ + (localTick - localEventClock_);
     std::vector<RoomEvent> result;
     for (auto& event : events_) {
-        // Hits and other outcome events have no expiry. Drop every replay from an earlier scene.
-        if (event.generation == latest_.generation && (!event.expiry || event.expiry > now))
+        // Hits have no expiry. A replay from an earlier scene must never count again.
+        const bool wrongScene = event.generation != latest_.generation &&
+            (event.expiry || std::holds_alternative<HitEvent>(event.payload));
+        if (!wrongScene && (!event.expiry || event.expiry > now))
             result.push_back(std::move(event));
     }
     events_.clear();
