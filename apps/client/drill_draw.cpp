@@ -23,17 +23,15 @@ using Microsoft::WRL::ComPtr;
 using namespace DirectX;
 using namespace av::sim;
 
-constexpr char shader[] = R"(
-    cbuffer Camera : register(b0) { row_major float4x4 camera; };
-    struct Vertex { float4 position : SV_POSITION; float4 color : COLOR; };
-    Vertex vs(float3 position : POSITION, float4 color : COLOR) {
-        Vertex output;
-        output.position = mul(float4(position, 1), camera);
-        output.color = color;
-        return output;
-    }
-    float4 ps(Vertex vertex) : SV_TARGET { return vertex.color; }
-)";
+constexpr char shader[] =
+#include "agents/ground_shadow_shader.inc"
+#include "drill_geometry_shader.inc"
+;
+
+struct GeometryConstants {
+    XMFLOAT4X4 view_projection;
+    av::agents::GroundShadowParams shadows;
+};
 
 // The blind overlay. Upstream's own whiteout shader is not in the pinned bundles (the
 // flash look setting only says "White screen when you're flashed"), so this adapts the
@@ -125,7 +123,7 @@ ComPtr<ID3D11ShaderResourceView> load_sprite(ID3D11Device* device, const std::fi
 }
 
 DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
-    : device_(device), agents_(device, root)
+    : device_(device), agents_(device, root), ground_shadows_(root)
 {
     const auto vs = compile("vs", "vs_5_0");
     const auto ps = compile("ps", "ps_5_0");
@@ -155,7 +153,7 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
     require(device->CreateDepthStencilState(&depth, &effect_depth_), "Create drill effects depth");
-    const D3D11_BUFFER_DESC constants{sizeof(XMFLOAT4X4), D3D11_USAGE_DEFAULT,
+    const D3D11_BUFFER_DESC constants{sizeof(GeometryConstants), D3D11_USAGE_DEFAULT,
                                       D3D11_BIND_CONSTANT_BUFFER};
     require(device->CreateBuffer(&constants, nullptr, &transform_), "Create drill transform");
 
@@ -294,6 +292,14 @@ void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCam
     });
 }
 
+const av::agents::GroundShadows& DrillDraw::prepare_agent_shadows(
+    ID3D11DeviceContext* context, av::AgentShadowMode mode, std::span<const av::agents::Instance> instances,
+    const av::MapCamera& camera)
+{
+    ground_shadows_.prepare(context, mode, instances, camera.eye);
+    return ground_shadows_;
+}
+
 void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                      const av::MapCamera& camera, const av::MapEnvironment& environment,
@@ -373,7 +379,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         draw_geometry(context, target, depth, width, height, camera, false);
     }
     agents_.draw(context, target, depth, width, height, camera, environment, mapped, seconds,
-                 agents, anisotropy);
+                 agents, anisotropy, &ground_shadows_);
 
     mesh_.clear();
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
@@ -620,9 +626,12 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
     const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
                                                      float(width) / height, .1f, 200);
-    XMFLOAT4X4 matrix;
-    XMStoreFloat4x4(&matrix, view * projection);
-    context->UpdateSubresource(transform_.Get(), 0, nullptr, &matrix, 0, 0);
+    GeometryConstants constants{};
+    XMStoreFloat4x4(&constants.view_projection, view * projection);
+    if (!effects) {
+        constants.shadows = ground_shadows_.parameters(.6f, .8f, 0.f);
+    }
+    context->UpdateSubresource(transform_.Get(), 0, nullptr, &constants, 0, 0);
     context->OMSetRenderTargets(1, &target, depth);
     context->OMSetBlendState(effects ? effect_blend_.Get() : nullptr, nullptr, UINT_MAX);
     context->OMSetDepthStencilState(effects ? effect_depth_.Get() : nullptr, 0);
@@ -635,8 +644,13 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vs_.Get(), nullptr, 0);
     context->VSSetConstantBuffers(0, 1, transform_.GetAddressOf());
+    context->PSSetConstantBuffers(0, 1, transform_.GetAddressOf());
     context->PSSetShader(ps_.Get(), nullptr, 0);
+    auto* shadow_view = constants.shadows.count ? ground_shadows_.view() : nullptr;
+    context->PSSetShaderResources(14, 1, &shadow_view);
     context->Draw(static_cast<UINT>(mesh_.size()), 0);
+    shadow_view = nullptr;
+    context->PSSetShaderResources(14, 1, &shadow_view);
 }
 
 // Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c

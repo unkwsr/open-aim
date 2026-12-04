@@ -3,6 +3,7 @@
 #include "av/render/static_map.hpp"
 #include "av/sim/hitscan.hpp"
 #include "agents/agent_renderer.hpp"
+#include "agents/ground_shadows.hpp"
 #include "drill_session.hpp"
 
 #include <unordered_map>
@@ -26,6 +27,9 @@ public:
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
                          float viewmodel_fov_degrees,
                          const std::optional<std::array<float, 3>>& muzzle_view);
+    const av::agents::GroundShadows& prepare_agent_shadows(
+        ID3D11DeviceContext*, av::AgentShadowMode, std::span<const av::agents::Instance>,
+        const av::MapCamera&);
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const av::MapCamera&,
               const av::MapEnvironment&, std::span<const av::sim::Triangle>,
@@ -60,6 +64,7 @@ private:
     };
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::agents::Renderer agents_;
+    av::agents::GroundShadows ground_shadows_;
     unsigned arena_samples_{};
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> ps_;

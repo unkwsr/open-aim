@@ -152,6 +152,12 @@ Options parse(int argc, wchar_t** argv)
             result.map_video.shadow_cascades = false;
         } else if (flag == L"--no-ssao") {
             result.map_video.ssao = false;
+        } else if (flag == L"--agent-shadows") {
+            const auto value = arg();
+            if (value == L"off") result.agent_shadows = av::AgentShadowMode::off;
+            else if (value == L"blob") result.agent_shadows = av::AgentShadowMode::blob;
+            else if (value == L"capsules") result.agent_shadows = av::AgentShadowMode::capsules;
+            else throw std::runtime_error("--agent-shadows must be off, blob or capsules");
         } else if (flag == L"--d3d-debug") {
             result.d3d_debug = true;
         } else if (flag == L"--menu-flow") {

@@ -1,6 +1,7 @@
 #include "agent_renderer.hpp"
 #include "av/render/scene_target.hpp"
 #include "agent_data.hpp"
+#include "ground_shadows.hpp"
 #include "kayo_tints.hpp"
 #include "src/map_data.hpp"
 
@@ -48,6 +49,7 @@ struct ActorConstants {
     glm::vec4 options;
     glm::vec4 outline_rgb;
     glm::vec4 team_tint;
+    glm::vec4 contact;
 };
 
 struct Model {
@@ -339,7 +341,8 @@ void Renderer::set_map(std::string_view id)
 void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                     ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                     const MapCamera& camera, const MapEnvironment& environment, bool mapped,
-                    double seconds, std::span<const Instance> instances, unsigned anisotropy)
+                    double seconds, std::span<const Instance> instances, unsigned anisotropy,
+                    const GroundShadows* ground_shadows)
 {
     if (!data_ || instances.empty()) {
         return;
@@ -365,6 +368,9 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     // port: app/site/next/js/BiMsX6Xn.js (beautified 37000-37030) @f74986c
     const float gain = mapped ? .32f : .48f;
     const auto& light = d.light;
+    const auto shadow = ground_shadows ? ground_shadows->parameters(0, 0, 0) : GroundShadowParams{};
+    const auto contact = shadow.count && shadow.mode == static_cast<unsigned>(AgentShadowMode::capsules)
+        ? shadow.contact_strength : 0.f;
     const float sun_gain = gain * light.sun.intensity * environment.key;
     const float hemi = light.sky.intensity * environment.ambient;
     const auto rgba = [](const std::array<float, 3>& rgb, float scale, float w) {
@@ -425,6 +431,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             }
         }
         d.actor.team_tint = {0, 0, 0, 0};
+        d.actor.contact = {bot.position.y, std::max(.01f, bot.scale), bot.grounded ? contact : 0.f, 0};
         if (bot.tint_enabled && bot.team_tint >= 0 && d.tints) {
             if (const auto* team = d.tints->find_team(bot.team_tint)) {
                 d.actor.team_tint = {team->tint_3p[0], team->tint_3p[1], team->tint_3p[2], 1.f};
@@ -439,6 +446,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             d.actor.options = {0, 1.f, 0, 0};
             d.actor.outline_rgb = {0, 0, 0, 0};
             d.actor.team_tint = {0, 0, 0, 0};
+            d.actor.contact = {};
             context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
             context->PSSetSamplers(0, 1, d.gun_sampler.GetAddressOf());
             for (const auto& part : gun) {

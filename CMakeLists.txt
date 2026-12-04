@@ -110,6 +110,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/agents/agent_data.cpp
         engine/render/agents/agent_renderer.cpp
         engine/render/agents/kayo_tints.cpp
+        engine/render/agents/ground_shadows.cpp
         engine/render/src/map_data.cpp
         engine/render/src/map_pvs.cpp
         engine/render/src/map_samples.cpp

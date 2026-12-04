@@ -3,6 +3,7 @@
 
 #include "client.hpp"
 #include "agents/agent_renderer.hpp"
+#include "agents/ground_shadows.hpp"
 #include "map_session.hpp"
 #include "av/core/json.hpp"
 #include "crosshair.hpp"
@@ -420,27 +421,35 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             }
         }
         std::optional<av::agents::Renderer> agents;
-        json agent;
+        std::optional<av::agents::GroundShadows> agent_shadows;
+        std::optional<av::agents::Instance> instance;
+        std::string look, motion, weapon;
+        double agent_seconds{};
         av::MapOpaquePass draw_agent;
         if (options.agent_shot) {
-            agent = av::read_json(*options.agent_shot);
+            const auto agent = av::read_json(*options.agent_shot);
             agents.emplace(output.device.Get(), root);
             if (!agents->available()) {
                 throw std::runtime_error("Import agent packs before rendering --agent-shot");
             }
             agents->set_map(fs::path(options.map).string());
+            const auto pos = agent.at("position").get<std::array<float, 3>>();
+            look = agent.value("look", std::string{});
+            motion = agent.value("motion", std::string("stand"));
+            weapon = agent.value("weapon", std::string{});
+            agent_seconds = agent.value("seconds", 0.);
+            instance = av::agents::Instance{1, 0, {pos[0], pos[1], pos[2]},
+                agent.at("yaw"), agent.value("scale", 1.f), agent.value("crouch", 0.f),
+                look, motion, weapon, agent.value("ads", false), agent.value("outline", true)};
+            agent_shadows.emplace(root);
+            agent_shadows->prepare(output.context.Get(),
+                options.agent_shadows.value_or(av::AgentShadowMode::capsules), {&*instance, 1},
+                pose.camera.eye);
             draw_agent = [&](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
                              unsigned w, unsigned h) {
-                const auto pos = agent.at("position").get<std::array<float, 3>>();
-                const auto look = agent.value("look", std::string{});
-                const auto motion = agent.value("motion", std::string("stand"));
-                const auto weapon = agent.value("weapon", std::string{});
-                const av::agents::Instance instance{1, 0, {pos[0], pos[1], pos[2]},
-                    agent.at("yaw"), agent.value("scale", 1.f), agent.value("crouch", 0.f),
-                    look, motion, weapon, agent.value("ads", false),
-                    agent.value("outline", true)};
                 agents->draw(output.context.Get(), target, depth, w, h, pose.camera,
-                             pose.environment, true, agent.value("seconds", 0.), {&instance, 1}, options.map_video.anisotropy);
+                             pose.environment, true, agent_seconds, {&*instance, 1},
+                             options.map_video.anisotropy, &*agent_shadows);
             };
         }
         av::SceneTarget scene;
@@ -449,7 +458,8 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
         auto video = options.map_video;
         video.samples = 1;
         (void)map.draw(output.context.Get(), scene.target(), width, height, pose.camera,
-                       pose.environment, video, options.pvs, -1, draw_agent);
+                       pose.environment, video, options.pvs, -1, draw_agent,
+                       agent_shadows ? &*agent_shadows : nullptr);
         if (!options.viewmodel.empty()) {
             const auto pack = viewmodel_pack(root, options.viewmodel);
             av::Viewmodel viewmodel(output.device.Get(), pack, root, pack.stem().string());

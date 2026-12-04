@@ -4,25 +4,41 @@
 #include <d3dcompiler.h>
 #include <d3d11sdklayers.h>
 #include <doctest/doctest.h>
+#include <ostream>
 #include <string_view>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
 
-TEST_CASE("Map shadow shaders compile")
+TEST_CASE("Map, arena and agent shadow shaders compile")
 {
     constexpr char source[] =
+#include "agents/ground_shadow_shader.inc"
 #include "../../engine/render/src/map_shader.inc"
     ;
+    constexpr char arena[] =
+#include "agents/ground_shadow_shader.inc"
+#include "../client/drill_geometry_shader.inc"
+    ;
+    constexpr char agent[] =
+#include "agents/agent_shader.inc"
+    ;
+    const auto compile = [](std::string_view text, const char* entry, const char* profile) {
+        CAPTURE(std::string_view(entry));
+        ComPtr<ID3DBlob> code, errors;
+        const auto hr = D3DCompile(text.data(), text.size(), nullptr, nullptr, nullptr, entry,
+                                   profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+        INFO((errors ? std::string_view(static_cast<const char*>(errors->GetBufferPointer()))
+                     : std::string_view{}));
+        CHECK(SUCCEEDED(hr));
+    };
     for (const char* entry : {"map_vs", "screen_vs", "map_ps", "cutout_ps", "shadow_ps",
                               "copy_ps", "sky_ps", "decode_ps", "ssao_ps"}) {
-        CAPTURE(entry);
-        const auto profile = std::string_view(entry).ends_with("_vs") ? "vs_5_0" : "ps_5_0";
-        ComPtr<ID3DBlob> code, errors;
-        const auto hr = D3DCompile(source, sizeof(source) - 1, nullptr, nullptr, nullptr, entry,
-                                   profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
-        INFO((errors ? static_cast<const char*>(errors->GetBufferPointer()) : ""));
-        CHECK(SUCCEEDED(hr));
+        compile(source, entry, std::string_view(entry).ends_with("_vs") ? "vs_5_0" : "ps_5_0");
+    }
+    for (const auto shader : {arena, agent}) {
+        compile(shader, "vs", "vs_5_0");
+        compile(shader, "ps", "ps_5_0");
     }
 }
 

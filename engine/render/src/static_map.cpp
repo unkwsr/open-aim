@@ -2,6 +2,7 @@
 #include "av/render/scene_target.hpp"
 
 #include "av/assets/image.hpp"
+#include "agents/ground_shadows.hpp"
 #include "map_data.hpp"
 #include "map_pvs.hpp"
 #include "shadow_cascades.hpp"
@@ -24,6 +25,7 @@ using Float3 = std::array<float, 3>;
 using Float4 = std::array<float, 4>;
 
 constexpr const char* shader =
+#include "agents/ground_shadow_shader.inc"
 #include "map_shader.inc"
     ;
 constexpr DXGI_FORMAT color_format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -362,6 +364,7 @@ struct FrameConstants {
     Float4 cascade_blends{};
     Float4 ao_projection{};
     Float4 ao_extent{};
+    agents::GroundShadowParams ground_shadows{};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -1063,7 +1066,8 @@ std::string StaticMap::batch_label(unsigned batch) const { return impl_->batches
 MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* output,
                             unsigned width, unsigned height, const MapCamera& camera,
                             const MapEnvironment& environment, const MapVideo& video, bool use_pvs,
-                            int extra_batch, const MapOpaquePass& opaque)
+                            int extra_batch, const MapOpaquePass& opaque,
+                            const agents::GroundShadows* agent_shadows)
 {
     auto& m = *impl_;
     if (m.anisotropy != video.anisotropy) {
@@ -1180,6 +1184,15 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         peak_tint > 1.0f ? 1.0f : 0.0f,
     };
     constants.sky_tint = extend(m.sky.tint, 0.0f);
+    ID3D11ShaderResourceView* agent_view = nullptr;
+    if (agent_shadows) {
+        const auto& dir = constants.sun_direction;
+        constants.ground_shadows = agent_shadows->parameters(dir[0], dir[1], dir[2]);
+        if (constants.ground_shadows.count) {
+            agent_view = agent_shadows->view();
+        }
+    }
+    context->PSSetShaderResources(14, 1, &agent_view);
     ID3D11ShaderResourceView* ao_views[2]{};
     context->PSSetShaderResources(12, 2, ao_views);
     if (video.ssao) {
@@ -1298,8 +1311,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     if (opaque) {
         opaque(render_target, m.target.dsv.Get(), w, h);
     }
-    ID3D11ShaderResourceView* unbind[4]{};
-    context->PSSetShaderResources(10, 4, unbind);
+    ID3D11ShaderResourceView* unbind[5]{};
+    context->PSSetShaderResources(10, 5, unbind);
 
     if (m.target.rtv) {
         context->OMSetRenderTargets(1, &output, nullptr);

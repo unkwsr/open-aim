@@ -28,6 +28,7 @@ cbuffer Frame : register(b0) {
     float4 cascadeBlends;
     float4 aoProjection;
     float4 aoExtent;
+    AgentShadowParams agentShadows;
 };
 
 struct Mapping {
@@ -440,7 +441,7 @@ float4 shade(Pixel input, bool front, bool masked) {
         }
         rgb += glow;
     }
-    rgb = aces(rgb * map_ao(input));
+    rgb = aces(rgb * map_ao(input) * agent_ground_visibility(input.world, geometric, agentShadows));
     if (valorant) {
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
