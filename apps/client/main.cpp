@@ -345,7 +345,8 @@ Options parse(int argc, wchar_t** argv)
     }
     result.use_menus = argc == 1 || (argc == 3 && !result.online.lobby.empty()) ||
                        result.menu_capture || result.menu_flow || result.play_test ||
-                       result.join_code || result.duel_preview || solo || duel_smoke;
+                       result.join_code || result.duel_preview || solo || duel_smoke ||
+                       result.movement_ruleset.has_value();
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
         if (!menu_size || !monitor_specified) result.window.monitor.reset();
