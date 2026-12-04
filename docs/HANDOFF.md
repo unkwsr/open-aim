@@ -112,6 +112,7 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
   - Because `TP_Grenadier_S0_Skelmesh` has 130 bones and `agent_data.hpp` sets `max_bones = 128`, step 22 must either raise `max_bones` (e.g. to 160) or retarget onto `rig.pack`'s 117 bones.
   - Shared 3P jump and AK reload sequences (`Characters/_Core/3P/Anims/TP_Core_Jump_LB.uasset`, `Equippables/Guns/Rifles/AK/S0/3P/Anims/TP_Core_AK_S0_Reload_UB.uasset`) target `Skeleton'Core_Skeleton'`. `Extract.exe export ... actorx` on those `UAnimSequence` assets alone exited 0 without writing `.psa` files, so step 22 should export with `Core_Skeleton` / `ueanim` or check ActorX animation export wiring.
 - Open for later steps: per-weapon-class clips, 3P reload/equip/fire/flinch/death clips, and 3P skin meshes wait for step 22; 3P muzzle flash/shell ejection and online slot switching wait for D7; scripted netbot capture strips wait for the test worker / step 22.
+- Audit: pass (`948d415`, 42/42 touched tests, 152,618 assertions). Four non-blocking low notes logged for later steps (round-change pose snap on `born` change, decoupling `aim_pitch_enabled` from `snapshot_gait`, direct `Client::remote_view` interpolation unit test in D6, and `melee` clip/weapon parity in D7).
 
 ### D1b Own skin in Duels
 
