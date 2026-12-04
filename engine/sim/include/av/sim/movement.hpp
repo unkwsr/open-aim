@@ -127,6 +127,9 @@ private:
     Capsule capsule_;
     std::map<std::string, double, std::less<>> weaponSpeeds_;
     std::vector<Key> landIntensity_, landCurve_;
+    // When false, the friction floor is skipped while movement input is held, so
+    // it never opposes active acceleration. The default keeps the upstream curve.
+    bool minFrictionWhileMoving_ = true;
     double aboveMaxDecay_;
     double launch_, gravity_, crouchHop_, airSpeedLimit_;
     double diagonalAngleCos_, counterSteerCos_, counterSteerMult_;

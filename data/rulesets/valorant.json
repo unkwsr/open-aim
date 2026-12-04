@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "baseRuleset": "upstream",
+  "measurement": {
+    "status": "provisional",
+    "date": "2026-12-04",
+    "notes": "Ground movement fitted to the F4 targets at 128 Hz on the Vandal: 43 ticks (335.9 ms) from rest to 5.4 m/s, 21 released ticks (164.1 ms) to zero, and 3.06 m/s by tick 16. Simulation-fitted to those targets, not captured from a live game build."
+  },
+  "statusByKey": {
+    "base.accel": "provisional",
+    "base.braking": "provisional",
+    "minFrictionWhileMoving": "provisional"
+  },
+  "base": { "accel": 40.0, "braking": 25.0 },
+  "minFrictionWhileMoving": false
+}

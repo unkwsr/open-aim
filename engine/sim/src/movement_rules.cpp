@@ -64,6 +64,7 @@ MovementRules MovementRules::from_json(const nlohmann::json& doc)
     rules.run_ = mode(modes.at("run"));
     rules.air_ = mode(modes.at("air"));
     rules.crouch_ = mode(modes.at("crouch"));
+    rules.minFrictionWhileMoving_ = doc.value("minFrictionWhileMoving", true);
     rules.aboveMaxDecay_ = number(doc, "aboveMaxDecay");
     const auto& speeds = doc.at("weaponRunSpeeds");
     for (const auto& [id, value] : speeds.items()) {
