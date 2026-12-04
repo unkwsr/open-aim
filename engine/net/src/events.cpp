@@ -1,12 +1,12 @@
 #include "av/net/events.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace av::net {
 namespace {
 
 enum class WireEvent : std::uint8_t { shot, hit, kill, phase, pause, vote, flag, foley };
-constexpr std::size_t maxIdentity = 32;
 
 void write_point(Writer& w, const EventPoint& point)
 {
@@ -24,14 +24,14 @@ bool read_point(Reader& r, EventPoint& point)
     return true;
 }
 
-void write_identity(Writer& w, std::string_view id, std::size_t limit = maxIdentity)
+void write_identity(Writer& w, std::string_view id, std::size_t limit = maxEventIdentity)
 {
     id = id.substr(0, limit);
     w.put(static_cast<std::uint8_t>(id.size()));
     w.data.append(id);
 }
 
-bool read_identity(Reader& r, std::string& id, std::size_t limit = maxIdentity)
+bool read_identity(Reader& r, std::string& id, std::size_t limit = maxEventIdentity)
 {
     std::uint8_t length = 0;
     if (!r.get(length) || length > limit || length > r.rest.size()) return false;
@@ -59,7 +59,7 @@ void write_payload(Writer& w, const ShotEvent& s)
     write_point(w, s.impact);
     write_point(w, s.normal);
     w.put(s.surface);
-    w.put(static_cast<std::uint8_t>(s.contact));
+    w.put(static_cast<std::uint8_t>(s.contactOnly ? 3 : s.contact ? 1 : 0));
 }
 
 void write_payload(Writer& w, const HitEvent& h)
@@ -71,6 +71,8 @@ void write_payload(Writer& w, const HitEvent& h)
     w.put(h.zone);
     w.put(h.damage);
     w.put(h.absorbed);
+    write_point(w, h.point);
+    write_point(w, h.origin);
 }
 
 void write_payload(Writer& w, const KillEvent& k)
@@ -128,17 +130,23 @@ bool read_payload(Reader& r, Tick tick, Tick expiry, EventPayload& payload)
     switch (kind) {
     case WireEvent::shot: {
         auto& s = payload.emplace<ShotEvent>();
-        return r.get(s.shot) && s.shot != 0 && r.get(s.shooter) && s.shooter < 2
+        std::uint8_t contact = 0;
+        if (!(r.get(s.shot) && s.shot != 0 && r.get(s.shooter) && s.shooter < 2
             && r.get(s.slot) && s.slot >= 1 && s.slot <= 3
             && read_point(r, s.origin) && read_point(r, s.direction)
             && read_point(r, s.impact) && read_point(r, s.normal)
-            && r.get(s.surface) && s.surface <= 7 && read_bool(r, s.contact);
+            && r.get(s.surface) && s.surface <= 7 && r.get(contact)
+            && (contact == 0 || contact == 1 || contact == 3))) return false;
+        s.contact = (contact & 1) != 0;
+        s.contactOnly = (contact & 2) != 0;
+        return true;
     }
     case WireEvent::hit: {
         auto& h = payload.emplace<HitEvent>();
         return r.get(h.shot) && h.shot != 0 && r.get(h.shooter) && h.shooter < 2
             && r.get(h.victim) && h.victim == 1 - h.shooter && r.get(h.zone) && h.zone <= 2
-            && r.get(h.damage) && r.get(h.absorbed) && h.absorbed <= h.damage;
+            && r.get(h.damage) && r.get(h.absorbed) && h.absorbed <= h.damage
+            && read_point(r, h.point) && read_point(r, h.origin);
     }
     case WireEvent::kill: {
         auto& k = payload.emplace<KillEvent>();
@@ -185,11 +193,13 @@ std::size_t write_events(Writer& writer, std::uint64_t through,
     std::size_t count = 0;
     for (const auto& event : events) {
         if (count == maxEventsPerSnapshot || eventBytes == 0) break;
+        // IDs are contiguous from through + 1. Expiry is a short lifetime or zero.
+        if (event.id <= through || event.id - through != count + 1) break;
         const auto start = writer.data.size();
-        writer.put(event.id);
         writer.put(event.tick);
         writer.put(event.generation);
-        writer.put(event.expiry);
+        writer.put(static_cast<std::uint8_t>(event.expiry
+            ? std::min<Tick>(event.expiry - event.tick, UINT8_MAX) : 0));
         std::visit([&](const auto& payload) { write_payload(writer, payload); }, event.payload);
         const auto size = writer.data.size() - start;
         if (size > eventBytes) {
@@ -208,15 +218,16 @@ bool read_events(Reader& reader, Tick tick, std::uint32_t generation, EventBatch
     std::uint8_t count = 0;
     if (!reader.get(batch.through) || !reader.get(count) || count > maxEventsPerSnapshot) return false;
     batch.events.clear();
-    auto prior = batch.through;
+    if (count > UINT64_MAX - batch.through) return false;
     for (std::uint8_t i = 0; i < count; ++i) {
         RoomEvent event;
-        if (!reader.get(event.id) || event.id <= prior || event.id - prior != 1
-            || !reader.get(event.tick) || event.tick > tick
+        event.id = batch.through + i + 1;
+        std::uint8_t lifetime = 0;
+        if (!reader.get(event.tick) || event.tick > tick
             || !reader.get(event.generation) || event.generation > generation
-            || !reader.get(event.expiry)
-            || !read_payload(reader, event.tick, event.expiry, event.payload)) return false;
-        prior = event.id;
+            || !reader.get(lifetime) || lifetime > UINT64_MAX - event.tick) return false;
+        event.expiry = lifetime ? event.tick + lifetime : 0;
+        if (!read_payload(reader, event.tick, event.expiry, event.payload)) return false;
         batch.events.push_back(std::move(event));
     }
     return true;

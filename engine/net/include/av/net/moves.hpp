@@ -1,6 +1,6 @@
 #pragma once
 
-#include "av/net/duel_state.hpp"
+#include "av/net/events.hpp"
 #include "av/sim/player_input.hpp"
 
 namespace av::net {
@@ -9,6 +9,26 @@ inline constexpr std::size_t moveRedundancy = 4;
 inline constexpr Tick maxMoveLead = tickRate;
 inline constexpr std::uint32_t reloadButton = 1u << 3; // One-tick request.
 inline constexpr std::uint32_t aimButton = 1u << 4;
+inline constexpr std::uint32_t alternateButton = 1u << 5;
+inline constexpr std::uint32_t slotButtons = 3u << 6;
+inline constexpr std::uint32_t secondZoomButton = 1u << 8;
+inline constexpr std::uint32_t burstViewButton = 1u << 9; // Shot view for a continuing burst.
+inline constexpr int fireAgeBias = 128;
+
+inline constexpr std::uint32_t combat_shot_id(Tick tick)
+{
+    return static_cast<std::uint32_t>(tick % UINT32_MAX) + 1;
+}
+
+inline constexpr int requested_slot(std::uint32_t buttons)
+{
+    return static_cast<int>((buttons & slotButtons) >> 6) - 1;
+}
+
+inline constexpr int requested_zoom(std::uint32_t buttons)
+{
+    return !(buttons & aimButton) ? 0 : (buttons & secondZoomButton) ? 2 : 1;
+}
 
 struct ShotView {
     Tick tick = 0;
@@ -26,6 +46,7 @@ struct MoveBatch {
     std::array<ShotViews, moveRedundancy> views{};
     std::uint64_t eventAck = 0;
     DuelControl control = DuelControl::none;
+    SlotSkins skins;
 };
 
 [[nodiscard]] std::string encode_moves(const MoveBatch& batch);

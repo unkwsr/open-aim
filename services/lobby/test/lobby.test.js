@@ -94,16 +94,16 @@ test('health reports the running game and shared admin protocols alongside the H
         const room = { map: 'ascent', mode: 'duel' };
         const combinations = [
             [{ version: '0.1.0' }, null, null],
-            [{ gameUdpVersion: 'AV6', adminProtocolVersion: 'AV2' }, 'AV6', 'AV2'],
+            [{ gameUdpVersion: 'AV7', adminProtocolVersion: 'AV2' }, 'AV7', 'AV2'],
             [{ gameUdpVersion: 'AV4', adminProtocolVersion: 'AV2' }, 'AV4', 'AV2'],
-            [{ gameUdpVersion: 'AV6', adminProtocolVersion: 'AV1' }, 'AV6', null]
+            [{ gameUdpVersion: 'AV7', adminProtocolVersion: 'AV1' }, 'AV7', null]
         ];
         for (const [advertised, gameUdpVersion, adminProtocolVersion] of combinations) {
             status = advertised;
             assert.deepEqual(await call('/health'), [200, {
                 ok: true, lobbyApiVersion: 1, gameUdpVersion, adminProtocolVersion
             }]);
-            if (advertised.version || (gameUdpVersion === 'AV6' && adminProtocolVersion === 'AV2')) {
+            if (advertised.version || (gameUdpVersion === 'AV7' && adminProtocolVersion === 'AV2')) {
                 // Old clients use the same unversioned routes with either compatible server.
                 const [created, { code }] = await call('/rooms', room);
                 assert.equal(created, 201);

@@ -12,6 +12,8 @@ struct WeaponSnapshot {
     std::uint8_t stance = 0, slot = 0, zoom = 0, burst = 0;
     std::uint16_t magazine = 0, ads = 0, reload = 0, equip = 0, zoomLock = 0;
     std::uint16_t health = 0, armor = 0; // Hundredths of one point.
+    std::uint32_t magazines = 0; // One byte per slot, including the active slot.
+    std::uint16_t fireAge = 0; // Tick distance from last shot, biased by 128.
 };
 
 struct PlayerState {

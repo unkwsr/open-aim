@@ -21,6 +21,11 @@ std::string encode_moves(const MoveBatch& batch)
     writer.put(static_cast<std::uint8_t>(batch.control));
     writer.put(batch.count);
     writer.put(batch.moves.front().tick);
+    for (std::string_view skin : batch.skins) {
+        skin = skin.substr(0, maxEventIdentity);
+        writer.put(static_cast<std::uint8_t>(skin.size()));
+        writer.data.append(skin);
+    }
     for (std::size_t i = 0; i < batch.count; ++i) {
         const auto& move = batch.moves[i];
         if (move.shotCount > move.shots.size()) {
@@ -58,6 +63,14 @@ std::optional<MoveBatch> decode_moves(Reader& body)
         return std::nullopt;
     }
     batch.control = static_cast<DuelControl>(control);
+    for (auto& skin : batch.skins) {
+        std::uint8_t length = 0;
+        if (!body.get(length) || length > maxEventIdentity || length > body.rest.size()) {
+            return std::nullopt;
+        }
+        skin = body.rest.substr(0, length);
+        body.rest.remove_prefix(length);
+    }
     for (std::size_t i = 0; i < batch.count; ++i) {
         auto& move = batch.moves[i];
         move.tick = newest - i;
@@ -99,7 +112,8 @@ sim::PlayerInput MoveQueue::take(Tick now, ShotViews* views)
     if (slot && slot->input.tick == now) {
         const auto input = slot->input;
         held_ = input;
-        held_.buttons &= ~(static_cast<std::uint32_t>(sim::MoveButton::jump) | reloadButton);
+        held_.buttons &= ~(static_cast<std::uint32_t>(sim::MoveButton::jump) | reloadButton |
+                           alternateButton);
         held_.shotCount = 0;
         if (views) *views = slot->views;
         slot.reset();

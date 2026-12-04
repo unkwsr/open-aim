@@ -252,7 +252,8 @@ std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std:
     const auto loaded = load(map);
     if (!loaded) return nullptr;
     if (mode == "pvp" || mode == "duel") {
-        return net::make_movement_simulation(loaded->movement, rules_);
+        if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>("data/rulesets");
+        return net::make_pvp_simulation(loaded->movement, rules_, duelRules_);
     }
     if (mode != "duels" && !mode.starts_with("duels-")) return nullptr;
     try {
@@ -261,7 +262,7 @@ std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std:
         std::uint16_t sceneLimit = duelRules_->sceneLimit;
         if (mode != "duels") {
             const auto tail = mode.substr(6);
-            const auto dash = tail.find('-');
+            const auto dash = tail.find('-', tail.starts_with("random-") ? 7 : 0);
             weapon = tail.substr(0, dash);
             if (dash != std::string_view::npos) {
                 unsigned parsed = 0;

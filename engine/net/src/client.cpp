@@ -82,13 +82,16 @@ void Client::reconcile(const Snapshot& snapshot)
     if (!pending_.empty() && pending_.front().input.tick == snapshot.tick) {
         const bool matches = pending_.front().state.same_movement(*authoritative);
         pending_.pop_front();
-        if (spawned_ && matches) {
+        if (spawned_ && matches && !rebaseWeapon_) {
             predicted_.weapon = authoritative->weapon;
             return;
         }
     }
     const auto before = local_pose();
     auto corrected = *authoritative;
+    if (rebaseWeapon_) rebaseWeapon_(snapshot, *authoritative);
+    const bool simulate = !snapshot.duel || snapshot.duel->phase == DuelPhase::fight ||
+        (rebaseWeapon_ && snapshot.duel->phase == DuelPhase::freeze);
     nextMove_ = std::max(nextMove_, snapshot.tick + 1);
     // Welcome budgets network lead before the first command. The server steps
     // idle movement during those ticks, including vertical motion and timers.
@@ -96,12 +99,12 @@ void Client::reconcile(const Snapshot& snapshot)
     for (auto tick = snapshot.tick + 1; tick < firstInput; ++tick) {
         sim::PlayerInput idle;
         idle.tick = tick;
-        if (!snapshot.duel || snapshot.duel->phase == DuelPhase::fight) {
+        if (simulate) {
             corrected = predict_(corrected, idle);
         }
     }
     for (auto& move : pending_) {
-        if (!snapshot.duel || snapshot.duel->phase == DuelPhase::fight) {
+        if (simulate) {
             corrected = predict_(corrected, move.input);
         }
         move.state = corrected;
@@ -283,7 +286,8 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
     }
 
     input.tick = nextMove_++;
-    if (spawned_ && (!latest_.duel || latest_.duel->phase == DuelPhase::fight)) {
+    if (spawned_ && (!latest_.duel || latest_.duel->phase == DuelPhase::fight ||
+                     (rebaseWeapon_ && latest_.duel->phase == DuelPhase::freeze))) {
         predicted_ = predict_(predicted_, input);
     }
     if (pending_.size() == peerTimeout + maxMoveLead) {
@@ -310,6 +314,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
         ++batch_.count;
     }
     batch_.eventAck = eventAck_;
+    batch_.skins = skins_;
     batch_.control = DuelControl::none;
     if (const auto& duel = latest_.duel) {
         if (duel->phase == DuelPhase::loading && readyLoad_ && readyLoad_ == duel->loadId) {

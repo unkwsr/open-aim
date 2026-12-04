@@ -136,15 +136,19 @@ WeaponShot make_shot(WeaponState& state, const WeaponDefinition::Model& model,
     const bool ads = state.zoomLevel > 0;
     auto& spray = ads && model.zoom ? state.zoom : state.hip;
     const auto& fire = ads && model.zoom ? *model.zoom : model.hip;
-    const bool bucky = input.alternate && model.altPellets > 0;
+    const bool altPellets = input.alternate && model.altPellets > 0;
+    const bool bucky = altPellets && !model.classicBurst;
     const bool knife = model.knifeBurst;
     const bool knifeBurst = knife && input.alternate;
     WeaponShot shot;
     shot.origin = eye;
     shot.buckyAlternate = bucky;
     shot.knifeBurst = knifeBurst;
-    shot.pelletCount = static_cast<std::size_t>(bucky ? model.altPellets
+    shot.pelletCount = static_cast<std::size_t>(altPellets ? model.altPellets
         : knifeBurst ? state.magazine : model.pellets);
+    if (altPellets && model.classicBurst && input.limitedAmmo) {
+        shot.pelletCount = std::min(shot.pelletCount, static_cast<std::size_t>(state.magazine));
+    }
     if (!input.perfectAccuracy && !knife) {
         const auto recoil = spray_recoil(spray);
         view.yaw += recoil.yaw;
@@ -154,7 +158,7 @@ WeaponShot make_shot(WeaponState& state, const WeaponDefinition::Model& model,
     }
     const double move = input.movable ? state.movementError : 0;
     shot.spreadDegrees = knife ? (knifeBurst ? model.altSpread : 0)
-        : input.perfectAccuracy ? 0 : std::max(0.0, (bucky ? model.altSpread : shot.firingDegrees) + move);
+        : input.perfectAccuracy ? 0 : std::max(0.0, (altPellets ? model.altSpread : shot.firingDegrees) + move);
     const double horizontal = std::cos(view.pitch);
     const Vec3 aim{-std::sin(view.yaw) * horizontal, std::sin(view.pitch),
                    -std::cos(view.yaw) * horizontal};
@@ -294,7 +298,7 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         if (state.reloadEndTick == 0 && (!finiteAmmo || state.magazine > 0)) {
             result = make_shot(state, model, input, player.view, eye, cadence * tick_seconds, random);
             if (finiteAmmo) {
-                state.magazine -= model.knifeBurst && input.alternate
+                state.magazine -= (model.knifeBurst || model.classicBurst) && input.alternate
                     ? static_cast<int>(result->pelletCount) : 1;
                 if (state.magazine == 0 && weapon.reserveAmmo > 0 && !model.knifeBurst) {
                     reload();

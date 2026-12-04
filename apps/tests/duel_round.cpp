@@ -1,5 +1,6 @@
 #include "av/net/duels.hpp"
 #include "av/net/map_assets.hpp"
+#include "av/net/moves.hpp"
 #include "av/core/json.hpp"
 
 #include <doctest/doctest.h>
@@ -136,10 +137,11 @@ struct Scenes {
             net::DuelSceneList{revision, std::move(scenes)}));
     }
 
-    void start(std::string_view mapId = {}, net::LoadDuelMap load = {}, std::uint16_t sceneLimit = 0)
+    void start(std::string_view mapId = {}, net::LoadDuelMap load = {}, std::uint16_t sceneLimit = 0,
+               std::string_view weapon = "vandal")
     {
         REQUIRE(revisions->latest());
-        room = net::make_duel_simulation({map, revisions}, movement, rules, 27, "vandal",
+        room = net::make_duel_simulation({map, revisions}, movement, rules, 27, weapon,
                                          mapId, std::move(load), sceneLimit);
     }
 
@@ -159,6 +161,72 @@ struct Scenes {
 };
 
 } // namespace
+
+TEST_CASE("D7 Duel random tier draws one shared weapon, armor and slot layout")
+{
+    const auto verify = [](std::string_view choice, std::uint8_t initialSlot, int armor) {
+        Scenes f;
+        REQUIRE(f.publish(1, {Scenes::scene("loadout")}));
+        f.start({}, {}, 0, choice);
+        f.at(1);
+        const auto& weapon = f.state().weapon;
+        const auto& tier = f.rules->loadoutTiers.at(std::string(choice));
+        CHECK(std::ranges::find(tier, weapon) != tier.end());
+        net::Snapshot view{f.tick, f.players};
+        f.room->personalize(view, 0);
+        for (const auto& seat : view.players) {
+            CHECK(seat.weapon.slot == initialSlot);
+            CHECK(seat.weapon.armor == armor * 100);
+            CHECK(seat.weapon.magazine == f.rules->weapons.weapon(weapon).magazineSize);
+        }
+        f.moves[0].input.buttons = 1u << 6;
+        f.moves[1].input.buttons = 3u << 6;
+        f.at(2);
+        view = {f.tick, f.players};
+        f.room->personalize(view, 1);
+        CHECK(view.players[0].weapon.slot == initialSlot);
+        CHECK(view.players[1].weapon.slot == 3);
+        CHECK(view.players[1].weapon.equip > 0);
+    };
+    verify("random-early", 2, 25);
+    verify("random-mid", 1, 25);
+    verify("random-end", 1, 50);
+}
+
+TEST_CASE("D7 Duel zoom works during freeze and Classic alternate traces three pellets")
+{
+    Scenes scope;
+    REQUIRE(scope.publish(1, {Scenes::scene("scope")}));
+    scope.start({}, {}, 0, "operator");
+    scope.at(1);
+    scope.moves[0].input.buttons = net::aimButton | net::secondZoomButton;
+    scope.at(2);
+    scope.room->finish_tick();
+    net::Snapshot view{scope.tick, scope.players};
+    scope.room->personalize(view, 0);
+    CHECK(scope.state().phase == net::DuelPhase::freeze);
+    CHECK(view.players[0].weapon.zoom == 2);
+    CHECK(view.players[0].weapon.ads > 0);
+
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("burst")}));
+    f.start({}, {}, 0, "classic");
+    f.at(1);
+    f.moves[0].input.buttons = net::alternateButton;
+    f.moves[0].input.shotCount = 1;
+    f.at(f.state().deadline);
+    const auto targets = f.room->hitboxes(f.players);
+    f.room->fire(f.moves[0], {}, targets);
+    f.room->finish_tick();
+    const auto events = f.room->events();
+    CHECK(std::ranges::count_if(events, [&](const auto& event) {
+        const auto* shot = std::get_if<net::ShotEvent>(&event);
+        return shot && shot->slot == 2 && shot->shot == net::combat_shot_id(f.tick);
+    }) == 3);
+    view = {f.tick, f.players};
+    f.room->personalize(view, 0);
+    CHECK(view.players[0].weapon.magazine == f.rules->weapons.weapon("classic").magazineSize - 3);
+}
 
 TEST_CASE("Duel map load commits two current acknowledgments and falls back on failure")
 {
@@ -336,6 +404,8 @@ TEST_CASE("Duel simultaneous lethal hits draw and retain both players through de
     f.rules->loadoutArmor["vandal"] = 0;
     REQUIRE(f.publish(1, {Scenes::scene("trade")}));
     f.start();
+    f.room->set_skins(0, {"reaver-vandal", "", ""});
+    f.room->set_skins(1, {"prime-vandal", "", ""});
     f.at(1);
     for (std::size_t i = 0; i < f.moves.size(); ++i)
         f.moves[i].input.yaw = f.players[i].movement.position.z > 0 ? 0 : 32768;
@@ -350,6 +420,19 @@ TEST_CASE("Duel simultaneous lethal hits draw and retain both players through de
     REQUIRE(f.room->fire(f.moves[1], {}, targets) == 1);
     f.room->finish_tick();
     REQUIRE(f.state().phase == death);
+    const auto events = f.room->events();
+    for (std::size_t i = 0; i < net::roomCapacity; ++i) {
+        const auto kill = std::ranges::find_if(events, [i](const auto& event) {
+            const auto* payload = std::get_if<net::KillEvent>(&event);
+            return payload && payload->killer == i;
+        });
+        REQUIRE(kill != events.end());
+        const auto& payload = std::get<net::KillEvent>(*kill);
+        CHECK(payload.weapon == "vandal");
+        CHECK(payload.skin == (i == 0 ? "reaver-vandal" : "prime-vandal"));
+        CHECK(payload.health == 0);
+        CHECK(payload.armor == 0);
+    }
     CHECK(f.state().score == std::array<std::uint32_t, 2>{});
     CHECK(f.state().result.winner == 0);
     CHECK(f.state().result.reason == net::DuelEnd::elimination);

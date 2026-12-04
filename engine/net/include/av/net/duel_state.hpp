@@ -9,6 +9,7 @@ enum class DuelEnd : std::uint8_t { timeout, elimination, skipped };
 enum class DuelControl : std::uint8_t { none, mapReady, pause, resume, skip, flag, mapFailed };
 inline constexpr std::size_t maxDuelSceneId = 64;
 inline constexpr std::size_t maxDuelMapId = 32;
+inline constexpr std::size_t maxDuelWeaponId = 24;
 
 struct DuelResult {
     std::uint32_t round = 0;
@@ -38,6 +39,7 @@ struct DuelState {
     std::uint16_t sceneLimit = 0;
     Tick deathTick = 0, nextFreeze = 0;
     std::string map, loadingMap;
+    std::string weapon;
     bool operator==(const DuelState&) const = default;
 };
 

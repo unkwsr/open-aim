@@ -12,7 +12,7 @@ using namespace av::net;
 TEST_CASE("lobby preflight requires all three matching protocol versions")
 {
     const nlohmann::json current{{"ok", true}, {"lobbyApiVersion", 1},
-        {"gameUdpVersion", "AV6"}, {"adminProtocolVersion", "AV2"}};
+        {"gameUdpVersion", "AV7"}, {"adminProtocolVersion", "AV2"}};
     CHECK_NOTHROW(require_lobby_protocols(current));
 
     const char* message = "Update AimVal to join";
@@ -29,12 +29,12 @@ TEST_CASE("lobby preflight requires all three matching protocol versions")
     }
 }
 
-TEST_CASE("UDP transport uses AV6 game and AV2 admin wire prefixes")
+TEST_CASE("UDP transport uses AV7 game and AV2 admin wire prefixes")
 {
     const auto status = av::server::status_json({}, "0.1.0", "abc123", 0, std::chrono::seconds(0));
-    CHECK(status.at("gameUdpVersion") == "AV6");
+    CHECK(status.at("gameUdpVersion") == "AV7");
     CHECK(status.at("adminProtocolVersion") == "AV2");
-    for (const auto [prefix, kind] : {std::pair{"AV6", Kind::hello},
+    for (const auto [prefix, kind] : {std::pair{"AV7", Kind::hello},
                                       std::pair{"AV2", Kind::adminHello}}) {
         std::string legacy(prefix);
         legacy.push_back(static_cast<char>(kind));

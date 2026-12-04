@@ -76,6 +76,7 @@ struct ShotImpact {
 struct WallImpact {
     Vec3 point{};
     Vec3 normal{};
+    ShotSurface surface = ShotSurface::ignored;
 };
 
 struct PelletResult {

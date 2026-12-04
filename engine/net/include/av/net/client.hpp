@@ -63,6 +63,11 @@ public:
     }
     void duel_control(DuelControl command);
     void set_remote_buffer_ticks(Tick ticks);
+    void set_weapon_reconcile(std::function<void(const Snapshot&, const PlayerState&)> rebase)
+    {
+        rebaseWeapon_ = std::move(rebase);
+    }
+    void set_skins(SlotSkins skins) { skins_ = std::move(skins); }
     [[nodiscard]] Tick remote_buffer_ticks() const { return bufferTicks_; }
     void set_correction_mode(CorrectionMode mode) { correctionMode_ = mode; }
     [[nodiscard]] CorrectionMode correction_mode() const { return correctionMode_; }
@@ -99,6 +104,7 @@ private:
 
     RoomToken token_;
     PredictMove predict_;
+    std::function<void(const Snapshot&, const PlayerState&)> rebaseWeapon_;
     std::function<Clock::time_point()> now_;
     std::array<PacketTime, 256> inputSendTimes_{};
     std::uint64_t newestMeasuredAck_ = 0;
@@ -139,6 +145,7 @@ private:
     Tick lastSnapshotLocalTick_ = 0;
     SnapshotHistory history_;
     MoveBatch batch_;
+    SlotSkins skins_;
     std::optional<std::pair<std::uint32_t, DuelControl>> duelControl_;
     std::uint32_t readyLoad_ = 0;
     DuelControl mapLoadResult_ = DuelControl::none;

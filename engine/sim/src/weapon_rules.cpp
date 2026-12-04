@@ -196,6 +196,11 @@ WeaponDefinition read_weapon(const json& source, const json& shared, const json&
             model->altDamage = read_damage(alt.at("damageByZone"));
         }
     }
+    if (weapon.id == "classic" && source.at("altFire").is_null()) {
+        model->classicBurst = true;
+        model->altPellets = 3;
+        model->altSpread = 5;
+    }
     constexpr auto maxPellets = static_cast<int>(std::tuple_size_v<decltype(WeaponShot::pellets)>);
     if (weapon.magazineSize <= 0 || !(weapon.fireRate > 0) || !(weapon.zoomFireRate > 0)
         || model->pellets < 1 || model->pellets > maxPellets || model->altPellets > maxPellets

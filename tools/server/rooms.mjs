@@ -15,7 +15,7 @@ export function validRoomBot(mode, bot) {
 
 export function validRoomWeapon(mode, weapon) {
     return weapon === undefined || (mode === 'duels' && typeof weapon === 'string'
-        && /^[a-z0-9]{1,24}$/.test(weapon));
+        && (/^[a-z0-9]{1,24}$/.test(weapon) || /^random-(early|mid|end)$/.test(weapon)));
 }
 
 export function validRoomScenes(mode, scenes) {

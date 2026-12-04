@@ -20,6 +20,7 @@ configure_file(map_data.hpp.in map_data.hpp @ONLY)
 target_include_directories(av_net PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_sources(av_net PRIVATE
     src/client.cpp
+    src/combat_loadout.cpp
     src/duel_bot.cpp
     src/duel_setup.cpp
     src/duels.cpp

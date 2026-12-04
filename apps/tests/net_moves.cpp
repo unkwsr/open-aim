@@ -12,6 +12,8 @@ TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
     batch.count = moveRedundancy;
     batch.eventAck = 0x100000000ULL;
     batch.control = DuelControl::mapReady;
+    batch.skins = {std::string(maxEventIdentity, 'a'), std::string(maxEventIdentity, 'b'),
+                   std::string(maxEventIdentity, 'c')};
     for (std::size_t i = 0; i < batch.count; ++i) {
         auto& move = batch.moves[i];
         move.tick = 100 - i;
@@ -31,6 +33,7 @@ TEST_CASE("Full input packet with shot views and event ack fits the UDP budget")
     CHECK(decoded->control == batch.control);
     CHECK(decoded->count == batch.count);
     CHECK(decoded->views == batch.views);
+    CHECK(decoded->skins == batch.skins);
 }
 
 TEST_CASE("redundant inputs fill gaps and only continue held inputs on missing moves")

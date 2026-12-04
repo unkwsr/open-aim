@@ -3,6 +3,7 @@
 #include "av/core/json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <numbers>
 #include <set>
@@ -110,7 +111,8 @@ bool DuelSceneLists::publish(std::shared_ptr<const DuelSceneList> next)
 
 DuelRules::DuelRules(const std::filesystem::path& root)
     : weapons(sim::WeaponRules::load(root / "upstream-weapons.json", root / "upstream.json")),
-      bodies(sim::DrillBodies::load(root / "upstream-drills.json"))
+      bodies(sim::DrillBodies::load(root / "upstream-drills.json")),
+      loadout(PlayerLoadoutRules::load(root / "player-loadout.json"))
 {
     const auto combat = read_json(root / "upstream-drills.json").at("combat");
     const auto armorData = combat.at("armor").at("heavy");
@@ -121,8 +123,14 @@ DuelRules::DuelRules(const std::filesystem::path& root)
     if (duel.contains("loadouts")) {
         for (const auto& tier : duel.at("loadouts")) {
             const double points = number(tier.at("armor"), 0, 500);
+            auto name = tier.at("name").get<std::string>();
+            std::ranges::transform(name, name.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            auto& weaponsInTier = loadoutTiers["random-" + name];
             for (const auto& weapon : tier.at("weapons")) {
                 const auto id = weapon.get<std::string>();
+                weaponsInTier.push_back(id);
                 if (!loadoutArmor.emplace(id, points).second) {
                     throw std::runtime_error("Duplicate duel loadout weapon");
                 }

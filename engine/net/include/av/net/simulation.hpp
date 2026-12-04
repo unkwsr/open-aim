@@ -24,6 +24,8 @@ public:
     virtual Hitboxes hitboxes(const PlayerStates& state) const = 0;
     virtual std::uint64_t fire(const PlayerMove& shooter, sim::ShotInput shot,
                                const Hitboxes& targets) = 0;
+    virtual bool continuing_burst(std::size_t) const { return false; }
+    virtual void set_skins(std::size_t, const SlotSkins&) {}
     virtual void finish_tick() {}
     virtual std::span<const EventPayload> events() const { return {}; }
     virtual void personalize(Snapshot&, std::size_t) const {}

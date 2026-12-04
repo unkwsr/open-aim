@@ -21,7 +21,8 @@ auto fields(auto& player)
 {
     auto& w = player.weapon;
     return std::tuple_cat(movement_fields(player), std::tie(w.stance, w.slot, w.zoom, w.burst,
-        w.magazine, w.ads, w.reload, w.equip, w.zoomLock, w.health, w.armor));
+        w.magazine, w.ads, w.reload, w.equip, w.zoomLock, w.health, w.armor,
+        w.magazines, w.fireAge));
 }
 
 constexpr auto fieldCount = std::tuple_size_v<decltype(fields(emptySnapshot.players[0]))>;
@@ -136,6 +137,7 @@ std::string encode_snapshot(const Snapshot& snapshot, std::uint64_t baseline,
         writer.put(d.nextFreeze);
         write_text(writer, d.map, maxDuelMapId);
         write_text(writer, d.loadingMap, maxDuelMapId);
+        write_text(writer, d.weapon, maxDuelWeaponId);
     }
     constexpr auto eventHeader = sizeof(eventThrough) + sizeof(std::uint8_t);
     constexpr std::size_t reservedBytes = 32;
@@ -217,7 +219,8 @@ std::optional<Snapshot> decode_snapshot(Reader& body, const SnapshotHistory& his
             || !body.get(d.mapGeneration) || !body.get(d.loadId) || !body.get(d.sceneLimit)
             || !body.get(d.deathTick) || !body.get(d.nextFreeze)
             || !read_text(body, d.map, maxDuelMapId)
-            || !read_text(body, d.loadingMap, maxDuelMapId)) {
+            || !read_text(body, d.loadingMap, maxDuelMapId)
+            || !read_text(body, d.weapon, maxDuelWeaponId)) {
             return std::nullopt;
         }
         d.phase = static_cast<DuelPhase>(phase);

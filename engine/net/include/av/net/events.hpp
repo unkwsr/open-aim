@@ -14,6 +14,8 @@ inline constexpr Tick eventRetention = 5 * tickRate;
 inline constexpr Tick effectLifetime = tickRate / 4;
 
 using EventPoint = std::array<float, 3>;
+inline constexpr std::size_t maxEventIdentity = 32;
+using SlotSkins = std::array<std::string, 3>;
 
 struct ShotEvent {
     std::uint32_t shot = 0;
@@ -21,6 +23,7 @@ struct ShotEvent {
     EventPoint origin{}, direction{}, impact{}, normal{};
     std::uint8_t surface = 0;
     bool contact = false;
+    bool contactOnly = false;
     bool operator==(const ShotEvent&) const = default;
 };
 
@@ -28,6 +31,7 @@ struct HitEvent {
     std::uint32_t shot = 0;
     std::uint8_t shooter = 0, victim = 0, zone = 0;
     std::uint16_t damage = 0, absorbed = 0;
+    EventPoint point{}, origin{};
     bool operator==(const HitEvent&) const = default;
 };
 

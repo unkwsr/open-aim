@@ -238,12 +238,12 @@ PelletResult cast(const ProjectileWorld& world, const WeaponRules& rules,
         result.firstWallSurface = !wall.holes.empty() ? wall.holes.front().surface
             : wall.stop ? wall.stop->surface : ShotSurface::ignored;
         for (const auto& hit : wall.holes) {
-            result.holes.push_back({origin + direction * hit.distance, hit.normal});
+            result.holes.push_back({origin + direction * hit.distance, hit.normal, hit.surface});
         }
         if (wall.stop) {
             const auto& hit = *wall.stop;
             result.holes.push_back({origin + direction * hit.distance,
-                                    hit.entering ? hit.normal : -hit.normal});
+                                    hit.entering ? hit.normal : -hit.normal, hit.surface});
         }
     };
     for (const auto& actor : actors) {

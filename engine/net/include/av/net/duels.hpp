@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/net/simulation.hpp"
+#include "av/net/combat_loadout.hpp"
 #include "av/sim/drill_body.hpp"
 
 #include <numbers>
@@ -56,8 +57,10 @@ struct DuelRules {
     explicit DuelRules(const std::filesystem::path& root);
     sim::WeaponRules weapons;
     sim::DrillBodies bodies;
+    PlayerLoadoutRules loadout;
     double health, armor, absorption;
     std::map<std::string, double, std::less<>> loadoutArmor;
+    std::map<std::string, std::vector<std::string>, std::less<>> loadoutTiers;
     Tick resultTicks;
     std::uint16_t sceneLimit = 0;
 };
@@ -108,5 +111,8 @@ void find_duel_peeks(std::span<DuelSetup> setups, const MovementMap& map,
     DuelMap map, const sim::MovementRules& movement, std::shared_ptr<const DuelRules> rules,
     std::uint32_t seed, std::string_view weapon, std::string_view name, LoadDuelMap load,
     std::uint16_t sceneLimit = 0);
+[[nodiscard]] std::unique_ptr<RoomSimulation> make_pvp_simulation(
+    std::shared_ptr<const MovementMap> map, const sim::MovementRules& movement,
+    std::shared_ptr<const DuelRules> rules);
 
 } // namespace av::net

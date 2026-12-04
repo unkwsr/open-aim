@@ -54,13 +54,14 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
             {12.75, 4.001, -31.27}, {1.125, -3.5, 0.75}, {1.25, -0.625}, 0.5,
             false, 41, 4.001, 5.0, 0.75, 0.25, true
         }};
-        snapshot.players[i].weapon = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10000, 5000};
+        snapshot.players[i].weapon = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10000, 5000, 0x00000c19, 133};
     }
     snapshot.duel = DuelState{DuelPhase::result, 5, 128, 1, true, {20, -60}, {30, -40}, {1, 2},
         {5, 4, 2, {1800, 15000}, {12, 9}, 23}, true, 3, 3};
     snapshot.duel->result.scene.assign(maxDuelSceneId, 's');
     snapshot.duel->map.assign(maxDuelMapId, 'm');
     snapshot.duel->loadingMap.assign(maxDuelMapId, 'n');
+    snapshot.duel->weapon.assign(maxDuelWeaponId, 'w');
 
     std::array<RoomEvent, maxEventsPerSnapshot> events;
     for (std::size_t i = 0; i < events.size(); ++i) {
@@ -98,7 +99,7 @@ TEST_CASE("Two full player deltas pack the largest event burst across the UDP bu
     REQUIRE(reader.get(generation));
     REQUIRE(read_events(reader, tick, generation, batch));
     REQUIRE(reader.get(mask));
-    CHECK(std::popcount(mask) == 56);
+    CHECK(std::popcount(mask) == 60);
 }
 
 TEST_CASE("Event payloads round trip with separate IDs, generation and expiry")

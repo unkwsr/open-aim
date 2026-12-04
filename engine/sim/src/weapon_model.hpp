@@ -57,6 +57,7 @@ struct WeaponDefinition::Model {
     int burstShots;
     double burstRate, burstRecovery;
     double altSpread, altRange, altWallOffset;
+    bool classicBurst = false;
     int altPellets;
     std::array<double, 3> altDamage;
     bool knifeBurst;
