@@ -166,11 +166,11 @@ Files: `tools/agents/extract-kayo-arms.ps1`, `tools/agents/import-kayo-arms.cjs`
 2. Build `content/viewmodels/kayo-player-arms.pack` with:
    - `aim-viewmodel/kayo-player-arms.json`: the same shape as `chamber-player-arms.json`, with `arms` geometry, 128-bone skeleton, bind pose, and `texture`.
    - `kayo-player-arms.bin`, `kayo-player-arms.png` (DF atlas), `kayo-player-arms-normal.png`, `kayo-player-arms-orm.png`, `kayo-player-arms-mask.png`.
-   - `armMask` UV set 1 (provisional; confirm by rendering the mask).
+   - `armMask` uses UV0. Front and top mask renders use varying coordinates on UV0 and constant coordinates on UV1 through UV7.
 3. Retarget: load the 128-bone skeleton, map the 104 shared names to the existing animation clips by name, and hold the 24 hardware bones at bind pose. If the elbow pistons need motion, add a one-bone look-at from the forearm plate to the elbow twist, but do not retarget the gun clips.
 4. Shader:
    - Add `Texture2D armMask : register(t7);` and `float4 armMaskInfo;` (x = mask channel, y = mask strength, z/w unused).
-   - In `ps_main`, replace the albedo lerp at `:159` to `:163` with `float mask = armMask.Sample(materialSampler, i.uv1).r * armMaskInfo.y;` and `float3 tinted = albedo * lerp(1, teamTint.rgb, mask);` only for the emissive contribution. Do not multiply the diffuse albedo by the team color.
+   - Sample the packed mask on UV0 and apply the team color only to the emissive contribution. The packed red channel carries the inverse alpha of the source Team Mask.
    - Keep `emitTint` for the emissive texture path (`:231`, `:265`) but multiply it by `mask` as well.
    - Remove the generic `armRim` tint at `:234` to `:236` when `armMaskInfo.y > 0`, or gate it behind a separate switch.
 5. Data: add `teamMask` and `teamMaskChannel` to the arms material spec in the pack, and a `kayo_arms` entry in `data/render/viewmodel-graphs.json` that points at the new pack.
@@ -394,4 +394,3 @@ Captures at 2560x1440 on Bind (B site and vent corridor) and Plummet (radianite 
 - The exact yellow target `#FFEC03` is provisional to one live capture. The HDR gain 6.0 comes from the shipped base material and is the fallback if the flat target looks too lemon.
 - The capsule shadow model is provisional. The paks confirm the physics capsules and the absence of a blob decal, but only a live capture can confirm whether VALORANT uses capsule direct, capsule indirect, or both on agents.
 - The ability label y = 1066 is derived from the widget stack and the container bleed. Confirm it with one 1920x1080 capture before locking it.
-- The 1P team mask UV set is provisional. The FP mesh has eight UV sets; render the mask on each set once and keep the one that matches the material.

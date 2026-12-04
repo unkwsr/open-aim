@@ -164,6 +164,15 @@ float sample_arm_mask(float2 uv) {
     return saturate(value * armMaskInfo.y);
 }
 
+float3 display_emission(float3 emitTint, float3 emitMask) {
+    float3 energy = emissive.rgb * emitTint;
+    if (armMaskInfo.y > 0) {
+        // Keep the panel hue when its exported HDR gain exceeds display white.
+        energy /= 1 + max(energy.r, max(energy.g, energy.b));
+    }
+    return energy * emitMask;
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
@@ -243,7 +252,7 @@ float4 ps_main(Pixel i) : SV_Target {
             }
             float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
             float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
-            rgb += emissive.rgb * emitTint * emitMask;
+            rgb += display_emission(emitTint, emitMask);
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -278,7 +287,7 @@ float4 ps_main(Pixel i) : SV_Target {
         }
         float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
         float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
-        lit += emissive.rgb * emitTint * emitMask;
+        lit += display_emission(emitTint, emitMask);
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
