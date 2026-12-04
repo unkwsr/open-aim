@@ -24,6 +24,9 @@ bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id,
             if (fs::is_regular_file(av::pack_root(dir) / file, ec)) {
                 return true;
             }
+            if (av::FileLayers::from_content(dir).resolve(fs::path("content") / file)) {
+                return true;
+            }
             if (dir == dir.root_path()) {
                 break;
             }
@@ -161,6 +164,9 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                             continue;
                         }
                         if (std::ranges::any_of(it->skins, [&](const SkinItem& s) { return s.id == id; })) {
+                            continue;
+                        }
+                        if (!has_viewmodel_pack(data_root, id, family)) {
                             continue;
                         }
                         SkinItem item;

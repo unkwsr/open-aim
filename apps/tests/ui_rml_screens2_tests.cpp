@@ -209,6 +209,29 @@ TEST_CASE("Collection catalog includes registry skins, melee, agents and UI pref
     CHECK(loaded.equipped_skin("melee") == "kuronami");
 }
 
+TEST_CASE("Collection catalog hides registry skins whose local pack is missing")
+{
+    const auto temp_root = fs::path(AV_TEST_SCRATCH) / "collection-missing-pack";
+    std::error_code ignored;
+    fs::remove_all(temp_root, ignored);
+    const auto data_dir = temp_root / "data";
+    fs::create_directories(data_dir / "skins");
+    std::ofstream(data_dir / "skins" / "registry.json") << R"({
+        "skins": [{
+            "family": "missing-skin",
+            "weapon": "vandal",
+            "name": "Missing Skin",
+            "variants": [{"id": "missing-skin-standard", "label": "Standard", "swatch": "#ffffff"}]
+        }]
+    })";
+    const auto catalog = aimval::CollectionCatalog::load(data_dir);
+    const auto* vandal = catalog.find_weapon("vandal");
+    REQUIRE(vandal);
+    CHECK_FALSE(std::ranges::any_of(
+        vandal->skins, [](const aimval::SkinItem& s) { return s.id == "missing-skin-standard"; }));
+    fs::remove_all(temp_root, ignored);
+}
+
 TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and renders CJK text")
 {
     auto rt = make_target(1280, 720);
