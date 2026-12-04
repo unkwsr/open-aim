@@ -653,6 +653,14 @@ void OnlineSession::stage_map(std::uint32_t loadId, std::string map,
     client_.map_ready(loadId);
 }
 
+void OnlineSession::fail_map_load(std::uint32_t load_id)
+{
+    const auto& duel = client_.latest().duel;
+    if (duel && duel->phase == av::net::DuelPhase::loading && duel->loadId == load_id) {
+        client_.map_ready(load_id, false);
+    }
+}
+
 std::string OnlineSession::status() const
 {
     using av::net::DuelPhase;

@@ -83,12 +83,14 @@ private:
 };
 
 void lock_content(InstalledFilesLock& lock, UpdateControl& update, bool headless,
-                  const UpdatePause& pause = {}, const std::atomic<bool>* batch_cancel = nullptr) {
+                  const UpdatePause& pause = {}, const std::atomic<bool>* batch_cancel = nullptr,
+                  const std::wstring& client_watch = {}) {
     struct GameWait {
         std::atomic<unsigned>& count;
         bool active{};
         ~GameWait() { if (active) --count; }
     } waiting{update.waiting_for_aimval};
+    const wchar_t* client = client_watch.empty() ? L"aimval.exe" : client_watch.c_str();
     const auto started = GetTickCount64();
     for (;;) {
         if (update.cancelled || (batch_cancel && *batch_cancel)) {
@@ -99,7 +101,7 @@ void lock_content(InstalledFilesLock& lock, UpdateControl& update, bool headless
             continue;
         }
         if (lock.acquire(250)) {
-            if (!av::running_executable(L"aimval.exe")) return;
+            if (!av::running_executable(client)) return;
             lock.release();
             if (!waiting.active) {
                 waiting.active = true;
@@ -496,7 +498,9 @@ bool UpdateControl::pause_for_valorant(bool headless) {
     }
     const auto now = GetTickCount64();
     if (now >= next_scan) {
-        game_running = av::valorant_running();
+        const wchar_t* watched = coexistence_watch.empty() ?
+            av::valorant_executable_name() : coexistence_watch.c_str();
+        game_running = av::running_executable(watched);
         next_scan = now + 250;
     }
     waiting = game_running;
@@ -518,6 +522,9 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
                    std::string_view verification_key) {
     UpdateControl headless;
     auto& update = control ? *control : headless;
+    if (update.coexistence_watch.empty() && !options.coexistence_watch.empty()) {
+        update.coexistence_watch = options.coexistence_watch;
+    }
     struct ResetActivity {
         UpdateControl& update;
         ~ResetActivity() {
@@ -647,7 +654,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
                 std::optional<InstalledFilesLock> import_guard;
                 if (shared_content || !need_build) {
                     import_guard.emplace();
-                    lock_content(*import_guard, update, unattended, pause);
+                    lock_content(*import_guard, update, unattended, pause, nullptr, options.client_watch);
                 } else {
                     while (pause()) Sleep(250);
                 }
@@ -718,7 +725,8 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         write(current, {{"version", manifest.version}, {"slot", slot}, {"previous", keep},
               {"content", manifest.upstream_commit}, {"notes", manifest.notes}});
         // After the switch Play can only start the slot we are keeping.
-        can_prune = !av::running_executable(L"aimval.exe");
+        const wchar_t* client = options.client_watch.empty() ? L"aimval.exe" : options.client_watch.c_str();
+        can_prune = !av::running_executable(client);
     }
     try {
         // Notes are auxiliary: a cache write failure must not fail a verified update.
@@ -754,19 +762,40 @@ void play(const Options& options) {
     const auto state = installed(options);
     if (state.slot.empty()) throw std::runtime_error("Install AimVal before pressing Play.");
     std::wstring args;
+    bool wait = options.test && options.headless;
     if (options.test) args = L"--smoke --monitor secondary --no-capture --frames 30";
+#ifdef AIMVAL_DISTRIBUTION_TEST
+    if (options.test && options.headless) {
+        if (const auto* value = _wgetenv(L"AIMVAL_INSTALL_DUEL_ROLE"); value && *value) {
+            const std::wstring_view role(value);
+            const auto* lobby = _wgetenv(L"AIMVAL_LOBBY_URL");
+            if ((role != L"host" && role != L"guest") || !lobby ||
+                std::wstring_view(lobby).find_first_of(L" \\\"\t\r\n") != std::wstring_view::npos) {
+                throw std::runtime_error("Invalid installed Duel smoke arguments.");
+            }
+            args = L"--monitor secondary --no-capture --fps-cap 60 --duel-smoke ";
+            args += role;
+            args += L" --lobby ";
+            args += lobby;
+            // The other launcher must acquire the same lock while this client runs.
+            wait = false;
+        }
+    }
+#endif
     if (!options.invite.empty()) {
         args += L" --join " + options.invite.substr(std::wstring_view(L"aimval://join/").size());
     }
     const auto content = options.root / L"content" / state.content;
     const auto result = start(options.root / L"versions" / state.slot / L"aimval.exe",
-                              args, options.test && options.headless, content);
-    if (options.test && options.headless && result != 0) {
+                              args, wait, content);
+    if (wait && result != 0) {
         throw std::runtime_error("Game smoke run failed with exit " + std::to_string(result));
     }
 #ifdef AIMVAL_DISTRIBUTION_TEST
     if (options.headless) {
-        write(options.root / L"played.json", {{"version", state.version}, {"slot", state.slot}});
+        Json played{{"version", state.version}, {"slot", state.slot}};
+        if (!wait) played["pid"] = result;
+        write(options.root / L"played.json", played);
     }
 #endif
 }

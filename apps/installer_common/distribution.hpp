@@ -21,6 +21,8 @@ struct Options {
     bool repair = false;
     bool uninstall = false;
     bool desktop = true;
+    std::wstring coexistence_watch;
+    std::wstring client_watch;
 };
 
 struct Installed {
@@ -36,6 +38,7 @@ struct UpdateControl {
     std::atomic<bool> waiting{};
     std::atomic<unsigned> waiting_for_aimval{};
     std::atomic<bool> shared_import{};
+    std::wstring coexistence_watch;
 
     bool pause_for_valorant(bool headless = false);
 

@@ -235,20 +235,37 @@ TEST_CASE("Duel clients acknowledge staged maps over UDP and skipped scenes leav
     deliver(now++);
     CHECK(state().phase == DuelPhase::loading);
     CHECK(std::get<1>(net.status(room, now)) == 1);
-    clients[1].map_ready(state().loadId);
-    deliver(now);
-    CHECK(state().phase == DuelPhase::freeze);
-    CHECK(state().map == "abyss");
-    CHECK(state().mapGeneration == 2);
-    CHECK(std::get<1>(net.status(room, now)) == 2);
-    CHECK(state().round == 2);
-    CHECK(state().result.round == 0);
-    std::vector<DuelPhase> phases;
-    for (const auto& event : clients[0].take_events(now)) {
-        if (const auto* phase = std::get_if<PhaseEvent>(&event.payload)) phases.push_back(phase->phase);
+    SUBCASE("a failed load returns both clients to the previous map")
+    {
+        const auto deadline = state().deadline;
+        clients[1].map_ready(state().loadId, false);
+        deliver(now);
+        REQUIRE(now < deadline);
+        for (const auto& client : clients) {
+            REQUIRE(client.latest().duel);
+            CHECK(client.latest().duel->phase == DuelPhase::freeze);
+            CHECK(client.latest().duel->map == "ascent");
+            CHECK(client.latest().duel->mapGeneration == 1);
+        }
+        return;
     }
-    CHECK(phases == std::vector<DuelPhase>{DuelPhase::loading, DuelPhase::freeze,
-        DuelPhase::result, DuelPhase::loading, DuelPhase::freeze});
+    SUBCASE("both clients ready commit the new map")
+    {
+        clients[1].map_ready(state().loadId);
+        deliver(now);
+        CHECK(state().phase == DuelPhase::freeze);
+        CHECK(state().map == "abyss");
+        CHECK(state().mapGeneration == 2);
+        CHECK(std::get<1>(net.status(room, now)) == 2);
+        CHECK(state().round == 2);
+        CHECK(state().result.round == 0);
+        std::vector<DuelPhase> phases;
+        for (const auto& event : clients[0].take_events(now)) {
+            if (const auto* phase = std::get_if<PhaseEvent>(&event.payload)) phases.push_back(phase->phase);
+        }
+        CHECK(phases == std::vector<DuelPhase>{DuelPhase::loading, DuelPhase::freeze,
+            DuelPhase::result, DuelPhase::loading, DuelPhase::freeze});
+    }
 }
 
 TEST_CASE("Duel session reserves both tickets across simultaneous drops")

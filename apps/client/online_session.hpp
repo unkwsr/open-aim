@@ -67,6 +67,7 @@ public:
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
     void stage_map(std::uint32_t loadId, std::string map,
                    std::shared_ptr<av::net::MovementMap> terrain);
+    void fail_map_load(std::uint32_t load_id);
 
 private:
     RoomConnection connection_;

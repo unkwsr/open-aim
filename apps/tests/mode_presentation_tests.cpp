@@ -28,13 +28,6 @@ struct PresentationLog {
 
 void log_presentation(PresentationLog& log, const SessionPresentation& frame)
 {
-    CHECK(frame.hud.active);
-    CHECK(frame.hud.reserve > 0);
-    CHECK(std::isfinite(frame.hud.player_x));
-    CHECK(std::isfinite(frame.hud.player_z));
-    CHECK(std::isfinite(frame.hud.player_yaw));
-    CHECK(std::isfinite(frame.hud.timer_seconds));
-    CHECK(frame.hud.show_scores);
     CHECK_FALSE(frame.crosshair.ads);
     CHECK(frame.crosshair.scope == 0);
     log.moved_crosshair |= frame.crosshair.movement_error_px > 0;
@@ -105,6 +98,49 @@ TEST_CASE("mode_presentation")
         return av::KeyEdge{player.binds.at(name).at(0).get<unsigned>(), down, 0};
     };
     PresentationLog drill_log, duel_log;
+    const auto compare_hud = [&](const IngameHudData& a, const IngameHudData& b,
+                                 const av::MapCamera& camera, const auto& remote,
+                                 bool switching) {
+        CHECK(a.active == b.active);
+        CHECK(a.active);
+        CHECK(a.show_scores == b.show_scores);
+        CHECK(a.show_scores);
+        // MODES.md: weapon switching is D7. This drill has unlimited rounds.
+        if (!switching) {
+            CHECK(a.reserve == b.reserve);
+            CHECK(a.reserve > 0);
+            CHECK(a.is_melee == b.is_melee);
+        }
+        const auto& doc = drill.drill_file().doc;
+        const auto& result = drill.result();
+        const auto& pawn = drill.round().player();
+        const auto& round = *snapshot.duel;
+        // Compare against each mode's sources where the map, clocks and scoring rules differ.
+        CHECK(a.map_id == doc.environment.map.value_or(""));
+        CHECK(b.map_id == duel.map());
+        CHECK(a.player_x == float(pawn.position.x));
+        CHECK(a.player_z == float(pawn.position.z));
+        CHECK(a.player_yaw == float(pawn.view.yaw));
+        CHECK(b.player_x == float(camera.eye[0]));
+        CHECK(b.player_z == float(camera.eye[2]));
+        CHECK(b.player_yaw == float(camera.yaw));
+        CHECK(a.timer_seconds == std::max(0.0, doc.rules.duration - result.time));
+        CHECK(b.timer_seconds == (round.deadline > snapshot.tick
+              ? std::ceil((round.deadline - snapshot.tick) * tick_seconds) : 0));
+        CHECK(a.left_score == int(result.kills));
+        CHECK(a.right_score == int(result.targetsTotal.value_or(result.expired)));
+        CHECK(b.left_score == round.score[round.slot]);
+        CHECK(b.right_score == round.score[1 - round.slot]);
+        CHECK_FALSE(a.markers.empty());
+        if (remote) {
+            REQUIRE(b.markers.size() == 1);
+            CHECK(b.markers.front().x == float(remote->player.x));
+            CHECK(b.markers.front().z == float(remote->player.z));
+            CHECK(b.markers.front().enemy);
+        } else {
+            CHECK(b.markers.empty());
+        }
+    };
     bool drill_switched = false;
     bool duel_moved = false, duel_jumped = false, duel_landed = false, duel_crouched = false;
     const auto phase = [&](const char* name, int ticks, av::InputSample input = {},
@@ -118,8 +154,14 @@ TEST_CASE("mode_presentation")
             duel.step(new_duel_input, player, settings, tick_seconds, {}, true, &duel_audio);
             input = {};
             new_duel_input = {};
-            log_presentation(drill_log, drill.presentation());
-            log_presentation(duel_log, duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()));
+            const auto camera = duel.camera(settings.fov_16_9);
+            const auto remote = duel.remote_view();
+            const auto drill_frame = drill.presentation();
+            const auto duel_frame = duel.presentation(camera, remote);
+            log_presentation(drill_log, drill_frame);
+            log_presentation(duel_log, duel_frame);
+            compare_hud(drill_frame.hud, duel_frame.hud, camera, remote,
+                        std::string_view(name) == "switch");
             drill_switched |= drill.active_slot() == 1;
             const auto& movement = duel.client().predicted().movement;
             duel_moved |= std::hypot(movement.velocity.x, movement.velocity.z) > 1;

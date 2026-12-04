@@ -150,7 +150,7 @@ std::optional<RemoteView> Client::remote_view(std::uint16_t fraction) const
 
 void Client::duel_control(DuelControl command)
 {
-    if (latest_.duel && command > DuelControl::mapReady)
+    if (latest_.duel && command > DuelControl::mapReady && command < DuelControl::mapFailed)
         duelControl_ = {latest_.duel->round, command};
 }
 
@@ -218,8 +218,8 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
     batch_.eventAck = eventAck_;
     batch_.control = DuelControl::none;
     if (const auto& duel = latest_.duel) {
-        if (duel->phase == DuelPhase::loading && readyLoad_ == duel->loadId) {
-            batch_.control = DuelControl::mapReady;
+        if (duel->phase == DuelPhase::loading && readyLoad_ && readyLoad_ == duel->loadId) {
+            batch_.control = mapLoadResult_;
         } else if (duelControl_) {
             const auto [round, command] = *duelControl_;
             const auto bit = 1u << duel->slot;

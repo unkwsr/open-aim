@@ -84,7 +84,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 
 ## In-match presentation
 
-The same HUD field can display different rules. For example, the arena drill keeps a full magazine while a Duel consumes ammo, and a timed drill and a Duel scene read different clocks. The local Duel parity test compares the common cue and effect output and checks actual authoritative damage separately from the D7 presentation for that damage.
+The same HUD field can display different rules. The arena drill keeps a full magazine while a Duel consumes ammo, and a timed drill and a Duel scene read different clocks. The local Duel parity test compares common HUD fields, cue and effect output. It checks each mode's source values for the map, minimap positions, timer and scores, and checks authoritative Duel damage while D7 tracks its presentation.
 
 | Feature | Drills | Creator play | Solo Duels | Online Duels | PvP rooms |
 |---|---|---|---|---|---|

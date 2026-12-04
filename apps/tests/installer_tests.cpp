@@ -1,6 +1,7 @@
 #include "installer.hpp"
 #include "protocol.hpp"
 #include "distribution.hpp"
+#include "av/platform/valorant_running.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -88,11 +89,22 @@ struct StandIn {
     }
 };
 
+inline constexpr wchar_t coexistence_stand_in_name[] = L"aimval-coexistence-stand-in.exe";
+inline constexpr wchar_t client_stand_in_name[] = L"aimval-installer-test-client.exe";
+
 void coexistence_test(const wchar_t* importer) {
+    _wputenv_s(L"AIMVAL_COEXISTENCE_WATCH", L"");
+    require(std::wstring_view(av::valorant_executable_name()) == L"VALORANT-Win64-Shipping.exe",
+            "Default coexistence watch must remain VALORANT-Win64-Shipping.exe");
+    require(_wputenv_s(L"AIMVAL_COEXISTENCE_WATCH", coexistence_stand_in_name) == 0,
+            "Cannot set AIMVAL_COEXISTENCE_WATCH");
+    require(std::wstring_view(av::valorant_executable_name()) == coexistence_stand_in_name,
+            "Test build must honor AIMVAL_COEXISTENCE_WATCH");
+
     const auto folder = fs::temp_directory_path() /
         (L"aimval-coexistence-" + std::to_wstring(GetCurrentProcessId()));
     fs::create_directory(folder);
-    const auto stand_in = folder / L"VALORANT-Win64-Shipping.exe";
+    const auto stand_in = folder / coexistence_stand_in_name;
     const auto source = executable();
     try {
         fs::copy_file(source, stand_in);
@@ -108,7 +120,10 @@ void coexistence_test(const wchar_t* importer) {
         Options options;
         options.root = folder / L"install";
         options.server = L"http://192.0.2.1/";
+        options.coexistence_watch = coexistence_stand_in_name;
+        options.client_watch = client_stand_in_name;
         UpdateControl check;
+        check.coexistence_watch = coexistence_stand_in_name;
         rejects([&] { apply_release(options, [](std::wstring, int) {}, &check); },
                 "Download requires HTTPS or loopback HTTP");
         require(!check.waiting && WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT,
@@ -126,12 +141,14 @@ void coexistence_test(const wchar_t* importer) {
                 "The installed game must start while the stand-in is running");
 
         UpdateControl automatic;
+        automatic.coexistence_watch = coexistence_stand_in_name;
         require(automatic.pause_for_valorant() && automatic.waiting,
                 "A pending download must wait");
 
         std::wostringstream messages;
         auto* previous = std::wcerr.rdbuf(messages.rdbuf());
         UpdateControl headless;
+        headless.coexistence_watch = coexistence_stand_in_name;
         const auto headless_paused = headless.pause_for_valorant(true);
         std::wcerr.rdbuf(previous);
         require(headless_paused && messages.str() ==
@@ -139,6 +156,7 @@ void coexistence_test(const wchar_t* importer) {
                 "Headless mode must print the same wait message before the timeout note");
 
         UpdateControl manual;
+        manual.coexistence_watch = coexistence_stand_in_name;
         require(manual.pause_for_valorant() && manual.waiting,
                 "A pending download or import must offer the override");
         manual.override_wait = true;
@@ -176,6 +194,8 @@ void repair_test(const fs::path& fixture, std::wstring_view server) {
     options.root = fixture / L"repair-install";
     options.server = server;
     options.key = L"fixture-access-key";
+    options.coexistence_watch = coexistence_stand_in_name;
+    options.client_watch = client_stand_in_name;
     const auto versions = options.root / L"versions";
     const auto old = versions / L"repair-fixture";
     const auto active = versions / L"active-fixture";
@@ -194,8 +214,10 @@ void repair_test(const fs::path& fixture, std::wstring_view server) {
         << "{\"version\":\"repair-fixture\",\"slot\":\"active-fixture\",\"content\":\""
         << std::string(40, 'a') << "\"}";
 
+    const auto client_fixture = fixture / client_stand_in_name;
+    fs::copy_file(executable(), client_fixture, fs::copy_options::overwrite_existing);
     StandIn stand_in;
-    stand_in.start(old / L"aimval.exe");
+    stand_in.start(client_fixture);
     const auto key = read(fixture / L"public");
     const auto apply = [&] { apply_release(options, [](std::wstring, int) {}, nullptr, key); };
     options.repair = true;
@@ -246,9 +268,10 @@ void repair_test(const fs::path& fixture, std::wstring_view server) {
     require(!fs::exists(old) && read(content / L"packs" / L"fixture.pack") == "repaired",
             "Repair and cleanup must proceed after AimVal exits");
 
-    const auto valorant_fixture = fixture / L"VALORANT-Win64-Shipping.exe";
-    stand_in.start(valorant_fixture);
+    const auto coexistence_fixture = fixture / coexistence_stand_in_name;
+    stand_in.start(coexistence_fixture);
     UpdateControl update;
+    update.coexistence_watch = coexistence_stand_in_name;
     std::jthread click([&](std::stop_token done) {
         while (!done.stop_requested() && !update.waiting) Sleep(20);
         if (!done.stop_requested()) update.override_wait = true;
@@ -267,6 +290,8 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     options.server = server;
     options.channel = "dev";
     options.key = L"fixture-resume-key";
+    options.coexistence_watch = coexistence_stand_in_name;
+    options.client_watch = client_stand_in_name;
     const auto version = "resume-fixture";
     const auto versions = options.root / L"versions";
     const auto active = versions / L"previous";
@@ -286,11 +311,14 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     std::ofstream(options.root / L".aimval-install") << "AimVal";
     std::ofstream(options.root / L"current.json")
         << R"({"version":"previous","slot":"previous","content":"previous"})";
-    const auto valorant = fixture / L"VALORANT-Win64-Shipping.exe";
+    const auto coexistence = fixture / coexistence_stand_in_name;
+    const auto client_fixture = fixture / client_stand_in_name;
+    fs::copy_file(executable(), client_fixture, fs::copy_options::overwrite_existing);
     const auto key = read(fixture / L"public");
     StandIn stand_in;
 
     UpdateControl waiting;
+    waiting.coexistence_watch = coexistence_stand_in_name;
     bool saw_wait = false;
     std::exception_ptr play_failure;
     std::jthread cancel([&] {
@@ -310,7 +338,7 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     rejects([&] {
         apply_release(options, [&](std::wstring label, int) {
             if (label.starts_with(L"Downloading content") && !stand_in.process) {
-                stand_in.start(valorant);
+                stand_in.start(coexistence);
             }
         }, &waiting, key);
     }, "Update cancelled");
@@ -332,7 +360,7 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
             "Headless timeout must preserve the installed slot and discard unrelated staged files");
     stand_in.close();
 
-    stand_in.start(active / L"aimval.exe");
+    stand_in.start(client_fixture);
     std::ofstream(packs / L"fail-import") << "fixture";
     rejects(apply, "aimval_import: fixture error");
     require(WaitForSingleObject(stand_in.process.get(), 0) == WAIT_TIMEOUT &&
@@ -342,7 +370,7 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     fs::remove(packs / L"fail-import");
     stand_in.close();
 
-    stand_in.start(valorant);
+    stand_in.start(coexistence);
     auto window_options = options;
     window_options.test = true;
     window_options.play = true;
@@ -624,10 +652,11 @@ int wmain(int argc, wchar_t** argv) {
 
         {
             const auto paused = root / "paused.part";
-            const auto valorant = root / L"VALORANT-Win64-Shipping.exe";
-            fs::copy_file(executable(), valorant);
+            const auto coexistence = root / coexistence_stand_in_name;
+            fs::copy_file(executable(), coexistence);
             StandIn stand_in;
             UpdateControl update;
+            update.coexistence_watch = coexistence_stand_in_name;
             bool saw_wait = false;
             std::jthread click([&] {
                 saw_wait = wait_until([&] { return update.waiting.load(); });
@@ -636,7 +665,7 @@ int wmain(int argc, wchar_t** argv) {
             });
             session.download(argv[2], L"fixture-access-key", paused,
                 [&](std::uint64_t written, std::uint64_t) {
-                    if (!stand_in.process && written == 65536) stand_in.start(valorant);
+                    if (!stand_in.process && written == 65536) stand_in.start(coexistence);
                 }, nullptr, [&] { return stand_in.process && update.pause_for_valorant(); });
             click.join();
             require(saw_wait && update.override_wait &&

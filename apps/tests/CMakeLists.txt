@@ -148,16 +148,25 @@ set_tests_properties(aimval_fpgraph_reference PROPERTIES SKIP_RETURN_CODE 77 TIM
 add_test(NAME aimval_viewmodel_packs
     COMMAND "${AIMVAL_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_viewmodel_packs.mjs")
 set_tests_properties(aimval_viewmodel_packs PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+add_executable(aimval_import_test
+    ../import/main.cpp
+    ../import/sources.cpp
+    ../import/agent_sources.cpp
+)
+target_link_libraries(aimval_import_test PRIVATE av_assets av_core av_platform av_audio)
+target_compile_definitions(aimval_import_test PRIVATE AIMVAL_TEST_WATCH_OVERRIDES=1)
+
 add_executable(aimval_installer_tests installer_tests.cpp)
 set_property(TARGET aimval_installer_tests PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-target_link_libraries(aimval_installer_tests PRIVATE av_installer_common av_distribution)
+target_link_libraries(aimval_installer_tests PRIVATE av_installer_common av_distribution av_platform)
+target_compile_definitions(aimval_installer_tests PRIVATE AIMVAL_TEST_WATCH_OVERRIDES=1)
 add_test(NAME aimval_installer_tests
     COMMAND "${AIMVAL_NODE}" "${PROJECT_SOURCE_DIR}/tools/release/test-installer.mjs"
         "$<TARGET_FILE:aimval_installer_tests>" "${PROJECT_SOURCE_DIR}/build/tmp")
 set_tests_properties(aimval_installer_tests PROPERTIES TIMEOUT 60)
 add_test(NAME aimval_installer_coexistence
-    COMMAND aimval_installer_tests --test-coexistence "$<TARGET_FILE:aimval_import>")
+    COMMAND aimval_installer_tests --test-coexistence "$<TARGET_FILE:aimval_import_test>")
 set_tests_properties(aimval_installer_tests aimval_installer_coexistence
     PROPERTIES RESOURCE_LOCK aimval_installer_processes)
 set_tests_properties(aimval_installer_coexistence PROPERTIES TIMEOUT 15)

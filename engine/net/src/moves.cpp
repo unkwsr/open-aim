@@ -52,7 +52,7 @@ std::optional<MoveBatch> decode_moves(Reader& body)
     Tick newest = 0;
     std::uint8_t control = 0;
     if (!body.get(batch.eventAck) || !body.get(control)
-        || control > static_cast<std::uint8_t>(DuelControl::flag)
+        || control > static_cast<std::uint8_t>(DuelControl::mapFailed)
         || !body.get(batch.count) || batch.count == 0 || batch.count > moveRedundancy
         || !body.get(newest) || newest < batch.count - 1u) {
         return std::nullopt;

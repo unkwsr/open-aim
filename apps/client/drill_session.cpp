@@ -669,6 +669,7 @@ SessionPresentation::SessionPresentation(const WeaponDefinition& weapon, const W
     : crosshair(weapon_crosshair(weapon, gun, 1)), slot(active_slot)
 {
     hud.active = true;
+    hud.show_scores = true;
     hud.is_melee = weapon.id == "melee" || slot == static_cast<int>(DrillWeaponSlot::melee);
     hud.magazine = gun.magazine;
     hud.reserve = weapon.reserveAmmo;
