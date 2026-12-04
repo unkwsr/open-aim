@@ -625,6 +625,10 @@ SessionPresentation OnlineSession::presentation(
     h.player_z = camera.eye[2];
     h.player_yaw = camera.yaw;
     const auto& snapshot = client_.latest();
+    if (const auto self = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
+        self != snapshot.players.end() && (snapshot.duel || self->weapon.health > 0)) {
+        h.health = static_cast<int>(std::ceil(self->weapon.health / 100.0));
+    }
     h.timer_seconds = snapshot.tick * av::sim::tick_seconds;
     if (snapshot.duel) {
         const auto& duel = *snapshot.duel;

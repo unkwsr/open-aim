@@ -118,6 +118,11 @@ TEST_CASE("mode_presentation")
         // Compare against each mode's sources where the map, clocks and scoring rules differ.
         CHECK(a.map_id == doc.environment.map.value_or(""));
         CHECK(b.map_id == duel.map());
+        const auto self = std::ranges::find(snapshot.players, duel.client().id(),
+                                            &av::net::PlayerState::id);
+        REQUIRE(self != snapshot.players.end());
+        CHECK(a.health == 100);
+        CHECK(b.health == static_cast<int>(std::ceil(self->weapon.health / 100.0)));
         CHECK(a.player_x == float(pawn.position.x));
         CHECK(a.player_z == float(pawn.position.z));
         CHECK(a.player_yaw == float(pawn.view.yaw));
@@ -238,7 +243,7 @@ TEST_CASE("mode_presentation")
     CHECK(snapshot.players[other].weapon.health + snapshot.players[other].weapon.armor
           < enemy.weapon.health + enemy.weapon.armor);
     CHECK_FALSE(duel_log.hit);
-    CHECK_FALSE(duel.presentation({}, {}).hud.health);
+    CHECK(duel.presentation({}, {}).hud.health.has_value());
     CHECK_FALSE(duel.presentation({}, {}).result);
     drill_log.effects.erase("kill banner"); // D7
     drill_log.effects.erase("headshot burst"); // D7
