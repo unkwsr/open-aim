@@ -218,6 +218,7 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | Kill banner | Shared | Shared | Missing (D7) | Missing (D7) | Missing (D7) |
 | Network RTT | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Packet loss | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
+| Network buffering | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Master volume | Shared | Shared | Shared | Shared | Shared |
 | SFX volume | Shared | Shared | Shared | Shared | Shared |
 | Interface language | Shared | Shared | Shared | Shared | Shared |

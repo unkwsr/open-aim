@@ -32,7 +32,8 @@ struct RoomConnection {
                                           std::wstring_view lobby_override);
 [[nodiscard]] RoomConnection connect_local_duel(const std::filesystem::path& root,
     RoomRequest request, std::shared_ptr<av::net::MovementMap> terrain = {},
-    std::optional<std::uint32_t> seed = std::nullopt);
+    std::optional<std::uint32_t> seed = std::nullopt,
+    av::net::LoadDuelMap load_map = {});
 [[nodiscard]] RoomConnection renew_room_token(const std::filesystem::path& root,
                                               RoomConnection connection,
                                               std::wstring_view lobby_override);
@@ -69,6 +70,10 @@ public:
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
     [[nodiscard]] bool minimap_enemy_visible() const { return enemy_visible_on_minimap_; }
     [[nodiscard]] bool has_staged_map() const { return staged_map_.has_value(); }
+    [[nodiscard]] const std::shared_ptr<av::net::MovementMap>& terrain() const
+    {
+        return connection_.terrain;
+    }
     void stage_map(std::uint32_t loadId, std::string map,
                    std::shared_ptr<av::net::MovementMap> terrain);
     void fail_map_load(std::uint32_t load_id);

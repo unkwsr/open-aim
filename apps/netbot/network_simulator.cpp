@@ -1,4 +1,5 @@
 #include "av/net/client.hpp"
+#include "av/net/duels.hpp"
 #include "script.hpp"
 #include "simulated_link.hpp"
 
@@ -285,6 +286,161 @@ std::uint64_t shoot_strafing_target(int oneWayMicros, RewindMode mode, ViewClaim
     return rooms.hit_count();
 }
 
+Json run_peek_case(int latencyMs, const sim::MovementRules& rules)
+{
+    const std::vector<sim::Triangle> collisionTriangles{
+        {{{-20, 0, -20}, {-20, 0, 20}, {20, 0, -20}}},
+        {{{-20, 0, 20}, {20, 0, 20}, {20, 0, -20}}},
+        {{{0, 0, -20}, {0, 4, -20}, {0, 0, 0}}},
+        {{{0, 4, -20}, {0, 4, 0}, {0, 0, 0}}},
+    };
+    std::vector<sim::ProjectileTriangle> projectileTriangles;
+    projectileTriangles.reserve(collisionTriangles.size());
+    for (const auto& tri : collisionTriangles) {
+        projectileTriangles.push_back({tri, sim::ShotSurface::concrete});
+    }
+    MovementMap mutableMap{
+        sim::CollisionWorld(collisionTriangles), {}, sim::ProjectileWorld(projectileTriangles)};
+    mutableMap.spawns[0].position = {-3.0, 0.0, -1.5};
+    mutableMap.spawns[0].grounded = true;
+    mutableMap.spawns[1].position = {3.0, 0.0, -2.5};
+    mutableMap.spawns[1].grounded = true;
+    const auto map = std::make_shared<const MovementMap>(std::move(mutableMap));
+    const auto secret = random_secret();
+    Rooms rooms(1, secret, [&](std::string_view, std::string_view) {
+        return make_movement_simulation(map, rules);
+    });
+    const auto room = create_room(rooms, secret);
+    auto make_client = [&] {
+        return Client(issue_token(secret, room, 1030), [&](PlayerState state, const sim::PlayerInput& input) {
+            return predict_movement(state, input, rules, map->collision);
+        });
+    };
+    std::array clients{make_client(), make_client()};
+    constexpr std::array<UdpEndpoint, 2> endpoints{{{10, 9000}, {10, 9001}}};
+    SimulatedLink link(latencyMs * 1000);
+
+    // Connect both clients and place them at the corner test positions:
+    // Holder (0) at (-3, 0, -1.5) looking past the wall at (3, 0, 2);
+    // Peeker (1) starts behind the wall at (3, 0, -2.5) with yaw 0.
+    constexpr Tick start = 2 * tickRate;
+    const double holdYawRad = std::atan2(-6.0, -3.5);
+    const auto holdYawUnits = static_cast<std::uint16_t>(
+        std::lround(std::fmod(holdYawRad + 2 * std::numbers::pi, 2 * std::numbers::pi)
+                    * 65536.0 / (2 * std::numbers::pi)));
+
+    constexpr Tick wideOut = 120, wideHold = 20, wideBack = 120, settle = 80;
+    constexpr Tick jiggleOut = 105, jiggleBack = 105;
+    constexpr Tick jiggleStart = wideOut + wideHold + wideBack + settle;
+    constexpr Tick totalPeekTicks = jiggleStart + 2 * (jiggleOut + jiggleBack + settle);
+
+    auto peeker_input = [&](Tick elapsed) {
+        sim::PlayerInput in;
+        in.yaw = 0;
+        if (elapsed < wideOut) in.moveAxes[0] = -127;
+        else if (elapsed < wideOut + wideHold) {}
+        else if (elapsed < wideOut + wideHold + wideBack) in.moveAxes[0] = 127;
+        else if (elapsed < jiggleStart) {}
+        else {
+            const Tick j = elapsed - jiggleStart;
+            const Tick cycle = jiggleOut + jiggleBack + settle;
+            const Tick phase = j % cycle;
+            if (phase < jiggleOut) in.moveAxes[0] = -127;
+            else if (phase < jiggleOut + jiggleBack) in.moveAxes[0] = 127;
+        }
+        return in;
+    };
+
+    SightTracker tracker;
+    std::optional<Tick> lastDirectSightTick;
+    std::optional<sim::Vec3> prevPos;
+    double maxJumpMeters = 0.0;
+    int wideSightFrames = 0, jiggleSightFrames = 0, occludedFrames = 0;
+    int markerMatchesSightFrames = 0, totalFrames = 0;
+
+    for (Tick now = 0; now <= start + totalPeekTicks; ++now) {
+        const SendPacket serverSend = [&](UdpEndpoint to, std::string_view packet) {
+            link.send(now, to.port - endpoints.front().port, false, packet);
+        };
+        const auto receive = [&](const Delivery& delivery) {
+            if (delivery.toServer) {
+                rooms.receive(endpoints[delivery.player], delivery.packet, now, 1000, serverSend);
+            } else {
+                clients[delivery.player].receive(delivery.packet, now);
+            }
+        };
+        link.deliver(now, receive);
+
+        sim::PlayerInput holderIn;
+        holderIn.yaw = holdYawUnits;
+        sim::PlayerInput peekerIn;
+        if (now >= start) peekerIn = peeker_input(now - start);
+
+        const auto p0 = clients[0].step(now, holderIn);
+        const auto p1 = clients[1].step(now, peekerIn);
+        if (!p0.empty()) link.send(now, 0, true, p0);
+        if (!p1.empty()) link.send(now, 1, true, p1);
+        link.deliver(now, receive);
+        rooms.step(now, serverSend);
+        link.deliver(now, receive);
+
+        if (now < start) continue;
+        const auto view = clients[0].remote_view();
+        if (!view) {
+            throw std::runtime_error("Opponent disappeared from holder remote_view at "
+                + std::to_string(latencyMs) + " ms");
+        }
+        const sim::Vec3 cur{view->player.x, view->player.y, view->player.z};
+        if (prevPos) {
+            const double jump = glm::length(cur - *prevPos);
+            maxJumpMeters = std::max(maxJumpMeters, jump);
+            if (jump > 0.05) {
+                throw std::runtime_error("Opponent position jump exceeded 5 cm ("
+                    + std::to_string(jump) + " m) at " + std::to_string(latencyMs) + " ms");
+            }
+        }
+        prevPos = cur;
+
+        sim::PlayerState viewer = clients[0].predicted().movement;
+        viewer.view = {holdYawRad, 0.0};
+        sim::PlayerState target;
+        target.position = cur;
+        target.crouchAmount = view->crouch;
+        const Tick snapTick = clients[0].latest().tick;
+        const bool directSight = duel_can_see(&map->projectiles, rules, viewer, target);
+        if (directSight) lastDirectSightTick = snapTick;
+        const bool expectedMarker = lastDirectSightTick
+            && snapTick >= *lastDirectSightTick
+            && snapTick - *lastDirectSightTick <= defaultSightConfig.lingerTicks;
+        const bool actualMarker = tracker.update(snapTick, directSight);
+        if (actualMarker != expectedMarker) {
+            throw std::runtime_error("Minimap marker disagreed with shared LOS SightTracker");
+        }
+        ++markerMatchesSightFrames;
+        ++totalFrames;
+        if (directSight) {
+            if (now - start < jiggleStart) ++wideSightFrames;
+            else ++jiggleSightFrames;
+        } else {
+            ++occludedFrames;
+        }
+    }
+
+    if (wideSightFrames == 0 || jiggleSightFrames == 0 || occludedFrames == 0
+        || markerMatchesSightFrames != totalFrames) {
+        throw std::runtime_error("Peek test failed to exercise both wide/jiggle LOS and occlusion at "
+            + std::to_string(latencyMs) + " ms");
+    }
+    return {
+        {"oneWayLatencyMs", latencyMs},
+        {"frames", totalFrames},
+        {"wideSightFrames", wideSightFrames},
+        {"jiggleSightFrames", jiggleSightFrames},
+        {"occludedFrames", occludedFrames},
+        {"maxPositionJumpMeters", maxJumpMeters}
+    };
+}
+
 } // namespace
 
 int simulate(const char* reportPath)
@@ -296,6 +452,7 @@ int simulate(const char* reportPath)
     }
     auto cases = Json::array();
     auto rewind = Json::array();
+    auto peeks = Json::array();
     const auto map = std::make_shared<const MovementMap>(load_map());
     const auto rules = network_movement_rules();
     for (const int latencyMs : {0, 40, 80, 150}) {
@@ -303,6 +460,7 @@ int simulate(const char* reportPath)
         result["lastBitCorrection"] = run_case(latencyMs, Drift::ulp, map, rules);
         result["forcedCorrection"] = run_case(latencyMs, Drift::offset, map, rules);
         cases.push_back(std::move(result));
+        peeks.push_back(run_peek_case(latencyMs, rules));
         const int leg = latencyMs * 500;
         const auto withRewind = shoot_strafing_target(leg, RewindMode::enabled, ViewClaim::displayed);
         const auto without = shoot_strafing_target(leg, RewindMode::disabled, ViewClaim::displayed);
@@ -320,7 +478,8 @@ int simulate(const char* reportPath)
         shoot_strafing_target(150'000, RewindMode::enabled, ViewClaim::displayed);
     if (overLimit != 0) throw std::runtime_error("Rewind exceeded 250 ms at 150 ms one-way");
     const auto report = Json{{"tickRate", tickRate}, {"cases", std::move(cases)},
-        {"rewind", std::move(rewind)}, {"hitsAt150MsOneWay", overLimit}}.dump(2);
+        {"peeks", std::move(peeks)}, {"rewind", std::move(rewind)},
+        {"hitsAt150MsOneWay", overLimit}}.dump(2);
     if (reportPath) {
         const std::filesystem::path path(reportPath);
         if (path.has_parent_path()) {

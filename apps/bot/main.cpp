@@ -1,14 +1,18 @@
 #include "av/core/json.hpp"
 #include "av/net/duel_bot.hpp"
+#include "av/net/map_assets.hpp"
 #include "../server/tick_scheduler.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 namespace {
@@ -21,7 +25,34 @@ struct LobbyJoin {
     std::string host;
     std::uint16_t port;
     RoomToken token;
+    std::string map;
 };
+
+std::optional<MovementMap> try_load_map(std::string_view mapName, std::string& lastWarnedMap)
+{
+    if (mapName.empty() || mapName == "empty") return std::nullopt;
+    const auto assets = map_assets(mapName);
+    if (!assets) return std::nullopt;
+    const char* upstream = std::getenv("AIMVAL_UPSTREAM");
+    const std::array<std::filesystem::path, 3> roots{
+        upstream && *upstream ? std::filesystem::u8path(upstream) : std::filesystem::path{},
+        std::filesystem::path(".upstream/open-aim"),
+        std::filesystem::path("assets-local/server-maps"),
+    };
+    for (const auto& root : roots) {
+        if (root.empty() || !std::filesystem::is_directory(root)) continue;
+        try {
+            return load_movement_map(root, *assets, true);
+        } catch (...) {
+        }
+    }
+    if (lastWarnedMap != mapName) {
+        lastWarnedMap = std::string(mapName);
+        std::cerr << "Warning: collision assets for '" << mapName
+                  << "' not found; standalone bot running without wall occlusion.\n";
+    }
+    return std::nullopt;
+}
 
 LobbyJoin join_lobby(std::string_view code)
 {
@@ -89,8 +120,12 @@ LobbyJoin join_lobby(std::string_view code)
         raw[i] = static_cast<char>(byte);
     }
     Reader reader({raw.data(), raw.size()});
+    std::string map;
+    if (json.contains("map") && json["map"].is_string()) {
+        map = json["map"].get<std::string>();
+    }
     return {json["address"].get<std::string>(), static_cast<std::uint16_t>(port),
-            *read_token(reader)};
+            *read_token(reader), std::move(map)};
 }
 
 int play(LobbyJoin join, DuelBot bot)
@@ -102,6 +137,9 @@ int play(LobbyJoin join, DuelBot bot)
     av::server::TickScheduler<Clock> schedule(Clock::now());
     std::uint32_t resultRound = 0;
     std::optional<Tick> complete;
+    std::string loadedMapName = join.map;
+    std::string lastWarnedMap;
+    std::optional<MovementMap> loadedMap = try_load_map(loadedMapName, lastWarnedMap);
     for (;;) {
         std::this_thread::sleep_until(schedule.deadline());
         const auto started = Clock::now();
@@ -114,7 +152,16 @@ int play(LobbyJoin join, DuelBot bot)
             if (sender == server) client.receive(*packet, now);
         }
         if (const auto& duel = client.latest().duel) {
-            if (duel->phase == DuelPhase::loading) client.map_ready(duel->loadId);
+            if (duel->phase == DuelPhase::loading) {
+                if (!duel->loadingMap.empty() && duel->loadingMap != loadedMapName) {
+                    loadedMapName = duel->loadingMap;
+                    loadedMap = try_load_map(loadedMapName, lastWarnedMap);
+                }
+                client.map_ready(duel->loadId);
+            } else if (!duel->map.empty() && duel->map != loadedMapName) {
+                loadedMapName = duel->map;
+                loadedMap = try_load_map(loadedMapName, lastWarnedMap);
+            }
             const auto& r = duel->result;
             if (r.round > resultRound) {
                 resultRound = r.round;
@@ -130,7 +177,8 @@ int play(LobbyJoin join, DuelBot bot)
             for (int i = 0; i < 3; ++i) static_cast<void>(socket.send(server, leave));
             return 0;
         }
-        const auto packet = client.step(now, bot.input(client, now));
+        const sim::ProjectileWorld* world = loadedMap ? &loadedMap->projectiles : nullptr;
+        const auto packet = client.step(now, bot.input(client, now, world));
         if (!packet.empty()) static_cast<void>(socket.send(server, packet));
         if (client.status() == Client::Status::timedOut) {
             throw std::runtime_error("Duel bot timed out");

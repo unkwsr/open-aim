@@ -272,8 +272,8 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
         return packet.data;
     }
     case Status::connected:
-        currentLocalTick_ = std::max(currentLocalTick_, localTick);
         if (localTick - lastPacket_ >= peerTimeout) {
+            currentLocalTick_ = std::max(currentLocalTick_, localTick);
             status_ = Status::timedOut;
             return {};
         }
@@ -304,6 +304,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
             }
         }
     }
+    currentLocalTick_ = std::max(currentLocalTick_, localTick);
     batch_.moves.front() = input;
     if (batch_.count < moveRedundancy) {
         ++batch_.count;
