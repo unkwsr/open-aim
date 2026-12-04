@@ -1,6 +1,13 @@
 # AimVal Agent Router
 
-Custom C++20 / D3D11 Valorant aim trainer and duel client (`dev` active branch).
+Custom C++20 / D3D11 Valorant aim trainer and duel client.
+
+## Git
+
+- `main` is the only long-lived branch. No `dev` or integration branches.
+- Before starting, run `git fetch origin` and fast-forward `main` when the tree is clean, so you never work on or report a bug that `origin/main` already fixed.
+- Branch or worktree from the latest `origin/main`. When the work is built and verified, merge it into `main`, commit, push `origin main`, then delete the branch and worktree. Do this for every finished task without waiting to be asked, so every agent and every new session starts from the newest build.
+- If `main` moved while you worked, merge `origin/main` into your branch, rebuild and rerun your checks before merging back.
 
 ## Build, Test, and Run
 
@@ -23,7 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/launch-aimval.ps1 -Pre
 
 ## Context Routing (Read Only What Matches Your Task)
 
-NEVER read `docs/HANDOFF.md` in full (100+ KB); search it with line ranges only when resuming an active handoff.
+`docs/HANDOFF.md` holds current state and next actions. Never read `docs/HANDOFF_HISTORY.md` in full (100+ KB); search it with line ranges.
 
 | Task Area | Read First |
 |---|---|
