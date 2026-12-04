@@ -283,7 +283,7 @@ TEST_CASE("vfx Kuronami Vandal exposes equip, reload, fire and inspect effects")
         REQUIRE(flash != descriptor.effects.end());
         CHECK(flash->on_fire);
         CHECK(flash->texture_emission);
-        CHECK(flash->axis == "x");
+        CHECK(flash->axis.empty());
         flash_colors.emplace(chroma, flash->color.rgb);
         const auto equip = std::ranges::find_if(descriptor.effects, [](const auto& effect) {
             return effect.on_equip && effect.kind == av::vfx::Kind::mesh;

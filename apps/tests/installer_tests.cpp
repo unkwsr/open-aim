@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <source_location>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -26,14 +27,16 @@ void require(bool condition, const char* message) {
 }
 
 template<typename Function>
-void rejects(Function operation, std::string_view reason = {}) {
+void rejects(Function operation, std::string_view reason = {},
+             std::source_location where = std::source_location::current()) {
     try {
         operation();
     } catch (const std::exception& error) {
         if (std::string_view(error.what()).find(reason) != std::string_view::npos) return;
         throw;
     }
-    throw std::runtime_error("Expected failure: " + std::string(reason));
+    throw std::runtime_error("Expected failure: " + std::string(reason) + " (line " +
+                             std::to_string(where.line()) + ")");
 }
 
 std::string read(const fs::path& path) {
@@ -350,6 +353,9 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
         apply_release(options, [&](std::wstring label, int) {
             if (label.starts_with(L"Downloading content") && !stand_in.process) {
                 stand_in.start(coexistence);
+                // pause_for_valorant caches its process scan for 250 ms. Release builds can
+                // finish the fixture content inside that window, so let the cache expire.
+                Sleep(300);
             }
         }, &waiting, key);
     }, "Update cancelled");
