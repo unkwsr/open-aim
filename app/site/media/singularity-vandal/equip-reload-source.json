@@ -1,0 +1,110 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_Edge2_Equip_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0191,
+        "Play_Wp_AK47_Edge_Equip_Mvt_A_FP"
+      ],
+      [
+        0.1014,
+        "Play_Wp_AK47_Edge_Equip_Mvt_B_FP"
+      ],
+      [
+        0.1272,
+        "Play_Wp_AK47_Edge_Equip_Energy_A_FP"
+      ],
+      [
+        0.4029,
+        "Play_Wp_AK47_Edge_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.5394,
+        "Play_Wp_AK47_Edge_Equip_Mvt_C_FP"
+      ],
+      [
+        0.6702,
+        "Play_Wp_AK47_Edge_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.7049,
+        "Play_Wp_AK47_Edge_Equip_Energy_B_FP"
+      ],
+      [
+        0.7157,
+        "Play_Wp_AK47_Edge_Equip_Mvt_D_FP"
+      ],
+      [
+        0.8418,
+        "Play_Wp_AK47_Edge_Equip_Mvt_E_FP"
+      ],
+      [
+        0.9272,
+        "Play_Wp_AK47_Edge_Equip_Energy_C_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.322,
+    "peak": 0.497
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_Edge2_Reload_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_AK47_Edge_Reload_Mvt_A_FP"
+      ],
+      [
+        0.3532,
+        "Play_Wp_AK47_Edge_MagOut_FP"
+      ],
+      [
+        0.4166,
+        "Play_Wp_AK47_Edge_Reload_Energy_A_FP"
+      ],
+      [
+        1.1778,
+        "Play_Wp_AK47_Edge_MagIn_Start_FP"
+      ],
+      [
+        1.1856,
+        "Play_Wp_AK47_Edge_Reload_Energy_B_FP"
+      ],
+      [
+        1.3352,
+        "Play_Wp_AK47_Edge_MagIn_End_FP"
+      ],
+      [
+        1.6508,
+        "Play_Wp_AK47_Edge_Reload_Mvt_B_FP"
+      ],
+      [
+        1.7547,
+        "Play_Wp_AK47_Edge_Chg_Hndl_Back_FP"
+      ],
+      [
+        2.0052,
+        "Play_Wp_AK47_Edge_Reload_Mvt_C_FP"
+      ],
+      [
+        2.0124,
+        "Play_Wp_AK47_Edge_Reload_Energy_C_FP"
+      ],
+      [
+        2.023,
+        "Play_Wp_AK47_Edge_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.4536,
+        "Play_Wp_AK47_Edge_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.692,
+    "peak": 0.386
+  }
+}

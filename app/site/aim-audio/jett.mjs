@@ -1,9 +1,17 @@
+import {createRazeKitFeedback} from './raze-kit.mjs';/* raze-kit-v1 */
+import {createRazeInterceptFeedback} from './raze-intercept.mjs';/* raze-feedback-v1 */
 // Event-linked first-person Jett samples. Missing events intentionally stay silent.
 // Neon's sounds (neon.mjs) ride on the same audio object: the game only creates this one.
 import { createNeonAudio } from './neon.mjs';
+import { createReynaAudio } from './reyna.mjs';
 import { createNeonHud } from '../local/neon-hud.mjs';
 import { createWaveHud } from '../local/wave-hud.mjs'; // wave-hud-v1
 import { createChamberHud } from '../local/chamber-hud.mjs';
+import { createReynaHud } from '../local/reyna-hud.mjs'; // reyna-hud-v1
+import { createIsoAudio } from './iso.mjs'; // iso-double-tap-v1
+import { createIsoHud } from '../local/iso-hud.mjs';
+import { createIsoDuelHud } from '../local/iso-duel-hud.mjs'; // iso-duel-v1
+import { createIsoUltAudio } from './iso-ult.mjs'; // iso-arena-v2
 export const JETT_AUDIO_FILES=['prime','updraft','equip','throw','dash','smoke-throw','smoke-flight','smoke-form','smoke-loop','equip-weapon','equip-dash','equip-smoke','burst-1','burst-2','burst-3','burst-4','burst-5','burst-last'];
 const FILES=JETT_AUDIO_FILES,bytes=new Map(),contexts=new WeakMap();
 function cache(context){let value=contexts.get(context);if(!value){value={buffers:null,pending:null};contexts.set(context,value);}return value;}
@@ -34,13 +42,15 @@ export function createJettAudio({ensure,settings}){
  function loop(name,key,offset,point,player){let voice=loops.get(key);if(!voice)voice=play(name,{loopKey:key,offset,point,player,level:.18});voice?.update(point,player);}
  const hide=()=>{if(document.hidden)clear(false);};
  if(typeof document!=='undefined')document.addEventListener('visibilitychange',hide);
- const neon=createNeonAudio({ensure,settings}),neonHud=createNeonHud(),chamberHud=createChamberHud(),waveHud=createWaveHud();
+ const neon=createNeonAudio({ensure,settings}),reyna=createReynaAudio({ensure,settings}),neonHud=createNeonHud(),chamberHud=createChamberHud(),reynaHud=createReynaHud(),waveHud=createWaveHud(),iso=createIsoAudio({ensure,settings}),isoHud=createIsoHud(),duelHud=createIsoDuelHud(),ultAudio=createIsoUltAudio({ensure,settings}),raze=createRazeInterceptFeedback({ensure,settings}),razeKit=createRazeKitFeedback({ensure,settings});
  return{
-  warm(){neon.warm().catch(e=>console.warn('Neon audio:',e));if(disposed||!enabled())return Promise.resolve();const a=ensure();return a?warmJettAudio(a.context):Promise.resolve();},
-  phase(phase){neon.phase(phase);if(phase!=='running')neonHud.hide(),chamberHud.hide(),waveHud.hide();if(phase!=='running'||!enabled())clear(false);},
+  warm(){razeKit.warm().catch(e=>console.warn('Raze kit audio:',e));raze.warm().catch(e=>console.warn('Raze audio:',e));neon.warm().catch(e=>console.warn('Neon audio:',e));reyna.warm().catch(e=>console.warn('Reyna audio:',e));iso.warm().catch(e=>console.warn('Iso audio:',e));if(disposed||!enabled())return Promise.resolve();const a=ensure();return a?warmJettAudio(a.context):Promise.resolve();},
+  phase(phase){raze.phase(phase);neon.phase(phase);if(phase!=='running')razeKit.clear(),neonHud.hide(),chamberHud.hide(),reynaHud.hide(),isoHud.hide(),duelHud.hide(),waveHud.hide(),reyna.clear(),iso.clear(),ultAudio.clear();if(phase!=='running'||!enabled())clear(false);},
   observe(snapshot,events=[]){
-   neon.observe(snapshot,events);if(!disposed)try{neonHud.update(snapshot.neon,snapshot.tick);}catch(e){neonHud.failed??=(console.warn('Neon HUD:',e),true);}
+   globalThis.__aimPlayerAgent=snapshot.raze?'raze':snapshot.iso?'iso':snapshot.reyna?'reyna':snapshot.neon?'neon':snapshot.chamber?'chamber':snapshot.jett?'jett':null;/* minimap-agent-v1 */
+   raze.observe(snapshot);if(!disposed)try{razeKit.observe(snapshot,events);}catch(e){razeKit.failed??=(console.warn('Raze kit:',e),true);}neon.observe(snapshot,events);reyna.observe(snapshot,events);iso.observe(snapshot,events);ultAudio.observe(snapshot.isoDuel);if(!disposed)try{duelHud.update(snapshot.isoDuel,events,snapshot.player);/* iso-record-v1 */}catch(e){duelHud.failed??=(console.warn('ISO ULT HUD:',e),true);}if(!disposed)try{isoHud.update(snapshot.iso,snapshot.player,snapshot.tick);}catch(e){isoHud.failed??=(console.warn('Iso HUD:',e),true);}if(!disposed)try{neonHud.update(snapshot.neon,snapshot.tick);}catch(e){neonHud.failed??=(console.warn('Neon HUD:',e),true);}
    if(!disposed)try{chamberHud.update(snapshot.chamber,snapshot.tick);}catch(e){chamberHud.failed??=(console.warn('Chamber HUD:',e),true);}
+   if(!disposed)try{reynaHud.update(snapshot.reyna,snapshot.player,snapshot.tick);}catch(e){reynaHud.failed??=(console.warn('Reyna HUD:',e),true);}
    if(!disposed)try{waveHud.update(snapshot.waves);}catch(e){waveHud.failed??=(console.warn('Wave HUD:',e),true);}
    if(disposed)return;if(snapshot.tick<lastTick)clear();lastTick=snapshot.tick;
    const p=snapshot.player,tick=snapshot.tick;
@@ -68,8 +78,10 @@ export function createJettAudio({ensure,settings}){
    for(const[key,voice]of loops)if(!keep.has(key))voice.finish(true);
    previous={bsActive:p.bsActive,twPhase:p.twPhase,cbBlock:p.cbBlock};
   },
-  clear(reset){neon.clear(reset);clear(reset);},
-  dispose(){neon.dispose();neonHud.dispose();chamberHud.dispose();waveHud.dispose();if(disposed)return;disposed=true;clear();if(typeof document!=='undefined')document.removeEventListener('visibilitychange',hide);},
-  stats:()=>({activeVoices:voices.size,loops:loops.size,seen:seen.size,disposed,played:{...played},neon:neon.stats()}),
+  // ability-sound-switch-v1: weapon change. Same state reset as clear(), but nothing playing is stopped.
+  weaponSwitched(){seen.clear();lastTick=-1;previous=null;firstEquip=true;},
+  clear(reset){razeKit.clear();raze.clear();neon.clear(reset);reyna.clear();iso.clear();ultAudio.clear();clear(reset);},
+  dispose(){razeKit.dispose();raze.dispose();neon.dispose();reyna.dispose();iso.dispose();isoHud.dispose();duelHud.dispose();ultAudio.dispose();neonHud.dispose();chamberHud.dispose();reynaHud.dispose();waveHud.dispose();if(disposed)return;disposed=true;clear();if(typeof document!=='undefined')document.removeEventListener('visibilitychange',hide);},
+  stats:()=>({activeVoices:voices.size,loops:loops.size,seen:seen.size,disposed,played:{...played},raze:raze.stats(),neon:neon.stats(),reyna:reyna.stats(),iso:iso.stats()}),
  };
 }

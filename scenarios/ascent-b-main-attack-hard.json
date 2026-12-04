@@ -1,6 +1,6 @@
 {
  "item": {
-  "createTime": "2026-09-21 23:57:14",
+  "createTime": "2026-12-01 12:00:00",
   "description": "150 health, 30 seconds. Bots shoot back.",
   "docBytes": 10054,
   "featured": false,
@@ -13,13 +13,13 @@
   "sort": 0,
   "status": 1,
   "type": "aim",
-  "updateTime": "2026-09-22 03:10:47"
+  "updateTime": "2026-12-01 12:00:00"
  },
  "scene": {
-  "authorNickname": "RICK1",
-  "authorUid": "bd016527243111f1b1b5ac90fc000662",
+  "authorNickname": "uncs",
+  "authorUid": "uncs",
   "blockCount": 1,
-  "createTime": "2026-09-21 23:57:14",
+  "createTime": "2026-12-01 12:00:00",
   "description": "150 health, 30 seconds. Bots shoot back.",
   "doc": {
    "schemaVersion": 2,
@@ -491,15 +491,17 @@
        "kind": "shooter",
        "difficulty": "easy",
        "reaction": [
-        0.35,
-        0.5
+        0.5,
+        0.62
        ],
-       "fireInterval": [
-        0.35,
-        0.55
-       ],
-       "aimErrorDeg": 4,
-       "maxRangeM": 40
+       "cadence": "weapon",
+       "aimErrorDeg": 4.5,
+       "maxRangeM": 40,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ]
     },
@@ -553,6 +555,22 @@
          "wait": 1
         }
        ]
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.5,
+        0.62
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 4.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ]
     }
@@ -574,6 +592,6 @@
   "sceneKey": "set-1a1342d870923895",
   "schemaVersion": 2,
   "shareCode": "1a1342d870923895",
-  "updateTime": "2026-09-22 03:10:47"
+  "updateTime": "2026-12-01 12:00:00"
  }
 }

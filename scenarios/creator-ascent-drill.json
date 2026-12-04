@@ -5,7 +5,7 @@
   "docBytes": 13306,
   "featured": false,
   "mapId": "ascent",
-  "name": "Ascent drill",
+  "name": "Ascent HOLD A SITE",
   "parSeconds": 10,
   "playCount": 0,
   "sceneKey": "set-d91e59534def4218",
@@ -22,7 +22,7 @@
   "createTime": "2026-11-11 01:43:25",
   "description": "Trades: kill one and the next swings in. Bots don't shoot.",
   "docBytes": 13306,
-  "name": "Ascent drill",
+  "name": "Ascent HOLD A SITE",
   "playCount": 0,
   "sceneHash": "2d6b4c91f0255090",
   "sceneKey": "set-d91e59534def4218",
@@ -60,7 +60,7 @@
    "schemaVersion": 2,
    "meta": {
     "id": "studio-32581357d7fbb671",
-    "name": "Ascent drill",
+    "name": "Ascent HOLD A SITE",
     "seed": 5976203,
     "createdAt": 0
    },
@@ -383,6 +383,22 @@
         0.9
        ],
        "mode": "never"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ],
      "health": 150
@@ -684,6 +700,22 @@
          "agent": "reyna"
         }
        ]
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ],
      "health": 150
@@ -975,6 +1007,22 @@
          "curve": "left"
         }
        ]
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ],
      "health": 150
@@ -1040,6 +1088,22 @@
          "wait": 1,
          "curve": "left"
         }
+       ]
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
        ]
       }
      ],
@@ -1360,6 +1424,22 @@
          "at": 31,
          "wait": 0.2
         }
+       ]
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
        ]
       }
      ],

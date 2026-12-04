@@ -49,9 +49,9 @@
    "blocks": [],
    "playerSpawn": {
     "position": {
-     "x": -7,
+     "x": -11,
      "y": 1.01,
-     "z": 2
+     "z": 4
     },
     "yaw": 0
    },

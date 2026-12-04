@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Standing hitbox preview · openVaim</title>
+  <link rel="stylesheet" href="hitbox-preview.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><span class="eyebrow">openVaim · inspection preview</span><h1>Standing hitboxes</h1></div>
+    <p>Actual shot volumes over the standing, unarmed character mesh. Select each look to inspect it.</p>
+  </header>
+  <main>
+    <section class="stage-panel" aria-label="Character and hitboxes">
+      <div class="stage-toolbar">
+        <div class="stepper">
+          <button id="previous" type="button" aria-label="Previous character">←</button>
+          <select id="character" aria-label="Character"></select>
+          <button id="next" type="button" aria-label="Next character">→</button>
+          <span id="position"></span>
+        </div>
+        <div class="views" role="group" aria-label="Camera view">
+          <button type="button" data-view="front" class="active">Front</button>
+          <button type="button" data-view="side">Side</button>
+          <button type="button" data-view="back">Back</button>
+        </div>
+      </div>
+      <div id="stage" role="img" aria-label="Standing character with color coded hitboxes">
+        <div id="loading">Loading character…</div>
+        <div class="stage-hint">Drag to turn · scroll to zoom · ← → change character</div>
+      </div>
+      <div class="stage-footer">
+        <span id="status">Loading…</span>
+        <label>Mesh opacity <input id="mesh-opacity" type="range" min="0" max="100" value="85"><output id="mesh-value">85%</output></label>
+      </div>
+    </section>
+    <aside class="details">
+      <div class="card">
+        <h2>Shot zones</h2>
+        <div id="zones" class="zones"></div>
+        <p class="note">Select a zone or an individual shape to isolate it. The game tests all 22 shapes together.</p>
+      </div>
+      <div class="card shapes-card">
+        <h2>Individual shapes <span id="shape-count">22</span></h2>
+        <div id="shapes" class="shape-list"></div>
+      </div>
+      <div class="card note-card">
+        <h2>What this shows</h2>
+        <p>Every character uses the same core standing hitbox rig. The visible mesh changes with the selected look. Small differences between the mesh outline and colored volumes are visible here.</p>
+        <p>This is the unarmed standing pose. Movement, crouching, weapon poses, shot spread, and rendered animation blending can change what you see in a live round.</p>
+      </div>
+    </aside>
+  </main>
+  <script type="module" src="hitbox-preview.js"></script>
+</body>
+</html>

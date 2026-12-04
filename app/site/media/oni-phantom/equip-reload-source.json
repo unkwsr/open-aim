@@ -1,0 +1,87 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_Carbine_Oni_Equip_Montage"
+    ],
+    "cues": [
+      [
+        0.0138,
+        "Play_Wp_Carbine_Oni_Equip_Mvt_A_FP"
+      ],
+      [
+        0.0299,
+        "Play_Wp_Carbine_Oni_Equip_Element_A_FP"
+      ],
+      [
+        0.2357,
+        "Play_Wp_Carbine_Oni_Reload_Chg_Hnd_Back_FP"
+      ],
+      [
+        0.5051,
+        "Play_Wp_Carbine_Oni_Reload_Chg_Hnd_Fwd_FP"
+      ],
+      [
+        0.7071,
+        "Play_Wp_Carbine_Oni_Equip_Mvt_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.643,
+    "peak": 0.347
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_Carbine_Oni_Reload_Montage",
+      "GN_Core_Carbine_Oni_Reload_Montage"
+    ],
+    "cues": [
+      [
+        0.0282,
+        "Play_Wp_Carbine_Oni_Reload_Element_A_FP"
+      ],
+      [
+        0.0333,
+        "Play_Wp_Carbine_Oni_Reload_Mvt_A_FP"
+      ],
+      [
+        0.2023,
+        "Play_Wp_Carbine_Oni_Reload_Mvt_B_FP"
+      ],
+      [
+        0.2333,
+        "Play_Wp_Carbine_Oni_Mag_Out_FP"
+      ],
+      [
+        0.8467,
+        "Play_Wp_Carbine_Oni_Reload_Element_B_FP"
+      ],
+      [
+        1.2574,
+        "Play_Wp_Carbine_Oni_Mag_In_FP"
+      ],
+      [
+        1.6265,
+        "Play_Wp_Carbine_Oni_Reload_Element_C_FP"
+      ],
+      [
+        1.6333,
+        "Play_Wp_Carbine_Oni_Reload_Chg_Hnd_Back_FP"
+      ],
+      [
+        2.0,
+        "Play_Wp_Carbine_Oni_Reload_Chg_Hnd_Fwd_FP"
+      ],
+      [
+        2.0863,
+        "Play_Wp_Carbine_Oni_Reload_Element_D_FP"
+      ],
+      [
+        2.2333,
+        "Play_Wp_Carbine_Oni_Reload_Mvt_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 3.11,
+    "peak": 0.349
+  }
+}

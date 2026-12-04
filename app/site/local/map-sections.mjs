@@ -15,6 +15,7 @@ function disposeSpare(entry){
  for(const name of Object.keys(entry.geometry.attributes))entry.geometry.deleteAttribute(name);
  entry.geometry.setIndex(entry.working);entry.geometry.dispose();
 }
+/* map-memory-v1 */export function releaseMapSpares(id){const name='map:'+id;for(const [key,entry] of spare)if(entry.mapName===name){disposeSpare(entry);spare.delete(key);}}
 export function releaseMapSections(map,expected){
  if(layouts.get(map)!==expected)return;
  for(const state of expected){
@@ -38,14 +39,16 @@ export function restoreMapSection(state){
  if(working.version!==state.version){state.packedParts=[];state.packedStarts=[];state.version=working.version;}
  object.userData.alMergedRanges=state.parts;state.hiddenKey='';state.active=false;
 }
+// tiny-cull-v1: state.tinyParts (Uint8Array per part, 1 = too small on screen) hides single objects as well as whole sections.
+// object-pvs-v1: state.pvsParts (1 = not visible from the camera's PVS cell, map-object-pvs.mjs) the same way.
 export function applyMapSections(state,hidden){
- const key=hidden.join(',');if(key===state.hiddenKey)return 0;
- if(!hidden.length){restoreMapSection(state);return 0;}
+ const tiny=state.tinyCount>0?state.tinyParts:null,pvs=state.pvsCount>0?state.pvsParts:null,key=hidden.join(',')+(tiny?'|t'+state.tinyVersion:'')+(pvs?'|p'+state.pvsVersion:'');if(key===state.hiddenKey)return 0;
+ if(!hidden.length&&!tiny&&!pvs){restoreMapSection(state);return 0;}
  const blocked=new Set(hidden),{geometry,original,working}=state;
  // A single surviving span can use the immutable native index directly. No
  // copy, buffer update or index allocation is needed, including an empty draw.
  let first=-1,last=-1,visibleCount=0;
- for(let i=0;i<state.parts.length;i++)if(!blocked.has(state.partSections[i])){if(first<0)first=i;last=i;visibleCount++;}
+ for(let i=0;i<state.parts.length;i++)if(!blocked.has(state.partSections[i])&&!tiny?.[i]&&!pvs?.[i]){if(first<0)first=i;last=i;visibleCount++;}
  if(visibleCount===0||last-first+1===visibleCount){
   const start=first<0?0:state.parts[first].start,count=first<0?0:state.parts[last].start+state.parts[last].count-start;
   geometry.setIndex(original);geometry.setDrawRange(start,count);
@@ -60,7 +63,7 @@ export function applyMapSections(state,hidden){
  const nextParts=state.nextPackedParts??[],nextStarts=state.nextPackedStarts??[];nextParts.length=0;nextStarts.length=0;
  const metadata=state.compactMetadata??(state.compactMetadata=state.parts.map(part=>({...part})));
  for(let i=0;i<state.parts.length;i++){
-  if(blocked.has(state.partSections[i]))continue;
+  if(blocked.has(state.partSections[i])||tiny?.[i]||pvs?.[i])continue;
   const part=state.parts[i],slot=nextParts.length;
   if(previousParts[slot]!==i||previousStarts[slot]!==at){
    working.array.set(original.array.subarray(part.start,part.start+part.count),at);
@@ -99,13 +102,13 @@ async function prepare(map,cellSize){
   if(uses.get(g)!==1||!g.index?.array||!Array.isArray(parts)||parts.length<2||spheres?.length!==parts.length*4||g.groups.length||g.drawRange.start!==0||g.drawRange.count<g.index.count)continue;
   let at=0,valid=true;for(const part of parts){if(part.start!==at||!Number.isInteger(part.count)||part.count<0||part.count%3){valid=false;break}at+=part.count}if(!valid||at!==g.index.count)continue;
   if(!g.boundingSphere)g.computeBoundingSphere();
-  const cells=new Map(),partSections=[];
+  const cells=new Map(),partSections=[],partWorld=new Float64Array(parts.length*4);
   for(let i=0;i<parts.length;i++){
    const sphere=g.boundingSphere.clone();sphere.center.set(spheres[i*4],spheres[i*4+1],spheres[i*4+2]);sphere.radius=spheres[i*4+3];sphere.applyMatrix4(object.matrixWorld);
    if(![sphere.center.x,sphere.center.y,sphere.center.z,sphere.radius].every(Number.isFinite)){valid=false;break}
    const key=[sphere.center.x,sphere.center.y,sphere.center.z].map(v=>Math.floor(v/cellSize)).join(',');
    let section=cells.get(key);if(!section){section={id:cells.size,sphere:sphere.clone()};cells.set(key,section)}else section.sphere.union(sphere);
-   partSections.push(section.id);
+   partSections.push(section.id);partWorld.set([sphere.center.x,sphere.center.y,sphere.center.z,sphere.radius],i*4);
   }
   if(!valid||cells.size<2)continue;
   const original=g.index,kept=spare.get(g);
@@ -124,7 +127,7 @@ async function prepare(map,cellSize){
    geometry.setIndex(original);geometry.setDrawRange(g.drawRange.start,g.drawRange.count);geometry.boundingBox=g.boundingBox?.clone()??null;geometry.boundingSphere=g.boundingSphere.clone();geometry.userData={...g.userData};
   }
   object.geometry=geometry;
-  const state={object,geometry,sourceGeometry:g,material:object.material,position:g.attributes.position,positionVersion:g.attributes.position.version,original,originalVersion:original.version,working,version:working.version,count:0,rangeStart:g.drawRange.start,rangeCount:g.drawRange.count,parts,partSections,sections:[...cells.values()],matrix:[...object.matrixWorld.elements],hiddenKey:'',active:false};
+  const state={object,geometry,sourceGeometry:g,material:object.material,position:g.attributes.position,positionVersion:g.attributes.position.version,original,originalVersion:original.version,working,version:working.version,count:0,rangeStart:g.drawRange.start,rangeCount:g.drawRange.count,parts,partSections,partWorld,tinyParts:new Uint8Array(parts.length),tinyCount:0,tinyVersion:0,pvsParts:new Uint8Array(parts.length),pvsCount:0,pvsVersion:0,sections:[...cells.values()],matrix:[...object.matrixWorld.elements],hiddenKey:'',active:false};
   indices.set(object,state);states.push(state);
   // Yield only when a new container was built; reused ones are cheap, so the re-cloned map mounts at once.
   if(!keep)await new Promise(resolve=>setTimeout(resolve,0));

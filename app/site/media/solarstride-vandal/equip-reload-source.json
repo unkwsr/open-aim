@@ -1,0 +1,90 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_LNY26_Equip_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0191,
+        "Play_Wp_AK_LNY26_Reload_Mvt_A_FP"
+      ],
+      [
+        0.2,
+        "Play_Wp_AK_LNY26_Equip_Ele_A"
+      ],
+      [
+        0.3176,
+        "Play_Wp_AK_LNY26_Chg_Hndl_Grab_FP"
+      ],
+      [
+        0.4029,
+        "Play_Wp_AK_LNY26_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.6702,
+        "Play_Wp_AK_LNY26_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.9969,
+        "Play_Wp_AK_LNY26_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.905,
+    "peak": 0.514
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_LNY26_Reload_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_AK_LNY26_Reload_Mvt_A_FP"
+      ],
+      [
+        0.3532,
+        "Play_Wp_AK_LNY26_MagOut_FP"
+      ],
+      [
+        0.36,
+        "Play_Wp_AK_LNY26_Reload_Ele_A"
+      ],
+      [
+        1.1778,
+        "Play_Wp_AK_LNY26_MagIn_Start_FP"
+      ],
+      [
+        1.3352,
+        "Play_Wp_AK_LNY26_MagIn_End_FP"
+      ],
+      [
+        1.34,
+        "Play_Wp_AK_LNY26_Reload_Ele_B"
+      ],
+      [
+        1.6725,
+        "Play_Wp_AK_LNY26_Chg_Hndl_Grab_FP"
+      ],
+      [
+        1.7,
+        "Play_Wp_AK_LNY26_Reload_Ele_C"
+      ],
+      [
+        1.7547,
+        "Play_Wp_AK_LNY26_Chg_Hndl_Back_FP"
+      ],
+      [
+        2.023,
+        "Play_Wp_AK_LNY26_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.4869,
+        "Play_Wp_AK_LNY26_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 3.034,
+    "peak": 0.592
+  }
+}

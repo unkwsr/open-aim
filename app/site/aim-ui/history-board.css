@@ -97,7 +97,7 @@
 .hx-wday.is-today span { color: var(--hx-text); }
 .hx-wday.is-today .hx-wbar { box-shadow: inset 0 0 0 1px var(--hx-muted); }
 .hx-wday.is-future { opacity: 0.35; }
-.hx-wnums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--hx-line); }
+.hx-wnums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--hx-line); }
 .hx-wnums dt { font: 600 10px/1.2 var(--hx-head); letter-spacing: 0.08em; text-transform: uppercase; color: var(--hx-dim); }
 .hx-wnums dd { margin: 4px 0 0; font: 800 italic 28px/1 var(--hx-head); font-stretch: 75%; }
 .hx-wnums small { margin-left: 2px; font-size: 12px; font-style: normal; color: var(--hx-dim); }

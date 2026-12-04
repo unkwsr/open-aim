@@ -19,7 +19,7 @@ export function setArenaRect(drill, r) {
   drill.arena = { x0: c(r.x0), x1: c(r.x1), z0: c(r.z0), z1: c(r.z1) };
 }
 export const arenaWallHeight = drill => limit(drill.arenaWallHeight, 0, 40, 0);
-export const SURFACES = [['plain', 'Flat'], ['tile', 'Grid'], ['industrial', 'Industrial']];
+export const SURFACES = [['plain', 'Flat'], ['tile', 'Grid'], ['industrial', 'Industrial'], ['crates', 'Crates']];
 // Shared sRGB palette for the editor and compiled gameplay surfaces.
 export const CHARCOAL = { floor: '#1a1a1e', wall: '#202024', seam: '#333338', floorScale: 2.4, wallScale: 1.2 };
 export const LIGHT = { ...CHARCOAL, floor: '#c6c8cc', wall: '#d9dbdf', seam: '#a7abb1' };
@@ -34,9 +34,9 @@ export const themeArenaColor = (drill, key) => key === 'sky' ? (darkArena(drill)
 export const arenaColor = (drill, key) => customArenaColor(drill, key) || themeArenaColor(drill, key);
 export const targetColor = drill => arenaColor(drill, 'target');
 export const arenaPalette = drill => ({ ...(darkArena(drill) ? CHARCOAL : LIGHT), floor: arenaColor(drill, 'floor'), wall: arenaColor(drill, 'wall'), seam: arenaColor(drill, 'seam') });
-export const arenaSurface = drill => drill.floorSurface === 'industrial' ? 'industrial' : drill.floorSurface === 'plain' || (drill.arenaTheme === 'original' && !drill.floorSurface) ? 'plain' : 'tile';
+export const arenaSurface = drill => drill.floorSurface === 'crates' ? 'crates' : drill.floorSurface === 'industrial' ? 'industrial' : drill.floorSurface === 'plain' || (drill.arenaTheme === 'original' && !drill.floorSurface) ? 'plain' : 'tile';
 export function setArenaSurface(drill, surface) {
-  drill.floorSurface = drill.wallSurface = surface === 'industrial' ? 'industrial' : surface === 'plain' ? 'plain' : 'tile';
+  drill.floorSurface = drill.wallSurface = surface === 'crates' ? 'crates' : surface === 'industrial' ? 'industrial' : surface === 'plain' ? 'plain' : 'tile';
   for (const item of drill.items) if (item.kind === 'wall' || item.kind === 'block') delete item.surface;
 }
 export function surfaceFor(drill, item = null, floor = false) {
@@ -44,17 +44,20 @@ export function surfaceFor(drill, item = null, floor = false) {
   const inherited = (floor ? drill.floorSurface : drill.wallSurface) || arenaSurface(drill);
   const selected = item?.surface && item.surface !== 'inherit' ? item.surface : inherited;
   const industrial = selected === 'industrial';
+  const crates = selected === 'crates';
+  const surfaceFloor = floor && (!crates || !item);
+  const crateWall = !surfaceFloor && !item;
   const pattern = selected === 'plain' ? 'plain' : 'tile';
   const customColor = /^#[0-9a-f]{6}$/i.test(item?.surfaceColor || '') ? item.surfaceColor : null;
-  const own = customArenaColor(drill, floor ? 'floor' : 'wall');
-  const themeColor = own || (industrial ? (floor ? '#343d42' : '#48606d') : (floor ? palette.floor : palette.wall));
+  const own = customArenaColor(drill, surfaceFloor ? 'floor' : 'wall');
+  const themeColor = own || (crates ? (surfaceFloor ? '#8f8d82' : crateWall ? '#4f5151' : '#b96508') : industrial ? (floor ? '#343d42' : '#48606d') : (floor ? palette.floor : palette.wall));
   const color = customColor || themeColor;
   const result = { color };
   if (pattern === 'tile') {
     result.surface = pattern;
-    result.surfaceStyle = industrial ? (floor ? 'industrial-grid' : 'industrial') : 'squares';
-    result.surfaceScale = limit(item?.surfaceScale, .25, 8, floor ? limit(drill.floorTileScale, .25, 8, CHARCOAL.floorScale) : limit(drill.wallTileScale, .25, 8, CHARCOAL.wallScale));
-    result.surfaceSeam = palette.seam;
+    result.surfaceStyle = crates ? (surfaceFloor ? 'crates-floor' : crateWall ? 'crates-wall' : 'crates') : industrial ? (floor ? 'industrial-grid' : 'industrial') : 'squares';
+    result.surfaceScale = limit(item?.surfaceScale, .25, 8, crates ? (surfaceFloor ? 2.4 : crateWall ? 3.2512 : 1.6256) : floor ? limit(drill.floorTileScale, .25, 8, CHARCOAL.floorScale) : limit(drill.wallTileScale, .25, 8, CHARCOAL.wallScale));
+    result.surfaceSeam = crates ? (customArenaColor(drill, 'seam') || (surfaceFloor ? '#aba89b' : '#b8b8ad')) : palette.seam;
   }
   return result;
 }

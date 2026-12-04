@@ -1,0 +1,9 @@
+{
+  "fire": "ShooterGame/Content/WwiseAudio/Events/SFX/Characters/Events_Char_Clay_SFX/Rocket/Characters/_Char_Clay/Abil_X/Clay_S0_AB_X_RocketArm_Fire_FP_Body/Clay_Rocket_Fire_3P_01 (SFX).wav",
+  "explode": "ShooterGame/Content/WwiseAudio/Events/SFX/Characters/Events_Char_Clay_SFX/Rocket/Characters/_Char_Clay/Abil_X/Clay_S0_AB_X_RocketArm_Fire_FP_Body/Clay_Rocket_Explo_Base_01_200316 (SFX).wav",
+  "satchel": "ShooterGame/Content/WwiseAudio/Events/SFX/Characters/Events_Char_Clay_SFX/Satchel/Characters/_Char_Clay/Abil_Q/Clay_S0_AB_Q_Satchel_Charge/Clay_Satchel_Explosion_Base_01_200318 (SFX).wav",
+  "throw": "ShooterGame/Content/WwiseAudio/Events/SFX/Characters/Events_Char_Clay_SFX/Satchel/Characters/_Char_Clay/Abil_Q/Clay_Satchel_Throw_01 (SFX).wav",
+  "activate": "exports/auto/raze-ult-activation-audio/preview/enemy-ult-activation.wav",
+  "activate-energy": "exports/auto/raze-ult-activation-audio/preview/ult-activation-energy.wav",
+  "activate-mechanical": "exports/auto/raze-ult-activation-audio/preview/ult-activation-mechanical.wav"
+}

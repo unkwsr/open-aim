@@ -44,7 +44,7 @@ export function createBotTracer(T, options = {}) {
   const mesh = new T.Mesh(geometry, material), scene = new T.Scene(); mesh.frustumCulled = false; scene.add(mesh);
   const pool = Array.from({ length: capacity }, () => ({ live: false, start: new T.Vector3(), end: new T.Vector3(), dir: new T.Vector3(), len: 0, at: 0, alpha: 0 }));
   const shotCount = new Map(), eye = new T.Vector3(), view = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3(), head = new T.Vector3(), tail = new T.Vector3();
-  let state = null, cursor = 0, previousTime = null, disposed = false, drawn = 0, live = 0;
+  let state = null, cursor = 0, previousTime = null, disposed = false, drawn = 0, live = 0, warmed = false;
   const rand = (seed) => { let h = Math.imul((seed | 0) ^ 0x9e3779b9, 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   function clear() { pool.forEach((p) => (p.live = false)); live = 0; geometry.setDrawRange(0, 0); drawn = 0; }
   return {
@@ -65,6 +65,9 @@ export function createBotTracer(T, options = {}) {
     render(renderer, camera) {
       // bot-tracer-perf-v1: nothing alive -> no work at all; no allocations per frame (no closures / array literals);
       // screen size read once per frame; only the used part of the buffers is uploaded.
+      // tracer-warm-v1 (4 Dec 2026): compile the tracer shader on the first frame of the round, not at the first enemy
+      // shot (that compile showed up as a first-use program mid-round). compileAsync lets the driver build it off-thread.
+      if (!warmed && !disposed && renderer && camera) { warmed = true; try { (renderer.compileAsync ?? renderer.compile).call(renderer, scene, camera)?.catch?.(() => {}); } catch {} }
       if (disposed || !state?.enabled || live === 0) { if (drawn) { drawn = 0; geometry.setDrawRange(0, 0); } return; }
       const now = state.time;
       eye.setFromMatrixPosition(camera.matrixWorld); up.setFromMatrixColumn(camera.matrixWorld, 1); let n = 0;

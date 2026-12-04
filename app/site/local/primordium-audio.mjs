@@ -12,7 +12,7 @@ function play(kind,elapsed){
  stop();if(!output||!timelines)return;
  const {context:ctx,master}=output;
  for(const row of timelines[kind]||[]){const buffer=buffers.get(row.files[rotation++%row.files.length]);if(!buffer)continue;const offset=Math.max(0,elapsed-row.at);if(offset>=buffer.duration)continue;
- const source=ctx.createBufferSource();source.buffer=buffer;source.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect()};source.start(ctx.currentTime+Math.max(0,row.at-elapsed),offset)}
+ const source=ctx.createBufferSource();source.buffer=buffer;/* primordium-reload-quieter-v1: reload -30% (3 Dec 2026) */const gain=ctx.createGain();gain.gain.value=kind==='reload'?.7:1;source.connect(gain);gain.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();gain.disconnect()};source.start(ctx.currentTime+Math.max(0,row.at-elapsed),offset)}
 }
 export function update(weapon,seconds,equipAt,reloadSince,audio,phase){
  const settings=audio?.settings?.current;

@@ -1,0 +1,110 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_Ninja_Equip_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0231,
+        "Play_Wp_AK47_Ninja_Equip_Ele_Water_A"
+      ],
+      [
+        0.0913,
+        "Play_Wp_AK47_Ninja_Reload_Mvt_A_FP"
+      ],
+      [
+        0.4032,
+        "Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.538,
+        "Play_Wp_AK47_Ninja_Equip_Ele_LEDOn"
+      ],
+      [
+        0.6031,
+        "Play_Wp_AK47_Ninja_Ele_MetalShing"
+      ],
+      [
+        0.6696,
+        "Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.8528,
+        "Play_Wp_AK47_Ninja_Equip_Ele_LEDOff"
+      ],
+      [
+        0.997,
+        "Play_Wp_AK47_Ninja_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.403,
+    "peak": 0.406
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_Ninja_Reload_Montage_Lv3"
+    ],
+    "cues": [
+      [
+        0.0471,
+        "Play_Wp_AK47_Ninja_Reload_Mvt_A_FP"
+      ],
+      [
+        0.0524,
+        "Play_Wp_AK47_Ninja_Reload_Ele_WaterPull_A"
+      ],
+      [
+        0.0566,
+        "Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.1363,
+        "Play_Wp_AK47_Ninja_MagOut_FP"
+      ],
+      [
+        0.305,
+        "Play_Wp_AK47_Ninja_Reload_Ele_Swirl_B"
+      ],
+      [
+        0.3796,
+        "Play_Wp_AK47_Ninja_Reload_Ele_Swipe_C"
+      ],
+      [
+        0.641,
+        "Play_Wp_AK47_Ninja_Reload_Ele_Shurikens_D"
+      ],
+      [
+        0.7379,
+        "Play_Wp_AK47_Ninja_Equip_Ele_LEDOff"
+      ],
+      [
+        1.2746,
+        "Play_Wp_AK47_Ninja_Reload_Ele_Throw_E"
+      ],
+      [
+        1.4296,
+        "Play_Wp_AK47_Ninja_Reload_ClipIn_E"
+      ],
+      [
+        1.4864,
+        "Play_Wp_AK47_Ninja_Equip_Ele_LEDOn"
+      ],
+      [
+        1.7496,
+        "Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.2246,
+        "Play_Wp_AK47_Ninja_Grab_FP"
+      ],
+      [
+        2.2305,
+        "Play_Wp_AK47_Ninja_Chg_Hndl_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.77,
+    "peak": 0.433
+  }
+}

@@ -7,21 +7,26 @@
   if (window.__aimCollection) return;
   window.__aimCollection = true;
 
-  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id}.webp`;
+  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' || id === 'oni-phantom' || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
   // family: skins shown as one tile with a variant picker
   const WEAPONS = [
     { id: "ghost", label: "Ghost", key: "es-ghost-skin", global: "__aimGhostSkin", fallback: "default", skins: [
       { id: "default", name: "Ghost" },
       { id: "smite-ghost", name: "Smite Ghost" },
+      /* phaseguard-ghost-v1 */ { id: "phaseguard-ghost", name: "Phaseguard Ghost", variant: "Blue" },
     ] },
     { id: "sheriff", label: "Sheriff", key: "es-sheriff-skin", global: "__aimSheriffSkin", fallback: "default", skins: [
       { id: "default", name: "Sheriff" },
       { id: "singularity-sheriff", name: "Singularity Sheriff" },
       { id: "arcane-sheriff", name: "Arcane Sheriff" },
+      /* kuronami-sheriff-v1 */ { id: "kuronami-sheriff-white", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "White", swatch: "#e8edf0" },
+      { id: "kuronami-sheriff-black-red", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "Black/Red", swatch: "#54272d" },
     ] },
     { id: "vandal", label: "Vandal", key: "es-vandal-skin", global: "__aimVandalSkin", fallback: "rgx-vandal-yellow", skins: [
       { id: "default-vandal", name: "Vandal" },
-      { id: "champions-vandal", name: "Champions 2021 Vandal" },
+      /* champions-vandal-2021-v1 */{ id: "champions-vandal", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "Normal" },
+      { id: "champions-vandal-mvp", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "MVP" },
+      { id: "vct-2025-vandal", name: "VCT 2025 Vandal" },
       { id: "rgx-vandal-yellow", name: "RGX 11z Pro Vandal", family: "rgx", swatch: "#f2c200", variant: "Yellow" },
       { id: "rgx-vandal-blue", name: "RGX 11z Pro Vandal", family: "rgx", swatch: "#2f7bff", variant: "Blue" },
       { id: "gaia-vandal-orange", name: "Gaia's Vengeance Vandal", family: "gaia", swatch: "#e2551d", variant: "Orange" },
@@ -31,10 +36,22 @@
       { id: "primordium-vandal-cobalt", name: "Primordium Vandal", family: "primordium", swatch: "#3e64d8", variant: "Cobalt" },
       { id: "kuronami-vandal-standard", name: "Kuronami Vandal", family: "kuronami-vandal", swatch: "#306a93", variant: "Standard" },
       { id: "kuronami-vandal-black-red", name: "Kuronami Vandal", family: "kuronami-vandal", swatch: "#8f343b", variant: "Black" },
+      { id: "prime-vandal", name: "Prime Vandal", family: "prime-vandal", swatch: "#4f5dff", variant: "Standard" },
+      { id: "prime-vandal-orange", name: "Prime Vandal", family: "prime-vandal", swatch: "#e86a33", variant: "Orange" },
+      { id: "prime-vandal-blue", name: "Prime Vandal", family: "prime-vandal", swatch: "#3fff99", variant: "Blue" },
+      { id: "prime-vandal-yellow", name: "Prime Vandal", family: "prime-vandal", swatch: "#f4d654", variant: "Yellow" },
+      { id: "singularity-vandal", name: "Singularity Vandal" },
+      /* rogue-vandal-v1 rogue-vandal-white-v1 */ { id: "rogue-vandal-white", name: "Rogue Vandal", family: "rogue-vandal", swatch: "#e9eef2", variant: "White" },
+      { id: "rogue-vandal", name: "Rogue Vandal", family: "rogue-vandal", swatch: "#26282c", variant: "Standard" },
+      /* evori-vandal-v1 */ { id: "evori-vandal-pink", name: "Evori Dreamwings Vandal", family: "evori-vandal", swatch: "#f0a6d8", variant: "Pink" },
+      /* solarstride-vandal-v1 */ { id: "solarstride-vandal-blue", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#4b55c8", variant: "Blue" },
+      { id: "solarstride-vandal-purple", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#d8338f", variant: "Purple" },
+      /* prelude-vandal-v1 */ { id: "prelude-vandal", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#b502ff", variant: "Purple" },
     ] },
     { id: "phantom", label: "Phantom", key: "es-phantom-skin", global: "__aimPhantomSkin", fallback: "blastx-phantom", skins: [
       { id: "default", name: "Phantom" },
       { id: "blastx-phantom", name: "BlastX Phantom" },
+      /* oni-phantom-v1 */ { id: "oni-phantom", name: "Oni Phantom" },
       { id: "recon-phantom", name: "Recon Phantom", family: "recon", swatch: "#d9cfb4", variant: "Base" },
       { id: "recon-phantom-red", name: "Recon Phantom", family: "recon", swatch: "#b8303a", variant: "Red Camo" },
       { id: "helix-phantom-purple", name: "Helix Phantom" },
@@ -70,6 +87,25 @@
           { id: id + "-mvp", name: "VCT 2026 Sigil", family, variant: label + " MVP" }
         ];
       }),
+      /* vct-2025-karambit-v1 */
+      ...[["standard","Standard","#d7c295"],["cn","CN","#a72c64"],["pacific","Pacific","#1ea7b8"],["americas","Americas","#c2402a"],["emea","EMEA","#87a06a"]].flatMap(([color, label, swatch]) => {
+        const family = "vct-2025-karambit";
+        const id = family + "-" + color;
+        return [
+          { id, name: "VCT 2025 Karambit", family, swatch, variant: label },
+          { id: id + "-mvp", name: "VCT 2025 Karambit", family, variant: label + " MVP" }
+        ];
+      }),
+      /* naru-kami-v1 */
+      { id: "naru-kami", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#2d6cff", variant: "Standard" },
+      { id: "naru-kami-purple", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#5b4bd6", variant: "Purple" },
+      { id: "naru-kami-white", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#d9e2f2", variant: "White" },
+      { id: "naru-kami-black", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#20232b", variant: "Black" },
+      /* prime-kunai-v1 */
+      { id: "prime-kunai", name: "Prime Kunai", family: "prime-kunai", swatch: "#4f63ff", variant: "Blue" },
+      { id: "prime-kunai-orange", name: "Prime Kunai", family: "prime-kunai", swatch: "#ff6a1f", variant: "Orange" },
+      { id: "prime-kunai-cyan", name: "Prime Kunai", family: "prime-kunai", swatch: "#17e3b0", variant: "Cyan" },
+      { id: "prime-kunai-yellow", name: "Prime Kunai", family: "prime-kunai", swatch: "#ffc21a", variant: "Yellow" },
       { id: "half-life-crowbar", name: "Half Life Crowbar" },
       { id: "damascus-karambit", name: "Champions 2021 Karambit", family: "champions-2021-karambit", variant: "Normal" },
       { id: "champions-2021-karambit-mvp", name: "Champions 2021 Karambit", family: "champions-2021-karambit", variant: "MVP" },

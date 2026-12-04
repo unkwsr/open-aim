@@ -229,7 +229,7 @@
     if (open) panelCode = open.closest(".al-wk-card[data-share-code]")?.dataset.shareCode || panelCode;
   }, true);
 
-  let artTop = null;
+  let artTop = null, topTries = 0; // tab-hiccup-v1: one onScreen try per sync (see sync)
   const onScreen = (el) => (el.checkVisibility ? el.checkVisibility({ contentVisibilityAuto: true }) : true);
 
   function paint(card, code) {
@@ -252,7 +252,10 @@
     // lobby-scroll-fast-v1: cards off screen are skipped by the browser (content-visibility: auto); reading a
     // position inside one forces it to be laid out (121 cards: ~210 ms on every page change). The picture sits at
     // the same place on every card, so it is measured once on a card that is on screen.
-    if (artTop === null && onScreen(art)) artTop = art.offsetTop;
+    // tab-hiccup-v1 (3 Dec 2026): in the Match lobby the game's cards are hidden, so no card was ever "on screen" and
+    // every card was checked, each check forcing a fresh layout after the previous card's style write (~220 ms on
+    // every page change). Now one try per sync.
+    if (artTop === null && topTries-- > 0 && onScreen(art)) artTop = art.offsetTop;
     const rankTop = `${Math.max(4, (artTop ?? 4) + 10)}px`;
     if (card.style.getPropertyValue("--es-rank-top") !== rankTop) card.style.setProperty("--es-rank-top", rankTop);
     let hero = card.querySelector(":scope > .es-rank-hero");
@@ -381,6 +384,7 @@
   function sync() {
     if (document.body.classList.contains("al-training-active")) return;
     const want = [];
+    topTries = 1;
     for (const card of document.querySelectorAll(".al-wk-card[data-share-code]:not(.al-wk-ad-card)")) {
       const code = card.dataset.shareCode;
       if (!cards.has(code)) want.push(code); else { paint(card, code); paintBack(card, code); paintNew(card, code); }
@@ -394,6 +398,13 @@
     if (!state || !ranks) return;
     const at = ranks.findIndex((r) => r.id === state.rank);
     const next = ranks[Math.min(ranks.length - 1, Math.max(0, at + dir))];
+    if (next) return setRank(code, next.id);
+  }
+
+  // match-lobby-v1: the Match lobby (match-lobby.js) picks a rank directly and reads the same state.
+  async function setRank(code, id) {
+    const state = cards.get(code);
+    const next = state && ranks && ranks.find((r) => r.id === id);
     if (!next || next.id === state.rank) return;
     const before = state.rank;
     state.rank = next.id;
@@ -410,6 +421,21 @@
     }
     document.querySelectorAll(`.al-wk-card[data-share-code="${CSS.escape(code)}"]`).forEach((c) => paint(c, code));
   }
+
+  window.__aimEnemyRank = {
+    get ranks() { return ranks; }, cards, set: setRank,
+    // Returns an error text, or "" when saved.
+    async rename(code, name) {
+      try {
+        const res = await fetch(`/api/local/drill-rename?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}`, { headers: { "X-Aim-Local": "1" }, cache: "no-store" });
+        const data = await res.json().catch(() => ({ error: "Not saved." }));
+        if (!res.ok || data.error) return data.error || "Not saved.";
+        renamed.set(code, data.name);
+        document.querySelectorAll(`.al-wk-card[data-share-code="${CSS.escape(code)}"]`).forEach((c) => paintRename(c, code));
+        return "";
+      } catch { return "Not saved."; }
+    },
+  };
 
   // The arrows sit on the card, which opens the drill on click: keep their clicks to themselves.
   const own = (e) => e.target.closest?.(".es-rank-arrow, .es-rename, .es-rename-box");

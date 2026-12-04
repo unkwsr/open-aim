@@ -1,0 +1,100 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_Boltsniper_Equip_Montage",
+      "GN_Core_Boltsniper_S0_Equip_Montage"
+    ],
+    "cues": [
+      [
+        0.198,
+        "Play_Wp_BoltSniper_Equip_Mvt_A_FP"
+      ],
+      [
+        0.425,
+        "Play_Wp_BoltSniper_Chg_Hnd_Up"
+      ],
+      [
+        0.692,
+        "Play_Wp_BoltSniper_Chg_Hnd_Back"
+      ],
+      [
+        1.04,
+        "Play_Wp_BoltSniper_Chg_Hnd_Fwd"
+      ],
+      [
+        1.344,
+        "Play_Wp_BoltSniper_Chg_Hnd_Down"
+      ],
+      [
+        1.517,
+        "Play_Wp_BoltSniper_Equip_Mvt_B_FP"
+      ],
+      [
+        1.887,
+        "Play_Wp_BoltSniper_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.173,
+    "peak": 0.342
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_Boltsniper_Reload_Montage",
+      "GN_Core_Boltsniper_S0_Reload_Montage"
+    ],
+    "cues": [
+      [
+        0.21,
+        "Play_Wp_BoltSniper_Reload_Mvt_A_FP"
+      ],
+      [
+        0.803,
+        "Play_Wp_BoltSniper_Magazine_Grab_FP"
+      ],
+      [
+        1.038,
+        "Play_Wp_BoltSniper_Magazine_Out"
+      ],
+      [
+        1.595,
+        "Play_Wp_BoltSniper_Mag_Hit_Magwell_FP"
+      ],
+      [
+        1.948,
+        "Play_Wp_BoltSniper_Magazine_In"
+      ],
+      [
+        2.309,
+        "Play_Wp_BoltSniper_Reload_Mvt_B_FP"
+      ],
+      [
+        2.626,
+        "Play_Wp_BoltSniper_Grab_FP"
+      ],
+      [
+        2.769,
+        "Play_Wp_BoltSniper_Chg_Hnd_Up"
+      ],
+      [
+        2.856,
+        "Play_Wp_BoltSniper_Chg_Hnd_Back"
+      ],
+      [
+        3.16,
+        "Play_Wp_BoltSniper_Chg_Hnd_Fwd"
+      ],
+      [
+        3.406,
+        "Play_Wp_BoltSniper_Chg_Hnd_Down"
+      ],
+      [
+        3.644,
+        "Play_Wp_BoltSniper_Reload_Mvt_C_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 3.982,
+    "peak": 0.381
+  }
+}

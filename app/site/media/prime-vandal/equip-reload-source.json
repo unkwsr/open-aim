@@ -1,0 +1,71 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_HypeBeast_Tier1_Equip_Montage"
+    ],
+    "cues": [
+      [
+        0.0191,
+        "Play_Wp_AK47_HypeBeast_Equip_A"
+      ],
+      [
+        0.3176,
+        "Play_Wp_AK47_HypeBeast_Equip_B"
+      ],
+      [
+        0.4029,
+        "Play_Wp_AK47_HypeBeast_Equip_C"
+      ],
+      [
+        0.6702,
+        "Play_Wp_AK47_HypeBeast_Equip_D"
+      ],
+      [
+        1.01,
+        "Play_Wp_AK47_HypeBeast_Equip_E"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.213,
+    "peak": 0.343
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_HypeBeast_Reload_Montage",
+      "GN_Core_AK_HypeBeast_Reload_Montage"
+    ],
+    "cues": [
+      [
+        0.0,
+        "Play_Wp_AK47_HypeBeast_Reload_A"
+      ],
+      [
+        0.1686,
+        "Play_Wp_AK47_HypeBeast_Reload_B"
+      ],
+      [
+        0.4046,
+        "Play_Wp_AK47_HypeBeast_Reload_C"
+      ],
+      [
+        0.6069,
+        "Play_Wp_AK47_HypeBeast_Reload_D"
+      ],
+      [
+        0.8938,
+        "Play_Wp_AK47_HypeBeast_Reload_E"
+      ],
+      [
+        1.1872,
+        "Play_Wp_AK47_HypeBeast_Reload_F"
+      ],
+      [
+        1.756,
+        "Play_Wp_AK47_HypeBeast_Reload_G"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.283,
+    "peak": 0.322
+  }
+}

@@ -117,6 +117,15 @@ function validTrack(t) {
   return t && Number.isFinite(t.hz) && t.hz > 0 && Number.isFinite(t.secs) && Array.isArray(t.p) && t.p.length >= 6 && t.p.length % 6 === 0 && t.p.every(Number.isFinite);
 }
 
+// copycat-record-ms-v1 (2 Dec 2026): runs recorded since then carry m (4 numbers per sample of p: movement state, its
+// age, look, move direction) and agent; kept when valid, dropped otherwise (the run still plays, without them).
+function movesOf(t) {
+  const out = {};
+  if (Array.isArray(t.m) && t.m.length === (t.p.length / 6) * 4 && t.m.every(Number.isFinite)) out.m = t.m;
+  if (typeof t.agent === "string" && /^[a-z]{1,16}$/.test(t.agent)) out.agent = t.agent;
+  return out;
+}
+
 function runList() {
   if (!fs.existsSync(runsDir())) return [];
   return fs.readdirSync(runsDir())
@@ -128,7 +137,7 @@ function runList() {
 
 function runSave({ name, place, track }) {
   if (!validTrack(track)) throw new Error("That isn't a recorded run.");
-  const run = { id: crypto.randomBytes(8).toString("hex"), name: runName(name), place: String(place || "range"), created: now(), track: { hz: track.hz, secs: track.secs, p: track.p } };
+  const run = { id: crypto.randomBytes(8).toString("hex"), name: runName(name), place: String(place || "range"), created: now(), track: { hz: track.hz, secs: track.secs, p: track.p, ...movesOf(track) } };
   fs.mkdirSync(runsDir(), { recursive: true });
   fs.writeFileSync(runFile(run.id), JSON.stringify(run));
   return run;

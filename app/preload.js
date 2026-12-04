@@ -27,6 +27,17 @@ try {
   }
 } catch (error) { console.warn("New player defaults:", error); }
 
+// focus-guard-v1 (focus-guard.js): tell the main process when the mouse is locked to the game (a round) and when
+// Alt / Windows / Ctrl+Shift+Esc is pressed, so your own Alt+Tab or Windows key is never undone. Ctrl alone (crouch)
+// does not count.
+try {
+  const lockSend = () => ipcRenderer.send("aim:focus-guard", { t: "lock", on: !!document.pointerLockElement });
+  document.addEventListener("pointerlockchange", lockSend, true);
+  addEventListener("keydown", (e) => {
+    if (e.key === "Alt" || e.key === "Meta" || e.key === "OS" || e.altKey || e.metaKey || (e.key === "Escape" && e.ctrlKey)) ipcRenderer.send("aim:focus-guard", { t: "mod" });
+  }, true);
+} catch (error) { console.warn("Focus guard:", error); }
+
 contextBridge.exposeInMainWorld("__aimDesktop", {
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
   updates: {
@@ -92,7 +103,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     refresh: () => ipcRenderer.invoke("aim:workshop:refresh"),
     submitScore: (code, round) => ipcRenderer.invoke("aim:workshop:submitScore", code, round),
     setCover: (code, image, type) => ipcRenderer.invoke("aim:workshop:cover", code, image, type),
-    publish: (code) => ipcRenderer.invoke("aim:workshop:publish", code),
+    publish: (code, form) => ipcRenderer.invoke("aim:workshop:publish", code, form ?? null),
     own: (code, action, value) => ipcRenderer.invoke("aim:workshop:own", code, action, value ?? null),
     pending: () => ipcRenderer.invoke("aim:workshop:pending"),
     moderate: (code, action) => ipcRenderer.invoke("aim:workshop:moderate", code, action),
@@ -102,6 +113,8 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     banned: () => ipcRenderer.invoke("aim:workshop:banned"),
     unban: (accountId) => ipcRenderer.invoke("aim:workshop:unban", accountId),
     preview: (code) => ipcRenderer.invoke("aim:workshop:preview", code),
+    download: (code, on) => ipcRenderer.invoke("aim:workshop:download", code, on), // workshop-download-v1
+    downloads: () => ipcRenderer.invoke("aim:workshop:downloads"),
     onAuth: (callback) => {
       const listener = (_event, result) => callback(result);
       ipcRenderer.on("aim:workshop:auth", listener);
@@ -142,6 +155,7 @@ webFrame.executeJavaScript(`(() => {
     version: info.version,
     vsync: info.vsync,
     vsyncSaved: info.vsyncSaved,
+    installed: info.installed === true,
     displays: info.displays,
     setVsync(on) { this.vsyncSaved = on === true; window.__aimDesktop.setVsync(on === true); },
     restart() { window.__aimDesktop.restart(); },

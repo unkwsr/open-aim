@@ -5549,13 +5549,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "move",
        "resumeDelay": [
@@ -5972,13 +5972,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -6065,13 +6065,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -6492,13 +6492,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -6908,13 +6908,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -7369,13 +7369,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -7686,13 +7686,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -8246,13 +8246,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -8662,13 +8662,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -9078,13 +9078,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -9494,13 +9494,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -9910,13 +9910,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -10434,13 +10434,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -10850,13 +10850,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -11284,13 +11284,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -11700,13 +11700,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -12116,13 +12116,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -12532,13 +12532,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13020,13 +13020,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13080,13 +13080,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13140,13 +13140,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13200,13 +13200,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13260,13 +13260,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13320,13 +13320,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13380,13 +13380,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13440,13 +13440,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13500,13 +13500,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13560,13 +13560,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13620,13 +13620,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13680,13 +13680,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13740,13 +13740,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13800,13 +13800,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13860,13 +13860,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
@@ -13920,13 +13920,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.34,
-        0.44
+        0.5,
+        0.62
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 2.8,
+       "aimErrorDeg": 4.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [

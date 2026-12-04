@@ -1,5 +1,5 @@
 // Primitive player fields survive snapshots, checkpoints and deterministic replay.
-const sidearms=new Set(['classic','shorty','frenzy','ghost','sheriff','headhunter']);
+const sidearms=new Set(['classic','shorty','frenzy','ghost','bandit','sheriff','headhunter']);
 export const weaponSlot=weapon=>sidearms.has(weapon)?'secondary':'primary';
 export const loadoutFields=['slotPrimary','slotSecondary','slotPrimaryAmmo','slotSecondaryAmmo','slotActive'];
 export function createWeaponLoadout(player,initial,spec){

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1014" viewBox="0 0 1920 1014" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x2="1" y2="1"><stop stop-color="#08131d"/><stop offset=".58" stop-color="#0c1822"/><stop offset="1" stop-color="#070d14"/></linearGradient>
+    <pattern id="g" width="73.8" height="73.8" patternUnits="userSpaceOnUse"><path d="M73.8 0H0V73.8" fill="none" stroke="#83afbd" stroke-opacity=".08"/></pattern>
+    <radialGradient id="w"><stop stop-color="#b73349" stop-opacity=".25"/><stop offset="1" stop-color="#b73349" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ln" x1="0" x2="1"><stop stop-color="#ff6878" stop-opacity=".1"/><stop offset=".6" stop-color="#ff6878" stop-opacity=".8"/><stop offset="1" stop-color="#ff6878"/></linearGradient>
+  </defs>
+  <rect width="1920" height="1014" fill="url(#base)"/>
+  <rect width="1920" height="1014" fill="url(#g)"/>
+  <ellipse cx="1300" cy="470" rx="620" ry="480" fill="url(#w)"/>
+  <circle cx="1300" cy="470" r="300" fill="none" stroke="#8bcbd7" stroke-opacity=".12" stroke-width="2"/>
+  <circle cx="1300" cy="470" r="330" fill="none" stroke="#ff6878" stroke-opacity=".12" stroke-width="1.5" stroke-dasharray="6 14"/>
+  <path d="M1000 470 A300 300 0 1 1 1300 770" fill="none" stroke="url(#ln)" stroke-width="7"/>
+  <path d="M1300 770 l34 -22 v44z" fill="#ff6878"/>
+  <g font-family="Bahnschrift, DIN, Segoe UI, sans-serif" font-weight="700" font-size="44" text-anchor="middle">
+    <g transform="translate(1000 470)"><rect x="-46" y="-46" width="92" height="92" fill="#0b1520" stroke="#8bcbd7" stroke-opacity=".45" stroke-width="3"/><text y="15" fill="#8bcbd7">01</text></g>
+    <g transform="translate(1300 170)"><rect x="-46" y="-46" width="92" height="92" fill="#0b1520" stroke="#8bcbd7" stroke-opacity=".45" stroke-width="3"/><text y="15" fill="#8bcbd7">02</text></g>
+    <g transform="translate(1600 470)"><rect x="-46" y="-46" width="92" height="92" fill="#0b1520" stroke="#ff7483" stroke-opacity="1" stroke-width="3"/><text y="15" fill="#fff">03</text></g>
+    <g transform="translate(1300 770)"><path d="M-56 -56h112v112h-112z" fill="#ff4655"/><path d="M-14 -24 L22 0 L-14 24Z" fill="#fff"/></g>
+  </g>
+  <text x="1300" y="492" font-family="Bahnschrift, Segoe UI, sans-serif" font-weight="700" font-size="64" text-anchor="middle" fill="#fff" fill-opacity=".12">×3</text>
+  <g fill="none" stroke="#ff7785" stroke-opacity=".32" stroke-width="5"><path d="M640 200h66M640 200v66"/><path d="M1860 880h-66M1860 880v-66"/></g>
+  <path d="M0 1012H460M1500 2H1920" stroke="#ff7785" stroke-opacity=".2" stroke-width="2"/>
+</svg>

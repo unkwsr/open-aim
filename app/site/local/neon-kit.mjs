@@ -18,9 +18,14 @@ export function neonRules(rules) {
 // Which agent the player picked in the lobby (lobby-bar.js); an explicit option wins (tests).
 export function pickedAgent(option) {
   // chamber-kit-v1: Chamber added 13 Nov 2026 (site/local/chamber-kit.mjs).
-  if (option === 'neon' || option === 'jett' || option === 'chamber') return option;
-  try { const v = globalThis.localStorage?.getItem('aim-agent'); return v === 'neon' || v === 'chamber' ? v : 'jett'; } catch { return 'jett'; }
+  // reyna-pick-v1: Reyna (Devour / Dismiss / Empress, site/local/reyna-kit.mjs) selectable 26 Nov 2026.
+  // iso-double-tap-v1: Iso (Double Tap only, site/local/iso-kit.mjs) selectable 28 Nov 2026.
+  if (option === 'neon' || option === 'jett' || option === 'chamber' || option === 'reyna' || option === 'iso' || option === 'raze'/* raze-kit-v1 */) return option;
+  try { const v = globalThis.localStorage?.getItem('aim-agent'); return v === 'neon' || v === 'chamber' || v === 'reyna' || v === 'iso' || v === 'raze' ? v : 'jett'; } catch { return 'jett'; }
 }
+
+// High Gear has the hands: out, or still being put away.
+export const neonHolstered = p => p.neOn === 1 || p.neOff !== undefined;
 
 // One tick, before movement. edges.neonE: E was pressed this tick.
 // p: neOn 1 while High Gear is out, neAt tick it came out, neOff tick the gun is back after putting it
@@ -43,8 +48,8 @@ export function stepNeon(p, rules, tick, dt, input, edges) {
     if (p.neOn === 1) putAway();
     else if (p.neSlide === undefined) { p.neOn = 1; p.neAt = tick; delete p.neOff; }
   }
-  // Firing puts High Gear away; the gun is back after the unequip time.
-  if (p.neOn === 1 && input.fire) putAway();
+  // Firing or switching weapons (edges.neonHolster) puts High Gear away; the gun is back after the unequip time.
+  if (p.neOn === 1 && (input.fire || edges.neonHolster)) putAway();
   const sprinting = p.neOn === 1 && tick - p.neAt >= ticks(T.equipSeconds);
   // Like Valorant: the slide is on alt fire (right-click, edges.neonSlide) while High Gear is out, not crouch.
   if (edges.neonSlide && p.neOn === 1) p.neBuf = tick;
@@ -65,7 +70,7 @@ export function stepNeon(p, rules, tick, dt, input, edges) {
     } else delete p.neSlide;
   }
   if (p.neOff !== undefined && tick >= p.neOff) delete p.neOff;
-  const holstered = p.neOn === 1 || p.neOff !== undefined;
+  const holstered = neonHolstered(p);
   if (holstered && input.fire) input = { ...input, fire: false };
   let runSpeed;
   if (p.neOn === 1 && tick - p.neAt >= ticks(T.equipSeconds)) { speed = T.sprintSpeed; runSpeed = T.unarmedRunSpeed * T.sprintSpeed; }
@@ -75,7 +80,7 @@ export function stepNeon(p, rules, tick, dt, input, edges) {
 export function neonSnapshot(p, rules, tick, dt) {
   const sprinting = p.neOn === 1 && tick - p.neAt >= Math.round(neonTuning.equipSeconds / dt);
   // equipAt / awayAt: seconds (tick * dt) High Gear came out / was put away, for the first-person arms.
-  return { highGear: p.neOn === 1, sprinting, sliding: p.neSlide !== undefined, holstered: p.neOn === 1 || p.neOff !== undefined, slideAge: p.neSlide === undefined ? null : tick - p.neSlide,
+  return { highGear: p.neOn === 1, sprinting, sliding: p.neSlide !== undefined, holstered: neonHolstered(p), slideAge: p.neSlide === undefined ? null : tick - p.neSlide,
     equipAt: p.neAt === undefined ? null : p.neAt * dt, awayAt: p.neAwayAt === undefined ? null : p.neAwayAt * dt, unequipSeconds: neonTuning.unequipSeconds,
     // jumpAt / landAt: seconds she last left / touched the ground; crouchAt: last crouch press; crouching: held.
     // A ground change from this tick's movement is only stored on the next step: count it now.
@@ -83,4 +88,12 @@ export function neonSnapshot(p, rules, tick, dt) {
     jumpAt: p.grounded !== true && p.neGround === 1 ? tick * dt : p.neJumpAt === undefined ? null : p.neJumpAt * dt,
     landAt: p.grounded === true && p.neGround === 0 ? tick * dt : p.neLandAt === undefined ? null : p.neLandAt * dt,
     crouching: p.neCrouch === 1 && p.neSlide === undefined, crouchAt: p.neCrouchAt === undefined ? null : p.neCrouchAt * dt };
+}
+
+// match-valorant-v1 (2 Dec 2026): Buff_Sprinter_CrouchSlide FiringErrorModifier (Multiplicitive, FloatCurve over the buff's
+// time: 0 s x0.5 -> 0.6 s x0.2): your shot spread while sliding. Applied by the sim to firing + movement spread.
+export function neonSlideError(p, tick, dt) {
+  if (p.neSlide === undefined) return 1;
+  const u = Math.min(1, Math.max(0, (tick - p.neSlide) * dt / .6));
+  return .5 + (.2 - .5) * u;
 }

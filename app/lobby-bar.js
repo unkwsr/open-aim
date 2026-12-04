@@ -7,7 +7,7 @@
   if (window.__aimLobbyBar) return;
   window.__aimLobbyBar = true;
 
-  const SHORT_LABELS = { favorites: "Favorites", "open-studio": "Creator", "open-studio-guide": "Manual" };
+  const SHORT_LABELS = { favorites: "Favorites", "open-studio-guide": "Manual" };
   const GAUGE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>';
 
   const SENS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
@@ -223,8 +223,28 @@
     bar.dataset.sig = signature;
     bar.textContent = "";
 
+    // match-lobby-v1: Sens tools and Backups sit in one named Tools menu. bar-icons-v1: Favorites and Updates are icons left of it.
+    const tools = document.createElement("div");
+    tools.className = "es-tools";
+    const toolsButton = document.createElement("button");
+    toolsButton.type = "button";
+    toolsButton.className = "es-bar-btn es-tools-btn";
+    toolsButton.setAttribute("aria-expanded", "false");
+    toolsButton.innerHTML = '<span>Tools</span><i class="es-ml-chev"></i>';
+    const toolsMenu = document.createElement("div");
+    toolsMenu.className = "es-tools-menu";
+    toolsMenu.hidden = true;
+    const showTools = (on) => { toolsMenu.hidden = !on; toolsButton.setAttribute("aria-expanded", String(on)); };
+    toolsButton.addEventListener("click", (event) => { event.stopPropagation(); showTools(toolsMenu.hidden); });
+    toolsMenu.addEventListener("click", () => showTools(false));
+    document.addEventListener("pointerdown", (event) => { if (!toolsMenu.hidden && !tools.contains(event.target)) showTools(false); }, true);
+    tools.addEventListener("keydown", (event) => { if (event.key === "Escape") { showTools(false); toolsButton.focus(); } });
+    tools.append(toolsButton, toolsMenu);
+    bar.appendChild(tools);
+
     items.forEach((item, index) => {
       const key = itemKey(item, index);
+      if (key === "open-studio") return; // lobby-create-v1: the Creator is "Create" in the map picker (match-lobby.js)
       const label = item.textContent.trim();
       const button = document.createElement("button");
       button.type = "button";
@@ -236,12 +256,11 @@
       labelSpan.textContent = SHORT_LABELS[key] || label;
       button.appendChild(labelSpan);
       button.addEventListener("click", () => {
-        // Creator opens the Studio (studio/), which replaces the site's editor.
-        if (key === "open-studio") return location.assign("/studio/");
         const liveItem = sidebarItems().find((candidate, candidateIndex) => itemKey(candidate, candidateIndex) === key);
         if (liveItem) liveItem.click();
       });
-      bar.appendChild(button);
+      if (key === "favorites") bar.insertBefore(button, tools);
+      else toolsMenu.appendChild(button);
     });
 
     // The FPS counter is set in Settings > Performance counter (Off / On / On + details).
@@ -262,7 +281,7 @@
       labelSpan.textContent = label;
       button.appendChild(labelSpan);
       button.addEventListener("click", () => window.__aimTools?.[toolMethod]());
-      bar.appendChild(button);
+      toolsMenu.appendChild(button);
     }
 
     // Check for updates (release-updates-ui.js), in the installed and portable apps.
@@ -276,7 +295,7 @@
       labelSpan.textContent = "Updates";
       button.appendChild(labelSpan);
       button.addEventListener("click", () => window.__aimReleaseUpdates?.open());
-      bar.appendChild(button);
+      bar.insertBefore(button, tools);
     }
 
     bar.appendChild(accountControl());

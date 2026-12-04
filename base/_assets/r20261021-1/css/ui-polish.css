@@ -108,7 +108,7 @@ html[data-aim-local] .pw-dchips {
 }
 
 html[data-aim-local] .pw-dchips::before {
-  content: "Độ khó";
+  content: "Difficulty";
   flex: none;
   padding: 0 8px 0 4px;
   color: var(--aim-difficulty);
@@ -118,7 +118,6 @@ html[data-aim-local] .pw-dchips::before {
   text-transform: uppercase;
 }
 
-html[data-aim-local][lang="en"] .pw-dchips::before { content: "Difficulty"; }
 
 html[data-aim-local] .pw-dchips button {
   display: inline-flex !important;
@@ -398,4 +397,21 @@ html[data-aim-local].am-page :is(.desktop-download,.al-desktop-download,.am-down
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* settings-focus-v1 (4 Dec 2026): Tab focus in Settings (page and in-round window) shows ONE outline.
+   The site-wide ring above sits 3px outside the element, so key boxes and buttons that already have a
+   border showed two boxes, and the in-round window itself got a red frame. Here the focused control's own
+   border turns red instead, and the row under the mouse stops lighting up while you move with Tab. */
+html[data-aim-local] .hall-dialog:focus-visible,
+html[data-aim-local] :is(.st-view,.hall-dialog,.hall-portal) :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
+  outline: none !important;
+}
+html[data-aim-local] :is(.st-view,.hall-dialog,.hall-portal) :is(button,a,summary):focus-visible {
+  border-color: var(--h-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--h-accent) !important;
+}
+html[data-aim-local] :is(.st-view,.hall-dialog,.hall-portal):has(:focus-visible) .hall-field:hover:not(:focus-within) {
+  background: transparent !important;
+  box-shadow: none !important;
 }

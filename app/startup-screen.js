@@ -91,7 +91,7 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
   let launching = fromCreatorPlay || (onLobby && /[?&]pw=/.test(location.search));
   try { if (onLobby && sessionStorage.getItem("review-play")) launching = true; } catch {}
 
-  const MAPS = [["ascent", "Ascent"], ["bonsai", "Split"], ["duality", "Bind"], ["jam", "Lotus"], ["juliett", "Sunset"], ["pitt", "Pearl"], ["plummet", "Abyss"], ["port", "Icebox"], ["rook", "Corrode"], ["triad", "Haven"]];
+  const MAPS = [["ascent", "Ascent"], ["bonsai", "Split"], ["canyon", "Fracture"], ["duality", "Bind"], ["jam", "Lotus"], ["juliett", "Sunset"], ["pitt", "Pearl"], ["plummet", "Abyss"], ["port", "Icebox"], ["rook", "Corrode"], ["triad", "Haven"]];
   const AGENTS = ["astra", "breach", "brimstone", "chamber", "clove", "cypher", "deadlock", "fade", "gekko", "harbor", "iso", "jett", "kayo", "killjoy", "miks", "neon", "omen", "phoenix", "raze", "reyna", "sage", "skye", "sova", "tejo", "veto", "viper", "vyse", "waylay", "yoru"];
   const cover = (m) => `/local/loading/maps/${m}.cover.webp`;
   const art = (a) => `/local/loading/agents/${a === "kayo" ? "kay-o" : a}.webp`;

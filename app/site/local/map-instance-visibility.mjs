@@ -9,9 +9,15 @@ function sphereScale(e){
  const ab=Math.abs(e[0]*e[4]+e[1]*e[5]+e[2]*e[6]),ac=Math.abs(e[0]*e[8]+e[1]*e[9]+e[2]*e[10]),bc=Math.abs(e[4]*e[8]+e[5]*e[9]+e[6]*e[10]);
  return Math.sqrt(Math.max(a+ab+ac,b+ab+bc,c+ac+bc));
 }
+// instance-reuse-v1 (24 Nov 2026): the game re-clones the map at every round start. New compact buffers were never
+// warmed (prewarm runs only at map load), so instance culling stopped after the first round. Released compact
+// buffers are now kept per source geometry and handed, already uploaded and warmed, to the next clone of the same map.
+const spare=new Map();// source geometry -> {geometry,matrix,color,owned,keys,count,mapName}
+function disposeSpare(e){e.geometry.attributes=e.owned;e.geometry.index=null;e.geometry.dispose();}
 export function prepareMapInstances(map){
  if(!map?.name?.startsWith('map:'))return[];
  map.updateMatrixWorld(true);const states=[];
+ for(const [g,e]of spare)if(e.mapName!==map.name){disposeSpare(e);spare.delete(g);}
  for(const object of map.children){
   const g=object.geometry,m=object.material;
   if(!object.isInstancedMesh||object.matrixAutoUpdate||object.count<2||object.isSkinnedMesh||object.morphTexture||!Array.isArray(object.userData?.alInstanceNames)||!g||g.isInstancedBufferGeometry||Array.isArray(m)||m.transparent||m.isShaderMaterial||m.displacementMap||!defaultHook(object,'onBeforeRender')||!defaultHook(object,'onAfterRender')||!defaultHook(m,'onBeforeRender')||String(m.onBeforeCompile).includes('gl_InstanceID')||Object.values(g.morphAttributes??{}).some(a=>a.length))continue;
@@ -20,20 +26,28 @@ export function prepareMapInstances(map){
   if(m.transmission>0||object.instanceMatrix.meshPerAttribute!==1||object.instanceMatrix.count<object.count||object.instanceColor&&(object.instanceColor.meshPerAttribute!==1||object.instanceColor.count<object.count))continue;
   if(!g.boundingSphere)g.computeBoundingSphere();if(!g.boundingSphere||!Number.isFinite(g.boundingSphere.radius))continue;
   if(!object.boundingSphere)object.computeBoundingSphere();
-  const geometry=new g.constructor();for(const [key,a]of attributes)geometry.setAttribute(key,a);
-  geometry.setIndex(g.index);for(const group of g.groups)geometry.addGroup(group.start,group.count,group.materialIndex);
-  geometry.setDrawRange(g.drawRange.start,g.drawRange.count);geometry.boundingSphere=g.boundingSphere.clone();geometry.boundingBox=g.boundingBox?.clone()??null;
-  const matrix=object.instanceMatrix.clone(),color=object.instanceColor?.clone()??null,streams=[{source:object.instanceMatrix,target:matrix}];
-  if(color)streams.push({source:object.instanceColor,target:color});
-  const owned={};for(const [key,a]of attributes)if(a.isInstancedBufferAttribute){const target=a.clone();geometry.setAttribute(key,target);streams.push({source:a,target});owned[key]=target;}
-  for(const {target}of streams)target.setUsage(35048); // DYNAMIC_DRAW; only changed selections upload.
+  const keys=attributes.map(([key])=>key).join(','),kept=spare.get(g);spare.delete(g);
+  const reuse=kept&&kept.count===object.count&&kept.keys===keys&&!!kept.color===!!object.instanceColor&&kept.matrix.array.length===object.instanceMatrix.array.length&&(!kept.color||kept.color.array.length===object.instanceColor.array.length);
+  if(kept&&!reuse)disposeSpare(kept);
+  let geometry,matrix,color,owned;
+  if(reuse){({geometry,matrix,color}=kept);owned=kept.owned;}
+  else{
+   geometry=new g.constructor();for(const [key,a]of attributes)geometry.setAttribute(key,a);
+   geometry.setIndex(g.index);for(const group of g.groups)geometry.addGroup(group.start,group.count,group.materialIndex);
+   geometry.setDrawRange(g.drawRange.start,g.drawRange.count);geometry.boundingSphere=g.boundingSphere.clone();geometry.boundingBox=g.boundingBox?.clone()??null;
+   matrix=object.instanceMatrix.clone();color=object.instanceColor?.clone()??null;owned={};
+   for(const [key,a]of attributes)if(a.isInstancedBufferAttribute){const target=a.clone();geometry.setAttribute(key,target);owned[key]=target;}
+  }
+  const streams=[{source:object.instanceMatrix,target:matrix}];if(color)streams.push({source:object.instanceColor,target:color});
+  for(const [key,a]of attributes)if(a.isInstancedBufferAttribute)streams.push({source:a,target:owned[key]});
+  if(!reuse)for(const {target}of streams)target.setUsage(35048); // DYNAMIC_DRAW; only changed selections upload.
   // Also release object-owned instance buffers through the renderer's geometry
   // disposal path, without releasing any shared position/UV/index buffers.
-  owned.__aimInstanceMatrix=matrix;if(color)owned.__aimInstanceColor=color;
+  if(!reuse){owned.__aimInstanceMatrix=matrix;if(color)owned.__aimInstanceColor=color;}
   const bounds=new Float64Array(object.count*4),transform=object.matrixWorld.clone(),sphere=g.boundingSphere.clone();
-  let finite=true;for(let i=0;i<object.count;i++){object.getMatrixAt(i,transform);transform.premultiply(object.matrixWorld);const e=transform.elements;if(e[3]!==0||e[7]!==0||e[11]!==0||e[15]!==1){finite=false;break;}sphere.copy(g.boundingSphere).applyMatrix4(transform);const radius=g.boundingSphere.radius*sphereScale(e)+.03;if(![sphere.center.x,sphere.center.y,sphere.center.z,radius].every(Number.isFinite)){finite=false;break;}bounds.set([sphere.center.x,sphere.center.y,sphere.center.z,radius],i*4);}if(!finite){geometry.dispose();continue;}
+  let finite=true;for(let i=0;i<object.count;i++){object.getMatrixAt(i,transform);transform.premultiply(object.matrixWorld);const e=transform.elements;if(e[3]!==0||e[7]!==0||e[11]!==0||e[15]!==1){finite=false;break;}sphere.copy(g.boundingSphere).applyMatrix4(transform);const radius=g.boundingSphere.radius*sphereScale(e)+.03;if(![sphere.center.x,sphere.center.y,sphere.center.z,radius].every(Number.isFinite)){finite=false;break;}bounds.set([sphere.center.x,sphere.center.y,sphere.center.z,radius],i*4);}if(!finite){geometry.attributes=owned;geometry.index=null;geometry.dispose();continue;}
   const ancestors=[];for(let p=object;p;p=p.parent)ancestors.push({node:p,position:p.position.clone(),quaternion:p.quaternion.clone(),scale:p.scale.clone(),matrix:Float64Array.from(p.matrix.elements)});
-  states.push({object,source:g,geometry,material:m,materialVersion:m.version,compile:m.onBeforeCompile,attributes,versions:attributes.map(([,a])=>attributeVersion(a)),groups:g.groups.map(g=>({...g})),index:g.index,indexVersion:g.index?.version,count:object.count,matrix:object.instanceMatrix,matrixVersion:object.instanceMatrix.version,color:object.instanceColor,colorVersion:object.instanceColor?.version,world:Float64Array.from(object.matrixWorld.elements),ancestors,drawStart:g.drawRange.start,drawCount:g.drawRange.count,bounds,streams,owned,selected:new Int32Array(object.count).fill(-1),selectedCount:object.count,epoch:-1,warmed:false});
+  states.push({object,source:g,geometry,material:m,materialVersion:m.version,compile:m.onBeforeCompile,attributes,versions:attributes.map(([,a])=>attributeVersion(a)),groups:g.groups.map(g=>({...g})),index:g.index,indexVersion:g.index?.version,count:object.count,matrix:object.instanceMatrix,matrixVersion:object.instanceMatrix.version,color:object.instanceColor,colorVersion:object.instanceColor?.version,world:Float64Array.from(object.matrixWorld.elements),ancestors,drawStart:g.drawRange.start,drawCount:g.drawRange.count,bounds,streams,owned,selected:new Int32Array(object.count).fill(-1),selectedCount:object.count,epoch:-1,warmed:!!reuse,keys,mapName:map.name});
  }
  return states;
 }
@@ -46,11 +60,16 @@ export function instanceStateValid(s){
  for(let i=0;i<16;i++)if(o.matrixWorld.elements[i]!==s.world[i])return false;
  return true;
 }
-export function selectMapInstances(s,planes,lengths){
- let count=0,changed=false;
+// tiny-cull-v1 (24 Nov 2026): tiny = {x,y,z,scale} skips instances under TINY_PX on screen (back at TINY_BACK_PX, no flicker).
+const TINY_PX=5,TINY_BACK_PX=6.5;
+// object-pvs-v1: pvs = Uint8Array per instance (1 = not visible from the camera's PVS cell, map-object-pvs.mjs) or null.
+export function selectMapInstances(s,planes,lengths,tiny=null,pvs=null){
+ let count=0,changed=false;s.tinyHidden=0;s.pvsHidden=0;const flags=tiny?(s.tinyFlags??(s.tinyFlags=new Uint8Array(s.count))):null;
  for(let i=0;i<s.count;i++){
   const b=i*4,x=s.bounds[b],y=s.bounds[b+1],z=s.bounds[b+2],radius=s.bounds[b+3];let visible=true;
-  for(let p=0;p<24;p+=4)if(planes[p]*x+planes[p+1]*y+planes[p+2]*z+planes[p+3]<-radius*lengths[p>>2]){visible=false;break;}
+  if(pvs?.[i]){visible=false;s.pvsHidden++;}
+  else if(flags){const px=radius*tiny.scale/Math.max(.1,Math.hypot(x-tiny.x,y-tiny.y,z-tiny.z)-radius),small=flags[i]?px<TINY_BACK_PX:px<TINY_PX;flags[i]=small?1:0;if(small){visible=false;s.tinyHidden++;}}
+  if(visible)for(let p=0;p<24;p+=4)if(planes[p]*x+planes[p+1]*y+planes[p+2]*z+planes[p+3]<-radius*lengths[p>>2]){visible=false;break;}
   if(visible){if(s.selected[count]!==i){s.selected[count]=i;changed=true;}count++;}
  }
  changed||=count!==s.selectedCount;s.selectedCount=count;
@@ -62,12 +81,17 @@ function install(s,full=false){
  o.geometry=s.geometry;o.instanceMatrix=s.streams[0].target;o.instanceColor=s.color?s.streams[1].target:null;o.count=full?s.count:s.selectedCount;
 }
 function restore(s){const o=s.object;o.geometry=s.source;o.instanceMatrix=s.matrix;o.instanceColor=s.color;o.count=s.count;}
-export function releaseMapInstances(states){for(const s of states){s.geometry.attributes=s.owned;s.geometry.index=null;s.geometry.dispose();}}
+// keep=true (round restart): hand warmed buffers to the next clone of the same map instead of deleting them.
+export function releaseMapInstances(states,keep=false){for(const s of states){
+ if(keep&&s.warmed&&!spare.has(s.source)){spare.set(s.source,{geometry:s.geometry,matrix:s.streams[0].target,color:s.color?s.streams[1].target:null,owned:s.owned,keys:s.keys,count:s.count,mapName:s.mapName});continue;}
+ disposeSpare({geometry:s.geometry,owned:s.owned});
+}}
+export function releaseSpareMapInstances(){for(const e of spare.values())disposeSpare(e);spare.clear();}
 export function attachMapInstanceVisibility(stage){
  const original={setMapVisual:stage.setMapVisual,render:stage.render,prewarm:stage.prewarm,dispose:stage.dispose};
- const view=stage.camera.projectionMatrix.clone(),last=new Float64Array(16),planes=new Float64Array(24),lengths=new Float64Array(6);let states=[],enabled=true,epoch=0,depth=0;const passes=[];
- const stats={enabled:true,batches:0,hiddenInstances:0,candidateSkippedTriangles:0};
- stage.setMapVisual=function(map){releaseMapInstances(states);states=[];const result=original.setMapVisual.call(stage,map);states=prepareMapInstances(map);stats.batches=states.length;return result;};
+ const view=stage.camera.projectionMatrix.clone(),last=new Float64Array(16),planes=new Float64Array(24),lengths=new Float64Array(6);let states=[],enabled=true,tiny=false,epoch=0,depth=0;const passes=[];
+ const stats={enabled:true,tiny:false,batches:0,hiddenInstances:0,tinyInstances:0,pvsInstances:0,candidateSkippedTriangles:0},eye={x:0,y:0,z:0,scale:0};let pvsGeneration=-1;
+ stage.setMapVisual=function(map){releaseMapInstances(states,true);states=[];const result=original.setMapVisual.call(stage,map);states=prepareMapInstances(map);stats.batches=states.length;return result;};
  stage.prewarm=async function(...args){
   // Keep source buffers ready for F9/shadow/mutation fallback as well. One 16px
   // draw additionally primes the compact buffers; no additional camera tour.
@@ -83,18 +107,25 @@ export function attachMapInstanceVisibility(stage){
  };
  stage.render=function(){
   const capture=globalThis.__aimDetailedPerformance,measuring=capture?.enabled,started=measuring?performance.now():0;
-  const shadow=stage.renderer.shadowMap;stats.hiddenInstances=stats.candidateSkippedTriangles=0;
+  const shadow=stage.renderer.shadowMap;stats.hiddenInstances=stats.tinyInstances=stats.pvsInstances=stats.candidateSkippedTriangles=0;
   if(!enabled||stage.scene?.overrideMaterial||stage.renderer.xr?.isPresenting||stage.camera.reversedDepth||stage.camera.coordinateSystem!==undefined&&stage.camera.coordinateSystem!==2000||shadow.enabled&&(shadow.autoUpdate!==false||shadow.needsUpdate))return original.render.call(stage);
   stage.camera.updateMatrixWorld();view.multiplyMatrices(stage.camera.projectionMatrix,stage.camera.matrixWorldInverse);const e=view.elements;let changed=false;
   for(let i=0;i<16;i++)if(last[i]!==e[i]){changed=true;break;}if(changed){last.set(e);epoch++;}
+  if(tiny){const w=stage.camera.matrixWorld.elements;eye.x=w[12];eye.y=w[13];eye.z=w[14];eye.scale=(stage.renderer.getContext().drawingBufferHeight||1080)*stage.camera.projectionMatrix.elements[5];}
+  // object-pvs-v1: only with Map culling On (either method: sections, or the range method on Haven / Corrode); the PVS cell is
+  // looked up here too, so a cell change applies this frame.
+  const ranges=stage.corrodeRangeVisibility,pvs=stage.objectPvs,usePvs=!!pvs&&(stage.mapSectionVisibility?.enabled===true||ranges?.active===true&&ranges.on===true);
+  if(usePvs){const w=stage.camera.matrixWorld.elements;pvs.update(w[12],w[13],w[14]);}
+  const generation=usePvs?pvs.generation:-1;
+  if(generation!==pvsGeneration){pvsGeneration=generation;epoch++;for(const s of states){if(!s.pvsFlags||s.pvsFlags.length!==s.count)s.pvsFlags=new Uint8Array(s.count);if(usePvs)pvs.flags(s.object,s.pvsFlags);else s.pvsFlags.fill(0);}}
   for(let axis=0;axis<3;axis++)for(let sign=-1;sign<=1;sign+=2){const at=(axis*2+(sign===1?1:0))*4;for(let c=0;c<4;c++)planes[at+c]=e[c*4+3]+sign*e[c*4+axis];lengths[at>>2]=Math.hypot(planes[at],planes[at+1],planes[at+2]);}
   const applied=passes[depth]??(passes[depth]=[]);depth++;applied.length=0;
   try{
-   for(const s of states){if(!s.warmed||!instanceStateValid(s))continue;if(s.epoch!==epoch){selectMapInstances(s,planes,lengths);s.epoch=epoch;}const hidden=s.count-s.selectedCount;stats.hiddenInstances+=hidden;stats.candidateSkippedTriangles+=hidden*(s.index?.count??s.source.attributes.position.count)/3;install(s);applied.push(s);}
+   for(const s of states){if(!s.warmed||!instanceStateValid(s))continue;if(s.epoch!==epoch){selectMapInstances(s,planes,lengths,tiny?eye:null,usePvs?s.pvsFlags:null);s.epoch=epoch;}const hidden=s.count-s.selectedCount;stats.hiddenInstances+=hidden;stats.tinyInstances+=s.tinyHidden??0;stats.pvsInstances+=s.pvsHidden??0;stats.candidateSkippedTriangles+=hidden*(s.index?.count??s.source.attributes.position.count)/3;install(s);applied.push(s);}
    if(measuring)capture.measure?.('mapCullingCpuMs',performance.now()-started);
    return original.render.call(stage);
   }finally{for(const s of applied)restore(s);applied.length=0;depth--;}
  };
- stage.mapInstanceVisibility={setEnabled(value){enabled=!!value;stats.enabled=enabled;},snapshot:()=>({...stats})};
- stage.dispose=function(){releaseMapInstances(states);states=[];return original.dispose.call(stage);};return stage;
+ stage.mapInstanceVisibility={setEnabled(value){enabled=!!value;stats.enabled=enabled;},setTiny(value){tiny=!!value;stats.tiny=tiny;epoch++;},snapshot:()=>({...stats})};
+ stage.dispose=function(){releaseMapInstances(states);states=[];releaseSpareMapInstances();return original.dispose.call(stage);};return stage;
 }

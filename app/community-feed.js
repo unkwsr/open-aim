@@ -27,6 +27,7 @@ function card(item, scene) {
       : (mapId ? null : "default-arena"),
     description: item.description || null, difficulty: "medium",
     facts,
+    coach: !!item.coach, // coach-v1: made by a verified coach (gold check, Coach picks shelf)
     favorites: item.likeCount || 0, featured: !!item.featured, fresh: Date.now() - timestamp < 3 * 86400000,
     mapId, official: false, officialEdit: false, playersWeek: item.weekLikeCount || 0, plays: item.playCount || 0,
     publishedAgoSeconds: Math.max(0, Math.floor((Date.now() - timestamp) / 1000)),
@@ -56,7 +57,7 @@ function home(cards) {
 // and plays until those are tracked; Recommended keeps featured drills first.
 const newest = (a, b) => b.publishedTime.localeCompare(a.publishedTime);
 const SORTS = {
-  RECOMMEND: (a, b) => (b.featured - a.featured) || (b.favorites - a.favorites) || newest(a, b),
+  RECOMMEND: (a, b) => (b.featured - a.featured) || (b.coach - a.coach) || (b.favorites - a.favorites) || newest(a, b), // coach drills next after pinned
   LATEST: newest,
   WEEK_HOT: (a, b) => (b.playersWeek - a.playersWeek) || (b.favorites - a.favorites) || newest(a, b),
   RATING: (a, b) => (b.favorites - a.favorites) || newest(a, b),

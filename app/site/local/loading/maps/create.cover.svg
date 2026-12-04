@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1014" viewBox="0 0 1920 1014" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="base" x2="1" y2="1"><stop stop-color="#08131d"/><stop offset=".58" stop-color="#0c1822"/><stop offset="1" stop-color="#070d14"/></linearGradient>
+      <radialGradient id="warm"><stop stop-color="#b73349" stop-opacity=".22"/><stop offset="1" stop-color="#b73349" stop-opacity="0"/></radialGradient>
+      <linearGradient id="lane"><stop stop-color="#ff6878" stop-opacity="0"/><stop offset=".52" stop-color="#ff6878" stop-opacity=".48"/><stop offset="1" stop-color="#ff6878" stop-opacity="0"/></linearGradient>
+      <pattern id="grid" width="73.8" height="73.8" patternUnits="userSpaceOnUse"><path d="M73.8 0H0V73.8" fill="none" stroke="#83afbd" stroke-opacity=".08" stroke-width="1"/></pattern>
+    </defs>
+    <rect width="1920" height="1014" fill="url(#base)"/>
+    <rect width="1920" height="1014" fill="url(#grid)"/>
+    <ellipse cx="1200" cy="507" rx="638.8" ry="503.8" fill="url(#warm)"/>
+    <g fill="none" stroke="#8bcbd7" stroke-width="3.3">
+      <circle cx="1200" cy="507" r="200.8" stroke-opacity=".17"/>
+      <circle cx="1200" cy="507" r="365" stroke-opacity=".23"/>
+      <circle cx="1200" cy="507" r="492.8" stroke-opacity=".11"/>
+      <path d="M707.2 507H1692.8M1200 14.2V999.8" stroke-opacity=".16" stroke-dasharray="12.8 35.8"/>
+    </g>
+    <path d="M-153.6 740.2L1090.5 536.2L2073.6 162.2" fill="none" stroke="url(#lane)" stroke-width="6.2"/>
+    <path d="M-153.6 851.8L1280.3 601.9L2073.6 344.8" fill="none" stroke="#ff6878" stroke-opacity=".13" stroke-width="1"/>
+    <path d="M1101.4,459.5L1200,404.8L1298.6,459.5L1298.6,554.5L1200,609.2L1101.4,554.5Z" fill="#ff6878" fill-opacity=".06" stroke="#ff7483" stroke-opacity=".5" stroke-width="4.4"/>
+    <circle cx="1200" cy="507" r="27.4" fill="#ff7584"/>
+    <circle cx="1200" cy="507" r="54.8" fill="none" stroke="#ff7584" stroke-opacity=".55" stroke-width="1"/>
+    <circle cx="667" cy="258.8" r="6.4" fill="#91cbd5" opacity=".55"/><circle cx="864.2" cy="799" r="9.1" fill="#91cbd5" opacity=".55"/><circle cx="1667.3" cy="309.9" r="7.3" fill="#91cbd5" opacity=".55"/><circle cx="1462.8" cy="817.3" r="5.9" fill="#91cbd5" opacity=".55"/>
+    <g fill="none" stroke="#ff7785" stroke-opacity=".32" stroke-width="5.1">
+      <path d="M816.7 306.2h65.7M816.7 306.2v65.7"/>
+      <path d="M1583.3 707.8h-65.7M1583.3 707.8v-65.7"/>
+    </g>
+    <path d="M0 1012H460.8M1497.6 2H1920" stroke="#ff7785" stroke-opacity=".2" stroke-width="2"/>
+  </svg>
