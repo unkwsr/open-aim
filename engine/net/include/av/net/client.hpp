@@ -74,6 +74,7 @@ public:
 
     [[nodiscard]] Status status() const { return status_; }
     [[nodiscard]] std::uint64_t id() const { return session_; }
+    [[nodiscard]] Tick next_move_tick() const { return nextMove_; }
     [[nodiscard]] std::uint64_t snapshot_count() const { return snapshots_; }
     [[nodiscard]] const Snapshot& latest() const { return latest_; }
     [[nodiscard]] const PlayerState& predicted() const { return predicted_; }
