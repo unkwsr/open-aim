@@ -29,6 +29,10 @@ TEST_CASE("Agent shadow config loads and caster uploads follow the selected mode
     CHECK(config.capsules[2].center_height == doctest::Approx(.35f));
     CHECK(config.capsules[2].lateral_offset == -config.capsules[3].lateral_offset);
     CHECK(config.source_angle_degrees == doctest::Approx(.53f));
+    CHECK(config.capsule_tuning[0] == doctest::Approx(.4f));
+    CHECK(config.capsule_tuning[1] == doctest::Approx(.06f));
+    CHECK(config.capsule_tuning[2] == doctest::Approx(.18f));
+    CHECK(config.capsule_tuning[3] == doctest::Approx(.35f));
     CHECK(config.blob_diameter == doctest::Approx(1.1f));
     CHECK(config.blob_opacity == doctest::Approx(.35f));
     CHECK(config.blob_soft_edge == doctest::Approx(.35f));
@@ -260,6 +264,7 @@ TEST_CASE("Agent enemy highlight selects exact color or yellow HDR source and ga
     }
 
     constexpr char shader[] =
+#include "src/sun_shadow_shader.inc"
 #include "agents/agent_shader.inc"
     ;
     Microsoft::WRL::ComPtr<ID3DBlob> compiled, errors;

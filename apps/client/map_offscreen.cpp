@@ -217,7 +217,7 @@ double median(std::vector<double> samples)
 }
 
 json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<MapPose>& poses,
-               const av::MapVideo& video, bool pvs)
+               const av::MapVideo& video, bool pvs, bool hold_poses)
 {
     using Milliseconds = std::chrono::duration<double, std::milli>;
     constexpr unsigned frames = 240;
@@ -230,7 +230,9 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
         pair = {query(device, D3D11_QUERY_TIMESTAMP), query(device, D3D11_QUERY_TIMESTAMP)};
     }
     const auto draw = [&](unsigned i) {
-        const auto& pose = poses[i % poses.size()];
+        // Hold each view long enough to measure steady-state rendering between camera cuts.
+        const auto index = hold_poses ? i * poses.size() / frames : i;
+        const auto& pose = poses[index % poses.size()];
         return map.draw(context, output.target.Get(), width, height, pose.camera,
                         pose.environment, video, pvs);
     };
@@ -262,6 +264,7 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
             counts.pvs_hidden += frame.pvs_hidden;
             counts.frustum_hidden += frame.frustum_hidden;
             counts.triangles += frame.triangles;
+            counts.shadow_passes += frame.shadow_passes;
         }
         context->End(disjoint.Get());
         context->Flush();
@@ -285,10 +288,14 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
                         {"batches_per_frame", double(counts.drawn) / frames},
                         {"pvs_hidden_per_frame", double(counts.pvs_hidden) / frames},
                         {"frustum_hidden_per_frame", double(counts.frustum_hidden) / frames},
-                        {"triangles_per_frame", double(counts.triangles) / frames}});
+                        {"triangles_per_frame", double(counts.triangles) / frames},
+                        {"shadow_passes_per_frame", double(counts.shadow_passes) / frames}});
     }
     return {{"width", width}, {"height", height}, {"samples", video.samples},
             {"render_scale", video.scale}, {"pvs", pvs}, {"reflex", "off"},
+            {"shadows", video.shadows}, {"shadow_cascades", video.shadow_cascades},
+            {"ssao", video.ssao}, {"cache_far_shadow", video.cache_far_shadow},
+            {"hold_poses", hold_poses},
             {"frames_per_run", frames}, {"warmup_frames", warmup},
             {"adapter", adapter_name(device)}, {"median_fps", median(fps)},
             {"median_gpu_frame_ms", median(gpu)}, {"median_cpu_frame_ms", median(cpu)},
@@ -362,7 +369,8 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
     av::StaticMap map(output.device.Get(), path, map_sky(root, options.map));
     const auto label = path.stem().string();
     if (options.map_mode == MapMode::bench) {
-        auto report = benchmark(output, map, poses, options.map_video, options.pvs);
+        auto report = benchmark(output, map, poses, options.map_video, options.pvs,
+                                options.hold_bench_poses);
         report["map"] = label;
         output.check_debug();
         write_json(options.output.value_or(fs::path(label + "-bench.json")), report);
@@ -449,7 +457,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                              unsigned w, unsigned h) {
                 agents->draw(output.context.Get(), target, depth, w, h, pose.camera,
                              pose.environment, true, agent_seconds, {&*instance, 1},
-                             options.map_video.anisotropy, &*agent_shadows);
+                             options.map_video.anisotropy, &*agent_shadows, true);
             };
         }
         av::SceneTarget scene;

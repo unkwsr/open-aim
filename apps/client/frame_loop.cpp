@@ -501,7 +501,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy, video.ssao);
+                             frame.bursts, video.anisotropy, video.ssao, map != nullptr);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
