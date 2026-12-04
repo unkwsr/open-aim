@@ -141,14 +141,21 @@ std::vector<int> map_arm_bones(const Rig& target, const Rig& source)
     return map;
 }
 
-Pose remap_arm_pose(const Rig& target, const Pose& source_pose, std::span<const int> bone_map)
+Pose remap_arm_pose(const Rig& target, const Rig& source, const Pose& source_pose,
+                   std::span<const int> bone_map)
 {
     Pose pose = target.bind;
     const auto count = std::min(pose.size(), bone_map.size());
+    const auto source_count = std::min(source.bind.size(), source_pose.size());
     for (std::size_t i = 0; i < count; ++i) {
         const int src = bone_map[i];
-        if (src >= 0 && static_cast<std::size_t>(src) < source_pose.size()) {
-            pose[i] = source_pose[static_cast<std::size_t>(src)];
+        if (src >= 0 && static_cast<std::size_t>(src) < source_count) {
+            const auto index = static_cast<std::size_t>(src);
+            pose[i].rotation = source_pose[index].rotation;
+            // Matching offsets can use the clip's motion without replacing the target bone length.
+            if (glm::length(pose[i].position - source.bind[index].position) < .001f) {
+                pose[i].position += source_pose[index].position - source.bind[index].position;
+            }
         }
     }
     return pose;

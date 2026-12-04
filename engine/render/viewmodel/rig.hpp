@@ -71,8 +71,8 @@ struct Clip {
                              const Rig& rig);
 // Maps each bone in `target` by name onto `source` (-1 for extra hardware bones).
 [[nodiscard]] std::vector<int> map_arm_bones(const Rig& target, const Rig& source);
-// Copies matching bone transforms from `source_pose` into `target.bind`, holding unmapped bones at bind.
-[[nodiscard]] Pose remap_arm_pose(const Rig& target, const Pose& source_pose,
+// Transfers rotations and preserves translation tracks for matching bind offsets.
+[[nodiscard]] Pose remap_arm_pose(const Rig& target, const Rig& source, const Pose& source_pose,
                                   std::span<const int> bone_map);
 
 }
