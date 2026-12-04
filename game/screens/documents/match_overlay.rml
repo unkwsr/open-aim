@@ -1,0 +1,29 @@
+<rml>
+<head>
+    <title>Match</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+    <style>
+        body {
+            width: 100%;
+            height: 100%;
+            background-color: rgba(4,7,10,0.62);
+        }
+        #match-overlay-panel {
+            width: 340px;
+        }
+    </style>
+</head>
+<body class="center es-text es-head">
+    <div id="match-overlay-panel" class="round-panel es-panel es-line es-red-top">
+        <div class="panel-head">
+            <h1 id="match-overlay-title">Match</h1>
+        </div>
+        <div class="pause-actions">
+            <button id="btn-overlay-resume" action="overlay-resume" class="es-primary">Resume</button>
+            <button id="btn-overlay-settings" action="overlay-settings" class="es-control">Settings</button>
+            <button id="btn-overlay-leave" action="overlay-leave" class="es-exit">Leave</button>
+        </div>
+    </div>
+</body>
+</rml>

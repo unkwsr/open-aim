@@ -17,6 +17,11 @@ using PredictMove = std::function<PlayerState(PlayerState, const sim::PlayerInpu
 
 [[nodiscard]] PlayerState predict_placeholder_move(PlayerState state, const sim::PlayerInput& input);
 
+struct DuelTiming {
+    std::optional<Tick> freeze;
+    std::optional<Tick> limit;
+};
+
 class RoomSimulation {
 public:
     virtual ~RoomSimulation() = default;
@@ -37,6 +42,7 @@ public:
     virtual bool request_map(std::string_view) { return false; }
     virtual void duel_control(std::size_t, DuelControl, const DuelState&, Tick) {}
     virtual void set_solo(bool) {}
+    virtual bool set_duel_timing(DuelTiming timing) { return !timing.freeze && !timing.limit; }
     [[nodiscard]] virtual std::size_t duel_storage_bytes() const { return 0; }
     [[nodiscard]] virtual std::string_view setup_id() const { return {}; }
     [[nodiscard]] virtual const sim::ProjectileWorld* projectile_world() const { return nullptr; }

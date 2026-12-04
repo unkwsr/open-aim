@@ -31,7 +31,7 @@
         </div>
         <div class="room-fields join-fields">
             <label for="room-code">Room code</label>
-            <input id="room-code" class="es-control" type="text" maxlength="6"/>
+            <input id="room-code" class="es-control" type="text" maxlength="32"/>
             <div class="room-actions">
                 <button action="join-room" class="es-primary">Join room</button>
                 <button action="servers" class="es-control">Servers</button>

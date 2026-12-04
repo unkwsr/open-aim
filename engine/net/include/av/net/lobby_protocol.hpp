@@ -8,7 +8,7 @@
 
 namespace av::net {
 
-inline constexpr int lobbyApiVersion = 1;
+inline constexpr int lobbyApiVersion = 2;
 
 inline void require_lobby_protocols(const nlohmann::json& health)
 {

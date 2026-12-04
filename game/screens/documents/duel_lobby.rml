@@ -12,10 +12,14 @@
             <div class="duel-actions">
                 <span id="match-code" class="duel-code es-stage"></span>
                 <button action="copy-code" class="es-control">Copy code</button>
+                <button action="copy-invite" class="es-control">Copy invite</button>
             </div>
         </div>
         <div class="duel-grid">
-            <div id="duel-map" class="duel-map es-raised"></div>
+            <div class="duel-setup">
+                <div id="duel-map" class="duel-map es-raised"></div>
+                <div id="duel-settings"></div>
+            </div>
             <div class="duel-players">
                 <div id="duel-roster"></div>
                 <label>KAY/O color</label>

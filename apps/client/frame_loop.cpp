@@ -474,6 +474,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (!renderer.resize()) {
             return;
         }
+        const bool match_overlay_visible = menus && menus->match_overlay_visible();
         // Do not reveal the map until the server has every player's map-ready acknowledgement.
         if (online && menus && !frame.room_ready) {
             menus->draw_connecting(renderer);
@@ -572,9 +573,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    renderer.height(), frame.map_camera, frame.blind.source,
                                    amount);
         }
-        if (frame.combat_report && frame.fade < 1) {
+        if (frame.combat_report && frame.fade < 1 && !match_overlay_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
-        } else if (!frame.room_status.empty() && frame.fade < 1) {
+        } else if (!frame.room_status.empty() && frame.fade < 1 && !match_overlay_visible) {
             menus->draw_online_hud(renderer, frame.room_status);
         }
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
@@ -584,6 +585,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
                      frame.network_stats, frame.damage_angle);
+        if (match_overlay_visible) {
+            menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
+        }
         if (options.death_shot && !death_captured && frame.death_age &&
             *frame.death_age >= options.weapon_view.seconds) {
             auto temporary = *options.death_shot;
@@ -826,9 +830,34 @@ nlohmann::json run(const Options& options, const Settings& settings,
     unsigned background_cap{};
     std::uint64_t next_background_frame{};
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
+        if (menus) {
+            const auto overlay_action = menus->poll_match_overlay();
+            if (overlay_action == MatchOverlayAction::settings && online) {
+                stop_render_thread();
+                menus->open_match_settings();
+            } else if (overlay_action == MatchOverlayAction::leave && online) {
+                stop_render_thread();
+                const bool preview = online->preview();
+                if (audio) {
+                    audio->stop_ambience();
+                    audio->mixer.stop();
+                }
+                online.reset();
+                staged_online_map.reset();
+                menus->close_match_overlay();
+                menus->set_screen(preview ? Screen::duel_setups : Screen::online);
+                input.drain(false);
+                continue;
+            } else if (overlay_action == MatchOverlayAction::resume) {
+                menus->close_match_overlay();
+                awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+                first_game_frame = true;
+            }
+        }
         const bool focused = window.focused();
         const bool minimized = IsIconic(window.handle());
         const bool menu_open = menus && menus->open();
+        const bool match_overlay = menus && menus->match_overlay_open();
         const auto& player = player_settings();
         const auto new_background_cap = !focused && player.limit_fps_background
             ? static_cast<unsigned>(player.max_fps_background) : 0U;
@@ -863,6 +892,25 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // The map preload worker owns the D3D immediate context while connecting. Keep pumping
             // messages but leave the connecting screen on screen until the worker returns.
             if (!menus->connecting) {
+                if (online && menus->match_settings()) {
+                    const auto now = av::monotonic_ns();
+                    online->step({}, menus->settings(), settings,
+                        static_cast<double>(now - previous_frame_time) / 1e9, {}, false,
+                        audio ? &*audio : nullptr);
+                    previous_frame_time = now;
+                    if (online->client().status() == av::net::Client::Status::timedOut) {
+                        stop_render_thread();
+                        online.reset();
+                        staged_online_map.reset();
+                        menus->close_match_overlay();
+                        menus->set_screen(Screen::online);
+                        menus->error("Game server connection timed out");
+                        if (options.smoke || duel_smoke || (solo && !options.capture)) {
+                            throw std::runtime_error("Game server connection timed out");
+                        }
+                        continue;
+                    }
+                }
                 if (!drill) {
                     const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
                     renderer.clear(bg);
@@ -938,6 +986,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 (options.menu_capture && ++menu_frames >= options.frames)) {
                 break;
             }
+            if (online && menus->screen() == Screen::playing && options.threaded &&
+                !render_thread) {
+                awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+                render_thread.emplace(settings.lag, draw, id - 1);
+            }
             if (party_request.valid() &&
                 party_request.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 menus->party_busy = false;
@@ -1003,8 +1056,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             duel_smoke_ready = true;
                         }
                     }
-                    if (party_operation == "list" || party_operation == "join" ||
-                        party_operation == "host" || party_operation == "update") {
+                    if (party_operation != "poll") {
                         menus->error({});
                     }
                 } catch (const std::exception& error) {
@@ -1015,7 +1067,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     menus->error(error.what());
                 }
-                next_party_refresh = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                next_party_refresh = std::chrono::steady_clock::now() +
+                    (menus->screen() == Screen::duel_lobby ? std::chrono::milliseconds(500)
+                                                         : std::chrono::milliseconds(3000));
             }
             if (!party_request.valid() && !menus->connecting && action != MenuAction::connect) {
                 auto command = std::exchange(menus->party_command, nullptr);
@@ -1311,7 +1365,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         frame.trace.record(FrameStep::drain);
-        const auto& raw = input.drain(options.capture);
+        const auto& raw = input.drain(options.capture && !match_overlay);
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
             const auto& stage = switch_stages[switch_stage];
@@ -1366,18 +1420,22 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (!menus) {
                 break;
             }
+            if (online) {
+                if (menus->match_overlay_open()) {
+                    menus->close_match_overlay();
+                    first_game_frame = true;
+                } else {
+                    menus->open_match_overlay();
+                }
+                awaiting_escape_release = true;
+                input.drain(false);
+                continue;
+            }
             stop_render_thread();
             if (audio) {
                 audio->mixer.stop();
             }
-            if (online) {
-                const auto screen = online->preview() ? Screen::duel_setups : Screen::online;
-                online.reset();
-                staged_online_map.reset();
-                menus->set_screen(screen);
-            } else {
-                menus->escape();
-            }
+            menus->escape();
             input.drain(false);
             continue;
         }
@@ -1396,8 +1454,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         frame.trace.record(FrameStep::apply_look);
         const av::InputSample empty;
-        const auto& game_input = std::exchange(first_game_frame, false) && !options.play_test
-            ? empty : sample;
+        const bool first_game_input = std::exchange(first_game_frame, false);
+        const bool suppress_game_input = match_overlay || (first_game_input && !options.play_test);
+        const auto& game_input = suppress_game_input ? empty : sample;
         if (drill) {
             drill->apply_input(game_input, menus->settings(), settings);
         } else if (!online) {
@@ -1480,7 +1539,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             fired = online->step(game_input, menus->settings(), settings,
                 static_cast<double>(now - previous_frame_time) / 1e9,
-                seen, options.capture && window.focused(), audio ? &*audio : nullptr);
+                seen, options.capture && window.focused() && !suppress_game_input,
+                audio ? &*audio : nullptr);
             frame.drill_seconds = online->seconds();
             previous_frame_time = now;
             const auto& client = online->client();

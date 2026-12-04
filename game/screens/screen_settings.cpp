@@ -116,6 +116,16 @@ bool valid_hex_color(std::string_view text)
 
 void PlayerScreens::update_settings()
 {
+    const bool in_match = menus_.match_settings();
+    for (const char* id : {"nav-lobby", "nav-collection"}) {
+        if (auto* element = document_->GetElementById(id)) {
+            if (in_match) {
+                element->SetProperty("display", "none");
+            } else {
+                element->RemoveProperty("display");
+            }
+        }
+    }
     const int active_tab = std::clamp(menus_.settings_tab_, 0, int(settings_tabs.size()) - 1);
     std::string tabs_rml;
     for (int i = 0; i < int(settings_tabs.size()); ++i) {

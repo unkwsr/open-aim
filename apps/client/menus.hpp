@@ -4,13 +4,17 @@
 #include "ui_preferences.hpp"
 #include "av/sim/drill_history.hpp"
 #include "combat_report.hpp"
+#include "match_overlay.hpp"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct ImGuiContext;
 namespace av { class D3D11Renderer; }
@@ -19,8 +23,9 @@ namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
                     playing, loading, connecting, online, online_hud, duel_setups, duel_lobby,
-                    servers, combat_report };
+                    servers, combat_report, match_overlay };
 enum class MenuAction { none, start, resume, finish, leave, quit, connect };
+enum class MatchOverlayAction { none, resume, settings, leave };
 
 struct RoomRequest {
     std::string code, map, mode, bot, weapon;
@@ -68,6 +73,17 @@ public:
     void escape();
     void open_agent_picker();
     void set_screen(Screen next);
+
+    void open_match_overlay();
+    void close_match_overlay();
+    void request_match_overlay(MatchOverlayAction action) { match_request_ = action; }
+    [[nodiscard]] MatchOverlayAction poll_match_overlay();
+    [[nodiscard]] bool match_overlay_open() const { return match_overlay_open_.load(); }
+    [[nodiscard]] bool match_overlay_visible() const { return match_overlay_visible_.load(); }
+    [[nodiscard]] bool match_settings() const { return match_settings_.load(); }
+    void open_match_settings();
+    void return_from_settings();
+    void draw_match_overlay(const av::D3D11Renderer&, double fov, bool reflex_available);
     void set_language(std::string_view code);
     void results(DrillResult value);
     void select_drill(std::string_view file);
@@ -98,7 +114,7 @@ public:
     int duel_opponent_color{1};
     void duel_lobby_action(std::string_view action, const std::string& value = {});
     void refresh_party();
-    void copy_match_code();
+    void copy_match_code(bool invite = false);
     bool connecting{};
     bool party_busy{};
     std::string connecting_map;
@@ -118,6 +134,16 @@ private:
     void poll_duel_panel();
     void refresh_duel_panel();
     MenuAction launch_panel_duel(bool solo);
+    void duel_lobby_settings(nlohmann::json changes);
+    void duel_lobby_timing(std::string_view freeze, std::string_view limit);
+    void draw_duel_lobby_settings();
+    void publish_match_overlay();
+    void clear_match_messages();
+    struct OverlayMessage {
+        unsigned message{};
+        std::uintptr_t wp{};
+        std::intptr_t lp{};
+    };
 
     void* window_;
     ImGuiContext* context_{};
@@ -142,7 +168,9 @@ private:
     unsigned bind_slot_{};
     bool changed_binding_{};
     bool escape_{};
-    std::array<char, 7> room_code_{};
+    std::array<char, 32> room_code_{};
+    std::array<char, 16> party_freeze_{}, party_limit_{};
+    std::string party_timing_key_;
     std::array<char, 97> duel_name_input_{};
     int room_rank_{};
     struct DuelPanelUpdate {
@@ -159,6 +187,13 @@ private:
     std::string error_;
     DrillResult result_;
     CombatReport combat_report_;
+    MatchOverlayState match_overlay_;
+    std::atomic_bool match_overlay_open_{};
+    std::atomic_bool match_overlay_visible_{};
+    std::atomic_bool match_settings_{};
+    std::atomic<MatchOverlayAction> match_request_{MatchOverlayAction::none};
+    std::mutex match_message_mutex_;
+    std::vector<OverlayMessage> match_messages_;
     std::unique_ptr<PlayerScreens> player_screens_;
     bool use_rml_{};
 };

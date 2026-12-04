@@ -61,6 +61,13 @@ public:
         if (freePlay_) state_.phase = fight;
     }
 
+    bool set_duel_timing(DuelTiming timing) override
+    {
+        if (freePlay_) return RoomSimulation::set_duel_timing(timing);
+        timing_ = timing;
+        return true;
+    }
+
     PlayerStates step(Tick now, const std::array<PlayerMove, roomCapacity>& moves) override
     {
         now_ = now;
@@ -131,7 +138,7 @@ public:
         if (state_.phase == freeze && now >= state_.deadline) {
             transition(fight);
             fightStart_ = now;
-            state_.deadline = now + scene_.limit;
+            state_.deadline = now + timing_.limit.value_or(scene_.limit);
         }
         if (state_.phase == fight && now >= state_.deadline) {
             conclude(0, DuelEnd::timeout);
@@ -477,7 +484,7 @@ private:
         attacker_ = state_.round % 2 == 0 ? random_() & 1 : 1 - attacker_;
         ++state_.round;
         transition(freeze);
-        state_.deadline = now_ + scene_.freeze;
+        state_.deadline = now_ + timing_.freeze.value_or(scene_.freeze);
         state_.deathTick = state_.nextFreeze = 0;
         state_.votes = state_.flags = 0;
         fightStart_ = 0;
@@ -665,6 +672,7 @@ private:
     std::vector<std::string> deck_;
     std::set<std::string, std::less<>> used_;
     DuelSetup scene_;
+    DuelTiming timing_;
     std::mt19937 random_;
     std::string loadoutChoice_;
     bool freePlay_;

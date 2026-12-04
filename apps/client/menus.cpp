@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <random>
 #include <stdexcept>
@@ -237,7 +239,27 @@ Menus::~Menus()
 
 bool Menus::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
-    if (!open()) {
+    const bool overlay_visible = match_overlay_visible_.load();
+    if (!open() && !overlay_visible) {
+        return false;
+    }
+    if (!open() && overlay_visible) {
+        if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
+            if (!(lp & (1 << 30))) {
+                match_request_ = MatchOverlayAction::resume;
+            }
+            return true;
+        }
+        const bool input = msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN ||
+            msg == WM_LBUTTONUP || msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP ||
+            msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP || msg == WM_MOUSEWHEEL ||
+            msg == WM_MOUSEHWHEEL || msg == WM_MOUSELEAVE || msg == WM_KEYDOWN ||
+            msg == WM_KEYUP || msg == WM_CHAR;
+        if (input) {
+            std::lock_guard lock(match_message_mutex_);
+            match_messages_.push_back({msg, wp, lp});
+            return true;
+        }
         return false;
     }
     if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
@@ -330,6 +352,11 @@ void Menus::open_agent_picker()
 
 void Menus::set_screen(Screen next)
 {
+    if (next != Screen::playing && next != Screen::settings) {
+        match_overlay_.close();
+        publish_match_overlay();
+        clear_match_messages();
+    }
     if (next == Screen::online && duel_return_to_drills_ &&
         (screen_ == Screen::duel_lobby || screen_ == Screen::playing)) {
         next = Screen::drills;
@@ -361,6 +388,115 @@ void Menus::escape()
     if (screen_ == Screen::playing) {
         set_screen(Screen::pause);
     }
+}
+
+void Menus::publish_match_overlay()
+{
+    match_overlay_open_ = match_overlay_.open;
+    match_overlay_visible_ = match_overlay_.visible();
+    match_settings_ = match_overlay_.settings;
+}
+
+void Menus::clear_match_messages()
+{
+    std::lock_guard lock(match_message_mutex_);
+    match_messages_.clear();
+}
+
+void Menus::open_match_overlay()
+{
+    match_overlay_.open = true;
+    match_overlay_.settings = false;
+    publish_match_overlay();
+    clear_match_messages();
+}
+
+void Menus::close_match_overlay()
+{
+    match_overlay_.close();
+    publish_match_overlay();
+    clear_match_messages();
+}
+
+MatchOverlayAction Menus::poll_match_overlay()
+{
+    return match_request_.exchange(MatchOverlayAction::none);
+}
+
+void Menus::open_match_settings()
+{
+    if (!match_overlay_.enter_settings()) {
+        return;
+    }
+    publish_match_overlay();
+    return_to_ = Screen::playing;
+    set_screen(Screen::settings);
+}
+
+void Menus::return_from_settings()
+{
+    if (match_overlay_.open) {
+        match_overlay_.leave_settings();
+        publish_match_overlay();
+        set_screen(Screen::playing);
+        return;
+    }
+    set_screen(return_to_);
+}
+
+void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
+                               bool reflex_available)
+{
+    if (!match_overlay_visible_.load()) {
+        return;
+    }
+    std::vector<OverlayMessage> messages;
+    {
+        std::lock_guard lock(match_message_mutex_);
+        messages.swap(match_messages_);
+    }
+    if (use_rml_ && player_screens_) {
+        (void)player_screens_->draw(renderer, Screen::match_overlay, false, fov,
+                                    reflex_available);
+        for (const auto& message : messages) {
+            player_screens_->message(message.message, message.wp, message.lp);
+        }
+        return;
+    }
+    auto* previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(context_);
+    for (const auto& message : messages) {
+        ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window_), message.message,
+                                       message.wp, message.lp);
+    }
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {static_cast<float>(renderer.width()),
+                      static_cast<float>(renderer.height())};
+    ImGui::NewFrame();
+    ImGui::GetBackgroundDrawList()->AddRectFilled(
+        {0, 0}, io.DisplaySize, IM_COL32(4, 7, 10, 160));
+    ImGui::SetNextWindowPos({io.DisplaySize.x * .5f, io.DisplaySize.y * .5f},
+                            ImGuiCond_Always, {.5f, .5f});
+    ImGui::Begin("Match", nullptr, ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::TextUnformatted("Match");
+    ImGui::Spacing();
+    if (ImGui::Button("Resume", {260, 36})) {
+        match_request_ = MatchOverlayAction::resume;
+    }
+    if (ImGui::Button("Settings", {260, 36})) {
+        match_request_ = MatchOverlayAction::settings;
+    }
+    if (ImGui::Button("Leave", {260, 36})) {
+        match_request_ = MatchOverlayAction::leave;
+    }
+    ImGui::End();
+    ImGui::Render();
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    ImGui::SetCurrentContext(previous);
 }
 
 void Menus::results(DrillResult result)
@@ -590,23 +726,135 @@ void Menus::duel_lobby_action(std::string_view action, const std::string& value)
         const bool ready = me != players.end() && me->at("ready") == true;
         party_command = {{"op", "update"}, {"code", party_state.at("code")},
                          {"ticket", party_state.at("ticket")}, {"name", duel_name},
+                         {"revision", party_state.at("revision")},
                          {"color", settings_.duel_color}, {"ready", ready}};
     } else {
         if (party_state.is_null()) return;
         party_command = {{"code", party_state.at("code")}, {"ticket", party_state.at("ticket")}};
         if (action == "leave") {
             party_command["op"] = "leave";
+        } else if (action == "kick") {
+            party_command["op"] = "kick";
+            party_command["revision"] = party_state.at("revision");
+            const auto& players = party_state.at("players");
+            party_command["seat"] = players.front().at("you") == true ? 1 : 0;
         } else {
             const auto& players = party_state.at("players");
             const auto me = std::ranges::find_if(players, [](const auto& p) { return p.at("you") == true; });
             const bool ready = me != players.end() && me->at("ready") == true;
             party_command["op"] = "update";
             party_command["name"] = value;
+            party_command["revision"] = party_state.at("revision");
             party_command["color"] = settings_.duel_color;
             party_command["ready"] = action == "ready" ? !ready : ready;
         }
     }
     error({});
+}
+
+void Menus::duel_lobby_settings(nlohmann::json changes)
+{
+    if (connecting || party_busy || !party_command.is_null() ||
+        party_state.is_null() || !party_state.value("host", false)) return;
+    changes["op"] = "settings";
+    changes["code"] = party_state.at("code");
+    changes["ticket"] = party_state.at("ticket");
+    changes["revision"] = party_state.at("revision");
+    party_command = std::move(changes);
+    error({});
+}
+
+void Menus::duel_lobby_timing(std::string_view freeze, std::string_view limit)
+{
+    nlohmann::json changes = {{"freezeSeconds", nullptr}, {"timeLimitSeconds", nullptr}};
+    const auto add = [&](std::string_view value, const char* key, double max) {
+        if (value.empty()) return true;
+        double seconds;
+        const auto end = value.data() + value.size();
+        const auto parsed = std::from_chars(value.data(), end, seconds);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(seconds)
+            || seconds < 0 || seconds > max) return false;
+        changes[key] = seconds;
+        return true;
+    };
+    if (!add(freeze, "freezeSeconds", 60) || !add(limit, "timeLimitSeconds", 600)) {
+        error("Enter freeze from 0 to 60 s and time limit from 0 to 600 s");
+        return;
+    }
+    duel_lobby_settings(std::move(changes));
+}
+
+void Menus::draw_duel_lobby_settings()
+{
+    const bool solo_available = party_state.at("players").size() == 1;
+    const auto map = party_state.at("map").get<std::string>();
+    const auto weapon = party_state.at("weapon").get<std::string>();
+    const auto scenes = party_state.at("scenes").get<int>();
+    const auto bot = party_state.at("bot");
+    const auto show = [](const nlohmann::json& value) {
+        return value.is_null() ? std::string{} : value.dump();
+    };
+    const auto freeze = show(party_state.at("freezeSeconds"));
+    const auto limit = show(party_state.at("timeLimitSeconds"));
+    if (!party_state.value("host", false)) {
+        ImGui::Text("Map: %s  Weapon: %s", party_state.at("mapName").get_ref<const std::string&>().c_str(),
+                    weapon.c_str());
+        ImGui::Text("Scenes: %s  Freeze: %s  Time limit: %s",
+                    scenes ? std::to_string(scenes).c_str() : "Unlimited",
+                    freeze.empty() ? "Scene default" : freeze.c_str(),
+                    limit.empty() ? "Scene default" : limit.c_str());
+        return;
+    }
+    if (ImGui::BeginCombo("Map", map == "random" ? "Random" : map_name(map))) {
+        if (ImGui::Selectable("Random", map == "random"))
+            duel_lobby_settings({{"map", "random"}});
+        for (const auto id : av::sim::upstream_map_ids()) {
+            if (ImGui::Selectable(map_name(std::string(id)), map == id))
+                duel_lobby_settings({{"map", id}});
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::BeginCombo("Weapon", weapon.c_str())) {
+        for (const auto& [tier, list] : duel_weapon_tiers_) {
+            for (const auto& id : list) {
+                if (ImGui::Selectable(id.c_str(), weapon == id))
+                    duel_lobby_settings({{"weapon", id}});
+            }
+            if (ImGui::Selectable(("Random from " + tier).c_str(), weapon == "random-" + tier))
+                duel_lobby_settings({{"weapon", "random-" + tier}});
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::BeginCombo("Scenes", scenes ? std::to_string(scenes).c_str() : "Unlimited")) {
+        for (const int count : {0, 50, 100, 200}) {
+            if (ImGui::Selectable(count ? std::to_string(count).c_str() : "Unlimited", count == scenes))
+                duel_lobby_settings({{"scenes", count}});
+        }
+        ImGui::EndCombo();
+    }
+    if (solo_available && ImGui::BeginCombo("Solo bot rank",
+        bot.is_null() ? "Off" : bot.get_ref<const std::string&>().c_str())) {
+        if (ImGui::Selectable("Off", bot.is_null())) duel_lobby_settings({{"bot", nullptr}});
+        for (std::size_t i = 0; i < rank_ids.size(); ++i) {
+            if (ImGui::Selectable(ranks[i], !bot.is_null() &&
+                bot.get_ref<const std::string&>() == rank_ids[i]))
+                duel_lobby_settings({{"bot", rank_ids[i]}});
+        }
+        ImGui::EndCombo();
+    }
+    const auto key = party_state.at("code").get<std::string>() + party_state.at("revision").dump();
+    if (party_timing_key_ != key) {
+        party_timing_key_ = key;
+        std::snprintf(party_freeze_.data(), party_freeze_.size(), "%s", freeze.c_str());
+        std::snprintf(party_limit_.data(), party_limit_.size(), "%s", limit.c_str());
+    }
+    ImGui::InputTextWithHint("Freeze (s)", "Scene default", party_freeze_.data(), party_freeze_.size());
+    ImGui::InputTextWithHint("Time limit (s)", "Scene default", party_limit_.data(), party_limit_.size());
+    if (button("Apply timing")) duel_lobby_timing(party_freeze_.data(), party_limit_.data());
+    if (!solo_available) {
+        ImGui::SameLine();
+        if (button("Kick guest")) duel_lobby_action("kick");
+    }
 }
 
 void Menus::refresh_party()
@@ -682,9 +930,10 @@ void Menus::poll_duel_panel()
     });
 }
 
-void Menus::copy_match_code()
+void Menus::copy_match_code(bool invite)
 {
-    ImGui::SetClipboardText(party_state.at("code").get_ref<const std::string&>().c_str());
+    const auto& code = party_state.at("code").get_ref<const std::string&>();
+    ImGui::SetClipboardText((invite ? "aimval://join/" + code : code).c_str());
 }
 
 MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool reflex_available)
@@ -721,7 +970,8 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         : screen_ == Screen::results ? "Results"
         : screen_ == Screen::online ? "Online"
         : screen_ == Screen::servers ? "Servers"
-        : screen_ == Screen::duel_lobby ? "Duel lobby" : "Drills";
+        : screen_ == Screen::duel_lobby ? "Duel lobby"
+        : screen_ == Screen::match_overlay ? "Match" : "Drills";
     const bool heading = io.Fonts->Fonts.Size > 1;
     if (heading) {
         ImGui::PushFont(io.Fonts->Fonts[1]);
@@ -810,7 +1060,8 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         for (const auto& room : servers) {
             const auto code = room.at("code").get<std::string>();
             ImGui::PushID(code.c_str());
-            ImGui::Text("%s  %s  1/2", map_name(room.at("map").get<std::string>()), code.c_str());
+            ImGui::Text("%s  %s  %d/2", room.at("name").get_ref<const std::string&>().c_str(),
+                        code.c_str(), room.value("count", 1));
             ImGui::SameLine();
             if (button("Join")) duel_lobby_action("join", code);
             ImGui::PopID();
@@ -822,6 +1073,8 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         ImGui::Text("Match code  %s", code.c_str());
         ImGui::SameLine();
         if (button("Copy code")) copy_match_code();
+        ImGui::SameLine();
+        if (button("Copy invite")) copy_match_code(true);
         bool ready = false;
         int own_color = std::clamp(settings_.duel_color, 0, 7);
         static constexpr std::array<const char*, 8> color_names{
@@ -838,7 +1091,8 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         }
         if (party_state.at("players").size() == 1) ImGui::TextUnformatted("Open slot");
         ImGui::Text("KAY/O color: %s", color_names[own_color]);
-        ImGui::BeginDisabled(connecting);
+        ImGui::BeginDisabled(connecting || party_busy);
+        draw_duel_lobby_settings();
         for (int i = 0; i < 8; ++i) {
             if (i % 4 != 0) ImGui::SameLine();
             if (button(color_names[i], 88, own_color == i)) {
@@ -858,7 +1112,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
     }
     case Screen::settings:
         if (button("Back") || esc) {
-            set_screen(return_to_);
+            return_from_settings();
         } else {
             settings_page(fov, reflex_available);
         }
@@ -931,6 +1185,11 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
                                             ImGuiWindowFlags_NoSavedSettings);
         ImGui::TextUnformatted("Connecting to room...");
         ImGui::End();
+        break;
+    case Screen::match_overlay:
+        (void)button("Resume", 260, true);
+        (void)button("Settings", 260);
+        (void)button("Leave", 260);
         break;
     case Screen::playing:
     case Screen::loading:

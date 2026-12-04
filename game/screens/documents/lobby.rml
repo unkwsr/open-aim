@@ -53,7 +53,7 @@
                 </div>
                 <label for="panel-code">Room code</label>
                 <div class="duel-panel-actions duel-code-actions">
-                    <input id="panel-code" class="es-input" type="text" maxlength="6"/>
+                    <input id="panel-code" class="es-input" type="text" maxlength="32"/>
                     <button action="panel-join" class="es-control">Join</button>
                 </div>
             </section>

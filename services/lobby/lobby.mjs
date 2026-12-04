@@ -8,19 +8,20 @@ import {
     adminProtocolVersion, createRoom, endRoomSession, issueRoomToken, roomSessionStatus,
     validRoomBot, validRoomScenes, validRoomWeapon
 } from '../../tools/server/rooms.mjs';
+import { mapInfo, randomMapId, randomWeaponId, weaponInfo } from './catalog.mjs';
 
 const loopback = '127.0.0.1';
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-const label = /^[a-zA-Z0-9_-]{1,32}$/;
 const codeFormat = /^[2-9A-HJ-NP-Z]{6}$/i;
+const inviteFormat = /^aimval:\/\/join\/([2-9A-HJ-NP-Z]{6})$/i;
 const roomModes = new Set(['pvp', 'duel', 'duels']);
-const bodyLimit = 512;
+const bodyLimit = 2048;
 const rateWindowMs = 60_000;
 const maxAddresses = 2048;
 const maxPending = 32;
 const seatLeaseMs = 45_000;
 const summaryRetentionMs = 60_000;
-const lobbyApiVersion = 1;
+const lobbyApiVersion = 2;
 
 class RequestError extends Error {
     constructor(status, message) {
@@ -120,7 +121,8 @@ export function createLobby({
             limit = { until: time + rateWindowMs, requests: 0 };
             addresses.set(ip, limit);
         }
-        return ++limit.requests <= (route === 'room' ? rateLimit : rateLimit * 4);
+        return ++limit.requests <= (route === 'party' ? rateLimit * 12 :
+            route === 'health' ? rateLimit * 4 : rateLimit);
     }
 
     function nextCode() {
@@ -133,21 +135,41 @@ export function createLobby({
     }
 
     function roomCode(body) {
-        if (typeof body.code !== 'string' || !codeFormat.test(body.code)) {
+        let value = body.code;
+        if (typeof value === 'string') {
+            const invite = inviteFormat.exec(value.trim());
+            if (invite) value = invite[1];
+        }
+        if (typeof value !== 'string' || !codeFormat.test(value)) {
             throw new RequestError(400, 'Invalid room code');
         }
-        return body.code.toUpperCase();
+        return value.toUpperCase();
+    }
+
+    function retainSummary(code, entry) {
+        if (!entry.summary || summaries.has(code)) return;
+        if (summaries.size >= maxCodes) summaries.delete(summaries.keys().next().value);
+        summaries.set(code, { tickets: entry.summary.tickets,
+            report: { mapGeneration: entry.summary.mapGeneration,
+                seats: entry.summary.results },
+            until: now() + summaryRetentionMs });
     }
 
     function expireParty(code, entry, time = now()) {
-        if (entry.launching || entry.room) return;
+        if (entry.room) return;
         const before = entry.players.size;
         for (const [ticket, player] of entry.players) {
             if (player.until <= time) entry.players.delete(ticket);
         }
-        if (entry.players.size === 0) codes.delete(code);
+        if (entry.players.size === 0) {
+            retainSummary(code, entry);
+            codes.delete(code);
+        }
         if (before !== entry.players.size) {
-            for (const player of entry.players.values()) player.ready = false;
+            if (!entry.players.has(entry.hostTicket)) {
+                entry.hostTicket = entry.players.keys().next().value ?? null;
+            }
+            bumpRevision(entry);
         }
     }
 
@@ -159,10 +181,109 @@ export function createLobby({
         return value;
     }
 
+    function validSeconds(value, maximum, name) {
+        if (value === undefined || value === null) return null;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum) {
+            throw new RequestError(400, `Invalid ${name}`);
+        }
+        return Math.round(value * 10) / 10;
+    }
+
+    function validMap(value) {
+        const info = mapInfo(value);
+        if (!info) throw new RequestError(400, 'Invalid duel map');
+        return info;
+    }
+
+    function validWeapon(value) {
+        const info = weaponInfo(value);
+        if (!info) throw new RequestError(400, 'Invalid duel weapon');
+        return info.id;
+    }
+
     function addPlayer(entry, name, color = 0) {
         const ticket = randomBytes(16).toString('hex');
         entry.players.set(ticket, { name, color, ready: false, until: now() + seatLeaseMs });
         return ticket;
+    }
+
+    function bumpRevision(entry) {
+        entry.revision = (entry.revision ?? 0) + 1;
+        for (const player of entry.players.values()) player.ready = false;
+    }
+
+    function checkRevision(body, entry) {
+        if (!Number.isSafeInteger(body.revision) || body.revision !== entry.revision) {
+            throw new RequestError(409, 'Lobby settings changed. Ready again.');
+        }
+    }
+
+    function partySummary(entry, ticket) {
+        if (!entry.summary) return null;
+        const seat = entry.summary.tickets.indexOf(ticket);
+        if (seat === -1) return null;
+        return { mapGeneration: entry.summary.mapGeneration,
+            results: entry.summary.results[seat] };
+    }
+
+    function partyState(code, entry, ticket) {
+        const info = mapInfo(entry.map) ?? { id: entry.map, name: entry.map, image: null };
+        const players = [...entry.players].map(([seat, player]) =>
+            ({ name: player.name, color: player.color ?? 0, ready: player.ready,
+                you: seat === ticket }));
+        const summary = partySummary(entry, ticket);
+        return { code, ticket, map: info.id, mapName: info.name, mapImage: info.image,
+            weapon: entry.weapon, scenes: entry.scenes ?? 0,
+            freezeSeconds: entry.freezeSeconds ?? null,
+            timeLimitSeconds: entry.timeLimitSeconds ?? null, bot: entry.bot ?? null,
+            revision: entry.revision ?? 0, started: !!entry.room,
+            host: entry.hostTicket === ticket, players,
+            ...(summary ? { summary } : {}) };
+    }
+
+    function hostEntry(entry, ticket) {
+        if (entry.hostTicket !== ticket) {
+            throw new RequestError(403, 'Only the host can change the lobby');
+        }
+    }
+
+    async function launch(code, entry) {
+        const players = [...entry.players];
+        const { hostTicket, revision } = entry;
+        const soloBot = !!entry.bot && players.length === 1;
+        if (!(players.length === 2 || soloBot)
+            || !players.every(([, player]) => player.ready)) return false;
+        const map = entry.map === 'random' ? randomMapId() : entry.map;
+        const weapon = entry.weapon.startsWith('random-')
+            ? randomWeaponId(entry.weapon.slice('random-'.length)) : entry.weapon;
+        if (!map || !weapon) throw new RequestError(400, 'Invalid duel setup');
+        entry.launching = true;
+        try {
+            const room = await create({ ...admin, map, mode: 'duels', weapon,
+                scenes: entry.scenes ?? 0, seats: soloBot
+                    ? [players[0][0], null] : players.map(([ticket]) => ticket),
+                ...(entry.bot ? { bot: entry.bot } : {}),
+                ...(entry.freezeSeconds == null ? {} : { freezeSeconds: entry.freezeSeconds }),
+                ...(entry.timeLimitSeconds == null ? {}
+                    : { timeLimitSeconds: entry.timeLimitSeconds }) });
+            expireParty(code, entry);
+            if (codes.get(code) !== entry || entry.hostTicket !== hostTicket ||
+                entry.revision !== revision) {
+                await end({ ...admin, room });
+                throw new RequestError(409, 'Lobby changed while starting. Ready again.');
+            }
+            entry.room = room;
+            entry.roomMap = map;
+            entry.roomWeapon = weapon;
+            entry.summary = undefined;
+            entry.counted = undefined;
+        } catch (error) {
+            for (const player of entry.players.values()) player.ready = false;
+            throw error;
+        } finally {
+            entry.launching = false;
+        }
+        return true;
     }
 
     function closedParty(code, ticket) {
@@ -178,10 +299,13 @@ export function createLobby({
         if (op === 'list') {
             const rooms = [];
             for (const [code, entry] of codes) {
-                if (!entry.players || entry.room || entry.launching) continue;
+                if (!entry.players || entry.room || entry.launching || entry.bot) continue;
                 expireParty(code, entry);
                 if (entry.players.size === 1) {
-                    rooms.push({ code, map: entry.map, weapon: entry.weapon, count: 1 });
+                    const info = mapInfo(entry.map) ?? { id: entry.map, name: entry.map,
+                        image: null };
+                    rooms.push({ code, map: info.id, name: info.name, image: info.image,
+                        weapon: entry.weapon, count: 1 });
                 }
                 if (rooms.length === 32) break;
             }
@@ -200,18 +324,24 @@ export function createLobby({
         }
         let code, entry, ticket;
         if (op === 'host') {
-            if (typeof body.map !== 'string' || !label.test(body.map)
-                || !validRoomWeapon('duels', body.weapon)
-                || !validRoomScenes('duels', body.scenes)) {
-                throw new RequestError(400, 'Invalid duel map or loadout');
+            const map = validMap(body.map);
+            const weapon = body.weapon === undefined ? 'vandal' : validWeapon(body.weapon);
+            if (!validRoomScenes('duels', body.scenes)) {
+                throw new RequestError(400, 'Invalid duel scene count');
+            }
+            if (body.bot != null && !validRoomBot('duels', body.bot)) {
+                throw new RequestError(400, 'Invalid duel bot rank');
             }
             if (codes.size + creating >= maxCodes) {
                 throw new RequestError(503, 'Lobby room limit reached');
             }
             code = nextCode();
-            entry = { map: body.map, mode: 'duels', weapon: body.weapon ?? 'vandal',
-                scenes: body.scenes ?? 0, players: new Map() };
+            entry = { map: map.id, mode: 'duels', weapon, scenes: body.scenes ?? 0,
+                freezeSeconds: validSeconds(body.freezeSeconds, 60, 'freeze override'),
+                timeLimitSeconds: validSeconds(body.timeLimitSeconds, 600, 'time limit'),
+                bot: body.bot ?? null, players: new Map(), revision: 0, hostTicket: null };
             ticket = addPlayer(entry, name, validColor(body.color));
+            entry.hostTicket = ticket;
             codes.set(code, entry);
         } else {
             code = roomCode(body);
@@ -227,10 +357,11 @@ export function createLobby({
             }
             if (!entry.players && op === 'join') return { legacy: true, code };
             if (op === 'join') {
-                if (entry.players.size >= 2 || entry.room || entry.launching) {
+                if (entry.bot || entry.players.size >= 2 || entry.room || entry.launching) {
                     throw new RequestError(409, 'Duel lobby is full or has started');
                 }
                 ticket = addPlayer(entry, name, validColor(body.color));
+                bumpRevision(entry);
             } else {
                 ticket = body.ticket;
                 const player = entry.players?.get(ticket);
@@ -243,17 +374,87 @@ export function createLobby({
                     if (entry.room) {
                         const report = await end({ ...admin, room: entry.room });
                         updateRoom(code, entry, report);
-                        return { ok: true, ...closedParty(code, ticket) };
-                    } else {
+                        const summary = partySummary(entry, ticket);
                         entry.players.delete(ticket);
-                        for (const remaining of entry.players.values()) remaining.ready = false;
+                        if (entry.hostTicket === ticket) {
+                            entry.hostTicket = entry.players.keys().next().value ?? null;
+                        }
+                        bumpRevision(entry);
                         expireParty(code, entry);
+                        return { ok: true, closed: true,
+                            ...(summary ?? closedParty(code, ticket)) };
                     }
-                    return { ok: true };
+                    const summary = partySummary(entry, ticket);
+                    entry.players.delete(ticket);
+                    if (entry.hostTicket === ticket) {
+                        entry.hostTicket = entry.players.keys().next().value ?? null;
+                    }
+                    bumpRevision(entry);
+                    expireParty(code, entry);
+                    return summary ? { ok: true, closed: true, ...summary } : { ok: true };
+                }
+                if (op === 'settings') {
+                    hostEntry(entry, ticket);
+                    if (entry.room || entry.launching) {
+                        throw new RequestError(409, 'Duel is starting or in a session');
+                    }
+                    checkRevision(body, entry);
+                    const changes = {};
+                    if (body.map !== undefined) changes.map = validMap(body.map).id;
+                    if (body.weapon !== undefined) changes.weapon = validWeapon(body.weapon);
+                    if (body.scenes !== undefined) {
+                        if (!validRoomScenes('duels', body.scenes)) {
+                            throw new RequestError(400, 'Invalid duel scene count');
+                        }
+                        changes.scenes = body.scenes;
+                    }
+                    if ('freezeSeconds' in body) {
+                        changes.freezeSeconds = validSeconds(body.freezeSeconds, 60,
+                            'freeze override');
+                    }
+                    if ('timeLimitSeconds' in body) {
+                        changes.timeLimitSeconds = validSeconds(body.timeLimitSeconds, 600,
+                            'time limit');
+                    }
+                    if ('bot' in body) {
+                        if (!validRoomBot('duels', body.bot ?? undefined)) {
+                            throw new RequestError(400, 'Invalid duel bot rank');
+                        }
+                        if (body.bot != null && entry.players.size > 1) {
+                            throw new RequestError(400, 'Solo bot rank needs an empty lobby');
+                        }
+                        changes.bot = body.bot ?? null;
+                    }
+                    Object.assign(entry, changes);
+                    entry.summary = undefined;
+                    bumpRevision(entry);
+                    return partyState(code, entry, ticket);
+                }
+                if (op === 'kick') {
+                    hostEntry(entry, ticket);
+                    if (entry.room || entry.launching) {
+                        throw new RequestError(409, 'Duel is starting or in a session');
+                    }
+                    checkRevision(body, entry);
+                    const seats = [...entry.players.keys()];
+                    let target;
+                    if (Number.isInteger(body.seat)) target = seats[body.seat];
+                    if (typeof body.target === 'string') {
+                        target = [...entry.players].find(([, member]) =>
+                            member.name === body.target)?.[0];
+                    }
+                    if (!target || target === ticket || !entry.players.has(target)) {
+                        throw new RequestError(400, 'Invalid kick target');
+                    }
+                    entry.players.delete(target);
+                    entry.summary = undefined;
+                    bumpRevision(entry);
+                    return partyState(code, entry, ticket);
                 }
                 if (op !== 'poll' && op !== 'update') {
                     throw new RequestError(400, 'Invalid lobby action');
                 }
+                if (op === 'update') checkRevision(body, entry);
                 if (entry.room) {
                     if (!await checkRoom(code, entry)) return closedParty(code, ticket);
                 } else {
@@ -263,32 +464,17 @@ export function createLobby({
                     if (typeof body.ready !== 'boolean') {
                         throw new RequestError(400, 'Invalid ready state');
                     }
+                    const color = body.color === undefined ? player.color : validColor(body.color);
                     player.name = name;
-                    if (body.color !== undefined) {
-                        player.color = validColor(body.color);
-                    }
+                    player.color = color;
                     player.ready = body.ready;
-                    if (entry.players.size === 2 && [...entry.players.values()].every(p => p.ready)) {
-                        const { map, mode, weapon, scenes } = entry;
-                        entry.launching = true;
-                        try {
-                            entry.room = await create({ ...admin, map, mode, weapon, scenes,
-                                seats: [...entry.players.keys()] });
-                        } catch (error) {
-                            for (const member of entry.players.values()) member.ready = false;
-                            throw error;
-                        } finally {
-                            entry.launching = false;
-                        }
+                    if (await launch(code, entry)) {
+                        return partyState(code, entry, ticket);
                     }
                 }
             }
         }
-        return { code, ticket, map: entry.map, weapon: entry.weapon, scenes: entry.scenes ?? 0,
-            started: !!entry.room,
-            host: entry.players.keys().next().value === ticket,
-            players: [...entry.players].map(([seat, p]) =>
-                ({ name: p.name, color: p.color ?? 0, ready: p.ready, you: seat === ticket })) };
+        return partyState(code, entry, ticket);
     }
 
     function updateRoom(code, entry, report) {
@@ -322,13 +508,28 @@ export function createLobby({
             entry.report = report;
             return true;
         }
-        codes.delete(code);
+        if (entry.room && entry.players) {
+            // Keep the party entry and its settings so Rematch can ready the same lobby again.
+            const final = report.seats ? report : entry.report ?? report;
+            entry.summary = { mapGeneration: final.mapGeneration ?? 0,
+                tickets: [...entry.players.keys()], results: final.seats ?? [] };
+            entry.room = undefined;
+            entry.report = undefined;
+            entry.counted = undefined;
+            entry.revision = (entry.revision ?? 0) + 1;
+            for (const player of entry.players.values()) {
+                player.ready = false;
+                player.until = now() + seatLeaseMs;
+            }
+            return entry.players.size > 0;
+        }
         if (entry.players) {
             if (summaries.size >= maxCodes) summaries.delete(summaries.keys().next().value);
             summaries.set(code, { tickets: [...entry.players.keys()],
                 report: report.mapGeneration ? report : entry.report ?? report,
                 until: now() + summaryRetentionMs });
         }
+        codes.delete(code);
         return false;
     }
 
@@ -381,8 +582,9 @@ export function createLobby({
             if (partyRoute) {
                 reply(response, 200, await party(body));
             } else if (createRoute) {
-                if (typeof body.map !== 'string' || typeof body.mode !== 'string'
-                    || !label.test(body.map) || !roomModes.has(body.mode)) {
+                const map = mapInfo(body.map);
+                if (!map || map.id === 'random' || typeof body.mode !== 'string'
+                    || !roomModes.has(body.mode)) {
                     throw new RequestError(400, 'Invalid map or mode');
                 }
                 if (codes.size + creating >= maxCodes) {
@@ -397,17 +599,23 @@ export function createLobby({
                 if (!validRoomScenes(body.mode, body.scenes)) {
                     throw new RequestError(400, 'Invalid duel scene count');
                 }
+                let weapon = body.weapon;
+                if (body.mode === 'duels' && typeof weapon === 'string'
+                    && weapon.startsWith('random-')) {
+                    weapon = randomWeaponId(weapon.slice('random-'.length));
+                    if (!weapon) throw new RequestError(400, 'Invalid duel weapon');
+                }
                 ++creating;
                 try {
                     const room = await create({
-                        ...admin, map: body.map, mode: body.mode,
+                        ...admin, map: map.id, mode: body.mode,
                         ...(body.bot === undefined ? {} : { bot: body.bot }),
-                        ...(body.weapon === undefined ? {} : { weapon: body.weapon }),
+                        ...(weapon === undefined ? {} : { weapon }),
                         ...(body.scenes === undefined ? {} : { scenes: body.scenes })
                     });
                     const code = nextCode();
-                    codes.set(code, { room, map: body.map, mode: body.mode,
-                        weapon: body.weapon ?? 'vandal', bot: body.bot });
+                    codes.set(code, { room, map: map.id, mode: body.mode,
+                        weapon: weapon ?? 'vandal', bot: body.bot });
                     reply(response, 201, { code });
                 } finally {
                     --creating;
@@ -418,10 +626,12 @@ export function createLobby({
                 if (entry?.players && (!entry.players.has(body.ticket) || !entry.room)) {
                     throw new RequestError(409, 'Join the duel lobby and ready up first');
                 }
-                if (!entry || !await checkRoom(code, entry)) {
+                if (!entry || !await checkRoom(code, entry) || !entry.room) {
                     throw new RequestError(404, 'Room closed or code unknown');
                 }
-                const { room, map, mode, weapon, bot } = entry;
+                const { room, mode, bot } = entry;
+                const map = entry.roomMap ?? entry.map;
+                const weapon = entry.roomWeapon ?? entry.weapon;
                 reply(response, 200, { address, port: gamePort, map, mode, weapon,
                     ...(bot && { bot }),
                     ...(body.describe === true ? {} : {

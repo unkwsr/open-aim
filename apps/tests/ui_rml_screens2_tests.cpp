@@ -265,6 +265,28 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     verify_doc("ui/screens/agent_picker.rml", {"ap-title", "ap-close", "ap-list", "ap-hint"});
     verify_doc("ui/screens/lobby.rml", {"brand-title", "nav-collection", "nav-settings"});
     verify_doc("ui/screens/pause.rml", {"pause-title", "btn-agent", "btn-settings"});
+    verify_doc("ui/screens/match_overlay.rml",
+               {"match-overlay-title", "btn-overlay-resume", "btn-overlay-settings",
+                "btn-overlay-leave"});
+    {
+        auto* overlay = ui.context().LoadDocument("ui/screens/match_overlay.rml");
+        REQUIRE(overlay);
+        overlay->Show();
+        ui.render(1280, 720);
+        auto* resume = overlay->GetElementById("btn-overlay-resume");
+        auto* settings = overlay->GetElementById("btn-overlay-settings");
+        auto* leave = overlay->GetElementById("btn-overlay-leave");
+        REQUIRE(resume);
+        REQUIRE(settings);
+        REQUIRE(leave);
+        CHECK(resume->GetAttribute<Rml::String>("action", {}) == "overlay-resume");
+        CHECK(settings->GetAttribute<Rml::String>("action", {}) == "overlay-settings");
+        CHECK(leave->GetAttribute<Rml::String>("action", {}) == "overlay-leave");
+        const auto height = resume->GetBox().GetSize(Rml::BoxArea::Border).y;
+        CHECK(settings->GetBox().GetSize(Rml::BoxArea::Border).y == height);
+        CHECK(leave->GetBox().GetSize(Rml::BoxArea::Border).y == height);
+        overlay->Close();
+    }
     verify_doc("ui/screens/creator.rml",
                {"creator-title", "creator-map", "creator-status", "creator-props", "creator-runs"});
 

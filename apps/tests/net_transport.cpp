@@ -11,15 +11,15 @@ using namespace av::net;
 
 TEST_CASE("lobby preflight requires all three matching protocol versions")
 {
-    const nlohmann::json current{{"ok", true}, {"lobbyApiVersion", 1},
-        {"gameUdpVersion", "AV8"}, {"adminProtocolVersion", "AV2"}};
+    const nlohmann::json current{{"ok", true}, {"lobbyApiVersion", 2},
+        {"gameUdpVersion", "AV8"}, {"adminProtocolVersion", "AV3"}};
     CHECK_NOTHROW(require_lobby_protocols(current));
 
     const char* message = "Update AimVal to join";
     CHECK_THROWS_WITH(require_lobby_protocols(nullptr), message);
     CHECK_THROWS_WITH(require_lobby_protocols({{"ok", true}}), message);
     const nlohmann::json mismatches{
-        {"lobbyApiVersion", 2}, {"gameUdpVersion", "AV4"}, {"adminProtocolVersion", "AV1"}};
+        {"lobbyApiVersion", 1}, {"gameUdpVersion", "AV4"}, {"adminProtocolVersion", "AV1"}};
     for (const auto& [field, value] : mismatches.items()) {
         auto health = current;
         health[field] = value;
@@ -29,14 +29,14 @@ TEST_CASE("lobby preflight requires all three matching protocol versions")
     }
 }
 
-TEST_CASE("UDP transport uses AV8 game and AV2 admin wire prefixes")
+TEST_CASE("UDP transport uses AV8 game and AV3 admin wire prefixes")
 {
     const auto status = av::server::status_json({}, "0.1.0", "abc123", 0, std::chrono::seconds(0));
     CHECK(status.at("gameUdpVersion") == "AV8");
-    CHECK(status.at("adminProtocolVersion") == "AV2");
+    CHECK(status.at("adminProtocolVersion") == "AV3");
     CHECK(status.at("movementRuleset") == "valorant");
     for (const auto [prefix, kind] : {std::pair{"AV8", Kind::hello},
-                                      std::pair{"AV2", Kind::adminHello}}) {
+                                      std::pair{"AV3", Kind::adminHello}}) {
         std::string legacy(prefix);
         legacy.push_back(static_cast<char>(kind));
         CHECK(message(kind).data == legacy);

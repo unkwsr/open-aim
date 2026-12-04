@@ -231,6 +231,9 @@ Options parse(int argc, wchar_t** argv)
                 result.menu_capture = Screen::agent_picker;
             } else if (value == L"pause") {
                 result.menu_capture = Screen::pause;
+            } else if (value == L"match-overlay" || value == L"overlay") {
+                result.menu_capture = Screen::match_overlay;
+                result.rml_ui = true;
             } else if (value == L"results") {
                 result.menu_capture = Screen::results;
             } else if (value == L"loading") {

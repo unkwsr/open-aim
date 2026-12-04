@@ -1,5 +1,13 @@
 # Handoff
 
+## Overnight integration on 2026-12-04
+
+- Integration checkout `dev`, baseline `a7e32f9`. The D8 audit and original VP6 effects are in the baseline. The VP6 retry and the archived D9 through D14 feature tips are separate.
+- First slice takes the basic match overlay and lobby settings scaffold. The overlay keeps the online simulation stepping, suppresses gameplay input and returns from Settings to the overlay in both menu backends.
+- Party edits require the current revision. Settings validate before mutation, roster changes invalidate stale controls, and a stale asynchronous launch ends its unpublished room. Both UI backends expose host settings, kick and copy invite. A 500 ms lobby poll refreshes the roster and negotiated settings.
+- Lobby HTTP is v2. Admin UDP is AV3 and carries two 32-bit 128 Hz timing overrides with an authored-default sentinel. Game UDP stays AV8 for this slice. The matching services and clients are for local verification.
+- Initial checks: Node lobby 20 of 20 and Windows Dev build passed. Installed client edits, return/rematch and the combined release verification remain open.
+
 ## Connecting screen and map-ready gate
 
 - Room joins now show `loading.rml` with only "Connecting to room..." and the room map cover. The online and duel lobby UI is hidden while the room and map load.

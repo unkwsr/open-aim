@@ -36,7 +36,8 @@ void write_token(Writer& writer, const RoomToken& token);
 [[nodiscard]] std::string create_room_request(const Challenge& proof, std::string_view secret,
                                               std::string_view map, std::string_view mode,
                                               std::string_view bot = {},
-                                              const std::array<Tag, roomCapacity>& seats = {});
+                                              const std::array<Tag, roomCapacity>& seats = {},
+                                              DuelTiming timing = {});
 
 using SendPacket = std::function<void(UdpEndpoint, std::string_view)>;
 enum class RewindMode { enabled, disabled };

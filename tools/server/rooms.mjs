@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 
-export const adminProtocolVersion = 'AV2';
+export const adminProtocolVersion = 'AV3';
 const prefix = kind => Buffer.from(adminProtocolVersion + String.fromCharCode(kind), 'ascii');
 const tag = (secret, message) => createHmac('sha256', secret).update(message).digest().subarray(0, 16);
 const emptyId = Buffer.alloc(16);
@@ -54,7 +54,8 @@ export function issueRoomToken({ secret, room, lifetimeSeconds = 30, seat }) {
 }
 
 export async function createRoom({
-    host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon, scenes, seats
+    host = '127.0.0.1', port = 7001, secret, map, mode, bot, weapon, scenes, seats,
+    freezeSeconds, timeLimitSeconds
 }) {
     if (typeof map !== 'string' || typeof mode !== 'string'
         || !/^[a-zA-Z0-9_-]{1,32}$/.test(map) || !/^[a-zA-Z0-9_-]{1,32}$/.test(mode)) {
@@ -72,9 +73,20 @@ export async function createRoom({
     const serverMode = mode === 'duels' && scenes
         ? `duels-${weapon ?? 'vandal'}-${scenes}`
         : (weapon && weapon !== 'vandal' ? `duels-${weapon}` : mode);
+    function ticks(seconds, max) {
+        if (seconds === undefined) return 0xffffffff;
+        if (mode !== 'duels' || !Number.isFinite(seconds) || seconds < 0 || seconds > max) {
+            throw new Error('Invalid duel timing');
+        }
+        return Math.round(seconds * 128);
+    }
+    const timing = Buffer.alloc(8);
+    timing.writeUInt32LE(ticks(freezeSeconds, 60), 0);
+    timing.writeUInt32LE(ticks(timeLimitSeconds, 600), 4);
     const labels = Buffer.concat([
         Buffer.from([map.length]), Buffer.from(map),
         Buffer.from([serverMode.length]), Buffer.from(serverMode),
+        timing,
         ...(bot === undefined ? [] : [Buffer.from([bot.length]), Buffer.from(bot)]),
         ...(seats === undefined ? [] : [Buffer.from([0]), ...seats.map(ticket =>
             ticket === null ? emptyId : roomSeat(secret, ticket))])

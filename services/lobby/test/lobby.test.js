@@ -94,16 +94,16 @@ test('health reports the running game and shared admin protocols alongside the H
         const room = { map: 'ascent', mode: 'duel' };
         const combinations = [
             [{ version: '0.1.0' }, null, null],
-            [{ gameUdpVersion: 'AV8', adminProtocolVersion: 'AV2' }, 'AV8', 'AV2'],
-            [{ gameUdpVersion: 'AV4', adminProtocolVersion: 'AV2' }, 'AV4', 'AV2'],
+            [{ gameUdpVersion: 'AV8', adminProtocolVersion: 'AV3' }, 'AV8', 'AV3'],
+            [{ gameUdpVersion: 'AV4', adminProtocolVersion: 'AV3' }, 'AV4', 'AV3'],
             [{ gameUdpVersion: 'AV8', adminProtocolVersion: 'AV1' }, 'AV8', null]
         ];
         for (const [advertised, gameUdpVersion, adminProtocolVersion] of combinations) {
             status = advertised;
             assert.deepEqual(await call('/health'), [200, {
-                ok: true, lobbyApiVersion: 1, gameUdpVersion, adminProtocolVersion
+                ok: true, lobbyApiVersion: 2, gameUdpVersion, adminProtocolVersion
             }]);
-            if (advertised.version || (gameUdpVersion === 'AV8' && adminProtocolVersion === 'AV2')) {
+            if (advertised.version || (gameUdpVersion === 'AV8' && adminProtocolVersion === 'AV3')) {
                 // Old clients use the same unversioned routes with either compatible server.
                 const [created, { code }] = await call('/rooms', room);
                 assert.equal(created, 201);
@@ -112,7 +112,7 @@ test('health reports the running game and shared admin protocols alongside the H
         }
         status = 'Invalid status response';
         assert.deepEqual(await call('/health'), [503, {
-            ok: false, lobbyApiVersion: 1, gameUdpVersion: null,
+            ok: false, lobbyApiVersion: 2, gameUdpVersion: null,
             adminProtocolVersion: null, error: 'Game server unavailable'
         }]);
     });
@@ -128,15 +128,15 @@ test('checks request shapes and limits fixed and chunked bodies', async t => {
     assert.equal((await call('/join', { code }))[1].weapon, 'ghost');
     assert.equal((await call('/join', { code: '1000OI' }))[0], 400);
     assert.equal((await call('/join', { code: 'ABCDE2' }))[0], 404);
-    assert.equal((await call('/rooms', { map: 'a'.repeat(600), mode: 'duel' }))[0], 413);
+    assert.equal((await call('/rooms', { map: 'a'.repeat(2100), mode: 'duel' }))[0], 413);
     const status = await new Promise((resolve, reject) => {
         const post = request(base + '/rooms', { method: 'POST' }, result => {
             result.resume();
             resolve(result.statusCode);
         });
         post.on('error', reject);
-        post.write('a'.repeat(300));
-        post.end('b'.repeat(300));
+        post.write('a'.repeat(1100));
+        post.end('b'.repeat(1100));
     });
     assert.equal(status, 413);
 });
@@ -174,7 +174,9 @@ test('stages a discoverable duel and opens the game room only after both seats a
     const { code } = host;
     const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
     assert.deepEqual(await party({ op: 'list' }), [200, {
-        rooms: [{ code, map: 'ascent', weapon: 'ghost', count: 1 }], leaderboard: []
+        rooms: [{ code, map: 'ascent', name: 'Ascent', image: '/aim-maps/ascent.cover.webp',
+            weapon: 'ghost', count: 1 }],
+        leaderboard: []
     }]);
     assert.equal(active.size, 0);
     assert.equal((await call('/join', { code, ticket: host.ticket }))[0], 409);
@@ -183,7 +185,7 @@ test('stages a discoverable duel and opens the game room only after both seats a
     assert.notEqual(host.ticket, guest.ticket);
     assert.equal((await party({ op: 'join', code, name: 'Third' }))[0], 409);
     assert.deepEqual((await party({ op: 'list' }))[1].rooms, []);
-    await from(host, 'update', { name: 'New host', ready: true });
+    await from(host, 'update', { name: 'New host', ready: true, revision: guest.revision });
     assert.equal(active.size, 0);
     assert.deepEqual((await from(guest, 'poll'))[1].players, [
         { name: 'New host', color: 0, ready: true, you: false },
@@ -193,8 +195,8 @@ test('stages a discoverable duel and opens the game room only after both seats a
     assert.equal((await from(host, 'poll'))[1].players[0].ready, false);
     const [, second] = await party({ op: 'join', code, name: 'Guest' });
     const updates = await Promise.all([
-        from(host, 'update', { name: 'New host', ready: true }),
-        from(second, 'update', { name: 'Guest', ready: true })
+        from(host, 'update', { name: 'New host', ready: true, revision: second.revision }),
+        from(second, 'update', { name: 'Guest', ready: true, revision: second.revision })
     ]);
     assert.ok(updates.some(([, lobby]) => lobby.started));
     assert.equal(active.size, 1);
@@ -227,8 +229,8 @@ test('lists authoritative leader totals once and restores them after restart', a
     const { code } = host;
     const [, guest] = await party({ op: 'join', code, name: 'Gamma' });
     for (const [seat, name] of [[host, 'Beta'], [guest, 'Gamma']]) {
-        assert.equal((await party({ op: 'update', code, ticket: seat.ticket, name, ready: true }))[0],
-            200);
+        assert.equal((await party({ op: 'update', code, ticket: seat.ticket, name, ready: true,
+            revision: guest.revision }))[0], 200);
     }
     for (let i = 0; i < 2; i++) {
         assert.equal((await party({ op: 'poll', code, ticket: host.ticket }))[0], 200);
@@ -244,6 +246,7 @@ test('lists authoritative leader totals once and restores them after restart', a
     seats[0].wins += 1;
     seats[1].losses += 1;
     assert.equal((await party({ op: 'leave', code, ticket: host.ticket }))[0], 200);
+    assert.equal((await party({ op: 'leave', code, ticket: guest.ticket }))[0], 200);
     expected[0] = { ...expected[0], wins: 7, winRate: 7 / 11 };
     expected[1] = { ...expected[1], losses: 7, winRate: 2 / 11 };
     assert.deepEqual(await party({ op: 'list' }), [200, { rooms: [], leaderboard: expected }]);
@@ -300,8 +303,10 @@ test('moves the host role in the lobby and follows server status past 180 second
     await party('leave', { ticket: host.ticket });
     assert.equal((await party('poll', { ticket: guest.ticket }))[1].host, true);
     const [, other] = await party('join', { name: 'Other' });
-    await party('update', { ticket: guest.ticket, name: 'Guest', ready: true });
-    await party('update', { ticket: other.ticket, name: 'Other', ready: true });
+    await party('update', { ticket: guest.ticket, name: 'Guest', ready: true,
+        revision: other.revision });
+    await party('update', { ticket: other.ticket, name: 'Other', ready: true,
+        revision: other.revision });
     assert.deepEqual(registered, [guest.ticket, other.ticket]);
 
     time += 181_000;
@@ -324,7 +329,7 @@ test('moves the host role in the lobby and follows server status past 180 second
     assert.equal((await call('/join', { code, ticket: other.ticket }))[0], 404);
 });
 
-test('AV2 signs session status, end and legacy existence exchanges', async t => {
+test('AV3 signs session status, end and legacy existence exchanges', async t => {
     const { roomSessionStatus, endRoomSession, roomExists } = await import('../../../tools/server/rooms.mjs');
     const server = createSocket('udp4');
     t.after(() => new Promise(resolve => server.close(resolve)));
@@ -339,9 +344,9 @@ test('AV2 signs session status, end and legacy existence exchanges', async t => 
         const kind = request[3];
         const nonce = request.subarray(4, 20);
         const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
-        assert.equal(request.subarray(0, 3).toString(), 'AV2');
+        assert.equal(request.subarray(0, 3).toString(), 'AV3');
         if (kind === 8) {
-            send(Buffer.from([65, 86, 50, 9]), nonce, cookie);
+            send(Buffer.from([65, 86, 51, 9]), nonce, cookie);
             return;
         }
         assert.deepEqual(request.subarray(20, 36), cookie);
@@ -353,7 +358,7 @@ test('AV2 signs session status, end and legacy existence exchanges', async t => 
         body[0] = Number(active);
         [3, 10, 2, 1, 2, 10, 1].forEach((count, i) => body.writeUInt32LE(count, 1 + i * 4));
         const claims = Buffer.concat([
-            Buffer.from([65, 86, 50, kind === 12 ? 13 : 15]), nonce,
+            Buffer.from([65, 86, 51, kind === 12 ? 13 : 15]), nonce,
             kind === 12 ? (active ? room : Buffer.alloc(16)) : body
         ]);
         send(claims, signature(claims));
@@ -369,7 +374,7 @@ test('AV2 signs session status, end and legacy existence exchanges', async t => 
     assert.equal(await roomExists(options), false);
 });
 
-test('createRoom and POST /rooms return 503 No playable scenes on this map on AV2 roomError', async t => {
+test('createRoom sends timing ticks and reports unavailable scenes on AV3', async t => {
     const { createRoom } = await import('../../../tools/server/rooms.mjs');
     const server = createSocket('udp4');
     t.after(() => new Promise(resolve => server.close(resolve)));
@@ -378,20 +383,25 @@ test('createRoom and POST /rooms return 503 No playable scenes on this map on AV
     const secret = 'test fixture secret used only in this process';
     const cookie = Buffer.alloc(16, 3);
     const signature = data => createHmac('sha256', secret).update(data).digest().subarray(0, 16);
+    const roomTimings = [];
     server.on('message', (request, from) => {
         const kind = request[3];
         const nonce = request.subarray(4, 20);
         const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
         if (kind === 8) {
-            send(Buffer.from([65, 86, 50, 9]), nonce, cookie);
+            send(Buffer.from([65, 86, 51, 9]), nonce, cookie);
             return;
         }
         assert.equal(kind, 10);
-        const claims = Buffer.concat([Buffer.from([65, 86, 50, 19]), nonce, Buffer.from([1])]);
+        const modeOffset = 37 + request[36];
+        const timingOffset = modeOffset + 1 + request[modeOffset];
+        roomTimings.push([request.readUInt32LE(timingOffset), request.readUInt32LE(timingOffset + 4)]);
+        const claims = Buffer.concat([Buffer.from([65, 86, 51, 19]), nonce, Buffer.from([1])]);
         send(claims, signature(claims));
     });
     const admin = { host: '127.0.0.1', port: server.address().port, secret };
-    await assert.rejects(() => createRoom({ ...admin, map: 'ascent', mode: 'duels' }),
+    await assert.rejects(() => createRoom({ ...admin, map: 'ascent', mode: 'duels',
+        freezeSeconds: 2.5, timeLimitSeconds: 600 }),
         err => err.code === 'NO_PLAYABLE_SCENES' && err.message === 'No playable scenes on this map');
 
     const { call } = await fixture(t, {
@@ -400,6 +410,7 @@ test('createRoom and POST /rooms return 503 No playable scenes on this map on AV
     const [status, body] = await call('/rooms', { map: 'ascent', mode: 'duels' });
     assert.equal(status, 503);
     assert.deepEqual(body, { error: 'No playable scenes on this map' });
+    assert.deepEqual(roomTimings, [[320, 76_800], [0xffffffff, 0xffffffff]]);
 });
 
 test('duel lobby seat color round-trips through host, join (same color allowed), and update', async t => {
@@ -424,7 +435,8 @@ test('duel lobby seat color round-trips through host, join (same color allowed),
     assert.deepEqual(joined.players.map(p => p.color), [2, 2]);
 
     const [updateStatus, updated] = await call('/party', {
-        op: 'update', code: hosted.code, ticket: joined.ticket, name: 'Guest', color: 5, ready: false
+        op: 'update', code: hosted.code, ticket: joined.ticket, name: 'Guest', color: 5,
+        ready: false, revision: joined.revision
     });
     assert.equal(updateStatus, 200);
     assert.deepEqual(updated.players.map(p => p.color), [2, 5]);
@@ -434,4 +446,235 @@ test('duel lobby seat color round-trips through host, join (same color allowed),
     });
     assert.equal(pollStatus, 200);
     assert.deepEqual(polled.players.map(p => p.color), [2, 5]);
+});
+
+test('maps lobby map ids and aliases to display names and cover images', async t => {
+    const { call } = await fixture(t);
+    const party = body => call('/party', body);
+    const [, bind] = await party({ op: 'host', map: 'bind', weapon: 'ghost', name: 'Alex' });
+    const [, haven] = await party({ op: 'host', map: 'haven', weapon: 'phantom', name: 'Casey' });
+    const [, ascent] = await party({ op: 'host', map: 'ascent', weapon: 'vandal', name: 'Jordan' });
+    const [status, listed] = await party({ op: 'list' });
+    assert.equal(status, 200);
+    assert.deepEqual(listed.rooms.map(({ code, map, name, image }) => ({ code, map, name, image })),
+        [
+            { code: bind.code, map: 'duality', name: 'Bind',
+                image: '/aim-maps/duality.cover.webp' },
+            { code: haven.code, map: 'triad', name: 'Haven',
+                image: '/aim-maps/triad.cover.webp' },
+            { code: ascent.code, map: 'ascent', name: 'Ascent',
+                image: '/aim-maps/ascent.cover.webp' }
+        ]);
+});
+
+test('host settings bump the revision, clear ready and launch with the new settings', async t => {
+    const created = [];
+    const room = '2'.padStart(32, '0');
+    const { call } = await fixture(t, {
+        create: async options => { created.push(options); return room; }
+    });
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', weapon: 'ghost',
+        scenes: 50, name: 'Host' });
+    const { code } = host;
+    const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
+    const [, guest] = await party({ op: 'join', code, name: 'Guest' });
+    assert.equal(host.revision, 0);
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: guest.revision });
+
+    const [changed, lobby] = await from(host, 'settings', {
+        revision: guest.revision, map: 'bind', weapon: 'spectre', scenes: 100,
+        freezeSeconds: 2.5, timeLimitSeconds: 30, padding: 'x'.repeat(800)
+    });
+    assert.equal(changed, 200);
+    assert.equal(lobby.map, 'duality');
+    assert.equal(lobby.mapName, 'Bind');
+    assert.equal(lobby.mapImage, '/aim-maps/duality.cover.webp');
+    assert.equal(lobby.weapon, 'spectre');
+    assert.equal(lobby.scenes, 100);
+    assert.equal(lobby.freezeSeconds, 2.5);
+    assert.equal(lobby.timeLimitSeconds, 30);
+    assert.equal(lobby.revision, guest.revision + 1);
+    assert.deepEqual(lobby.players.map(player => player.ready), [false, false]);
+
+    assert.deepEqual(await from(guest, 'update',
+        { name: 'Guest', ready: true, revision: guest.revision }),
+        [409, { error: 'Lobby settings changed. Ready again.' }]);
+    assert.equal((await from(host, 'settings', { revision: lobby.revision, bot: 'iron' }))[0], 400);
+    assert.equal((await from(guest, 'settings', { revision: lobby.revision, map: 'triad' }))[0], 403);
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: lobby.revision });
+    const [, started] = await from(host, 'update', {
+        name: 'Host', ready: true, revision: lobby.revision
+    });
+    assert.equal(started.started, true);
+    assert.equal(created.length, 1);
+    assert.equal(created[0].map, 'duality');
+    assert.equal(created[0].weapon, 'spectre');
+    assert.equal(created[0].scenes, 100);
+    assert.equal(created[0].freezeSeconds, 2.5);
+    assert.equal(created[0].timeLimitSeconds, 30);
+    assert.deepEqual(created[0].seats, [host.ticket, guest.ticket]);
+});
+
+test('kicks a seat and closes the kicked player poll', async t => {
+    const { call } = await fixture(t);
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', name: 'Host' });
+    const { code } = host;
+    const [, guest] = await party({ op: 'join', code, name: 'Guest' });
+    const [status, kicked] = await party({
+        op: 'kick', code, ticket: host.ticket, revision: guest.revision, seat: 1
+    });
+    assert.equal(status, 200);
+    assert.equal(kicked.players.length, 1);
+    assert.equal(kicked.players[0].you, true);
+    assert.equal(kicked.host, true);
+    assert.equal(kicked.revision, guest.revision + 1);
+    assert.deepEqual(await party({ op: 'poll', code, ticket: guest.ticket }),
+        [200, { closed: true }]);
+    assert.equal((await party({
+        op: 'kick', code, ticket: host.ticket, revision: kicked.revision, seat: 0
+    }))[0], 400);
+});
+
+test('joins a lobby from an aimval invite link', async t => {
+    const { call } = await fixture(t);
+    const [, host] = await call('/party', { op: 'host', map: 'bind', name: 'Host' });
+    const [status, joined] = await call('/party', {
+        op: 'join', code: `aimval://join/${host.code.toLowerCase()}`, name: 'Guest'
+    });
+    assert.equal(status, 200);
+    assert.equal(joined.map, 'duality');
+    assert.equal(joined.mapName, 'Bind');
+    assert.equal(joined.players.length, 2);
+});
+
+test('keeps the lobby and settings for a rematch', async t => {
+    let active = true;
+    let roomNumber = 0;
+    let time = 0;
+    const created = [];
+    const seats = [{ wins: 3, losses: 1, draws: 0 }, { wins: 1, losses: 3, draws: 0 }];
+    const { call } = await fixture(t, {
+        now: () => time,
+        create: async options => {
+            created.push(options);
+            return (++roomNumber).toString(16).padStart(32, '0');
+        },
+        status: async () => ({ active, mapGeneration: 4, seats })
+    });
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'duality', weapon: 'ghost',
+        scenes: 50, timeLimitSeconds: 20, name: 'Host' });
+    const { code } = host;
+    const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
+    const [, guest] = await party({ op: 'join', code, name: 'Guest' });
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: guest.revision });
+    const [, started] = await from(host, 'update',
+        { name: 'Host', ready: true, revision: guest.revision });
+    assert.equal(started.started, true);
+    assert.equal(created.length, 1);
+
+    const [, live] = await from(host, 'poll');
+    assert.equal(live.started, true);
+    time += 600_000;
+    active = false;
+    const [, ended] = await from(host, 'poll');
+    assert.equal(ended.started, false);
+    assert.equal(ended.map, 'duality');
+    assert.equal(ended.weapon, 'ghost');
+    assert.equal(ended.scenes, 50);
+    assert.equal(ended.timeLimitSeconds, 20);
+    assert.equal(ended.revision, guest.revision + 1);
+    assert.deepEqual(ended.summary, { mapGeneration: 4, results: seats[0] });
+
+    active = true;
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: ended.revision });
+    const [, rematch] = await from(host, 'update', {
+        name: 'Host', ready: true, revision: ended.revision
+    });
+    assert.equal(rematch.started, true);
+    assert.equal(created.length, 2);
+    assert.deepEqual({ ...created[1] }, { ...created[0] });
+    assert.notEqual(created[1], created[0]);
+    assert.equal(rematch.map, 'duality');
+    assert.equal((await call('/join', { code, ticket: guest.ticket }))[0], 200);
+});
+
+test('starts a solo bot duel from the host settings', async t => {
+    const created = [];
+    const room = '4'.padStart(32, '0');
+    const { call } = await fixture(t, {
+        create: async options => { created.push(options); return room; },
+        status: async () => ({ active: true, mapGeneration: 1,
+            seats: [{ wins: 0, losses: 0, draws: 0 }, { wins: 0, losses: 0, draws: 0 }] })
+    });
+    const [, host] = await call('/party', {
+        op: 'host', map: 'ascent', weapon: 'vandal', bot: 'iron', name: 'Host'
+    });
+    const [, started] = await call('/party', {
+        op: 'update', code: host.code, ticket: host.ticket, name: 'Host', ready: true,
+        revision: 0
+    });
+    assert.equal(started.started, true);
+    assert.equal(created[0].bot, 'iron');
+    assert.deepEqual(created[0].seats, [host.ticket, null]);
+    const [, joined] = await call('/join', { code: host.code, ticket: host.ticket });
+    assert.equal(joined.bot, 'iron');
+});
+
+test('ends an unpublished room when the host lease expires mid-create', async t => {
+    let time = 0;
+    let release;
+    let enteredResolve;
+    const entered = new Promise(resolve => { enteredResolve = resolve; });
+    const room = '3'.padStart(32, '0');
+    const endedRooms = [];
+    const { call } = await fixture(t, {
+        now: () => time,
+        create: () => {
+            enteredResolve();
+            return new Promise(resolve => { release = resolve; });
+        },
+        end: async ({ room }) => { endedRooms.push(room); },
+        status: async () => ({ active: true, mapGeneration: 1,
+            seats: [{ wins: 0, losses: 0, draws: 0 }, { wins: 0, losses: 0, draws: 0 }] })
+    });
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', name: 'Host' });
+    const { code } = host;
+    const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
+    const [, guest] = await party({ op: 'join', code, name: 'Guest' });
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: guest.revision });
+    const launching = from(host, 'update', { name: 'Host', ready: true, revision: guest.revision });
+    await entered;
+    time += 44_000;
+    const [, polled] = await from(guest, 'poll');
+    assert.equal(polled.started, false);
+    time += 16_000;
+    release(room);
+    assert.equal((await launching)[0], 409);
+    assert.deepEqual(endedRooms, [room]);
+    const [, after] = await from(guest, 'poll');
+    assert.equal(after.started, false);
+    assert.equal(after.players.length, 1);
+    assert.equal(after.host, true);
+    assert.equal(after.players[0].ready, false);
+});
+
+test('rejects incomplete or invalid edits without changing the party', async t => {
+    const { call } = await fixture(t);
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', name: 'Host' });
+    const [, guest] = await party({ op: 'join', code: host.code, name: 'Guest' });
+    const from = (seat, op, fields) => party({ op, code: host.code, ticket: seat.ticket, ...fields });
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: guest.revision });
+    const [, before] = await from(host, 'poll');
+    assert.equal((await from(host, 'settings', {
+        map: 'duality', timeLimitSeconds: 601, revision: before.revision
+    }))[0], 400);
+    assert.equal((await from(host, 'settings', { map: 'duality' }))[0], 409);
+    assert.equal((await from(host, 'update', { name: 'Host', ready: true }))[0], 409);
+    assert.equal((await from(host, 'kick', { seat: 1 }))[0], 409);
+    assert.deepEqual((await from(host, 'poll'))[1], before);
 });

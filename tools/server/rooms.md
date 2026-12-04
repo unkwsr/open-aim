@@ -61,6 +61,23 @@ On the lobby host, import `createRoom` and `issueRoomToken` from
   the host leaves or expires before launch. PvP and hosted Solo Duels still
   use the direct room flow. Local drills, Creator play and Duel previews have
   no online session or ticket.
+- The party route is lobby API version 2. `list` rows carry `map`, the map's
+  `name`, its cover `image` path, `weapon` and `count`. Map ids accept the
+  shipped id or display name, so `bind` resolves to `duality` and `haven` to
+  `triad`. `host` accepts `map`, `weapon`, `scenes`, `freezeSeconds`,
+  `timeLimitSeconds` and `bot`. `random` maps and `random-early`, `random-mid`
+  and `random-end` weapons resolve once when the room starts.
+- Host settings change through `POST party {op:"settings", code, ticket,
+  revision, ...}`. The host can change `map`, `weapon`, `scenes`,
+  `freezeSeconds`, `timeLimitSeconds` and `bot`. An accepted change or kick
+  increments the lobby `revision` and clears both ready flags. `POST party
+  {op:"kick", code, ticket, revision, seat}` removes the other seat. A stale `revision` on
+  `update` (ready), `settings` or `kick` returns HTTP 409. A missing revision
+  stays accepted for older clients. An `aimval://join/<code>` invite link works
+  anywhere a room code does. The party entry and its settings stay in memory
+  after the session closes so Rematch can ready the same code. The game server
+  does not yet apply the freeze and time limit overrides; the lobby passes them
+  with the room request for the server work that follows.
 
 The underlying UDP helpers can also be used directly:
 
@@ -79,21 +96,22 @@ times out inactive peers after five seconds of server ticks. Use the
 `maxRooms` JSON setting for the game server's room limit.
 
 Admin creation first obtains a stateless cookie bound to the source IPv4 address,
-UDP port and request nonce. The signed create request includes the cookie, map
-and mode. Retries for the same nonce within the cookie lifetime return the same
+UDP port and request nonce. The signed create request includes the cookie, map,
+mode and two little-endian 32-bit timing fields. Freeze and fight limits are
+128 Hz tick counts. The value `0xffffffff` selects the authored scene timing.
+Retries for the same nonce within the cookie lifetime return the same
 room ID. Cookies expire within eight seconds and a restart invalidates them.
 Keep both halves of the exchange on one UDP socket. For staged Duels the
 request registers two derived seat keys in host and guest order. Each
 credential has its own nonce and is redeemed at most once, including when
 multiple credentials are requested in the same second.
 
-The AV2 `roomSessionStatus` helper returns `{ active, mapGeneration, seats }`
+The AV3 `roomSessionStatus` helper returns `{ active, mapGeneration, seats }`
 with `{ wins, losses, draws }` in registered seat order. Map generation starts
 at 1 after the first load and advances on each map load. Scene changes on the
 same map keep the current generation. The counters describe completed scenes
 only, and are accumulated by the game server. `endRoomSession` returns the
-same report after ending play. Deploy the game server before the lobby.
-Older lobbies can still send the legacy `roomExists` and create requests.
+same report after ending play. Update the game server and lobby together.
 
 `loadRoomMap({ host, port, secret, room, map })` queues a Duel map change at the
 next scene boundary. The client stages its collision and render assets and
@@ -104,7 +122,7 @@ failed load resumes the previous map.
 Game packets use raw UDP with authenticated headers and a source-bound handshake.
 The wire format has no encryption or protection against a party that observes
 the entire game handshake. Use matching AV8 server and netbot builds. The lobby
-admin protocol is AV2.
+admin protocol is AV3.
 
 ## Duel scene feed
 

@@ -1,3 +1,4 @@
+#include "match_overlay.hpp"
 #include "player_settings.hpp"
 #include "valorant_import.hpp"
 #include "av/platform/window.hpp"
@@ -305,4 +306,37 @@ TEST_CASE("VALORANT import reads copies from a single fixture account")
     CHECK(std::string(std::istreambuf_iterator<char>(stored), {}) == source);
     CHECK_THROWS(import_valorant({riot, riot}, settings));
     CHECK(settings.sensitivity == .39);
+}
+
+TEST_CASE("Match overlay closes on Escape and only Leave exits")
+{
+    MatchOverlayState overlay;
+    CHECK_FALSE(overlay.open);
+    CHECK_FALSE(overlay.visible());
+    CHECK_FALSE(overlay.blocks_gameplay());
+    CHECK_FALSE(overlay.enter_settings());
+
+    overlay.toggle();
+    CHECK(overlay.open);
+    CHECK(overlay.visible());
+    CHECK(overlay.blocks_gameplay());
+
+    REQUIRE(overlay.enter_settings());
+    CHECK(overlay.settings);
+    CHECK_FALSE(overlay.visible());
+    CHECK(overlay.blocks_gameplay());
+
+    overlay.leave_settings();
+    CHECK_FALSE(overlay.settings);
+    CHECK(overlay.visible());
+
+    overlay.toggle();
+    CHECK_FALSE(overlay.open);
+    CHECK_FALSE(overlay.blocks_gameplay());
+
+    overlay.toggle();
+    overlay.close();
+    CHECK_FALSE(overlay.open);
+    CHECK_FALSE(overlay.visible());
+    CHECK_FALSE(overlay.settings);
 }

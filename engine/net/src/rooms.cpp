@@ -169,6 +169,19 @@ bool read_room_options(Reader& reader, std::string_view mode, std::string_view& 
         && (bot.empty() ? seats[1] != Tag{} : seats[1] == Tag{});
 }
 
+constexpr std::uint32_t authoredTiming = 0xffffffff;
+
+bool read_timing(Reader& reader, DuelTiming& timing)
+{
+    std::uint32_t freeze, limit;
+    if (!reader.get(freeze) || !reader.get(limit)
+        || (freeze != authoredTiming && freeze > 60 * tickRate)
+        || (limit != authoredTiming && limit > 600 * tickRate)) return false;
+    if (freeze != authoredTiming) timing.freeze = freeze;
+    if (limit != authoredTiming) timing.limit = limit;
+    return true;
+}
+
 void send_challenge(const Cookies& cookies, UdpEndpoint from, Kind kind, Reader& body,
                     Tick now, const SendPacket& send)
 {
@@ -330,19 +343,29 @@ Tag session_key(const Challenge& proof, const RoomToken& token)
 
 std::string create_room_request(const Challenge& proof, std::string_view secret,
                                 std::string_view map, std::string_view mode, std::string_view bot,
-                                const std::array<Tag, roomCapacity>& seats)
+                                const std::array<Tag, roomCapacity>& seats, DuelTiming timing)
 {
     auto request = message(Kind::createRoom);
     request.put(proof.nonce);
     request.put(proof.cookie);
     if (map.empty() || mode.empty()) throw std::invalid_argument("Empty map or mode");
-    for (const auto label : {map, mode, bot}) {
+    if (timing.freeze.value_or(0) > 60 * tickRate || timing.limit.value_or(0) > 600 * tickRate) {
+        throw std::invalid_argument("Invalid duel timing");
+    }
+    for (const auto label : {map, mode}) {
         if (label.empty()) continue;
         if (label.size() > 32) {
             throw std::invalid_argument("Invalid map or mode length");
         }
         request.put(static_cast<std::uint8_t>(label.size()));
         request.data.append(label);
+    }
+    request.put(static_cast<std::uint32_t>(timing.freeze.value_or(authoredTiming)));
+    request.put(static_cast<std::uint32_t>(timing.limit.value_or(authoredTiming)));
+    if (!bot.empty()) {
+        if (bot.size() > 32) throw std::invalid_argument("Invalid bot rank length");
+        request.put(static_cast<std::uint8_t>(bot.size()));
+        request.data.append(bot);
     }
     if (seats[0] != Tag{}) {
         request.put(std::uint8_t{0});
@@ -459,12 +482,14 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
     std::string_view map;
     std::string_view mode;
     std::string_view botRank;
+    DuelTiming timing;
     std::array<Tag, roomCapacity> seats{};
     Tag roomId{};
     Tag signature;
     if (!is_admin_request(kind)
         || !body.get(proof.nonce) || !body.get(proof.cookie)
         || (kind == Kind::createRoom && (!read_label(body, map) || !read_label(body, mode)))
+        || (kind == Kind::createRoom && !read_timing(body, timing))
         || (kind == Kind::createRoom && !read_room_options(body, mode, botRank, seats))
         || (kind != Kind::createRoom && kind != Kind::refreshScenes && !body.get(roomId))
         || ((kind == Kind::loadRoomMap || kind == Kind::refreshScenes) && !read_label(body, map))
@@ -543,6 +568,7 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
         try {
             if (state.rooms.size() < state.limit && (botRank.empty() || state.soloBot)) {
                 simulation = state.simulation(map, mode);
+                if (simulation && !simulation->set_duel_timing(timing)) simulation.reset();
                 if (simulation && !botRank.empty()) {
                     bot = state.soloBot(botRank);
                     if (bot) simulation->set_solo(true);

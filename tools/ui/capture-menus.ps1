@@ -90,8 +90,10 @@ $captureSpecs = if ($ImGui) {
         @{ Name = 'lobby-ko'; Args = '--menu-screen lobby --lang ko' }
     )
 } else {
-    @('lobby', 'online', 'duel-setups', 'loading', 'connecting', 'pause', 'results', 'settings', 'video') |
-        ForEach-Object { @{ Name = $_; Args = "--menu-screen $_" } }
+    (@('lobby', 'online', 'duel-setups', 'loading', 'connecting', 'pause', 'results', 'settings', 'video') |
+        ForEach-Object { @{ Name = $_; Args = "--menu-screen $_" } }) + @(
+        @{ Name = 'match-overlay'; Args = '--menu-screen match-overlay --menu-size 1920x1080' }
+    )
 }
 if ($Only.Count -gt 0) {
     $captureSpecs = $captureSpecs | Where-Object { $Only -contains $_.Name }

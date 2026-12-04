@@ -162,6 +162,27 @@ struct Scenes {
 
 } // namespace
 
+TEST_CASE("Room timing overrides use ticks and preserve authored defaults")
+{
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("timing")}));
+    f.start();
+    net::Tick freeze = 4, fight = 400;
+    SUBCASE("Room-selected freeze and time limit") {
+        freeze = 320;
+        fight = 600 * net::tickRate;
+        REQUIRE(f.room->set_duel_timing({freeze, fight}));
+    }
+    SUBCASE("Authored timing") {}
+    f.at(1);
+    CHECK(f.state().deadline == 1 + freeze);
+    f.at(1 + freeze);
+    CHECK(f.state().phase == net::DuelPhase::fight);
+    CHECK(f.state().deadline == 1 + freeze + fight);
+    f.at(1 + freeze + fight);
+    CHECK(f.state().result.reason == net::DuelEnd::timeout);
+}
+
 TEST_CASE("D9 running emits positioned footsteps while walk and crouch stay silent")
 {
     Scenes f;
