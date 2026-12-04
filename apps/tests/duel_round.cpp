@@ -564,6 +564,12 @@ TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, sin
         std::set<std::string> seen(drawn.begin() + cycle, drawn.begin() + cycle + 14);
         CHECK(seen.size() == 14);
     }
+    const std::size_t fullCyclesEnd = (drawn.size() / 14) * 14;
+    std::set<std::string> tail(drawn.begin() + fullCyclesEnd, drawn.end());
+    CHECK(tail.size() == drawn.size() - fullCyclesEnd);
+    for (const auto& id : tail) {
+        CHECK(std::ranges::any_of(fourteen, [&](const auto& scene) { return scene.id == id; }));
+    }
 
     SUBCASE("Single-scene map repeats cleanly")
     {
@@ -619,6 +625,28 @@ TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, sin
         }
         CHECK(std::ranges::find(cycle, "id-added") != cycle.end());
         CHECK(std::ranges::find(cycle, removed) == cycle.end());
+    }
+
+    SUBCASE("Moved scene uses updated spawn coordinates and empty revision keeps last valid list")
+    {
+        Scenes moved;
+        REQUIRE(moved.publish(1, {Scenes::scene("moved", 0.0)}));
+        moved.start();
+        moved.at(moved.tick + 1);
+        REQUIRE(moved.state().phase == freeze);
+        CHECK(moved.players[0].movement.position.x == doctest::Approx(0.0));
+        CHECK(moved.players[1].movement.position.x == doctest::Approx(0.0));
+
+        REQUIRE(moved.publish(2, {Scenes::scene("moved", 8.0)}));
+        CHECK_FALSE(moved.publish(3, {}));
+
+        moved.at(moved.state().deadline);
+        moved.at(moved.state().deadline);
+        moved.at(moved.state().deadline);
+        REQUIRE(moved.state().phase == freeze);
+        CHECK(moved.room->setup_id() == "moved");
+        CHECK(moved.players[0].movement.position.x == doctest::Approx(8.0));
+        CHECK(moved.players[1].movement.position.x == doctest::Approx(8.0));
     }
 }
 

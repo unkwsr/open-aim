@@ -1005,4 +1005,43 @@ TEST_CASE("Duel room stays open past 60s emptyRoomTimeout while a joined client 
     CHECK(rooms.room_count() == 1);
 }
 
+TEST_CASE("Duel room creation with no playable scenes returns RoomError::noPlayableScenes")
+{
+    const auto secret = random_secret();
+    Rooms rooms(4, secret, [](std::string_view, std::string_view) -> std::unique_ptr<RoomSimulation> {
+        throw NoPlayableScenes{};
+    });
+    constexpr UdpEndpoint lobby{11, 7001};
+    std::string reply;
+    const SendPacket send = [&](UdpEndpoint, std::string_view bytes) { reply = bytes; };
+    const auto nonce = random_tag();
+    rooms.admin(lobby, hello(Kind::adminHello, nonce), 0, send);
+    Reader r(reply);
+    REQUIRE(read_kind(r) == Kind::adminChallenge);
+    const auto proof = read_challenge(r);
+    REQUIRE(proof);
+
+    const auto request = create_room_request(*proof, secret, "ascent", "duels");
+    rooms.admin(lobby, request, 1, send);
+    r = Reader(reply);
+    REQUIRE(read_kind(r) == Kind::roomError);
+    Tag replyNonce{};
+    std::uint8_t errorCode = 0;
+    Tag signature{};
+    REQUIRE(r.get(replyNonce));
+    REQUIRE(r.get(errorCode));
+    REQUIRE(r.get(signature));
+    REQUIRE(r.rest.empty());
+    CHECK(replyNonce == nonce);
+    CHECK(errorCode == static_cast<std::uint8_t>(RoomError::noPlayableScenes));
+    CHECK(same_tag(signature, mac(secret, std::string_view(reply).substr(0, reply.size() - 16))));
+    CHECK(rooms.room_count() == 0);
+
+    // Idempotent retry with the same nonce replays the same RoomError.
+    reply.clear();
+    rooms.admin(lobby, request, 2, send);
+    r = Reader(reply);
+    REQUIRE(read_kind(r) == Kind::roomError);
+}
+
 } // namespace

@@ -368,3 +368,36 @@ test('AV2 signs session status, end and legacy existence exchanges', async t => 
     assert.deepEqual(await endRoomSession(options), { ...report, active: false });
     assert.equal(await roomExists(options), false);
 });
+
+test('createRoom and POST /rooms return 503 No playable scenes on this map on AV2 roomError', async t => {
+    const { createRoom } = await import('../../../tools/server/rooms.mjs');
+    const server = createSocket('udp4');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    server.bind(0, '127.0.0.1');
+    await once(server, 'listening');
+    const secret = 'test fixture secret used only in this process';
+    const cookie = Buffer.alloc(16, 3);
+    const signature = data => createHmac('sha256', secret).update(data).digest().subarray(0, 16);
+    server.on('message', (request, from) => {
+        const kind = request[3];
+        const nonce = request.subarray(4, 20);
+        const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
+        if (kind === 8) {
+            send(Buffer.from([65, 86, 50, 9]), nonce, cookie);
+            return;
+        }
+        assert.equal(kind, 10);
+        const claims = Buffer.concat([Buffer.from([65, 86, 50, 19]), nonce, Buffer.from([1])]);
+        send(claims, signature(claims));
+    });
+    const admin = { host: '127.0.0.1', port: server.address().port, secret };
+    await assert.rejects(() => createRoom({ ...admin, map: 'ascent', mode: 'duels' }),
+        err => err.code === 'NO_PLAYABLE_SCENES' && err.message === 'No playable scenes on this map');
+
+    const { call } = await fixture(t, {
+        create: options => createRoom({ ...options, ...admin })
+    });
+    const [status, body] = await call('/rooms', { map: 'ascent', mode: 'duels' });
+    assert.equal(status, 503);
+    assert.deepEqual(body, { error: 'No playable scenes on this map' });
+});

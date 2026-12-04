@@ -422,6 +422,8 @@ export function createLobby({
         } catch (error) {
             if (error instanceof RequestError) {
                 reply(response, error.status, { error: error.message });
+            } else if (error.code === 'NO_PLAYABLE_SCENES') {
+                reply(response, 503, { error: 'No playable scenes on this map' });
             } else {
                 const full = error.code === 'ROOM_LIMIT';
                 reply(response, full ? 503 : 502, {

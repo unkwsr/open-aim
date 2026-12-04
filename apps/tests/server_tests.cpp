@@ -1,7 +1,10 @@
 #include <doctest/doctest.h>
 
+#include "../server/map_cache.hpp"
 #include "../server/status.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 namespace {
@@ -70,6 +73,82 @@ TEST_CASE("UDP status request and response travel over loopback")
     REQUIRE(reply.has_value());
     CHECK(sender == endpoint);
     CHECK(nlohmann::json::parse(*reply) == expected);
+}
+
+TEST_CASE("Duel scene cache omits If-None-Match and restores deleted cache.json")
+{
+    namespace fs = std::filesystem;
+    const auto dir = fs::path(AV_TEST_SCRATCH) / "scene-cache-etag";
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+    fs::create_directories(dir);
+
+    const std::array<av::sim::Triangle, 2> floor{{
+        {{{-30, 0, -30}, {-30, 0, 30}, {30, 0, -30}}},
+        {{{-30, 0, 30}, {30, 0, 30}, {30, 0, -30}}}
+    }};
+    const av::net::MovementMap movement{av::sim::CollisionWorld(floor), {}};
+    const auto rules = av::net::network_movement_rules();
+
+    const nlohmann::json sceneDoc = {
+        {"map", "ascent"},
+        {"revision", 1},
+        {"setups", {{
+            {"id", "scene-1"},
+            {"freezeSeconds", 1.0},
+            {"timeLimit", 5.0},
+            {"sides", {
+                {"attacker", {{"spawn", {{"area", {{0, 0, 5}, {0, 0, 5}}}, {"yaw", {0, 0}}}}}},
+                {"defender", {{"spawn", {{"area", {{0, 0, -5}, {0, 0, -5}}}, {"yaw", {0, 0}}}}}}
+            }}
+        }}}
+    };
+
+    std::vector<std::string> sentEtags;
+    bool return304 = false;
+    const av::server::SceneDownload mockDownload = [&](const std::string&, const fs::path& output,
+        std::uintmax_t, const fs::path* headersOut, std::string_view ifNoneMatch) {
+        sentEtags.emplace_back(ifNoneMatch);
+        REQUIRE(headersOut != nullptr);
+        std::ofstream hdr(*headersOut, std::ios::binary | std::ios::trunc);
+        if (return304 && !ifNoneMatch.empty()) {
+            hdr << "HTTP/1.1 304 Not Modified\r\n\r\n";
+            return true;
+        }
+        hdr << "HTTP/1.1 200 OK\r\nETag: \"rev-1\"\r\n\r\n";
+        std::ofstream out(output, std::ios::binary | std::ios::trunc);
+        out << sceneDoc.dump();
+        return out.good();
+    };
+
+    const auto first = av::server::fetch_duel_scenes("https://example.invalid/scenes", dir, "ascent",
+                                                     movement, rules, 0, mockDownload);
+    REQUIRE(first != nullptr);
+    CHECK(first->revision == 1);
+    CHECK(sentEtags.back().empty());
+    const auto cacheFile = dir / "ascent.cache.json";
+    const auto etagFile = dir / "ascent.etag";
+    CHECK(fs::exists(cacheFile));
+    CHECK(fs::exists(etagFile));
+
+    return304 = true;
+    const auto unchanged = av::server::fetch_duel_scenes("https://example.invalid/scenes", dir, "ascent",
+                                                         movement, rules, 1, mockDownload);
+    CHECK(unchanged == nullptr);
+    CHECK(sentEtags.back() == "\"rev-1\"");
+
+    // Deleting cache.json while .etag remains must omit If-None-Match and restore cache.json.
+    fs::remove(cacheFile);
+    REQUIRE_FALSE(fs::exists(cacheFile));
+    REQUIRE(fs::exists(etagFile));
+    const auto restored = av::server::fetch_duel_scenes("https://example.invalid/scenes", dir, "ascent",
+                                                        movement, rules, 0, mockDownload);
+    REQUIRE(restored != nullptr);
+    CHECK(restored->revision == 1);
+    CHECK(sentEtags.back().empty());
+    CHECK(fs::exists(cacheFile));
+
+    fs::remove_all(dir, ignored);
 }
 
 } // namespace

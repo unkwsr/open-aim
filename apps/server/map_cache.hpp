@@ -3,10 +3,20 @@
 #include "av/net/map_assets.hpp"
 #include "av/net/duels.hpp"
 
+#include <functional>
 #include <future>
 #include <map>
 
 namespace av::server {
+
+using SceneDownload = std::function<bool(const std::string& url, const std::filesystem::path& output,
+                                         std::uintmax_t size, const std::filesystem::path* headersOut,
+                                         std::string_view ifNoneMatch)>;
+
+[[nodiscard]] std::shared_ptr<const net::DuelSceneList> fetch_duel_scenes(
+    const std::string& base, const std::filesystem::path& scenesDir, std::string_view map,
+    const net::MovementMap& movement, const sim::MovementRules& rules, std::uint64_t current,
+    const SceneDownload& downloader = {});
 
 class MapCache {
 public:

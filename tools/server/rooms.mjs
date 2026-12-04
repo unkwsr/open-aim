@@ -80,6 +80,16 @@ export async function createRoom({
             ticket === null ? emptyId : roomSeat(secret, ticket))])
     ]);
     const id = await adminRequest(host, port, secret, 10, 11, labels, 240_000);
+    if (id && typeof id === 'object') {
+        if (id.errorCode === 1) {
+            const error = new Error('No playable scenes on this map');
+            error.code = 'NO_PLAYABLE_SCENES';
+            throw error;
+        }
+        const error = new Error('Room capacity reached or map unavailable');
+        error.code = 'ROOM_LIMIT';
+        throw error;
+    }
     if (id === null) {
         const error = new Error('Room capacity reached or map unavailable');
         error.code = 'ROOM_LIMIT';
@@ -175,6 +185,10 @@ async function adminRequest(host, port, secret, kind, replyKind, data, timeout =
                     const body = packet.subarray(20, -16);
                     finish(null, replyKind === 15 ? body
                         : body.equals(emptyId) ? null : body.toString('hex'));
+                } else if (request[3] === kind && kind === 10 && packet.length === 37
+                    && packet.subarray(0, 4).equals(prefix(19))
+                    && timingSafeEqual(tag(secret, packet.subarray(0, -16)), packet.subarray(-16))) {
+                    finish(null, { errorCode: packet[20] });
                 }
             });
             socket.connect(port, host, () => {

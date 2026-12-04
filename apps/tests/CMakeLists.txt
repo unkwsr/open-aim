@@ -49,6 +49,7 @@ if(NOT AIMVAL_HEADLESS)
         input_tests.cpp
         latency_tests.cpp
         server_tests.cpp
+        ../server/map_cache.cpp
         render_free_camera_tests.cpp
         render_pvs_tests.cpp
         render_agent_tests.cpp

@@ -44,6 +44,7 @@ using SimulationFactory = std::function<std::unique_ptr<RoomSimulation>(
 
 // The admin client retries with the same nonce while collision loads.
 struct MapLoading {};
+struct NoPlayableScenes {};
 
 struct MovementMap {
     sim::CollisionWorld collision;

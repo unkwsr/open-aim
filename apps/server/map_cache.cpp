@@ -180,7 +180,7 @@ fs::path cached_etag(const fs::path& dir, std::string_view map)
 
 std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base,
     const fs::path& scenesDir, std::string_view map, const net::MovementMap& movement,
-    const sim::MovementRules& rules, std::uint64_t current)
+    const sim::MovementRules& rules, std::uint64_t current, const SceneDownload& downloader)
 {
     if (base.empty()) return {};
     constexpr auto maxSceneFile = 2 * 1024 * 1024;
@@ -194,8 +194,13 @@ std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base,
     std::shared_ptr<const net::DuelSceneList> next;
     try {
         fs::create_directories(cache.parent_path());
-        const auto etag = fs::exists(etagFile) ? read_small_text(etagFile) : std::string{};
-        if (download(base + "/" + std::string(map) + ".json", staging, maxSceneFile, &headers, etag)) {
+        const auto etag = fs::exists(cache) && fs::exists(etagFile)
+            ? read_small_text(etagFile) : std::string{};
+        const auto url = base + "/" + std::string(map) + ".json";
+        const bool ok = downloader
+            ? downloader(url, staging, maxSceneFile, &headers, etag)
+            : download(url, staging, maxSceneFile, &headers, etag);
+        if (ok) {
             const auto response = parse_headers(headers);
             if (response.status != 304) {
                 const auto doc = read_json(staging);
@@ -229,6 +234,14 @@ std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base,
 
 } // namespace
 
+std::shared_ptr<const net::DuelSceneList> fetch_duel_scenes(
+    const std::string& base, const fs::path& scenesDir, std::string_view map,
+    const net::MovementMap& movement, const sim::MovementRules& rules, std::uint64_t current,
+    const SceneDownload& downloader)
+{
+    return fetch_scenes(base, scenesDir, map, movement, rules, current, downloader);
+}
+
 MapCache::MapCache(fs::path root, bool fetch, std::size_t limit, bool draftDuels,
                    std::string sceneUrl, fs::path scenesDir)
     : root_(std::move(root)), fetch_(fetch), limit_(limit), draftDuels_(draftDuels),
@@ -241,8 +254,7 @@ std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std:
     if (mode == "pvp" || mode == "duel") {
         return net::make_movement_simulation(loaded->movement, rules_);
     }
-    if ((mode != "duels" && !mode.starts_with("duels-")) || !loaded->lists->latest())
-        return nullptr;
+    if (mode != "duels" && !mode.starts_with("duels-")) return nullptr;
     try {
         if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>("data/rulesets");
         std::string_view weapon = "vandal";
@@ -261,6 +273,9 @@ std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std:
                 }
                 sceneLimit = static_cast<std::uint16_t>(parsed);
             }
+        }
+        if (!loaded->lists->latest() || loaded->lists->latest()->scenes.empty()) {
+            throw net::NoPlayableScenes{};
         }
         refresh_scenes(map);
         return net::make_duel_simulation({loaded->movement, loaded->lists}, rules_, duelRules_,
@@ -336,7 +351,7 @@ MapCache::Loaded* MapCache::load(std::string_view map, bool staging)
             });
         const auto& current = lists->latest();
         lists->publish(fetch_scenes(sceneUrl_, scenesDir_, name, loaded, rules_,
-            current ? current->revision : 0));
+            current ? current->revision : 0, {}));
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             Clock::now() - start);
         std::cout << "Loaded collision for " << name << " in " << elapsed.count() << " ms ("
@@ -380,7 +395,7 @@ void MapCache::poll_scenes()
     const auto revision = current ? current->revision : 0;
     refreshing_ = std::async(std::launch::async, [this, name = found->first, revision,
                                                  movement = found->second.movement] {
-        return fetch_scenes(sceneUrl_, scenesDir_, name, *movement, rules_, revision);
+        return fetch_scenes(sceneUrl_, scenesDir_, name, *movement, rules_, revision, {});
     });
 }
 

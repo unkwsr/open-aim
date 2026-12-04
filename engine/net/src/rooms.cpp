@@ -129,6 +129,7 @@ struct Room {
 struct AdminResult {
     Tick expires;
     Tag room;
+    RoomError error = RoomError::none;
 };
 
 struct ClosedSession {
@@ -526,9 +527,11 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
         return entry.second.expires <= now;
     });
     roomId = {};
+    RoomError roomError = RoomError::none;
     auto prior = state.adminResults.find(proof.nonce);
     if (prior != state.adminResults.end()) {
         roomId = prior->second.room;
+        roomError = prior->second.error;
     } else if (state.adminResults.size() < maxAdminRequests) {
         std::unique_ptr<RoomSimulation> simulation;
         std::unique_ptr<DuelBot> bot;
@@ -542,6 +545,8 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
             }
         } catch (const MapLoading&) {
             return;
+        } catch (const NoPlayableScenes&) {
+            roomError = RoomError::noPlayableScenes;
         }
         if (simulation && (botRank.empty() || bot)) {
             do {
@@ -559,7 +564,15 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
                 room->second.reconnectUntil = now + emptyRoomTimeout;
             }
         }
-        state.adminResults.emplace(proof.nonce, AdminResult{now + adminRetention, roomId});
+        state.adminResults.emplace(proof.nonce, AdminResult{now + adminRetention, roomId, roomError});
+    }
+    if (roomError != RoomError::none) {
+        auto reply = message(Kind::roomError);
+        reply.put(proof.nonce);
+        reply.put(static_cast<std::uint8_t>(roomError));
+        reply.put(mac(state.secret, reply.data));
+        send(from, reply.data);
+        return;
     }
     auto reply = message(Kind::roomCreated);
     reply.put(proof.nonce);

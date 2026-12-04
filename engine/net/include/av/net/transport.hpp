@@ -25,6 +25,12 @@ enum class Kind : std::uint8_t {
     hello = 1, challenge, connect, welcome, input, snapshot, leave,
     adminHello, adminChallenge, createRoom, roomCreated, lookupRoom, roomStatus,
     sessionStatus, sessionReport, endSession, loadRoomMap, refreshScenes,
+    roomError,
+};
+
+enum class RoomError : std::uint8_t {
+    none = 0,
+    noPlayableScenes = 1,
 };
 
 inline bool is_admin_request(std::optional<Kind> kind)
