@@ -614,7 +614,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
         render_thread.emplace(settings.lag, draw);
     }
     const auto root = av::executable_folder();
+    const PlayerSettings default_player;
+    const auto player_settings = [&]() -> const PlayerSettings& {
+        return menus ? menus->settings() : (options.player ? *options.player : default_player);
+    };
+    const auto update_audio_volume = [&] {
+        audio->set_volume(player_settings().volume, menus ? menus->ui_prefs().sfx_volume : 1.0f);
+    };
     audio.emplace(root, playback);
+    update_audio_volume();
     if (free_camera) {
         (void)audio->start_ambience(std::filesystem::path(options.map).string());
     }
@@ -772,7 +780,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         done.get();
     };
-    const PlayerSettings default_player;
     bool foreground = true;
     unsigned pacing_fps{};
     bool pacing_configured = false;
@@ -782,8 +789,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const bool focused = window.focused();
         const bool minimized = IsIconic(window.handle());
         const bool menu_open = menus && menus->open();
-        const auto& player = menus ? menus->settings()
-            : (options.player ? *options.player : default_player);
+        const auto& player = player_settings();
         const auto new_background_cap = !focused && player.limit_fps_background
             ? static_cast<unsigned>(player.max_fps_background) : 0U;
         if (new_background_cap != background_cap || focused != foreground) {
@@ -818,6 +824,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 renderer.clear(bg);
             }
             auto action = menus->draw(renderer, settings.fov_16_9, latency.available());
+            update_audio_volume();
             if (std::exchange(duel_smoke_begin, false)) {
                 menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
                 if (duel_smoke_host) {
@@ -1026,7 +1033,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         viewmodel = slot_viewmodels[loadout.active()];
                         active_skin = drill_skin.id;
                         audio.emplace(root, playback, drill_skin.id);
-                        audio->mixer.volume(menus->settings().volume * preferences.sfx_volume);
+                        update_audio_volume();
                         for (int slot = 0; slot < 3; ++slot) {
                             if (!loadout.weapon(slot).empty()) {
                                 audio->preload(loadout.weapon(slot), slot_skins[slot].id);
@@ -1153,6 +1160,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         flash_rules = std::make_shared<const av::sim::FlashRules>(
                             drill->flash_rules());
                         audio.emplace(root, playback, drill_skin.id);
+                        update_audio_volume();
                         if (!chosen.map.empty()) (void)audio->start_ambience(chosen.map);
                         for (int slot = 0; slot < 3; ++slot) {
                             if (!drill->slot_weapon(slot).empty()) {
@@ -1307,9 +1315,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const bool left_handed = options.weapon_view.left_handed ||
             (menus ? menus->settings().left_handed
                    : options.player && options.player->left_handed);
-        if (audio && (drill || online)) {
-            audio->mixer.volume(menus->settings().volume * menus->ui_prefs().sfx_volume);
-        }
+        if (audio) update_audio_volume();
         if (drill) {
             const auto switch_start = av::monotonic_ns();
             const int previous_slot = drill->active_slot();

@@ -33,6 +33,11 @@ void DrillAudio::preload(std::string_view weapon, std::string skin)
     skins_.insert_or_assign(std::string(weapon), std::move(skin));
 }
 
+void DrillAudio::set_volume(float master, float effects)
+{
+    mixer.volume(master * effects);
+}
+
 void DrillAudio::confirm_hit(std::string_view weapon, bool headshot)
 {
     emit(headshot ? av::audio::Cue::head : av::audio::Cue::body, weapon);

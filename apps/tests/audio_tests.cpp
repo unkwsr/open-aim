@@ -186,6 +186,29 @@ TEST_CASE("Audio mixer pans positions and applies master volume offline")
     CHECK(muted[1] == 0);
 }
 
+TEST_CASE("Audio session applies both sliders before ambience and during playback")
+{
+    const auto path = test::root / "build/validation/session-volume.wav";
+    fs::create_directories(path.parent_path());
+    const std::vector<float> tone(Mixer::sample_rate * Mixer::channels / 2, .25f);
+    REQUIRE(av::audio::write_wave(path, tone));
+    aimval::DrillAudio audio(test::root, false);
+    audio.set_volume(.5f, .5f);
+    REQUIRE(audio.mixer.play(path, 1, 1, {}, av::audio::VoiceGroup::ambience));
+    const auto peak = [&] {
+        std::array<float, 2048> samples{};
+        REQUIRE(audio.mixer.render(samples));
+        return *std::ranges::max_element(samples);
+    };
+    CHECK(peak() == doctest::Approx(.0625f));
+    audio.set_volume(1, .5f);
+    CHECK(peak() == doctest::Approx(.125f));
+    audio.set_volume(1, .25f);
+    CHECK(peak() == doctest::Approx(.0625f));
+    audio.mixer.stop();
+    fs::remove(path);
+}
+
 TEST_CASE("Map ambience matches extracted clips and stays outside gameplay voices")
 {
     namespace fs = std::filesystem;
