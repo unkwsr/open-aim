@@ -821,15 +821,15 @@ void Viewmodel::Impl::load_kayo_arms()
         const auto canonical = std::filesystem::weakly_canonical(candidate, error);
         const auto& path = error ? candidate : canonical;
         try {
-            // Keep uploads alive between weapon swaps. Each rig still needs its own source map.
+            // Share uploads while a viewmodel owns them. Static storage must not keep a
+            // D3D device alive past renderer and latency shutdown.
             static std::mutex cache_mutex;
             static std::unordered_map<ID3D11Device*, std::unordered_map<
-                std::filesystem::path, std::shared_ptr<const KayoArms>>> cache;
+                std::filesystem::path, std::weak_ptr<const KayoArms>>> cache;
             const std::lock_guard lock(cache_mutex);
-            auto& packs = cache[device.Get()];
-            if (const auto found = packs.find(path); found != packs.end()) {
-                kayo_arms = found->second;
-            } else {
+            auto& cached = cache[device.Get()][path];
+            kayo_arms = cached.lock();
+            if (!kayo_arms) {
                 auto loaded = std::make_shared<KayoArms>();
                 loaded->device = device;
                 const auto pack = assets::read_pack(path);
@@ -841,7 +841,8 @@ void Viewmodel::Impl::load_kayo_arms()
                                                       json::array({json::object()}), true);
                 loaded->mesh = mesh(device.Get(), manifest, blob(pack, stem + ".bin").bytes,
                                     "arms", loaded->rig, true, materials);
-                kayo_arms = packs.emplace(path, std::move(loaded)).first->second;
+                kayo_arms = std::move(loaded);
+                cached = kayo_arms;
             }
             kayo_bone_map = map_arm_bones(kayo_arms->rig, arms);
             return;

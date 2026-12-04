@@ -624,7 +624,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             temporary += L".tmp";
             save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
             std::filesystem::rename(temporary, output);
-            duel_smoke_image = {{"file", output.filename().string()}, {"tick", *frame.duel_smoke_tick},
+            duel_smoke_image = {{"file", output.filename().string()}, {"phase", "fight"},
+                                {"tick", *frame.duel_smoke_tick},
                                 {"width", renderer.width()}, {"height", renderer.height()}};
         }
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
@@ -1736,13 +1737,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
             const auto& snapshot = client.latest();
-            if (duel_smoke && snapshot.duel && snapshot.duel->phase == av::net::DuelPhase::fight) {
+            if (duel_smoke) {
                 const auto time = std::chrono::steady_clock::now();
-                if (!duel_smoke_round) duel_smoke_round = time;
-                if (time - *duel_smoke_round >= std::chrono::milliseconds(500)) {
-                    frame.duel_smoke_tick = snapshot.tick;
+                if (duel_smoke_round && time - *duel_smoke_round >= std::chrono::seconds(5)) break;
+                if (snapshot.duel && snapshot.duel->phase == av::net::DuelPhase::fight) {
+                    if (!duel_smoke_round) duel_smoke_round = time;
+                    if (time - *duel_smoke_round >= std::chrono::milliseconds(500)) {
+                        frame.duel_smoke_tick = snapshot.tick;
+                    }
                 }
-                if (time - *duel_smoke_round >= std::chrono::seconds(5)) break;
             }
             const auto ready = client.snapshot_count() && (!snapshot.duel ||
                 (snapshot.duel->phase != av::net::DuelPhase::waiting && snapshot.duel->round));

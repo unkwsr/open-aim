@@ -112,7 +112,8 @@ try {
             throw "Missing Duel evidence in $($client.Report)."
         }
         $image = Join-Path (Split-Path -Parent $client.Exe) 'duel-smoke.png'
-        if ($result.duel_image.file -ne 'duel-smoke.png' -or $result.duel_image.tick -lt 1 -or
+        if ($result.duel_image.file -ne 'duel-smoke.png' -or $result.duel_image.phase -ne 'fight' -or
+            $result.duel_image.tick -lt 1 -or
             $result.duel_image.width -lt 1 -or $result.duel_image.height -lt 1 -or
             !(Test-Path -LiteralPath $image -PathType Leaf)) {
             throw "Missing Duel fight capture for $($client.Role)."
