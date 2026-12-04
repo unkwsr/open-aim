@@ -371,9 +371,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::SceneTarget scene;
     std::array<unsigned, 2> scene_size{};
     std::shared_ptr<av::Viewmodel> viewmodel;
+    struct SlotLoadStatus {
+        bool fell_back = false;
+        std::string error;
+    };
     std::array<std::shared_ptr<av::Viewmodel>, 3> slot_viewmodels;
     std::array<DrillSkin, 3> slot_skins;
+    std::array<SlotLoadStatus, 3> slot_load_status;
     DrillSkin drill_skin;
+    SlotLoadStatus drill_skin_status;
     std::string active_skin;
     std::optional<DrillSession> drill;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
@@ -620,10 +626,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                              const UiPreferences& preferences) {
         slot_viewmodels = {};
         slot_skins = {};
+        slot_load_status = {};
         for (int slot = 0; slot < 3; ++slot) {
             if (slot_weapon_fn(slot).empty()) continue;
             if (slot == active_slot && viewmodel) {
                 slot_skins[slot] = drill_skin;
+                slot_load_status[slot] = drill_skin_status;
                 slot_viewmodels[slot] = viewmodel;
                 viewmodel->prepare(renderer.target(), renderer.width(), renderer.height());
                 continue;
@@ -647,9 +655,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
             try {
                 load_slot_pack(skin);
             } catch (const std::exception& error) {
+                if (options.play_test || !options.viewmodel.empty()) {
+                    throw;
+                }
                 av::log(av::LogLevel::warning,
                         std::format("Viewmodel pack {} failed to load for slot {}: {}",
                                     skin.pack.string(), slot, error.what()));
+                slot_load_status[slot] = {true, error.what()};
                 slot_skins[slot] = {};
                 slot_viewmodels[slot].reset();
                 const auto fallback = select_drill_skin(root, {weapon.begin(), weapon.end()}, L"");
@@ -956,6 +968,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         audio.reset();
                         free_camera.reset();
                         viewmodel.reset();
+                        drill_skin_status = {};
                         slot_viewmodels = {};
                         map_environment = pose.environment;
                         online_wait_camera = pose.camera;
@@ -1046,6 +1059,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         map_environment = {};
                         free_camera.reset();
                         viewmodel.reset();
+                        drill_skin_status = {};
                         // A play test can read an isolated Collection selection beside its report.
                         const auto equipped = active_ui_prefs().equipped_skin(chosen.weapon);
                         const auto selected = options.viewmodel.empty()
@@ -1065,12 +1079,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
                                         drill_skin.pack, root, drill_skin.id);
                                 } catch (const std::exception& error) {
+                                    if (options.play_test || !options.viewmodel.empty()) {
+                                        throw;
+                                    }
                                     av::log(av::LogLevel::warning,
                                             std::format("Viewmodel pack {} failed to load: {}",
                                                         drill_skin.pack.string(), error.what()));
+                                    drill_skin_status = {true, error.what()};
                                     drill_skin = select_drill_skin(root,
                                         options.viewmodel.empty() ? weapon : selected, L"");
                                     viewmodel.reset();
+                        drill_skin_status = {};
                                     if (!drill_skin.pack.empty()) {
                                         try {
                                             viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
@@ -1081,6 +1100,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                                                 drill_skin.pack.string(), fallback_error.what()));
                                             drill_skin = {};
                                             viewmodel.reset();
+                        drill_skin_status = {};
                                         }
                                     }
                                 }
@@ -1526,6 +1546,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (map) {
         report["map_batches"] = draw_counts(map_stats);
     }
+    const auto slot_status_json = [&] {
+        auto entries = nlohmann::json::array();
+        for (int slot = 0; slot < 3; ++slot) {
+            entries.push_back({{"slot", slot},
+                               {"skin", slot_skins[slot].id},
+                               {"fallback", slot_load_status[slot].fell_back},
+                               {"error", slot_load_status[slot].error}});
+        }
+        return entries;
+    };
     if (online) {
         const auto& client = online->client();
         report["online"] = {{"code", online->code()}, {"mode", online->mode()},
@@ -1533,6 +1563,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             {"viewmodel_skin", drill_skin.id},
                             {"viewmodel_pack", drill_skin.pack.generic_string()},
                             {"slot_skins", {slot_skins[0].id, slot_skins[1].id, slot_skins[2].id}},
+                            {"slot_status", slot_status_json()},
                             {"preview", online->preview()},
                             {"snapshots", client.snapshot_count()}, {"status", online->status()},
                             {"round", client.latest().duel ? client.latest().duel->round : 0}};
@@ -1551,6 +1582,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                            {"volume", menus->settings().volume}, {"scene_size", scene_size},
                            {"viewmodel_skin", drill_skin.id},
                            {"viewmodel_pack", drill_skin.pack.generic_string()},
+                           {"slot_skins", {slot_skins[0].id, slot_skins[1].id, slot_skins[2].id}},
+                           {"slot_status", slot_status_json()},
                            {"impact_decals", drill->shot_effects().decals().size()},
                            {"loadout", {
                                {"slot", drill->active_slot()},
