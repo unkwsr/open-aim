@@ -1314,8 +1314,10 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                                video.shadows ? 1.0f : 0.0f};
     ID3D11ShaderResourceView* shadow_views[2]{};
     context->PSSetShaderResources(10, 2, shadow_views);
-    const float seconds = video.map_vfx ? std::chrono::duration<float>(
-        std::chrono::steady_clock::now() - m.start).count() : 0.0f;
+    const float seconds = video.map_vfx
+        ? (video.vfx_seconds >= 0 ? video.vfx_seconds : std::chrono::duration<float>(
+            std::chrono::steady_clock::now() - m.start).count())
+        : 0.0f;
     constants.lighting_params[1] = seconds;
     if (video.shadows && (!m.shadow_ready || (m.visual_enabled && m.animated_cutouts))) {
         m.render_shadow(context, m.shadow_matrix, m.shadow_dsv.Get(), shadow_size, seconds);

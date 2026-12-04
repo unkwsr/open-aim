@@ -26,8 +26,8 @@ using Clock = std::chrono::steady_clock;
 namespace fs = std::filesystem;
 using nlohmann::json;
 
-constexpr unsigned width = 2560;
-constexpr unsigned height = 1440;
+constexpr unsigned default_width = 2560;
+constexpr unsigned default_height = 1440;
 constexpr auto format = DXGI_FORMAT_R8G8B8A8_UNORM;
 
 void require(HRESULT status, const char* message)
@@ -39,7 +39,7 @@ void require(HRESULT status, const char* message)
 
 class Offscreen {
 public:
-    explicit Offscreen(bool debug);
+    Offscreen(bool debug, unsigned target_width, unsigned target_height);
     std::vector<unsigned char> pixels() const;
     void check_debug() const;
 
@@ -51,14 +51,14 @@ private:
     ComPtr<ID3D11Texture2D> color_;
 };
 
-Offscreen::Offscreen(bool debug)
+Offscreen::Offscreen(bool debug, unsigned target_width, unsigned target_height)
 {
     require(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
         debug ? D3D11_CREATE_DEVICE_DEBUG : 0, nullptr, 0, D3D11_SDK_VERSION,
         &device, nullptr, &context), debug ? "Create D3D11 debug device" : "Create D3D11 device");
     D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = width;
-    desc.Height = height;
+    desc.Width = target_width;
+    desc.Height = target_height;
     desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
     desc.Format = format;
     desc.BindFlags = D3D11_BIND_RENDER_TARGET;
@@ -231,7 +231,7 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
     }
     const auto draw = [&](unsigned i) {
         const auto& pose = poses[i % poses.size()];
-        return map.draw(context, output.target.Get(), width, height, pose.camera,
+        return map.draw(context, output.target.Get(), default_width, default_height, pose.camera,
                         pose.environment, video, pvs);
     };
     for (unsigned i = 0; i < warmup; ++i) {
@@ -287,7 +287,7 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
                         {"frustum_hidden_per_frame", double(counts.frustum_hidden) / frames},
                         {"triangles_per_frame", double(counts.triangles) / frames}});
     }
-    return {{"width", width}, {"height", height}, {"samples", video.samples},
+    return {{"width", default_width}, {"height", default_height}, {"samples", video.samples},
             {"render_scale", video.scale}, {"pvs", pvs}, {"reflex", "off"},
             {"frames_per_run", frames}, {"warmup_frames", warmup},
             {"adapter", adapter_name(device)}, {"median_fps", median(fps)},
@@ -320,7 +320,7 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
     auto result = json::array();
     for (const auto& pose : poses) {
         const auto draw = [&](bool pvs) {
-            return map.draw(output.context.Get(), output.target.Get(), width, height,
+            return map.draw(output.context.Get(), output.target.Get(), default_width, default_height,
                             pose.camera, pose.environment, video, pvs);
         };
         const auto stats = draw(true);
@@ -336,7 +336,7 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
         if (changed_pixels) {
             // Name the hidden batches whose forced drawing alone changes the picture.
             for (const auto index : map.pvs_hidden_batches(pose.camera.eye)) {
-                (void)map.draw(output.context.Get(), output.target.Get(), width, height,
+                (void)map.draw(output.context.Get(), output.target.Get(), default_width, default_height,
                                pose.camera, pose.environment, video, true,
                                static_cast<int>(index));
                 const auto forced = output.pixels();
@@ -358,7 +358,9 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
 {
     const auto poses = map_poses(root / "data", options.map, settings.fov_16_9);
     const auto path = map_pack(root, options.map);
-    Offscreen output(options.d3d_debug);
+    const auto [width, height] = options.shot_size.value_or(
+        std::array{default_width, default_height});
+    Offscreen output(options.d3d_debug, width, height);
     av::StaticMap map(output.device.Get(), path, map_sky(root, options.map));
     const auto label = path.stem().string();
     if (options.map_mode == MapMode::bench) {

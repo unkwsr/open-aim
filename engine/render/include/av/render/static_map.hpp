@@ -45,6 +45,8 @@ struct MapVideo {
     bool ssao{true};
     bool map_vfx{true};
     float map_vfx_density{1};
+    // Capture override for the effect clock. A negative value uses real time.
+    float vfx_seconds{-1};
 };
 
 enum class SkyProjection {

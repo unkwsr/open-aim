@@ -1,0 +1,132 @@
+{
+  "sandPuff": {
+    "file": "duality.sand-puff.png",
+    "size": 256,
+    "seed": 1337,
+    "maxAlpha": 0.96,
+    "grain": 0.35,
+    "envelope": 0.25,
+    "puffs": [
+      {
+        "x": 0.14,
+        "y": 0.62,
+        "rx": 0.3,
+        "ry": 0.2,
+        "angle": -0.35,
+        "weight": 0.85
+      },
+      {
+        "x": 0.31,
+        "y": 0.48,
+        "rx": 0.28,
+        "ry": 0.24,
+        "angle": 0.2,
+        "weight": 1
+      },
+      {
+        "x": 0.46,
+        "y": 0.55,
+        "rx": 0.24,
+        "ry": 0.19,
+        "angle": 0.5,
+        "weight": 0.72
+      },
+      {
+        "x": 0.58,
+        "y": 0.4,
+        "rx": 0.29,
+        "ry": 0.22,
+        "angle": -0.15,
+        "weight": 0.95
+      },
+      {
+        "x": 0.72,
+        "y": 0.58,
+        "rx": 0.26,
+        "ry": 0.21,
+        "angle": 0.35,
+        "weight": 0.8
+      },
+      {
+        "x": 0.86,
+        "y": 0.46,
+        "rx": 0.25,
+        "ry": 0.19,
+        "angle": -0.5,
+        "weight": 0.7
+      },
+      {
+        "x": 0.4,
+        "y": 0.72,
+        "rx": 0.32,
+        "ry": 0.18,
+        "angle": 0.1,
+        "weight": 0.55
+      },
+      {
+        "x": 0.66,
+        "y": 0.3,
+        "rx": 0.22,
+        "ry": 0.18,
+        "angle": 0.6,
+        "weight": 0.5
+      }
+    ],
+    "edge": 0.18
+  },
+  "steamGradient": {
+    "file": "duality.steam-gradient.png",
+    "size": 256,
+    "seed": 90210,
+    "maxAlpha": 0.92,
+    "bands": 2,
+    "wisps": 3,
+    "edge": 0.12
+  },
+  "radianiteCrystal": {
+    "file": "plummet.radianite-crystal-emissive.png",
+    "size": 512,
+    "seed": 77,
+    "deep": [
+      8,
+      58,
+      44
+    ],
+    "edge": [
+      72,
+      226,
+      158
+    ],
+    "core": [
+      206,
+      255,
+      226
+    ],
+    "cloud": 0.35,
+    "veinPower": 11,
+    "sparkles": 90
+  },
+  "radianiteCrate": {
+    "file": "plummet.radianite-crate-emissive.png",
+    "size": 256,
+    "seed": 4242,
+    "deep": [
+      6,
+      34,
+      26
+    ],
+    "edge": [
+      44,
+      150,
+      108
+    ],
+    "core": [
+      120,
+      220,
+      172
+    ],
+    "cloud": 0.55,
+    "veinPower": 6,
+    "sparkles": 18
+  }
+}
