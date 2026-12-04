@@ -1,5 +1,6 @@
 #include "client.hpp"
 #include "av/render/scene_target.hpp"
+#include "combat_report.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
 #include "ingame_hud.hpp"
@@ -1561,7 +1562,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         ? online->slot_weapon(remote->weapon.slot - 1) : online->start_weapon();
                     av::agents::Instance agent{1, snapshot.duel ? snapshot.duel->round : 0,
                         glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch),
-                        is_duel ? std::string_view("kayo") : std::string_view{},
+                        is_duel ? duel_agent_id : std::string_view{},
                         "stand", remote_weapon};
                     agent.velocity = {float(remote->velocity.x), float(remote->velocity.y),
                                       float(remote->velocity.z)};

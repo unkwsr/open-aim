@@ -292,13 +292,14 @@ TEST_CASE("D8 combat report from a scripted Duel exchange")
     const auto& row = report.opponents.front();
     CHECK(row.is_killer);
     CHECK(report.killer_player_name == "Test opponent");
+    CHECK(row.agent_id == duel_agent_id);
     CHECK(report.killer_agent_name == "KAY/O");
     CHECK(report.killer_weapon_name == "Vandal");
     REQUIRE(duel.death_kill());
     CHECK(report.killer_health ==
-          static_cast<int>(std::ceil(duel.death_kill()->health / 100.0)));
+          static_cast<int>(std::lround(duel.death_kill()->health / 100.0)));
     CHECK(report.killer_armor ==
-          static_cast<int>(std::ceil(duel.death_kill()->armor / 100.0)));
+          static_cast<int>(std::lround(duel.death_kill()->armor / 100.0)));
     CHECK(report.killer_armor > 0);
     CHECK(row.damage_dealt > 0);
     CHECK(row.hits_dealt.body == 1);
@@ -409,10 +410,11 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     CHECK(report.opponents.front().damage_taken == doctest::Approx(15));
     REQUIRE(feed.session->death_kill());
     CHECK(report.killer_health ==
-          static_cast<int>(std::ceil(feed.session->death_kill()->health / 100.0)));
+          static_cast<int>(std::lround(feed.session->death_kill()->health / 100.0)));
     CHECK(report.killer_armor ==
-          static_cast<int>(std::ceil(feed.session->death_kill()->armor / 100.0)));
-    CHECK(feed.session->death_kill()->armor == 2512);
+          static_cast<int>(std::lround(feed.session->death_kill()->armor / 100.0)));
+    CHECK(report.killer_health == 64);
+    CHECK(report.killer_armor == 25);
 
     feed.send(feed.duel(3, DuelPhase::freeze, false));
     CHECK_FALSE(feed.frame().combat_report);
@@ -420,7 +422,8 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     std::vector<RoomEvent> replay{
         hit(3, static_cast<std::uint8_t>(HitZone::legs), 9000, 1, 2),
         hit(4, static_cast<std::uint8_t>(HitZone::body), 9000, 0, 4),
-        hit(5, static_cast<std::uint8_t>(HitZone::legs), 250, 1, 4)
+        hit(5, static_cast<std::uint8_t>(HitZone::legs), 250, 1, 4),
+        feed.event(KillEvent{1, 0, 0, 0, false, "vandal", {}}, 4, 1)
     };
     auto second_death = feed.duel(4, DuelPhase::death, true, 400);
     second_death.duel->result.damage = {0, 250};
@@ -432,6 +435,7 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     CHECK(live.hits_taken.legs == 1);
     CHECK(live.hits_taken.total_hits() == 1);
     CHECK(live.damage_taken == doctest::Approx(2.5));
+    CHECK(live_frame.combat_report->killer_health == 1);
 }
 
 TEST_CASE("D8 PvP report keeps the current life and resets the opponent")

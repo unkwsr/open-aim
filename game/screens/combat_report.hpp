@@ -11,6 +11,9 @@
 
 namespace aimval {
 
+// Every Duel opponent uses the KAY/O rig. The renderer and the combat report share this id.
+inline constexpr std::string_view duel_agent_id = "kayo";
+
 struct CombatHitBreakdown {
     int head{0};
     int body{0};
@@ -65,8 +68,9 @@ struct CombatReport {
         killer_agent_name = opponent.agent_name;
         killer_weapon_id = opponent.weapon_id;
         killer_weapon_name = opponent.weapon_name;
-        killer_health = static_cast<int>(std::ceil(health));
-        killer_armor = static_cast<int>(std::ceil(armor));
+        // A simultaneous kill reports zero health. Keep the killer block readable.
+        killer_health = static_cast<int>(std::max(1L, std::lround(health)));
+        killer_armor = static_cast<int>(std::max(0L, std::lround(armor)));
     }
 
     bool operator==(const CombatReport&) const = default;

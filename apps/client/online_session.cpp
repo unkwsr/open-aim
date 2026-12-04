@@ -1,4 +1,5 @@
 #include "online_session.hpp"
+#include "combat_report.hpp"
 #include "drill_session.hpp"
 #include "map_session.hpp"
 
@@ -942,8 +943,8 @@ SessionPresentation OnlineSession::presentation(
             row.player_name = !opponent_name_.empty() ? opponent_name_ :
                 connection_.bot || connection_.local ? "Bot" : "Opponent";
             if (snapshot.duel) {
-                row.agent_id = "kayo";
-                row.agent_name = "KAY/O";
+                row.agent_id = std::string(duel_agent_id);
+                row.agent_name = combat_display_name(row.agent_id);
                 row.damage_dealt = snapshot.duel->result.damage[seat] / 100.0;
                 row.damage_taken = snapshot.duel->result.damage[1 - seat] / 100.0;
             }
