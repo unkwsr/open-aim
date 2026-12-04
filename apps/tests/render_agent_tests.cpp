@@ -2,6 +2,7 @@
 #include "agents/kayo_tints.hpp"
 
 #include "av/core/file_layers.hpp"
+#include "av/core/json.hpp"
 #include "av/sim/drill_body.hpp"
 
 #include <doctest/doctest.h>
@@ -185,4 +186,110 @@ TEST_CASE("KAY/O Vulcan tint table loads 8 teams with 1P and 3P values and 4 ene
     CHECK(table.find_highlight(1)->id == "purple");
     CHECK(table.find_highlight(2)->id == "yellow-deuteranopia");
     CHECK(table.find_highlight(3)->id == "yellow-protanopia");
+}
+
+TEST_CASE("snapshot-driven gait selects walk, run, crouch, jump, fall, and land clips")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack")) {
+        MESSAGE("Agent gait test requires aimval_import --agents");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    GaitState state;
+    CHECK(advance_gait(state, {0, 0, 0}, {0, 0, 0}, true, true, 0, 0,
+        "stand", "vandal", false, true, 1, 1, 1.0, rig) == "stand:vandal");
+    CHECK(advance_gait(state, {0, 0, 0}, {0, 0, 2.5f}, true, true, 0, 0,
+        "stand", "vandal", false, true, 1, 1, 1.05, rig) == "walk:vandal");
+    CHECK(advance_gait(state, {0, 0, 0}, {-5.4f, 0, 0}, true, true, 0, 0,
+        "stand", "vandal", false, true, 1, 1, 1.10, rig) == "runE:vandal");
+    CHECK(advance_gait(state, {0, 0, 0}, {0, 0, -5.0f}, true, true, 0, 0,
+        "stand", "vandal", true, true, 1, 1, 1.15, rig) == "runS:vandal:ads");
+
+    const auto jump_clip = advance_gait(state, {0, 0, 0}, {0, 4.0f, 0}, true, false, 0, 0,
+        "stand", "vandal", false, true, 1, 1, 1.20, rig);
+    CHECK(jump_clip == "jump:vandal");
+    CHECK_NOTHROW((void)rig.pose(jump_clip, 0.1, 0.f));
+    CHECK_NOTHROW((void)rig.pose(jump_clip, 0.1, 1.f));
+
+    const auto fall_clip = advance_gait(state, {0, 0, 0}, {0, -3.5f, 0}, true, false, 0, 1.f,
+        "stand", "vandal", false, true, 1, 1, 1.25, rig);
+    CHECK(fall_clip == "crouchFall:vandal");
+    CHECK_NOTHROW((void)rig.pose(fall_clip, 0.1, 1.f));
+
+    CHECK(advance_gait(state, {0, 0, 0}, {0, 0, 0}, true, true, 0, 0,
+        "stand", "vandal", false, true, 1, 1, 1.30, rig) == "land:vandal");
+
+    // Legacy A/B switch falls back to position-delta velocity.
+    GaitState legacy;
+    (void)advance_gait(legacy, {0, 0, 0}, {0, 0, 0}, true, true, 0, 0,
+        "stand", "vandal", false, false, 1, 1, 1.0, rig);
+    CHECK(advance_gait(legacy, {0, 0, 0.25f}, {0, 0, 0}, true, true, 0, 0,
+        "stand", "vandal", false, false, 1, 1, 1.05, rig) == "run:vandal");
+}
+
+TEST_CASE("upper-body aim pitch tilts head and weapon bone without moving feet")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack")) {
+        MESSAGE("Agent pitch test requires aimval_import --agents");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    const auto pose = rig.pose(rig.clip("stand", true, false), 0, 0);
+    std::array<glm::mat4, max_bones> flat{}, up{}, down{};
+    rig.matrices(pose, flat);
+    up = flat;
+    down = flat;
+    rig.apply_pitch(up, 0.6f);
+    rig.apply_pitch(down, -0.6f);
+
+    const auto world_pos = [&](const std::array<glm::mat4, max_bones>& j, unsigned bone) {
+        return glm::vec3(stage({}, 0, 1, pose.ground) * j[bone][3]);
+    };
+    // Looking up lifts the weapon bone and tilts the head back (-Z in +Z-forward space).
+    CHECK(world_pos(up, rig.weapon_bone()).y > world_pos(flat, rig.weapon_bone()).y);
+    CHECK(world_pos(down, rig.weapon_bone()).y < world_pos(flat, rig.weapon_bone()).y);
+    CHECK(world_pos(up, rig.head()).z < world_pos(flat, rig.head()).z);
+    CHECK(world_pos(down, rig.head()).z > world_pos(flat, rig.head()).z);
+    // Root/Splitter (index 2) stays stationary.
+    CHECK(world_pos(up, 2).y == doctest::Approx(world_pos(flat, 2).y));
+}
+
+TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back to stock")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack")) {
+        MESSAGE("Agent weapon audit requires aimval_import --agents");
+        return;
+    }
+    std::set<std::string, std::less<>> available;
+    for (const auto& entry : fs::directory_iterator(content)) {
+        const auto name = entry.path().stem().string();
+        if (entry.path().extension() == ".pack" && name.starts_with("weapon-")) {
+            available.insert(name.substr(7));
+        }
+    }
+    const Rig rig(content / "rig.pack");
+    const auto duels = av::read_json(fs::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/duels.json");
+    for (const auto& tier : duels.at("loadouts")) {
+        for (const auto& w : tier.at("weapons")) {
+            const auto id = w.get<std::string>();
+            INFO("Duel weapon ", id);
+            CHECK(available.contains(id));
+            CHECK(resolve_weapon_pack(available, id, id) == id);
+            CHECK_FALSE(rig.weapon(content / ("weapon-" + id + ".pack")).empty());
+        }
+    }
+    CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue", "vandal") == "vandal");
+    CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue") == "vandal");
+    CHECK(resolve_weapon_pack(available, "melee", "classic") == "classic");
+    CHECK(resolve_weapon_pack(available, "melee") == "vandal");
+    CHECK(resolve_weapon_pack(available, "", "").empty());
 }

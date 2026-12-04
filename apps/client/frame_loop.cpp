@@ -1463,8 +1463,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (remote) {
                 frame.remote_view = remote->time;
                 const auto& p = remote->player;
-                const auto state = std::ranges::find(snapshot.players, p.id, &av::net::PlayerState::id);
-                const auto yaw = state == snapshot.players.end() ? 0 : state->movement.view.yaw;
+                const auto yaw = remote->yaw;
                 av::sim::DrillBodies::Shapes storage;
                 const auto shapes = online_bodies->place(av::sim::ActorBody{},
                     {{p.x, p.y, p.z}, yaw, 1, remote->crouch}, storage);
@@ -1476,6 +1475,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch),
                         is_duel ? std::string_view("kayo") : std::string_view{},
                         "stand", online->weapon()};
+                    agent.velocity = {float(remote->velocity.x), float(remote->velocity.y),
+                                      float(remote->velocity.z)};
+                    agent.has_velocity = true;
+                    agent.grounded = remote->grounded;
+                    agent.pitch = static_cast<float>(remote->pitch);
+                    agent.ads = remote->weapon.ads >= 32768;
+                    agent.scoped = remote->weapon.zoom > 0;
+                    agent.reloading = remote->weapon.reload > 0;
+                    agent.equipping = remote->weapon.equip > 0;
+                    agent.stock_weapon = online->weapon();
                     agent.outline_color = static_cast<unsigned>(
                         options.online.highlight.value_or(menus->settings().enemy_highlight));
                     agent.upstream_highlight = options.online.upstream_highlight;

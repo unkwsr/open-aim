@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 #include <vector>
 
@@ -137,15 +138,29 @@ std::optional<RemoteView> Client::remote_view(std::uint16_t fraction) const
     const auto& b = remote->movement.position;
     if (older == previous_.players.end() || previous_.tick >= latest_.tick) {
         return RemoteView{{latest_.tick, 0, snapshotAck_, snapshotAck_},
-                          {remote->id, b.x, b.y, b.z}, remote->movement.crouchAmount};
+                          {remote->id, b.x, b.y, b.z}, remote->movement.crouchAmount,
+                          remote->movement.velocity, remote->movement.view.yaw,
+                          remote->movement.view.pitch, remote->movement.grounded,
+                          remote->weapon};
     }
     const auto tick = latest_.tick - remoteBufferTicks;
     const auto gap = static_cast<double>(latest_.tick - previous_.tick);
     const double alpha = (gap - remoteBufferTicks + std::ldexp(double(fraction), -16)) / gap;
     const auto& a = older->movement.position;
+    const auto& av = older->movement.velocity;
+    const auto& bv = remote->movement.velocity;
+    const double yaw = older->movement.view.yaw +
+        std::remainder(remote->movement.view.yaw - older->movement.view.yaw, 2 * std::numbers::pi) * alpha;
+    auto weapon = remote->weapon;
+    weapon.ads = static_cast<std::uint16_t>(std::clamp(
+        std::lround(std::lerp(double(older->weapon.ads), double(remote->weapon.ads), alpha)),
+        0L, 65535L));
     return RemoteView{{tick, fraction, snapshotAck_, previousSequence_}, {remote->id,
         std::lerp(a.x, b.x, alpha), std::lerp(a.y, b.y, alpha), std::lerp(a.z, b.z, alpha)},
-        std::lerp(older->movement.crouchAmount, remote->movement.crouchAmount, alpha)};
+        std::lerp(older->movement.crouchAmount, remote->movement.crouchAmount, alpha),
+        {std::lerp(av.x, bv.x, alpha), std::lerp(av.y, bv.y, alpha), std::lerp(av.z, bv.z, alpha)},
+        yaw, std::lerp(older->movement.view.pitch, remote->movement.view.pitch, alpha),
+        alpha < 0.5 ? older->movement.grounded : remote->movement.grounded, weapon};
 }
 
 void Client::duel_control(DuelControl command)

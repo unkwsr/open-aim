@@ -27,6 +27,11 @@ struct RemoteView {
     ShotView time;
     PlayerPose player;
     double crouch = 0;
+    sim::Vec3 velocity{};
+    double yaw = 0;
+    double pitch = 0;
+    bool grounded = true;
+    WeaponSnapshot weapon{};
 };
 
 struct NetworkStats {

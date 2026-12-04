@@ -181,6 +181,34 @@ Rig::Rig(const std::filesystem::path& file)
         head_correction_[i] = i == head_ ? 1.f : int(i) == neck ? 2.f / 3 : int(i) == chest
             ? 1.f / 3 : parents_[i] >= 0 ? head_correction_[parents_[i]] : 0;
     }
+    constexpr std::pair<std::string_view, float> pitch_chain[] = {
+        {"Spine2", 0.15f}, {"Spine3", 0.20f}, {"Spine4", 0.25f}, {"Neck", 0.20f}, {"Head", 0.20f}
+    };
+    float weight_sum = 0;
+    for (const auto& [bone_name, weight] : pitch_chain) {
+        const auto found = std::ranges::find(names, bone_name);
+        if (found == names.end()) {
+            continue;
+        }
+        const auto root_idx = static_cast<unsigned>(found - names.begin());
+        PitchBone pb{root_idx, weight, {root_idx}};
+        for (unsigned j = root_idx + 1; j < parents_.size(); ++j) {
+            for (int p = parents_[j]; p >= static_cast<int>(root_idx); p = parents_[p]) {
+                if (p == static_cast<int>(root_idx)) {
+                    pb.descendants.push_back(j);
+                    break;
+                }
+            }
+        }
+        weight_sum += weight;
+        pitch_bones_.push_back(std::move(pb));
+    }
+    if (weight_sum > 0) {
+        for (auto& pb : pitch_bones_) {
+            pb.weight /= weight_sum;
+        }
+        std::ranges::sort(pitch_bones_, {}, &PitchBone::index);
+    }
     std::ranges::copy(defaults, bind_.joints.begin());
     inverse_bind_.resize(parents_.size());
     matrices(bind_, inverse_bind_);
@@ -379,9 +407,20 @@ Pose Rig::pose(std::string_view name, double seconds, float crouch) const
     }
     const auto end = name.find(':');
     const auto motion = name.substr(0, end);
-    std::string crouching = motion == "stand" || motion == "crouch" ? "crouch" : "crouchWalk";
-    if (motion.ends_with('E') || motion.ends_with('W') || motion.ends_with('S')) {
-        crouching += motion.back();
+    std::string crouching;
+    if (motion == "jump" || motion == "crouchJump") {
+        crouching = "crouchJump";
+    } else if (motion == "fall" || motion == "crouchFall") {
+        crouching = "crouchFall";
+    } else if (motion == "land") {
+        crouching = "land";
+    } else if (motion == "stand" || motion == "crouch") {
+        crouching = "crouch";
+    } else {
+        crouching = "crouchWalk";
+        if (motion.ends_with('E') || motion.ends_with('W') || motion.ends_with('S')) {
+            crouching += motion.back();
+        }
     }
     const auto key = clip(crouching, end != name.npos, name.ends_with(":ads"));
     auto low = sample(clips_.at(key), seconds);
@@ -406,6 +445,28 @@ void Rig::matrices(const Pose& pose, std::span<glm::mat4> out) const
         const auto transform = glm::translate(glm::mat4(1), joint.translation) *
                                glm::mat4_cast(joint.rotation);
         out[i] = parents_[i] >= 0 ? out[parents_[i]] * transform : transform;
+    }
+}
+
+void Rig::apply_pitch(std::span<glm::mat4> joints, float pitch) const
+{
+    const float clamped = std::clamp(pitch, -1.35f, 1.35f);
+    if (std::abs(clamped) < 1e-4f || pitch_bones_.empty()) {
+        return;
+    }
+    for (const auto& pb : pitch_bones_) {
+        if (pb.index >= joints.size()) {
+            continue;
+        }
+        const glm::vec3 pivot(joints[pb.index][3]);
+        const glm::mat4 rot = glm::rotate(glm::mat4(1), -clamped * pb.weight, glm::vec3(0, 1, 0));
+        const glm::mat4 delta = glm::translate(glm::mat4(1), pivot) * rot *
+                                glm::translate(glm::mat4(1), -pivot);
+        for (const auto j : pb.descendants) {
+            if (j < joints.size()) {
+                joints[j] = delta * joints[j];
+            }
+        }
     }
 }
 
@@ -493,6 +554,123 @@ std::string_view direction(glm::vec2 velocity, float yaw, std::string_view prior
         }
     }
     return closest.first;
+}
+
+std::string advance_gait(GaitState& state, glm::vec3 position, glm::vec3 velocity,
+    bool has_velocity, bool grounded, float yaw, float crouch,
+    std::string_view base_motion, std::string_view weapon, bool ads,
+    bool snapshot_gait, std::uint64_t born, unsigned actor_id, double seconds,
+    const Rig& rig)
+{
+    const double dt = seconds - state.at;
+    const bool use_snapshot = snapshot_gait && has_velocity;
+    float speed = 0;
+    if (state.born != born || dt < 0 || dt > .25) {
+        state = GaitState{};
+        state.born = born;
+        state.clock = seconds + actor_id * .37;
+        state.was_grounded = grounded;
+        if (use_snapshot) {
+            const glm::vec2 horiz_vel(velocity.x, velocity.z);
+            speed = glm::length(horiz_vel);
+            if (speed < 20.f) {
+                state.moving = speed > .2f;
+                state.running = speed >= 4.4f;
+                state.move_direction = state.moving
+                    ? direction(horiz_vel, yaw, state.move_direction) : "forward";
+            }
+            state.last_vertical_velocity = velocity.y;
+        }
+    } else if (dt > 0) {
+        glm::vec2 horiz_vel{};
+        float vertical_vel = 0;
+        if (use_snapshot) {
+            horiz_vel = {velocity.x, velocity.z};
+            vertical_vel = velocity.y;
+        } else {
+            const auto delta = position - state.position;
+            horiz_vel = glm::vec2(delta.x, delta.z) / float(dt);
+            vertical_vel = delta.y / float(dt);
+        }
+        speed = glm::length(horiz_vel);
+        if (speed < 20.f) {
+            state.moving = speed > .2f;
+            state.running = speed >= (state.running ? 3.8f : 4.4f);
+            state.move_direction = state.moving
+                ? direction(horiz_vel, yaw, state.move_direction) : "forward";
+        }
+        if (use_snapshot) {
+            if (!grounded) {
+                state.land_until = -1;
+            } else if (!state.was_grounded && state.last_vertical_velocity < -1.5f) {
+                state.land_until = seconds + .18;
+            }
+            state.was_grounded = grounded;
+            state.last_vertical_velocity = vertical_vel;
+        }
+        const auto gait = motion(base_motion, state.moving, state.running, state.move_direction);
+        double natural_speed = 0;
+        if (!use_snapshot || grounded) {
+            if (crouch >= .5f && state.moving) {
+                natural_speed = 1.62;
+            } else {
+                natural_speed = gait.starts_with("crouchWalk") ? 1.62
+                    : gait.starts_with("walk") ? 2.97 : gait.starts_with("run") ? 5.4 : 0;
+            }
+        }
+        const double want = natural_speed > 0 && speed < 20.f
+            ? std::clamp(speed / natural_speed, .1, 1.5) : 1;
+        state.rate += (want - state.rate) * std::min(1., dt * 60);
+        state.clock += dt * state.rate;
+    }
+    state.position = position;
+    state.at = seconds;
+    std::string_view base;
+    if (use_snapshot && !grounded) {
+        base = velocity.y > .25f
+            ? (crouch >= .5f ? "crouchJump" : "jump")
+            : (crouch >= .5f ? "crouchFall" : "fall");
+    } else if (use_snapshot && seconds < state.land_until && speed < 3.5f) {
+        base = "land";
+    } else {
+        base = motion(base_motion, state.moving, state.running, state.move_direction);
+    }
+    return rig.clip(base, !weapon.empty() && weapon != "melee", ads);
+}
+
+std::string_view resolve_weapon_pack(const std::set<std::string, std::less<>>& available,
+                                     std::string_view weapon,
+                                     std::string_view stock_weapon)
+{
+    if (available.empty()) {
+        return {};
+    }
+    if (weapon.empty() && stock_weapon.empty()) {
+        return {};
+    }
+    if (!weapon.empty() && available.contains(weapon)) {
+        return weapon;
+    }
+    if (!stock_weapon.empty() && available.contains(stock_weapon)) {
+        return stock_weapon;
+    }
+    constexpr std::string_view known[] = {
+        "vandal", "phantom", "operator", "guardian", "bulldog", "spectre", "stinger",
+        "sheriff", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
+        "bucky", "judge", "frenzy", "shorty"
+    };
+    for (const auto id : known) {
+        if (!weapon.empty() && weapon.find(id) != weapon.npos && available.contains(id)) {
+            return id;
+        }
+    }
+    if (available.contains("vandal")) {
+        return "vandal";
+    }
+    if (available.contains("classic")) {
+        return "classic";
+    }
+    return *available.begin();
 }
 
 }

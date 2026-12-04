@@ -24,6 +24,17 @@ struct Instance {
     // A/B switches: team emissive tinting and game-file highlight colors.
     bool tint_enabled{true};
     bool upstream_highlight{false};
+    glm::vec3 velocity{};
+    bool has_velocity{false};
+    bool grounded{true};
+    float pitch{};
+    bool scoped{false};
+    bool firing{false};
+    bool reloading{false};
+    bool equipping{false};
+    std::string_view stock_weapon;
+    bool snapshot_gait{true};
+    bool aim_pitch_enabled{true};
     std::array<HeadCapsule, 3> head{};
 };
 

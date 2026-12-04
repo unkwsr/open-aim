@@ -57,13 +57,10 @@ struct Model {
 };
 
 struct Animation {
-    glm::vec3 position{};
-    std::uint64_t born{};
-    double at{}, clock{}, rate{1}, last_draw{-1}, fade_start{-1};
-    std::string_view move_direction{"forward"};
+    GaitState gait;
+    double last_draw{-1}, fade_start{-1};
     std::string clip;
     Pose current, previous;
-    bool moving{}, running{};
 };
 
 void require(HRESULT status, const char* action)
@@ -119,33 +116,9 @@ ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device, ID3D11DeviceConte
 // port: app/site/next/js/BiMsX6Xn.js (beautified 7011-7046, 8194-8195) @f74986c
 std::string advance(Animation& state, const Instance& actor, double seconds, const Rig& rig)
 {
-    const double dt = seconds - state.at;
-    if (state.born != actor.born || dt < 0 || dt > .25) {
-        state = Animation{};
-        state.born = actor.born;
-        state.clock = seconds + actor.id * .37;
-    } else if (dt > 0) {
-        const auto delta = actor.position - state.position;
-        const glm::vec2 velocity = glm::vec2(delta.x, delta.z) / float(dt);
-        const float speed = glm::length(velocity);
-        if (speed < 20) {
-            state.moving = speed > .2;
-            state.running = speed >= (state.running ? 3.8 : 4.4);
-            state.move_direction = state.moving
-                ? direction(velocity, actor.yaw, state.move_direction) : "forward";
-        }
-        const auto gait = motion(actor.motion, state.moving, state.running, state.move_direction);
-        const double natural_speed = gait.starts_with("crouchWalk") ? 1.62
-            : gait.starts_with("walk") ? 2.97 : gait.starts_with("run") ? 5.4 : 0;
-        const double want = natural_speed > 0 && speed < 20
-            ? std::clamp(speed / natural_speed, .1, 1.5) : 1;
-        state.rate += (want - state.rate) * std::min(1., dt * 60);
-        state.clock += dt * state.rate;
-    }
-    state.position = actor.position;
-    state.at = seconds;
-    const auto base = motion(actor.motion, state.moving, state.running, state.move_direction);
-    return rig.clip(base, !actor.weapon.empty() && actor.weapon != "melee", actor.ads);
+    return advance_gait(state.gait, actor.position, actor.velocity, actor.has_velocity,
+        actor.grounded, actor.yaw, actor.crouch, actor.motion, actor.weapon,
+        actor.ads || actor.scoped, actor.snapshot_gait, actor.born, actor.id, seconds, rig);
 }
 
 // port: app/site/next/js/CnrSARj_.js (beautified 5630-5703, 5745-5780) @f74986c
@@ -158,7 +131,7 @@ const Pose& animate(Animation& state, const Instance& actor, std::string clip,
         state.previous = state.current;
         state.fade_start = seconds;
     }
-    state.current = rig.pose(clip, state.clock, actor.crouch);
+    state.current = rig.pose(clip, state.gait.clock, actor.crouch);
     if (state.fade_start >= 0) {
         const auto t = float((seconds - state.fade_start) / .15);
         if (t < 1) {
@@ -201,7 +174,8 @@ void draw_model(ID3D11DeviceContext* context, const Model& model)
 struct Renderer::Data {
     Data(ID3D11Device*, fs::path);
     Model& model(ID3D11DeviceContext*, std::string_view look);
-    std::span<const Model> gun(ID3D11DeviceContext*, std::string_view weapon);
+    std::span<const Model> gun(ID3D11DeviceContext*, std::string_view weapon,
+                               std::string_view stock_weapon);
 
     fs::path folder;
     fs::path root;
@@ -284,19 +258,21 @@ Model& Renderer::Data::model(ID3D11DeviceContext* context, std::string_view look
         rig.mesh(folder / (std::string(look) + ".pack")))).first->second;
 }
 
-std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::string_view weapon)
+std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::string_view weapon,
+                                           std::string_view stock_weapon)
 {
-    if (!weapons.contains(weapon)) {
+    const auto resolved = resolve_weapon_pack(weapons, weapon, stock_weapon);
+    if (resolved.empty()) {
         return {};
     }
-    if (const auto found = guns.find(weapon); found != guns.end()) {
+    if (const auto found = guns.find(resolved); found != guns.end()) {
         return found->second;
     }
     std::vector<Model> parts;
-    for (auto& mesh : rig.weapon(folder / ("weapon-" + std::string(weapon) + ".pack"))) {
+    for (auto& mesh : rig.weapon(folder / ("weapon-" + std::string(resolved) + ".pack"))) {
         parts.push_back(upload(device.Get(), context, std::move(mesh)));
     }
-    return guns.emplace(weapon, std::move(parts)).first->second;
+    return guns.emplace(resolved, std::move(parts)).first->second;
 }
 
 Renderer::Renderer(ID3D11Device* device, const fs::path& root)
@@ -413,7 +389,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         auto [entry, created] = d.animations.try_emplace(bot.id);
         auto& animation = entry->second;
         if (created) {
-            animation.at = -1;
+            animation.gait.at = -1;
         }
         auto clip = advance(animation, bot, seconds, d.rig);
         // port: app/site/next/js/CnrSARj_.js (beautified 6388-6389, 6722-6744) @f74986c
@@ -427,6 +403,9 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         d.actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground);
         std::array<glm::mat4, max_bones> joints{};
         d.rig.matrices(pose, joints);
+        if (bot.aim_pitch_enabled && bot.snapshot_gait) {
+            d.rig.apply_pitch(joints, bot.pitch);
+        }
         d.rig.align_head(d.actor.model, joints, bot.head);
         for (unsigned i = 0; i < model.inverse_bind.size(); ++i) {
             d.actor.bones[i] = joints[i] * model.inverse_bind[i];
@@ -447,7 +426,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
-        const auto gun = d.gun(context, bot.weapon);
+        const auto gun = d.gun(context, bot.weapon, bot.stock_weapon);
         if (!gun.empty()) {
             d.actor.bones = joints;
             d.actor.options = {0, 1.f, 0, 0};
@@ -462,7 +441,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     }
     // Old IDs can accumulate in endless drills, including bots killed while already off camera.
     std::erase_if(d.animations, [seconds](const auto& pair) {
-        return seconds - pair.second.at > .25;
+        return seconds - pair.second.gait.at > .25;
     });
 }
 

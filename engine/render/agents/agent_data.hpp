@@ -8,6 +8,7 @@
 
 #include <map>
 #include <nlohmann/json.hpp>
+#include <set>
 
 namespace av::agents {
 
@@ -48,9 +49,11 @@ public:
     [[nodiscard]] Pose pose(std::string_view clip, double seconds, float crouch) const;
     [[nodiscard]] Pose blend(const Pose& from, Pose to, float amount) const;
     void matrices(const Pose& pose, std::span<glm::mat4> out) const;
+    void apply_pitch(std::span<glm::mat4> joints, float pitch) const;
     void align_head(const glm::mat4& model, std::span<glm::mat4> joints,
                     std::span<const HeadCapsule> volumes) const;
     [[nodiscard]] unsigned head() const { return head_; }
+    [[nodiscard]] unsigned weapon_bone() const { return weapon_bone_; }
 
 private:
     struct Track {
@@ -81,6 +84,21 @@ private:
     unsigned head_{};
     unsigned weapon_bone_{};
     std::array<float, max_bones> head_correction_{};
+    struct PitchBone {
+        unsigned index{};
+        float weight{};
+        std::vector<unsigned> descendants;
+    };
+    std::vector<PitchBone> pitch_bones_;
+};
+
+struct GaitState {
+    glm::vec3 position{};
+    std::uint64_t born{};
+    double at{-1}, clock{}, rate{1}, land_until{-1};
+    float last_vertical_velocity{};
+    std::string_view move_direction{"forward"};
+    bool moving{}, running{}, was_grounded{true};
 };
 
 // In actor space, +Z is forward and -X is right.
@@ -88,5 +106,13 @@ private:
 [[nodiscard]] std::string_view motion(std::string_view base, bool moving, bool running,
                                       std::string_view direction);
 [[nodiscard]] std::string_view direction(glm::vec2 velocity, float yaw, std::string_view prior);
+[[nodiscard]] std::string advance_gait(GaitState& state, glm::vec3 position,
+    glm::vec3 velocity, bool has_velocity, bool grounded, float yaw, float crouch,
+    std::string_view base_motion, std::string_view weapon, bool ads,
+    bool snapshot_gait, std::uint64_t born, unsigned actor_id, double seconds,
+    const Rig& rig);
+[[nodiscard]] std::string_view resolve_weapon_pack(
+    const std::set<std::string, std::less<>>& available,
+    std::string_view weapon, std::string_view stock_weapon = {});
 
 }
