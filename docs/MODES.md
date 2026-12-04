@@ -215,6 +215,9 @@ Keybind rows cover both binding slots. Primary, ADS and sniper controls are eval
 | Pipeline | Shared | Shared | Shared | Shared | Shared |
 | Valorant lighting | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models | Shared for maps and first-person models |
 | Skybox | Shared | Shared | Shared | Shared | Shared |
+| Cascaded sun shadows | Map geometry | Map geometry | Shared | Shared | Shared |
+| Ambient occlusion | Map geometry | Map geometry | Shared | Shared | Shared |
+| Agent shadows (Off, Blob, Capsules) | Shared for humanoid targets | Shared for humanoid targets | Shared | Shared | Shared |
 | Kill banner | Shared | Shared | Shared | Shared | Shared |
 | Network RTT | N/A (no server) | N/A (no server) | Shared | Shared | Shared |
 | Packet loss | N/A (no server) | N/A (no server) | Shared | Shared | Shared |

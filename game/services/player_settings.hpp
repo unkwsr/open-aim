@@ -22,6 +22,9 @@ struct PlayerSettings {
     int anisotropic_filtering{1};
     bool valorant_lighting{false};
     bool skybox{true};
+    bool shadow_cascades{true};
+    bool ssao{true};
+    int agent_shadows{2};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};

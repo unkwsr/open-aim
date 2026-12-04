@@ -461,20 +461,23 @@ nlohmann::json run(const Options& options, const Settings& settings,
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
         auto video = options.map_video;
+        auto agent_shadow_mode = av::AgentShadowMode::capsules;
         const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
         if (menus) {
             video.samples = av::aa_samples(aa);
             video.anisotropy = menus->settings().anisotropic_filtering;
             video.valorant_lighting |= menus->settings().valorant_lighting;
             video.skybox = video.skybox && menus->settings().skybox;
+            video.shadow_cascades &= menus->settings().shadow_cascades;
+            video.ssao &= menus->settings().ssao;
+            agent_shadow_mode = static_cast<av::AgentShadowMode>(menus->settings().agent_shadows);
         }
         scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
         video.samples = 1;
         const av::agents::GroundShadows* agent_shadows = nullptr;
         if (drill_draw) {
             agent_shadows = &drill_draw->prepare_agent_shadows(renderer.context(),
-                options.agent_shadows.value_or(av::AgentShadowMode::capsules), frame.agents,
-                frame.map_camera);
+                options.agent_shadows.value_or(agent_shadow_mode), frame.agents, frame.map_camera);
         }
         std::optional<std::array<float, 3>> muzzle_view;
         if (frame.viewmodel && frame.hud.scope == 0) {
