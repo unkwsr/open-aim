@@ -294,7 +294,12 @@ TEST_CASE("D8 combat report from a scripted Duel exchange")
     CHECK(report.killer_player_name == "Test opponent");
     CHECK(report.killer_agent_name == "KAY/O");
     CHECK(report.killer_weapon_name == "Vandal");
-    CHECK(report.killer_health > 0);
+    REQUIRE(duel.death_kill());
+    CHECK(report.killer_health ==
+          static_cast<int>(std::ceil(duel.death_kill()->health / 100.0)));
+    CHECK(report.killer_armor ==
+          static_cast<int>(std::ceil(duel.death_kill()->armor / 100.0)));
+    CHECK(report.killer_armor > 0);
     CHECK(row.damage_dealt > 0);
     CHECK(row.hits_dealt.body == 1);
     CHECK(row.damage_taken == 150);
@@ -387,6 +392,8 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     std::vector<RoomEvent> first{
         hit(1, static_cast<std::uint8_t>(HitZone::body), 1000, 1, 2),
         hit(2, static_cast<std::uint8_t>(HitZone::head), 500, 1, 2),
+        feed.event(HitEvent{3, 0, 1, static_cast<std::uint8_t>(HitZone::legs), 400, 0,
+                            {0, 0, 0}, {0, 0, 0}}, 2, 1),
         feed.event(KillEvent{1, 0, 6434, 2512, false, "vandal", {}}, 2, 1)
     };
     auto first_death = feed.duel(2, DuelPhase::death, true, 300);
@@ -398,7 +405,14 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     REQUIRE(report.opponents.size() == 1);
     CHECK(report.opponents.front().hits_taken.head == 1);
     CHECK(report.opponents.front().hits_taken.body == 1);
+    CHECK(report.opponents.front().hits_dealt.legs == 1);
     CHECK(report.opponents.front().damage_taken == doctest::Approx(15));
+    REQUIRE(feed.session->death_kill());
+    CHECK(report.killer_health ==
+          static_cast<int>(std::ceil(feed.session->death_kill()->health / 100.0)));
+    CHECK(report.killer_armor ==
+          static_cast<int>(std::ceil(feed.session->death_kill()->armor / 100.0)));
+    CHECK(feed.session->death_kill()->armor == 2512);
 
     feed.send(feed.duel(3, DuelPhase::freeze, false));
     CHECK_FALSE(feed.frame().combat_report);
@@ -418,6 +432,43 @@ TEST_CASE("D8 Duel report drops replayed and previous-life hits")
     CHECK(live.hits_taken.legs == 1);
     CHECK(live.hits_taken.total_hits() == 1);
     CHECK(live.damage_taken == doctest::Approx(2.5));
+}
+
+TEST_CASE("D8 PvP report keeps the current life and resets the opponent")
+{
+    using namespace av::net;
+    SnapshotFeed feed("pvp");
+    auto hit = [&](std::uint32_t shot, std::uint8_t zone, std::uint16_t damage, Tick tick) {
+        return feed.event(HitEvent{shot, 1, 0, zone, damage, 0, {0, 0, 0}, {0, 0, 0}},
+                          tick, 1);
+    };
+    feed.send(feed.pvp(1, 2, false));
+    feed.send(feed.pvp(2, 2, false), {hit(1, static_cast<std::uint8_t>(HitZone::body),
+                                         4000, 2)});
+    CHECK_FALSE(feed.frame().combat_report);
+    feed.send(feed.pvp(3, 2, true));
+    auto first_death = feed.frame();
+    REQUIRE(first_death.combat_report);
+    REQUIRE(first_death.combat_report->opponents.size() == 1);
+    CHECK(first_death.combat_report->opponents.front().damage_taken == doctest::Approx(40));
+
+    feed.send(feed.pvp(4, 2, false));
+    feed.send(feed.pvp(5, 2, true), {hit(2, static_cast<std::uint8_t>(HitZone::body), 9000, 3),
+                                     hit(3, static_cast<std::uint8_t>(HitZone::head), 1000, 5)});
+    const auto second_death = feed.frame();
+    REQUIRE(second_death.combat_report);
+    REQUIRE(second_death.combat_report->opponents.size() == 1);
+    CHECK(second_death.combat_report->opponents.front().hits_taken.head == 1);
+    CHECK(second_death.combat_report->opponents.front().hits_taken.total_hits() == 1);
+    CHECK(second_death.combat_report->opponents.front().damage_taken == doctest::Approx(10));
+
+    feed.send(feed.pvp(6, 3, false));
+    feed.send(feed.pvp(7, 3, true));
+    const auto swapped = feed.frame();
+    REQUIRE(swapped.combat_report);
+    REQUIRE(swapped.combat_report->opponents.size() == 1);
+    CHECK(swapped.combat_report->opponents.front().hits_taken.total_hits() == 0);
+    CHECK(swapped.combat_report->opponents.front().damage_taken == 0);
 }
 
 TEST_CASE("D8 skipped result fades into the next freeze")

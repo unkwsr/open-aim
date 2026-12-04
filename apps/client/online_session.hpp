@@ -69,6 +69,7 @@ public:
     [[nodiscard]] std::string_view slot_weapon(int slot) const;
     void set_opponent_name(std::string name) { opponent_name_ = std::move(name); }
     [[nodiscard]] std::optional<double> opponent_death_age() const;
+    [[nodiscard]] const std::optional<av::net::KillEvent>& death_kill() const { return death_kill_; }
     [[nodiscard]] std::string skin_key(int slot) const;
     [[nodiscard]] std::string viewmodel_weapon(int slot) const;
     void set_skins(av::net::SlotSkins skins) { client_.set_skins(std::move(skins)); }
