@@ -173,11 +173,11 @@
       "location": [
         0,
         0,
-        2.4
+        3.6
       ],
       "extent": [
-        6.4,
-        6.4
+        5.5,
+        5.5
       ],
       "alpha": 0.9,
       "layers": [
@@ -235,11 +235,11 @@
         0
       ],
       "size": [
-        1.02,
-        1.02,
-        1.02
+        1,
+        1,
+        1
       ],
-      "alpha": 0.16,
+      "alpha": 0.05,
       "cull": "back",
       "layers": [
         {
@@ -458,22 +458,16 @@
       "type": "sprite",
       "bone": "Muzzle",
       "location": [
-        2,
+        1.5,
         0,
-        -0.8
-      ],
-      "axis": "x",
-      "rotation": [
-        0,
-        -4,
         0
       ],
       "extent": [
-        8,
-        20
+        11,
+        11
       ],
-      "pivot": 0.45,
-      "alpha": 0.9,
+      "pivot": 0.5,
+      "alpha": 0.95,
       "flipbook": [
         3,
         1
@@ -544,16 +538,16 @@
       "type": "sprite",
       "bone": "Muzzle",
       "location": [
-        4,
+        2.5,
         0,
-        -0.8
+        0
       ],
       "axis": "x",
       "extent": [
-        16,
-        10
+        10,
+        8
       ],
-      "alpha": 0.55,
+      "alpha": 0.5,
       "layers": [
         {
           "texture": "kuronami-vandal-vfx-splash01.png",
@@ -564,29 +558,29 @@
         "standard": {
           "rgb": [
             0.6,
-            1,
-            1.5
+            1.5,
+            3
           ]
         },
         "v1": {
           "rgb": [
             0.33,
-            0.55,
-            2.0250000000000004
+            0.8250000000000001,
+            4.050000000000001
           ]
         },
         "v2": {
           "rgb": [
             1.02,
-            1.9,
-            3.75
+            2.8499999999999996,
+            7.5
           ]
         },
         "v3": {
           "rgb": [
             0.18,
-            0.1,
-            0.135
+            0.15000000000000002,
+            0.27
           ]
         }
       },
@@ -599,15 +593,15 @@
       "type": "sprite",
       "bone": "Muzzle",
       "location": [
-        1,
+        0.5,
         0,
-        -0.8
+        0
       ],
       "extent": [
         8,
         8
       ],
-      "alpha": 0.35,
+      "alpha": 0.4,
       "layers": [
         {
           "texture": "kuronami-vandal-vfx-circle2.png"
@@ -616,30 +610,30 @@
       "color": {
         "standard": {
           "rgb": [
-            2.5,
-            2.5,
-            2.5
+            0.6,
+            2.2,
+            5
           ]
         },
         "v1": {
           "rgb": [
-            1.375,
-            1.375,
-            3.375
+            0.33,
+            1.2100000000000002,
+            6.75
           ]
         },
         "v2": {
           "rgb": [
-            4.25,
-            4.75,
-            6.25
+            1.02,
+            4.18,
+            12.5
           ]
         },
         "v3": {
           "rgb": [
-            0.75,
-            0.25,
-            0.22499999999999998
+            0.18,
+            0.22000000000000003,
+            0.44999999999999996
           ]
         }
       },
@@ -653,14 +647,14 @@
       "mesh": "shuriken",
       "bone": "Shuriken",
       "size": [
-        2.2,
-        2.2,
-        2.2
+        1,
+        1,
+        1
       ],
-      "alpha": 0.9,
+      "alpha": 0.35,
       "cull": "back",
       "vertexColor": true,
-      "noDepth": true,
+      "noDepth": false,
       "layers": [
         {
           "texture": "kuronami-vandal-vfx-trailmask4.png",
@@ -677,9 +671,9 @@
       "color": {
         "standard": {
           "rgb": [
-            2.5,
-            5,
-            8
+            1.2,
+            3.5,
+            6
           ],
           "lut": "kuronami-vandal-vfx-lut06.png",
           "exponent": 1,
@@ -687,9 +681,9 @@
         },
         "v1": {
           "rgb": [
-            1.375,
-            2.75,
-            10.8
+            0.66,
+            1.9250000000000003,
+            8.100000000000001
           ],
           "lut": "kuronami-vandal-vfx-lut06.png",
           "exponent": 1,
@@ -697,9 +691,9 @@
         },
         "v2": {
           "rgb": [
-            4.25,
-            9.5,
-            20
+            2.04,
+            6.6499999999999995,
+            15
           ],
           "lut": "kuronami-vandal-vfx-lut06.png",
           "exponent": 1,
@@ -707,9 +701,9 @@
         },
         "v3": {
           "rgb": [
-            0.75,
-            0.5,
-            0.72
+            0.36,
+            0.35000000000000003,
+            0.54
           ],
           "lut": "kuronami-vandal-vfx-lut06.png",
           "exponent": 1,
@@ -4948,15 +4942,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5030,15 +5024,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5112,15 +5106,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5194,15 +5188,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5276,15 +5270,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5358,15 +5352,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5440,15 +5434,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5522,15 +5516,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5604,15 +5598,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5686,15 +5680,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5768,15 +5762,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5850,15 +5844,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -5932,15 +5926,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -6014,15 +6008,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -6096,15 +6090,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -6178,15 +6172,15 @@
       ],
       "rotation": [
         0,
-        90,
-        90
+        0,
+        0
       ],
       "size": [
         1,
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.22,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -12785,7 +12779,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.5,
       "layers": [
         {
@@ -12867,7 +12861,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.7,
       "layers": [
         {
@@ -12964,7 +12958,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.1,
       "fade": {
         "in": [
@@ -13046,7 +13040,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.5,
       "fade": {
         "in": [
@@ -13113,7 +13107,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.45,
       "layers": [
         {
@@ -13195,7 +13189,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.5,
       "layers": [
         {
@@ -13277,7 +13271,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.4,
       "layers": [
         {
@@ -13374,7 +13368,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.1,
       "fade": {
         "in": [
@@ -13441,7 +13435,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.5,
       "layers": [
         {
@@ -13538,7 +13532,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.35,
       "fade": {
         "in": [
@@ -13605,7 +13599,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.5,
       "layers": [
         {
@@ -13702,7 +13696,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.3,
       "fade": {
         "in": [
@@ -13769,7 +13763,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.6,
       "layers": [
         {
@@ -13851,7 +13845,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.6,
       "layers": [
         {
@@ -13933,7 +13927,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.6,
       "layers": [
         {
@@ -14015,7 +14009,7 @@
       "on": [
         "reload"
       ],
-      "delay": 0,
+      "delay": 1.5,
       "lifetime": 0.7,
       "layers": [
         {
@@ -15367,7 +15361,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -15462,7 +15456,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -15639,7 +15633,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -15736,7 +15730,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -15817,7 +15811,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -15912,7 +15906,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -16007,7 +16001,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -16104,7 +16098,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16185,7 +16179,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16294,7 +16288,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16375,7 +16369,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -16472,7 +16466,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16555,7 +16549,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16638,7 +16632,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16719,7 +16713,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -16814,7 +16808,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -16921,7 +16915,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -17030,7 +17024,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -17109,7 +17103,7 @@
         0,
         -90
       ],
-      "alpha": 0.35,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {
@@ -17190,7 +17184,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "color": {
         "standard": {
@@ -17285,7 +17279,7 @@
         1,
         1
       ],
-      "alpha": 0.3,
+      "alpha": 0.2,
       "vertexColor": false,
       "layers": [
         {

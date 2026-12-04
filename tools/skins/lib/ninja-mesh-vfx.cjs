@@ -101,12 +101,19 @@ function merge({ work, gun, prefix, dir, effects, levels, textures, meshes, mesh
       effect.rotation = [0, 0, 0];
       effect.size = (effect.size || [1, 1, 1]).map(value => value / 2.54);
     }
+    if (/inspect-ninja-ak-inspect-vfx-sweepglow/.test(name)) {
+      effect.rotation = [0, 0, 0];
+    }
+    if (/reload-ninja-ak-reload-vfx-impact/.test(name)) {
+      // Mag-slam impact plays when the magazine locks in (~1.5s), not at t=0.
+      effect.delay = Math.max(effect.delay || 0, 1.5);
+    }
     if (/reload-ninja-ak-reload-glow-vfx-003-neo/.test(name)) {
       effect.extent = [12, 12];
       effect.location = [0, 0, 2];
       effect.color = { standard: { rgb: [0.3, 1.8, 4.5] } };
     }
-    effect.alpha = ring ? 0.6 : wave ? 0.35 : /reload-glow/.test(name) ? 0.65 : isMesh ? (effect.layers?.length ? 0.3 : 0.18) : 0.35;
+    effect.alpha = ring ? 0.6 : /sweepglow/.test(name) ? 0.22 : /reload-vfx-trails/.test(name) ? 0.2 : wave ? 0.35 : /reload-glow/.test(name) ? 0.65 : isMesh ? (effect.layers?.length ? 0.3 : 0.18) : 0.35;
     effect.fade = {
       in: [0, 0.04],
       out: [Math.max(0.04, effect.lifetime * 0.9), Math.max(0.05, effect.lifetime)]
