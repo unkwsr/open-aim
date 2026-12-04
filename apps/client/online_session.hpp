@@ -62,6 +62,7 @@ public:
     [[nodiscard]] const std::string& map() const { return connection_.map; }
     [[nodiscard]] const std::string& code() const { return connection_.code; }
     [[nodiscard]] const std::string& weapon() const { return connection_.weapon; }
+    [[nodiscard]] int active_slot() const { return active_slot_; }
     [[nodiscard]] int magazine() const { return gun_.magazine; }
     [[nodiscard]] int reserve() const { return weapon_.reserveAmmo; }
     [[nodiscard]] bool preview() const { return bool(connection_.local); }
@@ -80,6 +81,7 @@ private:
     av::sim::MovementRules rules_;
     av::sim::WeaponRules weapons_;
     const av::sim::WeaponDefinition& weapon_;
+    int active_slot_{0};
     av::sim::WeaponState gun_;
     av::sim::WeaponState previous_gun_;
     av::sim::PlayerState previous_movement_;

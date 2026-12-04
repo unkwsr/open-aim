@@ -463,9 +463,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
         video.samples = 1;
         std::optional<std::array<float, 3>> muzzle_view;
-        if (viewmodel && frame.hud.scope == 0) {
-            viewmodel->prepare(frame.weapon);
-            muzzle_view = viewmodel->muzzle_view_position();
+        if (frame.viewmodel && frame.hud.scope == 0) {
+            frame.viewmodel->prepare(frame.weapon);
+            muzzle_view = frame.viewmodel->muzzle_view_position();
         }
         if (drill_draw && !frame.tracers.empty()) {
             drill_draw->resolve_tracers(frame.tracers, frame.map_camera,
@@ -605,28 +605,38 @@ nlohmann::json run(const Options& options, const Settings& settings,
             render_thread.reset();
         }
     };
+    const auto active_ui_prefs = [&]() -> UiPreferences {
+        if (options.output && (options.play_test || !options.online.solo.map.empty() ||
+                               !options.online.smoke_role.empty())) {
+            const auto path = ui_preferences_path(*options.output);
+            if (std::filesystem::exists(path)) {
+                return load_ui_preferences(path);
+            }
+        }
+        return menus->ui_prefs();
+    };
     // port: app/collection.js (equipped skin per weapon) @f74986c
     // port: app/site/aim-viewmodel/knife.equip.json (melee draw) @f74986c
-    const auto preload_viewmodels = [&](const DrillSession& session) {
+    const auto preload_slot_viewmodels = [&](auto&& slot_weapon_fn, auto&& skin_key_fn,
+                                             auto&& viewmodel_weapon_fn, int active_slot,
+                                             const UiPreferences& preferences) {
         slot_viewmodels = {};
         slot_skins = {};
-        const auto preferences = options.play_test
-            ? load_ui_preferences(ui_preferences_path(*options.output)) : menus->ui_prefs();
         for (int slot = 0; slot < 3; ++slot) {
-            if (session.slot_weapon(slot).empty()) continue;
-            if (slot == session.active_slot() && viewmodel) {
+            if (slot_weapon_fn(slot).empty()) continue;
+            if (slot == active_slot && viewmodel) {
                 slot_skins[slot] = drill_skin;
                 slot_viewmodels[slot] = viewmodel;
                 viewmodel->prepare(renderer.target(), renderer.width(), renderer.height());
                 continue;
             }
-            const auto preference = session.skin_key(slot);
+            const auto preference = skin_key_fn(slot);
             auto selected = preferences.equipped_skin(preference);
             if (preference == "melee" && selected == "default") {
                 // The Collection Tactical Knife has no pack; the generic knife pack stands in.
                 selected.clear();
             }
-            const auto weapon = session.viewmodel_weapon(slot);
+            const auto weapon = viewmodel_weapon_fn(slot);
             const auto skin = select_drill_skin(root, {weapon.begin(), weapon.end()},
                                                 {selected.begin(), selected.end()});
             if (skin.pack.empty()) continue;
@@ -635,6 +645,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 renderer.device(), skin.pack, root, skin.id);
             slot_viewmodels[slot]->prepare(renderer.target(), renderer.width(), renderer.height());
         }
+    };
+    const auto preload_viewmodels = [&](const DrillSession& session) {
+        preload_slot_viewmodels(
+            [&](int slot) -> std::string_view { return session.slot_weapon(slot); },
+            [&](int slot) { return session.skin_key(slot); },
+            [&](int slot) { return session.viewmodel_weapon(slot); },
+            session.active_slot(), active_ui_prefs());
     };
     bool record_saved = false;
     const auto show_results = [&](const SessionPresentation::Result& run) {
@@ -922,8 +939,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         map_environment = pose.environment;
                         online_wait_camera = pose.camera;
                         const std::wstring weapon(connection.weapon.begin(), connection.weapon.end());
-                        const auto skin = menus->ui_prefs().equipped_skin(connection.weapon);
-                        DrillSkin equipped;
+                        const auto preferences = active_ui_prefs();
+                        const auto weapons = av::sim::WeaponRules::load(
+                            root / "data/rulesets/upstream-weapons.json",
+                            root / "data/rulesets/upstream.json");
+                        const auto loadout_rules = DrillLoadoutRules::load(
+                            root / "data/rulesets/player-loadout.json");
+                        const DrillLoadout loadout(weapons, loadout_rules, connection.weapon);
                         load_off_window_thread([&] {
                             map = std::make_unique<av::StaticMap>(renderer.device(),
                                 map_pack(root, map_id), map_sky(root, map_id));
@@ -932,21 +954,25 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             kill_banner.emplace(renderer.device(), root);
                             online_bodies.emplace(av::sim::DrillBodies::load(
                                 root / "data/rulesets/upstream-drills.json"));
-                            equipped = select_drill_skin(root, weapon,
-                                std::wstring(skin.begin(), skin.end()));
-                            if (!equipped.pack.empty()) {
-                                viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
-                                    equipped.pack, root, equipped.id);
-                            }
+                            preload_slot_viewmodels(
+                                [&](int slot) -> std::string_view { return loadout.weapon(slot); },
+                                [&](int slot) { return loadout.skin_key(slot); },
+                                [&](int slot) { return loadout.viewmodel_weapon(slot); },
+                                -1, preferences);
                             crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
                         });
                         if (quit_during_load) break;
                         profile = menus->settings().crosshair;
-                        slot_viewmodels[0] = viewmodel;
-                        slot_skins[0] = equipped;
-                        audio.emplace(root, playback, equipped.id);
-                        audio->mixer.volume(menus->settings().volume * menus->ui_prefs().sfx_volume);
-                        audio->preload(connection.weapon, equipped.id);
+                        drill_skin = slot_skins[loadout.active()];
+                        viewmodel = slot_viewmodels[loadout.active()];
+                        active_skin = drill_skin.id;
+                        audio.emplace(root, playback, drill_skin.id);
+                        audio->mixer.volume(menus->settings().volume * preferences.sfx_volume);
+                        for (int slot = 0; slot < 3; ++slot) {
+                            if (!loadout.weapon(slot).empty()) {
+                                audio->preload(loadout.weapon(slot), slot_skins[slot].id);
+                            }
+                        }
                         (void)audio->start_ambience(connection.map);
                         // A cold map can outlast the short join token.
                         if (!connection.local) {
@@ -1000,10 +1026,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         free_camera.reset();
                         viewmodel.reset();
                         // A play test can read an isolated Collection selection beside its report.
-                        const auto equipped = options.play_test
-                            ? load_ui_preferences(ui_preferences_path(*options.output))
-                                  .equipped_skin(chosen.weapon)
-                            : menus->ui_prefs().equipped_skin(chosen.weapon);
+                        const auto equipped = active_ui_prefs().equipped_skin(chosen.weapon);
                         const auto selected = options.viewmodel.empty()
                             ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
                         load_off_window_thread([&] {
@@ -1465,6 +1488,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto& client = online->client();
         report["online"] = {{"code", online->code()}, {"mode", online->mode()},
                             {"weapon", online->weapon()},
+                            {"viewmodel_skin", drill_skin.id},
+                            {"viewmodel_pack", drill_skin.pack.generic_string()},
+                            {"slot_skins", {slot_skins[0].id, slot_skins[1].id, slot_skins[2].id}},
                             {"preview", online->preview()},
                             {"snapshots", client.snapshot_count()}, {"status", online->status()},
                             {"round", client.latest().duel ? client.latest().duel->round : 0}};

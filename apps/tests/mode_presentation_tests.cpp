@@ -246,3 +246,38 @@ TEST_CASE("mode_presentation")
     CHECK(drill_log.effects == expected);
     CHECK(duel_log.effects == expected);
 }
+
+TEST_CASE("OnlineSession maps lobby weapon to its loadout slot")
+{
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    DrillSession drill(root, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+    const auto geometry = drill.blocks();
+    std::vector<ProjectileTriangle> walls;
+    for (const auto& triangle : geometry) walls.push_back({triangle, ShotSurface::impenetrable});
+    auto terrain = std::make_shared<av::net::MovementMap>(
+        av::net::MovementMap{CollisionWorld(geometry), {}, ProjectileWorld(walls)});
+    const auto preview = json::parse(R"({
+        "map": "ascent", "setups": [{
+            "id": "parity", "freezeSeconds": 0.25, "timeLimit": 15, "weight": 1,
+            "sides": {
+                "attacker": {"spawn":{"area":[[0,0,2],[0,0,2]],"yaw":[0,0]}},
+                "defender": {"spawn":{"area":[[0,0,-8],[0,0,-8]],"yaw":[3.14159,3.14159]}}
+            }
+        }]
+    })");
+
+    for (const auto& [weapon, expected_slot] :
+         std::array<std::pair<std::string, int>, 4>{
+             std::pair{"vandal", 0}, std::pair{"phantom", 0},
+             std::pair{"ghost", 1}, std::pair{"classic", 1}}) {
+        RoomRequest request;
+        request.map = "ascent";
+        request.mode = "duels";
+        request.weapon = weapon;
+        request.bot = "iron";
+        request.preview = preview;
+        OnlineSession session(connect_local_duel(root, request, terrain, 1), root);
+        CHECK(session.active_slot() == expected_slot);
+        CHECK(session.presentation({}, {}).slot == expected_slot);
+    }
+}

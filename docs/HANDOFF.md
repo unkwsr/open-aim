@@ -74,6 +74,12 @@ secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network R
 
 Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
 
+### D1b Own skin in Duels
+
+- Cause: two separate issues. First, `tools/release/publish.mjs` only packages upstream `inventory.json` viewmodels into release `content`, so local `assets-local/content/viewmodels/prelude-chaos-vandal-*.pack` skins are missing from a published install and `select_drill_skin` falls back to `default-vandal.pack`. Second, the online load path in `apps/client/frame_loop.cpp` only loaded slot 0 without `Viewmodel::prepare` or slot 1/2 audio and viewmodel preloading, `OnlineSession` hardcoded slot 0 instead of `DrillLoadoutRules::slot_for`, `draw()` prepared `viewmodel` instead of `frame.viewmodel`, and `--solo-duel --out` / `--duel-smoke` did not read `<out>.ui.json`.
+- Fix: `apps/client/frame_loop.cpp` now shares `preload_slot_viewmodels` between drills and online sessions (all 3 `DrillLoadout` slots, `Viewmodel::prepare`, `audio->preload` per slot, and `<out>.ui.json` support for isolated captures), `OnlineSession` uses `DrillLoadoutRules::slot_for(connection_.weapon)`, and `draw()` uses `frame.viewmodel`.
+- Checks: `aimval_tests.exe -tc="*mode_presentation*,*OnlineSession*"` passed (2 of 2, 31,287 assertions); solo Duel capture `build/validation/d1b-blue.png` with `prelude-chaos-vandal-blue` in `build/validation/d1b-blue.ui.json` shows Prelude to Chaos Vandal (Blue chroma) with VFX in first person.
+
 ### A1 Protocol versions
 
 - Commit `e349fe8`, merged in `557ff85`. Lobby `health` returns `lobbyApiVersion 1`, `gameUdpVersion AV2`, `adminProtocolVersion AV1`. The client checks before map download, token request and party ops, and shows "Update AimVal to join" on a missing or mismatched version.

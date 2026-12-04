@@ -1,4 +1,5 @@
 #include "online_session.hpp"
+#include "drill_session.hpp"
 #include "map_session.hpp"
 
 #include "av/core/json.hpp"
@@ -313,7 +314,10 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
     : connection_(std::move(connection)), rules_(av::net::network_movement_rules()),
       weapons_(av::sim::WeaponRules::load(root / "data/rulesets/upstream-weapons.json",
                                           root / "data/rulesets/upstream.json")),
-      weapon_(weapons_.weapon(connection_.weapon)), gun_(av::sim::equip_weapon(weapon_)),
+      weapon_(weapons_.weapon(connection_.weapon)),
+      active_slot_(DrillLoadoutRules::load(root / "data/rulesets/player-loadout.json")
+                       .slot_for(connection_.weapon)),
+      gun_(av::sim::equip_weapon(weapon_)),
       previous_gun_(gun_),
       client_(connection_.token, [this](auto state, const auto& input) {
           const bool aiming = connection_.mode == "duels" && !weapon_.levels.empty() &&
@@ -612,8 +616,8 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
 SessionPresentation OnlineSession::presentation(
     const av::MapCamera& camera, const std::optional<av::net::RemoteView>& remote) const
 {
-    // D7 supplies the actual slot and authoritative combat feedback through this payload.
-    SessionPresentation out(weapon_, gun_, 0);
+    // D7 supplies slot switching and authoritative combat feedback through this payload.
+    SessionPresentation out(weapon_, gun_, active_slot_);
     out.effects = &shot_effects_;
     auto& h = out.hud;
     h.map_id = map();
