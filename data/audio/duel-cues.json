@@ -1,0 +1,27 @@
+{
+  "spatial": {
+    "status": "provisional: Wwise attenuation and elevation settings have not been measured",
+    "range_m": { "enemy": 90, "step": 50, "jump": 25, "land": 30, "reload": 15, "equip": 8 },
+    "suppressed_fire_range_m": { "ghost": 55, "phantom": 55, "spectre": 55 },
+    "elevation_m": 2,
+    "above_pitch": 1.08,
+    "below_pitch": 0.92,
+    "occlusion_enabled": false,
+    "occluded_gain": 0.55,
+    "enemy_equip_enabled": false
+  },
+  "fallback": {
+    "status": "provisional: existing bank clips used until matching stock and third-person sounds are available",
+    "stock_actions_enabled": true,
+    "equip": { "path": "aim-audio/jett/equip-weapon.wav", "gain": 0.5 },
+    "reload": { "path": "media/prime-guardian/reload.wav", "gain": 0.5 },
+    "jump": { "path": "aim-audio/neon/jump-1.wav", "gain": 0.5 }
+  },
+  "round_clips": {
+    "status": "provisional: official round clips are absent from the cue bank",
+    "countdown": "",
+    "fight": "",
+    "win": "",
+    "loss": ""
+  }
+}

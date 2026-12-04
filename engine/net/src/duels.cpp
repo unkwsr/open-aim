@@ -73,6 +73,7 @@ public:
                 const auto id = moves[i].id;
                 if (!id) {
                     players_[i] = {};
+                    stepTime_[i] = 0;
                     continue;
                 }
                 if (players_[i].id != id || health_[i] <= 0) {
@@ -81,6 +82,8 @@ public:
                     health_[i] = rules_->health;
                     armor_[i] = rules_->loadoutArmor.at(loadoutChoice_);
                     damage_[i] = 0;
+                    stepTime_[i] = 0;
+                    foley(i, FoleyCue::equip);
                 }
                 prepare_weapon(i);
                 move_player(i);
@@ -479,6 +482,7 @@ private:
         firstSight_ = {};
         reaction_ = {};
         damage_ = {};
+        stepTime_ = {};
         health_.fill(rules_->health);
         state_.weapon = loadoutChoice_;
         if (const auto found = rules_->loadoutTiers.find(loadoutChoice_);
@@ -577,12 +581,29 @@ private:
     {
         auto& p = players_[i];
         const auto& loadout = loadouts_[i];
+        const auto& input = moves_[i].input;
+        const bool walking = input.buttons & static_cast<std::uint32_t>(sim::MoveButton::walk);
+        const bool crouching = input.buttons & static_cast<std::uint32_t>(sim::MoveButton::crouch);
         const bool grounded = p.movement.grounded;
-        p = predict_movement(p, moves_[i].input, movement_, map_.movement->collision,
+        p = predict_movement(p, input, movement_, map_.movement->collision,
             loadout.weapon().id, sim::weapon_movement_ratio(loadout.gun(), loadout.weapon()));
         if (!grounded && p.movement.grounded) foley(i, FoleyCue::land);
-        if (grounded && !p.movement.grounded && p.movement.velocity.y > 0)
+        if (!walking && !crouching && grounded && !p.movement.grounded && p.movement.velocity.y > 0)
             foley(i, FoleyCue::jump);
+        // Running cadence from app/site/next/js/OkAdunfX.js:33 @ f74986c.
+        const auto speed = std::hypot(p.movement.velocity.x, p.movement.velocity.z);
+        const auto run = loadout.weapon().runSpeed;
+        const auto walk = .6 * run;
+        if (!walking && !crouching && grounded && p.movement.grounded &&
+            p.movement.crouchAmount <= .5 && speed >= (walk + run) * .5) {
+            stepTime_[i] += sim::tick_seconds;
+            if (stepTime_[i] >= .29) {
+                stepTime_[i] -= .29;
+                foley(i, FoleyCue::footstep);
+            }
+        } else {
+            stepTime_[i] = 0;
+        }
     }
 
     std::optional<sim::WeaponShot> advance_weapon(std::size_t i, bool fire)
@@ -660,6 +681,7 @@ private:
     std::array<CombatLoadout, roomCapacity> loadouts_;
     std::array<SlotSkins, roomCapacity> skins_;
     std::array<double, roomCapacity> health_{}, armor_{}, damage_{};
+    std::array<double, roomCapacity> stepTime_{};
     std::array<std::vector<PendingHit>, roomCapacity> pendingHits_;
     std::vector<EventPayload> events_;
     std::array<bool, roomCapacity> visible_{}, fired_{};

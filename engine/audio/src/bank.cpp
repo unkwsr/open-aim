@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <glm/geometric.hpp>
 #include <set>
 #include <sstream>
 
@@ -212,6 +213,36 @@ Bank::Bank(const std::filesystem::path& root)
             break;
         }
     }
+    const auto cues_file = root / "data/audio/duel-cues.json";
+    if (std::filesystem::is_regular_file(cues_file)) {
+        const auto cues = read_json(cues_file);
+        const auto& spatial = cues.at("spatial");
+        const auto& ranges = spatial.at("range_m");
+        for (const auto& [weapon, range] : spatial.at("suppressed_fire_range_m").items()) {
+            suppressed_fire_ranges_.emplace(weapon, range.get<float>());
+        }
+        elevation_ = spatial.at("elevation_m").get<float>();
+        above_pitch_ = spatial.at("above_pitch").get<float>();
+        below_pitch_ = spatial.at("below_pitch").get<float>();
+        occluded_gain_ = spatial.at("occluded_gain").get<float>();
+        occlusion_enabled_ = spatial.at("occlusion_enabled").get<bool>();
+        enemy_equip_enabled_ = spatial.at("enemy_equip_enabled").get<bool>();
+        const auto& fallback = cues.at("fallback");
+        stock_actions_enabled_ = fallback.at("stock_actions_enabled").get<bool>();
+        const auto& rounds = cues.at("round_clips");
+        for (unsigned i = 0; i < cue_names.size(); ++i) {
+            const auto name = cue_names[i];
+            if (const auto range = ranges.find(name); range != ranges.end()) {
+                ranges_[i] = range->get<float>();
+            }
+            if (const auto clip = fallback.find(name); clip != fallback.end()) {
+                extra_clips_[i] = {clip->at("path").get<std::string>(), clip->at("gain").get<float>()};
+            }
+            if (const auto clip = rounds.find(name); clip != rounds.end()) {
+                extra_clips_[i].path = clip->get<std::string>();
+            }
+        }
+    }
     const auto ambience_file = root / "data" / "map-ambience.json";
     std::error_code ambience_error;
     if (std::filesystem::is_regular_file(ambience_file, ambience_error)) {
@@ -399,6 +430,9 @@ std::vector<std::string> Bank::references() const
 {
     std::set<std::string> refs(base_fire.begin(), base_fire.end());
     refs.insert({vandal_fallback, guardian_reload, headhunter_equip, landing, grid_hit});
+    for (const auto& clip : extra_clips_) {
+        if (!clip.path.empty()) refs.insert(clip.path);
+    }
     refs.insert(headhunter_fire.begin(), headhunter_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
     std::vector<Skin> all(std::begin(skins), std::end(skins));
@@ -463,26 +497,48 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
     for (const auto cue : {Cue::fire, Cue::alternate, Cue::equip, Cue::reload, Cue::kill}) {
         for (std::size_t i = 0; i < variants; ++i) {
             rotation_ = static_cast<unsigned>(i);
-            (void)play(mixer, cue, weapon, skin, static_cast<unsigned>(i + 1), {}, 0, true);
+            (void)play(mixer, cue, weapon, skin, static_cast<unsigned>(i + 1), {}, {}, true, true);
         }
     }
     rotation_ = rotation;
     random_ = random;
 }
 
+SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool occluded,
+                             std::string_view weapon) const
+{
+    auto range = ranges_[static_cast<unsigned>(cue)];
+    if (cue == Cue::enemy) {
+        const auto suppressed = suppressed_fire_ranges_.find(weapon);
+        if (suppressed != suppressed_fire_ranges_.end()) range = suppressed->second;
+    }
+    const auto delta = source - listener;
+    const auto distance = glm::length(delta);
+    if (!(distance < range) || (cue == Cue::equip && !enemy_equip_enabled_)) return {0, 1};
+    const auto gain = 1 - distance / range;
+    const auto pitch = delta.y > elevation_ ? above_pitch_ :
+                       delta.y < -elevation_ ? below_pitch_ : 1.f;
+    return {gain * (occluded && occlusion_enabled_ ? occluded_gain_ : 1.f), pitch};
+}
+
 bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin,
-                unsigned stage, std::optional<glm::vec3> position, float distance, bool preload)
+                unsigned stage, std::optional<glm::vec3> position, SpatialMix mix, bool preload,
+                bool stock_actions)
 {
     const bool feedback = cue == Cue::head || cue == Cue::body;
+    const bool action = cue == Cue::equip || cue == Cue::reload;
     const auto group = feedback ? VoiceGroup::feedback : cue == Cue::kill ? VoiceGroup::kill :
-        cue == Cue::equip || cue == Cue::reload ? VoiceGroup::action : VoiceGroup::general;
+        action ? (position ? VoiceGroup::remote_action : VoiceGroup::action) : VoiceGroup::general;
     const auto emit = [&](const Clip& clip, float pitch = 1) {
+        if (clip.path.empty() || mix.gain <= 0) return false;
         const auto [entry, inserted] = resolved_.try_emplace(clip.path);
         if (inserted) entry->second = resolve(clip.path);
         const auto& path = entry->second;
         return path && (preload ? mixer.preload(*path) :
-            mixer.play(*path, clip.gain, pitch, position, group, clip.delay_ms));
+            mixer.play(*path, clip.gain * mix.gain, pitch * mix.pitch, position, group, clip.delay_ms));
     };
+    const auto& fallback = extra_clips_[static_cast<unsigned>(cue)];
+    if (cue >= Cue::jump) return emit(fallback);
     if (cue == Cue::step) {
         const auto count = static_cast<int>(footsteps.size());
         auto index = std::uniform_int_distribution(0, count - 1)(random_);
@@ -520,7 +576,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         const auto& bank = selected ? *selected : default_kills;
         return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
     }
-    if (!preload && group == VoiceGroup::action) {
+    if (!preload && action && mix.gain > 0) {
         mixer.stop(group);
     }
     if (selected && selected->id == "arcane-sheriff") {
@@ -541,7 +597,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 return true;
             }
         }
-        return weapon == "headhunter" && emit({headhunter_equip});
+        return (weapon == "headhunter" && emit({headhunter_equip})) ||
+            (stock_actions && stock_actions_enabled_ && emit(fallback));
     }
     if (cue == Cue::reload) {
         if (local && !local->reload.empty()) {
@@ -566,7 +623,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 }
             }
         }
-        return played;
+        return played || (stock_actions && stock_actions_enabled_ && emit(fallback));
     }
     if (cue == Cue::alternate && weapon == "bucky") {
         selected = skins[std::size(skins) - 1];
@@ -578,7 +635,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         return true;
     }
     // Upstream app/site/next/js/OkAdunfX.js:33 @ f74986c (playEnemyFire).
-    const float gain = .5f * (cue == Cue::enemy ? .7f / (1 + std::max(0.f, distance) / 14) : 1);
+    const float gain = .5f * (cue == Cue::enemy ? .7f : 1);
     const float pitch = std::uniform_real_distribution(.97f, 1.03f)(random_);
     if (weapon == "headhunter") {
         return cue == Cue::enemy ? emit({headhunter_fire.front(), gain}, pitch) :

@@ -84,17 +84,22 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
         settings.skybox = enabled;
         settings.show_network_rtt = enabled;
         settings.show_packet_loss = enabled;
+        settings.map_vfx = enabled;
+        settings.map_vfx_density = 0.52f;
         save_player_settings(path, settings);
         PlayerSettings defaults;
         defaults.valorant_lighting = !enabled;
         defaults.skybox = !enabled;
         defaults.show_network_rtt = !enabled;
         defaults.show_packet_loss = !enabled;
+        defaults.map_vfx = !enabled;
         const auto loaded = load_player_settings(path, defaults);
         CHECK(loaded.valorant_lighting == enabled);
         CHECK(loaded.skybox == enabled);
         CHECK(loaded.show_network_rtt == enabled);
         CHECK(loaded.show_packet_loss == enabled);
+        CHECK(loaded.map_vfx == enabled);
+        CHECK(loaded.map_vfx_density == 0.52f);
     }
     for (int aa : {0, 1, 2, 3}) {
         for (int af : {1, 2, 4, 8, 16}) {

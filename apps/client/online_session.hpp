@@ -88,6 +88,7 @@ private:
     void reconcile_weapon(const av::net::Snapshot&, const av::net::PlayerState&);
     av::net::PlayerState predict(av::net::PlayerState, const av::sim::PlayerInput&);
     void combat_feedback(DrillAudio*);
+    void round_audio(DrillAudio&, const av::net::Snapshot&);
     RoomConnection connection_;
     struct StagedMap {
         std::uint32_t load_id;
@@ -108,6 +109,7 @@ private:
     std::optional<av::sim::WeaponShot> predicted_shot_;
     std::uint32_t predicted_shot_id_{};
     std::array<std::uint32_t, av::net::effectLifetime * 2> predicted_ids_{};
+    std::array<std::uint32_t, av::net::effectLifetime * 2> enemy_audio_ids_{};
     av::sim::WeaponState gun_;
     av::sim::WeaponState previous_gun_;
     av::sim::PlayerState previous_movement_;
@@ -120,6 +122,9 @@ private:
     unsigned kill_streak_{};
     std::uint32_t hit_audio_shot_{};
     bool hit_audio_head_{};
+    std::uint32_t audio_generation_{};
+    std::optional<av::net::Tick> countdown_second_;
+    bool fight_cue_played_{}, result_cue_played_{};
     std::uint64_t shots_{};
     std::optional<av::net::UdpSocket> socket_;
     av::net::Client client_;

@@ -1,10 +1,13 @@
 #include "../client/online_session.hpp"
 
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
+#include "av/net/map_assets.hpp"
 #include "av/net/simulation.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <doctest/doctest.h>
 #include <numbers>
 #include <set>
@@ -17,9 +20,7 @@ using namespace av::sim;
 using av::audio::Cue;
 using nlohmann::json;
 
-constexpr std::array cue_names{"fire", "alternate", "enemy", "equip", "reload",
-                               "body", "head", "kill", "step", "land", "grid"};
-static_assert(cue_names.size() == static_cast<unsigned>(Cue::count));
+using av::audio::cue_names;
 
 struct PresentationLog {
     std::vector<std::pair<std::string, std::string>> cues;
@@ -202,6 +203,7 @@ TEST_CASE("mode_presentation")
         auto new_duel_input = duel_input.value_or(input);
         const auto drill_before = drill_audio.requested;
         const auto duel_before = duel_audio.requested;
+        const auto remote_before = duel_audio.remote_requested;
         for (int i = 0; i < ticks; ++i) {
             drill.apply_input(input, player, settings);
             drill.advance(tick_seconds, &drill_audio);
@@ -223,7 +225,7 @@ TEST_CASE("mode_presentation")
             if (std::string_view(name) == "land") duel_landed |= movement.grounded;
             duel_crouched |= movement.crouchAmount > .5;
         }
-        for (std::size_t cue = 0; cue < cue_names.size(); ++cue) {
+        for (std::size_t cue = 0; cue < unsigned(Cue::jump); ++cue) {
             // The two fixtures hit different target types and use different enemies.
             if (cue == unsigned(Cue::grid) || cue == unsigned(Cue::head) ||
                 cue == unsigned(Cue::body) || cue == unsigned(Cue::kill) ||
@@ -231,7 +233,8 @@ TEST_CASE("mode_presentation")
                 (cue == unsigned(Cue::equip) && std::string_view(name) == "switch")) continue;
             if (drill_audio.requested[cue] != drill_before[cue])
                 drill_log.cues.emplace_back(name, cue_names[cue]);
-            if (duel_audio.requested[cue] != duel_before[cue])
+            if (duel_audio.requested[cue] - duel_audio.remote_requested[cue] !=
+                duel_before[cue] - remote_before[cue])
                 duel_log.cues.emplace_back(name, cue_names[cue]);
         }
     };
@@ -331,6 +334,148 @@ TEST_CASE("D7 shot confirmation preserves the predicted tracer and replaces the 
     effects.confirm_hit({0, 0, -4}, true, .08);
     REQUIRE(effects.bursts().size() == 1);
     CHECK(effects.bursts().front().headshot);
+}
+
+TEST_CASE("D9 both Duel clients route positioned audio over loopback")
+{
+    using namespace av::net;
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    if (const auto* trace = std::getenv("AIMVAL_AUDIO_TRACE"); trace && std::string_view(trace) == "1") {
+        const auto dir = root / "build/validation";
+        std::filesystem::create_directories(dir);
+        REQUIRE(av::set_log_file(dir / "d9-loopback-audio.log"));
+    }
+    const std::array<Triangle, 2> floor{{
+        {{{-30, 0, -30}, {-30, 0, 30}, {30, 0, -30}}},
+        {{{-30, 0, 30}, {30, 0, 30}, {30, 0, -30}}}
+    }};
+    const auto terrain = std::make_shared<MovementMap>(MovementMap{CollisionWorld(floor), {}});
+    const auto rules = std::make_shared<DuelRules>(root / "data/rulesets");
+    const auto movement = network_movement_rules();
+    const auto setups = std::make_shared<std::vector<DuelSetup>>();
+    const Vec3 a(0, 0, 5), b(0, 0, -5);
+    setups->push_back({"audio", {{{a, a, 0, 0, a},
+                                 {b, b, std::numbers::pi, std::numbers::pi, b}}},
+                        tickRate + tickRate / 2, 10 * tickRate, 1});
+    const auto secret = random_secret();
+    Rooms rooms(1, secret, [&](std::string_view, std::string_view) {
+        return make_duel_simulation(terrain, movement, rules, setups, 105, "vandal", 1);
+    });
+    constexpr UdpEndpoint lobby{11, 7001};
+    std::string reply;
+    const SendPacket read_reply = [&](UdpEndpoint, std::string_view bytes) { reply = bytes; };
+    rooms.admin(lobby, hello(Kind::adminHello, random_tag()), 0, read_reply);
+    Reader challenge(reply);
+    REQUIRE(read_kind(challenge) == Kind::adminChallenge);
+    const auto proof = read_challenge(challenge);
+    REQUIRE(proof);
+    rooms.admin(lobby, create_room_request(*proof, secret, "test", "duels"), 0, read_reply);
+    Reader created(reply);
+    REQUIRE(read_kind(created) == Kind::roomCreated);
+    Tag nonce{}, room{};
+    REQUIRE(created.get(nonce));
+    REQUIRE(created.get(room));
+
+    UdpSocket server;
+    server.bind(0, true);
+    const auto addr = UdpSocket::resolve("127.0.0.1", server.port());
+    const SendPacket send = [&](UdpEndpoint to, std::string_view bytes) { REQUIRE(server.send(to, bytes)); };
+    const auto connection = [&] {
+        return RoomConnection{"TEST23", "ascent", "duels", "vandal",
+                              issue_token(secret, room, 1030), addr, terrain};
+    };
+    OnlineSession first(connection(), root), second(connection(), root);
+    DrillAudio audio_first(root, false), audio_second(root, false);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    Tick tick = 0;
+    const auto advance = [&](int count, av::InputSample input = {}, av::InputSample other_input = {}) {
+        for (int i = 0; i < count; ++i) {
+            first.step(input, player, settings, tick_seconds, {}, true, &audio_first);
+            second.step(other_input, player, settings, tick_seconds, {}, true, &audio_second);
+            input = {};
+            other_input = {};
+            std::array<char, maxDatagram> buffer{};
+            UdpEndpoint sender{};
+            ++tick;
+            while (const auto bytes = server.receive(buffer, sender)) {
+                rooms.receive(sender, *bytes, tick, 1000, send);
+            }
+            rooms.step(tick, send);
+        }
+    };
+    const auto key = [&](const char* action, bool down) {
+        return av::KeyEdge{player.binds.at(action).at(0).get<unsigned>(), down, 0};
+    };
+    const auto remote = [&](Cue cue) { return audio_second.remote_requested[unsigned(cue)]; };
+    const auto local = [](const DrillAudio& audio, Cue cue) {
+        return audio.requested[unsigned(cue)] - audio.remote_requested[unsigned(cue)];
+    };
+    advance(220);
+    REQUIRE(first.client().latest().duel);
+    REQUIRE(first.client().latest().duel->phase == DuelPhase::fight);
+    for (const auto* audio : {&audio_first, &audio_second}) {
+        CHECK(local(*audio, Cue::countdown) == 2);
+        CHECK(local(*audio, Cue::fight) == 1);
+        CHECK(local(*audio, Cue::equip) == 1);
+    }
+    audio_second.mixer.stop();
+    const auto silence_bed = audio_second.bank().resolve("aim-audio/default-weapons/vandal.ogg");
+    if (silence_bed) {
+        REQUIRE(audio_second.mixer.play(*silence_bed, 0, 1, {}, av::audio::VoiceGroup::ambience,
+                                        0, true));
+    }
+    const auto check_silence = [&] {
+        if (!silence_bed) return;
+        std::array<float, 4096> mix{};
+        REQUIRE(audio_second.mixer.render(mix));
+        CHECK(std::ranges::all_of(mix, [](float sample) { return sample == 0; }));
+    };
+    advance(75, {0, 0, {key("moveRight", true), key("walk", true)}});
+    CHECK(remote(Cue::step) == 0);
+    check_silence();
+    advance(75, {0, 0, {key("walk", false), key("crouch", true)}});
+    CHECK(remote(Cue::step) == 0);
+    check_silence();
+    advance(85, {0, 0, {key("crouch", false)}});
+    CHECK(remote(Cue::step) > 0);
+    if (silence_bed) CHECK(audio_second.played[unsigned(Cue::step)] > 0);
+    advance(120, {0, 0, {key("moveRight", false), key("jump", true), key("jump", false)}});
+    CHECK(remote(Cue::jump) == 1);
+    CHECK(remote(Cue::land) == 1);
+    advance(10, {0, 4000, {key("fire", true), key("fire", false)}});
+    CHECK(local(audio_first, Cue::fire) == 1);
+    CHECK(remote(Cue::enemy) == 1);
+    CHECK(audio_first.remote_requested[unsigned(Cue::enemy)] == 0);
+    advance(10, {}, {0, 4000, {key("fire", true), key("fire", false)}});
+    CHECK(local(audio_second, Cue::fire) == 1);
+    CHECK(audio_first.remote_requested[unsigned(Cue::enemy)] == 1);
+    advance(340, {0, 0, {key("reload", true), key("reload", false)}});
+    CHECK(local(audio_first, Cue::reload) == 1);
+    CHECK(remote(Cue::reload) == 1);
+    const auto equips = remote(Cue::equip);
+    advance(150, {0, 0, {key("equipSecondary", true), key("equipSecondary", false)}});
+    advance(150, {0, 0, {key("equipPrimary", true), key("equipPrimary", false)}});
+    CHECK(local(audio_first, Cue::equip) == 3);
+    CHECK(remote(Cue::equip) == equips + 2);
+    const auto& snapshot = first.client().latest();
+    const auto& enemy = snapshot.players[1 - snapshot.duel->slot].movement;
+    DrillBodies::Shapes hitboxes;
+    const auto shapes = rules->bodies.place({}, {enemy.position, enemy.view.yaw, 1, enemy.crouchAmount},
+                                            hitboxes);
+    const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+    REQUIRE(head != shapes.end());
+    auto headshot = aim_at(first.camera(settings.fov_16_9, 1), head->center, settings.yaw_per_count);
+    headshot.edges = {key("fire", true), key("fire", false)};
+    advance(20, headshot);
+    CHECK(local(audio_first, Cue::head) == 1);
+    CHECK(local(audio_first, Cue::kill) == 1);
+    CHECK(local(audio_first, Cue::win) == 1);
+    CHECK(local(audio_second, Cue::loss) == 1);
 }
 
 TEST_CASE("OnlineSession accepts every lobby random-tier loadout")

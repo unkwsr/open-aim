@@ -162,6 +162,34 @@ struct Scenes {
 
 } // namespace
 
+TEST_CASE("D9 running emits positioned footsteps while walk and crouch stay silent")
+{
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("footsteps")}));
+    f.start();
+    f.at(1);
+    f.moves[0].input.moveAxes[1] = 127;
+    const auto count_steps = [&](std::uint32_t buttons, int ticks) {
+        unsigned steps = 0;
+        f.moves[0].input.buttons = buttons;
+        for (int i = 0; i < ticks; ++i) {
+            f.at(f.tick + 1);
+            for (const auto& event : f.room->events()) {
+                const auto* foley = std::get_if<net::FoleyEvent>(&event);
+                if (!foley || foley->cue != net::FoleyCue::footstep) continue;
+                ++steps;
+                CHECK(foley->seat == 0);
+                CHECK(foley->position[0] == doctest::Approx(f.players[0].movement.position.x));
+            }
+        }
+        return steps;
+    };
+    CHECK(count_steps(0, 90) > 0);
+    CHECK(count_steps(static_cast<std::uint32_t>(sim::MoveButton::walk), 70) == 0);
+    CHECK(count_steps(0, 90) > 0);
+    CHECK(count_steps(static_cast<std::uint32_t>(sim::MoveButton::crouch), 70) == 0);
+}
+
 TEST_CASE("D7 Duel random tier draws one shared weapon, armor and slot layout")
 {
     const auto verify = [](std::string_view choice, std::uint8_t initialSlot, int armor) {

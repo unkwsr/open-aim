@@ -42,7 +42,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | `crosshair` Live crosshair profile, movement and firing error | Shared | Shared | Shared | Shared | Shared |
 | `tracers` Tracers and advanced tracer settings | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) | Missing (M4.2, advanced controls) |
 | `kill-fx` Kill effects and skin-specific banner | Shared | Shared | Shared | Shared | Shared |
-| `sounds` Fire, hit, kill, step, land, equip, reload and ability audio | Missing (M8, ability audio) | Missing (M8, ability audio) | Missing (D9, positioned enemy audio) | Missing (D9, positioned enemy audio) | Missing (D9, positioned enemy audio) |
+| `sounds` Fire, hit, kill, step, land, equip, reload and ability audio | Missing (M8, ability audio) | Missing (M8, ability audio) | Missing (M8, ability audio) | Missing (M8, ability audio) | Missing (M8, ability audio) |
 | `jett` Tailwind, Updraft, Blade Storm and glide | Shared | Shared | N/A (no utility) | N/A (no utility) | N/A (no utility) |
 | `neon` High Gear and slide | Shared | Shared | N/A (no utility) | N/A (no utility) | N/A (no utility) |
 | `chamber` Headhunter and Tour de Force | Shared | Shared | N/A (no utility) | N/A (no utility) | N/A (no utility) |
@@ -101,9 +101,9 @@ The same HUD field can display different rules. The arena drill keeps a full mag
 | Ammo, timer, score and minimap HUD fields | Shared | Shared | Shared | Shared | Shared |
 | Confirmed damage-direction and death presentation | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) | Missing (D8, death presentation) |
 | Death combat report panel | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) | Missing (D8) |
-| Enemy gunfire | Shared | Shared | Missing (D9) | Missing (D9) | Missing (D9) |
-| Enemy movement and positioned Foley | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) | Missing (D9) |
-| Duel countdown, scene result stingers and announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9) | Missing (D9) | N/A (no Duel scene) |
+| Positioned enemy gunfire, movement, land and reload | Shared (shooter actors) | Shared (shooter actors) | Shared | Shared | Shared |
+| Duel countdown, fight, win and loss cues | N/A (no Duel scene) | N/A (no Duel scene) | Routed (official clips pending) | Routed (official clips pending) | N/A (no Duel scene) |
+| Duel announcer | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D9 step 21) | Missing (D9 step 21) | N/A (no Duel scene) |
 | Duel opponent animations and visible third-person weapons | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D5) | Missing (D5) | N/A (no Duel scene) |
 | Duel minimap sight filter and scene spawn pulses | N/A (no Duel scene) | N/A (no Duel scene) | Shared | Shared | N/A (no Duel scene) |
 | Duel host overlay, change map, pause/resume and end session | N/A (no Duel scene) | N/A (no Duel scene) | Missing (D11) | Missing (D11) | N/A (no Duel scene) |

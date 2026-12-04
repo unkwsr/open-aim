@@ -1,4 +1,6 @@
 #include "av/assets/scene.hpp"
+#include "av/assets/map_visual.hpp"
+#include "../import/sources.hpp"
 
 #include <doctest/doctest.h>
 #include <meshoptimizer.h>
@@ -79,4 +81,36 @@ TEST_CASE("GLB keeps source indices, quantized meshopt geometry and instance tra
     CHECK(scene.nodes[2].world[13] == 2.0f);
     CHECK(scene.nodes[2].extras == R"({"batch":"a"})");
     CHECK(scene.materials[0].extras == R"({"custom":true})");
+}
+
+TEST_CASE("Map visual sidecar material panner survives a pack round trip")
+{
+    namespace fs = std::filesystem;
+    const auto glb = make_glb();
+    const auto source = glb.parent_path() / "material.visual.json";
+    const auto path = glb.parent_path() / "material.pack";
+    av::import::Inputs inputs;
+    inputs.glb = assets::SourceFile{"quantized.glb", glb};
+    inputs.map_visual = assets::SourceFile{"material.visual.json", source};
+    std::ofstream(source) << R"({"materials":[{"name":"mat","emissiveGain":2.5,
+        "roughness":0.35,"panner":[{"map":"emissive","u":0.25,"v":-0.5}]}]})";
+    const auto key = inputs.key();
+    assets::write_pack(path, inputs.build(key));
+    const auto pack = assets::read_pack(path);
+    REQUIRE(pack.scene.counts() == assets::read_glb_counts(glb));
+    const auto& original = pack.scene.materials.at(0);
+    CHECK(original.roughness == 1);
+    const auto extras = json::parse(original.extras);
+    CHECK(extras.at("custom") == true);
+    const auto variant = assets::visual_material(original, extras.at("aimvalVisual"));
+    CHECK(variant.roughness == doctest::Approx(0.35f));
+    const auto settings = json::parse(variant.extras);
+    CHECK(settings.at("emissiveGain") == 2.5f);
+    CHECK(settings.at("panner").at(0) ==
+          json{{"map", "emissive"}, {"u", 0.25f}, {"v", -0.5f}});
+    std::ofstream(source) << R"({"materials":[{"name":"mat","panner":[{"map":"missing"}]}]})";
+    CHECK(inputs.key() != key);
+    CHECK_THROWS_WITH((void)inputs.build(inputs.key()), doctest::Contains("panner channel"));
+    std::ofstream(source) << R"({"materials":[{"name":"missing"}]})";
+    CHECK_THROWS_WITH((void)inputs.build(inputs.key()), doctest::Contains("Unknown map visual"));
 }

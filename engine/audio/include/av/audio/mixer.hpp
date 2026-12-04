@@ -8,7 +8,7 @@
 
 namespace av::audio {
 
-enum class VoiceGroup { general, feedback, kill, action, ambience };
+enum class VoiceGroup { general, feedback, kill, action, ambience, remote_action };
 
 class Mixer {
 public:

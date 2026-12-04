@@ -20,6 +20,7 @@ struct DrillBot {
     bool alive = true;
     bool visible = true;
     std::uint64_t bornTick = 0;
+    bool armed = false, running = false, airborne = false, reloading = false;
 };
 
 struct DrillSpawn {

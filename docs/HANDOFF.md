@@ -74,6 +74,14 @@ secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network R
 
 Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
 
+### D9 first audio slice
+
+- Master and Effects settings apply before ambience and during playback. Drills, Creator play, Duels and PvP use the same cue bank and local playback path. Online opponents use positioned D7 shot and Foley events. The room emits running footsteps from movement input and suppresses them during walk and crouch. Drill and Creator shooter actors use their sim pose and weapon state.
+- `data/audio/duel-cues.json` marks the ranges, elevation pitch, occlusion gain and stock handling clips provisional. Compare occlusion with `spatial.occlusion_enabled`. Enemy equip defaults to silent and can be enabled with `spatial.enemy_equip_enabled`. Compare the stock equip and reload fallback with `fallback.stock_actions_enabled`.
+- Freeze ticks, fight start, scene win and scene loss are routed. The bank had no official clips for these cues. Add the matching Team Deathmatch or Glitch files in step 21 and fill `round_clips`. Step 21 also owns Wwise range measurements, third-person directional gunfire variants and announcer lines.
+- The build and the two audio ctests plus the mode presentation ctest passed. Both no-device Duel clients passed the D9 UDP loopback check. Set `AIMVAL_AUDIO_TRACE=1` and run `aimval_tests.exe --test-case=D9*` to append cue positions, listener positions and playback results to `build/validation/d9-loopback-audio.log`. The standalone netbot has no cue mixer. The loopback test used two actual online client sessions.
+- Morning listening pass: compare side and floor height on a real map, behind a wall with occlusion on and off, running versus walk and crouch, and jump versus landing. Confirm skin fire, nearest audible reload and the stock handling fallback. After wiring official clips, confirm countdown, fight, win and loss fit their timing and that each side hears its own result. Announcer selection and fit remain step 21.
+
 ### D2 Website scenes reach the game server live
 
 - Commit `5d7acd4`. Game UDP protocol bumped to `AV5`, admin protocol bumped to `AV2`.
@@ -214,6 +222,19 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - The solo Duel PNG harness supports `--state idle`, `--state fire` and `--state reload`. Fire and reload hold the corresponding weapon poses for capture without sending gameplay inputs.
 - Inspected the 1920 x 1080 Ascent solo Duel idle, firing, reload and switch-off PNGs in `captures/vp3-fix/`. The purple panels remain localized, the visible arms show no stretching, and the off capture shows the stock arms. The full eight-color 2560 x 1440 matrix and a mask-off PNG remain open.
 - The Dev build and the three focused settings, retarget and GPU cache tests passed, with 41 assertions including manifest checks against the regenerated local pack. The test used a worktree-local output from `tools/agents/import-kayo-arms.cjs` and `aimval_import --viewmodel kayo-player-arms`. Regenerate the shared pack during integration to pick up the new gain.
+
+### VP section 6 map visuals
+
+- Optional `aim-maps/<map>.visual.json` files add material variants and effects to the existing map pack. The original material stays available for comparisons. Map visuals run in the common static map draw, including drills, Creator, Duels and PvP.
+- For authored channels, use the GLB material's exact name. Supply tangent-space normals in glTF convention, MRA images with roughness in green and metallic in blue, and sRGB emissive images. `panner` accepts `baseColor`, `normal`, `mra` and `emissive`, in UV units per second. Place each referenced image beside the sidecar in the content layer.
+- A `vfx` entry uses `kind: "card"` or `kind: "particle"`, a world-space `position` and `size` in metres, `color` as linear RGBA, and one or two `layers` with `texture`, `scale` and `speed`. Masks use red times alpha. `depthFade` is in metres. Particles reference a unique uninstanced GLB `mesh` and accept `rate`, `lifetime`, `velocity`, `displacement` and `frequency`. `node tools/map/build-map-sidecar.cjs <map>.visual.json <part.json> ...` combines authored sidecar parts.
+- Applied in `88305a1`: `apps/client/frame_loop.cpp` copies the Map effects settings into `video` next to `video.ssao`:
+
+  ```cpp
+  video.map_vfx &= menus->settings().map_vfx; video.map_vfx_density = menus->settings().map_vfx_density;
+  ```
+
+- The official Bind sand, vent steam and Plummet crate assets were outside the implementation scope available to this worker. The tests use an original fixture. Those map captures, material and motion comparisons, and pack growth measurements require authorized or original map content.
 
 ### D8 combat report screen (step 26)
 

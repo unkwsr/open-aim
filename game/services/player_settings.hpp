@@ -24,6 +24,8 @@ struct PlayerSettings {
     bool skybox{true};
     bool shadow_cascades{true};
     bool ssao{true};
+    bool map_vfx{true};
+    float map_vfx_density{1};
     int agent_shadows{2};
     bool borderless{true};
     bool threaded{true};

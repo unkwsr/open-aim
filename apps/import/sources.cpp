@@ -1,9 +1,11 @@
 #include "sources.hpp"
 
+#include "av/assets/map_visual.hpp"
 #include "av/core/json.hpp"
 
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <stdexcept>
 
@@ -81,6 +83,86 @@ void append(Inputs& inputs, assets::SourceFile source, std::string name = {},
     }
 }
 
+std::string visual_image(const json& entry, const char* key)
+{
+    const auto name = assets::visual_image_name(entry, key);
+    if (!is_image(name)) {
+        throw std::runtime_error("Invalid map visual image name " + name);
+    }
+    return "aim-maps/" + name;
+}
+
+const json& visual_entries(const json& visual, const char* key)
+{
+    static const json empty = json::array();
+    if (!visual.is_object()) {
+        throw std::runtime_error("Map visual sidecar must be an object");
+    }
+    if (!visual.contains(key)) {
+        return empty;
+    }
+    const auto& entries = visual.at(key);
+    if (!entries.is_array() || !std::ranges::all_of(entries, &json::is_object)) {
+        throw std::runtime_error(std::string("Map visual entries must be objects in ") + key);
+    }
+    return entries;
+}
+
+ImageUsage visual_usage(assets::TextureSlot assets::Material::* slot)
+{
+    if (slot == &assets::Material::normal_texture) {
+        return ImageUsage::normal;
+    }
+    return slot == &assets::Material::metallic_roughness_texture ? ImageUsage::linear :
+                                                                 ImageUsage::color;
+}
+
+void merge_visual(assets::Scene& scene, const json& sidecar,
+                  const std::map<std::pair<std::string, ImageUsage>, std::uint32_t>& textures)
+{
+    std::set<std::string> names;
+    for (auto visual : visual_entries(sidecar, "materials")) {
+        const auto name = visual.at("name").get<std::string>();
+        if (name.empty() || !names.insert(name).second) {
+            throw std::runtime_error("Invalid or duplicate map visual material " + name);
+        }
+        bool matched = false;
+        visual.erase("name");
+        for (const auto& [key, slot] : assets::visual_slots) {
+            if (visual.contains(key)) {
+                visual[key] = textures.at({visual_image(visual, key), visual_usage(slot)});
+            }
+        }
+        std::set<std::string> panned;
+        for (const auto& pan : visual_entries(visual, "panner")) {
+            const auto channel = pan.at("map").get<std::string>();
+            if (std::ranges::find(assets::visual_channels, channel) ==
+                    assets::visual_channels.end() || !panned.insert(channel).second) {
+                throw std::runtime_error("Invalid or duplicate map panner channel " + channel);
+            }
+            (void)assets::visual_number(pan, "u", 0, -100, 100);
+            (void)assets::visual_number(pan, "v", 0, -100, 100);
+        }
+        (void)assets::visual_number(visual, "emissiveGain", 1, 0, 1000);
+        for (auto& material : scene.materials) {
+            if (material.name != name) {
+                continue;
+            }
+            (void)assets::visual_material(material, visual);
+            auto extras = json::parse(material.extras, nullptr, false);
+            if (!extras.is_object()) {
+                extras = json::object();
+            }
+            extras["aimvalVisual"] = visual;
+            material.extras = extras.dump();
+            matched = true;
+        }
+        if (!matched) {
+            throw std::runtime_error("Unknown map visual material " + name);
+        }
+    }
+}
+
 }
 
 std::uint64_t Inputs::key() const
@@ -90,6 +172,12 @@ std::uint64_t Inputs::key() const
         sources.push_back(*glb);
     }
     for (const auto& file : files) {
+        sources.push_back(file.source);
+    }
+    if (map_visual) {
+        sources.push_back(*map_visual);
+    }
+    for (const auto& file : map_visual_textures) {
         sources.push_back(file.source);
     }
     sources.insert(sources.end(), dependencies.begin(), dependencies.end());
@@ -103,6 +191,33 @@ assets::Pack Inputs::build(std::uint64_t source_key) const
     pack.blobs = generated;
     if (glb) {
         pack.scene = assets::load_glb(glb->path);
+    }
+    if (map_visual) {
+        std::map<std::pair<std::string, ImageUsage>, std::uint32_t> textures;
+        for (const auto& file : map_visual_textures) {
+            auto bytes = assets::read_asset_bytes(file.source.path);
+            textures.emplace(std::pair{file.name, *file.usage},
+                             static_cast<std::uint32_t>(pack.scene.textures.size()));
+            pack.scene.textures.push_back(file.name.ends_with(".ktx2")
+                ? assets::decode_ktx2(bytes, *file.usage)
+                : assets::decode_image(bytes, file.name, *file.usage));
+        }
+        const auto sidecar = read_json(map_visual->path);
+        merge_visual(pack.scene, sidecar, textures);
+        for (const auto& emitter : assets::read_map_emitters(sidecar)) {
+            if (!emitter.mesh.empty() &&
+                std::ranges::count(pack.scene.meshes, emitter.mesh, &assets::Mesh::name) != 1) {
+                throw std::runtime_error("Map VFX mesh must be unique: " + emitter.mesh);
+            }
+            for (const auto& layer : emitter.layers) {
+                if (!layer.texture.empty() && std::ranges::none_of(files, [&](const auto& file) {
+                        return file.name == "aim-maps/" + layer.texture && file.usage.has_value();
+                    })) {
+                    throw std::runtime_error("Missing map VFX image " + layer.texture);
+                }
+            }
+        }
+        pack.blobs.push_back({map_visual->name, assets::read_asset_bytes(map_visual->path)});
     }
     for (const auto& file : files) {
         auto bytes = assets::read_asset_bytes(file.source.path);
@@ -171,6 +286,32 @@ Inputs Sources::map(const std::string& id) const
     const std::string prefix = dir + id;
     Inputs inputs;
     inputs.glb = require(prefix + ".glb");
+    inputs.map_visual = resolve(prefix + ".visual.json");
+    std::set<std::pair<std::string, ImageUsage>> visual_textures;
+    if (inputs.map_visual) {
+        const auto sidecar = read_json(inputs.map_visual->path);
+        for (const auto& material : visual_entries(sidecar, "materials")) {
+            for (const auto& [key, slot] : assets::visual_slots) {
+                if (material.contains(key)) {
+                    visual_textures.emplace(visual_image(material, key), visual_usage(slot));
+                }
+            }
+        }
+        for (const auto& [name, usage] : visual_textures) {
+            inputs.map_visual_textures.push_back({require(name), name, usage});
+        }
+        for (const auto& emitter : assets::read_map_emitters(sidecar)) {
+            for (const auto& layer : emitter.layers) {
+                if (!layer.texture.empty()) {
+                    const auto name = dir + layer.texture;
+                    if (!is_image(name)) {
+                        throw std::runtime_error("Unsupported map VFX image " + name);
+                    }
+                    append(inputs, require(name), {}, ImageUsage::linear);
+                }
+            }
+        }
+    }
     for (const auto* suffix : {".collision.json", ".lightmaps.json", ".lights.json", ".pvs.json"}) {
         append(inputs, require(prefix + suffix));
     }
@@ -201,7 +342,10 @@ Inputs Sources::map(const std::string& id) const
 
     for (const auto& name : names("aim-maps")) {
         if (name.starts_with(id + ".") && is_image(name) &&
-            name.find(".lightmap.") == std::string::npos) {
+            name.find(".lightmap.") == std::string::npos &&
+            std::ranges::none_of(visual_textures, [&](const auto& entry) {
+                return entry.first == dir + name;
+            })) {
             append(inputs, require(dir + name), {}, usage_for(name));
         }
     }

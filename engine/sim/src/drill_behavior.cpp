@@ -594,6 +594,17 @@ void update_bot(Bot& bot, const Frame& frame)
     if (bot.crouchBorn != bot.view.bornTick) {
         studio_crouch(bot, frame, 0);
     }
+    const auto& body = bot.actor->body;
+    bot.view.armed = bot.magazine >= 0;
+    bot.view.airborne = bot.path.airborne || bot.cross.airborne || bot.replayAir || bot.jumpStart >= 0;
+    bot.view.reloading = bot.reloadTick >= 0;
+    if (bot.view.armed) {
+        const auto run = frame.weapons.weapon(body.weapon.value_or("vandal")).runSpeed;
+        const auto walk = .6 * run;
+        bot.view.running = !bot.view.airborne && bot.view.crouch <= .5 &&
+            body.motion != "walk" && body.motion != "crouch" && body.motion != "crouchWalk" &&
+            std::hypot(moved.x, moved.z) >= (walk + run) * .5 * tick_seconds;
+    }
 }
 
 // port: app/site/next/js/CnrSARj_.js (beautified 3300-3343) @f74986c
