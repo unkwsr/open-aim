@@ -1,8 +1,8 @@
 {
  "item": {
   "createTime": "2026-11-13 14:04:06",
-  "description": "4 bots, each one once. Bots don't shoot.",
-  "docBytes": 12861,
+  "description": "Bots keep coming from all spots until time runs out. Bots don't shoot.",
+  "docBytes": 12068,
   "featured": false,
   "mapId": "ascent",
   "name": "Ascent drill miss and its gone",
@@ -13,22 +13,22 @@
   "sort": 1,
   "status": 1,
   "type": "aim",
-  "updateTime": "2026-11-14 07:09:27"
+  "updateTime": "2026-12-03 06:48:07"
  },
  "scene": {
   "authorNickname": "openVaim",
   "authorUid": "creator",
   "blockCount": 0,
   "createTime": "2026-11-13 14:04:06",
-  "description": "4 bots, each one once. Bots don't shoot.",
-  "docBytes": 12861,
+  "description": "Bots keep coming from all spots until time runs out. Bots don't shoot.",
+  "docBytes": 12068,
   "name": "Ascent drill miss and its gone",
   "playCount": 0,
-  "sceneHash": "797322603acbf4d2",
+  "sceneHash": "83c7f815c47918ae",
   "sceneKey": "set-a3739c3c564e4f59",
   "schemaVersion": 2,
   "shareCode": "a3739c3c564e4f59",
-  "updateTime": "2026-11-14 07:09:27",
+  "updateTime": "2026-12-03 06:48:07",
   "aimShuffle": {
    "groups": [
     {
@@ -1286,216 +1286,189 @@
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1v4vb-4"
+       ]
       },
       {
        "templateId": "actor-1-spot2",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1v4vb-4"
+       ]
       },
       {
        "templateId": "actor-1-spot3",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1v4vb-4"
+       ]
       },
       {
        "templateId": "actor-1-spot4",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1v4vb-4"
+       ]
       },
       {
        "templateId": "actor-1-spot5",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1v4vb-4"
+       ]
       },
       {
        "templateId": "actor-1-spot6",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1v4vb-4"
+       ]
       },
       {
        "templateId": "actor-2",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-2-spot2",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-2-spot3",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-2-spot4",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-2-spot5",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-2-spot6",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-2-spot7",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vncu-5"
+       ]
       },
       {
        "templateId": "actor-3",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-3-spot2",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-3-spot3",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-3-spot4",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-3-spot5",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-3-spot6",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-3-spot7",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1vyb4-6"
+       ]
       },
       {
        "templateId": "actor-4",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       },
       {
        "templateId": "actor-4-spot2",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       },
       {
        "templateId": "actor-4-spot3",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       },
       {
        "templateId": "actor-4-spot4",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       },
       {
        "templateId": "actor-4-spot5",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       },
       {
        "templateId": "actor-4-spot6",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       },
       {
        "templateId": "actor-4-spot7",
        "streak": [
         1,
         1
-       ],
-       "group": "bot-bot-mwf1w2p9-7"
+       ]
       }
      ],
      "order": "shuffle",
@@ -1504,8 +1477,7 @@
       1,
       1.5
      ],
-     "faceTarget": true,
-     "total": 4
+     "faceTarget": true
     }
    ]
   }

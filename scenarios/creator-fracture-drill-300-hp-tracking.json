@@ -1,0 +1,1493 @@
+{
+ "item": {
+  "createTime": "2026-12-03 06:56:47",
+  "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+  "docBytes": 13551,
+  "featured": false,
+  "mapId": "canyon",
+  "name": "Fracture drill 300 hp - tracking",
+  "parSeconds": null,
+  "playCount": 0,
+  "sceneKey": "set-fd212701b0aeb0db",
+  "shareCode": "fd212701b0aeb0db",
+  "sort": 1,
+  "status": 1,
+  "type": "aim",
+  "updateTime": "2026-12-03 07:23:23"
+ },
+ "scene": {
+  "authorNickname": "openVaim",
+  "authorUid": "creator",
+  "blockCount": 3,
+  "createTime": "2026-12-03 06:56:47",
+  "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+  "docBytes": 13551,
+  "name": "Fracture drill 300 hp - tracking",
+  "playCount": 0,
+  "sceneHash": "27216d8a24291851",
+  "sceneKey": "set-fd212701b0aeb0db",
+  "schemaVersion": 2,
+  "shareCode": "fd212701b0aeb0db",
+  "updateTime": "2026-12-03 07:23:23",
+  "aimShuffle": {
+   "groups": [
+    {
+     "actors": [
+      "actor-1",
+      "actor-1-spot2",
+      "actor-1-spot3",
+      "actor-1-spot4",
+      "actor-1-spot5",
+      "actor-1-spot6",
+      "actor-1-spot7",
+      "actor-1-spot8",
+      "actor-1-spot9",
+      "actor-1-spot10",
+      "actor-1-spot11",
+      "actor-1-spot12",
+      "actor-1-spot13",
+      "actor-1-spot14",
+      "actor-1-spot15",
+      "actor-1-spot16",
+      "actor-1-spot17",
+      "actor-1-spot18",
+      "actor-1-spot19",
+      "actor-1-spot20",
+      "actor-1-spot21",
+      "actor-1-spot22",
+      "actor-1-spot23",
+      "actor-1-spot24"
+     ]
+    }
+   ],
+   "agentCount": 2
+  },
+  "doc": {
+   "schemaVersion": 2,
+   "meta": {
+    "id": "studio-42888e4ffd88cad4",
+    "name": "Fracture drill 300 hp - tracking ",
+    "seed": 598848342,
+    "createdAt": 0
+   },
+   "environment": {
+    "skyColor": "#111820",
+    "fogNear": 14,
+    "fogFar": 33,
+    "ambientIntensity": 2,
+    "keyLightIntensity": 3,
+    "fogEnabled": false,
+    "map": "canyon"
+   },
+   "blocks": [
+    {
+     "id": "wall-3",
+     "shape": "box",
+     "position": {
+      "x": -47.86,
+      "y": 7.08,
+      "z": -50.08
+     },
+     "rotationY": 0.541,
+     "size": {
+      "x": 11.7,
+      "y": 8.1,
+      "z": 0.3
+     },
+     "color": "#5c5c5c",
+     "collidable": true,
+     "surface": "tile",
+     "surfaceStyle": "crates",
+     "surfaceScale": 1.6256,
+     "surfaceSeam": "#b8b8ad"
+    },
+    {
+     "id": "wall-4",
+     "shape": "box",
+     "position": {
+      "x": -53.87,
+      "y": 10.95,
+      "z": -68.58
+     },
+     "rotationY": 3.124,
+     "size": {
+      "x": 6.7,
+      "y": 10.8,
+      "z": 0.3
+     },
+     "color": "#59606b",
+     "collidable": true,
+     "bulletCollidable": false,
+     "transparent": true
+    },
+    {
+     "id": "wall-5",
+     "shape": "box",
+     "position": {
+      "x": -50.67,
+      "y": 6.65,
+      "z": -54.92
+     },
+     "rotationY": 0.593,
+     "size": {
+      "x": 6.6,
+      "y": 7.3,
+      "z": 0.3
+     },
+     "color": "#59606b",
+     "collidable": true,
+     "bulletCollidable": false,
+     "transparent": true
+    }
+   ],
+   "playerSpawn": {
+    "position": {
+     "x": -56.08,
+     "y": 5.5,
+     "z": -64.8
+    },
+    "yaw": 3.63
+   },
+   "spawners": [
+    {
+     "id": "spawner-2",
+     "name": "Dot 1",
+     "kind": "area",
+     "actorTemplateId": "actor-2",
+     "position": {
+      "x": -49.951,
+      "y": 7.13,
+      "z": -53.137
+     },
+     "size": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "rotationY": 3.625,
+     "faceTarget": true,
+     "groundSnap": false,
+     "maxAlive": 1,
+     "spawnDelay": [
+      0,
+      0
+     ],
+     "afterKill": [
+      "actor-1",
+      "actor-1-spot2",
+      "actor-1-spot3",
+      "actor-1-spot4",
+      "actor-1-spot5",
+      "actor-1-spot6",
+      "actor-1-spot7",
+      "actor-1-spot8",
+      "actor-1-spot9",
+      "actor-1-spot10",
+      "actor-1-spot11",
+      "actor-1-spot12",
+      "actor-1-spot13",
+      "actor-1-spot14",
+      "actor-1-spot15",
+      "actor-1-spot16",
+      "actor-1-spot17",
+      "actor-1-spot18",
+      "actor-1-spot19",
+      "actor-1-spot20",
+      "actor-1-spot21",
+      "actor-1-spot22",
+      "actor-1-spot23",
+      "actor-1-spot24",
+      "actor-1-spot25",
+      "actor-1-spot26",
+      "actor-1-spot27",
+      "actor-1-spot28",
+      "actor-1-spot29",
+      "actor-1-spot30",
+      "actor-1-spot31",
+      "actor-1-spot32",
+      "actor-1-spot33",
+      "actor-1-spot34",
+      "actor-1-spot35",
+      "actor-1-spot36",
+      "actor-1-spot37",
+      "actor-1-spot38",
+      "actor-1-spot39",
+      "actor-1-spot40",
+      "actor-1-spot41",
+      "actor-1-spot42",
+      "actor-1-spot43",
+      "actor-1-spot44",
+      "actor-1-spot45",
+      "actor-1-spot46",
+      "actor-1-spot47",
+      "actor-1-spot48",
+      "actor-1-spot49",
+      "actor-1-spot50",
+      "actor-1-spot51",
+      "actor-1-spot52",
+      "actor-1-spot53",
+      "actor-1-spot54",
+      "actor-1-spot55",
+      "actor-1-spot56",
+      "actor-1-spot57",
+      "actor-1-spot58",
+      "actor-1-spot59",
+      "actor-1-spot60",
+      "actor-1-spot61",
+      "actor-1-spot62",
+      "actor-1-spot63",
+      "actor-1-spot64"
+     ],
+     "afterKillFirst": true
+    }
+   ],
+   "actors": [
+    {
+     "id": "actor-1",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -54.2,
+         "y": 3.03,
+         "z": -51.1
+        },
+        {
+         "x": -46.4,
+         "y": 3.03,
+         "z": -56.1
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot2",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -54.1,
+         "y": 3.03,
+         "z": -50.4
+        },
+        {
+         "x": -46.3,
+         "y": 3.03,
+         "z": -55.1
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot3",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53.8,
+         "y": 3.03,
+         "z": -50.2
+        },
+        {
+         "x": -46.1,
+         "y": 3.03,
+         "z": -55.1
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot4",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53.9,
+         "y": 3.03,
+         "z": -50.5
+        },
+        {
+         "x": -46.8,
+         "y": 3.03,
+         "z": -55.3
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot5",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -49.8
+        },
+        {
+         "x": -45.8,
+         "y": 3.03,
+         "z": -54.9
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot6",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -50.1
+        },
+        {
+         "x": -45.4,
+         "y": 3.03,
+         "z": -55.4
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot7",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53.2,
+         "y": 3.03,
+         "z": -49.7
+        },
+        {
+         "x": -45.4,
+         "y": 3.03,
+         "z": -54.7
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot8",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -52.4,
+         "y": 3.03,
+         "z": -48.8
+        },
+        {
+         "x": -44.7,
+         "y": 3.03,
+         "z": -53.9
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot9",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53,
+         "y": 3.03,
+         "z": -49.3
+        },
+        {
+         "x": -45.2,
+         "y": 3.03,
+         "z": -54
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot10",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -53.1,
+         "y": 3.03,
+         "z": -49.6
+        },
+        {
+         "x": -44.9,
+         "y": 3.03,
+         "z": -54.9
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot11",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -45.5,
+         "y": 3.03,
+         "z": -56.1
+        },
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -50.2
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot12",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.9,
+         "y": 3.03,
+         "z": -54.5
+        },
+        {
+         "x": -53.7,
+         "y": 3.03,
+         "z": -49.3
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot13",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.9,
+         "y": 3.03,
+         "z": -54.4
+        },
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -50
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot14",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -45.4,
+         "y": 3.03,
+         "z": -55
+        },
+        {
+         "x": -53,
+         "y": 3.03,
+         "z": -50.2
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot15",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.6,
+         "y": 3.03,
+         "z": -53.8
+        },
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -48.9
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot16",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.5,
+         "y": 3.03,
+         "z": -53.4
+        },
+        {
+         "x": -52.7,
+         "y": 3.03,
+         "z": -48.8
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot17",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -45.9,
+         "y": 3.03,
+         "z": -55.3
+        },
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -50.4
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot18",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.3,
+         "y": 3.03,
+         "z": -53.4
+        },
+        {
+         "x": -52.2,
+         "y": 3.03,
+         "z": -48.8
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot19",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.8,
+         "y": 3.03,
+         "z": -54.2
+        },
+        {
+         "x": -53.1,
+         "y": 3.03,
+         "z": -49.7
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot20",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -46.2,
+         "y": 3.03,
+         "z": -55.5
+        },
+        {
+         "x": -54,
+         "y": 3.03,
+         "z": -50.6
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot21",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -45.1,
+         "y": 3.03,
+         "z": -54
+        },
+        {
+         "x": -53.5,
+         "y": 3.03,
+         "z": -49.2
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot22",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.6,
+         "y": 3.03,
+         "z": -54.2
+        },
+        {
+         "x": -53.4,
+         "y": 3.03,
+         "z": -49
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot23",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -45.1,
+         "y": 3.03,
+         "z": -54.5
+        },
+        {
+         "x": -52.7,
+         "y": 3.03,
+         "z": -49.9
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-1-spot24",
+     "name": "Runner 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "waylay",
+      "weapon": "classic"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "cross",
+       "waypoints": [
+        {
+         "x": -44.7,
+         "y": 3.03,
+         "z": -53.5
+        },
+        {
+         "x": -51.4,
+         "y": 3.03,
+         "z": -48.9
+        }
+       ],
+       "speed": 5.4,
+       "respawn": true,
+       "interval": [
+        1.5,
+        2.5
+       ],
+       "killImmediate": false,
+       "counterStrafe": true,
+       "killDelay": [
+        1.5,
+        1.8
+       ]
+      }
+     ],
+     "health": 300
+    },
+    {
+     "id": "actor-2",
+     "name": "Dot 1",
+     "body": {
+      "shape": "sphere",
+      "headSize": 0.2,
+      "radius": 0.2
+     },
+     "color": "#ff0000",
+     "behaviors": [
+      {
+       "kind": "respawn",
+       "delay": [
+        0.4,
+        0.9
+       ],
+       "mode": "never"
+      }
+     ],
+     "health": 1,
+     "studioTargetContrast": true
+    }
+   ],
+   "rules": {
+    "duration": 60,
+    "scoring": "clicking",
+    "weapon": "vandal",
+    "playerMovable": true,
+    "fireMode": "hold"
+   },
+   "dispatchers": [
+    {
+     "id": "dispatcher-1",
+     "name": "One at a time",
+     "routes": [
+      {
+       "templateId": "actor-1",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot2",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot3",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot4",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot5",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot6",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot7",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot8",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot9",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot10",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot11",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot12",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot13",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot14",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot15",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot16",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot17",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot18",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot19",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot20",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot21",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot22",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot23",
+       "streak": [
+        1,
+        1
+       ]
+      },
+      {
+       "templateId": "actor-1-spot24",
+       "streak": [
+        1,
+        1
+       ]
+      }
+     ],
+     "order": "shuffle",
+     "repeat": true,
+     "maxAlive": 1,
+     "interval": [
+      0,
+      0
+     ],
+     "faceTarget": true
+    }
+   ]
+  }
+ }
+}

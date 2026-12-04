@@ -153,6 +153,62 @@
       "order": 10,
       "cover": "/aim-maps/port.cover.webp",
       "slice": "/aim-maps/port.slice.webp"
+    },
+    {
+      "id": "canyon",
+      "label": "Fracture",
+      "spawn": {
+        "x": -12.35,
+        "y": 4,
+        "z": -38.099978
+      },
+      "ropes": true,
+      "bytes": 45944096,
+      "order": 11,
+      "cover": "/aim-maps/canyon.cover.webp",
+      "slice": "/aim-maps/canyon.slice.webp"
+    },
+    {
+      "id": "aimrush1",
+      "label": "Aim Rush — Layout 1",
+      "spawn": {
+        "x": -7,
+        "y": 0.02,
+        "z": -14
+      },
+      "ropes": false,
+      "bytes": 295428,
+      "order": 12,
+      "cover": "/aim-maps/aimrush1.cover.webp",
+      "slice": "/aim-maps/aimrush1.slice.webp"
+    },
+    {
+      "id": "aimrush2",
+      "label": "Aim Rush — Layout 2",
+      "spawn": {
+        "x": -7,
+        "y": 0.02,
+        "z": -14
+      },
+      "ropes": false,
+      "bytes": 211184,
+      "order": 13,
+      "cover": "/aim-maps/aimrush2.cover.webp",
+      "slice": "/aim-maps/aimrush2.slice.webp"
+    },
+    {
+      "id": "fastreflex",
+      "label": "Aim Reflex",
+      "spawn": {
+        "x": 0.0508,
+        "y": 0.05,
+        "z": 0.0508
+      },
+      "ropes": false,
+      "bytes": 915096,
+      "order": 16,
+      "cover": "/aim-maps/fastreflex.cover.webp",
+      "slice": "/aim-maps/fastreflex.slice.webp"
     }
   ],
   "errors": []

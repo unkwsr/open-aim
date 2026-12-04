@@ -1,0 +1,90 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_Ashen_Equip_Montage_Lv3"
+    ],
+    "cues": [
+      [
+        0.0191,
+        "Play_Wp_AK47_Ashen_Reload_Mvt_A_FP"
+      ],
+      [
+        0.3132,
+        "Play_Wp_AK47_Ashen_Equip_Elem_A_FP"
+      ],
+      [
+        0.3176,
+        "Play_Wp_AK47_Ashen_Chg_Hndl_Grab_FP"
+      ],
+      [
+        0.4029,
+        "Play_Wp_AK47_Ashen_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.6702,
+        "Play_Wp_AK47_Ashen_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.9969,
+        "Play_Wp_AK47_Ashen_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.06,
+    "peak": 0.41
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_Ashen_Reload_Montage_Lv3"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_AK47_Ashen_Reload_Mvt_A_FP"
+      ],
+      [
+        0.3532,
+        "Play_Wp_AK47_Ashen_MagOut_FP"
+      ],
+      [
+        0.3861,
+        "Play_Wp_AK47_Ashen_Reload_Elem_A_FP"
+      ],
+      [
+        1.1423,
+        "Play_Wp_AK47_Ashen_Reload_Elem_C_FP"
+      ],
+      [
+        1.1778,
+        "Play_Wp_AK47_Ashen_MagIn_Start_FP"
+      ],
+      [
+        1.3352,
+        "Play_Wp_AK47_Ashen_MagIn_End_FP"
+      ],
+      [
+        1.6725,
+        "Play_Wp_AK47_Ashen_Chg_Hndl_Grab_FP"
+      ],
+      [
+        1.6914,
+        "Play_Wp_AK47_Ashen_Reload_Elem_B_FP"
+      ],
+      [
+        1.7547,
+        "Play_Wp_AK47_Ashen_Chg_Hndl_Back_FP"
+      ],
+      [
+        2.023,
+        "Play_Wp_AK47_Ashen_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.4869,
+        "Play_Wp_AK47_Ashen_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 3.438,
+    "peak": 0.421
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_DemonStone_Equip_Montage",
+      "GN_Core_AK_DemonStone_Equip_Cosmetic_Montage"
+    ],
+    "cues": [
+      [
+        0.0191,
+        "Play_Wp_AK47_Reload_Mvt_A_FP"
+      ],
+      [
+        0.1586,
+        "Play_Wp_AK47_DStone_Equip_Elem_A"
+      ],
+      [
+        0.3176,
+        "Play_Wp_AK47_Chg_Hndl_Grab_FP"
+      ],
+      [
+        0.4029,
+        "Play_Wp_AK47_DStone_Lv1_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.6702,
+        "Play_Wp_AK47_DStone_Lv1_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.9969,
+        "Play_Wp_AK47_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.712,
+    "peak": 0.566
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_DemonStone_Reload_Montage",
+      "GN_Core_AK_DemonStone_Reload_Montage",
+      "GN_Core_AK_DemonStone_Reload_Cosmetic_Montage"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_AK47_Reload_Mvt_A_FP"
+      ],
+      [
+        0.2582,
+        "Play_Wp_AK47_DStone_Reload_Mvt_A"
+      ],
+      [
+        0.3412,
+        "Play_Wp_AK47_DStone_Reload_Elem_A"
+      ],
+      [
+        1.1778,
+        "Play_Wp_AK47_DStone_Reload_Mvt_B"
+      ],
+      [
+        1.1804,
+        "Play_Wp_AK47_DStone_Reload_Elem_B"
+      ],
+      [
+        1.6725,
+        "Play_Wp_AK47_Chg_Hndl_Grab_FP"
+      ],
+      [
+        1.7547,
+        "Play_Wp_AK47_DStone_Lv1_Chg_Hndl_Back_FP"
+      ],
+      [
+        1.8413,
+        "Play_Wp_AK47_DStone_Reload_Mvt_C"
+      ],
+      [
+        1.8444,
+        "Play_Wp_AK47_DStone_Reload_Elem_C"
+      ],
+      [
+        1.9489,
+        "Play_Wp_AK47_DStone_Lv1_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.4869,
+        "Play_Wp_AK47_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.815,
+    "peak": 0.601
+  }
+}

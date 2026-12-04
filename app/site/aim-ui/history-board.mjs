@@ -19,6 +19,10 @@ const pad = n => String(n).padStart(2, '0');
 const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseDay = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// hours-played-v1 (3 Dec 2026): time trained, counted by app/match-lobby.js into "al-hours-played-v1".
+const hours = () => { try { const h = JSON.parse(localStorage.getItem('al-hours-played-v1')); return h && typeof h.total === 'number' ? h : null; } catch { return null; } };
+const sayTime = s => s < 60 ? '<1 min' : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(s < 360000 ? 1 : 0)} h`;
+const timeParts = s => s < 3600 ? [Math.round(s / 60), 'min'] : [(s / 3600).toFixed(s < 360000 ? 1 : 0), 'h'];
 
 const ICON = {
   play: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>',
@@ -79,10 +83,12 @@ function weekCard(d) {
   const bars = days.map(x => `<div class="hx-wday ${x.today ? 'is-today' : ''} ${x.future ? 'is-future' : ''}" title="${esc(`${x.key}: ${plural(x.runs, 'run')}${x.pbs ? `, ${plural(x.pbs, 'personal best')}` : ''}`)}">
       <em>${x.runs || ''}</em><div class="hx-wbar"><i class="${x.pbs ? 'is-pb' : ''}" style="height:${x.runs ? Math.max(6, x.runs / max * 100) : 0}%"></i></div><span>${x.name[0]}</span></div>`).join('');
   const w = d.week ?? { runs: 0, pbs: 0, days: 0 };
+  const hp = hours(), weekSec = hp ? days.reduce((a, x) => a + (hp.days?.[x.key] || 0), 0) : 0;
+  const [tNum, tUnit] = timeParts(weekSec);
   return `<section class="hx-card hx-week">
     <span class="hx-kicker">This week</span>
     <div class="hx-wbars">${bars}</div>
-    <dl class="hx-wnums"><div><dt>Runs</dt><dd>${w.runs}</dd></div><div><dt>Personal bests</dt><dd class="hx-gold">${w.pbs}</dd></div><div><dt>Days trained</dt><dd>${w.days}<small>/7</small></dd></div></dl>
+    <dl class="hx-wnums"><div><dt>Runs</dt><dd>${w.runs}</dd></div><div><dt>Personal bests</dt><dd class="hx-gold">${w.pbs}</dd></div><div><dt>Days trained</dt><dd>${w.days}<small>/7</small></dd></div>${hp ? `<div><dt>Time</dt><dd>${tNum}<small>${tUnit}</small></dd></div>` : ''}</dl>
     <p class="hx-week-note">${d.latestPb ? `${ICON.crown}<span>Latest best: <b>${esc(d.latestPb.name)}</b> · ${esc(d.latestPb.when)} · ${esc(d.latestPb.value)}</span>` : '<span>No personal best this week yet</span>'}</p>
   </section>`;
 }
@@ -152,17 +158,18 @@ function timeline(d, shown) {
 
 function taskCards(d) {
   if (!d.tiles.length) return '';
+  const hp = hours();
   const cards = [...d.tiles].sort((a, b) => b.lastAt - a.lastAt).map(t => {
     const trend = t.trend?.kind === 'need' ? `${plural(t.trend.need, 'more run')} for a trend` : t.trend?.text ?? '';
     const spark = t.spark?.path ? `<svg class="hx-spark" viewBox="0 0 116 34" preserveAspectRatio="none"><path d="${esc(t.spark.path)}"/>${t.spark.best ? `<circle cx="${t.spark.best.x}" cy="${t.spark.best.y}" r="3"/>` : ''}</svg>` : '<div class="hx-spark is-empty"></div>';
     return `<article class="hx-task ${t.recentPb ? 'is-hot' : ''}" data-task="${esc(t.code)}" tabindex="0">
       <div class="hx-tname"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></div>
       <div class="hx-task-mid">${spark}<div class="hx-task-best"><small>${t.recentPb ? 'New best' : 'Best'}</small><b>${esc(t.best?.value ?? '—')}<em>${esc(t.best?.unit ?? '')}</em></b></div></div>
-      <div class="hx-task-foot"><span>${plural(t.attempts, 'run')}</span><span class="is-${esc(t.trend?.kind ?? 'flat')}">${esc(trend)}</span></div>
+      <div class="hx-task-foot"><span>${plural(t.attempts, 'run')}${hp?.codes?.[t.code] >= 60 ? ` · ${sayTime(hp.codes[t.code])}` : ''}</span><span class="is-${esc(t.trend?.kind ?? 'flat')}">${esc(trend)}</span></div>
       ${t.type ? `<button type="button" class="hx-task-play" data-play="${esc(t.code)}" aria-label="Play ${esc(t.name)}">${ICON.play}</button>` : ''}
     </article>`;
   }).join('');
-  return `<section class="hx-tasks-sec"><header class="hx-sec"><h3>Your tasks</h3><span class="hx-kicker">${plural(d.tiles.length, 'task')} · select one for all its records</span></header><div class="hx-tasks">${cards}</div></section>`;
+  return `<section class="hx-tasks-sec"><header class="hx-sec"><h3>Your tasks</h3><span class="hx-kicker">${plural(d.tiles.length, 'task')}${hp?.total >= 60 ? ` · ${sayTime(hp.total)} trained in all` : ''} · select one for all its records</span></header><div class="hx-tasks">${cards}</div></section>`;
 }
 
 // ---------------------------------------------------------------- render + events

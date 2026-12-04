@@ -1,0 +1,99 @@
+{
+  "equip": {
+    "cues": [
+      [
+        0.019052,
+        "Play_Wp_AK47_Reload_Mvt_A_FP"
+      ],
+      [
+        0.317623,
+        "Play_Wp_AK47_Chg_Hndl_Grab_FP"
+      ],
+      [
+        0.402929,
+        "Play_Wp_AK47_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.670221,
+        "Play_Wp_AK47_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.99687505,
+        "Play_Wp_AK47_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.1954166666666666,
+    "peak": 0.34194466565764314
+  },
+  "reload": {
+    "cues": [
+      [
+        0.033269335,
+        "Play_Wp_AK47_Reload_Mvt_A_FP"
+      ],
+      [
+        0.35316697,
+        "Play_Wp_AK47_MagOut_FP"
+      ],
+      [
+        1.1777596,
+        "Play_Wp_AK47_MagIn_Start_FP"
+      ],
+      [
+        1.3352101,
+        "Play_Wp_AK47_MagIn_End_FP"
+      ],
+      [
+        1.672492,
+        "Play_Wp_AK47_Chg_Hndl_Grab_FP"
+      ],
+      [
+        1.7547451,
+        "Play_Wp_AK47_Chg_Hndl_Back_FP"
+      ],
+      [
+        2.0229886,
+        "Play_Wp_AK47_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.486884,
+        "Play_Wp_AK47_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.685416666666667,
+    "peak": 0.3419540660297024
+  },
+  "inspect": {
+    "cues": [
+      [
+        0.039027,
+        "Play_Wp_AK47_Inspect_Mvt_A_FP"
+      ],
+      [
+        0.472657,
+        "Play_Wp_AK47_Grab_FP"
+      ],
+      [
+        1.636013,
+        "Play_Wp_AK47_Inspect_Mvt_B_FP"
+      ],
+      [
+        3.199264,
+        "Play_Wp_AK47_Inspect_Mvt_C_FP"
+      ],
+      [
+        3.5266137,
+        "Play_Wp_AK47_Inspect_Mvt_A_FP"
+      ],
+      [
+        3.9550285,
+        "Play_Wp_AK47_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 4.399979166666666,
+    "peak": 0.10605044991257917
+  }
+}

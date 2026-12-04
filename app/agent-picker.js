@@ -15,8 +15,18 @@
     // Chamber (13 Nov 2026): abilities on top of your gun, see site/local/chamber-kit.mjs.
     { id: "chamber", name: "Chamber", role: "Sentinel", face: "/local/loading/faces/chamber.png",
       kit: [["headhunter", "Headhunter"], ["tourdeforce", "Tour de Force"]] },
+    // Reyna (26 Nov 2026): Devour / Dismiss on soul orbs from kills (Empress removed); site/local/reyna-kit.mjs.
+    // Own Controls tab since 30 Nov 2026 (agent-keybinds-v2); before, she used Jett's Q / E.
+    { id: "reyna", name: "Reyna", role: "Duelist", face: "/local/loading/faces/reyna.png",
+      kit: [["reynaDevour", "Devour"], ["reynaDismiss", "Dismiss"]] },
+    // Iso (28 Nov 2026): Double Tap only, own key since 30 Nov (isoDoubleTap); site/local/iso-kit.mjs.
+    { id: "iso", name: "Iso", role: "Duelist", face: "/local/loading/faces/iso.png",
+      kit: [["isoDoubleTap", "Double Tap"]] },
+    // Raze (29 Nov 2026): Blast Pack (Q) and Showstopper (X), own keys since 30 Nov; site/local/raze-kit.mjs.
+    { id: "raze", name: "Raze", role: "Duelist", face: "/local/loading/faces/raze.png",
+      kit: [["razeBlastPack", "Blast Pack"], ["razeShowstopper", "Showstopper"]] },
   ];
-  const read = () => { try { const v = localStorage.getItem("aim-agent"); return v === "neon" || v === "chamber" ? v : "jett"; } catch { return "jett"; } };
+  const read = () => { try { const v = localStorage.getItem("aim-agent"); return v === "neon" || v === "chamber" || v === "reyna" || v === "iso" || v === "raze" ? v : "jett"; } catch { return "jett"; } };
 
   const css = `
   .aim-agent-pick { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
@@ -51,13 +61,17 @@
   @media (max-width: 760px) { .aim-agent-pick .ap-list { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 520px) { .aim-agent-pick .ap-list { grid-template-columns: 1fr; } }`;
 
-  // Kit keys are the player's own bindings (Settings > Controls > Jett / Neon / Chamber); plain text passes through.
-  const KEY_DEFAULTS = { tailwind: "KeyE", updraft: "KeyQ", cloudburst: "KeyC", bladestorm: "KeyX", highGear: "KeyE", headhunter: "KeyQ", tourdeforce: "KeyX" };
+  // Kit keys are the player's own bindings (Settings > Controls > agent tabs); plain text passes through.
+  const KEY_DEFAULTS = { tailwind: "KeyE", updraft: "KeyQ", cloudburst: "KeyC", bladestorm: "KeyX", highGear: "KeyE", headhunter: "KeyQ", tourdeforce: "KeyX",
+    reynaDevour: "KeyQ", reynaDismiss: "KeyE", isoDoubleTap: "KeyE", razeBlastPack: "KeyQ", razeShowstopper: "KeyX" };
+  const KEY_OLD = { reynaDevour: "updraft", reynaDismiss: "tailwind", isoDoubleTap: "tailwind", razeBlastPack: "updraft", razeShowstopper: "bladestorm" };
   const KEY_NAMES = { Mouse0: "M1", Mouse1: "M3", Mouse2: "M2", Mouse3: "M4", Mouse4: "M5", WheelUp: "Wheel up", WheelDown: "Wheel down", Space: "Space", ShiftLeft: "Shift", ShiftRight: "Shift", ControlLeft: "Ctrl", ControlRight: "Ctrl", AltLeft: "Alt", AltRight: "Alt", Tab: "Tab", CapsLock: "Caps" };
   function keyLabel(action) {
     if (!(action in KEY_DEFAULTS)) return action;
+    // The save first (window.__aimKeybinds is the map from when the game loaded and misses later rebinds);
+    // an old save without Reyna / Iso / Raze keys still has the Jett key they used (KEY_OLD).
     let binds = null;
-    try { const saved = JSON.parse(localStorage.getItem("al-keybinds-v1") ?? "null"); if (saved && Array.isArray(saved[action])) binds = saved[action]; } catch {}
+    try { const saved = JSON.parse(localStorage.getItem("al-keybinds-v1") ?? "null"); if (saved) binds = Array.isArray(saved[action]) ? saved[action] : Array.isArray(saved[KEY_OLD[action]]) ? saved[KEY_OLD[action]] : null; } catch {}
     binds ??= window.__aimKeybinds?.[action] ?? [KEY_DEFAULTS[action], null];
     const code = binds.find((k) => typeof k === "string");
     return code ? KEY_NAMES[code] ?? code.replace(/^Key|^Digit|^Numpad/, "") : "unbound";
@@ -93,7 +107,7 @@
       card.addEventListener("mouseenter", () => { focus = i; for (const [j, c] of [...list.children].entries()) c.classList.toggle("is-focus", j === i); });
       list.append(card);
     });
-    panel.append(head, list, el("div", "ap-foot", "1 / 2 / 3 or click to pick · arrows + Enter · N or Esc to close"));
+    panel.append(head, list, el("div", "ap-foot", "1-6 or click to pick · arrows + Enter · N or Esc to close"));
     root.append(panel);
   }
   const isOpen = () => !!root && !root.hidden;
@@ -141,6 +155,9 @@
     else if (code === "Digit1" || code === "Numpad1") pick(AGENTS[0].id);
     else if (code === "Digit2" || code === "Numpad2") pick(AGENTS[1].id);
     else if (code === "Digit3" || code === "Numpad3") pick(AGENTS[2].id);
+    else if (code === "Digit4" || code === "Numpad4") pick(AGENTS[3].id);
+    else if (code === "Digit5" || code === "Numpad5") pick(AGENTS[4].id);
+    else if (code === "Digit6" || code === "Numpad6") pick(AGENTS[5].id);
     else if (code === "ArrowLeft" || code === "ArrowUp") { focus = (focus + n - 1) % n; render(); }
     else if (code === "ArrowRight" || code === "ArrowDown") { focus = (focus + 1) % n; render(); }
     else if (code === "Enter" || code === "NumpadEnter") pick(AGENTS[focus].id);
@@ -148,16 +165,17 @@
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("keyup", (e) => {
-    if (["KeyN", "Digit1", "Digit2", "Digit3", "Numpad1", "Numpad2", "Numpad3"].includes(e.code) && (isOpen() || e.code === "KeyN") && !typing()) e.stopImmediatePropagation();
+    if (["KeyN", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6"].includes(e.code) && (isOpen() || e.code === "KeyN") && !typing()) e.stopImmediatePropagation();
   }, true);
   // Leaving the round closes it.
   document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && isOpen() && !document.querySelector('[class*="al-pause"]')) close(); });
 
-  // Settings > Controls (lobby page and in-round settings): Jett / Neon / Chamber tabs above the agent
+  // Settings > Controls (lobby page and in-round settings): one tab per agent (Reyna / Iso / Raze since 30 Nov) above the agent
   // sections, so you pick an agent and see only its ability keys. The sections' heading and rows carry
   // data-kb-group (Dc2Dm9E6.js, marker agent-keybinds-v1). No DOM observer: synced shortly after clicks
   // and Enter / Esc only, so it costs nothing during a round. The tab starts on the agent you play.
-  const AGENT_IDS = AGENTS.map((a) => a.id);
+  const KB_AGENTS = AGENTS.filter((a) => a.kb !== false), AGENT_IDS = KB_AGENTS.map((a) => a.id);
+  const kbRead = () => { const v = read(); return AGENT_IDS.includes(v) ? v : "jett"; };
   let kbTab = null;
   const hideRules = AGENT_IDS.flatMap((on) => AGENT_IDS.filter((x) => x !== on).map((x) => '[data-kb-agent="' + on + '"] [data-kb-group="' + x + '"]')).join(",");
   const kbCss = hideRules + ` { display: none !important; }
@@ -174,12 +192,12 @@
     const heads = [...document.querySelectorAll("h3[data-kb-group]")].filter((h) => AGENT_IDS.includes(h.dataset.kbGroup));
     if (!heads.length) return;
     if (!document.getElementById("kb-agent-css")) { const s = el("style"); s.id = "kb-agent-css"; s.textContent = kbCss; document.head.appendChild(s); }
-    if (!AGENT_IDS.includes(kbTab)) kbTab = read();
+    if (!AGENT_IDS.includes(kbTab)) kbTab = kbRead();
     const first = heads[0], host = first.parentElement, playing = read();
     let bar = host.querySelector(":scope > .kb-agent-tabs");
     if (!bar || bar.nextElementSibling !== first) {
       bar?.remove(); bar = el("div", "kb-agent-tabs"); bar.setAttribute("role", "tablist");
-      for (const a of AGENTS) {
+      for (const a of KB_AGENTS) {
         const b = el("button", "kb-at"); b.type = "button"; b.dataset.agent = a.id; b.setAttribute("role", "tab");
         const img = el("img"); img.src = a.face; img.alt = ""; img.draggable = false;
         b.append(img, el("span", "", a.name));

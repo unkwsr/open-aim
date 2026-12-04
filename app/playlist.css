@@ -1,0 +1,185 @@
+/* playlist-v3 (3 Dec 2026): the Playlists map inside the lobby (see playlist.js). Appended to theme-esports.css by main.js.
+   The stage (.es-plx) sits in the lobby's .es-ml-plan; the bottom row reuses the lobby's own classes. */
+.es-ml .es-plx { position: absolute; inset: 0; overflow-y: auto; padding: clamp(28px, 5vh, 64px) clamp(24px, 4vw, 80px); scrollbar-width: thin; scrollbar-color: #2b3240 transparent; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .list { display: grid; gap: 6px; max-width: 900px; margin: 0 auto; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .none { color: #8b919d; text-align: center; padding: 40px 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row { display: grid; grid-template-columns: 26px 96px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 8px 14px 8px 10px; background: #10131a; border: 1px solid #161a21; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row.gone { opacity: .5; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row.dragging { opacity: .4; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row.over { border-color: var(--es-red); }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .n { color: #5b6270; font-stretch: 75%; font-size: 20px; text-align: center; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .th { height: 52px; background: #1a1f29 center / cover; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row b { display: block; font-stretch: 75%; font-size: 21px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row small { display: block; color: #8b919d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pill { padding: 3px 10px; background: #1c2027; color: #d6d9df; font-size: 13px; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row.is-res { grid-template-columns: 26px 96px minmax(0, 1fr) 120px 130px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .s { text-align: right; font-stretch: 75%; font-size: 24px; font-weight: 700; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .d { text-align: right; color: #8b919d; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .up, .es-ml .es-ml-facts .up { color: #5fd38d; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .dn, .es-ml .es-ml-facts .dn { color: var(--es-red); }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .ed { display: flex; align-items: center; gap: 14px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .step { display: flex; align-items: center; gap: 8px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .step button { width: 26px; height: 26px; background: #1c2027 !important; color: #d6d9df; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .step button:hover { background: var(--es-red) !important; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .step span { min-width: 64px; text-align: center; font-size: 14px; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .rm { color: #4a5160; font-size: 16px !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .rm:hover { color: var(--es-red); }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .grip { color: #3b4250; cursor: grab; letter-spacing: -3px !important; user-select: none; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .addrow { padding: 14px !important; border: 1px dashed #2b3240 !important; color: #8b919d; text-align: center; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .addrow:hover { color: #fff; border-color: var(--es-red) !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick { border: 1px solid #2b3240 !important; background: #090b0f; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pbar { display: grid; grid-template-columns: 1fr auto; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx :is(.pick, .imp) input { width: 100%; padding: 12px 14px !important; background: #10131a !important; font-size: 15px !important; outline: none; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pdone { padding: 0 20px !important; background: #1c2027 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pdone:hover { background: #2b3240 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res { max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2b3240 transparent; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res button { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; text-align: left; padding: 6px 14px !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res button:hover { background: #12161d !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res .th { height: 36px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res b { display: block; font-stretch: 75%; font-size: 18px; text-transform: uppercase; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res small { display: block; color: #8b919d; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick .res i { font-style: normal; color: var(--es-red); font-size: 13px; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .imp { margin-top: 8px; display: grid; gap: 6px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .imp input { border: 1px dashed #2b3240 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .imp small { color: var(--es-red); }
+
+/* left list + picker strip */
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-plnew { display: block; color: #8b919d !important; font-size: 15px !important; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-plnew:hover { color: #fff !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-tool.is-sure { color: var(--es-red) !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-done::before { display: none; }
+
+/* Add to playlist menu + paused bar (lobby) */
+.es-pl-menu { position: absolute; z-index: 45; min-width: 220px; background: #12161d; border: 1px solid #2b3240; padding: 6px 0; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); color: #f4f5f7; font: 400 15px/1.4 var(--es-head); }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-menu h3 { margin: 0; padding: 6px 14px 8px; font: 400 13px/1.3 var(--es-head) !important; text-transform: none; color: #8b919d; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-menu button { display: block; width: 100%; text-align: left; padding: 8px 14px; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-menu button:hover { background: #1c2027; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-menu button.new { color: var(--es-red); }
+.es-pl-menu .ok { padding: 8px 14px; color: #5fd38d; margin: 0; }
+
+/* The card over the game's result screen */
+#es-pl-card { position: fixed; z-index: 2147483000; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(580px, calc(100vw - 32px)); background: rgba(9, 11, 15, .96); border: 1px solid #1c2027; color: #f4f5f7; font: 400 15px/1.45 var(--es-head, "Bahnschrift", "Segoe UI", sans-serif); box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
+#es-pl-card h2 { margin: 0; font-stretch: 75%; text-transform: uppercase; font-weight: 700; line-height: 1; letter-spacing: 0; color: #fff; font-size: 24px; }
+#es-pl-card button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; box-shadow: none; min-height: 0; text-transform: none; letter-spacing: 0; }
+#es-pl-card .seg { display: flex; gap: 4px; padding: 14px 40px 0 20px; }
+#es-pl-card .seg i { flex: 1; height: 4px; background: #1c2027; }
+#es-pl-card .seg i.d { background: #c9ced8; }
+#es-pl-card .seg i.c { background: linear-gradient(90deg, var(--es-red, #ff4655) calc(var(--f) * 100%), #4a2a30 0); }
+#es-pl-card .in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; padding: 16px 20px; }
+#es-pl-card small { display: block; color: #8b919d; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 4px; }
+#es-pl-card .sc { font-size: 30px; font-stretch: 75%; font-weight: 700; margin-top: 4px; line-height: 1.1; }
+#es-pl-card .pb { color: #5fd38d; font-size: 13px; }
+#es-pl-card .ring { width: 58px; height: 58px; position: relative; display: grid; place-items: center; font-size: 24px; font-stretch: 75%; font-weight: 700; }
+#es-pl-card .ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+#es-pl-card .ring:hover { color: var(--es-red, #ff4655); }
+#es-pl-card .nx { text-align: right; }
+#es-pl-card .th { height: 34px; width: 60px; margin: 6px 0 0 auto; background: #1a1f29 center / cover; }
+#es-pl-card .ft { display: flex; justify-content: space-between; padding: 10px 20px 14px; border-top: 1px solid #1c2027; color: #8b919d; font-size: 13px; }
+#es-pl-card .ft button:hover { color: #fff; }
+#es-pl-card kbd { font: inherit; background: #1c2027; color: #d6d9df; padding: 1px 7px; margin-right: 6px; }
+#es-pl-card .hide { position: absolute; top: 8px; right: 10px; color: #5b6270; font-size: 13px; }
+#es-pl-card .hide:hover { color: #fff; }
+/* playlist-v4: empty Playlists map */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .empty { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .empty h2 { margin: 0; font: 700 34px/1 var(--es-head) !important; font-stretch: 75% !important; text-transform: uppercase; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .empty p { margin: 0 0 10px; color: #8b919d; max-width: 420px; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-first::before { content: "+"; border: 0; font-size: 24px; line-height: 1; }
+
+/* Loop cover: show the 02 stop and the ring in the thin strip */
+.es-ml-band .pic.is-playlists { background-position: center 15%; }
+
+/* stage-bg-v1: playlist page background = stripes + name watermark */
+.es-ml .es-pl-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: repeating-linear-gradient(-45deg, #0e1117 0 14px, #11141b 14px 28px); }
+.es-ml .es-pl-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 30%, transparent, rgba(7, 9, 12, .7)); }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-bg b { position: absolute; right: -1%; bottom: 4%; margin: 0; font: 700 min(15vw, 300px)/.8 var(--es-head, "Bahnschrift", sans-serif) !important; font-stretch: 75% !important; color: transparent !important; -webkit-text-stroke: 2.5px rgba(255, 70, 85, .34) !important; -webkit-text-fill-color: transparent !important; text-transform: uppercase !important; white-space: nowrap; letter-spacing: 0; }
+/* stage-bg-v2: same stripes on the left list panel while Playlists is the map (not while the map picker is open) */
+.es-ml.is-pl:not(.is-fan) .es-ml-side { background: repeating-linear-gradient(-45deg, #0c0f14 0 14px, #0f1218 14px 28px); }
+
+/* layout-v1: paused controls sit in the bottom row (replace Auto next / Shuffle / Start), nothing floats over it */
+html[data-aim-local]:not(#es) body .es-ml .es-ml-act.es-pl-paused { display: flex; align-items: center; gap: 10px; min-width: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-at { min-width: 0; margin-right: 8px; text-align: right; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-at small { display: block; color: var(--es-red); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-at b { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 75%; font-size: 20px; text-transform: uppercase; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-ghost { flex: none; padding: 10px 14px !important; border: 1px solid #2b3240 !important; color: #d6d9df; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-ghost:hover { border-color: var(--es-red) !important; color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-paused .es-ml-go { flex: none; }
+/* layout-v1: search box + Close share one bar; the focus mark is the bar's own border, not an outline that runs under Close */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pbar { align-items: stretch; border-bottom: 1px solid #1c2027; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pbar input { min-width: 0; border: 0 !important; box-shadow: none !important; outline: none !important; border-radius: 0 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick:focus-within { border-color: var(--es-red) !important; }
+/* layout-v1: banner = only the plain grid corner of the Loop cover, so no ring or boxes sit behind the title */
+.es-ml-banner .pic.is-playlists { background-size: 320%; background-position: 0 100%; }
+/* layout-v1: the name watermark fits the page width on one line and never shows through rows, buttons or the picker */
+.es-ml .es-pl-bg { container-type: size; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-bg b { font-size: min(300px, 32cqh, calc(98cqw / (var(--n, 8) * .5))) !important; right: 1cqw; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx :is(.row, .addrow, .pick, .imp, .none) { background-color: #0e1117 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .addrow:hover { background-color: #12161d !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-foot .es-ml-act button.es-pl-ghost { padding: 10px 14px !important; border: 1px solid #2b3240 !important; background: #0e1117 !important; color: #d6d9df !important; font-size: 15px !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-foot .es-ml-act button.es-pl-ghost:hover { border-color: var(--es-red) !important; color: #fff !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-pl-at { text-align: left !important; }
+
+/* map-rows-v1: full-width rows, the flat map as thumbnail, bots + your best columns */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .list { max-width: none; gap: 8px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row { grid-template-columns: 34px 180px minmax(0, 1fr) auto; gap: 20px; padding: 10px 24px 10px 12px; background: #0e1117 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res):has(> .col) { grid-template-columns: 34px 180px minmax(0, 1fr) 90px 120px auto auto; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .n { font-size: 24px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row > .th { height: 100px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row b { font-size: 26px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row small { font-size: 15px; margin-top: 2px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .th.mm { background: #0b0d11; border: 1px solid #1c2027; overflow: hidden; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .th.mm { position: relative; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-plan .es-plx .th.mm svg { position: absolute !important; inset: 0 !important; display: block; width: 100% !important; height: 100% !important; } /* the lobby's .es-ml-plan svg rule would stretch it over the whole page */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .col { min-width: 0; color: #8b919d; font-size: 13px; text-align: left; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .col b { font-size: 22px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .col span { display: block; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .pill { padding: 6px 12px; font-size: 14px; }
+/* play-one-v1: ▶ Play on each drill row = play just that drill */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .play1 { padding: 9px 16px !important; border: 1px solid #3a2228 !important; background: #0e1117 !important; color: #fff !important; font-stretch: 75%; font-weight: 700; font-size: 16px !important; text-transform: uppercase; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .play1:hover, html[data-aim-local]:not(#es) body .es-ml .es-plx .row .play1:focus-visible { background: var(--es-red) !important; border-color: var(--es-red) !important; }
+/* no-edit-v1: rows are always editable: grip | # | map | name | rounds | Play | remove */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) { grid-template-columns: 22px 34px 180px minmax(0, 1fr) auto auto auto; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .grip { text-align: center; font-size: 18px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .step { border: 1px solid #2b3240; gap: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .step button { width: 32px; height: 34px; background: transparent !important; font-size: 18px !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .step button:hover { background: var(--es-red) !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .step span { min-width: 78px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .rm { width: 34px; height: 34px; font-size: 18px !important; }
+/* the playlist name is the rename button */
+html[data-aim-local]:not(#es) body .es-ml .es-ml-foot .es-pl-title { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 0 !important; background: transparent !important; color: #fff; text-align: left; cursor: text; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-foot .es-pl-title h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-foot .es-pl-title svg { flex: none; width: 20px; height: 20px; fill: none; stroke: #8b919d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html[data-aim-local]:not(#es) body .es-ml .es-ml-foot .es-pl-title:is(:hover, :focus-visible) svg { stroke: var(--es-red); }
+/* map-first-v1: adding drills = map tiles, then that map's drill cards */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .pick.mapfirst { border: 0 !important; background: transparent !important; display: grid; gap: 14px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .pbar { display: flex; align-items: center; gap: 16px; border: 0; padding: 10px 14px; background: #0e1117 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-stretch: 75%; font-size: 22px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .crumb button { color: #8b919d; font: inherit !important; text-transform: uppercase; padding: 0 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .crumb button:hover, html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .crumb button.on { color: #fff; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .crumb .sep { color: #3a4150; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .crumb b { color: #fff; overflow: hidden; text-overflow: ellipsis; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .pdone { padding: 10px 22px !important; background: var(--es-red) !important; color: #fff; font-stretch: 75%; font-weight: 700; font-size: 17px !important; text-transform: uppercase; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .pdone:hover { background: #ff5a68 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .map { position: relative; height: 150px; padding: 0 !important; background: #12161d center / cover no-repeat; border: 1px solid #1c2027 !important; overflow: hidden; text-align: left; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .map::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(9, 11, 15, .92), rgba(9, 11, 15, .1) 70%); }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .map:hover { border-color: var(--es-red) !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .map .mt { position: absolute; left: 14px; right: 14px; bottom: 10px; z-index: 1; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .map b { display: block; color: #fff; font-stretch: 75%; font-size: 26px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .map small { display: block; color: #d6d9df; font-size: 14px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card { display: grid; grid-template-rows: 180px auto; padding: 0 !important; background: #0e1117 !important; border: 1px solid #1c2027 !important; text-align: left; overflow: hidden; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card:hover { border-color: #5a2a33 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in { border-color: var(--es-red) !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card .th { height: 180px; border-bottom: 1px solid #161a21; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card .info { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card b { display: block; color: #fff; font-stretch: 75%; font-size: 21px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card small { display: block; color: #8b919d; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card .tag { color: var(--es-red); font-size: 14px; font-weight: 700; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in .tag { color: #fff; background: var(--es-red); padding: 3px 9px; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .th.mm svg { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
+/* toggle-v1: an added card says "✕ Remove" on hover; clicking it takes the drill out */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card .tag .off { display: none; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover .tag { background: #2b3240; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover .tag .on { display: none; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover .tag .off { display: inline; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover { border-color: #5b6270 !important; }

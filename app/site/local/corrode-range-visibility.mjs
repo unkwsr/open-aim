@@ -27,11 +27,12 @@ export function rangeStateValid(s){
  if(s.cameraState)for(let i=0;i<16;i++)if(s.cameraState[i]!==s.camera.matrixWorld.elements[i]||s.cameraState[16+i]!==s.camera.projectionMatrix.elements[i])return false;
  return true;
 }
+// object-pvs-v1 (25 Nov 2026): state.pvsFlags (1 = not visible from the camera's PVS cell, map-object-pvs.mjs) or null.
 export function selectCorrodeRanges(state,planes,lengths,camera){
- const {partStarts,partCounts,bounds,counts,byteStarts}=state;let spans=0,indices=0,hidden=0,runStart=-1,runCount=0;
+ const {partStarts,partCounts,bounds,counts,byteStarts}=state,pvs=state.pvsUse?state.pvsFlags:null;let spans=0,indices=0,hidden=0,runStart=-1,runCount=0;
  for(let i=0;i<partStarts.length;i++){
-  const at=i*4,x=bounds[at],y=bounds[at+1],z=bounds[at+2],radius=bounds[at+3]+.03;let visible=true;
-  for(let p=0;p<24;p+=4)if(planes[p]*x+planes[p+1]*y+planes[p+2]*z+planes[p+3]<-radius*lengths[p>>2]){visible=false;break;}
+  const at=i*4,x=bounds[at],y=bounds[at+1],z=bounds[at+2],radius=bounds[at+3]+.03;let visible=!pvs?.[i];
+  if(visible)for(let p=0;p<24;p+=4)if(planes[p]*x+planes[p+1]*y+planes[p+2]*z+planes[p+3]<-radius*lengths[p>>2]){visible=false;break;}
   if(visible){if(runStart<0)runStart=partStarts[i];runCount+=partCounts[i];indices+=partCounts[i];}else{hidden++;if(runStart>=0){byteStarts[spans]=runStart*state.index.array.BYTES_PER_ELEMENT;counts[spans++]=runCount;runStart=-1;runCount=0;}}
  }
  if(runStart>=0){byteStarts[spans]=runStart*state.index.array.BYTES_PER_ELEMENT;counts[spans++]=runCount;}
@@ -43,7 +44,7 @@ export function copyRangeFrustum(camera,view,planes,lengths){
 }
 export function attachCorrodeRangeVisibility(stage){
  const original={setMapVisual:stage.setMapVisual,render:stage.render,dispose:stage.dispose},renderer=stage.renderer;
- const available=renderer.extensions.has('WEBGL_multi_draw'),planes=new Float64Array(24),lengths=new Float64Array(6),view=stage.camera.projectionMatrix.clone(),cameraState=new Float64Array(32),lastView=new Float64Array(16);let epoch=0;
+ const available=renderer.extensions.has('WEBGL_multi_draw'),planes=new Float64Array(24),lengths=new Float64Array(6),view=stage.camera.projectionMatrix.clone(),cameraState=new Float64Array(32),lastView=new Float64Array(16);let epoch=0,pvsGeneration=-1;
  let states=[],active=false,enabled=true,stats={mode:'frustum-ranges',enabled:false,available,active:false,batches:0,hiddenParts:0,candidateSkippedTriangles:0,candidateRanges:0,indexUploadBytes:0};
  const release=()=>{for(const state of states)if(state.object.__aimRangeDraw===state)delete state.object.__aimRangeDraw;states=[];};
  stage.setMapVisual=function(map){release();original.setMapVisual.call(stage,map);active=RANGE_MAPS.has(map?.name);states=available&&active?prepareCorrodeRanges(map):[];epoch++;for(const s of states){s.object.__aimRangeDraw=s;s.cameraState=cameraState;s.camera=stage.camera;}stats={...stats,map:map?.name??'',active:active&&available,enabled:active&&available&&enabled,batches:states.length,hiddenParts:0,candidateSkippedTriangles:0,candidateRanges:0};};
@@ -56,6 +57,8 @@ export function attachCorrodeRangeVisibility(stage){
    if(stats.enabled&&!shadowRefresh&&!stage.camera.reversedDepth&&(stage.camera.coordinateSystem===undefined||stage.camera.coordinateSystem===2000)){
     stage.updateMapVisibility(stage.camera,false);copyRangeFrustum(stage.camera,view,planes,lengths);
     cameraState.set(stage.camera.matrixWorld.elements);cameraState.set(stage.camera.projectionMatrix.elements,16);let changed=false;for(let i=0;i<16;i++)if(lastView[i]!==view.elements[i]){changed=true;break;}if(changed){epoch++;lastView.set(view.elements);}
+    // object-pvs-v1: the range method (Map culling On, default on Haven / Corrode) also skips parts the per-object PVS hides
+    const pvs=stage.objectPvs;if(pvs){const w=stage.camera.matrixWorld.elements;pvs.update(w[12],w[13],w[14]);if(pvs.generation!==pvsGeneration){pvsGeneration=pvs.generation;epoch++;for(const s of states){if(!s.pvsFlags)s.pvsFlags=new Uint8Array(s.partStarts.length);s.pvsUse=pvs.flags(s.object,s.pvsFlags).hidden>0;}}}
     for(const s of states){if(!s.object.visible||!rangeStateValid(s))continue;if(s.epoch!==epoch){selectCorrodeRanges(s,planes,lengths,stage.camera);s.epoch=epoch;}else s.enabled=s.hiddenParts>0;stats.hiddenParts+=s.hiddenParts;stats.candidateSkippedTriangles+=(s.index.count-s.selectedIndices)/3;if(s.enabled)stats.candidateRanges+=s.count;}
     renderer.__aimCorrodeRangesActive=true;
    }
@@ -63,6 +66,6 @@ export function attachCorrodeRangeVisibility(stage){
    return original.render.call(stage);
   }finally{renderer.__aimCorrodeRangesActive=false;}
  };
- stage.corrodeRangeVisibility={get possible(){return active&&available;},get on(){return enabled;},get active(){return active&&available&&!stage.mapSectionVisibility?.enabled;},setEnabled(value){enabled=!!value;for(const s of states)s.enabled=false;},snapshot:()=>({...stats})};
+ stage.corrodeRangeVisibility={get possible(){return active&&available;},get on(){return enabled;},get active(){return active&&available&&!stage.mapSectionVisibility?.enabled;},setEnabled(value){enabled=!!value;pvsGeneration=-1;for(const s of states)s.enabled=false;},snapshot:()=>({...stats})};
  stage.dispose=function(){renderer.__aimCorrodeRangesActive=false;release();return original.dispose.call(stage);};return stage;
 }

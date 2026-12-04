@@ -1,0 +1,2140 @@
+{
+ "item": {
+  "name": "AIR TRACKING",
+  "description": "Air tracking. A training bot bunny-hops round the arena at 9-12 m/s, curving in the air, and jump pads throw it high. Move and jump freely and track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = % of the round on the bot (head time counts double, max 100).",
+  "shareCode": "b07c4a1e8d2f0614",
+  "sceneKey": "set-b07c4a1e8d2f0614",
+  "mapId": null,
+  "type": "basic",
+  "sort": 99,
+  "status": 1,
+  "featured": false,
+  "playCount": 0,
+  "createTime": "2026-12-02 23:30:00",
+  "updateTime": "2026-12-02 23:30:00"
+ },
+ "scene": {
+  "name": "AIR TRACKING",
+  "description": "Air tracking. A training bot bunny-hops round the arena at 9-12 m/s, curving in the air, and jump pads throw it high. Move and jump freely and track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = % of the round on the bot (head time counts double, max 100).",
+  "shareCode": "b07c4a1e8d2f0614",
+  "sceneKey": "set-b07c4a1e8d2f0614",
+  "authorNickname": "Tracking Room",
+  "authorUid": "local",
+  "blockCount": 108,
+  "createTime": "2026-12-02 23:30:00",
+  "updateTime": "2026-12-02 23:30:00",
+  "schemaVersion": 2,
+  "doc": {
+   "schemaVersion": 2,
+   "meta": {
+    "id": "set-b07c4a1e8d2f0614",
+    "name": "AIR TRACKING",
+    "seed": 21205,
+    "createdAt": 0
+   },
+   "environment": {
+    "skyColor": "#090b0f",
+    "fogNear": 40,
+    "fogFar": 120,
+    "ambientIntensity": 1.7,
+    "keyLightIntensity": 1.3,
+    "lightingVersion": 2,
+    "fogEnabled": false,
+    "studioArenaSize": 28
+   },
+   "blocks": [
+    {
+     "id": "floor-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": -0.25,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 0.5,
+      "z": 28
+     },
+     "collidable": true,
+     "color": "#2a303c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 3,
+     "surfaceSeam": "#3f4758"
+    },
+    {
+     "id": "centre-zone-1",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": -0.24,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 11,
+      "y": 0.5,
+      "z": 11
+     },
+     "collidable": false,
+     "color": "#232833",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 1,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "wall-2",
+     "shape": "box",
+     "position": {
+      "x": -14,
+      "y": 4,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 8,
+      "z": 28
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "plinth-3",
+     "shape": "box",
+     "position": {
+      "x": -13.79,
+      "y": 0.4,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 0.8,
+      "z": 28
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "cornice-4",
+     "shape": "box",
+     "position": {
+      "x": -13.79,
+      "y": 7.7,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.6,
+      "y": 0.6,
+      "z": 28
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "pilaster-5",
+     "shape": "box",
+     "position": {
+      "x": -13.55,
+      "y": 4,
+      "z": -11
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-6",
+     "shape": "box",
+     "position": {
+      "x": -13.78,
+      "y": 2.2,
+      "z": -9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-7",
+     "shape": "box",
+     "position": {
+      "x": -13.55,
+      "y": 4,
+      "z": -7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-8",
+     "shape": "box",
+     "position": {
+      "x": -13.78,
+      "y": 2.2,
+      "z": -5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-9",
+     "shape": "box",
+     "position": {
+      "x": -13.55,
+      "y": 4,
+      "z": -3
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-10",
+     "shape": "box",
+     "position": {
+      "x": -13.78,
+      "y": 2.2,
+      "z": -1
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-11",
+     "shape": "box",
+     "position": {
+      "x": -13.55,
+      "y": 4,
+      "z": 1
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-12",
+     "shape": "box",
+     "position": {
+      "x": -13.78,
+      "y": 2.2,
+      "z": 3
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-13",
+     "shape": "box",
+     "position": {
+      "x": -13.55,
+      "y": 4,
+      "z": 5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-14",
+     "shape": "box",
+     "position": {
+      "x": -13.78,
+      "y": 2.2,
+      "z": 7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-15",
+     "shape": "box",
+     "position": {
+      "x": -13.55,
+      "y": 4,
+      "z": 9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-16",
+     "shape": "box",
+     "position": {
+      "x": -13.78,
+      "y": 2.2,
+      "z": 11
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "catwalk-17",
+     "shape": "box",
+     "position": {
+      "x": -12.4,
+      "y": 3.85,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.4,
+      "y": 0.3,
+      "z": 27
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "catwalk-edge-18",
+     "shape": "box",
+     "position": {
+      "x": -11.18,
+      "y": 4.02,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.06,
+      "y": 0.05,
+      "z": 22.2
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "rail-19",
+     "shape": "box",
+     "position": {
+      "x": -11.2,
+      "y": 4.5,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.08,
+      "y": 0.08,
+      "z": 22.2
+     },
+     "collidable": false,
+     "color": "#4a5266"
+    },
+    {
+     "id": "wall-20",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 4,
+      "z": -14
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 8,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "plinth-21",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 0.4,
+      "z": -13.79
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 0.8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "cornice-22",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 7.7,
+      "z": -13.79
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 0.6,
+      "z": 0.6
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "pilaster-23",
+     "shape": "box",
+     "position": {
+      "x": -11,
+      "y": 4,
+      "z": -13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-24",
+     "shape": "box",
+     "position": {
+      "x": -9,
+      "y": 2.2,
+      "z": -13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-25",
+     "shape": "box",
+     "position": {
+      "x": -7,
+      "y": 4,
+      "z": -13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-26",
+     "shape": "box",
+     "position": {
+      "x": -5,
+      "y": 2.2,
+      "z": -13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-27",
+     "shape": "box",
+     "position": {
+      "x": -3,
+      "y": 4,
+      "z": -13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-28",
+     "shape": "box",
+     "position": {
+      "x": -1,
+      "y": 2.2,
+      "z": -13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-29",
+     "shape": "box",
+     "position": {
+      "x": 1,
+      "y": 4,
+      "z": -13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-30",
+     "shape": "box",
+     "position": {
+      "x": 3,
+      "y": 2.2,
+      "z": -13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-31",
+     "shape": "box",
+     "position": {
+      "x": 5,
+      "y": 4,
+      "z": -13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-32",
+     "shape": "box",
+     "position": {
+      "x": 7,
+      "y": 2.2,
+      "z": -13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-33",
+     "shape": "box",
+     "position": {
+      "x": 9,
+      "y": 4,
+      "z": -13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-34",
+     "shape": "box",
+     "position": {
+      "x": 11,
+      "y": 2.2,
+      "z": -13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "catwalk-35",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3.85,
+      "z": -12.4
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 27,
+      "y": 0.3,
+      "z": 2.4
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "catwalk-edge-36",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 4.02,
+      "z": -11.18
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 22.2,
+      "y": 0.05,
+      "z": 0.06
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "rail-37",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 4.5,
+      "z": -11.2
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 22.2,
+      "y": 0.08,
+      "z": 0.08
+     },
+     "collidable": false,
+     "color": "#4a5266"
+    },
+    {
+     "id": "wall-38",
+     "shape": "box",
+     "position": {
+      "x": 14,
+      "y": 4,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 8,
+      "z": 28
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "plinth-39",
+     "shape": "box",
+     "position": {
+      "x": 13.79,
+      "y": 0.4,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 0.8,
+      "z": 28
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "cornice-40",
+     "shape": "box",
+     "position": {
+      "x": 13.79,
+      "y": 7.7,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.6,
+      "y": 0.6,
+      "z": 28
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "pilaster-41",
+     "shape": "box",
+     "position": {
+      "x": 13.55,
+      "y": 4,
+      "z": -11
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-42",
+     "shape": "box",
+     "position": {
+      "x": 13.78,
+      "y": 2.2,
+      "z": -9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-43",
+     "shape": "box",
+     "position": {
+      "x": 13.55,
+      "y": 4,
+      "z": -7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-44",
+     "shape": "box",
+     "position": {
+      "x": 13.78,
+      "y": 2.2,
+      "z": -5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-45",
+     "shape": "box",
+     "position": {
+      "x": 13.55,
+      "y": 4,
+      "z": -3
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-46",
+     "shape": "box",
+     "position": {
+      "x": 13.78,
+      "y": 2.2,
+      "z": -1
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-47",
+     "shape": "box",
+     "position": {
+      "x": 13.55,
+      "y": 4,
+      "z": 1
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-48",
+     "shape": "box",
+     "position": {
+      "x": 13.78,
+      "y": 2.2,
+      "z": 3
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-49",
+     "shape": "box",
+     "position": {
+      "x": 13.55,
+      "y": 4,
+      "z": 5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-50",
+     "shape": "box",
+     "position": {
+      "x": 13.78,
+      "y": 2.2,
+      "z": 7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-51",
+     "shape": "box",
+     "position": {
+      "x": 13.55,
+      "y": 4,
+      "z": 9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 8,
+      "z": 0.9
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-52",
+     "shape": "box",
+     "position": {
+      "x": 13.78,
+      "y": 2.2,
+      "z": 11
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.05,
+      "y": 2.4,
+      "z": 0.12
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "catwalk-53",
+     "shape": "box",
+     "position": {
+      "x": 12.4,
+      "y": 3.85,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.4,
+      "y": 0.3,
+      "z": 27
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "catwalk-edge-54",
+     "shape": "box",
+     "position": {
+      "x": 11.18,
+      "y": 4.02,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.06,
+      "y": 0.05,
+      "z": 22.2
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "rail-55",
+     "shape": "box",
+     "position": {
+      "x": 11.2,
+      "y": 4.5,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.08,
+      "y": 0.08,
+      "z": 22.2
+     },
+     "collidable": false,
+     "color": "#4a5266"
+    },
+    {
+     "id": "wall-56",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 4,
+      "z": 14
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 8,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "plinth-57",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 0.4,
+      "z": 13.79
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 0.8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "cornice-58",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 7.7,
+      "z": 13.79
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 28,
+      "y": 0.6,
+      "z": 0.6
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "pilaster-59",
+     "shape": "box",
+     "position": {
+      "x": -11,
+      "y": 4,
+      "z": 13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-60",
+     "shape": "box",
+     "position": {
+      "x": -9,
+      "y": 2.2,
+      "z": 13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-61",
+     "shape": "box",
+     "position": {
+      "x": -7,
+      "y": 4,
+      "z": 13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-62",
+     "shape": "box",
+     "position": {
+      "x": -5,
+      "y": 2.2,
+      "z": 13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-63",
+     "shape": "box",
+     "position": {
+      "x": -3,
+      "y": 4,
+      "z": 13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-64",
+     "shape": "box",
+     "position": {
+      "x": -1,
+      "y": 2.2,
+      "z": 13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-65",
+     "shape": "box",
+     "position": {
+      "x": 1,
+      "y": 4,
+      "z": 13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-66",
+     "shape": "box",
+     "position": {
+      "x": 3,
+      "y": 2.2,
+      "z": 13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-67",
+     "shape": "box",
+     "position": {
+      "x": 5,
+      "y": 4,
+      "z": 13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-68",
+     "shape": "box",
+     "position": {
+      "x": 7,
+      "y": 2.2,
+      "z": 13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pilaster-69",
+     "shape": "box",
+     "position": {
+      "x": 9,
+      "y": 4,
+      "z": 13.55
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.9,
+      "y": 8,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#12151c"
+    },
+    {
+     "id": "slot-light-70",
+     "shape": "box",
+     "position": {
+      "x": 11,
+      "y": 2.2,
+      "z": 13.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.12,
+      "y": 2.4,
+      "z": 0.05
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "catwalk-71",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3.85,
+      "z": 12.4
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 27,
+      "y": 0.3,
+      "z": 2.4
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "catwalk-edge-72",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 4.02,
+      "z": 11.18
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 22.2,
+      "y": 0.05,
+      "z": 0.06
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "rail-73",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 4.5,
+      "z": 11.2
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 22.2,
+      "y": 0.08,
+      "z": 0.08
+     },
+     "collidable": false,
+     "color": "#4a5266"
+    },
+    {
+     "id": "ramp-74",
+     "shape": "ramp",
+     "position": {
+      "x": -9.5,
+      "y": 2,
+      "z": 7.699999999999999
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 3,
+      "y": 4,
+      "z": 6.999999999999999
+     },
+     "collidable": true,
+     "color": "#1e232d"
+    },
+    {
+     "id": "ramp-75",
+     "shape": "ramp",
+     "position": {
+      "x": 9.5,
+      "y": 2,
+      "z": -7.699999999999999
+     },
+     "rotationY": 3.141592653589793,
+     "size": {
+      "x": 3,
+      "y": 4,
+      "z": 6.999999999999999
+     },
+     "collidable": true,
+     "color": "#1e232d"
+    },
+    {
+     "id": "corner-76",
+     "shape": "box",
+     "position": {
+      "x": -11.8,
+      "y": 4,
+      "z": -11.8
+     },
+     "rotationY": 0.7853981633974483,
+     "size": {
+      "x": 5.5,
+      "y": 8,
+      "z": 1.2
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "corner-77",
+     "shape": "box",
+     "position": {
+      "x": -11.8,
+      "y": 4,
+      "z": 11.8
+     },
+     "rotationY": -0.7853981633974483,
+     "size": {
+      "x": 5.5,
+      "y": 8,
+      "z": 1.2
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "corner-78",
+     "shape": "box",
+     "position": {
+      "x": 11.8,
+      "y": 4,
+      "z": -11.8
+     },
+     "rotationY": -0.7853981633974483,
+     "size": {
+      "x": 5.5,
+      "y": 8,
+      "z": 1.2
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "corner-79",
+     "shape": "box",
+     "position": {
+      "x": 11.8,
+      "y": 4,
+      "z": 11.8
+     },
+     "rotationY": 0.7853981633974483,
+     "size": {
+      "x": 5.5,
+      "y": 8,
+      "z": 1.2
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#343b4a"
+    },
+    {
+     "id": "disc-80",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.3,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 9,
+      "y": 0.6,
+      "z": 9
+     },
+     "collidable": true,
+     "color": "#232833"
+    },
+    {
+     "id": "disc-rim-81",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.5,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 9.06,
+      "y": 0.1,
+      "z": 9.06
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "disc-top-82",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.65,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 6.6,
+      "y": 0.1,
+      "z": 6.6
+     },
+     "collidable": true,
+     "color": "#2a303c"
+    },
+    {
+     "id": "column-83",
+     "shape": "cylinder",
+     "position": {
+      "x": -6.5,
+      "y": 3,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.6,
+      "y": 6,
+      "z": 1.6
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "column-band-84",
+     "shape": "cylinder",
+     "position": {
+      "x": -6.5,
+      "y": 2.4,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.7,
+      "y": 0.12,
+      "z": 1.7
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "column-cap-85",
+     "shape": "cylinder",
+     "position": {
+      "x": -6.5,
+      "y": 6.15,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.2,
+      "y": 0.3,
+      "z": 2.2
+     },
+     "collidable": true,
+     "color": "#1e232d"
+    },
+    {
+     "id": "column-86",
+     "shape": "cylinder",
+     "position": {
+      "x": 6.5,
+      "y": 3,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.6,
+      "y": 6,
+      "z": 1.6
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "column-band-87",
+     "shape": "cylinder",
+     "position": {
+      "x": 6.5,
+      "y": 2.4,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.7,
+      "y": 0.12,
+      "z": 1.7
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "column-cap-88",
+     "shape": "cylinder",
+     "position": {
+      "x": 6.5,
+      "y": 6.15,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.2,
+      "y": 0.3,
+      "z": 2.2
+     },
+     "collidable": true,
+     "color": "#1e232d"
+    },
+    {
+     "id": "column-89",
+     "shape": "cylinder",
+     "position": {
+      "x": -6.5,
+      "y": 3,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.6,
+      "y": 6,
+      "z": 1.6
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "column-band-90",
+     "shape": "cylinder",
+     "position": {
+      "x": -6.5,
+      "y": 2.4,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.7,
+      "y": 0.12,
+      "z": 1.7
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "column-cap-91",
+     "shape": "cylinder",
+     "position": {
+      "x": -6.5,
+      "y": 6.15,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.2,
+      "y": 0.3,
+      "z": 2.2
+     },
+     "collidable": true,
+     "color": "#1e232d"
+    },
+    {
+     "id": "column-92",
+     "shape": "cylinder",
+     "position": {
+      "x": 6.5,
+      "y": 3,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.6,
+      "y": 6,
+      "z": 1.6
+     },
+     "collidable": true,
+     "color": "#12151c"
+    },
+    {
+     "id": "column-band-93",
+     "shape": "cylinder",
+     "position": {
+      "x": 6.5,
+      "y": 2.4,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.7,
+      "y": 0.12,
+      "z": 1.7
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "column-cap-94",
+     "shape": "cylinder",
+     "position": {
+      "x": 6.5,
+      "y": 6.15,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.2,
+      "y": 0.3,
+      "z": 2.2
+     },
+     "collidable": true,
+     "color": "#1e232d"
+    },
+    {
+     "id": "pad-ring-95",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.05,
+      "z": -8.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.6,
+      "y": 0.1,
+      "z": 2.6
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pad-96",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.1,
+      "z": -8.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.8,
+      "y": 0.06,
+      "z": 1.8
+     },
+     "collidable": false,
+     "color": "#f4f5f7"
+    },
+    {
+     "id": "pad-ring-97",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.05,
+      "z": 8.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.6,
+      "y": 0.1,
+      "z": 2.6
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pad-98",
+     "shape": "cylinder",
+     "position": {
+      "x": 0,
+      "y": 0.1,
+      "z": 8.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.8,
+      "y": 0.06,
+      "z": 1.8
+     },
+     "collidable": false,
+     "color": "#f4f5f7"
+    },
+    {
+     "id": "pad-ring-99",
+     "shape": "cylinder",
+     "position": {
+      "x": -8.5,
+      "y": 0.05,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.6,
+      "y": 0.1,
+      "z": 2.6
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pad-100",
+     "shape": "cylinder",
+     "position": {
+      "x": -8.5,
+      "y": 0.1,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.8,
+      "y": 0.06,
+      "z": 1.8
+     },
+     "collidable": false,
+     "color": "#f4f5f7"
+    },
+    {
+     "id": "pad-ring-101",
+     "shape": "cylinder",
+     "position": {
+      "x": 8.5,
+      "y": 0.05,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 2.6,
+      "y": 0.1,
+      "z": 2.6
+     },
+     "collidable": false,
+     "color": "#ff4655"
+    },
+    {
+     "id": "pad-102",
+     "shape": "cylinder",
+     "position": {
+      "x": 8.5,
+      "y": 0.1,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.8,
+      "y": 0.06,
+      "z": 1.8
+     },
+     "collidable": false,
+     "color": "#f4f5f7"
+    },
+    {
+     "id": "crate-103",
+     "shape": "box",
+     "position": {
+      "x": -4,
+      "y": 0.7,
+      "z": -11
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.4,
+      "y": 1.4,
+      "z": 1.4
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 1.4,
+     "surfaceSeam": "#ff4655"
+    },
+    {
+     "id": "crate-104",
+     "shape": "box",
+     "position": {
+      "x": -2.6,
+      "y": 0.5,
+      "z": -11.2
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 1,
+     "surfaceSeam": "#ff4655"
+    },
+    {
+     "id": "crate-105",
+     "shape": "box",
+     "position": {
+      "x": 11,
+      "y": 0.7,
+      "z": -3
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.4,
+      "y": 1.4,
+      "z": 1.4
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 1.4,
+     "surfaceSeam": "#ff4655"
+    },
+    {
+     "id": "crate-106",
+     "shape": "box",
+     "position": {
+      "x": -11,
+      "y": 0.6,
+      "z": 2.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.2,
+      "y": 1.2,
+      "z": 1.2
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 1.2,
+     "surfaceSeam": "#ff4655"
+    },
+    {
+     "id": "crate-107",
+     "shape": "box",
+     "position": {
+      "x": 4,
+      "y": 0.7,
+      "z": 10.8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.4,
+      "y": 1.4,
+      "z": 1.4
+     },
+     "collidable": true,
+     "color": "#1e232d",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 1.4,
+     "surfaceSeam": "#ff4655"
+    }
+   ],
+   "playerSpawn": {
+    "position": {
+     "x": 0,
+     "y": 0,
+     "z": 10.5
+    },
+    "yaw": 0
+   },
+   "spawners": [
+    {
+     "id": "spawner-1",
+     "name": "Strafer 1",
+     "kind": "area",
+     "actorTemplateId": "actor-1",
+     "position": {
+      "x": 3,
+      "y": 0.3,
+      "z": -7
+     },
+     "size": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "rotationY": 6.113,
+     "faceTarget": true,
+     "groundSnap": true,
+     "maxAlive": 1,
+     "spawnDelay": [
+      0.05,
+      0.05
+     ]
+    }
+   ],
+   "actors": [
+    {
+     "id": "actor-1",
+     "name": "Strafer 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "bot"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "strafe",
+       "speed": [
+        9,
+        12
+       ],
+       "counterStrafe": true,
+       "dwell": [
+        0,
+        0
+       ],
+       "travel": [
+        7,
+        7
+       ],
+       "airHop": {
+        "speed": [
+         9,
+         12
+        ],
+        "hopVy": 5.2,
+        "gravity": 18,
+        "padVy": 14,
+        "padSpeed": 7,
+        "padChance": 0.15,
+        "box": 9.5,
+        "pads": [
+         [
+          0,
+          -8.5
+         ],
+         [
+          0,
+          8.5
+         ],
+         [
+          -8.5,
+          0
+         ],
+         [
+          8.5,
+          0
+         ]
+        ],
+        "avoid": [
+         {
+          "x": -6.5,
+          "z": -6.5,
+          "r": 1.1,
+          "h": 6.4
+         },
+         {
+          "x": 6.5,
+          "z": -6.5,
+          "r": 1.1,
+          "h": 6.4
+         },
+         {
+          "x": -6.5,
+          "z": 6.5,
+          "r": 1.1,
+          "h": 6.4
+         },
+         {
+          "x": 6.5,
+          "z": 6.5,
+          "r": 1.1,
+          "h": 6.4
+         },
+         {
+          "x": 0,
+          "z": 0,
+          "r": 4.6,
+          "h": 0.8
+         }
+        ],
+        "avoidRect": [
+         {
+          "x0": -11.2,
+          "x1": -7.8,
+          "z0": 4.2,
+          "z1": 11.2,
+          "h": 4.3
+         },
+         {
+          "x0": 7.8,
+          "x1": 11.2,
+          "z0": -11.2,
+          "z1": -4.2,
+          "h": 4.3
+         }
+        ]
+       }
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        1.5,
+        1.8
+       ],
+       "mode": "reSpawner"
+      }
+     ],
+     "health": 150
+    }
+   ],
+   "rules": {
+    "duration": 60,
+    "scoring": "tracking",
+    "weapon": "vandal",
+    "playerMovable": true,
+    "fireMode": "hold",
+    "targetsInvincible": true,
+    "trackingZones": true,
+    "trackNoFire": true,
+    "trackPct": true,
+    "trackEnemyOutline": true,
+    "jumpPads": [
+     {
+      "x": 0,
+      "z": -8.5,
+      "r": 1.2,
+      "vy": 15,
+      "push": 3
+     },
+     {
+      "x": 0,
+      "z": 8.5,
+      "r": 1.2,
+      "vy": 15,
+      "push": 3
+     },
+     {
+      "x": -8.5,
+      "z": 0,
+      "r": 1.2,
+      "vy": 15,
+      "push": 3
+     },
+     {
+      "x": 8.5,
+      "z": 0,
+      "r": 1.2,
+      "vy": 15,
+      "push": 3
+     }
+    ]
+   }
+  }
+ }
+}

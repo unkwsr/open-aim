@@ -1,0 +1,98 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_Carbine_Snake_Equip_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0138,
+        "Play_Wp_Carbine_Snake_Equip_Mvt_A_FP"
+      ],
+      [
+        0.2357,
+        "Play_Wp_Carbine_Snake_Equip_Ele_A"
+      ],
+      [
+        0.2357,
+        "Play_Wp_Carbine_Snake_Equip_Ele_B"
+      ],
+      [
+        0.2357,
+        "Play_Wp_Carbine_Snake_Reload_Chg_Hnd_Back_FP"
+      ],
+      [
+        0.5051,
+        "Play_Wp_Carbine_Snake_Reload_Chg_Hnd_Fwd_FP"
+      ],
+      [
+        0.7071,
+        "Play_Wp_Carbine_Snake_Equip_Mvt_Grab_FP"
+      ],
+      [
+        0.8074,
+        "Play_Wp_Carbine_Snake_Equip_Ele_C"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.483,
+    "peak": 0.62
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_Carbine_Snake_Reload_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_Carbine_Snake_Reload_Mvt_A_FP"
+      ],
+      [
+        0.0883,
+        "Play_Wp_Carbine_Snake_Reload_Ele_A"
+      ],
+      [
+        0.2023,
+        "Play_Wp_Carbine_Snake_Reload_Mvt_B_FP"
+      ],
+      [
+        0.2333,
+        "Play_Wp_Carbine_Snake_Mag_Out_FP"
+      ],
+      [
+        0.3363,
+        "Play_Wp_Carbine_Snake_Reload_Ele_D"
+      ],
+      [
+        1.1126,
+        "Play_Wp_Carbine_Snake_Mag_In_FP"
+      ],
+      [
+        1.1126,
+        "Play_Wp_Carbine_Snake_Reload_Ele_B"
+      ],
+      [
+        1.6333,
+        "Play_Wp_Carbine_Snake_Reload_Chg_Hnd_Back_FP"
+      ],
+      [
+        1.6834,
+        "Play_Wp_Carbine_Snake_Reload_Ele_C"
+      ],
+      [
+        2.0,
+        "Play_Wp_Carbine_Snake_Reload_Chg_Hnd_Fwd_FP"
+      ],
+      [
+        2.1422,
+        "Play_Wp_Carbine_Snake_Reload_Ele_E"
+      ],
+      [
+        2.2333,
+        "Play_Wp_Carbine_Snake_Reload_Mvt_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.987,
+    "peak": 0.554
+  }
+}

@@ -14,6 +14,13 @@ export function strafeSettings(bot) {
   const speed = botSpeed(bot);
   const width = Math.max(.4, Math.min(12, bot.width || 3));
   const round = n => Math.round(n * 100) / 100;
+  // duel-strafe-v1 (2 Dec 2026): unpredictable "duel" = moves like a player in a fight: full swings across the
+  // lane, ADAD bursts of 2-5 quick reversing taps (burst), and sometimes a longer hold (hold). Game: tools/patch-duel-strafe.cjs.
+  if (bot.unpredictable === "duel") return {
+    speed: [speed, speed], dwell: [.08, .3], travel: [round(width * .5), round(width)],
+    burst: [.45, 2, 5, round(Math.min(.35, width * .3)), round(Math.min(.8, width * .5)), .02, .1],
+    hold: [.2, .45, 1.1],
+  };
   return bot.unpredictable === true
     ? { speed: [speed, speed], dwell: [.03, .25], travel: [round(width * .45), round(width)], tap: [.35, round(Math.min(.5, width * .5)), round(Math.min(1.2, width))] }
     : { speed: [speed, speed], dwell: [.15, .6], travel: [round(width * .6), round(width)] };
@@ -33,6 +40,31 @@ export function nextStrafePoint(settings, at, direction, random) {
   // a longer strafe always crosses to the other side of the spot
   if (settings.tap && at !== 0) direction = -Math.sign(at);
   return { point: direction * range(settings.travel) / 2, direction };
+}
+
+// duel-strafe-v1: one Duel leg, the same rules and draw order as the game's cb (tools/patch-duel-strafe.cjs).
+// st keeps { burst: taps left, tapLeg: last leg was a tap }.
+export function duelStep(settings, st, at, direction, random) {
+  const range = pair => pair[0] + random() * (pair[1] - pair[0]), B = settings.burst;
+  if (!(st.burst > 0) && !st.tapLeg && random() < B[0]) st.burst = B[1] + Math.floor(random() * (B[2] - B[1] + 1));
+  if (st.burst > 0) {
+    st.burst--; st.tapLeg = 1;
+    const half = settings.travel[1] / 2, step = range([B[3], B[4]]);
+    let point = at + direction * step;
+    if (Math.abs(point) > half) { direction = -direction; point = at + direction * step; }
+    point = Math.max(-half, Math.min(half, point)); random(); // the game draws the leg speed here
+    return { point, direction };
+  }
+  st.tapLeg = 0;
+  const point = direction * range(settings.travel) / 2; random();
+  return { point, direction };
+}
+// The pause after a leg (game SN).
+export function duelPause(settings, st, random) {
+  const range = pair => pair[0] + random() * (pair[1] - pair[0]);
+  if (st && st.tapLeg && settings.burst) return range([settings.burst[5], settings.burst[6]]);
+  if (settings.hold && random() < settings.hold[0]) return range([settings.hold[1], settings.hold[2]]);
+  return range(settings.dwell);
 }
 
 // Game-like motion for one leg: speeds up to full speed, runs, then counter-strafes to a stop.
@@ -64,10 +96,11 @@ export function unpredictableOffset(bot, seconds) {
     const vmax = settings.speed[1];
     let from = 0, direction = random() < .5 ? -1 : 1, end = 0; legs = [];
     const move = (to) => { const m = legMotion(Math.abs(to - from), vmax); legs.push({ from, to, start: end, end: end + Math.max(.01, m.secs), m }); end += Math.max(.01, m.secs); };
+    const st = { burst: 0, tapLeg: 0 };
     while (end < 120) {
-      const next = nextStrafePoint(settings, from, direction, random);
+      const next = settings.burst ? duelStep(settings, st, from, direction, random) : nextStrafePoint(settings, from, direction, random);
       move(next.point);
-      const pause = range(settings.dwell); legs.push({ from: next.point, to: next.point, start: end, end: end + pause }); end += pause;
+      const pause = duelPause(settings, st, random); legs.push({ from: next.point, to: next.point, start: end, end: end + pause }); end += pause;
       from = next.point; direction = -next.direction;
     }
     move(0);

@@ -1,0 +1,90 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_AK_Afterglow_Equip_Montage"
+    ],
+    "cues": [
+      [
+        0.0083,
+        "Play_Wp_AK47_Equip_AfterGlow_Ele_A_FP"
+      ],
+      [
+        0.0191,
+        "Play_Wp_AK47_AfterGlow_Equip_Mvt_A_FP"
+      ],
+      [
+        0.3176,
+        "Play_Wp_AK47_AfterGlow_Chg_Hndl_Grab_FP"
+      ],
+      [
+        0.4029,
+        "Play_Wp_AK47_AfterGlow_Chg_Hndl_Back_FP"
+      ],
+      [
+        0.6702,
+        "Play_Wp_AK47_AfterGlow_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        0.9969,
+        "Play_Wp_AK47_AfterGlow_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.242,
+    "peak": 0.367
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_AK_Afterglow_Reload_Montage"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_AK47_AfterGlow_Reload_Mvt_A_FP"
+      ],
+      [
+        0.0415,
+        "Play_Wp_AK47_Reload_AfterGlow_Ele_A_FP"
+      ],
+      [
+        0.3532,
+        "Play_Wp_AK47_AfterGlow_MagOut_FP"
+      ],
+      [
+        1.1778,
+        "Play_Wp_AK47_AfterGlow_MagIn_Start_FP"
+      ],
+      [
+        1.3352,
+        "Play_Wp_AK47_AfterGlow_MagIn_End_FP"
+      ],
+      [
+        1.654,
+        "Play_Wp_AK47_AfterGlow_Start_FP"
+      ],
+      [
+        1.6725,
+        "Play_Wp_AK47_AfterGlow_Chg_Hndl_Grab_FP"
+      ],
+      [
+        1.6773,
+        "Play_Wp_AK47_Reload_AfterGlow_Ele_B_FP"
+      ],
+      [
+        1.7547,
+        "Play_Wp_AK47_AfterGlow_Chg_Hndl_Back_FP"
+      ],
+      [
+        2.023,
+        "Play_Wp_AK47_AfterGlow_Chg_Hndl_Fwd_FP"
+      ],
+      [
+        2.4869,
+        "Play_Wp_AK47_AfterGlow_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.711,
+    "peak": 0.488
+  }
+}

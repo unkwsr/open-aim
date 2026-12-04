@@ -1,0 +1,156 @@
+{
+  "map": "canyon",
+  "image": "canyon.minimap.png",
+  "transform": {
+    "scaleU": 0.0078,
+    "scaleV": 0.0078,
+    "offsetU": 0.556952,
+    "offsetV": 1.155886
+  },
+  "callouts": [
+    {
+      "id": "canyon:shooterteamstart-attacker1",
+      "name": "ShooterTeamStart_Attacker1",
+      "x": -12.35,
+      "z": -38.099978
+    },
+    {
+      "id": "canyon:shooterteamstart-defender4",
+      "name": "ShooterTeamStart_Defender4",
+      "x": -5.399996300000001,
+      "z": -93.75
+    },
+    {
+      "id": "canyon:bridge",
+      "name": "Bridge",
+      "x": -7.56,
+      "z": -132.04
+    },
+    {
+      "id": "canyon:b-bench",
+      "name": "B Bench",
+      "x": -28.97,
+      "z": -114.73
+    },
+    {
+      "id": "canyon:b-arcade",
+      "name": "B Arcade",
+      "x": -41.79,
+      "z": -101.81
+    },
+    {
+      "id": "canyon:b-tower",
+      "name": "B Tower",
+      "x": -56.01,
+      "z": -91.55
+    },
+    {
+      "id": "canyon:b-site",
+      "name": "B Site",
+      "x": -59.42,
+      "z": -81.78
+    },
+    {
+      "id": "canyon:b-generator",
+      "name": "B Generator",
+      "x": -33.8,
+      "z": -83.62
+    },
+    {
+      "id": "canyon:b-link",
+      "name": "B Link",
+      "x": -27.41,
+      "z": -91.98
+    },
+    {
+      "id": "canyon:b-canteen",
+      "name": "B Canteen",
+      "x": -31.38,
+      "z": -71.11
+    },
+    {
+      "id": "canyon:a-link",
+      "name": "A Link",
+      "x": 13.02,
+      "z": -85.78
+    },
+    {
+      "id": "canyon:spawn",
+      "name": "Spawn",
+      "x": -6.77,
+      "z": -91.56
+    },
+    {
+      "id": "canyon:b-main",
+      "name": "B Main",
+      "x": -53.43,
+      "z": -59.67
+    },
+    {
+      "id": "canyon:b-tree",
+      "name": "B Tree",
+      "x": -41.09,
+      "z": -49.65
+    },
+    {
+      "id": "canyon:b-tunnel",
+      "name": "B Tunnel",
+      "x": -40.58,
+      "z": -74.02
+    },
+    {
+      "id": "canyon:a-hall",
+      "name": "A Hall",
+      "x": 20.576648,
+      "z": -50.635464
+    },
+    {
+      "id": "canyon:a-door",
+      "name": "A Door",
+      "x": 19.404602999999998,
+      "z": -58.07854999999999
+    },
+    {
+      "id": "canyon:a-rope",
+      "name": "A Rope",
+      "x": 10.526461,
+      "z": -66.38828000000001
+    },
+    {
+      "id": "canyon:a-main",
+      "name": "A Main",
+      "x": 34.509639,
+      "z": -58.78792000000001
+    },
+    {
+      "id": "canyon:a-site",
+      "name": "A Site",
+      "x": 33.737860999999995,
+      "z": -81.257627
+    },
+    {
+      "id": "canyon:a-drop",
+      "name": "A Drop",
+      "x": 28.261626,
+      "z": -93.06803
+    },
+    {
+      "id": "canyon:a-dish",
+      "name": "A Dish",
+      "x": 13.917144,
+      "z": -112.96665000000002
+    },
+    {
+      "id": "canyon:a-gate",
+      "name": "A Gate",
+      "x": 15.65,
+      "z": -129.62
+    },
+    {
+      "id": "canyon:spawn",
+      "name": "Spawn",
+      "x": -9.484505,
+      "z": -43.45554
+    }
+  ]
+}

@@ -2,6 +2,62 @@
 
 All notable changes to openVaim (formerly AimTrainer). Newest first.
 
+## [1.5.0] - 2026-12-04
+
+A big one: a new VALORANT Training lobby with playlists, a redesigned Community Workshop, the Fracture map, new drills and Creator bots, and a fix for Unlimited / Custom FPS.
+
+Your settings, drills and history carry over when you update.
+
+### Lobby
+- VALORANT Training is now one screen: pick a map, then pick your drill on its map.
+- New Playlists: line up drills and play them back to back.
+- "My scenarios" lists the Community Workshop drills you downloaded, so you can put them in playlists.
+- Per-drill tweaks: round length and Headshots only. Tracking drills also let you set bot speed, distance and movement.
+- Time played shows in History and in the lobby.
+
+### Community Workshop
+- New layout: featured drills, map filters and a single search box.
+- Drill cards show a 3D picture of the map. Publishing asks for a name, a description and a picture.
+- You can edit the description of drills you made.
+- Coach picks: a shelf of drills picked by coaches, with "Add all to playlists".
+- Download button: keep a drill on your PC and play it from My scenarios.
+
+### Drills and maps
+- Fracture: new map with A/B site drills and HOLD A SITE.
+- AIR TRACKING: track a bot that bunny-hops and uses jump pads.
+- COUNTER RAZE ULT.
+- Tracking drills: hold the left mouse button to score.
+- Spawn fixes on Pearl B and Icebox B. Smokes now last until the round ends.
+
+### Creator
+- New Hunter bots, Copycat Reyna and Iso, auto trades, and Duel strafe movement.
+- Floor paint and arrows, plus HP sliders (1-1000) for bots and dots.
+
+### Pre-aim aids
+- New "Next bot through walls" aid. Thanks to kadillon21.
+
+### Guns and sounds
+- Prime Kunai knife.
+- Rifle skins play their own equip and reload sounds, and knives their own equip and inspect sounds.
+- Spray uses VALORANT's own decal and cooldown.
+
+### Settings
+- Crouch: toggle or hold.
+- Video: Map textures (Normal / Flat) and the Potato options as separate switches.
+
+### Performance
+- Maps draw only what you can see: much less GPU work on every map.
+- Less memory: only the last 2 maps stay loaded.
+- Cheaper bots and no hitch on the first enemy shot.
+- Switching between Training and Workshop is faster.
+
+### Fixes
+- Unlimited and Custom frame rate now work when the game starts with them saved. Before, the game stayed at your monitor's refresh rate.
+- Spray pattern was mirrored left/right. It now matches VALORANT.
+- Headshots on some still bots on Pearl didn't count.
+- The gun no longer dips slightly before you aim down sights.
+- If another program steals focus during a round, the game takes it back.
+
 ## [1.4.3] - 2026-11-21
 
 A hotfix for the VCT Sigil knife and two Creator fixes, plus a better Korean translation.

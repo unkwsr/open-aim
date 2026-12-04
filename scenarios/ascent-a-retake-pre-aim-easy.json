@@ -1,6 +1,6 @@
 {
  "item": {
-  "createTime": "2026-09-21 23:33:22",
+  "createTime": "2026-12-01 12:00:00",
   "description": "Pure pre-aim route for an A site retake.",
   "docBytes": 9309,
   "featured": false,
@@ -13,13 +13,13 @@
   "sort": 1,
   "status": 1,
   "type": "aim",
-  "updateTime": "2026-09-22 04:00:38"
+  "updateTime": "2026-12-01 12:00:00"
  },
  "scene": {
-  "authorNickname": "RICK1",
-  "authorUid": "bd016527243111f1b1b5ac90fc000662",
+  "authorNickname": "uncs",
+  "authorUid": "uncs",
   "blockCount": 1,
-  "createTime": "2026-09-21 23:33:22",
+  "createTime": "2026-12-01 12:00:00",
   "description": "Pure pre-aim route for an A site retake.",
   "doc": {
    "schemaVersion": 2,
@@ -547,6 +547,6 @@
   "sceneKey": "set-1b597bb63a48bf26",
   "schemaVersion": 2,
   "shareCode": "1b597bb63a48bf26",
-  "updateTime": "2026-09-22 04:00:38"
+  "updateTime": "2026-12-01 12:00:00"
  }
 }

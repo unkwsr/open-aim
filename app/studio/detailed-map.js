@@ -114,3 +114,6 @@ export function loadDetailedMap(map) {
   }
   return entry;
 }
+
+// publish-cover-v1: drop a map from this page's cache (the moderator's batch of card pictures goes map by map).
+export function forgetDetailedMap(id) { cache.delete(id); }

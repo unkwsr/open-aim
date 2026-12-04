@@ -27,7 +27,12 @@ export function optimizeMapDetails(map,{enabled=mapPerformanceDetailEnabled()}={
  // instances may still own them. The asset cache releases these as before.
  map.userData.mapPerformanceDetail=stats;return map;
 }
-export function splitOversizedMapBatch(group,{enabled=mapPerformanceDetailEnabled(),maxTriangles=64000,cellSize=24}={}){
+// map-merge-test-v1 (24 Nov 2026, test switch Ctrl+Shift+M): 'aim-map-merge-v1' = 'wide' merges each map material into
+// far bigger batches (one grid cell for the whole map, oversized split at 256k triangles instead of 64k) to measure
+// draw calls vs. hidden-geometry loss. Applies when a map loads. Default (unset) = the game as before: 48 m cells.
+export function mapMergeWide(){try{return globalThis.localStorage?.getItem('aim-map-merge-v1')==='wide';}catch{return false;}}
+export function mapMergeCell(){return mapMergeWide()?1e6:48;}
+export function splitOversizedMapBatch(group,{enabled=mapPerformanceDetailEnabled(),maxTriangles=mapMergeWide()?256000:64000,cellSize=24}={}){
  const items=group.items;if(!enabled||!items||items.length<2)return[group];
  const cost=item=>(item.geometry.index?.count??item.geometry.attributes?.position?.count??0)/3;
  let total=0;for(const item of items)total+=cost(item);if(total<=maxTriangles)return[group];

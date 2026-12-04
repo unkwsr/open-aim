@@ -1,0 +1,66 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_Carbine_URF_Equip_Montage"
+    ],
+    "cues": [
+      [
+        0.0138,
+        "Play_Wp_Rifle_Carbine_URF_Equip_Mvt_A_FP"
+      ],
+      [
+        0.1089,
+        "Play_Wp_Carbine_URF_Equip_Paper"
+      ],
+      [
+        0.2357,
+        "Play_Wp_Rifle_Carbine_URF_Reload_Chg_Hnd_Back_FP"
+      ],
+      [
+        0.7071,
+        "Play_Wp_Carbine_URF_Equip_Mvt_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 1.358,
+    "peak": 0.47
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_Carbine_URF_Reload_Montage"
+    ],
+    "cues": [
+      [
+        0.0333,
+        "Play_Wp_Carbine_URF_Reload_Mvt_A_FP"
+      ],
+      [
+        0.2333,
+        "Play_Wp_Carbine_URF_Mag_Out_FP"
+      ],
+      [
+        1.1464,
+        "Play_Wp_Rifle_Carbine_URF_Mag_In_FP"
+      ],
+      [
+        1.6333,
+        "Play_Wp_Rifle_Carbine_URF_Reload_Chg_Hnd_Back_FP"
+      ],
+      [
+        2.0,
+        "Play_Wp_Rifle_Carbine_URF_Reload_Chg_Hnd_Fwd_FP"
+      ],
+      [
+        2.2333,
+        "Play_Wp_Carbine_URF_Reload_Mvt_B_FP"
+      ],
+      [
+        2.2381,
+        "Play_Wp_Carbine_URF_Reload_Mvt_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.531,
+    "peak": 0.348
+  }
+}

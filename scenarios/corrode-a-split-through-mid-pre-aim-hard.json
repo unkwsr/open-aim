@@ -1,6 +1,6 @@
 {
  "item": {
-  "createTime": "2026-10-19 02:43:45",
+  "createTime": "2026-12-01 12:00:00",
   "description": "A total of 20 bots spawn at random positions and shoot quickly. Check the corners.",
   "docBytes": 7692,
   "featured": false,
@@ -13,13 +13,13 @@
   "sort": 0,
   "status": 1,
   "type": "aim",
-  "updateTime": "2026-10-19 02:43:45"
+  "updateTime": "2026-12-01 12:00:00"
  },
  "scene": {
-  "authorNickname": "Chappie",
-  "authorUid": "a5c9d893e1694a7cb637f55d60e6ca59",
+  "authorNickname": "uncs",
+  "authorUid": "uncs",
   "blockCount": 4,
-  "createTime": "2026-10-19 02:43:45",
+  "createTime": "2026-12-01 12:00:00",
   "description": "A total of 20 bots spawn at random positions and shoot quickly. Check the corners.",
   "doc": {
    "schemaVersion": 2,
@@ -748,6 +748,6 @@
   "sceneKey": "set-9a8227e19409af93",
   "schemaVersion": 2,
   "shareCode": "9a8227e19409af93",
-  "updateTime": "2026-10-19 02:43:45"
+  "updateTime": "2026-12-01 12:00:00"
  }
 }

@@ -468,13 +468,86 @@ function hasFloorBelow(floors, T, t) {
 }
 const d0 = (y, f) => y - f > -0.5 && y - f <= VOLUME_TOP;
 
+// hunter-map-walls-v1 (1 Dec 2026): true when the segment a -> b hits none of the map's solid collision (walls,
+// boxes, props: the floors.solid triangles, volumes included). The game's own sight check (canSee) uses the visible
+// meshes + projectile collision, which this stands in for in the Studio's Hunter preview.
+function sightClear(bucketed, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dz);
+  const T = bucketed.tris, seen = new Set(), n = Math.max(1, Math.ceil(L / (CELL * 0.5)));
+  for (let s = 0; s <= n; s++) {
+    const x = ax + dx * s / n, z = az + dz * s / n;
+    // the cell under the sample and its neighbours (the line can cut a corner between samples)
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+      const list = bucketed.grid.get((cx + ox) * 100003 + cz + oz);
+      if (!list) continue;
+      for (const t of list) {
+        if (seen.has(t)) continue;
+        seen.add(t);
+        const o = t * 9;
+        // Moller-Trumbore, hit strictly between the two ends
+        const e1x = T[o + 3] - T[o], e1y = T[o + 4] - T[o + 1], e1z = T[o + 5] - T[o + 2];
+        const e2x = T[o + 6] - T[o], e2y = T[o + 7] - T[o + 1], e2z = T[o + 8] - T[o + 2];
+        const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+        const det = e1x * px + e1y * py + e1z * pz;
+        if (Math.abs(det) < 1e-9) continue;
+        const inv = 1 / det, tx = ax - T[o], ty = ay - T[o + 1], tz = az - T[o + 2];
+        const u = (tx * px + ty * py + tz * pz) * inv;
+        if (u < 0 || u > 1) continue;
+        const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+        const v = (dx * qx + dy * qy + dz * qz) * inv;
+        if (v < 0 || u + v > 1) continue;
+        const k = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        if (k > 1e-3 && k < 1 - 1e-3) return false;
+      }
+    }
+  }
+  return true;
+}
+
+// hunter-walls-v2 (2 Dec 2026): true when the short segment a -> b (a step of a bot, under ~1 m) hits a wall: a
+// collision triangle that is not a floor (sides of boxes, walls, props, ceilings). Fracture, Pearl and Corrode have no
+// navigation mesh, so their floors alone don't show walls standing on them; the Hunter's walk grid asks this too.
+// Only the player collision sets (walkSets / pawn): the "greybox" props shape placement but the game doesn't collide
+// with them (a tall greybox box sits on Ascent's ramps).
+function wallSoup(collision) {
+  const b = bucket(triangles(collision, collision.walkSets || ["pawn"], () => true)), grid = new Map();
+  for (const [k, list] of b.grid) { const w = list.filter((t) => b.up[t] === 0); if (w.length) grid.set(k, w); }
+  return { tris: b.tris, grid };
+}
+function wallHit(soup, ax, ay, az, bx, by, bz) {
+  const W = soup.grid, T = soup.tris, dx = bx - ax, dy = by - ay, dz = bz - az, keys = new Set();
+  for (const [x, z] of [[ax, az], [bx, bz], [(ax + bx) / 2, (az + bz) / 2]]) keys.add(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+  for (const key of keys) {
+    const list = W.get(key);
+    if (!list) continue;
+    for (const t of list) {
+      const o = t * 9;
+      const e1x = T[o + 3] - T[o], e1y = T[o + 4] - T[o + 1], e1z = T[o + 5] - T[o + 2];
+      const e2x = T[o + 6] - T[o], e2y = T[o + 7] - T[o + 1], e2z = T[o + 8] - T[o + 2];
+      const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+      const det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const inv = 1 / det, tx = ax - T[o], ty = ay - T[o + 1], tz = az - T[o + 2];
+      const u = (tx * px + ty * py + tz * pz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+      const v = (dx * qx + dy * qy + dz * qz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      const k = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (k >= 0 && k <= 1) return true;
+    }
+  }
+  return false;
+}
+
 // Loads everything the Studio needs for one map. load(url) returns parsed JSON.
 export async function loadMap(id, load) {
   const [mini, collision] = await Promise.all([load(`/aim-maps/${id}.minimap.json`), load(`/aim-maps/${id}.collision.json`)]);
   const floors = buildFloors(collision);
   const t = mini.transform;
   const mask = await readMask(`/aim-maps/${mini.image}`, t);
-  let topTris = null;
+  let topTris = null, walls = null;
   return {
     id,
     // Upward faces of the map's collision (box and pillar tops, ledges, floors), flat x,y,z list.
@@ -501,6 +574,10 @@ export async function loadMap(id, load) {
     // with room for a body above. Unlike levelsAt there is no fallback to the floor beside it, so inside a wall it is
     // empty (the Studio's check of bot routes against walls, drill.js pathBlocked).
     standAt: (x, z) => merge([...(floors.nav ? navLevels(floors, x, z) : []), ...solidLevels(floors.solid, x, z)], 0.4),
+    // hunter-map-walls-v1: no map collision between the two points (the Hunter preview's sight check)
+    sight: (ax, ay, az, bx, by, bz) => sightClear(floors.solid, ax, ay, az, bx, by, bz),
+    // hunter-walls-v2: a wall between two close points (see wallHit)
+    wall: (ax, ay, az, bx, by, bz) => wallHit(walls || (walls = wallSoup(collision)), ax, ay, az, bx, by, bz),
     // studio-placement: every height something can stand on at exactly (x, z), lowest first: the walkable
     // floor there plus every upward collision face (no headroom or height filter). The 3D view matches the
     // surface under the mouse against these.

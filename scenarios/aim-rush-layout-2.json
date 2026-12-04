@@ -1,0 +1,1432 @@
+{
+ "item": {
+  "name": "Aim Rush — Layout 2",
+  "description": "5 bots (Sova and Jett, Phantoms and Vandals) rush you. Pick the rank you play against on the card. Kill them all, the next round starts 2 s later. Rounds repeat for 5 minutes; one life.",
+  "shareCode": "a17a005000000120",
+  "sceneKey": "set-a17a005000000120",
+  "mapId": "aimrush2",
+  "type": "hold",
+  "sort": 91,
+  "status": 1,
+  "featured": false,
+  "playCount": 0,
+  "createTime": "2026-11-27 13:00:00",
+  "updateTime": "2026-11-27 13:00:00"
+ },
+ "scene": {
+  "name": "Aim Rush — Layout 2",
+  "description": "5 bots (Sova and Jett, Phantoms and Vandals) rush you. Pick the rank you play against on the card. Kill them all, the next round starts 2 s later. Rounds repeat for 5 minutes; one life.",
+  "shareCode": "a17a005000000120",
+  "sceneKey": "set-a17a005000000120",
+  "authorNickname": "Aim Rush",
+  "authorUid": "local",
+  "blockCount": 0,
+  "createTime": "2026-11-27 13:00:00",
+  "updateTime": "2026-11-27 13:00:00",
+  "schemaVersion": 2,
+  "sceneHash": "a0498de4472ca2e3",
+  "doc": {
+   "schemaVersion": 2,
+   "meta": {
+    "id": "set-a17a005000000120",
+    "name": "Aim Rush — Layout 2",
+    "seed": 1260970992,
+    "createdAt": 0
+   },
+   "environment": {
+    "skyColor": "#102b35",
+    "fogNear": 14,
+    "fogFar": 33,
+    "ambientIntensity": 0.85,
+    "keyLightIntensity": 1.2,
+    "fogEnabled": false,
+    "map": "aimrush2"
+   },
+   "blocks": [],
+   "playerSpawn": {
+    "position": {
+     "x": -0.41,
+     "y": 0,
+     "z": -12.2
+    },
+    "yaw": 3.142
+   },
+   "playerSpawns": [
+    {
+     "position": {
+      "x": 2.44,
+      "y": 0,
+      "z": -12.2
+     },
+     "yaw": 3.142
+    },
+    {
+     "position": {
+      "x": -3.25,
+      "y": 0,
+      "z": -12.2
+     },
+     "yaw": 3.142
+    },
+    {
+     "position": {
+      "x": -9.75,
+      "y": 0,
+      "z": -15.15
+     },
+     "yaw": 3.142
+    },
+    {
+     "position": {
+      "x": 8.94,
+      "y": 0,
+      "z": -15.15
+     },
+     "yaw": 3.142
+    },
+    {
+     "position": {
+      "x": 3.46,
+      "y": 0,
+      "z": -12.2
+     },
+     "yaw": 3.142
+    },
+    {
+     "position": {
+      "x": -4.47,
+      "y": 0,
+      "z": -12.2
+     },
+     "yaw": 3.142
+    }
+   ],
+   "spawners": [],
+   "actors": [
+    {
+     "id": "actor-1",
+     "name": "Hunter 0",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "sova",
+      "weapon": "phantom"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "replay",
+       "live": 2,
+       "hz": 30,
+       "frames": [
+        8.13,
+        0,
+        15.74,
+        0,
+        0,
+        0
+       ],
+       "playback": "once",
+       "speed": 1,
+       "randomStart": false,
+       "fireWhen": "sees",
+       "hold": "stop",
+       "runSpeed": 5.4,
+       "holdRange": 9,
+       "jiggle": 0,
+       "closeRange": 2.5,
+       "fight": 2,
+       "peekFrom": {
+        "x": -0.41,
+        "z": -12.2
+       },
+       "peekDir": {
+        "x": 0,
+        "z": 1
+       },
+       "peekDist": 5,
+       "solids": [
+        -9.804,
+        -12.722,
+        1.168,
+        1.05,
+        1,
+        0,
+        -9.753,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.382,
+        -12.752,
+        1.157,
+        1.055,
+        1,
+        0,
+        -2.285,
+        -7.836,
+        1.372,
+        1.372,
+        0.259,
+        0.966,
+        1.879,
+        -7.836,
+        1.372,
+        1.372,
+        0.966,
+        0.259,
+        -2.437,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        1.932,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        9.348,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.285,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0,
+        -9.709,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0
+       ],
+       "bounds": [
+        -15.8,
+        12.8,
+        -16.2,
+        16.8
+       ],
+       "gridKey": "aimrush2:xa5kqw"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        0.4,
+        0.9
+       ],
+       "mode": "never"
+      }
+     ],
+     "health": 150
+    },
+    {
+     "id": "actor-2",
+     "name": "Hunter 0",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "jett",
+      "weapon": "vandal"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "replay",
+       "live": 2,
+       "hz": 30,
+       "frames": [
+        10.16,
+        0,
+        15.74,
+        0,
+        0,
+        0
+       ],
+       "playback": "once",
+       "speed": 1,
+       "randomStart": false,
+       "fireWhen": "sees",
+       "hold": "stop",
+       "runSpeed": 5.4,
+       "holdRange": 9,
+       "jiggle": 0,
+       "closeRange": 2.5,
+       "fight": 2,
+       "peekFrom": {
+        "x": -0.41,
+        "z": -12.2
+       },
+       "peekDir": {
+        "x": 0,
+        "z": 1
+       },
+       "peekDist": 5,
+       "solids": [
+        -9.804,
+        -12.722,
+        1.168,
+        1.05,
+        1,
+        0,
+        -9.753,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.382,
+        -12.752,
+        1.157,
+        1.055,
+        1,
+        0,
+        -2.285,
+        -7.836,
+        1.372,
+        1.372,
+        0.259,
+        0.966,
+        1.879,
+        -7.836,
+        1.372,
+        1.372,
+        0.966,
+        0.259,
+        -2.437,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        1.932,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        9.348,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.285,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0,
+        -9.709,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0
+       ],
+       "bounds": [
+        -15.8,
+        12.8,
+        -16.2,
+        16.8
+       ],
+       "gridKey": "aimrush2:xa5kqw"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        0.4,
+        0.9
+       ],
+       "mode": "never"
+      }
+     ],
+     "health": 150
+    },
+    {
+     "id": "actor-3",
+     "name": "Hunter 0",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "sova",
+      "weapon": "phantom"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "replay",
+       "live": 2,
+       "hz": 30,
+       "frames": [
+        -8.13,
+        0,
+        15.74,
+        0,
+        0,
+        0
+       ],
+       "playback": "once",
+       "speed": 1,
+       "randomStart": false,
+       "fireWhen": "sees",
+       "hold": "stop",
+       "runSpeed": 5.4,
+       "holdRange": 9,
+       "jiggle": 0,
+       "closeRange": 2.5,
+       "fight": 2,
+       "peekFrom": {
+        "x": -0.41,
+        "z": -12.2
+       },
+       "peekDir": {
+        "x": 0,
+        "z": 1
+       },
+       "peekDist": 5,
+       "solids": [
+        -9.804,
+        -12.722,
+        1.168,
+        1.05,
+        1,
+        0,
+        -9.753,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.382,
+        -12.752,
+        1.157,
+        1.055,
+        1,
+        0,
+        -2.285,
+        -7.836,
+        1.372,
+        1.372,
+        0.259,
+        0.966,
+        1.879,
+        -7.836,
+        1.372,
+        1.372,
+        0.966,
+        0.259,
+        -2.437,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        1.932,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        9.348,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.285,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0,
+        -9.709,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0
+       ],
+       "bounds": [
+        -15.8,
+        12.8,
+        -16.2,
+        16.8
+       ],
+       "gridKey": "aimrush2:xa5kqw"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        0.4,
+        0.9
+       ],
+       "mode": "never"
+      }
+     ],
+     "health": 150
+    },
+    {
+     "id": "actor-4",
+     "name": "Hunter 0",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "jett",
+      "weapon": "vandal"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "replay",
+       "live": 2,
+       "hz": 30,
+       "frames": [
+        -10.16,
+        0,
+        15.74,
+        0,
+        0,
+        0
+       ],
+       "playback": "once",
+       "speed": 1,
+       "randomStart": false,
+       "fireWhen": "sees",
+       "hold": "stop",
+       "runSpeed": 5.4,
+       "holdRange": 9,
+       "jiggle": 0,
+       "closeRange": 2.5,
+       "fight": 2,
+       "peekFrom": {
+        "x": -0.41,
+        "z": -12.2
+       },
+       "peekDir": {
+        "x": 0,
+        "z": 1
+       },
+       "peekDist": 5,
+       "solids": [
+        -9.804,
+        -12.722,
+        1.168,
+        1.05,
+        1,
+        0,
+        -9.753,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.382,
+        -12.752,
+        1.157,
+        1.055,
+        1,
+        0,
+        -2.285,
+        -7.836,
+        1.372,
+        1.372,
+        0.259,
+        0.966,
+        1.879,
+        -7.836,
+        1.372,
+        1.372,
+        0.966,
+        0.259,
+        -2.437,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        1.932,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        9.348,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.285,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0,
+        -9.709,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0
+       ],
+       "bounds": [
+        -15.8,
+        12.8,
+        -16.2,
+        16.8
+       ],
+       "gridKey": "aimrush2:xa5kqw"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        0.4,
+        0.9
+       ],
+       "mode": "never"
+      }
+     ],
+     "health": 150
+    },
+    {
+     "id": "actor-5",
+     "name": "Hunter 0",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "sova",
+      "weapon": "phantom"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "replay",
+       "live": 2,
+       "hz": 30,
+       "frames": [
+        -3.25,
+        0,
+        12.59,
+        0,
+        0,
+        0
+       ],
+       "playback": "once",
+       "speed": 1,
+       "randomStart": false,
+       "fireWhen": "sees",
+       "hold": "stop",
+       "runSpeed": 5.4,
+       "holdRange": 9,
+       "jiggle": 0,
+       "closeRange": 2.5,
+       "fight": 2,
+       "peekFrom": {
+        "x": -0.41,
+        "z": -12.2
+       },
+       "peekDir": {
+        "x": 0,
+        "z": 1
+       },
+       "peekDist": 5,
+       "solids": [
+        -9.804,
+        -12.722,
+        1.168,
+        1.05,
+        1,
+        0,
+        -9.753,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.382,
+        -12.752,
+        1.157,
+        1.055,
+        1,
+        0,
+        -2.285,
+        -7.836,
+        1.372,
+        1.372,
+        0.259,
+        0.966,
+        1.879,
+        -7.836,
+        1.372,
+        1.372,
+        0.966,
+        0.259,
+        -2.437,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        1.932,
+        9.353,
+        1.527,
+        0.95,
+        1,
+        0,
+        9.348,
+        13.297,
+        1.219,
+        1.219,
+        1,
+        0,
+        9.285,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0,
+        -9.709,
+        -12.418,
+        0.866,
+        0.509,
+        1,
+        0
+       ],
+       "bounds": [
+        -15.8,
+        12.8,
+        -16.2,
+        16.8
+       ],
+       "gridKey": "aimrush2:xa5kqw"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.6,
+        0.75
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 5.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        0.4,
+        0.9
+       ],
+       "mode": "never"
+      }
+     ],
+     "health": 150
+    }
+   ],
+   "rules": {
+    "duration": 300,
+    "scoring": "clicking",
+    "weapon": "vandal",
+    "playerMovable": true,
+    "fireMode": "hold",
+    "playerDeath": "endRound"
+   },
+   "dispatchers": [
+    {
+     "id": "dispatcher-1",
+     "name": "Hunter 0",
+     "routes": [
+      {
+       "templateId": "actor-1",
+       "streak": [
+        1,
+        1
+       ],
+       "at": {
+        "x": 8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       "point": true
+      }
+     ],
+     "order": "sequence",
+     "maxAlive": 1,
+     "interval": [
+      0,
+      0
+     ],
+     "faceTarget": true,
+     "wave": true,
+     "safeSpawn": {
+      "spots": [
+       {
+        "x": 8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": -2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": 10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 0,
+        "y": 0,
+        "z": 7.61
+       },
+       {
+        "x": -8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -0.41,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": 2.44,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -9.75,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 8.94,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 3.46,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -4.47,
+        "y": 0,
+        "z": -12.2
+       }
+      ],
+      "min": 12
+     }
+    },
+    {
+     "id": "dispatcher-2",
+     "name": "Hunter 0",
+     "routes": [
+      {
+       "templateId": "actor-2",
+       "streak": [
+        1,
+        1
+       ],
+       "at": {
+        "x": 10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       "point": true
+      }
+     ],
+     "order": "sequence",
+     "maxAlive": 1,
+     "interval": [
+      0,
+      0
+     ],
+     "faceTarget": true,
+     "wave": true,
+     "safeSpawn": {
+      "spots": [
+       {
+        "x": 8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": -2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": 10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 0,
+        "y": 0,
+        "z": 7.61
+       },
+       {
+        "x": -8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -0.41,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": 2.44,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -9.75,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 8.94,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 3.46,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -4.47,
+        "y": 0,
+        "z": -12.2
+       }
+      ],
+      "min": 12
+     }
+    },
+    {
+     "id": "dispatcher-3",
+     "name": "Hunter 0",
+     "routes": [
+      {
+       "templateId": "actor-3",
+       "streak": [
+        1,
+        1
+       ],
+       "at": {
+        "x": -8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       "point": true
+      }
+     ],
+     "order": "sequence",
+     "maxAlive": 1,
+     "interval": [
+      0,
+      0
+     ],
+     "faceTarget": true,
+     "wave": true,
+     "safeSpawn": {
+      "spots": [
+       {
+        "x": 8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": -2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": 10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 0,
+        "y": 0,
+        "z": 7.61
+       },
+       {
+        "x": -8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -0.41,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": 2.44,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -9.75,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 8.94,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 3.46,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -4.47,
+        "y": 0,
+        "z": -12.2
+       }
+      ],
+      "min": 12
+     }
+    },
+    {
+     "id": "dispatcher-4",
+     "name": "Hunter 0",
+     "routes": [
+      {
+       "templateId": "actor-4",
+       "streak": [
+        1,
+        1
+       ],
+       "at": {
+        "x": -10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       "point": true
+      }
+     ],
+     "order": "sequence",
+     "maxAlive": 1,
+     "interval": [
+      0,
+      0
+     ],
+     "faceTarget": true,
+     "wave": true,
+     "safeSpawn": {
+      "spots": [
+       {
+        "x": 8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": -2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": 10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 0,
+        "y": 0,
+        "z": 7.61
+       },
+       {
+        "x": -8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -0.41,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": 2.44,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -9.75,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 8.94,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 3.46,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -4.47,
+        "y": 0,
+        "z": -12.2
+       }
+      ],
+      "min": 12
+     }
+    },
+    {
+     "id": "dispatcher-5",
+     "name": "Hunter 0",
+     "routes": [
+      {
+       "templateId": "actor-5",
+       "streak": [
+        1,
+        1
+       ],
+       "at": {
+        "x": -3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       "point": true
+      }
+     ],
+     "order": "sequence",
+     "maxAlive": 1,
+     "interval": [
+      0,
+      0
+     ],
+     "faceTarget": true,
+     "wave": true,
+     "safeSpawn": {
+      "spots": [
+       {
+        "x": 8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": -2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": 10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 0,
+        "y": 0,
+        "z": 7.61
+       },
+       {
+        "x": -8.13,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 2.03,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -10.16,
+        "y": 0,
+        "z": 15.74
+       },
+       {
+        "x": 3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": 12.59
+       },
+       {
+        "x": -0.41,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": 2.44,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -3.25,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -9.75,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 8.94,
+        "y": 0,
+        "z": -15.15
+       },
+       {
+        "x": 3.46,
+        "y": 0,
+        "z": -12.2
+       },
+       {
+        "x": -4.47,
+        "y": 0,
+        "z": -12.2
+       }
+      ],
+      "min": 12
+     }
+    }
+   ],
+   "waves": {
+    "order": "sequence",
+    "first": 1,
+    "gap": [
+     2,
+     2
+    ],
+    "limit": 0,
+    "count": 0,
+    "hp": true,
+    "ammo": true,
+    "total": 1,
+    "plans": [
+     {
+      "name": "Round · group 1",
+      "w": 1,
+      "g": 1,
+      "gs": 1,
+      "pl": 1,
+      "pls": 1,
+      "weight": 1,
+      "gap": 2,
+      "refill": true,
+      "bots": [
+       {
+        "d": "dispatcher-1",
+        "at": 0
+       },
+       {
+        "d": "dispatcher-2",
+        "at": 0
+       },
+       {
+        "d": "dispatcher-3",
+        "at": 0
+       },
+       {
+        "d": "dispatcher-4",
+        "at": 0
+       },
+       {
+        "d": "dispatcher-5",
+        "at": 0
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

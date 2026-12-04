@@ -1,0 +1,173 @@
+/* workshop-layout-v1 (3 Dec 2026): Community Workshop "featured + shelves" (workshop-layout.js). */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-stage {
+  height: auto !important; min-height: 0 !important; overflow: visible !important; border-bottom: 0 !important;
+  display: block !important; padding: 0 0 6px !important;
+}
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-stage::before,
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-stage::after { display: none !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-stage > :is(.pw-slide, .pw-st-agent, .pw-pick, .es-howto) { display: none !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-stage > .pw-head { position: relative !important; inset: auto !important; padding: 18px clamp(24px, 5cqi, 72px) 0 !important; box-sizing: border-box; }
+
+/* One search box: the Enter code box, wider, without GO */
+html.es-wl[data-aim-local]:not(#es) body .pw-head .es-code-box { width: clamp(220px, 22vw, 320px); }
+html.es-wl[data-aim-local]:not(#es) body .pw-head .es-code-box input { width: 100% !important; text-transform: none !important; letter-spacing: normal !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw-head .es-code-box > button { display: none !important; }
+
+/* Drill of the week */
+html.es-wl body .es-wl-hero {
+  /* covers are 640x360: the picture keeps 16:9 at the banner's height (at most ~530px wide), so it is never stretched */
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) clamp(240px, 24%, 360px); height: clamp(230px, 30vh, 300px);
+  margin: 14px clamp(24px, 5cqi, 72px) 0; background: #11151c; border: 1px solid #232833;
+}
+html.es-wl body .es-wl-hero[hidden] { display: none; }
+html.es-wl body .es-wl-pic { position: relative; height: 100%; aspect-ratio: 16 / 9; min-width: 0; background: #1a1f28 center / cover no-repeat; cursor: pointer; }
+html.es-wl body .es-wl-pic.is-blank { background: linear-gradient(135deg, #2a2418, #161a22 60%); }
+html.es-wl body .es-wl-tag {
+  position: absolute; left: 10px; top: 10px; padding: 3px 8px; background: var(--es-red, #ff4655); color: #fff;
+  font: 800 11px var(--es-head); letter-spacing: .08em; text-transform: uppercase;
+}
+html.es-wl body .es-wl-txt { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: clamp(16px, 2vw, 28px) clamp(18px, 2vw, 30px); }
+html.es-wl body .es-wl-eyebrow { color: var(--es-red, #ff4655); font: 800 12px var(--es-head); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.es-wl body .es-wl-txt h2 {
+  margin: 0 !important; color: #fff !important; font: 900 clamp(22px, 2vw, 34px)/1.05 var(--es-head) !important; text-transform: uppercase;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+html.es-wl body .es-wl-desc { margin: 0; color: #c9ccd2; font: 600 14px/1.45 var(--es-head); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+html.es-wl body .es-wl-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: #8b919d; font: 600 13px var(--es-head); }
+html.es-wl body .es-wl-acts { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html.es-wl body .es-wl-btn {
+  height: 38px; padding: 0 16px !important; border: 0 !important; border-radius: 0 !important; cursor: pointer;
+  background: #171b23 !important; box-shadow: inset 0 0 0 1px #2d3340 !important; color: #fff !important;
+  font: 800 13px var(--es-head) !important; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+html.es-wl body .es-wl-btn.is-red { background: var(--es-red, #ff4655) !important; box-shadow: none !important; }
+html.es-wl body .es-wl-btn.is-on { box-shadow: inset 0 0 0 1px var(--es-red, #ff4655) !important; }
+html.es-wl body .es-wl-btn:hover { filter: brightness(1.12); }
+html.es-wl body .es-wl-btn:disabled { opacity: .6; cursor: progress; }
+html.es-wl body .es-wl-likes { color: #8b919d; font: 700 13px var(--es-head); }
+html.es-wl body .es-wl-likes::before { content: "\2665  "; color: var(--es-red, #ff4655); }
+
+/* hero-board-v1: top 3 + your best, right side of the banner */
+html.es-wl body .es-wl-board { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: clamp(16px, 2vw, 26px) clamp(16px, 1.6vw, 24px); border-left: 1px solid #232833; }
+html.es-wl body .es-wl-board[hidden] { display: none; }
+html.es-wl body .es-wl-board header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #29323e; }
+html.es-wl body .es-wl-board header b { color: #fff; font: 800 13px var(--es-head); letter-spacing: .08em; text-transform: uppercase; }
+html.es-wl body .es-wl-bcount { color: #6b7280; font: 600 12px var(--es-head); white-space: nowrap; }
+html.es-wl body .es-wl-board ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+html.es-wl body .es-wl-brow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: clamp(30px, 4vh, 38px); padding: 0 10px; background: #171b23; font: 700 13px var(--es-head); color: #c9ccd2; }
+html.es-wl body .es-wl-brow em { font-style: normal; color: #8b919d; font-weight: 800; }
+html.es-wl body .es-wl-brow.is-top1 em { color: #f5b941; }
+html.es-wl body .es-wl-brow.is-top2 em { color: #c9d1dc; }
+html.es-wl body .es-wl-brow.is-top3 em { color: #d08a5a; }
+html.es-wl body .es-wl-brow span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+html.es-wl body .es-wl-brow strong { color: #fff; font-weight: 800; }
+html.es-wl body .es-wl-brow.is-me { box-shadow: inset 2px 0 0 var(--es-red, #ff4655); }
+html.es-wl body .es-wl-brow.is-open span, html.es-wl body .es-wl-brow.is-open strong { color: #5b6270; }
+html.es-wl body .es-wl-bme { margin: auto 0 0 !important; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: #8b919d; font: 600 12px/1.35 var(--es-head); }
+html.es-wl body .es-wl-bme b { color: var(--es-red, #ff4655); font-size: 14px; font-weight: 800; }
+html.es-wl body .es-wl-bme small { flex-basis: 100%; color: #6b7280; font-size: 12px; }
+
+/* Map chips */
+html.es-wl body .es-wl-maps { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px clamp(24px, 5cqi, 72px) 0; }
+html.es-wl body .es-wl-chip {
+  display: inline-flex; align-items: baseline; gap: 6px; height: 34px; padding: 0 12px !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: inset 0 0 0 1px #2d3340 !important; color: #c9ccd2 !important; cursor: pointer;
+  font: 700 13px/34px var(--es-head) !important; white-space: nowrap;
+}
+html.es-wl body .es-wl-chip em { font-style: normal; color: #6b7280; font-weight: 600; }
+html.es-wl body .es-wl-chip:hover { color: #fff !important; }
+html.es-wl body .es-wl-chip.is-on { background: rgba(255, 70, 85, .13) !important; box-shadow: inset 0 0 0 1px var(--es-red, #ff4655) !important; color: #fff !important; }
+
+/* The grid's own map dropdown: the chips do its job */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-all .pw-filters > .pw-drop:not(.es-sort-wrap) { display: none !important; }
+/* and the grid's own search box: the header search does its job */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-all .pw-filters > .pw-find { display: none !important; }
+
+/* Facts line on cards */
+html.es-wl body .pw-card .es-wl-cf { margin-top: 2px; color: #8b919d; font: 600 12px var(--es-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* card-poster-v1 (user pick A "clean poster"): picture with only a map tag and one badge on it; under it the title,
+   the creator + likes, and the facts. No code, sideways map name, difficulty pips or red bottom bar. Play and the
+   bookmark show on hover (a bookmarked card keeps its bookmark). Red outline on hover. */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card {
+  background: #141922 !important; border-bottom: 0 !important; box-shadow: inset 0 0 0 1px #232a35 !important;
+  transition: box-shadow .15s ease !important; height: 312px !important; min-height: 0 !important;
+}
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1px var(--es-red, #ff4655) !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card::after { display: none !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-cv { clip-path: none !important; inset: 1px 1px auto 1px !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card :is(.pw-card-no, .pw-card-vmap, .pw-card-dl, .pw-card-kd, .pw-card-pl) { display: none !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card :is(.es-wl-map, .pw-card-badge) {
+  position: absolute !important; top: 9px !important; z-index: 2; padding: 3px 7px !important; background: rgba(0, 0, 0, .62) !important;
+  color: #fff !important; font: 800 11px/14px var(--es-head) !important; letter-spacing: .06em !important; text-transform: uppercase;
+  white-space: nowrap; max-width: calc(50% - 14px); overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .es-wl-map { left: 9px; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-badge { right: 9px !important; left: auto !important; text-transform: none; letter-spacing: .02em !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-badge.is-best { color: #f5b941 !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-badge[data-role="pw-card-fresh"] { background: var(--es-red, #ff4655) !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-heart:not(.is-on) { opacity: 0; transition: opacity .15s; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card:is(:hover, :focus-within) .pw-card-heart { opacity: 1; }
+/* the card is 338px with a 190px picture; the text starts right under it (the hidden map line left a gap) */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-info { display: flex !important; flex-direction: column !important; gap: 5px !important; top: 204px !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-info h4 { min-height: 0 !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-info h4 { order: 1; margin: 0 !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .pw-card-ln { order: 2; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .es-wl-cf { order: 3; margin: 0; }
+
+/* coach-v1: gold check by a verified coach's name, and a plain "Coach picks" shelf (one row, like the others) */
+html.es-wl body .es-wl-check { display: inline-flex; vertical-align: -2px; margin-left: 5px; flex: none; }
+html.es-wl body .es-wl-check svg { display: block; }
+html.es-wl body .es-wl-coaches { display: flex; flex-direction: column; gap: 26px; margin: 30px clamp(24px, 5cqi, 72px) 0; }
+html.es-wl body .es-wl-coach-head { display: flex; align-items: baseline; gap: 14px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid #29323e; }
+html.es-wl body .es-wl-coach-head h3 { margin: 0 !important; color: #fff !important; font: 900 26px var(--es-head) !important; text-transform: uppercase; white-space: nowrap; }
+html.es-wl body .es-wl-coach-by { display: inline-flex; align-items: center; min-width: 0; color: #8b919d; font: 600 14px var(--es-head); white-space: nowrap; }
+html.es-wl body .es-wl-coach-by b { margin-left: 4px; color: #c9ccd2; overflow: hidden; text-overflow: ellipsis; }
+html.es-wl body :is(.es-wl-coach-add, .es-wl-coach-more) {
+  align-self: center; flex: none; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: inset 0 0 0 1px #2d3340 !important;
+  color: #c9ccd2 !important; font: 700 12px var(--es-head) !important; letter-spacing: .06em; text-transform: uppercase; padding: 8px 12px !important; cursor: pointer; white-space: nowrap;
+}
+html.es-wl body .es-wl-coach-more { margin-left: auto; box-shadow: none !important; color: #8b919d !important; }
+html.es-wl body .es-wl-coach-head h3 + .es-wl-coach-by + .es-wl-coach-add { margin-left: auto; }
+html.es-wl body :is(.es-wl-coach-add, .es-wl-coach-more):hover { color: #fff !important; }
+html.es-wl body .es-wl-coach-add:disabled { opacity: .6; cursor: progress; }
+/* one row: as many cards as fit, the rest wait behind See all */
+html.es-wl body .es-wl-coach-track { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); grid-auto-rows: 312px; gap: 0 16px; max-height: 312px; overflow: hidden; }
+html.es-wl[data-aim-local]:not(#es) body .pw .es-wl-coach-track .pw-card { position: relative !important; width: auto !important; margin: 0 !important; cursor: pointer; }
+html.es-wl body .pw.es-wl-narrow .es-wl-coaches { display: none; }
+
+/* Made a drill? */
+html.es-wl body .es-wl-make {
+  display: flex; align-items: center; gap: 16px; margin: 22px clamp(24px, 5cqi, 72px) 6px; padding: 12px 16px;
+  background: #11151c; border: 1px solid #232833; font: 600 14px var(--es-head); color: #8b919d;
+}
+html.es-wl body .es-wl-make b { color: #fff; white-space: nowrap; }
+html.es-wl body .es-wl-make span { flex: 1; min-width: 0; }
+
+/* Shelves fit the page width: their grid column grew to fit 8 cards (2142px in a 1910px page) and the page scrolled sideways */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-shelves { grid-template-columns: minmax(0, 1fr) !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw :is(.pw-shelf, .pw-shelf-body) { min-width: 0 !important; max-width: 100% !important; }
+
+/* page-bg-v1 (user pick C, "stay in place"): fine grid + two red slashes painted on the page's scroller itself.
+   A scroller's own background does not move with its content, so the cards slide over it with no repaint and no
+   fixed layer or filter. The page's sections go see-through so it shows. */
+html.es-wl[data-aim-local]:not(#es) body .hall-board-body:has(> section.pw) {
+  background:
+    linear-gradient(115deg, transparent 64%, rgba(255, 70, 85, .08) 64%, rgba(255, 70, 85, .08) 70%, transparent 70%,
+      transparent 73%, rgba(255, 70, 85, .05) 73%, rgba(255, 70, 85, .05) 75%, transparent 75%),
+    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px) 0 0 / 32px 32px,
+    #0b0f15 !important;
+}
+html.es-wl[data-aim-local]:not(#es) body .hall-board-body > section.pw,
+html.es-wl[data-aim-local]:not(#es) body .pw :is(.pw-stage, .pw-shelves, .pw-all) { background: transparent !important; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-all .pw-filters { background: rgba(13, 16, 22, .82) !important; }
+
+/* A map or a search: only the filtered grid */
+html.es-wl body .pw.es-wl-narrow > :is(.pw-shelves, .es-wl-make) { display: none !important; }
+html.es-wl body .pw.es-wl-narrow .es-wl-hero { display: none; }
+
+/* tab-hiccup-v1 (3 Dec 2026): switching to the Community Workshop froze the game for ~400 ms, most of it laying out
+   every shelf page (24 pages, ~120 cards; "New releases" alone ~3,800 elements) though only one page per shelf is
+   visible. Pages out of view are now skipped until they scroll in; 312px = the poster card height (card-poster-v1). */
+html.es-wl[data-aim-local] .pw-shelf-page { content-visibility: auto; contain-intrinsic-block-size: auto 312px; }

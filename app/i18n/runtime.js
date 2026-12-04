@@ -107,7 +107,9 @@
     const out = [];
     for (const part of parts) {
       // Already translated (the game sometimes adds a sentence to text shown earlier).
-      if (!LETTERS.test(part)) { out.push(part); continue; }
+      // A part in Korean / Japanese / Chinese counts as translated even with a Latin word in it
+      // ("…bot 会还击。" in zh card text).
+      if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯]/.test(part)) { out.push(part); continue; }
       const t = lookup(part);
       if (t === null) return null;
       out.push(t);

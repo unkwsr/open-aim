@@ -22,6 +22,7 @@ export function installWorkerDOM(canvas,size,send,hostRequest,initialStorage){
  class ImageElement extends Element{
   constructor(){super('img');this.width=this.height=this.naturalWidth=this.naturalHeight=0;this.complete=false;this._src='';}
   set src(value){this._src=new URL(value,location.origin).href;this.complete=false;nativeFetch(this._src).then(r=>{if(!r.ok)throw Error('Image '+r.status+': '+this._src);return r.blob()}).then(async blob=>{
+   /* native-render-v3: keep the file so the Godot display gets the original bytes (native-link.mjs) */if(globalThis.__aimNativeRenderOn===true)this.__blob=blob;
    const options={premultiplyAlpha:'none',colorSpaceConversion:'none'};[this.__bitmap,this.__flipped]=await Promise.all([nativeBitmap(blob,options),nativeBitmap(blob,{...options,imageOrientation:'flipY'})]);this.width=this.naturalWidth=this.__bitmap.width;this.height=this.naturalHeight=this.__bitmap.height;this.complete=true;this.dispatchEvent(event('load'));this.onload?.(event('load'));
   }).catch(error=>{this.dispatchEvent(event('error'));this.onerror?.(error);console.warn(error)});}
   get src(){return this._src}get currentSrc(){return this._src}decode(){return this.complete?Promise.resolve():new Promise((resolve,reject)=>{this.addEventListener('load',resolve,{once:true});this.addEventListener('error',reject,{once:true})})}

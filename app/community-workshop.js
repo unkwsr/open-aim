@@ -14,12 +14,90 @@
   async function checkIdentity() {
     if (checking) return;
     checking = true;
-    try { identity = (await api.status()).user || null; }
+    try { const status = await api.status(); identity = status.user ? { ...status.user, offline: !!status.offline } : null; }
     catch { identity = null; }
     checking = false;
     sync();
+    autoPictures();
   }
 
+  // workshop-idle-v1 (22 Nov 2026): a drill started from the workshop plays on top of the workshop page. Its watcher
+  // used to rescan every drill card on each page change (about 120 a second from the scope overlay during a round) and
+  // re-download the drill list every 20 s (D1 reads for every player). While a round is on screen it now does nothing;
+  // likes refresh at most every 3 minutes, only while the page is showing.
+  const LIKES_REFRESH_MS = 180000;
+  function playing() {
+    return !!document.pointerLockElement || !!document.querySelector(".al-trainer-shell.al-session-active");
+  }
+
+  // publish-cover-v1: card pictures for published drills that have none (made like on Publish, studio/card-picture.js:
+  // the real map cut at head height, bots, routes) saved as their cover with the moderator route. Each map's pictures
+  // are made in a hidden frame thrown away afterwards: the game's map loader keeps every map it loaded, so one page
+  // making all of them would hold gigabytes. Never works during a round (waits until it is over).
+  const pictureFrame = () => new Promise((resolve, reject) => {
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:16px;height:16px;border:0;visibility:hidden";
+    frame.setAttribute("aria-hidden", "true");
+    frame.src = "/studio/card-picture-frame.html";
+    let tries = 0;
+    const ready = () => {
+      if (frame.contentWindow && typeof frame.contentWindow.makeCardPicture === "function") resolve(frame);
+      else if (++tries > 100) { frame.remove(); reject(new Error("The picture maker could not be loaded.")); }
+      else setTimeout(ready, 100);
+    };
+    frame.onload = ready;
+    document.body.append(frame);
+  });
+  const notDuringRound = async (run) => { while (playing() && !run.stop) await new Promise((r) => setTimeout(r, 5000)); };
+  let picturesRun = null; // the one batch running (button or background), { stop, done, failed, total }
+  async function makeMissingPictures(missing, step = () => {}) {
+    if (picturesRun) return picturesRun;
+    const run = picturesRun = { stop: false, done: 0, failed: 0, total: missing.length };
+    const todo = missing.slice().sort((a, b) => String(a.item.mapId || "").localeCompare(String(b.item.mapId || "")));
+    let frame = null, frameMap;
+    try {
+      for (const entry of todo) {
+        await notDuringRound(run);
+        if (run.stop) break;
+        step(run, entry);
+        try {
+          const map = entry.item.mapId || "";
+          if (frame && frameMap !== map) { frame.remove(); frame = null; }
+          if (!frame) { frame = await pictureFrame(); frameMap = map; }
+          const made = await frame.contentWindow.makeCardPicture(entry.shareCode, entry.item.version || 1);
+          await notDuringRound(run); // the upload can wait for the round too
+          if (run.stop) break;
+          const result = await api.setCover(entry.shareCode, made.image, "image/jpeg");
+          if (result?.coverVersion) entry.item.coverVersion = result.coverVersion;
+          run.done++;
+        } catch (error) { console.warn("Card picture", entry.shareCode, error); run.failed++; }
+      }
+    } finally {
+      if (frame) frame.remove();
+      picturesRun = null;
+    }
+    return run;
+  }
+  // Background: when the moderator is signed in, the game makes missing pictures by itself, at most once every
+  // 6 hours, starting a minute after the game opens. Players who are not the moderator never ask for the list.
+  const AUTO_PICTURES_KEY = "aim-auto-pictures-at", AUTO_PICTURES_EVERY = 6 * 3600 * 1000;
+  let autoPicturesQueued = false;
+  function autoPictures() {
+    if (autoPicturesQueued || !identity?.moderator || identity.offline || typeof api.published !== "function") return;
+    if (Date.now() - (Number(localStorage.getItem(AUTO_PICTURES_KEY)) || 0) < AUTO_PICTURES_EVERY) return;
+    autoPicturesQueued = true;
+    setTimeout(async () => {
+      try {
+        localStorage.setItem(AUTO_PICTURES_KEY, String(Date.now()));
+        const result = await api.published();
+        const missing = (result?.data || []).filter((entry) => entry && entry.item && !entry.item.coverVersion);
+        if (!missing.length) return;
+        const run = await makeMissingPictures(missing);
+        console.log(`Card pictures: made ${run.done} of ${run.total}${run.failed ? `, ${run.failed} could not be made` : ""}.`);
+        if (run.done && api.refresh) api.refresh().catch(() => {}); // next list read shows them
+      } catch (error) { console.warn("Card pictures:", error); }
+    }, 60000);
+  }
   function active() {
     return [...document.querySelectorAll(".hall-tab")].some((tab) =>
       tab.classList.contains("is-active") && /community workshop/i.test(tab.textContent));
@@ -373,7 +451,7 @@
 
   // Map ids as the uploads store them, with the names players know (same list as studio/drill.js MAPS).
   const MAP_NAMES = { ascent: "Ascent", bonsai: "Split", triad: "Haven", plummet: "Summit", jam: "Lotus",
-    infinity: "Abyss", rook: "Corrode", duality: "Bind", juliett: "Sunset", pitt: "Pearl", port: "Icebox" };
+    infinity: "Abyss", rook: "Corrode", duality: "Bind", juliett: "Sunset", pitt: "Pearl", port: "Icebox", canyon: "Fracture" };
   const mapName = (id) => id ? MAP_NAMES[id] || id : "Training range";
   // Uploads this moderator has opened with PLAY, kept on this computer (PLAY reloads the page).
   const PLAYED_KEY = "workshop-review-played";
@@ -674,6 +752,17 @@
           paint();
           message(panel, hidden ? "Hidden. Players no longer see it." : "Visible to players again.");
         }, parts.actions);
+        // coach-v1: mark the drill's author as a verified coach (all their drills, and later ones, get the gold check).
+        const coach = button(entry.item.coach ? "UNMARK COACH" : "MARK COACH", async () => {
+          const on = !entry.item.coach;
+          const who = entry.item.authorNickname ? `"${entry.item.authorNickname}"` : "this creator";
+          const result = await api.moderate(entry.shareCode, on ? "coach" : "uncoach");
+          for (const other of entries) if (other.authorId && other.authorId === entry.authorId) other.item.coach = on;
+          entry.item.coach = on;
+          coach.textContent = on ? "UNMARK COACH" : "MARK COACH";
+          message(panel, on ? `${who} is a verified coach now (${result?.drills || 0} drill(s) marked).` : `${who} is no longer marked as coach.`);
+          render();
+        }, parts.actions, "is-quiet");
         play(entry, parts, false);
         remove(entry, parts);
         banOrUnban(entry, parts);
@@ -733,7 +822,7 @@
     // Filter chips (one per map, one per author) and the sort menu, with counts.
     const paintTools = () => {
       tools.replaceChildren();
-      if (entries.length < 2) return;
+      if (entries.length < 2) { if (current === "published" && entries.length) tools.append(picturesButton()); return; }
       const chips = (label, key, options) => {
         if (options.length < 2) { filter[key] = "all"; return; }
         if (filter[key] !== "all" && !options.some(([value]) => value === filter[key])) filter[key] = "all";
@@ -773,6 +862,29 @@
       select.onchange = () => { filter.sort = select.value; render(); };
       sort.append(select);
       tools.append(sort);
+      if (current === "published") tools.append(picturesButton());
+    };
+
+    // publish-cover-v1: drills published before the Studio made card pictures get one here (makeMissingPictures).
+    // Drills that already have a picture (the creator's or an earlier one) are left alone.
+    const picturesButton = () => {
+      const missing = entries.filter((entry) => !entry.item.coverVersion);
+      const b = el("button", missing.length ? "is-primary" : null, picturesRun ? "STOP MAKING PICTURES" : `MAKE 3D PICTURES (${missing.length} WITHOUT ONE)`);
+      b.type = "button";
+      b.disabled = !picturesRun && !missing.length;
+      b.title = "Draw a card picture for every published drill that has none and save it as its cover";
+      b.onclick = async () => {
+        if (picturesRun) { picturesRun.stop = true; return; }
+        const pending = makeMissingPictures(missing, (run, entry) => {
+          if (scrim.isConnected) message(panel, `Making pictures: ${run.done + run.failed + 1} of ${run.total} ("${entry.item.name}")…`);
+        });
+        paintTools();
+        const run = await pending;
+        if (!scrim.isConnected) return;
+        render(); paintTools();
+        message(panel, `${run.stop ? "Stopped. " : ""}Made ${run.done} picture${run.done === 1 ? "" : "s"}${run.failed ? `, ${run.failed} could not be made` : ""}. Players see them once their list refreshes.`);
+      };
+      return b;
     };
 
     const sources = {
@@ -834,7 +946,7 @@
   const LIKE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11v9H4v-9z"/><path d="M7 11l4-7c1.7 0 2.6 1.2 2.2 2.8L12.5 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/></svg>';
   let cardLikes = { at: 0, promise: null, byPrefix: null };
   function loadCardLikes(force) {
-    if (!force && cardLikes.promise && Date.now() - cardLikes.at < 20000) return cardLikes.promise;
+    if (!force && cardLikes.promise && Date.now() - cardLikes.at < LIKES_REFRESH_MS) return cardLikes.promise;
     const promise = fetch("/prod-api/api/v1/public/val/aimlab/pw/items?pageNum=1&pageSize=100&sort=LATEST")
       .then((response) => response.json())
       .then((value) => {
@@ -844,6 +956,9 @@
           byPrefix[prefix] = prefix in byPrefix ? null : { code: item.code, likes: Number(item.favorites) || 0 };
         }
         cardLikes.byPrefix = byPrefix;
+        // workshop-3d-v1: the same list tells workshop-3d-covers.js which drill each card is (no extra download).
+        window.__aimWorkshopItems = value?.data?.list || [];
+        window.dispatchEvent(new Event("aim-workshop-items"));
         syncCardLikes();
         return byPrefix;
       })
@@ -859,7 +974,7 @@
   function syncCardLikes() {
     const cards = document.querySelectorAll(".pw-card");
     if (!cards.length) return;
-    if (!cardLikes.byPrefix || Date.now() - cardLikes.at > 20000) loadCardLikes(false);
+    if ((!cardLikes.byPrefix || Date.now() - cardLikes.at > LIKES_REFRESH_MS) && !playing() && !document.hidden) loadCardLikes(false);
     if (!cardLikes.byPrefix) return;
     for (const card of cards) {
       const printed = /NO\.([0-9A-F]{6})/.exec(card.querySelector(".pw-card-no")?.textContent || "");
@@ -969,6 +1084,45 @@
     if (/defender/i.test(raw)) return "Defender spawn";
     return raw.replace(/^ShooterTeamStart_?/i, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
   }
+  // workshop-download-v1 (3 Dec 2026): Download keeps the drill on this computer. It then shows in VALORANT Training
+  // (map "My scenarios"), plays without asking the workshop service, and can go in a playlist. Click again to remove it.
+  let downloaded = null; // Set of codes, read once
+  const loadDownloads = () => (downloaded ? Promise.resolve(downloaded) : api.downloads().then((list) => (downloaded = new Set(list))).catch(() => (downloaded = new Set())));
+  if (api?.downloads) loadDownloads();
+  const DL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  function downloadButton(code) {
+    code = String(code).toLowerCase();
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pw-gbtn es-act-dl";
+    b.innerHTML = DL_ICON + "<span>Download</span>";
+    const paint = (busy) => {
+      const on = !!downloaded?.has(code);
+      b.classList.toggle("is-on", on);
+      b.classList.toggle("is-busy", !!busy);
+      b.setAttribute("aria-pressed", String(on));
+      b.lastElementChild.textContent = busy ? (on ? "Removing…" : "Downloading…") : on ? "Downloaded" : "Download";
+      b.title = on ? "On this computer: VALORANT Training › My scenarios, and in playlists. Click to remove it." : "Download to play it from VALORANT Training and add it to your playlists";
+    };
+    loadDownloads().then(() => paint(false));
+    paint(false);
+    b.onclick = async () => {
+      if (b.classList.contains("is-busy")) return;
+      const on = !downloaded?.has(code);
+      paint(true);
+      try {
+        await api.download(code, on);
+        await loadDownloads();
+        if (on) downloaded.add(code); else downloaded.delete(code);
+        paint(false);
+        window.dispatchEvent(new CustomEvent("aim-downloads-changed"));
+      } catch (error) {
+        paint(false);
+        scoreToast(reason(error, "The drill could not be downloaded."), false);
+      }
+    };
+    return b;
+  }
   const statNumber = (drawer, pattern) => {
     const node = [...drawer.querySelectorAll(".pw-meta .pw-stat")].find((span) => pattern.test(span.textContent));
     return node?.querySelector("b")?.textContent.trim() || "0";
@@ -995,6 +1149,7 @@
     paintSave();
     const share = drawer.querySelector(".es-share-main");
     acts.append(like, save);
+    if (api.download) acts.append(downloadButton(code));
     if (share) { acts.append(share); drawer.querySelector(".es-share")?.remove(); }
     drawer.append(acts);
     // Readable spawn name in the red line above the title.
@@ -1204,6 +1359,63 @@
     input.focus();
     input.select();
   }
+  // description-v1 (3 Dec 2026): the creator writes or changes the drill's description (empty clears it). The box takes the
+  // description's place in the panel; players see it here and, once downloaded, in VALORANT Training.
+  function startDescribe(drawer, code, moderator) {
+    if (drawer.querySelector(".es-desc-edit")) { drawer.querySelector(".es-desc-edit textarea")?.focus(); return; }
+    const body = drawer.querySelector(".pw-dr-body");
+    if (!body) return;
+    const shown = () => drawer.querySelector(".pw-dr-body > .pw-desc");
+    const box = document.createElement("div");
+    box.className = "es-desc-edit";
+    keepKeys(box);
+    const input = document.createElement("textarea");
+    input.maxLength = 500;
+    input.rows = 3;
+    input.placeholder = "What the drill trains and how to play it";
+    input.value = shown()?.textContent.trim() || "";
+    input.setAttribute("aria-label", "Drill description");
+    const save = Object.assign(document.createElement("button"), { type: "button", className: "es-title-save", textContent: "Save" });
+    const cancel = Object.assign(document.createElement("button"), { type: "button", className: "es-title-cancel", textContent: "Cancel" });
+    const count = () => input.value.length + " / 500 · Ctrl+Enter to save · Esc to cancel";
+    const hint = Object.assign(el2("small", count()), { className: "es-title-hint" });
+    const row = document.createElement("div");
+    row.append(save, cancel, hint);
+    box.append(input, row);
+    const close = () => { box.remove(); drawer.classList.remove("es-describing"); };
+    const submit = async () => {
+      const text = input.value.replace(/\s+/g, " ").trim();
+      if (/[<>]/.test(text)) { hint.textContent = "The description can't contain < or >."; hint.classList.add("is-bad"); input.focus(); return; }
+      if (text === (shown()?.textContent.trim() || "")) { close(); return; }
+      save.disabled = cancel.disabled = input.disabled = true;
+      hint.classList.remove("is-bad");
+      hint.textContent = "Saving…";
+      try {
+        const result = await editCall(code, "describe", text, moderator);
+        const now = result?.description ?? text;
+        let p = shown();
+        if (now) { if (!p) { p = document.createElement("p"); p.className = "pw-desc"; body.append(p); } p.textContent = now; }
+        else p?.remove();
+        close();
+        reloadShelves();
+      } catch (error) {
+        save.disabled = cancel.disabled = input.disabled = false;
+        hint.textContent = reason(error, "The description could not be saved.");
+        hint.classList.add("is-bad");
+        input.focus();
+      }
+    };
+    save.onclick = submit;
+    cancel.onclick = close;
+    input.addEventListener("input", () => { hint.classList.remove("is-bad"); hint.textContent = count(); });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
+      if (event.key === "Escape") { event.preventDefault(); close(); }
+    });
+    body.append(box);
+    drawer.classList.add("es-describing");
+    input.focus();
+  }
   function editMenu(drawer, code, moderator) {
     const acts = drawer.querySelector(".es-acts");
     if (!acts || acts.querySelector(".es-act-edit")) return;
@@ -1249,6 +1461,7 @@
       menu.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); shut(); button.focus(); } });
       menu.append(el2("h4", moderator ? "Moderator" : "Your drill"));
       menu.append(item("Rename", null, () => { shut(); startRename(drawer, code, moderator); }));
+      menu.append(item("Edit description", "Shown to players in the panel and in VALORANT Training", () => { shut(); startDescribe(drawer, code, moderator); }));
       menu.append(item("Change picture", "JPEG, PNG or WebP", () => {
         shut();
         chooseCover(savePicture, (error) => scoreToast(reason(error, "That file could not be read as a picture."), false));
@@ -1409,7 +1622,9 @@
   }
   window.addEventListener("aim-local-result", (event) => {
     const detail = event.detail, record = detail?.record;
-    if (detail?.source !== "pw" || !/^[a-f0-9]{16}$/i.test(record?.shareCode || "") || !api.submitScore) return;
+    // workshop-download-v1: a downloaded drill played from VALORANT Training (source "workshop") counts too
+    const fromDownload = detail?.source === "workshop" && !!downloaded?.has(String(record?.shareCode || "").toLowerCase());
+    if ((detail?.source !== "pw" && !fromDownload) || !/^[a-f0-9]{16}$/i.test(record?.shareCode || "") || !api.submitScore) return;
     if (!identity || detail.eligible !== true) return;
     const code = record.shareCode.toLowerCase();
     api.submitScore(code, record).then((data) => {
@@ -1420,6 +1635,7 @@
 
   api.onAuth(() => checkIdentity());
   window.__aimWatchPage?.((records) => {
+    if (playing()) return; // workshop-idle-v1
     syncSortMenu();
     syncDrawer();
     syncCardLikes();

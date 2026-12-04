@@ -23,7 +23,8 @@ const isRank = (id) => IDS.includes(id);
 
 const parseDoc = (scene) => (typeof scene.doc === "string" ? JSON.parse(scene.doc) : scene.doc);
 // Bots = the humanoid actors. Drills without any (target spheres on the range) get no rank picker.
-const bots = (doc) => (Array.isArray(doc && doc.actors) ? doc.actors.filter((a) => a && a.body && a.body.shape === "humanoid") : []);
+// Raze Intercept owns its rocket attack and retry loop; firearm ranks must not add rifle fire or end the round.
+const bots = (doc) => (doc?.rules?.razeIntercept ? [] : Array.isArray(doc && doc.actors) ? doc.actors.filter((a) => a && a.body && a.body.shape === "humanoid") : []);
 
 // The rank a drill has as it was made: the most common rank among its shooting bots, matched by reaction time
 // (and head aim); "off" when no bot shoots.
@@ -56,12 +57,14 @@ function shooter(id, old) {
 }
 
 // Every bot gets the rank's shooting ("off": none). Other behaviors are kept as they are.
-function applyRank(doc, id) {
+// own-silent-v1 (30 Nov 2026): keepSilent (your own Creator drill): bots you set to "Doesn't shoot" stay silent.
+function applyRank(doc, id, keepSilent = false) {
   const out = JSON.parse(JSON.stringify(doc));
   for (const a of bots(out)) {
     const list = a.behaviors || (a.behaviors = []);
     const at = list.findIndex((b) => b && b.kind === "shooter");
     const old = at >= 0 ? list[at] : null;
+    if (keepSilent && at < 0) continue;
     if (at >= 0) list.splice(at, 1);
     if (id !== "off") list.splice(at >= 0 ? at : list.length, 0, shooter(id, old));
   }
@@ -107,11 +110,15 @@ function rankRules(doc, id, holdSite, ownDrill = false) {
   if (ownDrill) return false;
   const rules = doc.rules || (doc.rules = {});
   const heal = IDS.indexOf(id) >= IDS.indexOf(holdSite ? HEAL_FROM_HOLD_SITE : HEAL_FROM);
-  const before = JSON.stringify([rules.playerDeath, rules.healOnKill, rules.healAmount]);
+  const before = JSON.stringify([rules.playerDeath, rules.healOnKill, rules.healAmount, rules.shieldOnKill, rules.shieldAmount]);
+  // iso-duel-death-v1 (29 Nov 2026, user: "keep duels going"): the ISO ULT duel card handles your death itself (a loss,
+  // the bot leaves, the next duel starts with full HP), so dying never ends that round.
+  if (rules.isoDuel) delete rules.playerDeath; else
   rules.playerDeath = "endRound";
   if (heal) rules.healOnKill = true; else delete rules.healOnKill;
   delete rules.healAmount; // main-page refill is always full HP
-  return JSON.stringify([rules.playerDeath, rules.healOnKill, rules.healAmount]) !== before;
+  delete rules.shieldOnKill; delete rules.shieldAmount; // refill-split-v1: ...and full shield (old healOnKill meaning)
+  return JSON.stringify([rules.playerDeath, rules.healOnKill, rules.healAmount, rules.shieldOnKill, rules.shieldAmount]) !== before;
 }
 
 // The scene sent to the game: the picked rank's shooting (if it differs from how the drill was made) and the
@@ -123,7 +130,7 @@ function sceneWithRank(scene, picked, holdSite = isHoldSite(scene), ownDrill = f
   if (!bots(doc).length) return scene;
   const made = defaultRank(doc);
   const id = isRank(picked) ? picked : made;
-  const next = id === made ? JSON.parse(JSON.stringify(doc)) : applyRank(doc, id);
+  const next = id === made ? JSON.parse(JSON.stringify(doc)) : applyRank(doc, id, ownDrill);
   if (!rankRules(next, id, holdSite, ownDrill) && id === made) return scene;
   const text = JSON.stringify(next);
   return {

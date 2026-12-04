@@ -13,30 +13,39 @@
  const potatoKey='aim-potato-v1',potatoPrevKey='aim-potato-prev-v1',potatoByPresetKey='aim-potato-by-preset-v1',cullKey='aim-map-culling-v1',uiKey='es-ui-mode';
  const lsGet=key=>{try{return localStorage.getItem(key)}catch{return null}},lsSet=(key,value)=>{try{value==null?localStorage.removeItem(key):localStorage.setItem(key,value)}catch{}};
  const potatoIsOn=()=>lsGet(potatoKey)==='on';
+ // map-merge-test-v1 (24 Nov 2026): temporary test switch, Ctrl+Shift+M toggles 'aim-map-merge-v1' (normal / wide map
+ // batches, site/local/map-performance-detail.mjs). Restart the game so the map is built again. No menu entry yet.
+ addEventListener('keydown',e=>{if(!(e.ctrlKey&&e.shiftKey&&e.code==='KeyM')||e.repeat||window.aimDesktop?.installed)return;e.preventDefault();
+  const wide=lsGet('aim-map-merge-v1')!=='wide';lsSet('aim-map-merge-v1',wide?'wide':null);window.__aimWorkerStorageEvent?.('aim-map-merge-v1');
+  const note=document.createElement('div');note.textContent='Map batches: '+(wide?'WIDE (test)':'normal')+' — restart the game to apply';
+  note.style.cssText='position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fbbf24;border:1px solid #fbbf24;padding:8px 14px;font:600 14px sans-serif;border-radius:6px;pointer-events:none';
+  document.body.append(note);setTimeout(()=>note.remove(),3500);},true);
  function setUiMode(mode){lsSet(uiKey,mode);document.documentElement.dataset.esUi=mode;for(const b of document.querySelectorAll('.es-ui-mode button')){const on=b.dataset.mode===mode;b.classList.toggle('is-active',on);b.setAttribute('aria-checked',String(on));}}
- function setPotato(on,{byPreset=false}={}){
-  const video=window.__aimVideoSettings;
+ // potato-split-v1 (24 Nov 2026): Potato graphics is now separate options (Map lamps, Anti-aliasing, Map culling,
+ // Interface, sun shadows). The Compatibility preset sets the weak-PC choices of those options; picking another preset
+ // puts back each one that is still as Compatibility left it (a choice the player changed afterwards stays).
+ const lampsKey='aim-map-lamps-v1',aaKey='aim-anti-aliasing-v1',compatPrevKey='aim-compat-prev-v1';
+ function notifySplit(){window.dispatchEvent(new Event('aim-map-culling-change'));for(const key of [lampsKey,aaKey])window.__aimWorkerStorageEvent?.(key);window.dispatchEvent(new Event('aim-potato-change'));}
+ function setCompat(on){
   if(on){
-   if(!potatoIsOn())lsSet(potatoPrevKey,JSON.stringify({cull:lsGet(cullKey),ui:lsGet(uiKey),shadows:video?.read?.().shadows??true}));
-   lsSet(potatoKey,'on');lsSet(potatoByPresetKey,byPreset?'1':null);lsSet(cullKey,'on');setUiMode('performance');
-   // By hand: full resolution (Potato = no blur). From the Compatibility preset: keep the preset's own 50 %.
-   if(!byPreset)video?.patch?.({shadows:false,renderScale:1,renderEveryNthFrame:1});
+   if(!lsGet(compatPrevKey))lsSet(compatPrevKey,JSON.stringify({cull:lsGet(cullKey),ui:lsGet(uiKey),aa:lsGet(aaKey),lamps:lsGet(lampsKey)}));
+   lsSet(cullKey,'on');setUiMode('performance');lsSet(aaKey,'off');lsSet(lampsKey,'few');
   }else{
-   let prev=null;try{prev=JSON.parse(lsGet(potatoPrevKey)||'null')}catch{}
-   lsSet(potatoKey,'off');lsSet(potatoByPresetKey,null);lsSet(potatoPrevKey,null);
-   // Only put back what is still as Potato left it (a choice the player made while Potato was on stays).
-   if(prev&&lsGet(cullKey)==='on')lsSet(cullKey,prev.cull);
-   if(prev&&lsGet(uiKey)==='performance')setUiMode(prev.ui==='performance'?'performance':'enhanced');
-   // From another preset: that preset sets its own shadows. By hand: shadows back to what they were.
-   if(!byPreset)video?.patch?.({shadows:prev?prev.shadows!==false:true});
+   let prev=null;try{prev=JSON.parse(lsGet(compatPrevKey)||'null')}catch{}lsSet(compatPrevKey,null);if(!prev)return;
+   if(lsGet(cullKey)==='on')lsSet(cullKey,prev.cull);if(lsGet(uiKey)==='performance')setUiMode(prev.ui==='performance'?'performance':'enhanced');
+   if(lsGet(aaKey)==='off')lsSet(aaKey,prev.aa);if(lsGet(lampsKey)==='few')lsSet(lampsKey,prev.lamps);
   }
-  window.dispatchEvent(new Event('aim-map-culling-change'));window.__aimWorkerStorageEvent?.(potatoKey);window.dispatchEvent(new Event('aim-potato-change'));
+  notifySplit();
  }
+ // An old Potato save becomes the same separate choices once (shadows, culling and Interface were already set by it).
+ if(potatoIsOn()){const byPreset=lsGet(potatoByPresetKey)==='1',aaBefore=lsGet(aaKey);lsSet(lampsKey,'few');lsSet(aaKey,'off');lsSet(cullKey,'on');
+  if(byPreset){let prev=null;try{prev=JSON.parse(lsGet(potatoPrevKey)||'null')}catch{}lsSet(compatPrevKey,JSON.stringify({cull:prev?.cull??null,ui:prev?.ui??null,aa:aaBefore,lamps:null}));}
+  lsSet(potatoKey,null);lsSet(potatoByPresetKey,null);lsSet(potatoPrevKey,null);}
  // Graphics preset buttons are the game's own (Vue); this runs after them, so the preset values are already set.
  document.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-setting="qualityPreset"] button');if(!button)return;const label=button.textContent.trim();
-  if(/^Compatibility/i.test(label)){if(!potatoIsOn())setPotato(true,{byPreset:true});}
-  else if(/^(Performance|Balanced|Quality)/i.test(label)){if(potatoIsOn()&&lsGet(potatoByPresetKey)==='1')setPotato(false,{byPreset:true});}
+  if(/^Compatibility/i.test(label))setCompat(true);
+  else if(/^(Performance|Balanced|Quality)/i.test(label))setCompat(false);
  });
  function addVideoControls(){
   const anchor=document.querySelector('[data-setting="frameMode"]'),parent=anchor?.parentElement;
@@ -111,14 +120,30 @@
   for(const [value,label]of [['on','On'],['off','Off']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.smooth=value;button.textContent=label;button.onclick=()=>{try{localStorage.setItem(smoothKey,value);}catch{}window.dispatchEvent(new Event('aim-smooth-aim-change'));renderSmooth();};smoothRow.lastElementChild.append(button);}
   for(const element of [smoothRow,...smoothRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');
   addEventListener('aim-smooth-aim-change',()=>{if(smoothRow.isConnected)renderSmooth();});renderSmooth();
-  const potatoRow=document.createElement('div');potatoRow.className='hall-field hall-choice aim-potato-row';potatoRow.dataset.setting='potatoMode';
-  potatoRow.innerHTML='<span class="hall-field-text"><span class="hall-field-head"><b>Potato graphics</b></span><small>For weak PCs and laptops. Same resolution and texture sharpness (no blur): turns off shadows and anti-aliasing, keeps 2 map lamps, culls the map. The Compatibility preset turns it on. Restart the game after changing.</small><small class="aim-potato-note" hidden style="color:#fbbf24">Restart the game to apply.</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Potato graphics"></div>';
-  const potatoAtOpen=potatoIsOn();
-  function renderPotato(){const on=potatoIsOn();for(const button of potatoRow.querySelectorAll('button')){const isActive=(button.dataset.potato==='on')===on;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}potatoRow.querySelector('.aim-potato-note').hidden=on===potatoAtOpen;}
-  for(const [value,label]of [['on','On'],['off','Off']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.potato=value;button.textContent=label;button.onclick=()=>{if((value==='on')!==potatoIsOn())setPotato(value==='on');else if(value==='on')lsSet(potatoByPresetKey,null);};potatoRow.lastElementChild.append(button);}
-  for(const element of [potatoRow,...potatoRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');
-  const onPotatoChange=()=>{if(!potatoRow.isConnected){removeEventListener('aim-potato-change',onPotatoChange);return;}renderPotato();renderAntiAliasing();};addEventListener('aim-potato-change',onPotatoChange);renderPotato();
-  renderSky();anchor.before(potatoRow,skyRow,cullRow,smoothRow,antiAliasingRow,frameControls);const nativeMeter=parent.querySelector('[data-setting="showPerformance"]');(nativeMeter||anchor).before(frameMeterRow);
+  // potato-split-v1 (24 Nov 2026): Map lamps, All | 2 nearest (site/local/potato.mjs). Was only part of Potato graphics.
+  const lampsRow=document.createElement('div');lampsRow.className='hall-field hall-choice aim-lamps-row';lampsRow.dataset.setting='mapLamps';
+  lampsRow.innerHTML='<span class="hall-field-text"><span class="hall-field-head"><b>Map lamps</b></span><small>2 nearest lights only the closest map lamps (no spotlights) for more FPS on weak PCs. Restart the game after changing.</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Map lamps"></div>';
+  function renderLamps(){const value=lsGet(lampsKey)==='few'?'few':'all';for(const button of lampsRow.querySelectorAll('button')){const isActive=button.dataset.lamps===value;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}}
+  for(const [value,label]of [['all','All'],['few','2 nearest']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.lamps=value;button.textContent=label;button.onclick=()=>{lsSet(lampsKey,value);window.__aimWorkerStorageEvent?.(lampsKey);renderLamps();};lampsRow.lastElementChild.append(button);}
+  for(const element of [lampsRow,...lampsRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');
+  const onSplitChange=()=>{if(!lampsRow.isConnected){removeEventListener('aim-potato-change',onSplitChange);return;}renderLamps();renderAntiAliasing();};addEventListener('aim-potato-change',onSplitChange);renderLamps();
+  // map-style-v1 (23 Nov 2026): Map textures, Normal | Flat (site/local/map-style.mjs). Normal by default; saved as
+  // 'aim-map-textures-v1' = 'flat' | 'normal'. Map shaders are built once per game start: restart to apply.
+  const mapTexturesKey='aim-map-textures-v1';
+  const mapTexturesRow=document.createElement('div');mapTexturesRow.className='hall-field hall-choice aim-map-textures-row';mapTexturesRow.dataset.setting='mapTextures';
+  mapTexturesRow.innerHTML='<span class="hall-field-text"><span class="hall-field-head"><b>Map textures</b></span><small>Flat draws walls and floors in plain colours for more FPS on weak PCs. Restart the game after changing.</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Map textures"></div>';
+  function renderMapTextures(){let value='normal';try{value=localStorage.getItem(mapTexturesKey)==='flat'?'flat':'normal';}catch{}for(const button of mapTexturesRow.querySelectorAll('button')){const isActive=button.dataset.mapTextures===value;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}}
+  for(const [value,label]of [['normal','Normal'],['flat','Flat']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.mapTextures=value;button.textContent=label;button.onclick=()=>{try{localStorage.setItem(mapTexturesKey,value);}catch{}window.__aimWorkerStorageEvent?.(mapTexturesKey);renderMapTextures();};mapTexturesRow.lastElementChild.append(button);}
+  for(const element of [mapTexturesRow,...mapTexturesRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');renderMapTextures();
+  // bot-ragdoll-v1 (27 Nov 2026): Bot ragdoll, On | Off (site/local/bot-ragdoll.mjs). On by default; saved as
+  // 'aim-bot-ragdoll-v1' = 'off' | 'on'. Read at each kill, so it applies straight away.
+  const ragdollKey='aim-bot-ragdoll-v1';
+  const ragdollRow=document.createElement('div');ragdollRow.className='hall-field hall-choice aim-bot-ragdoll-row';ragdollRow.dataset.setting='botRagdoll';
+  ragdollRow.innerHTML='<span class="hall-field-text"><span class="hall-field-head"><b>Bot ragdoll</b></span><small>Killed bots fall to the ground, then vanish half a second after they land.</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Bot ragdoll"></div>';
+  function renderRagdoll(){let value='on';try{value=localStorage.getItem(ragdollKey)==='off'?'off':'on';}catch{}for(const button of ragdollRow.querySelectorAll('button')){const isActive=button.dataset.ragdoll===value;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}}
+  for(const [value,label]of [['on','On'],['off','Off']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.ragdoll=value;button.textContent=label;button.onclick=()=>{try{localStorage.setItem(ragdollKey,value);}catch{}window.__aimWorkerStorageEvent?.(ragdollKey);renderRagdoll();};ragdollRow.lastElementChild.append(button);}
+  for(const element of [ragdollRow,...ragdollRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');renderRagdoll();
+  renderSky();anchor.before(lampsRow,skyRow,cullRow,smoothRow,antiAliasingRow,mapTexturesRow,ragdollRow,frameControls);const nativeMeter=parent.querySelector('[data-setting="showPerformance"]');(nativeMeter||anchor).before(frameMeterRow);
   let section=frameControls.previousElementSibling;while(section&&!section.matches('.hall-dialog-section'))section=section.previousElementSibling;
   if(section){const note=document.createElement('small');note.className='aim-video-local';note.textContent='Video settings are saved on this PC.';section.after(note);}
   const refreshOnChange=()=>{if(frameControls.isConnected)renderFrameControls();else{removeEventListener('aim-video-settings-change',refreshOnChange);removeEventListener('aim-frame-meter-change',refreshOnChange)}};

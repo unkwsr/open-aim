@@ -5,23 +5,26 @@
 // Training list via studio-launch.js.
 import {
   MAPS, mapLabel, WEAPONS, weaponLabel, LOOKS, SMOKE_AGENTS, smokeSpec, RANKS, MOVES, ARMOR,
-  newDrill, newBot, newTargets, newWall, newBarrier, newAirFloor, newSmoke, itemName, problems, compile,
+  newDrill, newBot, newTargets, newWall, newBarrier, newAirFloor, newSmoke, itemName, problems, compile, walkApplies,
   FLASH_AGENTS, FLASH_FUSE, plan, flashTarget, normalize, newTrigger, COMPILER, DEFAULT_JUMP_HEIGHT, peekModes, peekWidth, spotPeekWidth, PEEK_WIDTH,
   flashHeights, flashFlight, FLASH_THROW_Y, REYNA_REACH, yoruBounce, PHOENIX_REACH, PHOENIX_RISE, phoenixStar, flashFrom,
-  BLOCK_SHAPES, newBlock, structureTops, gameBlock,
+  BLOCK_SHAPES, newBlock, structureTops, gameBlock, MARK_SHAPES, isMark, markColor, markParts, PAINT_SHAPES, paintShape, isRound, markOnWall, markWallHeight, ringWidth, FLOOR_MARK_TOOLS, markUpright, holdDeg, holdReady, holdWait, holdGreen, holdLead, holdPair, HOLD_BOT_MOVES, wallArrowAngle,
+  MIRROR_DELAY, MIRROR_REACH, HUNTER_HOLD, HUNTER_JIGGLE, HUNTER_PEEK, hunterMarks, hunterStopOf, hunterPreviewTrack, hunter2PreviewTrack, isHunter2, hunter2Parts, toHunter2, H2_MOVES, H2_AFTER, H2_FIGHTS, H2_MAX_DOTS, H2_MAX_VIAS, HUNTER_PREVIEW_HZ, HUNTER_POSES, HUNTER_JIGGLE_PEEKS,
   PLAYBACKS, RECORD_SECONDS, copycatFrames, copycatAt, copycatSmokes, trackFromTake, compileRecording,
   cutTrack, trimRange, TRIM_MIN,
-  canRandomSpot, usesOwnDispatcher, hasZone, zoneCorners, ZONE_MOVES, zoneCenter, zoneTurn, zoneTurnHandle, zoneTurnToward, tradeTarget, stuckTradeRings, zoneOnWall, dotSpotFields,
+  canRandomSpot, usesOwnDispatcher, FLASH_CHANCES, flashWays, hasZone, zoneCorners, ZONE_MOVES, zoneCenter, zoneTurn, zoneTurnHandle, zoneTurnToward, tradeTarget, stuckTradeRings, autoTradesOn, autoTradeBot,zoneOnWall, dotSpotFields,
   wavePlans, waveList, waveName, wavePlays, inWaves, newId,
   botWallHits, strafeRoom, strafeAxis, fixedYaw,
-  isDot, dotRadius, dotHeight, DOT_HEIGHT, DOT_MAX_HEIGHT, TARGET_SIZES, newDot, dotWallSnap,
+  isDot, dotRadius, dotHeight, dotColor, DOT_HEIGHT, DOT_MAX_HEIGHT, TARGET_SIZES, newDot, dotWallSnap,
 } from "./drill.js";
 import { arenaSize, arenaRect, setArenaRect, ARENA_REACH, ARENA_MIN, arenaWallHeight, surfaceFor, darkArena, targetColor, arenaSurface, setArenaSurface, SURFACES, ARENA_COLOR_KEYS, arenaColor, customArenaColor } from "./arena.js";
 import { resizePiece, wallDepth, createPieceSnap, MIN_SIZE, MAX_SIZE } from './transform.js';
 const FREE = { hardMin: MIN_SIZE, hardMax: MAX_SIZE }; // studio-free-size: what the number boxes accept
 import { unpredictableOffset, botSpeed, speedScale, defaultSpeedScale, SPEED_SCALE } from './strafe.js';
+import { BOXYARDS } from "./boxyards.js";
 import { loadMap } from "./map-data.js";
 import { createView3D } from "./view3d.js";
+import { makeCardPicture, pickOwnPicture } from "./card-picture.js";
 
 const api = window.__aimDesktop && window.__aimDesktop.studio;
 const workshop = window.__aimDesktop && window.__aimDesktop.workshop;
@@ -64,6 +67,8 @@ const ICON = {
   cross: '<circle cx="8" cy="5" r="2.4"/><path d="M8 8v6M8 14l-2 6M8 14l3 5M5 10h6M14 12h8M19 9l3 3-3 3"/>',
   patrol: '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h5a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8" stroke-dasharray="2 2.5"/>',
   copycat: '<circle cx="7" cy="5" r="2.2"/><path d="M7 8v6M7 14l-2 6M7 14l2 6M4 10h6"/><circle cx="17" cy="5" r="2.2" stroke-dasharray="1.5 1.5"/><path d="M17 8v6M17 14l-2 6M17 14l2 6M14 10h6" stroke-dasharray="1.5 1.5"/>',
+  hunter: '<circle cx="9" cy="5" r="2.4"/><path d="M9 8l-1 6M8 14l-3 6M8 14l3 2 1 4M5 10l4-1 4 2M15 12h7M19 9l3 3-3 3"/>', // rush-bot-v1
+  mirror: '<circle cx="6" cy="5" r="2.2"/><path d="M6 8v6M6 14l-2 6M6 14l2 6M3 10h6"/><circle cx="18" cy="5" r="2.2"/><path d="M18 8v6M18 14l-2 6M18 14l2 6M15 10h6M12 2v20" stroke-dasharray="2 2"/>', // mirror-bot-v1
   rec: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
   dot: '<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M10 4.5l2-2 2 2M10 19.5l2 2 2-2" />', // dot-bots-v4
   targets: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
@@ -71,6 +76,9 @@ const ICON = {
   barrier: '<rect x="3" y="5" width="18" height="14" stroke-dasharray="3 3"/><path d="M9 12h6"/>',
   airfloor: '<path d="M3 14l5-4h13l-5 4z" stroke-dasharray="3 3"/><path d="M12 18v-2"/>', // studio-air-floor
   "b-box": '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  "b-paint": '<path d="M3 15l9-4 9 4-9 4z"/><path d="M14 4l4 4-6 6"/>', // floor-marks-v1
+  "b-holddot": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>', // studio-hold-dot-v1
+  "b-arrow": '<path d="M4 12h14"/><path d="M13 6l6 6-6 6"/>',
   "b-floor": '<path d="M3 11l9-4 9 4-9 4z"/><path d="M3 11v2l9 4 9-4v-2"/>',
   "b-ramp": '<path d="M3 19h18V7z"/>',
   "b-stairs": '<path d="M3 20h4v-4h4v-4h4V8h4V4"/><path d="M3 20h18V4"/>',
@@ -318,10 +326,48 @@ function wallLevels() {
   // + the tops of solid things on the map (crates, ledges), where bots are often placed
   // map: only what is standable right at the point (map-data standAt), + tops of things built here
   if (!onMap()) return (x, z) => levelsHere(x, z);
-  return (x, z) => [...new Set([...(S.map.standAt ? S.map.standAt(x, z) : S.map.levelsAt(x, z)), ...structureTops(S.drill.items, x, z)])];
+  const lv = (x, z) => [...new Set([...(S.map.standAt ? S.map.standAt(x, z) : S.map.levelsAt(x, z)), ...structureTops(S.drill.items, x, z)])];
+  if (S.map.wall) lv.wall = S.map.wall; // hunter-walls-v2: the Hunter's walk grid also checks the map's walls
+  return lv;
+}
+// hunter-publish-walls-v1 (3 Dec 2026): a saved drill that is not open (library re-save, Publish) still needs the
+// Hunter walk grid (hunter-map-walls-v1), or Hunters walk through walls for everyone who plays the copy. This loads
+// the drill's map on its own (same levels as wallLevels above). Null when there is no Hunter or no VALORANT map.
+const mapsForWalls = new Map();
+async function hunterLevelsFor(drill) {
+  if (!walkApplies(drill) || !(drill.items || []).some((i) => i.kind === "bot" && i.move === "hunter")) return null;
+  if (!mapsForWalls.has(drill.place)) {
+    mapsForWalls.set(drill.place, loadMap(drill.place, (u) => fetch(u).then((r) => r.json())).catch((err) => { mapsForWalls.delete(drill.place); throw err; }));
+  }
+  const map = await mapsForWalls.get(drill.place);
+  const lv = (x, z) => [...new Set([...(map.standAt ? map.standAt(x, z) : map.levelsAt(x, z)), ...structureTops(drill.items, x, z)])];
+  if (map.wall) lv.wall = map.wall;
+  return lv;
+}
+// Re-saves a library drill with its Hunter walls (keeps its place in the lists). False if it has no Hunter on a map.
+async function resaveWithWalls(entry) {
+  const levels = await hunterLevelsFor(entry.drill);
+  if (!levels) return false;
+  const drill = normalize(JSON.parse(JSON.stringify(entry.drill)));
+  drill.compiled = COMPILER;
+  const { doc, type } = compile(drill, null, levels);
+  if (gameCheck) gameCheck(JSON.stringify(doc));
+  await api.save({ drill, doc, type, keepTime: true });
+  return true;
 }
 // A bot's lines through walls and its strafe room, cached per bot until it, the start, the map or the built
 // walls / boxes change (the 2D map draws them every frame).
+// drag-previews-v1 (2 Dec 2026): previews that are slow to work out (Hunter runs ~10 ms each, bot wall lines) were
+// redone on EVERY mouse move while dragging a wall, invisible wall, box, the start or a smoke, because every bot's and
+// Hunter's preview depends on those. While a drag is moving, the others keep their last preview; the dragged thing
+// itself is redone at most every 120 ms. All of them are redone once on release (the drag-end draw()).
+const PREVIEW_DRAG_MS = 120;
+function stalePreview(got, id) {
+  if (!got || !drag || !drag.moved) return false;
+  const dragged = (drag.item && drag.item.id) || (drag.original && drag.original.id) || (drag.type === "start" || drag.type === "turn" ? "start" : null);
+  if (id !== dragged) return true;
+  return performance.now() - (got.at || 0) < PREVIEW_DRAG_MS;
+}
 const wallCache = new Map();
 function wallInfo(it) {
   const lv = wallLevels();
@@ -329,9 +375,9 @@ function wallInfo(it) {
   const solids = S.drill.items.filter((i) => i.kind === "wall" || i.kind === "block");
   const key = JSON.stringify([it, S.drill.start, S.map ? S.map.id || S.drill.place : "range", solids]);
   const got = wallCache.get(it.id);
-  if (got && got.key === key) return got.info;
+  if (got && (got.key === key || stalePreview(got, it.id))) return got.info;
   const info = { hits: botWallHits(S.drill, it, lv), room: it.move === "strafe" ? strafeRoom(S.drill, lv, it, S.drill.start) : null };
-  wallCache.set(it.id, { key, info });
+  wallCache.set(it.id, { key, info, at: performance.now() });
   if (wallCache.size > 400) wallCache.delete(wallCache.keys().next().value);
   return info;
 }
@@ -384,7 +430,7 @@ async function refreshDrills() {
     const drill = normalize(JSON.parse(JSON.stringify(entry.drill)));
     drill.compiled = COMPILER;
     try {
-      const { doc, type } = compile(drill, null);
+      const { doc, type } = compile(drill, null, await hunterLevelsFor(drill)); // hunter-publish-walls-v1: keep Hunter walls
       if (gameCheck) gameCheck(JSON.stringify(doc));
       await api.save({ drill, doc, type, keepTime: true });
       changed = true;
@@ -427,7 +473,7 @@ async function showLibrary({ fromEditor = false } = {}) {
   app.textContent = "";
   app.append(
     h("header", { class: "top" },
-      h("button", { class: "btn ghost", onclick: () => { try { sessionStorage.setItem("aim-from-studio", "1"); } catch {} location.assign("/aim"); }, title: "Back to the lobby" }, ic("back"), "Lobby"),
+      h("button", { class: "btn ghost", onclick: () => { try { sessionStorage.setItem("aim-from-studio", "1"); sessionStorage.setItem("es-ml-picker", "1"); } catch {} location.assign("/aim"); }, title: "Back to the lobby" }, ic("back"), "Lobby"),
       h("div", { class: "brand" }, h("b", {}, "Studio"), h("span", {}, "Make your own drills")),
       h("div", { class: "grow" }),
       h("button", { class: "btn primary", onclick: newDrillDialog }, ic("plus"), "New drill")),
@@ -492,6 +538,71 @@ function drillCard(entry) {
 // show only the part written for the player.
 const workshopReason = (error, fallback) =>
   String(error?.message || "").replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "") || fallback;
+// publish-cover-v1: the Publish dialog shows the card picture players will see (the real map cut at head height,
+// bots and routes; card-picture.js) and lets you pick your own picture instead.
+// publish-form-v1 (3 Dec 2026): it also asks for the drill's name (required) and a description (optional), and the
+// picture is optional ("No picture" = the card shows the map picture). Resolves { title, description, cover } or null.
+function publishBox(entry, author) {
+  return new Promise((resolve) => {
+    let cover = null, mode = "made", made = null, busy = true;
+    const name = h("input", { class: "text", type: "text", maxlength: 80, value: entry.name, "aria-label": "Name", spellcheck: "false" });
+    const about = h("textarea", { class: "text pub-about", maxlength: 500, rows: 3, placeholder: "What the drill trains and how to play it", "aria-label": "Description" });
+    about.value = entry.item?.description || "";
+    const count = h("span", { class: "pub-count" });
+    const bad = h("p", { class: "pub-bad", hidden: true });
+    const img = h("img", { alt: "" }), note = h("span", { class: "pub-pic-note" }, "Making the card picture…");
+    const pic = h("div", { class: "pub-pic is-busy" }, img, note);
+    const what = h("p", { class: "pub-pic-what" });
+    const go = h("button", { class: "btn primary", onclick: () => submit() }, "Submit for review");
+    const opt = (m, label) => h("button", { class: "btn small", "data-m": m, onclick: async () => {
+      if (m === "own") {
+        try { const picked = await pickOwnPicture(); if (!picked) return; cover = picked; }
+        catch (error) { toast(error.message, true); return; }
+      } else cover = m === "made" ? made : null;
+      mode = m; show();
+    } }, label);
+    const opts = h("div", { class: "pub-pic-opts" }, opt("made", "3D picture"), opt("own", "My own picture…"), opt("none", "No picture"));
+    const show = () => {
+      pic.classList.toggle("is-busy", mode === "made" && busy);
+      pic.classList.toggle("is-none", mode === "none");
+      for (const b of opts.children) b.classList.toggle("primary", b.dataset.m === mode);
+      what.textContent = mode === "own" ? "Your picture." : mode === "none" ? "No picture: the card shows the map picture." : "Made from your drill: the map at head height, bots and routes.";
+      if (cover) { img.src = cover.url; img.hidden = false; note.hidden = true; }
+      else { img.hidden = true; note.hidden = false; note.textContent = mode === "none" ? "Map picture" : busy ? "Making the card picture…" : "The picture could not be made. Pick your own or none."; }
+      go.disabled = mode === "made" && busy;
+      count.textContent = about.value.length + " / 500";
+    };
+    about.addEventListener("input", show);
+    for (const node of [name, about]) node.addEventListener("input", () => { bad.hidden = true; });
+    const submit = () => {
+      const title = name.value.trim(), description = about.value.replace(/\s+/g, " ").trim();
+      const fail = (text, field) => { bad.textContent = text; bad.hidden = false; field.focus(); };
+      if (!title) return fail("Give the drill a name.", name);
+      if (/[<>]/.test(title)) return fail("The name can't contain < or >.", name);
+      if (/[<>]/.test(description)) return fail("The description can't contain < or >.", about);
+      close({ title, description, cover: mode === "none" ? null : cover });
+    };
+    const close = (v) => { scrim.remove(); resolve(v); };
+    const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close(null) },
+      h("div", { class: "dialog medium pub-dialog", role: "dialog", "aria-modal": "true" },
+        h("h2", {}, "Publish to Community Workshop"),
+        h("p", { class: "sub" }, `A moderator checks it before anyone else can see it. Once approved, it is public with your Discord display name (${author}) as the author.`),
+        h("div", { class: "field" }, h("label", {}, "Name"), name),
+        h("div", { class: "field" }, h("label", {}, "Description ", h("em", { class: "pub-opt" }, "optional"), count), about),
+        h("div", { class: "field" }, h("label", {}, "Picture ", h("em", { class: "pub-opt" }, "optional")),
+          h("div", { class: "pub-pic-row" }, pic, h("div", { class: "pub-pic-side" }, opts, what))),
+        bad,
+        h("div", { class: "foot" }, h("button", { class: "btn", onclick: () => close(null) }, "Cancel"), go)));
+    for (const node of [name, about]) node.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(null); if (e.key === "Enter" && (node === name || e.ctrlKey)) { e.preventDefault(); submit(); } });
+    document.body.append(scrim);
+    show();
+    name.focus();
+    name.select();
+    makeCardPicture(entry.code).then((result) => { made = result; if (mode === "made") cover = made; })
+      .catch((error) => console.warn("Card picture:", error))
+      .finally(() => { busy = false; show(); });
+  });
+}
 let publishing = false; // one Publish at a time: a second click must not open a second sign-in or upload
 async function publishDrill(entry) {
   if (!workshop || publishing) return;
@@ -503,12 +614,22 @@ async function publishDrill(entry) {
       toast("Finish Discord sign-in in your browser, then press Publish again.");
       return;
     }
-    const ok = await confirmBox("Publish to Community Workshop?",
-      `“${entry.name}” will wait for moderator review before anyone else can see it. Once approved, it is public with your Discord display name (${status.user.name}) as the author.`,
-      [["Cancel", false], ["Submit for review", true, "primary"]]);
+    const ok = await publishBox(entry, status.user.name);
     if (!ok) return;
-    const result = await workshop.publish(entry.code);
-    toast(result.message || "Submitted for review.");
+    // hunter-publish-walls-v1: the uploaded copy is rebuilt with the map's walls first, whatever save it came from
+    try { await resaveWithWalls(entry); } catch (err) {
+      console.warn("Hunter walls:", err);
+      toast("Couldn't load the map for the Hunter bots. Open the drill once, then publish again.", true);
+      return;
+    }
+    const result = await workshop.publish(entry.code, { title: ok.title, description: ok.description }); // publish-form-v1
+    let note = result.message || "Submitted for review.";
+    // publish-cover-v1: the card picture goes up right after the drill (same upload as the creator's Change picture)
+    if (ok.cover && result && result.shareCode) {
+      try { await workshop.own(result.shareCode, "cover", { image: ok.cover.image, type: "image/jpeg" }); }
+      catch (error) { note += ` The card picture could not be saved (${workshopReason(error, "workshop error")}); you can set it later with Change picture.`; }
+    }
+    toast(note);
   } catch (error) {
     toast(workshopReason(error, "Could not publish. Check the workshop service."), true);
   } finally {
@@ -557,6 +678,8 @@ const STARTERS = {
 };
 
 function starterDrill(place, kind) {
+  const yard = BOXYARDS.find((b) => b.id === place);
+  if (yard) return boxyardDrill(yard);
   const d = newDrill(place);
   const at = (x, z) => ({ x, y: 0, z });
   if (place !== "range") {
@@ -597,9 +720,20 @@ function starterDrill(place, kind) {
   return d;
 }
 
+// creator-boxyard-v1: same arena and settings as the Boxyard card, without bots.
+function boxyardDrill({ label, arena, starts, covers }) {
+  const d = newDrill("range"), [[x, z], ...rest] = starts;
+  Object.assign(d, { name: `${label} drill`, arena: { ...arena }, arenaWallHeight: 4, arenaTheme: "light", floorSurface: "crates", wallSurface: "crates", floorTileScale: 2.4 });
+  d.start = { x, y: 0, z, facing: 0, ...(rest.length ? { spots: rest.map(([sx, sz]) => ({ x: sx, y: 0, z: sz, facing: 0 })) } : {}) };
+  d.round.move = true;
+  for (const [id, cx, cz, w, depth, height] of covers) d.items.push(Object.assign(newBlock("box", { x: cx, y: 0, z: cz }), { id, w, d: depth, h: height, lift: 0 }));
+  return d;
+}
+
 function newDrillDialog() {
   let place = "range";
   let starter = "blank";
+  const AFTER_RUSH = MAPS.findIndex((m) => m[0] === "aimrush2") + 1; // Boxyard stands after the Aim Rush layouts
   const close = () => scrim.remove();
   const placesBox = h("div", { class: "places" });
   const startersBox = h("div", { class: "starters" });
@@ -607,7 +741,7 @@ function newDrillDialog() {
     placesBox.textContent = "";
     placesBox.append(
       h("button", { class: "place-tile range" + (place === "range" ? " on" : ""), onclick: () => { place = "range"; starter = "blank"; render(); } }, h("small", {}, "Empty floor"), h("b", {}, "Training range")),
-      ...MAPS.map(([id, label]) => h("button", {
+      ...[...MAPS.slice(0, AFTER_RUSH), ...BOXYARDS.map((b) => [b.id, b.label]), ...MAPS.slice(AFTER_RUSH)].map(([id, label]) => h("button", {
         class: "place-tile" + (place === id ? " on" : ""), style: `background-image:url(${catalog.find((map) => map.id === id)?.cover || `/aim-maps/${id}.cover.webp`})`,
         onclick: () => { place = id; starter = "blank"; render(); },
       }, h("small", {}, "Map"), h("b", {}, label))));
@@ -710,11 +844,14 @@ function buildEditor() {
     h("h4", {}, "Build"),
     h("div", { class: "build-grid" },
       tool("wall", null, "wall", "ic-gear", "Wall", "Cover to peek from or hide behind."),
-      Object.entries(BLOCK_SHAPES).map(([shape, s]) => tool("block", shape, `b-${shape}`, "ic-gear", s.label, s.tip))),
+      Object.entries(BLOCK_SHAPES).filter(([shape]) => !MARK_SHAPES.includes(shape)).map(([shape, s]) => tool("block", shape, `b-${shape}`, "ic-gear", s.label, s.tip))),
     tool("barrier", null, "barrier", "ic-air", "Invisible wall", "Keeps you (and bots) in. You can see and shoot through it."),
     tool("airfloor", null, "airfloor", "ic-air", "Invisible floor", "A floor you and the bots stand on but can't see. Bullets go through it."),
+    h("h4", {}, "Floor marks"),
+    h("div", { class: "build-grid" }, FLOOR_MARK_TOOLS.map((shape) => tool("block", shape, `b-${shape}`, "ic-gear", BLOCK_SHAPES[shape].label, BLOCK_SHAPES[shape].tip))),
     h("h4", {}, "Utility"),
     tool("smoke", null, "smoke", "ic-gear", "Smoke", "Blocks sight at a set second."),
+    tool("block", "holddot", "b-holddot", "ic-gear", BLOCK_SHAPES.holddot.label, BLOCK_SHAPES.holddot.tip),
     h("h4", {}, "You"),
     tool("start", null, "you", "ic-you", "Your start", "Where you stand when the round starts."));
 
@@ -972,7 +1109,116 @@ function legsAt(part, local) {
   }
   return null;
 }
+// hunter-route-v1: where a Hunter runs (the preview's run from each of its spots) and a dot where it stops to fight.
+function drawHunterRoute(it, isSel) {
+  if (isHunter2(it)) { drawHunter2(it, isSel); return; }
+  const tr = hunterTrack(it);
+  ctx.save();
+  ctx.globalAlpha = isSel ? 0.95 : 0.45;
+  ctx.strokeStyle = COLORS.route; ctx.lineWidth = isSel ? 2 : 1.5; ctx.setLineDash([6, 5]);
+  // hunter-stop-v1: dashed = its run up to where it stops; after that its fight moves (the wide swing) as a thin arrow.
+  const end = (p) => (Number.isInteger(p.stopIdx) ? p.stopIdx : p.pts.length - 1);
+  for (const p of tr.paths) {
+    ctx.beginPath();
+    p.pts.slice(0, end(p) + 1).forEach((q, i) => { const [sx, sy] = pt(q.x, q.z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (isSel) for (const p of tr.paths) {
+    const after = p.pts.slice(end(p));
+    if (after.length < 2) continue;
+    const a = after[0], b = after.reduce((m, q) => (Math.hypot(q.x - a.x, q.z - a.z) > Math.hypot(m.x - a.x, m.z - a.z) ? q : m), a);
+    if (Math.hypot(b.x - a.x, b.z - a.z) < 0.6) continue;
+    const [ax, ay] = pt(a.x, a.z), [bx, by] = pt(b.x, b.z), ang = Math.atan2(by - ay, bx - ax);
+    ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - 7 * Math.cos(ang - 0.5), by - 7 * Math.sin(ang - 0.5)); ctx.moveTo(bx, by); ctx.lineTo(bx - 7 * Math.cos(ang + 0.5), by - 7 * Math.sin(ang + 0.5)); ctx.stroke();
+    ctx.globalAlpha = 0.95;
+  }
+  // hunter-stop-v1: a stop spot you picked: one big dot with a ring (drag it); otherwise where each run stops.
+  const mine = hunterStopOf(it);
+  if (mine) {
+    const [sx, sy] = pt(mine.x, mine.z);
+    ctx.fillStyle = "#ff4655"; ctx.strokeStyle = "#0a1118"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, isSel ? 7.5 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (isSel) {
+      ctx.strokeStyle = "#ff4655"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#ffd28a"; ctx.font = "600 11px Bahnschrift, Segoe UI"; ctx.textAlign = "center"; ctx.fillText("stops here", sx, sy + 24);
+    }
+  } else for (const p of tr.paths) if (p.stop) {
+    const [sx, sy] = pt(p.stop.x, p.stop.z);
+    ctx.fillStyle = "#ff4655"; ctx.strokeStyle = "#0a1118"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, isSel ? 6 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (isSel) { ctx.fillStyle = "#ffd28a"; ctx.font = "600 11px Bahnschrift, Segoe UI"; ctx.textAlign = "center"; ctx.fillText("stops here", sx, sy + 18); }
+  }
+  ctx.restore();
+}
+// hunter-v2: the new Hunter on the map: its runs from the preview (dashed up to where it stops, its peek as an arrow),
+// its peek spots (red, numbered) and ways in (diamonds, lettered). Selected: drag them.
+function drawHunter2(it, isSel) {
+  const tr = hunterTrack(it), parts = hunter2Parts(it);
+  ctx.save();
+  ctx.strokeStyle = COLORS.route; ctx.lineWidth = isSel ? 1.8 : 1.3;
+  for (const p of tr.paths) {
+    ctx.globalAlpha = isSel ? 0.6 : 0.3; ctx.setLineDash([6, 5]);
+    const end = Number.isInteger(p.stopIdx) ? p.stopIdx : p.pts.length - 1;
+    ctx.beginPath(); p.pts.slice(0, end + 1).forEach((q, i) => { const [sx, sy] = pt(q.x, q.z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
+    ctx.setLineDash([]);
+    const after = p.pts.slice(end);
+    if (isSel && after.length > 1) {
+      const a = after[0], b = after.reduce((m, q) => (Math.hypot(q.x - a.x, q.z - a.z) > Math.hypot(m.x - a.x, m.z - a.z) ? q : m), a);
+      if (Math.hypot(b.x - a.x, b.z - a.z) > 0.6) {
+        const [ax, ay] = pt(a.x, a.z), [bx, by] = pt(b.x, b.z), ang = Math.atan2(by - ay, bx - ax);
+        ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+        ctx.moveTo(bx, by); ctx.lineTo(bx - 7 * Math.cos(ang - 0.5), by - 7 * Math.sin(ang - 0.5)); ctx.moveTo(bx, by); ctx.lineTo(bx - 7 * Math.cos(ang + 0.5), by - 7 * Math.sin(ang + 0.5)); ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = isSel ? 1 : 0.55; ctx.font = "800 10px Bahnschrift, Segoe UI"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  parts.vias.forEach((v, i) => {
+    const [sx, sy] = pt(v.x, v.z), r = isSel ? 7 : 5;
+    const ok = !tr.viaFits || tr.viaFits[i] !== false; // hollow: in a wall / can't get there
+    ctx.fillStyle = ok ? "#ffb547" : "rgba(10,17,24,0.6)"; ctx.strokeStyle = ok ? "#0a1118" : "#ffb547"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx, sy - r); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r, sy); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (isSel) { ctx.fillStyle = ok ? "#0a1118" : "#ffb547"; ctx.fillText(String.fromCharCode(65 + i), sx, sy + 0.5); }
+  });
+  parts.dots.forEach((d, i) => {
+    const [sx, sy] = pt(d.x, d.z), r = isSel ? 8 : 5;
+    const ok = !tr.dotFits || tr.dotFits[i] !== false;
+    ctx.fillStyle = ok ? "#ff4655" : "rgba(10,17,24,0.6)"; ctx.strokeStyle = ok ? "#0a1118" : "#ff4655"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (isSel) { ctx.fillStyle = ok ? "#fff" : "#ff4655"; ctx.fillText(String(i + 1), sx, sy + 0.5); }
+  });
+  // no spots: where each run stops (where it first sees you)
+  if (!parts.dots.length) for (const p of tr.paths) if (p.stop) { const [sx, sy] = pt(p.stop.x, p.stop.z); ctx.globalAlpha = isSel ? 0.9 : 0.45; ctx.fillStyle = "#ff4655"; ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+// hunter-preview-v1: a Hunter plays its simulated run (drill.js hunterPreviewTrack), redone when the drill changes.
+const hunterTracks = new Map();
+// hunter-map-walls-v1: on a VALORANT map it walks the map's real floors and walls once the map has loaded (the key
+// changes then, so the run is redone).
+function hunterTrack(b) {
+  const { items, ...rest } = S.drill;
+  const lv = wallLevels(), map = lv && onMap() && S.map && S.map.sight ? { levels: lv, sight: S.map.sight } : null;
+  // smoke-drag-v1: smokes left out (the run never uses them); before, dragging a smoke re-ran every Hunter each frame.
+  const key = JSON.stringify([rest, items.filter((i) => (i.kind !== "bot" && i.kind !== "smoke") || i.id === b.id), map ? S.map.id || S.drill.place : 0]);
+  const seed = h2Seeds.get(b.id) || 1, key2 = key + "|" + seed;
+  let c = hunterTracks.get(b.id);
+  if (!c || (c.key !== key2 && !stalePreview(c, b.id))) { c = { key: key2, at: performance.now(), track: isHunter2(b) ? hunter2PreviewTrack(b, S.drill, map, seed) : hunterPreviewTrack(b, S.drill, map) }; hunterTracks.set(b.id, c); }
+  return c.track;
+}
+// hunter-v2: "Show another random run" picks a new seed per Hunter (not saved).
+const h2Seeds = new Map();
+function hunterAt(b, t) {
+  const c = { track: hunterTrack(b) }, f = c.track.frames, n = f.length / 5;
+  if (!n) return { x: b.x, z: b.z, shown: true };
+  // hunter-preview-v2: blended between the 20 Hz samples so it glides instead of stepping.
+  const u = (Math.max(0, t - (b.delay || 0)) % c.track.seconds) * HUNTER_PREVIEW_HZ, i = Math.floor(u) % n, j = (i + 1) % n, k = u - Math.floor(u);
+  const I = i * 5, J = j * 5, blend = f[I + 2] === 1 && f[J + 2] === 1, mix = (o) => (blend ? f[I + o] + (f[J + o] - f[I + o]) * k : f[I + o]);
+  return { x: mix(0), z: mix(1), shown: f[I + 2] === 1, lift: mix(3), crouch: mix(4) };
+}
 function basePreviewPos(b, t) {
+  if (b.move === "hunter") return hunterAt(b, t);
   if (b.move === "copycat") {
     const wait = b.delay || 0, at = copycatAt(b, S.drill.start, t - wait);
     return at ? { x: at.x, y: at.y, z: at.z, crouch: at.crouch, shown: t >= wait } : { x: b.x, z: b.z, shown: true };
@@ -980,7 +1226,7 @@ function basePreviewPos(b, t) {
   const speed = botSpeed(b);
   if (b.move === "strafe") {
     const a = across(b);
-    if (b.unpredictable === true) {
+    if (b.unpredictable === true || b.unpredictable === "duel") {
       const offset = unpredictableOffset(b, t);
       return { x: b.x + a.x * offset, z: b.z + a.z * offset, shown: true };
     }
@@ -1045,7 +1291,11 @@ function routeLegs(b, speed, once = peeksOnce(b)) {
 function previewVariants(b) {
   const spots = canRandomSpot(b) ? [{ x: b.x, y: b.y, z: b.z, route: b.route }, ...(b.spots || []).filter((s) => !b.route || (s.route && s.route.length >= 2))] : [{ x: b.x, y: b.y, z: b.z, route: b.route }];
   const modes = b.move === "peek" && canRandomSpot(b) ? peekModes(b) : [b.peekStrafe];
-  return spots.flatMap((s, spot) => modes.map((mode) => ({ spot, bot: { ...b, x: s.x, y: s.y, z: s.z, ...(s.route ? { route: s.route } : {}), ...(Number.isFinite(s.peekWidth) ? { peekWidth: s.peekWidth } : {}), peekStrafe: mode }, label: null })));
+  const fw = flashWays(b); // flash-chance-v1: the preview plays the with / without flash versions in their ratio
+  return spots.flatMap((s, spot) => modes.flatMap((mode) => fw.map((fon) => {
+    const bot = { ...b, x: s.x, y: s.y, z: s.z, ...(s.route ? { route: s.route } : {}), ...(Number.isFinite(s.peekWidth) ? { peekWidth: s.peekWidth } : {}), peekStrafe: mode };
+    return { spot, bot: fon === null ? bot : { ...bot, flash: { ...bot.flash, on: fon, chance: 100 } }, label: null };
+  })));
 }
 // A fixed random-looking order (from the bot's id) of 12 passes, never the same spot twice in a row
 // (strafe or hold at the same spot can repeat, like the game).
@@ -1075,7 +1325,7 @@ const takingTurns =() => S.drill.round.order !== "together" && S.drill.round.ord
 // A bot that peeks once and hides each time: taking turns, or random spots / random wait (drill.js).
 // turns-pause-zero-v1: bots that take turns (same rule as turnTaker in drill.js compile) come back on their next
 // turn, after the round's "Pause before the next one"; their own Comes back after slider does nothing there.
-const takesTurn = (b) => takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat" && !(b.move === "patrol" && !(b.flash && b.flash.on));
+const takesTurn = (b) => takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat" && b.move !== "mirror" && b.move !== "hunter" && !(b.move === "patrol" && !(b.flash && b.flash.on));
 const TURN_BACK_HELP = "Comes back on its next turn. The wait is Drill settings > Pause before the next one.";
 const peeksOnce = (b) => takingTurns() || usesOwnDispatcher(b) || inWaves(S.drill).has(b.id);
 
@@ -1196,6 +1446,7 @@ function setView(on, first = false, detailed = on && first ? S.detailed : false)
 const helpers3d = {
   floorAt: (x, z, y, skip) => floorAt(x, z, y, skip),
   gameBlock: (b, id, baseY) => gameBlock(b, id, baseY),
+  isMark: (b) => isMark(b), markParts: (b) => markParts(b), markColor: (b) => markColor(b), // floor-marks-v1
   blockParts: (block) => (gameParts ? gameParts(block) : [{ shape: block.shape === "cylinder" ? "cylinder" : "box", center: { x: 0, y: 0, z: 0 }, half: { x: block.size.x / 2, y: block.size.y / 2, z: block.size.z / 2 } }]),
   label: (it) => itemName(S.drill, it) + (it.kind === "bot" && it.shoots !== "off" ? " · shoots" : ""),
   facingOf: (it) => facingOf(it),
@@ -1214,6 +1465,7 @@ const helpers3d = {
   previewPos: (it, t) => previewPos(it, t),
   stillPos: (it) => scrubPos(it),
   runFrames: (it) => (it.move === "copycat" ? copycatFrames(it, S.drill.start) : null),
+  hunterPaths: (it) => (it.move === "hunter" ? hunterTrack(it).paths : null), // hunter-route-v1
   FUSE: FLASH_FUSE,
   // Throw path of a bot's flash as the game flies it (flight: point(u), at, fly, glow, short).
   flashPath(it) {
@@ -1595,6 +1847,7 @@ function paint(t) {
       arrow(s, p1, ctx.strokeStyle); arrow(s, p2, ctx.strokeStyle);
     }
     if (it.move === "copycat") drawRun(it, isSel);
+  if (it.move === "hunter") drawHunterRoute(it, isSel); // hunter-route-v1
     const at = S.preview ? previewPos(it, t) : scrubPos(it) || { x: it.x, z: it.z, shown: true };
     if (at.faded) ctx.globalAlpha = 0.28;
     if (it.trigger) drawTrigger(it, isSel);
@@ -1654,6 +1907,18 @@ function paint(t) {
   if (S.addStart && pointer.inside) {
     ctx.save(); ctx.globalAlpha = 0.7; ctx.strokeStyle = COLORS.start; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.arc(pointer.x, pointer.y, Math.max(13, 0.45 * k), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
+
+  // hunter-marks-v1: the selected Hunter's stop ring / peek line around your start.
+  const hm = hunterMarks(selItem(), S.drill);
+  if (hm) {
+    ctx.save(); ctx.strokeStyle = COLORS.route; ctx.fillStyle = COLORS.route; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+    const [cx, cy] = pt(hm.center.x, hm.center.z);
+    if (hm.kind === "ring") { ctx.beginPath(); ctx.arc(cx, cy, hm.r * k, 0, Math.PI * 2); ctx.stroke(); }
+    else { line(hm.a.x, hm.a.z, hm.b.x, hm.b.z); ctx.setLineDash([]); handle(hm.a.x, hm.a.z, COLORS.route); handle(hm.b.x, hm.b.z, COLORS.route); } // hunter-line-v1: drag the ends
+    ctx.setLineDash([]); ctx.font = "800 12px Bahnschrift, Segoe UI"; ctx.textAlign = "center";
+    ctx.fillText(hm.label, cx, hm.kind === "ring" ? cy - hm.r * k - 6 : cy - 8);
+    ctx.restore();
   }
 
   // You
@@ -1832,7 +2097,7 @@ function randomZoneGroup(b) {
 function randomSpotsGroup(b) {
   const extra = (b.spots || []).length;
   // Bots with a trigger line or a trade, and copycats, never take turns.
-  const turns = takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat";
+  const turns = takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat" && b.move !== "mirror" && b.move !== "hunter";
   const what = b.move === "peek" ? "peek" : b.move === "cross" || b.move === "patrol" ? "run" : "time it shows up";
   const help = extra
     ? `${extra + 1} spots. Each ${what} uses one of them at random, never the same one twice in a row${turns ? (S.drill.round.goal === "clear" ? " (Clear them all with bots taking turns: one spot is picked each time you press Play)" : " (in a take-turns round each spot is one more turn it can take)") : ""}. Drag a purple spot to move it with its route (Ctrl+drag point 1 to move only that point); right-click one to remove that spot.`
@@ -1952,7 +2217,7 @@ function body(it, at, isSel, isBad) {
   if (isDot(it)) {
     // dot-bots-v1: the ball, its real size (at least 6 px), in the targets color, with a dashed ring so it reads as a bot.
     const [x, y] = pt(at.x, at.z), r = Math.max(6, dotRadius(it) * k);
-    ctx.fillStyle = isBad ? "#5a1b22" : targetColor(S.drill);
+    ctx.fillStyle = isBad ? "#5a1b22" : dotColor(S.drill, it);
     ctx.strokeStyle = isSel ? "#fff" : isBad ? COLORS.bad : "#ff4655"; ctx.lineWidth = isSel ? 3 : 2;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.setLineDash([3, 3]); ctx.strokeStyle = isSel ? "rgba(255,255,255,.8)" : "rgba(255,70,85,.7)"; ctx.lineWidth = 1.5;
@@ -1996,7 +2261,8 @@ function blockHit(b, x, z) {
   const dx = x - b.x, dz = z - b.z;
   const lx = dx * c - dz * s, lz = dx * s + dz * c;
   if (b.shape === "pillar") return Math.hypot(lx, lz) <= Math.max(b.w / 2, 0.4);
-  return Math.abs(lx) <= Math.max(b.w / 2, 0.3) && Math.abs(lz) <= Math.max(b.d / 2, 0.3);
+  const hd = isMark(b) ? (b.shape === "holddot" ? 0.3 : markUpright(b) ? 0.15 : isRound(b) ? b.w / 2 : b.d / 2) : b.d / 2; // floor-marks-v2
+  return Math.abs(lx) <= Math.max(b.w / 2, 0.3) && Math.abs(lz) <= Math.max(hd, 0.3);
 }
 // Top-down look of a structure: its footprint, plus which way ramps and stairs go up,
 // window and door gaps, and the open side of rooms.
@@ -2011,11 +2277,12 @@ function arenaHandles() {
   ];
 }
 function blockHandles(b) {
+  if (b.shape === "holddot") return []; // studio-hold-dot-v1: size is set in degrees
   const a = (b.turn || 0) * Math.PI / 180, u = { x: Math.cos(a), z: -Math.sin(a) }, v = { x: Math.sin(a), z: Math.cos(a) };
   const out = [];
   const add = (dimension, axis, sign, half) => out.push({ dimension, sign, x: b.x + axis.x * half * sign, z: b.z + axis.z * half * sign, dir: { x: axis.x * sign, z: axis.z * sign } });
   for (const s of [-1, 1]) add("w", u, s, b.w / 2);
-  if (b.shape !== "pillar") for (const s of [-1, 1]) add("d", v, s, b.d / 2);
+  if (b.shape !== "pillar" && !(isMark(b) && (markOnWall(b) || isRound(b)))) for (const s of [-1, 1]) add("d", v, s, b.d / 2);
   return out;
 }
 function handleArrow(x, z, dx, dz, active) {
@@ -2046,6 +2313,8 @@ function resizeCursor(h) {
 }
 
 function drawBlock(b, isSel, isBad) {
+  if (b.shape === "holddot") return drawHoldDot(b, isSel, isBad);
+  if (isMark(b)) return drawMark(b, isSel, isBad);
   const hw = b.w / 2, hd = b.d / 2;
   const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([lx, lz]) => pt(...Object.values(blockToWorld(b, lx, lz))));
   const path = () => { ctx.beginPath(); corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
@@ -2086,6 +2355,46 @@ function drawBlock(b, isSel, isBad) {
     ctx.fillText(`${(b.lift + b.h).toFixed(1)} m up`, x, y + 4);
   }
   label(b, b, Math.max(hd, hw) * S.view.k * 0.6 + 12, isSel);
+  if (isSel && S.group.length < 2) for (const h of blockHandles(b)) handleArrow(h.x, h.z, h.dir.x, h.dir.z, drag && drag.type === "blockSide" && drag.dimension === h.dimension && drag.sign === h.sign);
+}
+
+// studio-hold-dot-v1: a red dot on the map (a ring around it when selected).
+function drawHoldDot(b, isSel, isBad) {
+  const [x, y] = pt(b.x, b.z), r = Math.max(6, 0.3 * S.view.k);
+  // hold-dot-pairs-v1: dotted line to its own bot.
+  const mate = b.holdBot ? S.drill.items.find((i) => i.kind === "bot" && i.id === b.holdBot) : null;
+  if (mate) { const [bx, by] = pt(mate.x, mate.z); ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = "rgba(255,59,48,.8)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(bx, by); ctx.stroke(); ctx.restore(); }
+  ctx.fillStyle = "#ff3b30"; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = isBad ? COLORS.bad : isSel ? "#fff" : "rgba(10,17,24,.9)"; ctx.lineWidth = isSel ? 2.5 : 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.stroke();
+  label(b, b, r + 12, isSel);
+}
+
+// floor-marks-v1: Paint and Arrow, flat on the floor, drawn from the same pieces the game gets.
+function drawMark(b, isSel, isBad) {
+  const a = (b.turn || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  ctx.fillStyle = markColor(b);
+  ctx.globalAlpha = b.shape === "paint" ? 0.6 : 0.95;
+  for (const p of markParts(b)) {
+    if (p.shape === "cylinder") { const c0 = blockToWorld(b, p.center.x, p.center.z); ctx.beginPath(); ctx.arc(...pt(c0.x, c0.z), p.half.x * S.view.k, 0, Math.PI * 2); ctx.fill(); continue; }
+    const pc = Math.cos(p.rotY), ps = Math.sin(p.rotY);
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+      const lx = u * p.half.x, lz = v * p.half.z;
+      return blockToWorld(b, p.center.x + lx * pc + lz * ps, p.center.z - lx * ps + lz * pc);
+    }).map((w) => pt(w.x, w.z));
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (isSel || isBad || (b.shape === "paint" && !isRound(b) && !markOnWall(b))) {
+    const hw = b.w / 2, hd = markUpright(b) ? 0.05 : isRound(b) ? b.w / 2 : b.d / 2;
+    const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([lx, lz]) => pt(...Object.values(blockToWorld(b, lx, lz))));
+    ctx.strokeStyle = isBad ? COLORS.bad : isSel ? "#fff" : "rgba(10,17,24,.5)";
+    ctx.lineWidth = isSel ? 2 : 1;
+    if (b.shape === "arrow") ctx.setLineDash([6, 5]);
+    ctx.beginPath(); corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  label(b, b, Math.max(b.d, b.w) / 2 * S.view.k * 0.6 + 12, isSel);
   if (isSel && S.group.length < 2) for (const h of blockHandles(b)) handleArrow(h.x, h.z, h.dir.x, h.dir.z, drag && drag.type === "blockSide" && drag.dimension === h.dimension && drag.sign === h.sign);
 }
 
@@ -2212,6 +2521,24 @@ function hitTest(px, py) {
       if (near(o.x + f.x * 2.2, o.z + f.z * 2.2, 10)) return { type: "botTurn", item: it };
     }
     if (it.trigger) for (const end of ["a", "b"]) if (near(it.trigger[end].x, it.trigger[end].z, 11)) return { type: "trigEnd", item: it, end };
+    // hunter-stop-v1: grab the red "stops here" dot (dragging the computed one picks a spot there).
+    if (isHunter2(it)) {
+      // hunter-v2: drag a peek spot or a way in
+      const parts = hunter2Parts(it);
+      for (let j = parts.dots.length - 1; j >= 0; j--) if (near(parts.dots[j].x, parts.dots[j].z, 12)) return { type: "h2dot", item: it, index: j, cursor: "move" };
+      for (let j = parts.vias.length - 1; j >= 0; j--) if (near(parts.vias[j].x, parts.vias[j].z, 11)) return { type: "h2via", item: it, index: j, cursor: "move" };
+    } else if (it.move === "hunter" && it.hunterFight !== "rush") {
+      const sp = hunterStopOf(it) || (hunterTrack(it).paths[0] || {}).stop;
+      if (sp && near(sp.x, sp.z, 12)) return { type: "hunterStop", item: it, cursor: "move" };
+    }
+    // hunter-drag-v1: grab a Hunter's peek line (anywhere on it) or its stop ring and drag it nearer / farther.
+    const hm = hunterMarks(it, d);
+    if (hm && hm.kind === "line") {
+      // hunter-line-v1: like a trigger line: drag an end to move that end, drag the line to move all of it.
+      for (const end of ["a", "b"]) if (near(hm[end].x, hm[end].z, 11)) return { type: "hunterPeekEnd", item: it, end, orig: { a: hm.a, b: hm.b }, cursor: "crosshair" };
+      if (segDist(px, py, ...pt(hm.a.x, hm.a.z), ...pt(hm.b.x, hm.b.z)) < 8) { const w = toWorld(px, py); return { type: "hunterPeekMove", item: it, ax: w.x, az: w.z, orig: { a: hm.a, b: hm.b }, cursor: "move" }; }
+    }
+    if (hm && hm.kind === "ring") { const [cx, cy] = pt(st.x, st.z); if (Math.abs(Math.hypot(px - cx, py - cy) - hm.r * S.view.k) < 8) return { type: "hunterHold", item: it, cursor: "move" }; }
     const star = it.flash && it.flash.on ? flashTarget(it, d.start) : null;
     if (star && near(star.x, star.z, 12)) return { type: "flash", item: it };
     if (hasZone(it)) {
@@ -2361,10 +2688,9 @@ function bindCanvas() {
       // A plain click on one thing of the group selects just that one.
       setGroup([drag.item.id]); renderSide();
     } else if (drag && drag.moved) renderSide();
-    const handleDrag = drag && (drag.type === "arenaEdge" || drag.type === "blockSide");
     drag = null;
     stage.classList.remove("panning");
-    if (handleDrag) draw(); // drop the "being resized" highlight
+    draw(); // drop the "being resized" highlight; drag-previews-v1: redo the previews kept during the drag
   };
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
@@ -2502,6 +2828,27 @@ function dragMove(e, at3) {
         const w = Math.abs((at.x - sp.x) * a.x + (at.z - sp.z) * a.z) * 2;
         q.peekWidth = Math.round(Math.max(0.4, Math.min(8, w)) * 10) / 10;
       }
+    } else if (drag.type === "hunterPeekEnd") {
+      // hunter-line-v1: one end of the peek line (the other stays).
+      const it = d.items.find((i) => i.id === drag.item.id);
+      it.hunterLine = { a: { ...drag.orig.a }, b: { ...drag.orig.b } };
+      it.hunterLine[drag.end] = { x: snap(at.x), z: snap(at.z) };
+    } else if (drag.type === "hunterPeekMove") {
+      // hunter-line-v1: the whole peek line.
+      const it = d.items.find((i) => i.id === drag.item.id), ox = at.x - drag.ax, oz = at.z - drag.az;
+      it.hunterLine = { a: { x: snap(drag.orig.a.x + ox), z: snap(drag.orig.a.z + oz) }, b: { x: snap(drag.orig.b.x + ox), z: snap(drag.orig.b.z + oz) } };
+    } else if (drag.type === "h2dot" || drag.type === "h2via") {
+      // hunter-v2: one peek spot / way in
+      const it = d.items.find((i) => i.id === drag.item.id), k = drag.type === "h2dot" ? "hunterDots" : "hunterVias";
+      it[k] = (it[k] || []).slice(); if (it[k][drag.index]) it[k][drag.index] = { x: snap(at.x), z: snap(at.z) };
+    } else if (drag.type === "hunterStop") {
+      // hunter-stop-v1: where it runs to and stops
+      const it = d.items.find((i) => i.id === drag.item.id);
+      it.hunterStop = { x: snap(at.x), z: snap(at.z) };
+    } else if (drag.type === "hunterHold") {
+      // hunter-drag-v1: the stop / fight ring's radius around your start, whole metres.
+      const it = d.items.find((i) => i.id === drag.item.id);
+      it.hunterHold = Math.max(HUNTER_HOLD[0], Math.min(HUNTER_HOLD[1], Math.round(Math.hypot(at.x - d.start.x, at.z - d.start.z))));
     } else if (drag.type === "peekWidth") {
       // A peeker's A-D strafe at its peek spot (point 2): the same width either side of it.
       const it = d.items.find((i) => i.id === drag.item.id);
@@ -2600,9 +2947,13 @@ function place(tool, at) {
     item = tool.kind === "airfloor" ? newAirFloor(p) : newBlock(tool.move, p); // studio-air-floor
     // Front (the high end of ramps and stairs, the face of walls) points at your start.
     item.turn = Math.round((yawDeg(p, S.drill.start) + 180) % 360);
+    if (item.shape === "arrow") item.turn = Math.round(yawDeg(p, S.drill.start)) % 360; // floor-marks-v1: points away from you
   } else if (tool.kind === "smoke") item = newSmoke(p);
   createPieceSnap(S.drill.items, item)?.move(item, false, true);
-  edit((d) => { d.items.push(item); joinWave(d, [item]); });
+  // hold-dot-pairs-v1: the first hold dot comes with its own bot (a Holder beside it, a bit toward you).
+  const pairBot = item.shape === "holddot" && !holdPair(S.drill) ? holdBotFor(item) : null;
+  if (pairBot) item.holdBot = pairBot.id;
+  edit((d) => { d.items.push(item); if (pairBot) d.items.push(pairBot); joinWave(d, [item]); });
   S.sel = item.id;
   renderSide();
 }
@@ -2822,6 +3173,11 @@ const metres = (v) => `${v.toFixed(1)} m`;
 // When a bot first shows up: with the round (after a few seconds), when you walk across its line,
 // or after you kill another bot (a trade).
 function showsUpField(b, d) {
+  // auto-trades-v1: with Auto trades on, the game decides when this bot comes (Drill settings).
+  if (autoTradesOn(d) && autoTradeBot(b)) {
+    return h("div", { class: "group" }, h("label", {}, "Shows up"),
+      h("p", { class: "help" }, "Auto trades is on (Drill settings): the game picks when this bot comes. After each kill 1-3 bots trade, the ones that can see you and aren't on your crosshair, in a different order every time. Its own Shows up settings come back when you turn Auto trades off."));
+  }
   // studio-waves-v1 / waves-groups-v1 / waves-tabs-v1: a bot in a wave comes with its group (Drill settings > Bots
   // show up). Its delay after the group starts is set here (the wave list only lists bots). Selecting a bot of
   // another wave switches the wave tab to it.
@@ -2933,6 +3289,8 @@ function renderSide() {
     : it.kind === "bot" ? botPanel(it)
     : it.kind === "targets" ? targetsPanel(it)
     : it.kind === "wall" ? wallPanel(it)
+    : it.kind === "block" && it.shape === "holddot" ? holdDotPanel(it)
+    : isMark(it) ? markPanel(it)
     : it.kind === "block" ? blockPanel(it)
     : smokePanel(it);
   side.append(...parts.filter(Boolean));
@@ -2996,7 +3354,8 @@ function drillPanel() {
           field("Boundary wall height", slider(0, 40, .5, arenaWallHeight(d), v => v ? metres(v) : "No walls", (dd,v) => {dd.arenaWallHeight=v;}), "Adds four solid walls around the empty area."),
         ),
       field("Mode", seg([["charcoal", "Dark"], ["light", "Light"]], darkArena(d) ? "charcoal" : "light", v => edit(dd => { dd.arenaTheme = v; }))),
-      onMap() ? null : arenaColorsField(d),
+      // map-dot-color-v1: on a map only the Targets (dot) color applies, so only that row is shown.
+      arenaColorsField(d, onMap() ? ARENA_COLOR_KEYS.filter(([k]) => k === "target") : ARENA_COLOR_KEYS),
       field("Surface", seg(SURFACES, arenaSurface(d), v => edit(dd => setArenaSurface(dd, v)))),
       arenaSurface(d) === 'tile' ? field("Grid size", slider(.25,8,.05,d.floorTileScale ?? 2.4,metres,(dd,v)=>{dd.floorTileScale=dd.wallTileScale=v;for(const it of dd.items)delete it.surfaceScale;})) : null),
     shootersBox(),
@@ -3006,6 +3365,8 @@ function drillPanel() {
       field(r.goal === "clear" ? "Time limit" : "Round length", h("div", {},
         seg([[30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [1800, "30 min"]], r.time, set((o, v) => (o.time = v))),
         stopSlider(ROUND_STOPS, r.time, clock, (dd, v) => (dd.round.time = v)))),
+      // duel-strafe-v1: head/body tracking score (game rules.trackingZones: head time counts 1, body 0.5)
+      r.goal === "track" ? field(null, toggle(r.headZones === true, "Head counts double", "On: time on the head scores twice as much as time on the body.", (dd, v) => (dd.round.headZones = v))) : null,
       r.goal === "clear" ? field("Good time (3 stars)", slider(0, 120, 1, r.par || 0, (v) => (v ? `${v} s` : "Auto"), (dd, v) => (dd.round.par = v)), "Beat this time for the best rating. Auto: about 2.5 s per bot.") : null),
     h("div", { class: "group" },
       h("label", {}, "Your weapon"), weaponGrid(r.weapon, false, set((o, v) => (o.weapon = v))),
@@ -3015,10 +3376,14 @@ function drillPanel() {
       h("label", {}, "You"),
       field(null, toggle(r.move, "I can walk around", "Off: you stay on your start spot and only aim.", (dd, v) => (dd.round.move = v))),
       field(null, toggle(r.die, "Bots can kill me", "If you die, the round ends.", (dd, v) => (dd.round.die = v))),
-      // studio-heal-on-kill: the game's own healOnKill rule (health and armor back to full on every kill).
-      field(null, toggle(r.heal, "Refill HP when I kill a bot", (r.healHp ?? 100) >= 100 ? "Every kill puts your health and armor back to full." : `Every kill gives you +${r.healHp} HP (up to 100). Armor is not refilled.`, (dd, v) => (dd.round.heal = v))),
-      // studio-heal-amount-v1: how much HP each kill gives back (100 = full health and armor, as before).
+      // studio-heal-on-kill / refill-split-v1 (4 Dec 2026): HP and shield refill on a kill are two switches, each with
+      // its own amount (game rules healOnKill/healAmount and shieldOnKill/shieldAmount). An old drill has only
+      // round.heal: that meant both, so shield follows heal until the shield switch is touched (drill.js compile).
+      field(null, toggle(r.heal, "Refill HP when I kill a bot", (r.healHp ?? 100) >= 100 ? "Every kill puts your health back to 100." : `Every kill gives you +${r.healHp} HP (up to 100).`, (dd, v) => { if (dd.round.shield === undefined) dd.round.shield = !!dd.round.heal; dd.round.heal = v; })),
+      // studio-heal-amount-v1: how much HP each kill gives back (100 = full).
       r.heal ? field("HP per kill", slider(10, 100, 5, r.healHp ?? 100, (v) => (v >= 100 ? "Full" : `+${v} HP`), (dd, v) => (dd.round.healHp = v))) : null,
+      field(null, toggle(r.shield ?? !!r.heal, "Refill shield when I kill a bot", (r.shieldAmt ?? 50) >= 50 ? "Every kill puts your shield back to full." : `Every kill gives you +${r.shieldAmt} shield (up to full).`, (dd, v) => (dd.round.shield = v))),
+      (r.shield ?? !!r.heal) ? field("Shield per kill", slider(5, 50, 5, r.shieldAmt ?? 50, (v) => (v >= 50 ? "Full" : `+${v} shield`), (dd, v) => { if (dd.round.shield === undefined) dd.round.shield = !!dd.round.heal; dd.round.shieldAmt = v; })) : null,
       field(null, toggle(r.ammo, "Real magazine and reloads", "Off: endless ammo.", (dd, v) => (dd.round.ammo = v)))),
     // studio-move-dodge-v1 (17 Nov 2026): Realistic = the game's move-dodge / aim-lag / bot-lead rules (CnrSARj_.js
     // __aimMoveDodge); Basic = bots hit a moving player as well as a still one (rules.moveDodge = false).
@@ -3049,6 +3414,11 @@ function drillPanel() {
         oneByOne ? "On its turn each bot does its thing once (a peeker peeks once). Rushers without a flash walk all round."
         : r.order === "waves" ? "Waves come in order. In a wave, group 1 comes first; kill all of it and group 2 comes, and so on. Kill the last group and the next wave starts." : null),
       r.order === "waves" ? wavesBox(d) : null,
+      // auto-trades-v1: the game picks who trades after each kill and when (CnrSARj_.js, tools/patch-auto-trades.cjs).
+      r.goal === "score" && r.order !== "waves" ? field(null, toggle(!!r.autoTrades, "Auto trades", "After each kill the game sends 1-3 bots that can see you, off your crosshair, staggered, never the same order twice. No per-bot trade setup.", (dd, v) => (dd.round.autoTrades = v))) : null,
+      autoTradesOn(d) ? field("Pressure", seg([["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], r.autoPressure || "normal", set((o, v) => (o.autoPressure = v))),
+        { easy: "Mostly one bot per kill, slower trades (0.45-1.1 s), at most 2 out at once.", normal: "One or two per kill, sometimes three; trades 0.3-0.85 s; at most 3 out at once.", hard: "Often two or three per kill, fast trades (0.2-0.6 s), more double peeks; at most 4 out at once." }[r.autoPressure || "normal"]
+        + " Standing still after a kill gets punished faster; falling back makes them wait. Clearing trades fast tightens the timing.") : null,
       oneByOne ? field("How many at a time", slider(1, 5, 1, r.atOnce || 1, (v) => `${v}`, (dd, v) => (dd.round.atOnce = v))) : null,
       oneByOne ? field("Pause before the next one", slider(0, 5, 0.1, r.gap ?? 1, (v) => (v === 0 ? "right away" : secs(v)), (dd, v) => (dd.round.gap = v))) : null) : null,
     h("div", { class: "group" },
@@ -3291,7 +3661,7 @@ function botPanel(b) {
       h("span", {}, h("b", {}, "! Default: 1.25× with no gun, 1× with a gun in hand."), " 1.25× is your own speed with no gun (6.75 m/s), 1× your speed with a Vandal (5.4 m/s). Also speeds up or slows down strafes and peeks.")));
   if (b.move === "strafe") {
     moveGroup.append(
-      field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"]], b.unpredictable === true, set((it, v) => (it.unpredictable = v))), "Unpredictable mixes short taps and longer strafes with short, random pauses, always at full speed, within the movement width."),
+      field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"], ["duel", "Duel"]], b.unpredictable === "duel" ? "duel" : b.unpredictable === true, set((it, v) => (it.unpredictable = v))), "Unpredictable mixes short taps and longer strafes with short, random pauses. Duel moves like a player in a fight: full swings, quick A-D bursts and short holds. All at full speed, within the movement width."),
       field("How wide", slider(0.4, 12, 0.1, b.width, metres, (dd, v) => mod((it) => (it.width = v))(dd)), (() => { const r = wallInfo(b)?.room; return r && r.limited ? `A wall is in the way: it strafes ${r.width} m here (the red part is cut off). Or drag the orange end dots on the map.` : "Or drag the orange end dots on the map."; })()), // bot-walls-v1
       speed);
   } else if (b.move === "peek") {
@@ -3321,6 +3691,28 @@ function botPanel(b) {
     moveGroup.append(speed, field(b.move === "cross" || (b.flash && b.flash.on) ? "Route (appears at 1, disappears at the last point)" : "Route (loops back to 1)", routeList(b)));
   } else if (b.move === "copycat") {
     moveGroup.append(...copycatControls(b));
+  } else if (b.move === "mirror") {
+    moveGroup.append(...mirrorControls(b));
+  } else if (isHunter2(b)) {
+    moveGroup.append(...hunter2Controls(b, speed));
+  } else if (b.move === "hunter") {
+    moveGroup.append(h("div", { class: "field" }, h("button", { class: "btn small primary", onclick: () => edit(mod((it) => toHunter2(it))) }, "Switch to the new Hunter"),
+      h("p", { class: "help" }, "This is the old Hunter. The new one picks a different spot, way in and peek each time, and you control each part.")));
+    moveGroup.append(...[
+      h("p", { class: "help" }, "During the round it runs to you around boxes and walls. When it sees you it fights: wide swings, stops to shoot, A-D (Shoots back sets how well it aims). It knows built boxes and walls, the arena edges and the map's own walls and floors."),
+      field("When it gets to you", seg([["peek", "Wide peek once", "Rushes in; past the peek line it swings out wide once, then stands and shoots"], [true, "Swing + A-D", "Swings wide, stops to shoot, A-D strafes and shoots again"], [false, "Stand still", "Stands still while it shoots"], ["rush", "Run in", "Never stops: runs all the way to you; if it reaches you it leaves and comes back at another spot"]], b.hunterFight === "peek" || b.hunterFight === "rush" ? b.hunterFight : b.hunterFight !== false, set((it, v) => (it.hunterFight = v))),
+        b.hunterFight === "peek" ? "It keeps running at you until it crosses the peek line, then wide peeks once. After that it does not strafe." : null),
+      b.hunterFight === "peek" ? field("Before the wide peek", seg(HUNTER_JIGGLE_PEEKS, HUNTER_JIGGLE_PEEKS.some(([v]) => v === b.hunterJiggle2) ? b.hunterJiggle2 : "none", set((it, v) => (it.hunterJiggle2 = v))),
+        { none: "Goes straight into the wide swing.", jiggle: "1-2 quick shoulder peeks (0.6 m out and back) to bait your shot, then the wide swing.", random: "Each time a coin flip: jiggle first, or straight into the wide swing." }[b.hunterJiggle2] || "Goes straight into the wide swing.") : null, // hunter-jiggle-v1
+      b.hunterFight === "rush" ? null : field("Where it stops", seg([[false, "When it sees you", "Stops where it first sees you (or crosses the peek line)"], [true, "At a spot I pick", "Runs to the red dot, then fights from there"]], !!hunterStopOf(b),
+        (v) => edit(mod((it) => { if (!v) { it.hunterStop = null; return; } const p = (hunterTrack(it).paths[0] || {}).stop || { x: (it.x + S.drill.start.x) / 2, z: (it.z + S.drill.start.z) / 2 }; it.hunterStop = { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 }; }))),
+        hunterStopOf(b) ? `Drag the red dot on the 2D map. It runs there around walls (even if it sees you on the way), then ${b.hunterFight === "peek" ? "wide peeks from there" : b.hunterFight === false ? "stands there and shoots" : "fights there, A-D strafing sideways"}. It never comes closer.` : "Drag the red dot on the 2D map to pick the spot yourself."), // hunter-stop-v1
+      b.hunterFight === "rush" ? null : field("While it fights", seg(HUNTER_POSES, HUNTER_POSES.some(([v]) => v === b.hunterPose) ? b.hunterPose : "stand", set((it, v) => (it.hunterPose = v))),
+        { stand: "Stays on its feet.", crouch: "Crouches every time it stops to shoot, stands up to move.", jump: "Jumps when the fight starts, then again every second or so.", random: "Each fight it picks crouch or jump." }[b.hunterPose] || "Stays on its feet."), // rush-pose-v1
+      b.hunterFight === "peek" && !hunterStopOf(b) ? field("Peek line", h("div", {}, h("button", { class: "btn small", onclick: () => edit(mod((it) => { it.hunterLine = null; it.hunterPeek = 5; })) }, "Reset line")),
+        "Drag the orange line on the 2D map, or its two ends. It wide-peeks when it runs across that line; going around its ends it keeps running at you.") : null, // hunter-line-v1
+      b.hunterFight === "peek" || b.hunterFight === "rush" ? null : field(b.hunterFight !== false ? "Fights when it sees you within" : "Stops when it sees you within", slider(HUNTER_HOLD[0], HUNTER_HOLD[1], 1, b.hunterHold ?? 10, (v) => `${v} m`, (dd, v) => mod((it) => (it.hunterHold = v))(dd)), "Farther than this it keeps running at you even when it sees you (and does not shoot yet)."),
+      speed].filter(Boolean));
   } else {
     moveGroup.append(h("p", { class: "help" }, "Stands on its spot, facing your start."));
   }
@@ -3337,7 +3729,7 @@ function botPanel(b) {
   }
   out.push(moveGroup);
   // A copycat jumps and crouches when you did; the timed options don't apply.
-  const copycat = b.move === "copycat";
+  const copycat = b.move === "copycat" || b.move === "mirror" || b.move === "hunter";
   out.push(h("div", { class: "group" },
     field(null, toggle(b.hitSlow === true, "Slows when hit", "Surviving bullet hits briefly slow this bot's movement.", (dd, v) => mod((it) => (it.hitSlow = v))(dd))),
     copycat ? null : field(null, toggle(b.jump === true, "Jumps", "Jumps during Play while keeping its selected movement and route.", (dd, v) => mod((it) => (it.jump = v))(dd))),
@@ -3368,7 +3760,11 @@ function botPanel(b) {
     field("After a kill", b.tradeOf ? h("p", { class: "help" }, "Stays dead until you kill the bot it trades again (see Shows up).") : clear ? h("p", { class: "help" }, "Stays dead (the goal is Clear them all).") :
       h("div", {}, seg([[true, "Comes back"], [false, "Stays dead"]], b.back, set((it, v) => (it.back = v))),
         b.back ? (takesTurn(b) ? h("p", { class: "help" }, TURN_BACK_HELP) : slider(0, 8, 0.1, b.backAfter, (v) => (v === 0 ? "right away" : `after ${secs(v)}`), (dd, v) => mod((it) => (it.backAfter = v))(dd))) : null)),
-    dot ? null : field("Toughness", seg(ARMOR.map(([v, l]) => [v, l.split(" (")[0], l]), b.hp, set((it, v) => (it.hp = v))))));
+    field("Leaves after", slider(0, 15, 0.5, b.leaveAfter || 0, (v) => (v === 0 ? "never" : `${secs(v)} if not killed`), (dd, v) => mod((it) => (it.leaveAfter = v))(dd)),
+        "Not killed in time: it disappears (a miss), then comes back like after a kill. 0 = stays until killed."),
+    dot ? null : field("Toughness", seg(ARMOR.map(([v, l]) => [v, l.split(" (")[0], l]), b.hp, set((it, v) => (it.hp = v)))),
+    // bot-hp-v1 (2 Dec 2026): any HP 1-1000 for bots (e.g. 300 = needs a burst) and for dots (default 1 = one hit).
+    dot ? null : field("HP", slider(1, 1000, 1, b.hp || 150, (v) => `${v} HP`, (dd, v) => mod((it) => (it.hp = v))(dd)), "150 = normal. A Vandal headshot does 160: 300 HP = 2 headshots.")));
 
   if (!dot) out.push(h("div", { class: "group" },
     field("Looks like", lookGrid(b.look, set((it, v) => (it.look = v)))),
@@ -3417,12 +3813,13 @@ function dotPanel(b) {
   const set = (fn) => (v) => edit(mod((it) => fn(it, v)));
   const onWall = !!(b.wall && Number.isFinite(b.wall.x));
   const out = [
-    ...head("dot", "ic-bot", itemName(d, b), "A ball like in Aim Lab. One hit kills it. Its color is the arena's Targets color."),
+    ...head("dot", "ic-bot", itemName(d, b), (b.dotHp ?? 1) > 1 ? `A ball like in Aim Lab. It has ${b.dotHp} HP.` : "A ball like in Aim Lab. One hit kills it."),
     h("div", { class: "stat" }, h("span", {}, h("b", {}, `${dist(b, d.start).toFixed(0)} m`), " from you"),
       h("span", {}, onWall ? "Stuck on a wall" : "Floating", " · ", h("b", {}, `${dotHeight(b).toFixed(1)} m`), " up")),
     h("div", { class: "group" },
       field("Size", seg([["small", "Small"], ["medium", "Medium"], ["large", "Large"]], TARGET_SIZES[b.dotSize] ? b.dotSize : "medium", set((it, v) => (it.dotSize = v))),
         `${Math.round(dotRadius(b) * 200)} cm wide.`),
+      dotColorField(b),
       // dot-bots-v4: up / down arrows (0.1 m; Shift 1 m). In 3D the white arrows above and below the ball do the same.
       field("Height", h("div", { class: "dot-height" },
         h("button", { type: "button", class: "btn small", title: "Lower (Shift: 1 m)", onclick: (e) => edit(mod((it) => (it.dotHeight = Math.round(Math.max(0.2, dotHeight(it) - (e.shiftKey ? 1 : 0.1)) * 100) / 100))) }, "▼"),
@@ -3434,7 +3831,7 @@ function dotPanel(b) {
     field("Moves", seg([["still", "Still"], ["strafe", "Side to side"]], b.move === "strafe" ? "strafe" : "still", set((it, v) => (it.move = v))),
       b.move !== "strafe" ? null : onWall ? "Moves left and right along the wall." : "Moves left and right across your view."));
   if (b.move === "strafe") moves.append(
-    field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"]], b.unpredictable === true, set((it, v) => (it.unpredictable = v)))),
+    field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"], ["duel", "Duel"]], b.unpredictable === "duel" ? "duel" : b.unpredictable === true, set((it, v) => (it.unpredictable = v)))),
     field("How wide", slider(0.4, 12, 0.1, b.width, metres, (dd, v) => mod((it) => (it.width = v))(dd)), "Or drag the orange end dots on the map."),
     field("Speed", seg([["walk", "Walk"], ["run", "Run"]], b.speed, set((it, v) => (it.speed = v)))),
     field("Speed multiplier", h("div", {},
@@ -3448,10 +3845,27 @@ function dotPanel(b) {
     h("div", { class: "group" },
       field("After a kill", clear ? h("p", { class: "help" }, "Stays dead (the goal is Clear them all).") :
         h("div", {}, seg([[true, "Comes back"], [false, "Stays dead"]], b.back, set((it, v) => (it.back = v))),
-          b.back ? (takesTurn(b) ? h("p", { class: "help" }, TURN_BACK_HELP) : slider(0, 8, 0.1, b.backAfter, (v) => (v === 0 ? "right away" : `after ${secs(v)}`), (dd, v) => mod((it) => (it.backAfter = v))(dd))) : null))),
+          b.back ? (takesTurn(b) ? h("p", { class: "help" }, TURN_BACK_HELP) : slider(0, 8, 0.1, b.backAfter, (v) => (v === 0 ? "right away" : `after ${secs(v)}`), (dd, v) => mod((it) => (it.backAfter = v))(dd))) : null)),
+      field("Leaves after", slider(0, 15, 0.5, b.leaveAfter || 0, (v) => (v === 0 ? "never" : `${secs(v)} if not killed`), (dd, v) => mod((it) => (it.leaveAfter = v))(dd)),
+        "Not killed in time: it disappears (a miss), then comes back like after a kill. 0 = stays until killed."),
+      // dot-body-hp-v1 (4 Dec 2026): HP for dots, every hit a body shot (no head). Was only in botPanel, which dots never reach.
+      field("HP", slider(1, 1000, 1, b.dotHp ?? 1, (v) => `${v} HP`, (dd, v) => mod((it) => (it.dotHp = v))(dd)), "Every hit counts as a body shot (no head). A Vandal does 40: 150 HP = 4 hits. 1 = dies in one hit.")),
     h("p", { class: "help" }, "Drag it on the map. Near a wall (or on one in 3D) it sticks to the wall; hold Alt in 2D to keep it off."),
     actions());
   return out;
+}
+
+// dot-color-v1: this dot's own color; "Reset" goes back to the drill's Targets color (Colors).
+function dotColorField(b) {
+  const own = /^#[0-9a-f]{6}$/i.test(b.dotColor || ""), color = dotColor(S.drill, b);
+  const value = h("span", { class: "arena-color-value" }, own ? color.toUpperCase() : "Targets color");
+  return field("Color", h("label", { class: "arena-color-row" + (own ? " custom" : "") },
+    h("input", { type: "color", value: color, "aria-label": "Dot color",
+      oninput: (e) => { const v = e.target.value.toLowerCase(); value.textContent = v.toUpperCase(); edit(mod((it) => (it.dotColor = v)), { key: "dot-color-" + b.id, quiet: true }); },
+      onchange: (e) => { rememberSurfaceColor(e.target.value.toLowerCase()); renderSide(); } }),
+    h("span", { class: "arena-color-name" }, "This dot", value),
+    own ? h("button", { type: "button", class: "btn small", title: "Back to the Targets color",
+      onclick: (e) => { e.preventDefault(); edit(mod((it) => { delete it.dotColor; })); renderSide(); } }, "Reset") : null));
 }
 
 // Enemy flash: who throws it, from where, where it pops, how long the bot waits after.
@@ -3462,6 +3876,10 @@ function flashGroup(b) {
     field("Flash", toggle(f.on, "Throws a flash first", { peek: "Stops at the edge of cover, throws, then swings out.", cross: "Stops on its route, throws, then keeps running.", patrol: "Stops on its route, throws, then keeps walking." }[b.move],
       (dd, v) => mod((it) => { it.flash.on = v; if (v && it.move === "cross") it.flash.at = Math.min(it.flash.at || 1, it.route.length - 1); })(dd))));
   if (!f.on) return box;
+  // flash-chance-v1: how often it throws it, rolled each time it comes out.
+  const chance = [25, 50, 75].includes(f.chance) ? f.chance : 100;
+  box.append(field("How often", seg(FLASH_CHANCES, chance, setF((fl, v) => { if (v === 100) delete fl.chance; else fl.chance = v; })),
+    chance === 100 ? "Every time it comes out it flashes first, so you can learn the timing." : "Rolled each time it comes out: sometimes it flashes first, sometimes it just peeks, so you can't turn away on habit."));
   const agent = FLASH_AGENTS.find((a) => a[0] === f.agent) || FLASH_AGENTS[0];
   // Very high / Highest are only for Reyna and KAY/O; other agents drop back to High.
   box.append(field("Whose flash", agentGrid(FLASH_AGENTS, agent[0], setF((fl, v) => { fl.agent = v; if (v === "kayo") fl.height = 0; const hs = flashHeights(v), cur = fl.height ?? 2.2; if (v !== "breach" && !hs.some((hh) => hh[0] === cur)) fl.height = hs.filter((hh) => hh[0] <= 3.5).reduce((a, hh) => (Math.abs(hh[0] - cur) < Math.abs(a - cur) ? hh[0] : a), 2.2); })), `${agent[1]}. ${agent[2]}`));
@@ -3496,11 +3914,53 @@ function flashGroup(b) {
   return box;
 }
 
+// hunter-v2: the new Hunter's panel. Each part is a set of choices; every time it shows up it picks one of each
+// (never the same combination twice in a row).
+function multiSeg(options, values, toggle) {
+  return h("div", { class: "seg seg-multi", role: "group" }, options.map(([v, label, title]) =>
+    h("button", { class: values.includes(v) ? "on" : "", role: "checkbox", "aria-checked": String(values.includes(v)), title: title || null, onclick: () => toggle(v) }, label)));
+}
+function hunter2Controls(b, speed) {
+  const p = hunter2Parts(b), tr = hunterTrack(b);
+  const toggle = (k, all) => (v) => edit(mod((it) => { const cur = hunter2Parts(it)[k]; const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; if (next.length) it[{ moves: "hunterMoves", after: "hunterAfter", fights: "hunterFights" }[k]] = all.map(([x]) => x).filter((x) => next.includes(x)); }));
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const addDot = () => edit(mod((it) => {
+    const q = hunter2Parts(it), st = S.drill.start, first = (hunterTrack(it).paths[0] || {}).stop;
+    const at = !q.dots.length && first ? first : { x: (it.x + st.x) / 2 + (q.dots.length % 2 ? 2 : -2) * q.dots.length, z: (it.z + st.z) / 2 };
+    it.hunterDots = [...q.dots, { x: r1(at.x), z: r1(at.z) }];
+  }));
+  const addVia = () => edit(mod((it) => {
+    const q = hunter2Parts(it), st = S.drill.start, to = q.dots[0] || st, L = Math.hypot(to.x - it.x, to.z - it.z) || 1, s = q.vias.length % 2 ? 1 : -1;
+    it.hunterVias = [...q.vias, { x: r1((it.x + to.x) / 2 + (-(to.z - it.z) / L) * 3 * s), z: r1((it.z + to.z) / 2 + ((to.x - it.x) / L) * 3 * s) }];
+  }));
+  const legs = (tr.legs || []).slice(0, 4);
+  return [
+    h("p", { class: "help" }, "Every time it shows up it picks one spot, one way in, one peek and what to do after, from what you tick below, and never the same mix twice in a row. It runs around walls (the map's and yours) and doesn't shoot until it peeks."),
+    field("Peek spots", h("div", { class: "btn-row" },
+      p.dots.length < H2_MAX_DOTS ? h("button", { class: "btn small", onclick: addDot }, ic("plus"), "Add a spot") : null,
+      p.dots.length ? h("button", { class: "btn small", onclick: () => edit(mod((it) => { it.hunterDots = hunter2Parts(it).dots.slice(0, -1); })) }, ic("minus"), "Remove last") : null),
+      p.dots.length ? `${p.dots.length} red dot${p.dots.length > 1 ? "s" : ""} on the map: it runs to one of them and peeks from there. Drag them.${(tr.dotFits || []).some((v) => !v) ? ` Hollow = in a wall or a place it can't reach (spot ${tr.dotFits.map((v, i) => (v ? null : i + 1)).filter(Boolean).join(", ")}): it stops at the nearest place it fits.` : ""}` : "None: it stops where it first sees you. Add red dots to pick the angles yourself."),
+    field("Ways in", h("div", { class: "btn-row" },
+      p.vias.length < H2_MAX_VIAS ? h("button", { class: "btn small", onclick: addVia }, ic("plus"), "Add a way in") : null,
+      p.vias.length ? h("button", { class: "btn small", onclick: () => edit(mod((it) => { it.hunterVias = hunter2Parts(it).vias.slice(0, -1); })) }, ic("minus"), "Remove last") : null),
+      p.vias.length ? "Orange diamonds: each time it runs through one of them on its way. Drag them." : "None: it finds its own way, a bit different each time."),
+    field("Peek moves", multiSeg(H2_MOVES, p.moves, toggle("moves", H2_MOVES)), "It picks one of these each time (hover for what each does)."),
+    field("After it peeks", multiSeg(H2_AFTER, p.after, toggle("after", H2_AFTER)), "Falls back, re-peeks: also when you shoot at it."),
+    field("While it shoots", multiSeg(H2_FIGHTS, p.fights, toggle("fights", H2_FIGHTS))),
+    field("Randomness", slider(0, 100, 5, Math.round(p.chaos * 100), (v) => `${v}%`, (dd, v) => mod((it) => (it.hunterChaos = v))(dd)), "How much its timing, speed, swing length and way in change from run to run. Higher also means it sometimes takes the fight early, and waits when you already aim at its spot."),
+    field("Preview", h("div", {},
+      h("button", { class: "btn small", onclick: () => { h2Seeds.set(b.id, (h2Seeds.get(b.id) || 1) + 1); renderSide(); draw(); } }, "Show other random runs"),
+      legs.length ? h("ol", { class: "help h2-legs" }, ...legs.map((l) => h("li", {}, l))) : null),
+      "The map plays a few of its runs in a row (PREVIEW MOVES). In the round it also reacts to your aim and your shots."),
+    speed,
+  ];
+}
 function changeMove(b, move) {
   if (move === b.move) return;
   edit(mod((it) => {
     const fresh = newBot(move, { x: it.x, y: it.y, z: it.z });
     it.move = move;
+    if (move === "hunter") { for (const k of ["hunterDots", "hunterVias", "hunterMoves", "hunterAfter", "hunterFights", "hunterChaos"]) it[k] = structuredClone(fresh[k]); it.hunterV = 2; } // hunter-v2
     it.spots = []; // extra spots carry routes of the old type
     if (fresh.route) {
       const a = across(it);
@@ -3613,7 +4073,7 @@ async function useSavedRun(b) {
   });
   if (!pick) return;
   S.scrub = null;
-  edit(mod((it) => (it.track = { hz: pick.track.hz, secs: pick.track.secs, p: [...pick.track.p], name: pick.name })));
+  edit(mod((it) => (it.track = { hz: pick.track.hz, secs: pick.track.secs, p: [...pick.track.p], ...(Array.isArray(pick.track.m) ? { m: [...pick.track.m] } : {}), ...(pick.track.agent ? { agent: pick.track.agent } : {}), ...(Array.isArray(pick.track.rz) ? { rz: pick.track.rz.map((e) => [...e]) } : {}), name: pick.name }))); // copycat-record-ms-v1: movement states come along; copycat-raze-arms-v1: Raze events too
 }
 
 // ---------- bot library (saved bots, studio-store.js) ----------
@@ -3739,6 +4199,20 @@ async function useSavedBot(b) {
   changeMove(b, pick.move);
   edit(mod((it) => Object.assign(it, JSON.parse(JSON.stringify(pick.settings)))));
   toast(`${itemName(S.drill, S.drill.items.find((i) => i.id === b.id))} now uses "${pick.name}".`);
+}
+
+// mirror-bot-v1: a Mirror bot copies your movement live (drill.js MOVES.mirror).
+function mirrorControls(b) {
+  const set = (fn) => (v) => edit(mod((it) => fn(it, v)));
+  return [
+    h("p", { class: "help" }, "During the round it moves when you move: strafe, stop, crouch and jump, and it does it with you. Boxes and walls stop it, so from behind cover it may only peek out for a moment. Put a few Mirror bots behind different boxes."),
+    field("Left and right", seg([["same", "Same as you", "You go left, it goes left on your screen"], ["flip", "Flipped", "You go left, it goes right"]], b.mirrorSide === "flip" ? "flip" : "same", set((it, v) => (it.mirrorSide = v)))),
+    field("Forward and back", seg([["toward", "Comes to you", "You walk toward it, it walks toward you"], ["away", "Backs off", "You walk toward it, it backs away"]], b.mirrorDepth === "away" ? "away" : "toward", set((it, v) => (it.mirrorDepth = v)))),
+    field("Delay", slider(MIRROR_DELAY[0], MIRROR_DELAY[1], 0.05, b.mirrorDelay || 0, (v) => (v ? `${v.toFixed(2)} s` : "Off"), (dd, v) => mod((it) => (it.mirrorDelay = v))(dd)),
+      "How far behind you it moves. Off: exactly with you. With a delay it reacts late, which is harder to read: it peeks when you have already stopped."),
+    field("Distance", slider(MIRROR_REACH[0], MIRROR_REACH[1], 0.05, b.mirrorReach || 1, (v) => `${v.toFixed(2)}×${Math.abs(v - 1) < 1e-9 ? " (yours)" : ""}`, (dd, v) => mod((it) => (it.mirrorReach = v))(dd)),
+      "How far it goes for each metre you go. Above 1× it moves faster and wider than you."),
+  ];
 }
 
 function copycatControls(b) {
@@ -3978,7 +4452,7 @@ function surfaceColorPicker(item, color) {
 }
 
 // arena-colors-v1: one row per arena part (swatch, name, color); "Reset" goes back to the Dark / Light color.
-function arenaColorsField(d) {
+function arenaColorsField(d, keys = ARENA_COLOR_KEYS) {
   const row = ([k, label]) => {
     const custom = customArenaColor(d, k), color = arenaColor(d, k);
     const value = h("span", { class: "arena-color-value" }, custom ? color.toUpperCase() : "Mode color");
@@ -3991,19 +4465,19 @@ function arenaColorsField(d) {
       custom ? h("button", { type: "button", class: "btn small", title: "Back to the " + (darkArena(d) ? "Dark" : "Light") + " mode color",
         onclick: e => { e.preventDefault(); edit(dd => { const c = { ...(dd.arenaColors || {}) }; delete c[k]; dd.arenaColors = c; }); renderSide(); } }, "Reset") : null);
   };
-  const any = ARENA_COLOR_KEYS.some(([k]) => customArenaColor(d, k));
+  const any = keys.some(([k]) => customArenaColor(d, k));
   return h("div", { class: "field" },
     h("label", {}, "Colors"),
-    h("div", { class: "arena-colors" }, ...ARENA_COLOR_KEYS.map(row)),
+    h("div", { class: "arena-colors" }, ...keys.map(row)),
     h("div", { class: "arena-colors-foot" },
       h("p", { class: "help" }, "Click a swatch to pick a color. Pieces you colored yourself keep their color."),
-      any ? h("button", { type: "button", class: "btn small", onclick: () => { edit(dd => { delete dd.arenaColors; }); renderSide(); } }, "Reset all") : null));
+      any && keys.length > 1 ? h("button", { type: "button", class: "btn small", onclick: () => { edit(dd => { delete dd.arenaColors; }); renderSide(); } }, "Reset all") : null));
 }
 
 function surfacePanel(item) {
   const appearance = surfaceFor(S.drill, item, item.shape === 'floor');
   return [h("div", { class: "group" },
-    field("Surface", seg(SURFACES, appearance.surfaceStyle?.startsWith('industrial') ? 'industrial' : appearance.surface ? 'tile' : 'plain', v => edit(mod(it => { it.surface = v; })))),
+    field("Surface", seg(SURFACES, appearance.surfaceStyle?.startsWith('crates') ? 'crates' : appearance.surfaceStyle?.startsWith('industrial') ? 'industrial' : appearance.surface ? 'tile' : 'plain', v => edit(mod(it => { it.surface = v; })))),
     field("Color", surfaceColorPicker(item, appearance.color), "Choose any color. Your five last used colors are saved here."))];
 }
 
@@ -4018,7 +4492,7 @@ function blockPanel(b) {
     // studio-air-floor: a floor can be solid or invisible.
     b.shape === "floor" ? h("div", { class: "group" }, field("Type", seg([[false, "Solid floor"], [true, "Invisible floor"]], !!b.invisible, (v) => edit(mod((it) => { if (v) it.invisible = true; else delete it.invisible; }))))) : null,
     b.invisible ? null : h("div", { class: "group" },
-      field("Piece", seg(Object.entries(BLOCK_SHAPES).map(([k, v]) => [k, v.label]), b.shape, (v) => edit(mod((it) => {
+      field("Piece", seg(Object.entries(BLOCK_SHAPES).filter(([k]) => !MARK_SHAPES.includes(k)).map(([k, v]) => [k, v.label]), b.shape, (v) => edit(mod((it) => {
         const n = BLOCK_SHAPES[v];
         Object.assign(it, { shape: v, w: n.w, d: n.d, h: n.h, lift: n.lift });
       }))))),
@@ -4038,6 +4512,130 @@ function blockPanel(b) {
         h("button", { class: "btn small", onclick: () => turnBy(90) }, "↻ 90°"),
         h("button", { class: "btn small", onclick: () => edit(mod((it) => (it.turn = Math.round((yawDeg(it, S.drill.start) + 180) % 360)))) }, "Face me"))),
     ...(b.invisible ? [] : surfacePanel(b)),
+    floorPicker(b, (dd, y) => mod((it) => (it.y = y))(dd)),
+    actions(),
+  ];
+}
+
+// hold-dot-pairs-v1: a Holder beside the dot (3 m to the side, 1.5 m toward your start), on the floor.
+function holdBotFor(dot) {
+  const to = dirOf(yawDeg(dot, S.drill.start)), x = Math.round((dot.x + to.x * 1.5 - to.z * 3) * 10) / 10, z = Math.round((dot.z + to.z * 1.5 + to.x * 3) * 10) / 10;
+  return newBot("still", { x, y: floorAt(x, z, dot.y ?? S.drill.start.y) ?? dot.y ?? 0, z });
+}
+function addHoldBot(dot) {
+  const bot = holdBotFor(dot);
+  edit((d) => { d.items.push(bot); const it = d.items.find((i) => i.id === dot.id); if (it) it.holdBot = bot.id; });
+}
+function setHoldBotMove(bot, move) {
+  const keep = S.sel; S.sel = bot.id; changeMove(bot, move); S.sel = keep; renderSide(); draw();
+}
+// studio-hold-dot-v1: settings for the hold dot.
+function holdDotPanel(b) {
+  const onWall = markOnWall(b);
+  const stick = (it, d) => {
+    const at = dotWallSnap(d, it.x, it.z, (it.y || 0) + markWallHeight(it), 0, 4);
+    if (!at) return false;
+    it.x = at.x; it.z = at.z; it.turn = Math.round(((Math.atan2(at.normal.x, at.normal.z) * 180) / Math.PI + 360) % 360);
+    return true;
+  };
+  const dist = Math.hypot(b.x - S.drill.start.x, b.z - S.drill.start.z);
+  // hold-dot-pairs-v1: its own bot and when that bot comes.
+  const pair = holdPair(S.drill), mine = pair && pair.dot.id === b.id ? pair.bot : null;
+  const first = S.drill.items.find((i) => i.kind === "block" && i.shape === "holddot") === b;
+  const botGroup = !first ? null : h("div", { class: "group" },
+    mine ? field("Its bot", seg(HOLD_BOT_MOVES, mine.move, (m) => setHoldBotMove(mine, m)),
+      `${itemName(S.drill, mine)} (the dotted line). Click it on the map to change its look, HP or spot.`)
+      : h("div", { class: "field" }, h("label", {}, "Its bot"), h("p", { class: "help" }, "No bot of its own."),
+        h("button", { class: "btn small", onclick: () => addHoldBot(b) }, "Add its bot")),
+    mine ? field("Bot comes", slider(0, 2, 0.05, holdLead(b), (v) => `${v.toFixed(2)} s after green`, (dd, v) => mod((it) => (it.holdLead = v))(dd)),
+      "Same every rep. Raze's dot: about 0.3 s. The bot's own Shows up and Comes back after times are not used.") : null);
+  return [
+    ...head("b-holddot", "ic-gear", itemName(S.drill, b), "Like the dot in Counter Raze Ult. At the start of the round nothing shows up and the timer waits until you hold your crosshair on this dot. Red: keep holding. Green: the drill starts."),
+    h("div", { class: "group" },
+      field("Size", slider(0.5, 5, 0.1, holdDeg(b), (v) => `${v.toFixed(1)}°`, (dd, v) => mod((it) => (it.holdDeg = v))(dd)),
+        `How far off the middle your crosshair may be. Raze's dot: 1.5°. From your start that is ${(Math.tan((holdDeg(b) * Math.PI) / 180) * dist * 200).toFixed(0)} cm wide.`),
+      field("Hold for", slider(0, 3, 0.05, holdReady(b), (v) => `${v.toFixed(2)} s`, (dd, v) => mod((it) => (it.holdReady = v))(dd)), "How long the crosshair must stay on it. Raze's dot: 0.20 s.")),
+    botGroup,
+    // studio-hold-dot-v2
+    h("div", { class: "group" },
+      field("Then wait", h("div", {},
+        slider(0, 5, 0.1, holdWait(b)[0], (v) => `at least ${v.toFixed(1)} s`, (dd, v) => mod((it) => { it.holdWaitMin = v; if (!(it.holdWaitMax >= v)) it.holdWaitMax = v; })(dd)),
+        slider(0, 5, 0.1, holdWait(b)[1], (v) => `at most ${v.toFixed(1)} s`, (dd, v) => mod((it) => { it.holdWaitMax = v; if (it.holdWaitMin > v) it.holdWaitMin = v; })(dd))),
+        "After the hold, a random wait in this range before the bots come (dot stays red). Different every time, so you can't time it."),
+      toggle(b.holdKeep === true, "Keep holding until the bots come", "Look away during the wait and you start the hold again", (dd, v) => mod((it) => (it.holdKeep = v))(dd)),
+      mine ? h("p", { class: "help" }, "The dot comes back before every rep (always, with its own bot).")
+        : toggle(b.holdEvery === true, "Hold before every bot", "When no bot is left, the dot comes back before the next bot or wave", (dd, v) => mod((it) => (it.holdEvery = v))(dd)),
+      field("Green shows", seg([["always", "Stays"], ["bot", "Until a bot comes"], ["short", "Short flash"]], holdGreen(b), (v) => edit(mod((it) => (it.holdGreen = v)))))),
+    h("div", { class: "group" },
+      field("Where", seg([[false, "Floating"], [true, "On a wall"]], onWall, (v) => {
+        let ok = true; edit(mod((it, d) => { it.wall = v; if (v) ok = stick(it, d); else it.turn = Math.round((yawDeg(it, d.start) + 180) % 360); }));
+        if (!ok) toast("No wall nearby. Move it next to a wall, then press Stick to nearest wall."); renderSide();
+      })),
+      field("Height", slider(0.1, 10, 0.1, markWallHeight(b), metres, (dd, v) => mod((it) => (it.wallHeight = v))(dd)), "Middle of the dot above the floor. Your eyes are at about 1.6 m."),
+      onWall ? h("div", { class: "danger-zone" }, h("button", { class: "btn small", onclick: () => {
+        let ok = true; edit(mod((it, d) => { ok = stick(it, d); })); if (!ok) toast("No wall within 4 m of it."); renderSide();
+      } }, "Stick to nearest wall")) : null),
+    floorPicker(b, (dd, y) => mod((it) => (it.y = y))(dd)),
+    actions(),
+  ];
+}
+
+// floor-marks-v1: settings for Paint and Arrow.
+function markPanel(b) {
+  const arrowMark = b.shape === "arrow";
+  const num = (key, label, help) => field(label, freeSlider(0.2, 20, 0.1, b[key], metres, (dd, v) => mod((it) => (it[key] = v))(dd), { hardMin: 0.1, hardMax: MAX_SIZE }), help);
+  const turnBy = (deg) => edit(mod((it) => (it.turn = (((it.turn || 0) + deg) % 360 + 360) % 360)));
+  // floor-marks-v2: shapes, and marks on walls.
+  const onWall = markOnWall(b), round = isRound(b), kind = paintShape(b);
+  // Pull it onto the nearest wall face (within 4 m) at its height and face it out of the wall.
+  const stick = (it, d) => {
+    const at = dotWallSnap(d, it.x, it.z, (it.y || 0) + markWallHeight(it), 0, 4);
+    if (!at) return false;
+    it.x = at.x; it.z = at.z; it.turn = Math.round(((Math.atan2(at.normal.x, at.normal.z) * 180) / Math.PI + 360) % 360);
+    return true;
+  };
+  const setWhere = (v) => {
+    let stuck = true;
+    edit(mod((it, d) => {
+      it.wall = v;
+      if (!v) return;
+      if (it.shape === "paint" && !isRound(it) && it.d > 3) it.d = 2;
+      if (!Number.isFinite(it.wallHeight)) it.wallHeight = Math.max(1.5, Math.round(((isRound(it) ? it.w : it.d) / 2 + 0.1) * 10) / 10);
+      stuck = stick(it, d);
+    }));
+    if (!stuck) toast("No wall nearby. Move it next to a wall, then press Stick to nearest wall.");
+    renderSide();
+  };
+  return [
+    ...head(`b-${b.shape}`, "ic-gear", itemName(S.drill, b), BLOCK_SHAPES[b.shape].tip + " You, the bots and bullets go right through it."),
+    h("div", { class: "group" }, field("Color", surfaceColorPicker(b, markColor(b)), "Choose any color. Your five last used colors are saved here.")),
+    h("div", { class: "group" },
+      field("Where", seg([[false, "On the floor"], [true, "On a wall"]], onWall, setWhere)),
+      onWall ? field("Height", slider(0.1, 10, 0.1, markWallHeight(b), metres, (dd, v) => mod((it) => (it.wallHeight = v))(dd)), "Middle of the mark above the floor.") : null,
+      onWall ? h("div", { class: "danger-zone" }, h("button", { class: "btn small", onclick: () => {
+        let ok = true; edit(mod((it, d) => { ok = stick(it, d); })); if (!ok) toast("No wall within 4 m of it."); renderSide();
+      } }, "Stick to nearest wall")) : null,
+      // floor-marks-v3: any angle (clockwise from up as you look at the wall).
+      onWall && arrowMark ? field("Points", h("div", {},
+        slider(0, 359, 1, wallArrowAngle(b), (v) => ({ 0: "up", 90: "right", 180: "down", 270: "left" })[v] ? `${v}° (${({ 0: "up", 90: "right", 180: "down", 270: "left" })[v]})` : `${v}°`, (dd, v) => mod((it) => { it.wallAngle = v; delete it.arrowDir; })(dd)),
+        h("div", { class: "danger-zone" },
+          h("button", { class: "btn small", onclick: () => edit(mod((it) => { it.wallAngle = (wallArrowAngle(it) + 315) % 360; delete it.arrowDir; })) }, "↺ 45°"),
+          h("button", { class: "btn small", onclick: () => edit(mod((it) => { it.wallAngle = (wallArrowAngle(it) + 45) % 360; delete it.arrowDir; })) }, "↻ 45°"))),
+        "0° = up, 90° = right, 180° = down, 270° = left, as you look at the wall.") : null),
+    b.shape === "paint" ? h("div", { class: "group" },
+      field("Shape", seg(PAINT_SHAPES, kind, (v) => edit(mod((it) => { it.paintShape = v; if (v !== "rect") it.d = it.w; })))),
+      round ? field("Size", freeSlider(0.2, 20, 0.1, b.w, metres, (dd, v) => mod((it) => { it.w = v; it.d = v; })(dd), { hardMin: 0.1, hardMax: MAX_SIZE }), "How wide the circle is.") : null,
+      kind === "ring" ? field("Line width", slider(0.05, Math.max(0.1, Math.round(b.w * 5) / 10), 0.05, ringWidth(b), metres, (dd, v) => mod((it) => (it.ringWidth = v))(dd))) : null) : null,
+    round ? null : h("div", { class: "group" },
+      num("w", "Width", arrowMark ? "How wide the arrow head is." : null),
+      num("d", arrowMark ? "Length" : onWall ? "Height" : "Depth", arrowMark ? "From the tail to the tip." : null)),
+    onWall ? null : h("div", { class: "group" },
+      field("Turn", slider(0, 359, 1, b.turn || 0, (v) => `${v}°`, (dd, v) => mod((it) => (it.turn = v))(dd)), arrowMark ? "Or drag the round arrow around it in 3D." : null),
+      h("div", { class: "danger-zone" },
+        h("button", { class: "btn small", onclick: () => turnBy(-90) }, "↺ 90°"),
+        h("button", { class: "btn small", onclick: () => turnBy(90) }, "↻ 90°"),
+        arrowMark ? h("button", { class: "btn small", onclick: () => edit(mod((it) => (it.turn = Math.round((yawDeg(it, S.drill.start) + 180) % 360)))) }, "Point at me") : null,
+        arrowMark ? h("button", { class: "btn small", onclick: () => edit(mod((it) => (it.turn = Math.round(yawDeg(it, S.drill.start)) % 360))) }, "Point away") : null)),
     floorPicker(b, (dd, y) => mod((it) => (it.y = y))(dd)),
     actions(),
   ];

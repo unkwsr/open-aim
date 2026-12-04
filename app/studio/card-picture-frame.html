@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Card pictures</title>
+<!-- publish-cover-v1: an empty page that only makes card pictures. The moderator's batch (community-workshop.js)
+     opens it in a hidden frame for one map at a time and removes the frame afterwards, which frees the map the
+     game's loader keeps (removing it from detailed-map.js's cache alone does not). -->
+<script type="module">
+  import { makeCardPicture } from "./card-picture.js";
+  window.makeCardPicture = makeCardPicture;
+</script>

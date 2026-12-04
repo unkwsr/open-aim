@@ -17,7 +17,15 @@ export function readPotato(storage=globalThis.localStorage){
 
 // Takes the game's GPU tier ({pointLights, spotLights, msaa, maxPixelRatio}) and returns the
 // Potato version. maxPixelRatio stays as the game picked it (no lower resolution = no blur).
+// potato-split-v1 (24 Nov 2026): Potato is now separate options in Settings > Video. Its lamp limit is the
+// "Map lamps" option, saved as 'aim-map-lamps-v1' = 'few' | 'all' (default all). An old Potato save is turned
+// into the separate options once by video-settings.js; until then it still works as before.
+export const LAMPS_KEY='aim-map-lamps-v1';
+export function readFewLamps(storage=globalThis.localStorage){
+ try{return storage?.getItem(LAMPS_KEY)==='few';}catch{return false;}
+}
 export function potatoTier(tier,on=readPotato()){
- if(!on||!tier)return tier;
- return {...tier,pointLights:Math.min(tier.pointLights,POTATO_LIGHTS.point),spotLights:Math.min(tier.spotLights,POTATO_LIGHTS.spot),msaa:false};
+ const few=on||readFewLamps();if(!tier||!few&&!on)return tier;
+ const out={...tier};if(few){out.pointLights=Math.min(tier.pointLights,POTATO_LIGHTS.point);out.spotLights=Math.min(tier.spotLights,POTATO_LIGHTS.spot);}
+ if(on)out.msaa=false;return out;
 }

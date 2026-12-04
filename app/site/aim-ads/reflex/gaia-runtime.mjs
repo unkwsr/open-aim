@@ -2,13 +2,23 @@ import {BufferGeometry,Float32BufferAttribute,Mesh,ShaderMaterial,Vector3,Textur
 import {createReflex,loadReflex} from './device-runtime.mjs';
 import {loadPrimordiumReflex,createPrimordiumReflex} from './primordium-runtime.mjs';
 import {loadKuronamiReflex,createKuronamiReflex} from './kuronami-runtime.mjs';
+import {loadPrimeReflex,createPrimeReflex,primeVariant} from './prime-runtime.mjs'; // prime-reflex-v1
+import {loadRogueReflex,createRogueReflex,isRogueVandal} from './rogue-runtime.mjs'; // rogue-vandal-v1
+import {loadEvoriReflex,createEvoriReflex,isEvoriVandal} from './evori-runtime.mjs'; // evori-vandal-v1
+/* champions-vandal-2021-v1 */import {loadChampionsReflex,createChampionsReflex} from './champions-runtime.mjs';
+import {loadOniReflex,createOniReflex} from './oni-runtime.mjs'; // oni-phantom-v1
 import {aimFxRotation} from '/_assets/r20261021-1/next/js/CnrSARj_.js';
 
 const cache=new Map(),base='/aim-viewmodel/';
 export async function loadSkinReflex(stem,skin){
+  if((stem==='viewmodel'||stem==='vandal')&&/^champions-vandal(?:-mvp)?$/.test(skin||''))return loadChampionsReflex(skin.endsWith('-mvp'));
+  if(stem==='phantom'&&skin==='oni-phantom')return loadOniReflex();
   const kuronami=skin?.match(/^kuronami-vandal-(standard|black-red)$/);
   if(kuronami&&(stem==='viewmodel'||stem==='vandal'))return loadKuronamiReflex(stem,kuronami[1]);
   if(stem==='viewmodel'&&/^primordium-vandal(?:-cobalt)?$/.test(skin||''))return loadPrimordiumReflex(skin);
+  if(stem==='viewmodel'&&primeVariant(skin))return loadPrimeReflex(skin);
+  if(stem==='viewmodel'&&isRogueVandal(skin))return loadRogueReflex(skin);
+  if(stem==='viewmodel'&&isEvoriVandal(skin))return loadEvoriReflex(skin);
   if(!/^gaia-vandal-(orange|white|blue)$/.test(skin||''))return loadReflex(stem);
   if(!cache.has(skin))cache.set(skin,(async()=>{
     const variant=skin.slice('gaia-vandal-'.length);
@@ -26,6 +36,11 @@ function geometry(spec){const g=new BufferGeometry();g.setAttribute('position',n
 export function createSkinReflex(pack,environment,wrap){
   if(pack?.data.kuronamiReflex)return createKuronamiReflex(pack,environment,wrap);
   if(pack?.data.primordiumReflex)return createPrimordiumReflex(pack,environment,wrap);
+  if(pack?.data.primeReflex)return createPrimeReflex(pack,environment,wrap);
+  if(pack?.data.rogueReflex)return createRogueReflex(pack,environment,wrap);
+  if(pack?.data.evoriReflex)return createEvoriReflex(pack,environment,wrap);
+  if(pack?.data.championsReflex)return createChampionsReflex(pack,environment,wrap);
+  if(pack?.data.oniReflex)return createOniReflex(pack,environment,wrap);
   if(!pack?.data.gaiaReflex)return createReflex(pack,environment,wrap);
   const device=createReflex(pack,environment,wrap),body=device.mesh.material[0];
   const normal=texture(pack.normal),orm=texture(pack.orm),projector=texture(pack.projector);

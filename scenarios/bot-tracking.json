@@ -1,0 +1,1087 @@
+{
+ "item": {
+  "name": "BOT TRACKING",
+  "description": "Pure tracking. A training bot runs side to side in a 7 m lane 8 m away: it runs 1-2 s, stops for a moment, then turns around. Track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = time on the head x 2 + time on the body (in ms). You stand still with no gun, only your crosshair.",
+  "shareCode": "b07c4a1e8d2f0612",
+  "sceneKey": "set-b07c4a1e8d2f0612",
+  "mapId": null,
+  "type": "basic",
+  "sort": 97,
+  "status": 1,
+  "featured": false,
+  "playCount": 0,
+  "createTime": "2026-12-02 23:00:00",
+  "updateTime": "2026-12-02 23:00:00"
+ },
+ "scene": {
+  "name": "BOT TRACKING",
+  "description": "Pure tracking. A training bot runs side to side in a 7 m lane 8 m away: it runs 1-2 s, stops for a moment, then turns around. Track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = time on the head x 2 + time on the body (in ms). You stand still with no gun, only your crosshair.",
+  "shareCode": "b07c4a1e8d2f0612",
+  "sceneKey": "set-b07c4a1e8d2f0612",
+  "authorNickname": "Tracking Room",
+  "authorUid": "local",
+  "blockCount": 54,
+  "createTime": "2026-12-02 23:00:00",
+  "updateTime": "2026-12-02 23:00:00",
+  "schemaVersion": 2,
+  "doc": {
+   "schemaVersion": 2,
+   "meta": {
+    "id": "set-b07c4a1e8d2f0612",
+    "name": "BOT TRACKING",
+    "seed": 21203,
+    "createdAt": 0
+   },
+   "environment": {
+    "skyColor": "#2c3445",
+    "fogNear": 30,
+    "fogFar": 90,
+    "ambientIntensity": 1.5,
+    "keyLightIntensity": 1.3,
+    "lightingVersion": 2,
+    "fogEnabled": false,
+    "studioArenaSize": 26
+   },
+   "blocks": [
+    {
+     "id": "floor",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": -0.25,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.5,
+      "z": 26
+     },
+     "collidable": true,
+     "color": "#4a4e55",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#41454b"
+    },
+    {
+     "id": "back",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": -21
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 6,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "front",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 6,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "side--1",
+     "shape": "box",
+     "position": {
+      "x": -13,
+      "y": 3,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 6,
+      "z": 26
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "side-1",
+     "shape": "box",
+     "position": {
+      "x": 13,
+      "y": 3,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 6,
+      "z": 26
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "base-back",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 0.15,
+      "z": -20.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-back",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.85,
+      "z": -20.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "base-front",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 0.15,
+      "z": 4.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-front",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.85,
+      "z": 4.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "base-l",
+     "shape": "box",
+     "position": {
+      "x": -12.75,
+      "y": 0.15,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-l",
+     "shape": "box",
+     "position": {
+      "x": -12.75,
+      "y": 5.85,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "base-r",
+     "shape": "box",
+     "position": {
+      "x": 12.75,
+      "y": 0.15,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-r",
+     "shape": "box",
+     "position": {
+      "x": 12.75,
+      "y": 5.85,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "pil--1--2",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": -17
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1--2",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": -17
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b--2",
+     "shape": "box",
+     "position": {
+      "x": -9,
+      "y": 3,
+      "z": -20.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f--2",
+     "shape": "box",
+     "position": {
+      "x": -9,
+      "y": 3,
+      "z": 4.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1--1",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": -12.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1--1",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": -12.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b--1",
+     "shape": "box",
+     "position": {
+      "x": -4.5,
+      "y": 3,
+      "z": -20.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f--1",
+     "shape": "box",
+     "position": {
+      "x": -4.5,
+      "y": 3,
+      "z": 4.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1-0",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1-0",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": -20.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 4.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1-1",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": -3.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1-1",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": -3.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b-1",
+     "shape": "box",
+     "position": {
+      "x": 4.5,
+      "y": 3,
+      "z": -20.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f-1",
+     "shape": "box",
+     "position": {
+      "x": 4.5,
+      "y": 3,
+      "z": 4.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1-2",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": 1
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1-2",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": 1
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b-2",
+     "shape": "box",
+     "position": {
+      "x": 9,
+      "y": 3,
+      "z": -20.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f-2",
+     "shape": "box",
+     "position": {
+      "x": 9,
+      "y": 3,
+      "z": 4.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-b-1",
+     "shape": "box",
+     "position": {
+      "x": -12.65,
+      "y": 3,
+      "z": -20.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-f-1",
+     "shape": "box",
+     "position": {
+      "x": -12.65,
+      "y": 3,
+      "z": 4.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-b1",
+     "shape": "box",
+     "position": {
+      "x": 12.65,
+      "y": 3,
+      "z": -20.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-f1",
+     "shape": "box",
+     "position": {
+      "x": 12.65,
+      "y": 3,
+      "z": 4.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "band-b",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 1.62,
+      "z": -20.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 24.6,
+      "y": 0.05,
+      "z": 0.04
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "band-f",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 1.62,
+      "z": 4.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 24.6,
+      "y": 0.05,
+      "z": 0.04
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "band--1",
+     "shape": "box",
+     "position": {
+      "x": -12.78,
+      "y": 1.62,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.04,
+      "y": 0.05,
+      "z": 24.6
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "top-light--1",
+     "shape": "box",
+     "position": {
+      "x": -12.55,
+      "y": 5.55,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.06,
+      "y": 0.08,
+      "z": 24
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "band-1",
+     "shape": "box",
+     "position": {
+      "x": 12.78,
+      "y": 1.62,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.04,
+      "y": 0.05,
+      "z": 24.6
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "top-light-1",
+     "shape": "box",
+     "position": {
+      "x": 12.55,
+      "y": 5.55,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.06,
+      "y": 0.08,
+      "z": 24
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "roof",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 6.2,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26.4,
+      "y": 0.4,
+      "z": 26.4
+     },
+     "collidable": true,
+     "color": "#3a3e45",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 3,
+     "surfaceSeam": "#33363c"
+    },
+    {
+     "id": "beam-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -17.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-1",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -14.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-2",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -11.25
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-3",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-4",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -4.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-5",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -1.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-6",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": 1.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "roof-light--1",
+     "shape": "box",
+     "position": {
+      "x": -4,
+      "y": 5.97,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 0.05,
+      "z": 23
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "roof-light-1",
+     "shape": "box",
+     "position": {
+      "x": 4,
+      "y": 5.97,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 0.05,
+      "z": 23
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "lane",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": -0.245,
+      "z": -8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 8,
+      "y": 0.5,
+      "z": 1.6
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    }
+   ],
+   "playerSpawn": {
+    "position": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "yaw": 0
+   },
+   "spawners": [
+    {
+     "id": "spawner-1",
+     "name": "Strafer 1",
+     "kind": "area",
+     "actorTemplateId": "actor-1",
+     "position": {
+      "x": 0,
+      "y": 0.3,
+      "z": -8
+     },
+     "size": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "rotationY": 0,
+     "faceTarget": true,
+     "groundSnap": true,
+     "maxAlive": 1,
+     "spawnDelay": [
+      0.05,
+      0.05
+     ]
+    }
+   ],
+   "actors": [
+    {
+     "id": "actor-1",
+     "name": "Strafer 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "bot"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "strafe",
+       "speed": [
+        5.4,
+        5.4
+       ],
+       "counterStrafe": true,
+       "dwell": [
+        0,
+        0
+       ],
+       "travel": [
+        7,
+        7
+       ],
+       "stopGo": {
+        "move": [
+         1,
+         2.2
+        ],
+        "stop": [
+         0.35,
+         0.8
+        ]
+       }
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        1.5,
+        1.8
+       ],
+       "mode": "reSpawner"
+      }
+     ],
+     "health": 150
+    }
+   ],
+   "rules": {
+    "duration": 60,
+    "scoring": "tracking",
+    "weapon": "vandal",
+    "playerMovable": false,
+    "fireMode": "hold",
+    "targetsInvincible": true,
+    "trackingZones": true,
+    "trackNoFire": true,
+    "trackMs": true
+   }
+  }
+ }
+}

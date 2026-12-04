@@ -1,0 +1,1620 @@
+{
+ "item": {
+  "name": "BOT TRACKING 360",
+  "description": "Pure tracking, all round you. A training bot runs circles round you 6 m away: it runs 1-2 s, stops for a moment, then runs on, sometimes the other way. Track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = time on the head x 2 + time on the body (in ms). You stand still in the middle with no gun, only your crosshair.",
+  "shareCode": "b07c4a1e8d2f0613",
+  "sceneKey": "set-b07c4a1e8d2f0613",
+  "mapId": null,
+  "type": "basic",
+  "sort": 98,
+  "status": 1,
+  "featured": false,
+  "playCount": 0,
+  "createTime": "2026-12-02 23:00:00",
+  "updateTime": "2026-12-02 23:00:00"
+ },
+ "scene": {
+  "name": "BOT TRACKING 360",
+  "description": "Pure tracking, all round you. A training bot runs circles round you 6 m away: it runs 1-2 s, stops for a moment, then runs on, sometimes the other way. Track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = time on the head x 2 + time on the body (in ms). You stand still in the middle with no gun, only your crosshair.",
+  "shareCode": "b07c4a1e8d2f0613",
+  "sceneKey": "set-b07c4a1e8d2f0613",
+  "authorNickname": "Tracking Room",
+  "authorUid": "local",
+  "blockCount": 85,
+  "createTime": "2026-12-02 23:00:00",
+  "updateTime": "2026-12-02 23:00:00",
+  "schemaVersion": 2,
+  "doc": {
+   "schemaVersion": 2,
+   "meta": {
+    "id": "set-b07c4a1e8d2f0613",
+    "name": "BOT TRACKING 360",
+    "seed": 21204,
+    "createdAt": 0
+   },
+   "environment": {
+    "skyColor": "#2c3445",
+    "fogNear": 30,
+    "fogFar": 90,
+    "ambientIntensity": 1.5,
+    "keyLightIntensity": 1.3,
+    "lightingVersion": 2,
+    "fogEnabled": false,
+    "studioArenaSize": 26
+   },
+   "blocks": [
+    {
+     "id": "floor",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": -0.25,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.5,
+      "z": 26
+     },
+     "collidable": true,
+     "color": "#4a4e55",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#41454b"
+    },
+    {
+     "id": "back",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": -13
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 6,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "front",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 13
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 6,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "side--1",
+     "shape": "box",
+     "position": {
+      "x": -13,
+      "y": 3,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 6,
+      "z": 26
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "side-1",
+     "shape": "box",
+     "position": {
+      "x": 13,
+      "y": 3,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 6,
+      "z": 26
+     },
+     "collidable": true,
+     "color": "#5f646c",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 2,
+     "surfaceSeam": "#53575e"
+    },
+    {
+     "id": "base-back",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 0.15,
+      "z": -12.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-back",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.85,
+      "z": -12.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "base-front",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 0.15,
+      "z": 12.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-front",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.85,
+      "z": 12.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26,
+      "y": 0.3,
+      "z": 0.1
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "base-l",
+     "shape": "box",
+     "position": {
+      "x": -12.75,
+      "y": 0.15,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-l",
+     "shape": "box",
+     "position": {
+      "x": -12.75,
+      "y": 5.85,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "base-r",
+     "shape": "box",
+     "position": {
+      "x": 12.75,
+      "y": 0.15,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "trim-r",
+     "shape": "box",
+     "position": {
+      "x": 12.75,
+      "y": 5.85,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.1,
+      "y": 0.3,
+      "z": 26
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "pil--1--2",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": -9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1--2",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": -9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b--2",
+     "shape": "box",
+     "position": {
+      "x": -9,
+      "y": 3,
+      "z": -12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f--2",
+     "shape": "box",
+     "position": {
+      "x": -9,
+      "y": 3,
+      "z": 12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1--1",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": -4.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1--1",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": -4.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b--1",
+     "shape": "box",
+     "position": {
+      "x": -4.5,
+      "y": 3,
+      "z": -12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f--1",
+     "shape": "box",
+     "position": {
+      "x": -4.5,
+      "y": 3,
+      "z": 12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1-0",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1-0",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": -12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1-1",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": 4.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1-1",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": 4.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b-1",
+     "shape": "box",
+     "position": {
+      "x": 4.5,
+      "y": 3,
+      "z": -12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f-1",
+     "shape": "box",
+     "position": {
+      "x": 4.5,
+      "y": 3,
+      "z": 12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil--1-2",
+     "shape": "box",
+     "position": {
+      "x": -12.7,
+      "y": 3,
+      "z": 9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-1-2",
+     "shape": "box",
+     "position": {
+      "x": 12.7,
+      "y": 3,
+      "z": 9
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.2,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-b-2",
+     "shape": "box",
+     "position": {
+      "x": 9,
+      "y": 3,
+      "z": -12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "pil-f-2",
+     "shape": "box",
+     "position": {
+      "x": 9,
+      "y": 3,
+      "z": 12.7
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.2
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-b-1",
+     "shape": "box",
+     "position": {
+      "x": -12.65,
+      "y": 3,
+      "z": -12.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-f-1",
+     "shape": "box",
+     "position": {
+      "x": -12.65,
+      "y": 3,
+      "z": 12.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-b1",
+     "shape": "box",
+     "position": {
+      "x": 12.65,
+      "y": 3,
+      "z": -12.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "corner-f1",
+     "shape": "box",
+     "position": {
+      "x": 12.65,
+      "y": 3,
+      "z": 12.65
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 6,
+      "z": 0.5
+     },
+     "collidable": false,
+     "color": "#555a61"
+    },
+    {
+     "id": "band-b",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 1.62,
+      "z": -12.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 24.6,
+      "y": 0.05,
+      "z": 0.04
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "band-f",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 1.62,
+      "z": 12.78
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 24.6,
+      "y": 0.05,
+      "z": 0.04
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "band--1",
+     "shape": "box",
+     "position": {
+      "x": -12.78,
+      "y": 1.62,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.04,
+      "y": 0.05,
+      "z": 24.6
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "top-light--1",
+     "shape": "box",
+     "position": {
+      "x": -12.55,
+      "y": 5.55,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.06,
+      "y": 0.08,
+      "z": 24
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "band-1",
+     "shape": "box",
+     "position": {
+      "x": 12.78,
+      "y": 1.62,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.04,
+      "y": 0.05,
+      "z": 24.6
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "top-light-1",
+     "shape": "box",
+     "position": {
+      "x": 12.55,
+      "y": 5.55,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.06,
+      "y": 0.08,
+      "z": 24
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "roof",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 6.2,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 26.4,
+      "y": 0.4,
+      "z": 26.4
+     },
+     "collidable": true,
+     "color": "#3a3e45",
+     "surface": "tile",
+     "surfaceStyle": "squares",
+     "surfaceScale": 3,
+     "surfaceSeam": "#33363c"
+    },
+    {
+     "id": "beam-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -9.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-1",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-2",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": -3.25
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-3",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-4",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": 3.25
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-5",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": 6.5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "beam-6",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 5.88,
+      "z": 9.75
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 25.6,
+      "y": 0.24,
+      "z": 0.3
+     },
+     "collidable": false,
+     "color": "#2b2e33"
+    },
+    {
+     "id": "roof-light--1",
+     "shape": "box",
+     "position": {
+      "x": -4,
+      "y": 5.97,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 0.05,
+      "z": 23
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "roof-light-1",
+     "shape": "box",
+     "position": {
+      "x": 4,
+      "y": 5.97,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.5,
+      "y": 0.05,
+      "z": 23
+     },
+     "collidable": false,
+     "color": "#e9eef5"
+    },
+    {
+     "id": "ring-0",
+     "shape": "box",
+     "position": {
+      "x": 5.971108360033181,
+      "y": 0.003,
+      "z": 0.5881028419773636
+     },
+     "rotationY": 1.4726215563702154,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-1",
+     "shape": "box",
+     "position": {
+      "x": 5.741642014393253,
+      "y": 0.003,
+      "z": 1.741708063526774
+     },
+     "rotationY": 1.2762720155208536,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-2",
+     "shape": "box",
+     "position": {
+      "x": 5.2915275860901305,
+      "y": 0.003,
+      "z": 2.8283804209559857
+     },
+     "rotationY": 1.0799224746714913,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-3",
+     "shape": "box",
+     "position": {
+      "x": 4.638062720176422,
+      "y": 0.003,
+      "z": 3.806359704981873
+     },
+     "rotationY": 0.8835729338221293,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-4",
+     "shape": "box",
+     "position": {
+      "x": 3.806359704981873,
+      "y": 0.003,
+      "z": 4.638062720176421
+     },
+     "rotationY": 0.6872233929727672,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-5",
+     "shape": "box",
+     "position": {
+      "x": 2.8283804209559866,
+      "y": 0.003,
+      "z": 5.29152758609013
+     },
+     "rotationY": 0.4908738521234053,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-6",
+     "shape": "box",
+     "position": {
+      "x": 1.741708063526774,
+      "y": 0.003,
+      "z": 5.741642014393253
+     },
+     "rotationY": 0.294524311274043,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-7",
+     "shape": "box",
+     "position": {
+      "x": 0.5881028419773646,
+      "y": 0.003,
+      "z": 5.971108360033181
+     },
+     "rotationY": 0.09817477042468115,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-8",
+     "shape": "box",
+     "position": {
+      "x": -0.5881028419773638,
+      "y": 0.003,
+      "z": 5.971108360033181
+     },
+     "rotationY": -0.09817477042468115,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-9",
+     "shape": "box",
+     "position": {
+      "x": -1.741708063526773,
+      "y": 0.003,
+      "z": 5.741642014393253
+     },
+     "rotationY": -0.294524311274043,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-10",
+     "shape": "box",
+     "position": {
+      "x": -2.828380420955986,
+      "y": 0.003,
+      "z": 5.2915275860901305
+     },
+     "rotationY": -0.4908738521234053,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-11",
+     "shape": "box",
+     "position": {
+      "x": -3.8063597049818725,
+      "y": 0.003,
+      "z": 4.638062720176423
+     },
+     "rotationY": -0.6872233929727671,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-12",
+     "shape": "box",
+     "position": {
+      "x": -4.638062720176422,
+      "y": 0.003,
+      "z": 3.806359704981873
+     },
+     "rotationY": -0.8835729338221294,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-13",
+     "shape": "box",
+     "position": {
+      "x": -5.29152758609013,
+      "y": 0.003,
+      "z": 2.828380420955987
+     },
+     "rotationY": -1.0799224746714913,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-14",
+     "shape": "box",
+     "position": {
+      "x": -5.741642014393253,
+      "y": 0.003,
+      "z": 1.7417080635267743
+     },
+     "rotationY": -1.2762720155208536,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-15",
+     "shape": "box",
+     "position": {
+      "x": -5.971108360033181,
+      "y": 0.003,
+      "z": 0.588102841977365
+     },
+     "rotationY": -1.4726215563702154,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-16",
+     "shape": "box",
+     "position": {
+      "x": -5.971108360033181,
+      "y": 0.003,
+      "z": -0.5881028419773635
+     },
+     "rotationY": -1.6689710972195777,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-17",
+     "shape": "box",
+     "position": {
+      "x": -5.741642014393253,
+      "y": 0.003,
+      "z": -1.7417080635267728
+     },
+     "rotationY": -1.8653206380689396,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-18",
+     "shape": "box",
+     "position": {
+      "x": -5.2915275860901305,
+      "y": 0.003,
+      "z": -2.8283804209559857
+     },
+     "rotationY": -2.061670178918302,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-19",
+     "shape": "box",
+     "position": {
+      "x": -4.638062720176423,
+      "y": 0.003,
+      "z": -3.8063597049818716
+     },
+     "rotationY": -2.2580197197676637,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-20",
+     "shape": "box",
+     "position": {
+      "x": -3.8063597049818756,
+      "y": 0.003,
+      "z": -4.6380627201764195
+     },
+     "rotationY": -2.4543692606170255,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-21",
+     "shape": "box",
+     "position": {
+      "x": -2.8283804209559875,
+      "y": 0.003,
+      "z": -5.29152758609013
+     },
+     "rotationY": -2.650718801466388,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-22",
+     "shape": "box",
+     "position": {
+      "x": -1.7417080635267745,
+      "y": 0.003,
+      "z": -5.741642014393253
+     },
+     "rotationY": -2.84706834231575,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-23",
+     "shape": "box",
+     "position": {
+      "x": -0.5881028419773627,
+      "y": 0.003,
+      "z": -5.971108360033181
+     },
+     "rotationY": -3.0434178831651124,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-24",
+     "shape": "box",
+     "position": {
+      "x": 0.5881028419773605,
+      "y": 0.003,
+      "z": -5.971108360033181
+     },
+     "rotationY": -3.239767424014474,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-25",
+     "shape": "box",
+     "position": {
+      "x": 1.7417080635267723,
+      "y": 0.003,
+      "z": -5.741642014393253
+     },
+     "rotationY": -3.436116964863836,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-26",
+     "shape": "box",
+     "position": {
+      "x": 2.8283804209559857,
+      "y": 0.003,
+      "z": -5.2915275860901305
+     },
+     "rotationY": -3.6324665057131984,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-27",
+     "shape": "box",
+     "position": {
+      "x": 3.8063597049818734,
+      "y": 0.003,
+      "z": -4.638062720176421
+     },
+     "rotationY": -3.8288160465625607,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-28",
+     "shape": "box",
+     "position": {
+      "x": 4.6380627201764195,
+      "y": 0.003,
+      "z": -3.8063597049818756
+     },
+     "rotationY": -4.025165587411922,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-29",
+     "shape": "box",
+     "position": {
+      "x": 5.291527586090129,
+      "y": 0.003,
+      "z": -2.8283804209559875
+     },
+     "rotationY": -4.221515128261284,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-30",
+     "shape": "box",
+     "position": {
+      "x": 5.741642014393253,
+      "y": 0.003,
+      "z": -1.741708063526775
+     },
+     "rotationY": -4.417864669110647,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    },
+    {
+     "id": "ring-31",
+     "shape": "box",
+     "position": {
+      "x": 5.971108360033181,
+      "y": 0.003,
+      "z": -0.5881028419773631
+     },
+     "rotationY": -4.614214209960009,
+     "size": {
+      "x": 1.1980972450961724,
+      "y": 0.01,
+      "z": 1.2
+     },
+     "collidable": false,
+     "color": "#3f4349"
+    }
+   ],
+   "playerSpawn": {
+    "position": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "yaw": 0
+   },
+   "spawners": [
+    {
+     "id": "spawner-1",
+     "name": "Strafer 1",
+     "kind": "area",
+     "actorTemplateId": "actor-1",
+     "position": {
+      "x": 0,
+      "y": 0.3,
+      "z": -6
+     },
+     "size": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "rotationY": 0,
+     "faceTarget": true,
+     "groundSnap": true,
+     "maxAlive": 1,
+     "spawnDelay": [
+      0.05,
+      0.05
+     ]
+    }
+   ],
+   "actors": [
+    {
+     "id": "actor-1",
+     "name": "Strafer 1",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "bot"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "strafe",
+       "speed": [
+        5.4,
+        5.4
+       ],
+       "counterStrafe": true,
+       "dwell": [
+        0,
+        0
+       ],
+       "travel": [
+        7,
+        7
+       ],
+       "orbit": {
+        "center": {
+         "x": 0,
+         "z": 0
+        },
+        "radius": 6,
+        "move": [
+         1,
+         2.2
+        ],
+        "stop": [
+         0.35,
+         0.8
+        ],
+        "flip": 0.5
+       }
+      },
+      {
+       "kind": "respawn",
+       "delay": [
+        1.5,
+        1.8
+       ],
+       "mode": "reSpawner"
+      }
+     ],
+     "health": 150
+    }
+   ],
+   "rules": {
+    "duration": 60,
+    "scoring": "tracking",
+    "weapon": "vandal",
+    "playerMovable": false,
+    "fireMode": "hold",
+    "targetsInvincible": true,
+    "trackingZones": true,
+    "trackNoFire": true,
+    "trackMs": true
+   }
+  }
+ }
+}

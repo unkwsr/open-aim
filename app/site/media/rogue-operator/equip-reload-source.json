@@ -1,0 +1,118 @@
+{
+  "equip": {
+    "montages": [
+      "FP_Core_Boltsniper_Rogue_Equip_Lv3_Montage_SFX"
+    ],
+    "cues": [
+      [
+        0.198,
+        "Play_Wp_BoltSniper_Rogue_Equip_Mvt_A_FP"
+      ],
+      [
+        0.425,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Up"
+      ],
+      [
+        0.692,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Back"
+      ],
+      [
+        1.04,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Fwd"
+      ],
+      [
+        1.1293,
+        "Play_Wp_BoltSniper_Rogue_Equip_Laser_01"
+      ],
+      [
+        1.344,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Down"
+      ],
+      [
+        1.517,
+        "Play_Wp_BoltSniper_Rogue_Equip_Mvt_B_FP"
+      ],
+      [
+        1.887,
+        "Play_Wp_BoltSniper_Rogue_Grab_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 2.154,
+    "peak": 0.349
+  },
+  "reload": {
+    "montages": [
+      "FP_Core_Boltsniper_Rogue_Reload_Lv3_Montage"
+    ],
+    "cues": [
+      [
+        0.21,
+        "Play_Wp_BoltSniper_Rogue_Reload_Mvt_A_FP"
+      ],
+      [
+        0.803,
+        "Play_Wp_BoltSniper_Rogue_Magazine_Grab_FP"
+      ],
+      [
+        0.804,
+        "Play_Wp_AK47_Rogue_Inspect_Ele_A"
+      ],
+      [
+        1.0088,
+        "Play_Wp_BoltSniper_Rogue_Laser_Off"
+      ],
+      [
+        1.038,
+        "Play_Wp_BoltSniper_Rogue_Magazine_Out"
+      ],
+      [
+        1.595,
+        "Play_Wp_BoltSniper_Rogue_Mag_Hit_Magwell_FP"
+      ],
+      [
+        1.7981,
+        "Play_Wp_AK47_Rogue_Inspect_Ele_B"
+      ],
+      [
+        1.9264,
+        "Play_Wp_BoltSniper_Rogue_Equip_Laser_01"
+      ],
+      [
+        1.948,
+        "Play_Wp_BoltSniper_Rogue_Magazine_In"
+      ],
+      [
+        2.309,
+        "Play_Wp_BoltSniper_Rogue_Reload_Mvt_B_FP"
+      ],
+      [
+        2.626,
+        "Play_Wp_BoltSniper_Rogue_Grab_FP"
+      ],
+      [
+        2.769,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Up"
+      ],
+      [
+        2.856,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Back"
+      ],
+      [
+        3.16,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Fwd"
+      ],
+      [
+        3.406,
+        "Play_Wp_BoltSniper_Rogue_Chg_Hnd_Down"
+      ],
+      [
+        3.644,
+        "Play_Wp_BoltSniper_Rogue_Reload_Mvt_C_FP"
+      ]
+    ],
+    "missing": [],
+    "seconds": 3.913,
+    "peak": 0.526
+  }
+}

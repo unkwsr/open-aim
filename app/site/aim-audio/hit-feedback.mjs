@@ -1,16 +1,17 @@
-// Shooter media from Play_Hit_Confirm_Head / Play_Hit_Confirm_Body.
+// Shooter media from Play_Hit_Confirm_Head / Play_Hit_Confirm_Body; knife = Play_Wp_Melee_Knife_Hit (surface, melee-feedback-v1). Knife hits on bots use body (melee-gun-hit-sound-v1).
 const FILES = {
   head: ['head1.wav', 'head2.wav', 'head3.wav'],
   body: ['body1.wav', 'body2.wav', 'body3.wav', 'body4.wav'],
+  knife: ['knife1.wav', 'knife2.wav', 'knife3.wav', 'knife4.wav', 'knife5.wav', 'knife6.wav', 'knife7.wav', 'knife8.wav'],
 };
-const GAIN = { head: 0.35, body: 0.4 };
+const GAIN = { head: 0.35, body: 0.4, knife: 0.4 };
 const bytes = new Map();
 const contexts = new WeakMap();
 
 function state(context) {
   let value = contexts.get(context);
   if (!value) {
-    value = { buffers: null, pending: null, previous: { head: -1, body: -1 }, voices: new Set() };
+    value = { buffers: null, pending: null, previous: { head: -1, body: -1, knife: -1 }, voices: new Set() };
     contexts.set(context, value);
   }
   return value;
@@ -45,7 +46,7 @@ export function playHitFeedback(context, destination, part) {
     warmHitFeedback(context).catch(() => {});
     return false;
   }
-  const kind = part === 'head' ? 'head' : 'body';
+  const kind = part === 'head' ? 'head' : part === 'knife' ? 'knife' : 'body';
   const buffers = value.buffers[kind], previous = value.previous[kind];
   // Uniform choice excluding the last variant, matching the bank's avoid-repeat setting.
   let index = Math.floor(Math.random() * (buffers.length - (previous < 0 ? 0 : 1)));
@@ -75,7 +76,7 @@ export function clearHitFeedback(context) {
   const value = contexts.get(context);
   if (!value) return;
   for (const voice of value.voices) voice.finish(true);
-  value.previous.head = value.previous.body = -1;
+  value.previous.head = value.previous.body = value.previous.knife = -1;
 }
 
 export function characterHitParts(shot, actors, dotTemplates) {

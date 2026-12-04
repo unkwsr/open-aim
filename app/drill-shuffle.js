@@ -34,7 +34,11 @@ function shuffleScene(scene, rnd = Math.random, fixedKey = null) {
   const byId = new Map((doc.actors || []).map((a) => [a.id, a]));
   // fewer-agents-v1: each drill draws its bots from DRILL_AGENTS only (was: every agent, up to 29 models
   // in one drill), so fewer bot models are loaded and drawn. Flashers (keepLook) keep their own agent.
-  const pool = DRILL_AGENTS;
+  // two-agents-v1: a scene with aimShuffle.agentCount (Fracture main drills: 2) draws that many agents, picked once
+  // per drill from the drill code (same pair every Start), Jett always one of them; the others stay Jett-only.
+  let pool = DRILL_AGENTS;
+  const n = cfg.agentCount | 0;
+  if (n > 1) pool = ["jett", ...shuffle(AGENTS.filter((x) => x !== "jett"), seeded("drill-agents:" + (fixedKey || scene.shareCode || "")))].slice(0, n);
   let bag = [];
   const nextAgent = () => { if (!bag.length) bag = shuffle(pool, pick); return bag.pop(); };
   const crouchers = new Set(shuffle(cfg.groups.filter((g) => g.crouchable), rnd).slice(0, Math.max(0, cfg.crouch | 0)));
