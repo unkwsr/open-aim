@@ -4,59 +4,86 @@ All notable changes to openVaim (formerly AimTrainer). Newest first.
 
 ## [1.5.0] - 2026-12-04
 
-A big one: a new VALORANT Training lobby with playlists, a redesigned Community Workshop, the Fracture map, new drills and Creator bots, and a fix for Unlimited / Custom FPS.
+The biggest update yet: a new VALORANT Training lobby with playlists, a redesigned Community Workshop, the Fracture map, 15 new drills, new bot types in the Creator, new guns and skins, VALORANT death animations and blood, and a lot of performance work.
 
 Your settings, drills and history carry over when you update.
 
 ### Lobby
-- VALORANT Training is now one screen: pick a map, then pick your drill on its map.
-- New Playlists: line up drills and play them back to back.
-- "My scenarios" lists the Community Workshop drills you downloaded, so you can put them in playlists.
-- Per-drill tweaks: round length and Headshots only. Tracking drills also let you set bot speed, distance and movement.
-- Time played shows in History and in the lobby.
+- VALORANT Training is now one screen. Pick a map on the left, then pick a drill; a flat map on the right shows where you start and where the bots are.
+- New tabs: Agent duels, Aim Rush and Aim Reflex, plus Explore and Favorites. Search drills, sort them A to Z, and filter by type.
+- Pick your start weapon per drill, from every weapon class (Sidearms, SMGs, Shotguns, Rifles, Snipers).
+- Per-drill tweaks under each drill: round length (30 s to 5 min) and Headshots only. Tracking drills also let you set bot speed, distance and movement.
+- Your last runs on each drill are listed, with your time played in History and in the lobby.
+- New Playlists: build a list of drills, set the rounds for each, and play them back to back. Auto next starts the next drill 5 s after each round, Shuffle plays them in a random order. Share a playlist with a code.
+- "My scenarios" holds your own Creator drills and the Community Workshop drills you downloaded, so you can add them to playlists.
 
 ### Community Workshop
-- New layout: featured drills, map filters and a single search box.
-- Drill cards show a 3D picture of the map. Publishing asks for a name, a description and a picture.
-- You can edit the description of drills you made.
-- Coach picks: a shelf of drills picked by coaches, with "Add all to playlists".
-- Download button: keep a drill on your PC and play it from My scenarios.
+- New layout: Drill of the week, Coach picks, shelves of drills, map filters and one search box (name, creator or code).
+- Drills from verified coaches have a gold check. "Add all to playlists" adds a whole shelf at once.
+- Download button: keep a drill on your PC and play it from My scenarios, even offline.
+- Drill cards without a picture show a small 3D view of the drill. Publishing from the Creator asks for a name, a description and a card picture (made from your drill, your own, or none).
+- Creators can edit their drill's description; it also shows in VALORANT Training.
+- Scores on drills where bots respawn are now saved correctly (big runs were rejected before).
+- The Workshop list loads with fewer requests, so it stays up when many people play.
 
-### Drills and maps
-- Fracture: new map with A/B site drills and HOLD A SITE.
-- AIR TRACKING: track a bot that bunny-hops and uses jump pads.
-- COUNTER RAZE ULT.
-- Tracking drills: hold the left mouse button to score.
-- Spawn fixes on Pearl B and Icebox B. Smokes now last until the round ends.
+### New map: Fracture
+- Built from VALORANT's own files, with textures and lighting.
+- Drills: A, A Dish, B, B Arcade, HOLD A SITE and a 300 HP tracking drill. The ziplines work.
+
+### New drills
+- Aim Rush: Layout 1, Layout 2 and Boxyard. Bots rush you from every side; pick the rank you play against and the number of bots.
+- Aim Reflex: Rush.
+- AIR TRACKING: track a bot that bunny-hops around the arena; jump pads throw you up too.
+- BOT TRACKING and BOT TRACKING 360: hold your crosshair on a strafing bot. No gun; hold left mouse to score, and head time can count double.
+- ISO ULT: Kill Contract duel. Iso pulls you into his duel.
+- COUNTER RAZE ULT: play as Reyna and kill Raze in the air before her ult lands.
+- Ascent HOLD A SITE.
 
 ### Creator
-- New Hunter bots, Copycat Reyna and Iso, auto trades, and Duel strafe movement.
-- Floor paint and arrows, plus HP sliders (1-1000) for bots and dots.
+- New bots: Hunter (runs in around walls and peeks you a different way each time, from spots and routes you pick), Mirror (copies your movement live, like bot_mimic), Copycat (copies your aim, shots and moves) and Dot (a ball like in Aim Lab).
+- Play as Reyna (Devour, Dismiss), Iso (Double Tap) or Raze (Blast Pack, Showstopper) in your drills.
+- Auto trades: after each kill the game sends 1-3 bots at you with random timing, on Easy, Normal or Hard.
+- Hold dot: bots and the timer wait until you hold your crosshair on a dot, like in Counter Raze Ult.
+- Bot and dot HP from 1 to 1000, "Leaves after" timers, shield refill and shield per kill.
+- Floor and wall marks: paint, circles, rings and arrows that you walk through.
+- Strafers get a "Duel" movement: ADAD bursts like a player in a fight.
 
-### Pre-aim aids
-- New "Next bot through walls" aid. Thanks to kadillon21.
+### Guns and skins
+- New guns: Warden and Bandit.
+- Vandal: Prime (Blue, Orange, Yellow), Rogue (Standard, White), Singularity, Evori Dreamwings, Solarstride (Blue, Purple), Prelude to Chaos and VCT 2025.
+- Phantom: Oni. Ghost: Phaseguard. Sheriff: Kuronami White and Black/Red.
+- Melee: Prime Kunai (4 colours), Kuronami Naru-Kami (4 colours, switches between katana and kunai) and VCT 2025 Karambit (every region, with MVP versions).
+- Rifles play their skin's own equip and reload sounds. Knives play their own equip, inspect and attack sounds, and have their own hit sounds.
+- Your spray paints VALORANT's own decal, with its cooldown and sound.
 
-### Guns and sounds
-- Prime Kunai knife.
-- Rifle skins play their own equip and reload sounds, and knives their own equip and inspect sounds.
-- Spray uses VALORANT's own decal and cooldown.
+### Bots
+- Killed bots play VALORANT's own death animations (Settings: Bot ragdoll), then disappear.
+- New Headshot effect setting: Blood uses VALORANT's blood on head, body and leg hits.
+- Bots aim up and down at you, and their movement is smoother.
+- Bots on Gold rank and up hit a bit less while you A-D strafe.
+- A bot can no longer kill you right after you kill it.
 
 ### Settings
-- Crouch: toggle or hold.
-- Video: Map textures (Normal / Flat) and the Potato options as separate switches.
+- Controls: Toggle crouch (press once to crouch, again to stand).
+- Video: Map textures (Normal or Flat for weak PCs), Map lamps, and Potato graphics split into separate options (map lamps, anti-aliasing, map culling, interface, shadows).
+- Pre-aim aid: Next bot through walls. Thanks to kadillon21.
+- The Settings and Video pages show where moved options went.
 
 ### Performance
-- Maps draw only what you can see: much less GPU work on every map.
-- Less memory: only the last 2 maps stay loaded.
-- Cheaper bots and no hitch on the first enemy shot.
-- Switching between Training and Workshop is faster.
+- Maps draw only what you can actually see: about 25-50% less work on most maps.
+- Less memory: only the last 2 maps you played stay loaded (long sessions no longer slow down).
+- Bots cost much less to draw, and no more hitch when a bot appears, shoots for the first time or you first aim down sights.
+- Switching between Training and the Workshop is faster.
 
 ### Fixes
-- Unlimited and Custom frame rate now work when the game starts with them saved. Before, the game stayed at your monitor's refresh rate.
-- Spray pattern was mirrored left/right. It now matches VALORANT.
-- Headshots on some still bots on Pearl didn't count.
+- Unlimited and Custom frame rate now work when the game starts with them saved. Before, it stayed at your monitor's refresh rate.
+- The spray pattern was mirrored left/right. It now matches VALORANT.
+- Headshots on some still bots (Pearl) didn't count.
 - The gun no longer dips slightly before you aim down sights.
+- Pearl drill B and Icebox B attack: no bot in sight at spawn any more. Smokes now last until the round ends.
+- Fracture drill B: removed a bot hidden on a roof.
 - If another program steals focus during a round, the game takes it back.
+- Tabbing through Settings no longer draws double outlines.
 
 ## [1.4.3] - 2026-11-21
 
