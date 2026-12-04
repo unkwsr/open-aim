@@ -65,6 +65,12 @@ Options parse(int argc, wchar_t** argv)
             for (const auto character : code) result.join_code->push_back(static_cast<char>(character));
         } else if (flag == L"--duel-preview") {
             result.duel_preview = std::filesystem::path(arg());
+        } else if (flag == L"--movement-ruleset") {
+            const auto value = arg();
+            if (value != L"valorant" && value != L"upstream") {
+                throw std::runtime_error("--movement-ruleset must be valorant or upstream");
+            }
+            result.movement_ruleset = std::string(value.begin(), value.end());
         } else if (OnlineLaunch::accepts(flag)) {
             result.online.set(flag, arg());
         } else if (flag == L"--shot" || flag == L"--bench" || flag == L"--verify-pvs" ||
@@ -494,6 +500,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         if (options.player) {
             if (options.anti_aliasing) options.player->anti_aliasing = *options.anti_aliasing;
             if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
+        }
+        if (options.movement_ruleset) {
+            if (!options.player) options.player = aimval::PlayerSettings{};
+            options.player->movement_ruleset = *options.movement_ruleset;
         }
         const auto report = aimval::run(options, settings, binds);
         if (options.smoke || options.latency_report || options.menu_flow || options.play_test ||

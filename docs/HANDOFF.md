@@ -1,5 +1,18 @@
 # Handoff
 
+## Movement calibration toggle on 2026-12-04
+
+Owner: Sim and settings. Branch `overnight/movement`, base `88305a1`.
+
+- `data/rulesets/valorant.json` is an overlay on `upstream.json`. `MovementRules::load_ruleset` selects `valorant` (default) or `upstream`, and rejects any other name.
+- The setting is `movementRuleset` in `%APPDATA%\AimVal\settings.json`, shown as Movement rules in both settings menus (Sensitivity tab), with the CLI flag `--movement-ruleset valorant|upstream`.
+- Drills and Creator play pass the selected ruleset into `DrillSession`. The only `apps/client/frame_loop.cpp` change is the two-line pass at the drill start.
+- Online choice: one fixed server ruleset, the permitted fallback. `engine/net` compiles `upstream.json` plus the `valorant.json` overlay into `network_movement_rules()`. The server room simulation (`apps/server/map_cache.cpp`) and every client (`OnlineSession`) call that function, so solo Duels, online Duels and PvP rooms stay on VALORANT and cannot disagree. The host room setting was not built tonight; the local setting does not change Duel movement.
+- Tests: named ruleset selection (sim_movement), setting persistence and invalid value fallback (ui_settings), drill ruleset selection (playfix), embedded network rules match the calibration and differ from upstream (net_duel), drill and Duel sessions share the calibration (mode_presentation), and the existing net, mode and movement cases.
+- Slow suites were not run: the change adds a named loader and moves app selection, and does not alter `MovementRules::step`.
+- Open: no capture of the two settings menus; the settings UI was built, not opened.
+
+
 ## D1 local Dev install
 
 From the clean, committed worktree being tested, run the following command.

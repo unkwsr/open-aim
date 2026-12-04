@@ -130,4 +130,4 @@ These are CounterStrikeSharp (C#) plugins. Port ideas and data shapes, not code,
 
 ## Ruleset
 
-Duels use the player's default ruleset (`upstream` until the Valorant calibration track passes, then `valorant`), the same for both players in a room.
+Duels use the VALORANT movement calibration (`data/rulesets/valorant.json` over `upstream.json`), the same for both players in a room. `engine/net` compiles the calibration into `network_movement_rules()`, so the server simulation and every client share the same numbers and a room cannot split its movement math. The client setting and `--movement-ruleset` change drills and Creator play only; they never change Duel movement.
