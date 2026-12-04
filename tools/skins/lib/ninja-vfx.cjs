@@ -7,7 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { readPng, encodePng } = require('./png.cjs');
-const { pack } = require('./glb.cjs');
+const { readGlb, emptyMesh, addGlb, pack } = require('./glb.cjs');
+const { packStatic } = require('./vfx-pack.cjs');
+const { findFile } = require('./cascade.cjs');
 
 const prefix = 'kuronami-vandal-vfx-';
 const ninja = 'ShooterGame/Content/Equippables/Guns/Rifles/AK/Ninja/VFX';
@@ -78,7 +80,7 @@ const descriptor = {
       'equip-water', 'equip-water-back', 'equip-glow', 'equip-charge', 'equip-mag', 'equip-reflex',
       'muzzle-flash', 'muzzle-splash', 'muzzle-glow',
       'reload-impact', 'reload-shuriken', 'reload-mag', 'reload-charge',
-      'inspect-swirl'
+      'inspect-swirl', 'inspect-shuriken'
     ],
     finisher: []
   },
@@ -168,6 +170,13 @@ const descriptor = {
       color: { standard: { rgb: [0.7, 1.5, 2.5] } },
       on: ['reload'], lifetime: 0.5
     },
+    'inspect-shuriken': {
+      type: 'mesh', mesh: 'shuriken', bone: 'Shuriken', size: [2.2, 2.2, 2.2],
+      alpha: 0.9, cull: 'back', vertexColor: true, noDepth: true,
+      layers: [{ texture: prefix + 'trailmask4.png', scale: [1, 1], scroll: [0.2, 0.1] }],
+      color: { standard: { rgb: [2.5, 5.0, 8.0], lut: prefix + 'lut06.png', exponent: 1.0, rampFloor: false } },
+      on: ['inspect'], lifetime: 2.5
+    },
     'inspect-swirl': {
       type: 'sprite', bone: 'Muzzle', location: [-40, 0, 6], extent: [22, 34], alpha: 0.28,
       layers: [{ texture: prefix + 'gradient3soft.png', scale: [1.2, 1.8], rotate: 0.25, scroll: [-0.8, 0.1] }],
@@ -208,6 +217,23 @@ function build({ work, out, ids }) {
   const dir = path.join(out, 'aim-viewmodel');
   fs.mkdirSync(dir, { recursive: true });
   const textures = [];
+  const meshes = {};
+  const meshEntries = [];
+  const repo = path.resolve(__dirname, '../../..');
+  const upstream = path.resolve(process.env.AIMVAL_UPSTREAM || path.join(repo, '.upstream/open-aim'));
+  const gun = JSON.parse(fs.readFileSync(path.join(upstream,
+    'app/site/aim-viewmodel/kuronami-vandal-white.json'), 'utf8')).gun.skeleton;
+  const gunGlb = findFile(path.join(work, 'gltf'), 'GN_AK_Ninja_Lv3_Skelmesh.glb');
+  if (gunGlb) {
+    const glb = readGlb(gunGlb);
+    glb.json.meshes[0].primitives = glb.json.meshes[0].primitives.filter(primitive =>
+      glb.json.materials[primitive.material]?.name === 'AK_Ninja_Shuriken_MI');
+    const mesh = emptyMesh();
+    addGlb(mesh, glb, gun.names, () => 0);
+    const packed = packStatic(mesh);
+    meshes.shuriken = packed.meta;
+    meshEntries.push(['shuriken.mesh', packed.blob]);
+  }
   for (const [name, [relative, channel]] of Object.entries(masks)) {
     const png = readPng(source(actorx, relative));
     const rgba = Buffer.alloc(png.rgba.length);
@@ -227,10 +253,10 @@ function build({ work, out, ids }) {
     fs.copyFileSync(source(actorx, relative), path.join(dir, file));
     textures.push(file);
   }
-  const binary = pack([]);
+  const binary = pack(meshEntries);
   for (const id of ids) {
     fs.writeFileSync(path.join(dir, id + '.vfx.json'),
-      JSON.stringify({ meshes: {}, offsets: binary.offsets, textures }));
+      JSON.stringify({ meshes, offsets: binary.offsets, textures }));
     fs.writeFileSync(path.join(dir, id + '.vfx.bin'), binary.bytes);
   }
   return { textures, descriptor: withChromas(descriptor) };

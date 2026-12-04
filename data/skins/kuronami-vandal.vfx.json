@@ -23,7 +23,8 @@
       "reload-shuriken",
       "reload-mag",
       "reload-charge",
-      "inspect-swirl"
+      "inspect-swirl",
+      "inspect-shuriken"
     ],
     "finisher": []
   },
@@ -923,6 +924,79 @@
         "reload"
       ],
       "lifetime": 0.5
+    },
+    "inspect-shuriken": {
+      "type": "mesh",
+      "mesh": "shuriken",
+      "bone": "Shuriken",
+      "size": [
+        2.2,
+        2.2,
+        2.2
+      ],
+      "alpha": 0.9,
+      "cull": "back",
+      "vertexColor": true,
+      "noDepth": true,
+      "layers": [
+        {
+          "texture": "kuronami-vandal-vfx-trailmask4.png",
+          "scale": [
+            1,
+            1
+          ],
+          "scroll": [
+            0.2,
+            0.1
+          ]
+        }
+      ],
+      "color": {
+        "standard": {
+          "rgb": [
+            2.5,
+            5,
+            8
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v1": {
+          "rgb": [
+            1.375,
+            2.75,
+            10.8
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v2": {
+          "rgb": [
+            4.25,
+            9.5,
+            20
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        },
+        "v3": {
+          "rgb": [
+            0.75,
+            0.5,
+            0.72
+          ],
+          "lut": "kuronami-vandal-vfx-lut06.png",
+          "exponent": 1,
+          "rampFloor": false
+        }
+      },
+      "on": [
+        "inspect"
+      ],
+      "lifetime": 2.5
     },
     "inspect-swirl": {
       "type": "sprite",
