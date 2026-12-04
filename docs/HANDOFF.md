@@ -17,6 +17,51 @@ Owner: Sim and settings. Branch `overnight/movement`, base `88305a1`.
 - Commits: `a67a752` setting, loader and drill path; `723f52d` compiled network ruleset and net tests; `e8ee00f` both settings menus, CLI flag and docs; `5e54de7` keeps the menu path when the flag is the only argument; `8733381`, `1167dc8`, `50c7189` audit fixes.
 
 
+## Visual parity sections 4 and 5 checks
+
+- Audit on `b641eab`: both pass on code. Captures and scripts are outside the repo in the run's `captures\vp-check` folder.
+- Section 5: Yellow (Deuteranopia) exact mode samples RGB (255, 236, 3) over 245 outline pixels at 1920x1080, matching `#FFEC03`. HDR mode samples (247, 232, 157). Not sampled: Protanopia and both 2560x1440 captures (no opponent in view).
+- Section 4: measured at 1920x1080, pitch 113, slot 93, icon 45, charge 96x20, row left 734, icon center y 1018, charge top y 1042, key center y 1066; at 2560x1440 the same layout scaled by 4/3. All match the spec table, and the key labels do not overlap the charge bar.
+- Open lows: `render.yellow_outline_hdr` and `hud.ability_layout` are environment switches only; HDR on applies ACES to the whole body.
+
+## Visual parity section 1 shadow audit
+
+- `c197170` gates drill and Creator agent instances on a loaded agent pack. Primitive targets keep their fallback geometry and no longer cast humanoid capsule shadows.
+- `761facf` caches the far cascade and reuses its projection while the eye stays within 1 m and the current cascade fits inside the cached bounds. A sun direction change, an animated alpha cutout, or a change that invalidates the cached material state forces a refresh. Light-space batch bounds avoid per-frame oriented-box tests. `--no-far-shadow-cache` restores an every-frame far cascade for A/B runs.
+- Agents receive the map's sun shadow in the shared mapped draw path for drills, Creator play, Duels and PvP. The existing capsule, blob and off settings still apply. Capsules cast onto sun-facing walls and floors. The 512 px per-agent PCF depth map remains open. The analytical capsule strength, penumbra bounds and minimum sun elevation are in `data/render/agent-shadow.json` and marked provisional.
+- Visibility now attenuates the lit color before emission is added. The WARP fixture matched every RGBA8 pixel by hash against the static map renderer and shader at `b641eab` for baked and unbaked packs without a sidecar. The baked fixture includes a material texture and a separate emission texture. Panners, automatic PBR and textured emission on baked materials apply to authored visual variants. The fixture also checks that capsules darken the wall, the blob leaves it unchanged, and the far cascade refreshes after a camera move.
+- The Debug build and `ctest --preset dev -R "^aimval_shadow_rendering$"` passed, with 7 cases and 283 assertions. All 2560x1440 captures in `captures/vp1-fix` were opened. `ascent-on.png` and `ascent-off.png` switch both cascades and SSAO. `agent-wall.png` and `agent-wall-off.png` isolate capsule shadow on the wall and paving. `agent-wall-off.png` and `agent-map-shadow-off.png` isolate the map shadow on the agent with capsules off.
+
+The offscreen Ascent benchmark used the RTX 5070 at 2560x1440, 1x samples, PVS on and a Debug client. It held each authored pose for a block of frames, warmed up for 80 frames and took the median across three runs of 240 frames. The baseline used `88305a1` with the same held-pose timing harness. The current command is `aimval.exe --bench ascent --hold-bench-poses --out <report.json>`. Add `--no-shadows --no-ssao` for the off run. GPU timestamps bracket the whole map draw and can include gaps from CPU submission.
+
+| Run | GPU frame ms | CPU draw ms | Shadow passes per frame |
+| --- | ---: | ---: | ---: |
+| Before, shadows and SSAO on | 14.940 | 14.649 | 3 |
+| Before, both off | 0.424 | 3.567 | 0 |
+| After, shadows and SSAO on | 4.217 | 4.076 | 2.038 |
+| After, both off | 0.450 | 4.199 | 0 |
+| After, far cascade cache off | 4.209 | 4.236 | 3 |
+| After, SSAO off | 3.973 | 4.211 | 2.038 |
+| After, sun shadows off | 4.126 | 4.280 | 0 |
+
+The on/off GPU frame difference fell from 14.516 ms to 3.767 ms in the Debug runs. That pair tracked CPU submission and is superseded by the Release pass timings below. The far cache removed almost one pass per frame in this run. Its GPU timing difference from the cache-off run was under 0.01 ms. The half-resolution depth prepass remains because the forward map shader needs SSAO before it shades and tone maps the opaque surfaces. Sharing depth would require moving the AO composite after the opaque draw while preserving linear lighting, emission, transparency and MSAA. Bind, 1920x1080, the 10 m cascade walk, and live checks for acne and shadow detachment remain unverified.
+
+### Per-pass GPU cost, Release, 2560x1440
+
+The earlier 4.217 ms and 0.450 ms numbers came from one timestamp pair per frame in a Debug client, so the pair measured CPU submission as much as GPU work. The map draw now records a timestamp pair per pass and one disjoint query per frame, through a 240-slot query ring read without blocking (`engine/render/include/av/render/map_profiler.hpp`, `engine/render/src/static_map.cpp`). The profiler is only constructed by the offscreen bench, so normal play records nothing.
+
+Measured on 2026-12-04 with the Release preset on the RTX 5070 at 2560x1440, 1x samples, PVS on, three runs of 240 frames after 80 warmup frames. Command: `aimval.exe --bench ascent --hold-bench-poses --out <report.json>`, with `--no-shadows`, `--no-ssao` or `--no-far-shadow-cache` for the variants. Every run produced 720 of 720 samples with no skipped, disjoint or failed frames. Values are p50 / p99 ms per pass. The 4096 full-map shadow is drawn once at load, never during the measured frames, so it has no per-frame row. Cascade 2 with the far cache on redraws on 27 of 720 frames; its cell is per refresh, not per frame.
+
+| Run | Cascade 0 | Cascade 1 | Cascade 2 | SSAO depth | SSAO AO | Main map draw | Median GPU frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Everything on | 0.047 / 0.301 | 0.112 / 0.998 | 0.109 / 0.509 (27 frames) | 0.124 / 0.570 | 0.101 / 0.105 | 0.799 / 2.682 | 1.218 |
+| Shadows off | off | off | off | 0.093 / 0.669 | 0.101 / 0.106 | 0.439 / 1.560 | 0.708 |
+| SSAO off | 0.047 / 0.221 | 0.111 / 0.750 | 0.108 / 0.315 (27 frames) | off | off | 0.725 / 1.826 | 0.864 |
+| Shadow cascades and SSAO off | off | off | off | off | off | 0.366 / 1.280 | 0.360 |
+| Far cache off | 0.047 / 0.241 | 0.112 / 0.617 | 0.160 / 0.738 | 0.126 / 0.424 | 0.101 / 0.105 | 0.791 / 1.628 | 1.328 |
+
+Recommendation: keep `video.ssao` on by default. The half-resolution depth prepass is 0.124 ms p50, far under the 0.5 ms threshold, and the AO pass adds 0.101 ms. Keep the cascades on: the cascade depth passes cost 0.163 ms p50 per frame (0.159 ms from cascades 0 and 1 plus 0.004 ms amortized far cascade), and the whole shadow group is about 0.354 ms of median GPU frame. Keep `video.cache_far_shadow` on: cascade 2 costs 0.160 ms p50 every frame with the cache off and about 0.004 ms per frame amortized with it on. The 0.11 ms GPU frame difference is inside the 0.17 ms run-to-run spread. Shadows and SSAO together add about 0.86 ms over both off (1.218 against 0.360). That is over the 0.8 ms budget, and pairing the per-run medians gives 0.67 to 0.90 ms, so the budget is not met yet. Defaults stay on as a product choice. Per-pass p99 values come from different frames and cannot be summed; the frame span has no p99 yet. Most of the remaining shadow cost is in the main map draw (0.799 against 0.439 ms with shadows off), so the per-pixel shadow filter is the next target, not the cascade passes.
+
 ## D1 local Dev install
 
 From the clean, committed worktree being tested, run the following command.
@@ -90,6 +135,15 @@ secondary-monitor capture showed Round 1 with `Client FPS: 223` above `Network R
 ## Overnight run on 2026-12-03
 
 Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14. Run prompt: no Dev publish and no lobby deploy, so every deploy step is on the morning list.
+
+### Local skin pack import
+
+- Landed the design in `docs/DISTRIBUTION.md` ("Local skin packs"), `apps/import/skin_plan.hpp` and `skin_plan.cpp` (`plan_registry_skins`), `aimval_import --skins` (with `--defer-for-valorant` and automatic inclusion in `--all`), and unit tests in `apps/tests/assets_pack_tests.cpp` and `apps/tests/installer_tests.cpp` covering the import plan, V1 coexistence deferral, and `CollectionCatalog` unlock.
+- The no-hosting decision must name where the AES key and `.usmap` come from before the C++ port starts. Neither is present in any local Riot file, so the extractor cannot discover them from the install alone. The coexistence guard only scans `apps`, `engine`, `game` and `services`; the port must live under `apps/` or the guard must add `tools/skins`.
+- Remaining for full clean-machine end-to-end skin extraction on installs:
+  1. Discover the player's VALORANT `Paks` directory from Riot Client metadata (`%PROGRAMDATA%\Riot Games\Metadata\valorant.live\valorant.live.product_settings.yaml`) and resolve UE version, AES key, and `.usmap` in `Extract.csproj` without FModel's `AppSettings.json`.
+  2. Port the `tools/skins/import-demonstone-vandal.cjs` transform to C++ inside `aimval_import` (or a self-contained helper) and decide how the CUE4Parse extractor is packaged or invoked on machines without Node.js or a `.NET 10` SDK.
+  3. Wire `aimval_import --skins --defer-for-valorant` into `apps/installer_common/distribution.cpp` (or an explicit launcher action) and store locally built skin packs in a commit-independent layer if they should survive `upstreamCommit` updates.
 
 ### D9 first audio slice
 

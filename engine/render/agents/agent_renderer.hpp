@@ -32,6 +32,9 @@ struct Instance {
     bool firing{false};
     bool reloading{false};
     bool equipping{false};
+    bool hit{false};
+    bool dead{false};
+    bool face_vfx{true};
     std::string_view stock_weapon;
     bool snapshot_gait{true};
     bool aim_pitch_enabled{true};
@@ -49,7 +52,7 @@ public:
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const MapCamera&, const MapEnvironment&,
               bool mapped, double seconds, std::span<const Instance>, unsigned anisotropy = 1,
-              const GroundShadows* ground_shadows = nullptr);
+              const GroundShadows* ground_shadows = nullptr, bool map_shadows_bound = false);
 
 private:
     struct Data;

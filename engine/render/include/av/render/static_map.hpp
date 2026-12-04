@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/render/d3d11_renderer.hpp"
+#include "av/render/map_profiler.hpp"
 
 #include <array>
 #include <filesystem>
@@ -45,6 +46,7 @@ struct MapVideo {
     bool ssao{true};
     bool map_vfx{true};
     float map_vfx_density{1};
+    bool cache_far_shadow{true};
 };
 
 enum class SkyProjection {
@@ -65,6 +67,7 @@ struct MapDrawStats {
     unsigned pvs_hidden{};
     unsigned frustum_hidden{};
     unsigned triangles{};
+    unsigned shadow_passes{};
 };
 
 struct ViewmodelLocalLight {
@@ -91,6 +94,8 @@ struct ViewmodelLighting {
     unsigned local_count{};
 };
 
+// StaticMap leaves map sun shadow constants (PS b3), textures (t10/t11) and sampler (s7)
+// bound for this callback. Agents use these bindings to receive the same sun shadows.
 using MapOpaquePass = std::function<void(ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                                          unsigned, unsigned)>;
 
@@ -120,7 +125,8 @@ public:
                                     const MapEnvironment& environment, const MapVideo& video,
                                     bool use_pvs = true, int extra_batch = -1,
                                     const MapOpaquePass& opaque = {},
-                                    const agents::GroundShadows* agent_shadows = nullptr);
+                                    const agents::GroundShadows* agent_shadows = nullptr,
+                                    MapGpuProfiler* profiler = nullptr);
     [[nodiscard]] ViewmodelLighting viewmodel_lighting(const MapCamera& camera,
                                                        const MapEnvironment& environment,
                                                        const MapVideo& video) const;

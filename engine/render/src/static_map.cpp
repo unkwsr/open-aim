@@ -16,7 +16,9 @@
 #include <chrono>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
+#include <thread>
 #include <tuple>
 #include <utility>
 
@@ -31,6 +33,7 @@ using Float4 = std::array<float, 4>;
 constexpr const char* shader =
 #include "agents/ground_shadow_shader.inc"
 #include "ssao_shader.inc"
+#include "sun_shadow_shader.inc"
 #include "map_shader.inc"
     ;
 constexpr DXGI_FORMAT color_format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -349,6 +352,15 @@ struct LocalConstants {
     Float4 inner;
 };
 
+struct ShadowConstants {
+    XMFLOAT4X4 shadow_matrix;
+    Float4 shadow_params;
+    Float4 sun_direction;
+    std::array<XMFLOAT4X4, 3> cascade_matrices{};
+    Float4 cascade_splits{};
+    Float4 cascade_blends{};
+};
+
 struct FrameConstants {
     XMFLOAT4X4 view_projection;
     Float4 eye;
@@ -360,15 +372,10 @@ struct FrameConstants {
     Float4 camera_right;
     Float4 camera_up;
     Float4 camera_forward;
-    XMFLOAT4X4 shadow_matrix;
-    Float4 shadow_params;
     std::array<LocalConstants, 14> locals{};
     Float4 lighting_params{};
     Float4 sky_params{};
     Float4 sky_tint{1, 1, 1, 0};
-    std::array<XMFLOAT4X4, 3> cascade_matrices{};
-    Float4 cascade_splits{};
-    Float4 cascade_blends{};
     SsaoParams ssao{};
     agents::GroundShadowParams ground_shadows{};
 };
@@ -572,7 +579,8 @@ void viewport(ID3D11DeviceContext* context, UINT w, UINT h)
 struct StaticMap::Impl {
     Impl(ID3D11Device* dev, const std::filesystem::path& path, const MapSky& sky);
     MaterialDraw material(const assets::Material& source, const Atlas* atlas,
-                          const std::array<ID3D11ShaderResourceView*, 2>& baked, bool terrain);
+                          const std::array<ID3D11ShaderResourceView*, 2>& baked, bool terrain,
+                          bool authored_visual = false);
     void create_pipeline();
     void create_shadow();
     void create_cascades();
@@ -581,7 +589,7 @@ struct StaticMap::Impl {
                   float density);
     void render_shadow(ID3D11DeviceContext* context, const XMFLOAT4X4& matrix,
                        ID3D11DepthStencilView* target, unsigned size, float seconds,
-                       const BoundingOrientedBox* casters = nullptr);
+                       const BoundingBox* casters = nullptr);
     void fullscreen(ID3D11DeviceContext* context, ID3D11PixelShader* ps,
                     ID3D11ShaderResourceView* image) const;
 
@@ -600,6 +608,7 @@ struct StaticMap::Impl {
     ComPtr<ID3D11SamplerState> shadow_sampler;
     ComPtr<ID3D11RasterizerState> shadow_cull;
     ComPtr<ID3D11Buffer> shadow_frame;
+    ComPtr<ID3D11Buffer> shadow_constants;
     XMFLOAT4X4 shadow_matrix{};
     bool shadow_ready{};
     bool animated_cutouts{};
@@ -608,6 +617,10 @@ struct StaticMap::Impl {
     BoundingBox map_bounds;
     std::array<ComPtr<ID3D11DepthStencilView>, 3> cascade_dsv;
     ComPtr<ID3D11ShaderResourceView> cascade_view;
+    std::optional<ShadowCascade> far_cascade;
+    Float3 far_eye{};
+    std::optional<Float3> cascade_sun;
+    std::vector<BoundingBox> cascade_batch_bounds;
     ComPtr<ID3D11PixelShader> ao_ps;
     SsaoTargets ao;
     std::vector<unsigned> visible_opaque;
@@ -729,7 +742,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
             const auto extras = json::parse(source.extras, nullptr, false);
             if (extras.contains("aimvalVisual")) {
                 auto visual = material(assets::visual_material(source, extras.at("aimvalVisual")),
-                                       atlas, baked, bool(layers[0].legacy));
+                                       atlas, baked, bool(layers[0].legacy), true);
                 visual.two_sided = materials[entry->second].two_sided;
                 visual_lookup.emplace(key, static_cast<unsigned>(materials.size()));
                 materials.push_back(std::move(visual));
@@ -754,7 +767,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
 
 MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas* atlas,
                                        const std::array<ID3D11ShaderResourceView*, 2>& baked,
-                                       bool terrain)
+                                       bool terrain, bool authored_visual)
 {
     MaterialDraw draw;
     MaterialConstants data;
@@ -788,11 +801,12 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
         data.flags[0] |= 32;
     }
     const auto extras = nlohmann::json::parse(src.extras, nullptr, false);
-    if (draw.views[1] || draw.views[2] ||
+    if ((authored_visual && (draw.views[1] || draw.views[2])) ||
         (extras.is_object() && extras.value("aimvalPbr", false))) {
         data.flags[2] = 1;
     }
-    if (extras.is_object()) {
+    data.emission_params[1] = authored_visual ? 1.f : 0.f;
+    if (authored_visual && extras.is_object()) {
         data.emission_params[0] = extras.value("emissiveGain", 1.0f);
         constexpr auto& channels = assets::visual_channels;
         if (const auto panner = extras.find("panner"); panner != extras.end() && panner->is_array()) {
@@ -956,6 +970,7 @@ void StaticMap::Impl::create_shadow()
     raster_desc.DepthClipEnable = true;
     require(device->CreateRasterizerState(&raster_desc, &shadow_cull), "Create shadow raster");
     shadow_frame = make_buffer(device.Get(), D3D11_BIND_CONSTANT_BUFFER, sizeof(FrameConstants));
+    shadow_constants = make_buffer(device.Get(), D3D11_BIND_CONSTANT_BUFFER, sizeof(ShadowConstants));
 
     BoundingBox bounds = batches.front().box;
     for (const auto& batch : batches) {
@@ -1026,7 +1041,7 @@ void StaticMap::Impl::create_cascades()
 
 void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context, const XMFLOAT4X4& matrix,
                                     ID3D11DepthStencilView* target, unsigned size, float seconds,
-                                    const BoundingOrientedBox* casters)
+                                    const BoundingBox* casters)
 {
     FrameConstants constants{};
     constants.view_projection = matrix;
@@ -1048,24 +1063,33 @@ void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context, const XMFLOAT4
     context->VSSetShader(vs.Get(), nullptr, 0);
     context->OMSetBlendState(blend[0].Get(), nullptr, UINT_MAX);
     context->OMSetDepthStencilState(depth[0].Get(), 0);
-    unsigned previous = UINT_MAX;
+    unsigned previous_mask = UINT_MAX;
+    ID3D11PixelShader* active_shader = nullptr;
+    ID3D11RasterizerState* active_raster = nullptr;
+    context->PSSetShader(nullptr, nullptr, 0);
     for (unsigned i = 0; i < batches.size(); ++i) {
-        if (casters && !casters->Intersects(batches[i].box)) {
+        if (casters && !casters->Intersects(cascade_batch_bounds[i])) {
             continue;
         }
         const auto material = material_index(i);
         const auto& state = materials[material];
-        if (material != previous) {
-            previous = material;
+        if (state.mask && material != previous_mask) {
+            previous_mask = material;
             ID3D11Buffer* value = state.constants.Get();
             context->PSSetConstantBuffers(1, 1, &value);
-            context->PSSetShaderResources(0, static_cast<UINT>(state.views.size()),
-                                          state.views.data());
-            context->PSSetSamplers(0, static_cast<UINT>(state.samplers.size()),
-                                   state.samplers.data());
-            // Three.js renders the opposite face of single sided materials into shadow maps.
-            context->RSSetState(state.two_sided ? raster[0][1].Get() : shadow_cull.Get());
-            context->PSSetShader(state.mask ? shadow_ps.Get() : nullptr, nullptr, 0);
+            context->PSSetShaderResources(0, 1, state.views.data());
+            context->PSSetSamplers(0, 1, state.samplers.data());
+        }
+        // Three.js renders the opposite face of single sided materials into shadow maps.
+        auto* rasterizer = state.two_sided ? raster[0][1].Get() : shadow_cull.Get();
+        if (active_raster != rasterizer) {
+            context->RSSetState(rasterizer);
+            active_raster = rasterizer;
+        }
+        auto* shader = state.mask ? shadow_ps.Get() : nullptr;
+        if (active_shader != shader) {
+            context->PSSetShader(shader, nullptr, 0);
+            active_shader = shader;
         }
         context->DrawIndexed(batches[i].count, batches[i].start, 0);
     }
@@ -1222,14 +1246,21 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                             unsigned width, unsigned height, const MapCamera& camera,
                             const MapEnvironment& environment, const MapVideo& video, bool use_pvs,
                             int extra_batch, const MapOpaquePass& opaque,
-                            const agents::GroundShadows* agent_shadows)
+                            const agents::GroundShadows* agent_shadows,
+                            MapGpuProfiler* profiler)
 {
     auto& m = *impl_;
+    MapDrawStats stats;
+    if (profiler) {
+        profiler->begin_frame(context);
+    }
     if (m.visual_enabled != video.map_vfx) {
         m.visual_enabled = video.map_vfx;
         m.shadow_ready = false;
+        m.far_cascade.reset();
     }
     if (m.anisotropy != video.anisotropy) {
+        m.far_cascade.reset();
         for (auto& [key, state] : m.samplers) {
             auto* previous = state.Get();
             set_texture_filter(m.device.Get(), state, video.anisotropy);
@@ -1309,8 +1340,10 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     constants.camera_up = {v.x, v.y, v.z, v.w};
     constants.camera_forward = extend(direction);
     select_local_lights(constants, m.lighting, camera.eye);
-    constants.shadow_matrix = m.shadow_matrix;
-    constants.shadow_params = {shadow_bias, shadow_normal_bias, 1.0f / shadow_size,
+    ShadowConstants shadow{};
+    shadow.shadow_matrix = m.shadow_matrix;
+    shadow.sun_direction = constants.sun_direction;
+    shadow.shadow_params = {shadow_bias, shadow_normal_bias, 1.0f / shadow_size,
                                video.shadows ? 1.0f : 0.0f};
     ID3D11ShaderResourceView* shadow_views[2]{};
     context->PSSetShaderResources(10, 2, shadow_views);
@@ -1318,8 +1351,11 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         std::chrono::steady_clock::now() - m.start).count() : 0.0f;
     constants.lighting_params[1] = seconds;
     if (video.shadows && (!m.shadow_ready || (m.visual_enabled && m.animated_cutouts))) {
+        if (profiler) profiler->begin_pass(context, MapPass::full_shadow);
         m.render_shadow(context, m.shadow_matrix, m.shadow_dsv.Get(), shadow_size, seconds);
+        if (profiler) profiler->end_pass(context);
         m.shadow_ready = true;
+        ++stats.shadow_passes;
     }
     if (video.shadows && video.shadow_cascades) {
         if (!m.cascade_view) {
@@ -1327,18 +1363,57 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
         const auto& dir = constants.sun_direction;
         const auto sun = XMVector3Normalize(XMVectorSet(dir[0], dir[1], dir[2], 0));
-        for (unsigned i = 0; i < cascade_splits.size(); ++i) {
-            const auto cascade = fit_shadow_cascade(i, view, projection, sun, m.map_bounds);
-            constants.cascade_matrices[i] = cascade.matrix;
-            constants.cascade_splits[i] = cascade_splits[i];
-            constants.cascade_blends[i] = cascade_blend_start(i);
-            m.render_shadow(context, cascade.matrix, m.cascade_dsv[i].Get(), cascade_size, seconds,
-                            &cascade.casters);
+        const auto light = shadow_light_view(sun);
+        if (m.cascade_sun != m.lighting.sun.direction) {
+            m.cascade_sun = m.lighting.sun.direction;
+            m.far_cascade.reset();
+            m.cascade_batch_bounds.resize(m.batches.size());
+            for (std::size_t i = 0; i < m.batches.size(); ++i) {
+                m.batches[i].box.Transform(m.cascade_batch_bounds[i], light);
+            }
         }
-        constants.cascade_splits[3] = 1.0f / cascade_size;
+        for (unsigned i = 0; i < cascade_splits.size(); ++i) {
+            auto cascade = fit_shadow_cascade(i, view, projection, light, m.map_bounds);
+            const bool cache = i + 1 == cascade_splits.size() && video.cache_far_shadow &&
+                               !(m.visual_enabled && m.animated_cutouts);
+            if (i + 1 == cascade_splits.size() && !cache) {
+                m.far_cascade.reset();
+            }
+            constexpr float max_eye_shift = 1;
+            const auto cached_eye = XMVectorSet(m.far_eye[0], m.far_eye[1], m.far_eye[2], 1);
+            const bool reuse = cache && m.far_cascade &&
+                XMVectorGetX(XMVector3LengthSq(eye - cached_eye)) <= max_eye_shift * max_eye_shift &&
+                m.far_cascade->casters.Contains(cascade.casters) == CONTAINS;
+            if (reuse) {
+                cascade = *m.far_cascade;
+            } else {
+                if (cache) {
+                    // Extra coverage keeps the cached depth and its matrix valid after small turns.
+                    cascade = fit_shadow_cascade(i, view, projection, light, m.map_bounds, 4);
+                    m.far_cascade = cascade;
+                    m.far_eye = camera.eye;
+                }
+                if (profiler) {
+                    static_assert(static_cast<unsigned>(MapPass::cascade0) + 3 ==
+                                  static_cast<unsigned>(MapPass::ssao_depth),
+                        "Profiler cascade passes assume three cascades");
+                    profiler->begin_pass(context, static_cast<MapPass>(
+                        static_cast<unsigned>(MapPass::cascade0) + i));
+                }
+                m.render_shadow(context, cascade.matrix, m.cascade_dsv[i].Get(), cascade_size,
+                                seconds, &cascade.casters);
+                if (profiler) profiler->end_pass(context);
+                ++stats.shadow_passes;
+            }
+            shadow.cascade_matrices[i] = cascade.matrix;
+            shadow.cascade_splits[i] = cascade_splits[i];
+            shadow.cascade_blends[i] = cascade_blend_start(i);
+        }
+        shadow.cascade_splits[3] = 1.0f / cascade_size;
         shadow_views[1] = m.cascade_view.Get();
     }
     shadow_views[0] = m.shadow_view.Get();
+    context->UpdateSubresource(m.shadow_constants.Get(), 0, nullptr, &shadow, 0, 0);
     constants.lighting_params[0] = m.valorant_lighting ? 1.0f : 0.0f;
     const float peak_tint = std::max({m.sky.tint[0], m.sky.tint[1], m.sky.tint[2]});
     constants.sky_params = {
@@ -1370,6 +1445,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     ID3D11Buffer* frame = m.frame.Get();
     context->VSSetConstantBuffers(0, 1, &frame);
     context->PSSetConstantBuffers(0, 1, &frame);
+    ID3D11Buffer* sun_shadow = m.shadow_constants.Get();
+    context->PSSetConstantBuffers(3, 1, &sun_shadow);
     ID3D11SamplerState* samplers[]{m.linear_clamp, m.linear_wrap, m.shadow_sampler.Get()};
     context->PSSetSamplers(5, 3, samplers);
     context->PSSetShaderResources(10, 2, shadow_views);
@@ -1388,7 +1465,6 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         context->VSSetShader(m.vs.Get(), nullptr, 0);
     };
 
-    MapDrawStats stats;
     m.transparent.clear();
     m.visible_opaque.clear();
     const auto mask = use_pvs ? m.pvs->mask(camera.eye) : std::span<const unsigned char>{};
@@ -1432,6 +1508,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
     }
     if (video.ssao) {
+        if (profiler) profiler->begin_pass(context, MapPass::ssao_depth);
         context->OMSetRenderTargets(0, nullptr, m.ao.depth.Get());
         context->ClearDepthStencilView(m.ao.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
         viewport(context, m.ao.width, m.ao.height);
@@ -1439,14 +1516,18 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         for (const auto index : m.visible_opaque) {
             draw_batch(index, true);
         }
+        if (profiler) profiler->end_pass(context);
+        if (profiler) profiler->begin_pass(context, MapPass::ssao_ao);
         ID3D11RenderTargetView* ao_target = m.ao.target.Get();
         context->OMSetRenderTargets(1, &ao_target, nullptr);
         ao_views[0] = m.ao.depth_view.Get();
         context->PSSetShaderResources(12, 1, ao_views);
         m.fullscreen(context, m.ao_ps.Get(), nullptr);
+        if (profiler) profiler->end_pass(context);
         ao_views[1] = m.ao.view.Get();
         previous = UINT_MAX;
     }
+    if (profiler) profiler->begin_pass(context, MapPass::map_draw);
     context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
     context->PSSetShaderResources(12, 2, ao_views);
     viewport(context, w, h);
@@ -1470,6 +1551,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     for (const auto& [distance, index] : m.transparent) {
         draw_batch(index, false);
     }
+    if (profiler) profiler->end_pass(context);
     if (opaque) {
         opaque(render_target, m.target.dsv.Get(), w, h);
     }
@@ -1483,6 +1565,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     }
     ID3D11ShaderResourceView* unbind[5]{};
     context->PSSetShaderResources(10, 5, unbind);
+    sun_shadow = nullptr;
+    context->PSSetConstantBuffers(3, 1, &sun_shadow);
 
     if (m.target.rtv) {
         context->OMSetRenderTargets(1, &output, nullptr);
@@ -1497,6 +1581,9 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         m.fullscreen(context, m.copy_ps.Get(), m.target.color_view.Get());
     } else {
         context->OMSetRenderTargets(1, &output, nullptr);
+    }
+    if (profiler) {
+        profiler->end_frame(context);
     }
     return stats;
 }
@@ -1544,5 +1631,250 @@ ViewmodelLighting StaticMap::viewmodel_lighting(const MapCamera& camera,
     }
     return result;
 }
+
+const char* map_pass_name(MapPass pass)
+{
+    switch (pass) {
+    case MapPass::full_shadow: return "full_shadow";
+    case MapPass::cascade0: return "cascade0";
+    case MapPass::cascade1: return "cascade1";
+    case MapPass::cascade2: return "cascade2";
+    case MapPass::ssao_depth: return "ssao_depth";
+    case MapPass::ssao_ao: return "ssao_ao";
+    case MapPass::map_draw: return "map_draw";
+    }
+    return "unknown";
+}
+
+struct MapGpuProfiler::Impl {
+    explicit Impl(ID3D11Device* device, unsigned history) : slots(std::max(1u, history))
+    {
+        for (auto& slot : slots) {
+            slot.disjoint = make_query(device, D3D11_QUERY_TIMESTAMP_DISJOINT);
+            for (auto& stamp : slot.stamps) {
+                stamp = make_query(device, D3D11_QUERY_TIMESTAMP);
+            }
+        }
+    }
+
+    static ComPtr<ID3D11Query> make_query(ID3D11Device* device, D3D11_QUERY kind)
+    {
+        const D3D11_QUERY_DESC desc{kind, 0};
+        ComPtr<ID3D11Query> result;
+        require(device->CreateQuery(&desc, &result), "Create map GPU query");
+        return result;
+    }
+
+    struct Slot {
+        ComPtr<ID3D11Query> disjoint;
+        // Slot 0 and 1 bracket the whole draw, then one timestamp pair per pass.
+        std::array<ComPtr<ID3D11Query>, 2 + 2 * map_pass_count> stamps;
+        std::array<unsigned char, map_pass_count> marks{};
+        unsigned frame{};
+        bool pending{};
+    };
+
+    [[nodiscard]] bool collect_slot(ID3D11DeviceContext* context, Slot& slot, bool wait)
+    {
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
+        const auto flags = static_cast<unsigned>(D3D11_ASYNC_GETDATA_DONOTFLUSH);
+        HRESULT status;
+        // The run flushes before a waiting collect, so spinning on the submitted work cannot
+        // deadlock. Never block while a frame is being recorded.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        for (;;) {
+            status = context->GetData(slot.disjoint.Get(), &clock, sizeof(clock), flags);
+            if (status != S_FALSE || !wait) {
+                break;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                ++wait_failures;
+                return false;
+            }
+            std::this_thread::yield();
+        }
+        if (status == S_FALSE) {
+            return false;
+        }
+        require(status, "Read map GPU disjoint query");
+        slot.pending = false;
+        const auto stamp = [&](unsigned index, UINT64& value) {
+            for (;;) {
+                const auto read = context->GetData(slot.stamps[index].Get(), &value,
+                                                   sizeof(value), flags);
+                if (read != S_FALSE) {
+                    require(read, "Read map GPU timestamp");
+                    return true;
+                }
+                if (!wait) {
+                    return false;
+                }
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    ++wait_failures;
+                    return false;
+                }
+                std::this_thread::yield();
+            }
+        };
+        UINT64 first{}, last{};
+        if (clock.Disjoint || clock.Frequency == 0 || !stamp(0, first) || !stamp(1, last) ||
+            last <= first) {
+            ++disjoint_frames;
+            return true;
+        }
+        const auto scale = 1000.0 / static_cast<double>(clock.Frequency);
+        MapPassSample sample;
+        sample.frame = slot.frame;
+        sample.pass_ms.fill(-1);
+        for (unsigned pass = 0; pass < map_pass_count; ++pass) {
+            if (slot.marks[pass] != 2) {
+                continue;
+            }
+            UINT64 begin{}, end{};
+            if (!stamp(2 + 2 * pass, begin) || !stamp(3 + 2 * pass, end) || end < begin) {
+                ++disjoint_frames;
+                continue;
+            }
+            sample.pass_ms[pass] = static_cast<float>((end - begin) * scale);
+        }
+        sample.span_ms = static_cast<float>((last - first) * scale);
+        samples.push_back(sample);
+        return true;
+    }
+
+    std::vector<Slot> slots;
+    std::vector<MapPassSample> samples;
+    unsigned next_slot{};
+    unsigned frame{};
+    int recording{-1};
+    int active_pass{-1};
+    unsigned skipped_frames{};
+    unsigned disjoint_frames{};
+    unsigned begun_frames{};
+    unsigned recorded_frames{};
+    unsigned wait_failures{};
+};
+
+MapGpuProfiler::MapGpuProfiler(ID3D11Device* device, unsigned history)
+    : impl_(std::make_unique<Impl>(device, history))
+{
+}
+
+MapGpuProfiler::~MapGpuProfiler() = default;
+
+void MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
+{
+    auto& m = *impl_;
+    if (m.recording >= 0) {
+        return;
+    }
+    auto& slot = m.slots[m.next_slot];
+    if (slot.pending && !m.collect_slot(context, slot, false)) {
+        ++m.skipped_frames;
+        return;
+    }
+    m.recording = static_cast<int>(m.next_slot);
+    slot.marks.fill(0);
+    slot.frame = m.frame++;
+    slot.pending = true;
+    ++m.begun_frames;
+    context->Begin(slot.disjoint.Get());
+    context->End(slot.stamps[0].Get());
+    m.next_slot = (m.next_slot + 1) % m.slots.size();
+}
+
+void MapGpuProfiler::end_frame(ID3D11DeviceContext* context)
+{
+    auto& m = *impl_;
+    if (m.recording < 0) {
+        return;
+    }
+    auto& slot = m.slots[m.recording];
+    context->End(slot.stamps[1].Get());
+    context->End(slot.disjoint.Get());
+    m.recording = -1;
+    m.active_pass = -1;
+    ++m.recorded_frames;
+}
+
+void MapGpuProfiler::begin_pass(ID3D11DeviceContext* context, MapPass pass)
+{
+    auto& m = *impl_;
+    if (m.recording < 0) {
+        return;
+    }
+    const auto index = static_cast<unsigned>(pass);
+    auto& slot = m.slots[m.recording];
+    if (index >= map_pass_count || slot.marks[index] != 0) {
+        return;
+    }
+    slot.marks[index] = 1;
+    m.active_pass = static_cast<int>(index);
+    context->End(slot.stamps[2 + 2 * index].Get());
+}
+
+void MapGpuProfiler::end_pass(ID3D11DeviceContext* context)
+{
+    auto& m = *impl_;
+    if (m.recording < 0 || m.active_pass < 0) {
+        return;
+    }
+    const auto index = static_cast<unsigned>(m.active_pass);
+    auto& slot = m.slots[m.recording];
+    if (slot.marks[index] != 1) {
+        return;
+    }
+    slot.marks[index] = 2;
+    m.active_pass = -1;
+    context->End(slot.stamps[3 + 2 * index].Get());
+}
+
+unsigned MapGpuProfiler::collect(ID3D11DeviceContext* context, bool wait)
+{
+    auto& m = *impl_;
+    unsigned added = 0;
+    for (auto& slot : m.slots) {
+        if (!slot.pending) {
+            continue;
+        }
+        const auto before = m.samples.size();
+        if (m.collect_slot(context, slot, wait)) {
+            added += static_cast<unsigned>(m.samples.size() - before);
+        }
+    }
+    return added;
+}
+
+void MapGpuProfiler::reset(ID3D11DeviceContext* context)
+{
+    auto& m = *impl_;
+    for (;;) {
+        bool pending = false;
+        for (const auto& slot : m.slots) {
+            pending = pending || slot.pending;
+        }
+        if (!pending) {
+            break;
+        }
+        (void)m.collect_slot(context, *std::ranges::find_if(m.slots,
+            [](const Impl::Slot& slot) { return slot.pending; }), true);
+    }
+    m.samples.clear();
+    m.skipped_frames = 0;
+    m.disjoint_frames = 0;
+    m.begun_frames = 0;
+    m.recorded_frames = 0;
+    m.wait_failures = 0;
+    m.next_slot = 0;
+    m.recording = -1;
+    m.active_pass = -1;
+}
+
+const std::vector<MapPassSample>& MapGpuProfiler::samples() const { return impl_->samples; }
+unsigned MapGpuProfiler::skipped_frames() const { return impl_->skipped_frames; }
+unsigned MapGpuProfiler::disjoint_frames() const { return impl_->disjoint_frames; }
+unsigned MapGpuProfiler::begun_frames() const { return impl_->begun_frames; }
+unsigned MapGpuProfiler::recorded_frames() const { return impl_->recorded_frames; }
+unsigned MapGpuProfiler::wait_failures() const { return impl_->wait_failures; }
 
 }

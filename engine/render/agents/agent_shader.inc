@@ -34,6 +34,7 @@ struct Pixel {
     float3 normal : NORMAL;
     float2 uv : TEXCOORD1;
     float height : TEXCOORD2;
+    float depth : TEXCOORD3;
 };
 Pixel vs(Vtx input) {
     float3 p = 0;
@@ -45,6 +46,7 @@ Pixel vs(Vtx input) {
     Pixel output;
     output.world = mul(model, float4(p, 1)).xyz;
     output.position = mul(float4(output.world, 1), viewProjection);
+    output.depth = output.position.w;
     output.normal = mul((float3x3)model, n);
     output.uv = input.uv;
     output.height = input.position.z / 180;
@@ -87,6 +89,9 @@ float4 ps(Pixel input) : SV_TARGET {
         base = lerp(base, teamTint.rgb, emissiveMask);
     }
     float3 normal = normalize(input.normal);
+    // StaticMap binds the shadow resources through its opaque callback.
+    float mapVisibility = environmentSun.w > 0
+        ? sun_shadow(input.world, input.depth, normal) : 1;
     float diffuseT = saturate(dot(normal, sunDirection.xyz) * .5 + .5) * 32 - .5;
     int band = clamp((int)floor(diffuseT), 0, 30);
     float direct = lerp(lightRamp[band], lightRamp[band + 1],
@@ -94,7 +99,7 @@ float4 ps(Pixel input) : SV_TARGET {
     float3 hemi = lerp(groundLight.rgb, sky.rgb, normal.y * .5 + .5);
     if (actorOptions.y > 0) {
         float3 lambert = base *
-            ((hemi + max(dot(normal, sunDirection.xyz), 0) * sun.rgb / sun.w) / 3.14159265
+            ((hemi + max(dot(normal, sunDirection.xyz), 0) * sun.rgb * mapVisibility / sun.w) / 3.14159265
              + .38 * sky.w);
         return float4(srgb(environmentSky.w > 0 ? aces(lambert) : saturate(lambert)), 1);
     }
@@ -111,11 +116,11 @@ float4 ps(Pixel input) : SV_TARGET {
     float sunAngle = acos(clamp(dot(reflected, sunDirection.xyz), -1, 1));
     float broad = saturate(1 - sunAngle / (.55 + roughness));
     float tight = saturate(1 - sunAngle / (.12 + roughness));
-    reflection += environmentSun.rgb * (1.4 * broad * broad + 8 * tight * tight) *
+    reflection += environmentSun.rgb * mapVisibility * (1.4 * broad * broad + 8 * tight * tight) *
                   (1 - roughness);
     float3 specular = lerp(.12 * (1 - roughness), base, packed.b);
     float3 color = base * (1 - packed.b) * packed.r *
-                   (direct * sun.rgb + hemi * (.3 / 3.14159265));
+                   (direct * sun.rgb * mapVisibility + hemi * (.3 / 3.14159265));
     // Three.js applies the stylized .3 gain to hemisphere diffuse and adds the IBL
     // diffuse through RE_IndirectSpecular_Physical at its normal strength.
     color += environmentSky.w * packed.r * (indirect * base * (1 - packed.b) *
@@ -148,5 +153,21 @@ float4 ps(Pixel input) : SV_TARGET {
         color = lerp(color, highlight, saturate(alpha));
     }
     return float4(srgb(color), 1);
+}
+
+float4 ps_face(Pixel input) : SV_TARGET {
+    float2 size;
+    albedo.GetDimensions(size.x, size.y);
+    const float2 halfTexel = .5 / size;
+    // The glitch offset must not reach the neighbouring atlas cell.
+    float2 uv = clamp(actorOptions.xy + input.uv * actorOptions.zw + teamTint.xy,
+        actorOptions.xy + halfTexel, actorOptions.xy + actorOptions.zw - halfTexel);
+    float4 sampleColor = albedo.Sample(atlas, uv);
+    if (sampleColor.a <= 0.004) {
+        discard;
+    }
+    float3 color = sampleColor.rgb * teamTint.z;
+    color = environmentSky.w > 0 ? aces(color) : saturate(color);
+    return float4(srgb(color), sampleColor.a);
 }
 )"

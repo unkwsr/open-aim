@@ -1,0 +1,117 @@
+{
+  "adapter": "NVIDIA GeForce RTX 5070",
+  "cache_far_shadow": true,
+  "frames_per_run": 240,
+  "height": 1440,
+  "hold_poses": true,
+  "map": "ascent",
+  "median_cpu_frame_ms": 0.16425,
+  "median_fps": 1104.8050272311423,
+  "median_gpu_frame_ms": 0.8636319935321808,
+  "passes": {
+    "cascade0": {
+      "frames": 720,
+      "mean_ms": 0.051844266737397345,
+      "p50_ms": 0.046720001846551895,
+      "p99_ms": 0.22057600319385529,
+      "samples": 720
+    },
+    "cascade1": {
+      "frames": 720,
+      "mean_ms": 0.11597106692174243,
+      "p50_ms": 0.11107199639081955,
+      "p99_ms": 0.7502719759941101,
+      "samples": 720
+    },
+    "cascade2": {
+      "frames": 720,
+      "mean_ms": 0.14623051840398046,
+      "p50_ms": 0.10790400207042694,
+      "p99_ms": 0.31513598561286926,
+      "samples": 27
+    },
+    "full_shadow": {
+      "frames": 720,
+      "mean_ms": 0.0,
+      "p50_ms": 0.0,
+      "p99_ms": 0.0,
+      "samples": 0
+    },
+    "map_draw": {
+      "frames": 720,
+      "mean_ms": 0.7139744013133976,
+      "p50_ms": 0.7247359752655029,
+      "p99_ms": 1.8255360126495361,
+      "samples": 720
+    },
+    "ssao_ao": {
+      "frames": 720,
+      "mean_ms": 0.0,
+      "p50_ms": 0.0,
+      "p99_ms": 0.0,
+      "samples": 0
+    },
+    "ssao_depth": {
+      "frames": 720,
+      "mean_ms": 0.0,
+      "p50_ms": 0.0,
+      "p99_ms": 0.0,
+      "samples": 0
+    }
+  },
+  "profiler": {
+    "begun_frames": 720,
+    "disjoint_frames": 0,
+    "recorded_frames": 720,
+    "samples": 720,
+    "skipped_frames": 0,
+    "wait_failures": 0
+  },
+  "pvs": true,
+  "reflex": "off",
+  "render_scale": 1.0,
+  "runs": [
+    {
+      "batches_per_frame": 897.4,
+      "cpu_frame_ms": 0.3454,
+      "fps": 1163.3216322565822,
+      "frustum_hidden_per_frame": 1390.9,
+      "gpu_frame_ms": 0.8252319991588593,
+      "pass_samples": 240,
+      "pvs_hidden_per_frame": 64.7,
+      "shadow_passes_per_frame": 2.0375,
+      "total_ms": 206.3058,
+      "triangles_per_frame": 790901.3
+    },
+    {
+      "batches_per_frame": 897.4,
+      "cpu_frame_ms": 0.14845,
+      "fps": 1104.8050272311423,
+      "frustum_hidden_per_frame": 1390.9,
+      "gpu_frame_ms": 0.8636319935321808,
+      "pass_samples": 240,
+      "pvs_hidden_per_frame": 64.7,
+      "shadow_passes_per_frame": 2.0375,
+      "total_ms": 217.2329,
+      "triangles_per_frame": 790901.3
+    },
+    {
+      "batches_per_frame": 897.4,
+      "cpu_frame_ms": 0.16425,
+      "fps": 1103.877646201695,
+      "frustum_hidden_per_frame": 1390.9,
+      "gpu_frame_ms": 0.8652479946613312,
+      "pass_samples": 240,
+      "pvs_hidden_per_frame": 64.7,
+      "shadow_passes_per_frame": 2.0375,
+      "total_ms": 217.4154,
+      "triangles_per_frame": 790901.3
+    }
+  ],
+  "samples": 1,
+  "shadow_cascades": true,
+  "shadows": true,
+  "ssao": false,
+  "warmup_frames": 80,
+  "width": 2560
+}

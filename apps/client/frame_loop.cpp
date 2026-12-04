@@ -502,7 +502,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy, video.ssao);
+                             frame.bursts, video.anisotropy, video.ssao, map != nullptr);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -1356,7 +1356,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     av::sim::DrillBodies::Shapes buffer;
                     const auto shapes = drill->bodies().place(*bot.body,
                         {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
-                    if (bot.body->shape != av::sim::BodyShape::sphere) {
+                    if (bot.body->shape != av::sim::BodyShape::sphere && drill_draw->has_agents()) {
                         av::agents::Instance agent{bot.id, bot.bornTick,
                             glm::vec3(bot.position + bot.offset), float(bot.yaw),
                             float(bot.scale * bot.body->hitbox_scale()), float(bot.crouch),
@@ -1369,9 +1369,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             static_cast<unsigned>(menus->settings().enemy_highlight);
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
-                        if (drill_draw->has_agents()) {
-                            continue;
-                        }
+                        continue;
                     }
                     frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
                 }
@@ -1544,6 +1542,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         remote->weapon.fireAge <= av::net::fireAgeBias + av::net::tickRate / 10;
                     agent.reloading = remote->weapon.reload > 0;
                     agent.equipping = remote->weapon.equip > 0;
+                    // A Duel has one target, so a confirmed hit means this agent was hit.
+                    agent.hit = presentation && presentation->crosshair.hit;
+                    if (is_duel) {
+                        const auto& duel = *snapshot.duel;
+                        agent.dead = (duel.phase == av::net::DuelPhase::death ||
+                                      duel.phase == av::net::DuelPhase::result) &&
+                            duel.result.round == duel.round && duel.result.winner == duel.slot + 1;
+                    }
                     agent.stock_weapon = remote_weapon;
                     agent.outline_color = static_cast<unsigned>(
                         options.online.highlight.value_or(menus->settings().enemy_highlight));

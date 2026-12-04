@@ -1,4 +1,5 @@
 #include "sources.hpp"
+#include "skin_plan.hpp"
 
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
@@ -26,8 +27,7 @@ struct ImportDeferred {};
 
 bool valid_id(std::string_view id)
 {
-    return !id.empty() && id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") ==
-                              std::string_view::npos;
+    return av::import::valid_id(id);
 }
 
 fs::path find_data_root()
@@ -195,10 +195,38 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
     std::cout << "Imported " << copied << " audio files\n";
 }
 
+bool import_registry_skins(const fs::path& root, const fs::path& packs, const Sources& sources,
+                           const auto& checkpoint)
+{
+    const auto plan = av::import::plan_registry_skins(root, packs);
+    std::size_t imported = 0;
+    std::size_t skipped = 0;
+    for (const auto& family : plan.families) {
+        for (const auto& variant : family.variants) {
+            checkpoint();
+            require_id(variant.id);
+            if (!variant.sources_available) {
+                if (variant.pack_exists) {
+                    ++imported;
+                    std::cout << "Skin pack ready: " << variant.id << '\n';
+                } else {
+                    ++skipped;
+                    std::cout << "Skin sources unavailable: " << variant.id << '\n';
+                }
+                continue;
+            }
+            import(sources.viewmodel(variant.id), pack_path(packs, "viewmodels", variant.id));
+            ++imported;
+        }
+    }
+    std::cout << "Registry skins: " << imported << " processed, " << skipped << " unavailable\n";
+    return imported > 0;
+}
+
 int run(int argc, char** argv)
 {
     const std::string_view command = argc > 1 ? argv[1] : "";
-    const bool defer = command == "--all" && argc == 3 &&
+    const bool defer = (command == "--all" || command == "--skins") && argc == 3 &&
         std::string_view(argv[2]) == "--defer-for-valorant";
     auto next_scan = Clock::time_point::min();
     const auto checkpoint = [&] {
@@ -210,10 +238,10 @@ int run(int argc, char** argv)
     };
     const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent";
     if ((!takes_id && command != "--all" && command != "--agents" && command != "--verify"
-            && command != "--audio") ||
+            && command != "--audio" && command != "--skins") ||
         (!defer && argc != (takes_id ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--agents | --agent <id> | --audio | --verify\n";
+                     "--skins | --agents | --agent <id> | --audio | --verify\n";
         return 2;
     }
 
@@ -223,6 +251,12 @@ int run(int argc, char** argv)
     const Sources sources(root);
     if (command == "--audio") {
         import_audio(root, packs, checkpoint);
+        return 0;
+    }
+    if (command == "--skins") {
+        if (import_registry_skins(root, packs, sources, checkpoint)) {
+            import_audio(root, packs, checkpoint);
+        }
         return 0;
     }
     if (command == "--agent" || command == "--agents" || command == "--all") {
@@ -275,6 +309,7 @@ int run(int argc, char** argv)
             require_id(id);
             import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
         }
+        (void)import_registry_skins(root, packs, sources, checkpoint);
         const auto catalog = av::read_json(root / "data" / "maps.json");
         for (const auto& [id, map] : catalog.at("maps").items()) {
             checkpoint();

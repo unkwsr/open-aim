@@ -47,6 +47,10 @@ GroundShadowConfig load_ground_shadows(const std::filesystem::path& path)
                               read_number(capsule, "half_height", radius, 3)};
     }
     config.source_angle_degrees = read_number(shadow, "source_angle_degrees", 0, 10);
+    const auto penumbra_min = read_number(shadow, "penumbra_min", 0.001f, 1);
+    config.capsule_tuning = {read_number(shadow, "capsule_strength", 0, 1), penumbra_min,
+                             read_number(shadow, "penumbra_max", penumbra_min, 1),
+                             read_number(shadow, "minimum_sun_y", .01f, 1)};
     config.contact_strength = read_number(shadow, "contact_strength", 0, 1);
     config.blob_diameter = read_number(blob, "diameter", .01f, 4);
     config.blob_opacity = read_number(blob, "opacity", 0, 1);
@@ -111,6 +115,7 @@ void GroundShadows::prepare(ID3D11DeviceContext* context, AgentShadowMode mode,
 
     const auto& config = *config_;
     parameters_.capsules = config.capsules;
+    parameters_.capsule_tuning = config.capsule_tuning;
     parameters_.blob = {config.blob_diameter * .5f, config.blob_opacity, config.blob_soft_edge};
     parameters_.count = count;
     parameters_.mode = static_cast<unsigned>(mode);

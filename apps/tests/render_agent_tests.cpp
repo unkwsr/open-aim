@@ -4,6 +4,7 @@
 
 #include "agents/agent_data.hpp"
 #include "agents/ground_shadows.hpp"
+#include "agents/kayo_face.hpp"
 #include "agents/kayo_tints.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -29,6 +30,10 @@ TEST_CASE("Agent shadow config loads and caster uploads follow the selected mode
     CHECK(config.capsules[2].center_height == doctest::Approx(.35f));
     CHECK(config.capsules[2].lateral_offset == -config.capsules[3].lateral_offset);
     CHECK(config.source_angle_degrees == doctest::Approx(.53f));
+    CHECK(config.capsule_tuning[0] == doctest::Approx(.4f));
+    CHECK(config.capsule_tuning[1] == doctest::Approx(.06f));
+    CHECK(config.capsule_tuning[2] == doctest::Approx(.18f));
+    CHECK(config.capsule_tuning[3] == doctest::Approx(.35f));
     CHECK(config.blob_diameter == doctest::Approx(1.1f));
     CHECK(config.blob_opacity == doctest::Approx(.35f));
     CHECK(config.blob_soft_edge == doctest::Approx(.35f));
@@ -260,6 +265,7 @@ TEST_CASE("Agent enemy highlight selects exact color or yellow HDR source and ga
     }
 
     constexpr char shader[] =
+#include "src/sun_shadow_shader.inc"
 #include "agents/agent_shader.inc"
     ;
     Microsoft::WRL::ComPtr<ID3DBlob> compiled, errors;
@@ -373,4 +379,67 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
     CHECK(resolve_weapon_pack(available, "melee", "classic") == "classic");
     CHECK(resolve_weapon_pack(available, "melee") == "vandal");
     CHECK(resolve_weapon_pack(available, "", "").empty());
+}
+
+TEST_CASE("KAY/O face config loads and atlas UV math maps frames to grid cells")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const fs::path root = AV_TEST_SOURCE_ROOT;
+    const auto config = load_kayo_face_config(root);
+    CHECK(config.columns == 8);
+    CHECK(config.rows == 4);
+    CHECK(config.glitch_hz == doctest::Approx(10.f));
+    CHECK(config.glitch_uv_scale == doctest::Approx(0.015f));
+    CHECK(find_kayo_face_atlas(root, config.atlas_path).has_value());
+
+    const auto uv0 = face_frame_uv(0, config.columns, config.rows);
+    CHECK(uv0.x == doctest::Approx(0.f));
+    CHECK(uv0.y == doctest::Approx(0.f));
+
+    const auto uv9 = face_frame_uv(9, config.columns, config.rows);
+    CHECK(uv9.x == doctest::Approx(1.f / 8.f));
+    CHECK(uv9.y == doctest::Approx(1.f / 4.f));
+
+    const auto uv31 = face_frame_uv(31, config.columns, config.rows);
+    CHECK(uv31.x == doctest::Approx(7.f / 8.f));
+    CHECK(uv31.y == doctest::Approx(3.f / 4.f));
+
+    const auto& idle = config.state(FaceState::idle);
+    CHECK(face_frame_index(idle, 0.0) == idle.start_frame);
+    CHECK(face_frame_index(idle, 1.0 / idle.fps) == idle.start_frame + 1);
+    const auto& death = config.state(FaceState::death);
+    CHECK(face_frame_index(death, 10.0) == death.start_frame + death.frame_count - 1);
+
+    const auto g0 = face_glitch_uv(idle, config.glitch_hz, config.glitch_uv_scale, 0.01, 1);
+    const auto g1 = face_glitch_uv(idle, config.glitch_hz, config.glitch_uv_scale, 0.05, 1);
+    const auto g2 = face_glitch_uv(idle, config.glitch_hz, config.glitch_uv_scale, 0.11, 1);
+    CHECK(g0.x == doctest::Approx(g1.x));
+    CHECK(g0.y == doctest::Approx(g1.y));
+    CHECK((g0.x != g2.x || g0.y != g2.y));
+}
+
+TEST_CASE("KAY/O face state machine transitions across idle, fire, ADS, hit react and death")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const fs::path root = AV_TEST_SOURCE_ROOT;
+    const auto config = load_kayo_face_config(root);
+    FaceRuntime rt;
+
+    CHECK(step_face_state(rt, config, 1.00, 1, false, false, false, false) == FaceState::idle);
+    CHECK(step_face_state(rt, config, 1.10, 1, true, false, false, false) == FaceState::ads);
+    CHECK(step_face_state(rt, config, 1.20, 1, true, true, false, false) == FaceState::fire);
+    CHECK(step_face_state(rt, config, 1.40, 1, true, false, false, false) == FaceState::fire);
+    CHECK(step_face_state(rt, config, 1.56, 1, true, false, false, false) == FaceState::ads);
+
+    CHECK(step_face_state(rt, config, 1.60, 1, true, false, true, false) == FaceState::hit_react);
+    CHECK(step_face_state(rt, config, 1.75, 1, true, false, false, false) == FaceState::hit_react);
+    CHECK(step_face_state(rt, config, 1.81, 1, false, false, false, false) == FaceState::idle);
+
+    CHECK(step_face_state(rt, config, 2.00, 1, false, true, true, true) == FaceState::death);
+    CHECK(step_face_state(rt, config, 2.50, 1, false, false, false, true) == FaceState::death);
+
+    // New round (born changes) resets state back to idle.
+    CHECK(step_face_state(rt, config, 3.00, 2, false, false, false, false) == FaceState::idle);
 }
