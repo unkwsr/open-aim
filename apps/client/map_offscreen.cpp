@@ -211,9 +211,56 @@ T get_query(ID3D11DeviceContext* context, ID3D11Query* query)
 
 double median(std::vector<double> samples)
 {
+    if (samples.empty()) {
+        return 0;
+    }
     std::ranges::sort(samples);
     const auto mid = samples.size() / 2;
     return samples.size() % 2 ? samples[mid] : (samples[mid - 1] + samples[mid]) / 2;
+}
+
+double mean(const std::vector<double>& samples)
+{
+    if (samples.empty()) {
+        return 0;
+    }
+    double total = 0;
+    for (const auto value : samples) {
+        total += value;
+    }
+    return total / static_cast<double>(samples.size());
+}
+
+// Nearest-rank percentile: the value at rank ceil(fraction * count).
+double percentile(std::vector<double> samples, double fraction)
+{
+    if (samples.empty()) {
+        return 0;
+    }
+    std::ranges::sort(samples);
+    const auto rank = static_cast<std::size_t>(std::ceil(fraction * samples.size()));
+    return samples[std::min(samples.size() - 1, rank == 0 ? 0 : rank - 1)];
+}
+
+json pass_table(const std::vector<av::MapPassSample>& samples)
+{
+    auto table = json::object();
+    for (unsigned index = 0; index < av::map_pass_count; ++index) {
+        std::vector<double> values;
+        for (const auto& sample : samples) {
+            if (sample.pass_ms[index] >= 0) {
+                values.push_back(sample.pass_ms[index]);
+            }
+        }
+        table[av::map_pass_name(static_cast<av::MapPass>(index))] = {
+            {"samples", values.size()},
+            {"frames", samples.size()},
+            {"p50_ms", percentile(values, .5)},
+            {"p99_ms", percentile(values, .99)},
+            {"mean_ms", mean(values)},
+        };
+    }
+    return table;
 }
 
 json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<MapPose>& poses,
@@ -224,17 +271,15 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
     constexpr unsigned warmup = 80;
     auto* device = output.device.Get();
     auto* context = output.context.Get();
-    auto disjoint = query(device, D3D11_QUERY_TIMESTAMP_DISJOINT);
-    std::vector<std::array<ComPtr<ID3D11Query>, 2>> times(frames);
-    for (auto& pair : times) {
-        pair = {query(device, D3D11_QUERY_TIMESTAMP), query(device, D3D11_QUERY_TIMESTAMP)};
-    }
+    // A fresh query slot per frame means no slot is reused before its data is harvested, so the
+    // draw path never waits on a previous frame.
+    av::MapGpuProfiler profiler(device, frames);
     const auto draw = [&](unsigned i) {
         // Hold each view long enough to measure steady-state rendering between camera cuts.
         const auto index = hold_poses ? i * poses.size() / frames : i;
         const auto& pose = poses[index % poses.size()];
         return map.draw(context, output.target.Get(), width, height, pose.camera,
-                        pose.environment, video, pvs);
+                        pose.environment, video, pvs, -1, {}, nullptr, &profiler);
     };
     for (unsigned i = 0; i < warmup; ++i) {
         (void)draw(i);
@@ -243,6 +288,7 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
     context->End(ready.Get());
     context->Flush();
     (void)get_query<BOOL>(context, ready.Get());
+    profiler.reset(context);
 
     json runs = json::array();
     std::vector<double> fps;
@@ -252,39 +298,35 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
         std::vector<double> cpu_frames;
         cpu_frames.reserve(frames);
         av::MapDrawStats counts;
+        const auto first_sample = profiler.samples().size();
         const auto start = Clock::now();
-        context->Begin(disjoint.Get());
         for (unsigned i = 0; i < frames; ++i) {
-            context->End(times[i][0].Get());
             const auto before = Clock::now();
             const auto frame = draw(i);
             cpu_frames.push_back(Milliseconds(Clock::now() - before).count());
-            context->End(times[i][1].Get());
             counts.drawn += frame.drawn;
             counts.pvs_hidden += frame.pvs_hidden;
             counts.frustum_hidden += frame.frustum_hidden;
             counts.triangles += frame.triangles;
             counts.shadow_passes += frame.shadow_passes;
         }
-        context->End(disjoint.Get());
         context->Flush();
-        const auto clock = get_query<D3D11_QUERY_DATA_TIMESTAMP_DISJOINT>(context, disjoint.Get());
+        profiler.collect(context, true);
         const double elapsed = Milliseconds(Clock::now() - start).count();
-        if (clock.Disjoint || clock.Frequency == 0) {
-            throw std::runtime_error("GPU timestamp frequency changed during benchmark run");
-        }
         std::vector<double> gpu_frames;
         gpu_frames.reserve(frames);
-        for (const auto& pair : times) {
-            const auto first = get_query<UINT64>(context, pair[0].Get());
-            const auto last = get_query<UINT64>(context, pair[1].Get());
-            gpu_frames.push_back(static_cast<double>(last - first) * 1000 / clock.Frequency);
+        for (std::size_t i = first_sample; i < profiler.samples().size(); ++i) {
+            gpu_frames.push_back(profiler.samples()[i].span_ms);
+        }
+        if (gpu_frames.empty()) {
+            throw std::runtime_error("GPU pass profiler produced no samples");
         }
         fps.push_back(frames * 1000 / elapsed);
         gpu.push_back(median(gpu_frames));
         cpu.push_back(median(cpu_frames));
         runs.push_back({{"fps", fps.back()}, {"gpu_frame_ms", gpu.back()},
                         {"cpu_frame_ms", cpu.back()}, {"total_ms", elapsed},
+                        {"pass_samples", profiler.samples().size() - first_sample},
                         {"batches_per_frame", double(counts.drawn) / frames},
                         {"pvs_hidden_per_frame", double(counts.pvs_hidden) / frames},
                         {"frustum_hidden_per_frame", double(counts.frustum_hidden) / frames},
@@ -299,6 +341,13 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
             {"frames_per_run", frames}, {"warmup_frames", warmup},
             {"adapter", adapter_name(device)}, {"median_fps", median(fps)},
             {"median_gpu_frame_ms", median(gpu)}, {"median_cpu_frame_ms", median(cpu)},
+            {"passes", pass_table(profiler.samples())},
+            {"profiler", {{"samples", profiler.samples().size()},
+                          {"begun_frames", profiler.begun_frames()},
+                          {"recorded_frames", profiler.recorded_frames()},
+                          {"skipped_frames", profiler.skipped_frames()},
+                          {"disjoint_frames", profiler.disjoint_frames()},
+                          {"wait_failures", profiler.wait_failures()}}},
             {"runs", std::move(runs)}};
 }
 

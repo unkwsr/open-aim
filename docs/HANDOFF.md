@@ -20,7 +20,23 @@ The offscreen Ascent benchmark used the RTX 5070 at 2560x1440, 1x samples, PVS o
 | After, SSAO off | 3.973 | 4.211 | 2.038 |
 | After, sun shadows off | 4.126 | 4.280 | 0 |
 
-The on/off GPU frame difference fell from 14.516 ms to 3.767 ms. The 0.8 ms budget remains unmet. The far cache removed almost one pass per frame in this run. Its GPU timing difference from the cache-off run was under 0.01 ms. The half-resolution depth prepass remains because the forward map shader needs SSAO before it shades and tone maps the opaque surfaces. Sharing depth would require moving the AO composite after the opaque draw while preserving linear lighting, emission, transparency and MSAA. Bind, 1920x1080, the 10 m cascade walk, and live checks for acne and shadow detachment remain unverified.
+The on/off GPU frame difference fell from 14.516 ms to 3.767 ms in the Debug runs. That pair tracked CPU submission and is superseded by the Release pass timings below. The far cache removed almost one pass per frame in this run. Its GPU timing difference from the cache-off run was under 0.01 ms. The half-resolution depth prepass remains because the forward map shader needs SSAO before it shades and tone maps the opaque surfaces. Sharing depth would require moving the AO composite after the opaque draw while preserving linear lighting, emission, transparency and MSAA. Bind, 1920x1080, the 10 m cascade walk, and live checks for acne and shadow detachment remain unverified.
+
+### Per-pass GPU cost, Release, 2560x1440
+
+The earlier 4.217 ms and 0.450 ms numbers came from one timestamp pair per frame in a Debug client, so the pair measured CPU submission as much as GPU work. The map draw now records a timestamp pair per pass and one disjoint query per frame, through a 240-slot query ring read without blocking (`engine/render/include/av/render/map_profiler.hpp`, `engine/render/src/static_map.cpp`). The profiler is only constructed by the offscreen bench, so normal play records nothing.
+
+Measured on 2026-12-04 with the Release preset on the RTX 5070 at 2560x1440, 1x samples, PVS on, three runs of 240 frames after 80 warmup frames. Command: `aimval.exe --bench ascent --hold-bench-poses --out <report.json>`, with `--no-shadows`, `--no-ssao` or `--no-far-shadow-cache` for the variants. Every run produced 720 of 720 samples with no skipped, disjoint or failed frames. Values are p50 / p99 ms per pass. The 4096 full-map shadow is drawn once at load, never during the measured frames, so it has no per-frame row. Cascade 2 with the far cache on redraws on 27 of 720 frames; its cell is per refresh, not per frame.
+
+| Run | Cascade 0 | Cascade 1 | Cascade 2 | SSAO depth | SSAO AO | Main map draw | Median GPU frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Everything on | 0.047 / 0.301 | 0.112 / 0.998 | 0.109 / 0.509 (27 frames) | 0.124 / 0.570 | 0.101 / 0.105 | 0.799 / 2.682 | 1.218 |
+| Shadows off | off | off | off | 0.093 / 0.669 | 0.101 / 0.106 | 0.439 / 1.560 | 0.708 |
+| SSAO off | 0.047 / 0.221 | 0.111 / 0.750 | 0.108 / 0.315 (27 frames) | off | off | 0.725 / 1.826 | 0.864 |
+| Shadow cascades and SSAO off | off | off | off | off | off | 0.366 / 1.280 | 0.360 |
+| Far cache off | 0.047 / 0.241 | 0.112 / 0.617 | 0.160 / 0.738 | 0.126 / 0.424 | 0.101 / 0.105 | 0.791 / 1.628 | 1.328 |
+
+Recommendation: keep `video.ssao` on by default. The half-resolution depth prepass is 0.124 ms p50, far under the 0.5 ms threshold, and the AO pass adds 0.101 ms. Keep the cascades on: the cascade depth passes cost 0.163 ms p50 per frame (0.159 ms from cascades 0 and 1 plus 0.004 ms amortized far cascade), and the whole shadow group is about 0.354 ms of median GPU frame. Keep `video.cache_far_shadow` on: it removes one pass per frame and about 0.11 ms of GPU frame. Shadows and SSAO together add about 0.86 ms over both off (1.218 against 0.360), near the 0.8 ms budget and far from the 3.767 ms reading above. Most of the remaining shadow cost is in the main map draw (0.799 against 0.439 ms with shadows off), so the per-pixel shadow filter is the next target, not the cascade passes.
 
 ## D1 local Dev install
 

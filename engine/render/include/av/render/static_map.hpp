@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/render/d3d11_renderer.hpp"
+#include "av/render/map_profiler.hpp"
 
 #include <array>
 #include <filesystem>
@@ -124,7 +125,8 @@ public:
                                     const MapEnvironment& environment, const MapVideo& video,
                                     bool use_pvs = true, int extra_batch = -1,
                                     const MapOpaquePass& opaque = {},
-                                    const agents::GroundShadows* agent_shadows = nullptr);
+                                    const agents::GroundShadows* agent_shadows = nullptr,
+                                    MapGpuProfiler* profiler = nullptr);
     [[nodiscard]] ViewmodelLighting viewmodel_lighting(const MapCamera& camera,
                                                        const MapEnvironment& environment,
                                                        const MapVideo& video) const;
