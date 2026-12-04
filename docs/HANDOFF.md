@@ -212,6 +212,19 @@ Baseline at `5b16bb3`: dev build passed, `tools\check.ps1 -Fast` passed 14 of 14
 - Commit `437a725`: `--lobby`, `--solo-duel`, `--weapon`, `--bot-rank` and `tools\server\local-duel.ps1` (section above).
 - Seen in its capture, not investigated: ragged black edges on the wall left of the Ascent spawn.
 
+### VP section 6 map visuals
+
+- Optional `aim-maps/<map>.visual.json` files add material variants and effects to the existing map pack. The original material stays available for comparisons. Map visuals run in the common static map draw, including drills, Creator, Duels and PvP.
+- For authored channels, use the GLB material's exact name. Supply tangent-space normals in glTF convention, MRA images with roughness in green and metallic in blue, and sRGB emissive images. `panner` accepts `baseColor`, `normal`, `mra` and `emissive`, in UV units per second. Place each referenced image beside the sidecar in the content layer.
+- A `vfx` entry uses `kind: "card"` or `kind: "particle"`, a world-space `position` and `size` in metres, `color` as linear RGBA, and one or two `layers` with `texture`, `scale` and `speed`. Masks use red times alpha. `depthFade` is in metres. Particles reference a unique uninstanced GLB `mesh` and accept `rate`, `lifetime`, `velocity`, `displacement` and `frequency`. `node tools/map/build-map-sidecar.cjs <map>.visual.json <part.json> ...` combines authored sidecar parts.
+- In `apps/client/frame_loop.cpp`, add the following to the block that copies Video settings into `video`, next to `video.ssao`. The frame-loop owner has this hook.
+
+  ```cpp
+  video.map_vfx &= menus->settings().map_vfx; video.map_vfx_density = menus->settings().map_vfx_density;
+  ```
+
+- The official Bind sand, vent steam and Plummet crate assets were outside the implementation scope available to this worker. The tests use an original fixture. Those map captures, material and motion comparisons, and pack growth measurements require authorized or original map content.
+
 ### D8 combat report screen (step 26)
 
 - Extracted the VALORANT combat report widget layout and textures from the paks (`CombatReportHUDElement_Desktop`, `CombatReportWidget_Desktop`, `KilledBy_Desktop`, `ParticipantCombatInteractionWidget_Desktop`) into `data/ui/combat_report.json` and `assets-local/ui/hud/combat_report/` (reproducible via `tools/skins/extract-combat-report.ps1`).

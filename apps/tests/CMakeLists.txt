@@ -46,6 +46,7 @@ if(NOT AIMVAL_HEADLESS)
         assets_image_tests.cpp
         assets_pack_tests.cpp
         assets_scene_tests.cpp
+        ../import/sources.cpp
         input_tests.cpp
         latency_tests.cpp
         server_tests.cpp

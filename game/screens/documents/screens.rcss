@@ -182,6 +182,19 @@ input.text {
     line-height: 22px;
     text-align: left;
 }
+.st-map-density {
+    width: 144px;
+    height: 32px;
+}
+.st-map-density slidertrack {
+    height: 6px;
+    margin-top: 13px;
+}
+.st-map-density sliderbar {
+    width: 16px;
+    height: 16px;
+    margin-top: 8px;
+}
 .st-seg {
     display: flex;
     align-items: center;

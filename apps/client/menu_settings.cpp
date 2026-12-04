@@ -151,6 +151,10 @@ void Menus::settings_page(double fov, bool reflex_available)
             changed |= ImGui::Checkbox("Skybox", &settings_.skybox);
             changed |= ImGui::Checkbox("Cascaded sun shadows", &settings_.shadow_cascades);
             changed |= ImGui::Checkbox("Ambient occlusion", &settings_.ssao);
+            changed |= ImGui::Checkbox("Map effects", &settings_.map_vfx);
+            ImGui::SetNextItemWidth(260);
+            changed |= ImGui::SliderFloat("Map effect density", &settings_.map_vfx_density,
+                                          0.0f, 1.0f, "%.2f");
             ImGui::SetNextItemWidth(260);
             changed |= ImGui::Combo("Agent shadows", &settings_.agent_shadows, "Off\0Blob\0Capsules\0");
             const auto count = GetSystemMetrics(SM_CMONITORS);

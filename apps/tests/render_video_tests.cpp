@@ -1,5 +1,7 @@
 #include "av/render/scene_target.hpp"
+#include "av/assets/pack.hpp"
 #include "../client/drill_draw.hpp"
+#include "../../engine/render/src/map_vfx.hpp"
 #include "../../engine/render/src/shadow_cascades.hpp"
 
 #include <d3dcompiler.h>
@@ -36,7 +38,8 @@ TEST_CASE("Map, arena and agent shadow shaders compile")
         CHECK(SUCCEEDED(hr));
     };
     for (const char* entry : {"map_vs", "screen_vs", "map_ps", "cutout_ps", "shadow_ps",
-                              "copy_ps", "sky_ps", "decode_ps", "ssao_ps"}) {
+                              "copy_ps", "sky_ps", "decode_ps", "ssao_ps", "map_vfx_vs",
+                              "map_vfx_ps"}) {
         compile(source, entry, std::string_view(entry).ends_with("_vs") ? "vs_5_0" : "ps_5_0");
     }
     for (const auto shader : {arena, agent}) {
@@ -45,6 +48,101 @@ TEST_CASE("Map, arena and agent shadow shaders compile")
     }
     compile(arena, "screen_vs", "vs_5_0");
     compile(arena, "ssao_ps", "ps_5_0");
+}
+
+TEST_CASE("Map VFX cards fade against scene depth and switch off at either sample count")
+{
+    namespace assets = av::assets;
+    assets::Pack pack;
+    auto& material = pack.scene.materials.emplace_back();
+    material.base_color = {0.1f, 0.1f, 0.1f, 1};
+    auto& mesh = pack.scene.meshes.emplace_back();
+    mesh.name = "panel";
+    auto& primitive = mesh.primitives.emplace_back();
+    primitive.material = 0;
+    for (const auto vertex : std::array{
+            std::array{-5.0f, -5.0f, -4.0f}, std::array{5.0f, -5.0f, -4.0f},
+            std::array{5.0f, 5.0f, -4.0f}, std::array{-5.0f, 5.0f, -4.0f}}) {
+        auto& v = primitive.vertices.emplace_back();
+        v.position = vertex;
+        v.normal = {0, 0, 1};
+    }
+    primitive.indices = {0, 1, 2, 0, 2, 3};
+    auto& node = pack.scene.nodes.emplace_back();
+    node.name = "panel";
+    node.mesh = 0;
+    node.local = node.world = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    pack.scene.roots = {0};
+    auto& image = pack.images.emplace_back();
+    image.name = "aim-maps/mask.png";
+    image.texture.mips.push_back({1, 1, {255, 255, 255, 255}});
+    const auto blob = [&](std::string name, std::string_view data) {
+        const auto bytes = std::as_bytes(std::span(data));
+        pack.blobs.push_back({"aim-maps/visual-fixture." + name, {bytes.begin(), bytes.end()}});
+    };
+    blob("lightmaps.json", R"({"inst":{},"atlases":{}})");
+    blob("pvs.json", R"({"cell":1,"layer":1,"batches":[],"cells":{}})");
+    blob("lights.json", R"({"lights":[],"fogs":[]})");
+    blob("visual.json", R"({"vfx":[
+        {"kind":"card","position":[0,0,-3.5],"size":[2,2,1],"color":[0,5,0,1],
+         "depthFade":2,"layers":[{"texture":"mask.png"},{"texture":"mask.png","speed":[0,0.3]}]},
+        {"kind":"particle","mesh":"panel","position":[0,0,-6],"size":[0.2,0.2,0.2],
+         "velocity":[0,1,0],"rate":4,"lifetime":2,"displacement":0.25,
+         "layers":[{"texture":"mask.png"}]}
+    ]})");
+    av::map_detail::MapVfxSystem effects(pack, "visual-fixture");
+    effects.update(1.1f, 0.5f, {}, {0, 0, -1});
+    REQUIRE(effects.draws.size() == 5);
+    CHECK(effects.draws.front().emitter == 1);
+    CHECK(effects.draws.front().position[1] == doctest::Approx(0.1f));
+    effects.update(1.3f, 0.5f, {}, {0, 0, -1});
+    CHECK(effects.draws.front().position[1] == doctest::Approx(0.3f));
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "visual-fixture.pack";
+    std::filesystem::create_directories(path.parent_path());
+    assets::write_pack(path, pack);
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    av::StaticMap map(device.Get(), path);
+    constexpr unsigned size = 32;
+    D3D11_TEXTURE2D_DESC desc{size, size, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> texture, staging;
+    ComPtr<ID3D11RenderTargetView> target;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &target)));
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+    av::MapVideo video;
+    video.shadows = video.ssao = false;
+    const auto sample_green = [&](float density, bool enabled) {
+        video.map_vfx_density = density;
+        video.map_vfx = enabled;
+        CHECK(map.draw(context.Get(), target.Get(), size, size, {}, {}, video, false, -1).drawn == 1);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(staging.Get(), texture.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        const auto* bytes = static_cast<const unsigned char*>(mapped.pData);
+        const unsigned green = bytes[size / 2 * mapped.RowPitch + size / 2 * 4 + 1];
+        context->Unmap(staging.Get(), 0);
+        return green;
+    };
+    for (unsigned samples : {1u, 4u}) {
+        video.samples = samples;
+        const auto baseline = sample_green(1, false);
+        const auto half = sample_green(0.5f, true);
+        const auto full = sample_green(1, true);
+        CHECK(half > baseline);
+        CHECK(full > half);
+        CHECK(full < 220);
+        CHECK(sample_green(0, true) == baseline);
+        CHECK(sample_green(1, false) == baseline);
+    }
 }
 
 TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap")
