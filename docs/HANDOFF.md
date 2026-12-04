@@ -1,5 +1,14 @@
 # Handoff
 
+## Connecting screen and map-ready gate
+
+- Room joins now show `loading.rml` with only "Connecting to room..." and the room map cover. The online and duel lobby UI is hidden while the room and map load.
+- The client starts the map pack load beside the lobby and terrain work, reuses a loaded `StaticMap` for a rematch on the same map, and logs `Room <code> ready in <ms> ms (map <id>)`.
+- The in-game draw path keeps the loading screen until the server reports a round, so a player is not revealed before every seat has acknowledged its map load. The server's existing `mapReady_ == 3` gate remains the authority.
+- Debug loopback Ascent: server collision 34674 ms (1754374 triangles), client room ready 74596 ms. Release measurement pending.
+- Captures: `build/validation/connecting/connecting-copy.png` and `flow-ready.png`. The generic `capture-menus.ps1` PrintWindow returned white for this D3D screen; the inspected capture used CopyFromScreen with a nonactivating raise.
+- Audio research: `docs/AUDIO_LOAD_SPAWN.md`, extracted clips in `assets-local/media/audio/match-flow/`. `Set_State_Music_Spawn_Into_Map` media 468014303 starts with the loudest transient, the likely first-spawn sci-fi noise.
+
 ## Movement calibration toggle on 2026-12-04
 
 Owner: Sim and settings. Branch `overnight/movement`, base `88305a1`.
