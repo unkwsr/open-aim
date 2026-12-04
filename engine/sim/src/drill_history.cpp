@@ -98,6 +98,7 @@ DrillHistory::DrillHistory(std::filesystem::path directory)
             if (code != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_));
         }
         if (!hasMapGeneration) {
+            // Legacy skipped rows are normalized to won = 0 so skipped scenes never count as wins.
             check(db_, sqlite3_exec(db_,
                 "BEGIN IMMEDIATE;"
                 "ALTER TABLE duel_rounds RENAME TO duel_rounds_legacy;"

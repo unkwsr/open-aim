@@ -446,6 +446,24 @@ TEST_CASE("Duel history migrates legacy duel_rounds without map_generation")
         CHECK(players.timeToKillMs == 320.0);
         CHECK(bots.scenes == 0);
     }
+    {
+        DrillHistory reopened(path);
+        const auto [players, bots] = reopened.duel_stats();
+        CHECK(players.scenes == 3);
+        CHECK(players.won == 1);
+        CHECK(players.reactionMs.value_or(0) == doctest::Approx(200.0));
+        CHECK(players.timeToKillMs == 320.0);
+        CHECK(bots.scenes == 0);
+    }
+    {
+        DrillHistory reopened_twice(path);
+        const auto [players, bots] = reopened_twice.duel_stats();
+        CHECK(players.scenes == 3);
+        CHECK(players.won == 1);
+        CHECK(players.reactionMs.value_or(0) == doctest::Approx(200.0));
+        CHECK(players.timeToKillMs == 320.0);
+        CHECK(bots.scenes == 0);
+    }
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);
 }
