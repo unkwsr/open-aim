@@ -651,8 +651,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         glm::translate(glm::mat4{1}, -glm::vec3{point[0], point[1], point[2]});
     attachment = glm::mat4_cast(quaternion(vector4(attach.at("q"))));
     if (id.starts_with("vct-2026-sigil")) {
-        // Sigil is a reverse-grip melee; upstream copied Champions 2024's forward attachment.
-        attachment = glm::rotate(attachment, glm::pi<float>(), {0.f, 1.f, 0.f});
+        // Align the handle along R_WeaponPoint's grip axis into the reverse-grip fist.
+        attachment = glm::rotate(attachment, -glm::half_pi<float>(), {1.f, 0.f, 0.f});
     }
     muzzle_local_offset_ = compute_silencer_muzzle_offset(
         manifest, payload, arms, gun, ik.wgo >= 0 ? ik.wgo : attach_bone,
