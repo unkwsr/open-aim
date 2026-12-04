@@ -188,6 +188,62 @@ TEST_CASE("D8 combat report from a scripted Duel exchange")
     CHECK_FALSE(reveal.combat_report);
 }
 
+TEST_CASE("D8 timeout shows Time and fades into the next freeze")
+{
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    const std::array floor{
+        Triangle{{{-20, 0, -20}, {20, 0, 20}, {20, 0, -20}}},
+        Triangle{{{-20, 0, -20}, {-20, 0, 20}, {20, 0, 20}}}};
+    auto terrain = std::make_shared<av::net::MovementMap>(
+        av::net::MovementMap{CollisionWorld(floor), {}, ProjectileWorld{}});
+    RoomRequest request;
+    request.map = "ascent";
+    request.mode = "duels";
+    request.weapon = "vandal";
+    request.bot = "iron";
+    request.preview = json::parse(R"({
+        "map": "ascent", "setups": [{
+            "id": "timeout", "freezeSeconds": 0.05, "timeLimit": 0.1, "weight": 1,
+            "sides": {
+                "attacker": {"spawn":{"area":[[0,0,2],[0,0,2]],"yaw":[0,0]}},
+                "defender": {"spawn":{"area":[[0,0,-8],[0,0,-8]],"yaw":[3.14159,3.14159]}}
+            }
+        }]
+    })");
+    OnlineSession duel(connect_local_duel(root, std::move(request), terrain, 105), root);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    const auto& snapshot = duel.client().latest();
+    for (int i = 0; i < 64 && (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::fight); ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::fight);
+    for (int i = 0; i < 64 && snapshot.duel->phase == av::net::DuelPhase::fight; ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::result);
+    CHECK(snapshot.duel->result.reason == av::net::DuelEnd::timeout);
+    CHECK(snapshot.duel->result.winner == 0);
+    CHECK(snapshot.duel->nextFreeze != 0);
+    CHECK(duel.status().find("Time") != std::string::npos);
+    const auto freeze = snapshot.duel->nextFreeze;
+    REQUIRE(freeze == snapshot.duel->deadline);
+    CHECK_FALSE(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).combat_report);
+    for (int i = 0; i < 256 && snapshot.tick < freeze - 1; ++i)
+        duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.tick == freeze - 1);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade > .98);
+    duel.step({}, player, settings, tick_seconds, {}, true);
+    REQUIRE(snapshot.duel->phase == av::net::DuelPhase::freeze);
+    CHECK(snapshot.duel->nextFreeze == 0);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade == 1);
+    duel.step({}, player, settings, tick_seconds, {}, true);
+    CHECK(duel.presentation(duel.camera(settings.fov_16_9), duel.remote_view()).fade < 1);
+}
+
 TEST_CASE("D8 combat report uses the lethal drill shooter")
 {
     namespace fs = std::filesystem;

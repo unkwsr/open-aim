@@ -675,12 +675,34 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
     if (!client_.id() || self == snapshot.players.end()) return;
     const auto seat = static_cast<std::size_t>(self - snapshot.players.begin());
     if (combat_generation_ != snapshot.generation) {
-        if (dead_since_[0] || dead_since_[1]) reveal_tick_ = snapshot.tick;
+        if (dead_since_[0] || dead_since_[1] || scene_fade_hold_) reveal_tick_ = snapshot.tick;
         combat_generation_ = snapshot.generation;
         combat_participant_ = {};
         death_kill_.reset();
         dead_since_ = {};
         paused_death_tick_.reset();
+        scene_fade_hold_ = false;
+    }
+    if (!snapshot.duel) {
+        scene_fade_hold_ = false;
+    } else {
+        switch (snapshot.duel->phase) {
+        case av::net::DuelPhase::death:
+        case av::net::DuelPhase::result:
+            if (snapshot.duel->nextFreeze) scene_fade_hold_ = true;
+            break;
+        case av::net::DuelPhase::freeze:
+            if (scene_fade_hold_) {
+                reveal_tick_ = snapshot.tick;
+                scene_fade_hold_ = false;
+            }
+            break;
+        case av::net::DuelPhase::complete:
+            scene_fade_hold_ = false;
+            break;
+        default:
+            break;
+        }
     }
     if (!snapshot.duel && combat_opponent_ != snapshot.players[1 - seat].id) {
         combat_opponent_ = snapshot.players[1 - seat].id;
@@ -943,6 +965,8 @@ SessionPresentation OnlineSession::presentation(
             const auto end = snapshot.duel->nextFreeze;
             out.fade = std::clamp(
                 1. - (double(end) - double(now)) * av::sim::tick_seconds / .8, 0., 1.);
+        } else if (snapshot.duel && scene_fade_hold_) {
+            out.fade = 1;
         } else if (out.death_age) {
             out.fade = std::clamp((*out.death_age - 1.2) / .8, 0., 1.);
         } else if (reveal_tick_) {

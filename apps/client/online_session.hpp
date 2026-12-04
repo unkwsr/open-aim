@@ -123,6 +123,7 @@ private:
     std::optional<av::net::KillEvent> death_kill_;
     std::array<std::optional<av::net::Tick>, 2> dead_since_;
     std::optional<av::net::Tick> reveal_tick_;
+    bool scene_fade_hold_{};
     av::net::Tick combat_life_ended_{};
     std::uint64_t combat_opponent_{};
     std::uint32_t combat_generation_{};
