@@ -96,7 +96,17 @@ function merge({ work, gun, prefix, dir, effects, levels, textures, meshes, mesh
         value * (wave ? 0.8 : ring ? 2.2 : 1));
     }
     const wave = /wave|second/i.test(name);
-    effect.alpha = ring ? 0.6 : wave ? 0.35 : isMesh ? (effect.layers?.length ? 0.3 : 0.18) : 0.35;
+    if (/inspect-ninja-ak-inspect-vfx-005/.test(name)) {
+      // FXC_AK_Ninja_Inspect_Lv3 adds a -90 roll and 2.54 inch->cm scale on top of bind-pose meshes.
+      effect.rotation = [0, 0, 0];
+      effect.size = (effect.size || [1, 1, 1]).map(value => value / 2.54);
+    }
+    if (/reload-ninja-ak-reload-glow-vfx-003-neo/.test(name)) {
+      effect.extent = [12, 12];
+      effect.location = [0, 0, 2];
+      effect.color = { standard: { rgb: [0.3, 1.8, 4.5] } };
+    }
+    effect.alpha = ring ? 0.6 : wave ? 0.35 : /reload-glow/.test(name) ? 0.65 : isMesh ? (effect.layers?.length ? 0.3 : 0.18) : 0.35;
     effect.fade = {
       in: [0, 0.04],
       out: [Math.max(0.04, effect.lifetime * 0.9), Math.max(0.05, effect.lifetime)]

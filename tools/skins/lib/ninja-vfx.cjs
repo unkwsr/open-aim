@@ -91,19 +91,27 @@ const descriptor = {
   levels: {
     base: [],
     vfx: [
-      'body-water', 'inspect-water',
+      'body-water', 'inspect-water', 'ads-reticle',
       'muzzle-flash', 'muzzle-splash', 'muzzle-glow', 'inspect-shuriken'
     ],
     finisher: []
   },
   effects: {
+    'ads-reticle': {
+      type: 'sprite', bone: 'Reflex', location: [0, 0, 2.4], extent: [6.4, 6.4], alpha: 0.9,
+      layers: [{ texture: prefix + 'reticle.png', clip: true }],
+      color: {
+        standard: { rgb: [1.2, 4.5, 10.0] }
+      },
+      on: ['ads']
+    },
     'body-water': {
       // AK_Ninja_Lv3_Skin: VFX Meshes entry AK_Ninja_VFXWater with AK_Ninja_Liquid_MI,
       // attached to Root at Pitch 90 / Yaw -90 / Roll -180. This is the water volume that
       // wraps the cosmetic body, separate from the AK_Ninja_Water_MI primitives in the gun mesh.
       type: 'mesh', mesh: 'water-shell', bone: 'Root',
-      location: [0, 0, 0], rotation: [0, 0, 0], size: [1.04, 1.04, 1.04],
-      alpha: 0.42, cull: 'back',
+      location: [0, 0, 0], rotation: [0, 0, 0], size: [1.02, 1.02, 1.02],
+      alpha: 0.16, cull: 'back',
       layers: [
         { texture: prefix + 'liquid-mask.png', scale: [2.5, 1.8], scroll: [0.05, 0.25], power: 1.1 },
         { texture: prefix + 'liquid-wave.png', scale: [4, 3], scroll: [-0.1, 0.9], power: 0.5, multiply: false }
@@ -169,7 +177,7 @@ const descriptor = {
       type: 'sprite', bone: 'Muzzle', location: [2, 0, -0.8], axis: 'x', rotation: [0, -4, 0],
       extent: [8, 20], pivot: 0.45, alpha: 0.9, flipbook: [3, 1], textureEmission: true,
       layers: [{ texture: prefix + 'waterflash.png', clamp: true }],
-      color: { standard: { rgb: [4.0, 5.0, 8.0], lowRgb: [0.5, 0.9, 1.5] } },
+      color: { standard: { rgb: [0.6, 2.8, 6.5], lowRgb: [0.1, 0.7, 2.0] } },
       on: ['fire'], lifetime: 0.15
     },
     'muzzle-splash': {
