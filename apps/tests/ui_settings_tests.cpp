@@ -12,6 +12,22 @@
 namespace fs = std::filesystem;
 using namespace aimval;
 
+TEST_CASE("Headshot effect setting defaults parses and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "headshot-effect/settings.json";
+    PlayerSettings settings;
+    CHECK(settings.headshot_effect == HeadshotEffect::flash);
+    CHECK(parse_headshot_effect("blood") == HeadshotEffect::blood);
+    CHECK(parse_headshot_effect("Blood") == HeadshotEffect::flash);
+    CHECK(parse_headshot_effect("") == HeadshotEffect::flash);
+    settings.headshot_effect = HeadshotEffect::blood;
+    save_player_settings(path, settings);
+    CHECK(load_player_settings(path, {}).headshot_effect == HeadshotEffect::blood);
+    settings.headshot_effect = HeadshotEffect::flash;
+    save_player_settings(path, settings);
+    CHECK(load_player_settings(path, {}).headshot_effect == HeadshotEffect::flash);
+}
+
 TEST_CASE("Player settings persist independently of application defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "menu-settings/settings.json";

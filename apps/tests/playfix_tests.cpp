@@ -22,6 +22,43 @@ const fs::path source = AV_TEST_SOURCE_ROOT;
 
 }
 
+TEST_CASE("Blood impact routing follows setting, zone and target")
+{
+    for (const bool human : {false, true}) {
+        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::head, human) == ImpactRoute::headshot_flipbook);
+        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::body, human) == ImpactRoute::native_burst);
+        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::legs, human) == ImpactRoute::native_burst);
+        CHECK(route_impact_effect(HeadshotEffect::blood, HitZone::head, human) == ImpactRoute::blood_headshot);
+        CHECK(route_impact_effect(HeadshotEffect::blood, HitZone::body, human) ==
+              (human ? ImpactRoute::blood_body : ImpactRoute::native_burst));
+        CHECK(route_impact_effect(HeadshotEffect::blood, HitZone::legs, human) ==
+              (human ? ImpactRoute::blood_leg : ImpactRoute::native_burst));
+    }
+    CHECK(seconds_to_impact_tick(1.5) == 192.0);
+    DrillShotEffects first;
+    DrillShotEffects second;
+    CHECK(first.clear_epoch() != second.clear_epoch());
+    const auto epoch = first.clear_epoch();
+    first.clear();
+    CHECK(first.clear_epoch() != epoch);
+
+    ActorBody body;
+    DrillBot bot;
+    bot.id = 42;
+    bot.body = &body;
+    PelletResult pellet;
+    pellet.direction = {0, 0, -1};
+    pellet.first = ShotImpact{{0, 1, -2}, 2, 42, HitZone::body};
+    first.set_headshot_effect(HeadshotEffect::blood);
+    first.add(std::span(&pellet, 1), {}, 1.0, true, std::span(&bot, 1));
+    CHECK(first.blood_impacts().empty());
+    first.add(std::span(&pellet, 1), {}, 1.0, false, std::span(&bot, 1));
+    REQUIRE(first.blood_impacts().size() == 1);
+    CHECK(first.blood_impacts().front().zone == HitZone::body);
+    REQUIRE(first.blood_impacts().front().direction.has_value());
+    CHECK(*first.blood_impacts().front().direction == pellet.direction);
+}
+
 TEST_CASE("Playfix drill loading resolves the selected chroma and its audio and VFX")
 {
     const auto* assets = _wgetenv(L"AIMVAL_ASSETS");

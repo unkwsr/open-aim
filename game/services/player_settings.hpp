@@ -7,6 +7,18 @@
 
 namespace aimval {
 
+enum class HeadshotEffect { flash, blood };
+
+[[nodiscard]] inline constexpr HeadshotEffect parse_headshot_effect(std::string_view value) noexcept
+{
+    return value == "blood" ? HeadshotEffect::blood : HeadshotEffect::flash;
+}
+
+[[nodiscard]] inline constexpr const char* headshot_effect_name(HeadshotEffect effect) noexcept
+{
+    return effect == HeadshotEffect::blood ? "blood" : "flash";
+}
+
 struct PlayerSettings {
     double sensitivity{1};
     double ads{1};
@@ -35,6 +47,7 @@ struct PlayerSettings {
     bool crouch_toggle{false};
     bool left_handed{false};
     bool killBanner{true};
+    HeadshotEffect headshot_effect{HeadshotEffect::flash};
     float volume{1};
     float announcer_volume{1};
     int rank{};

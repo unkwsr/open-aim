@@ -162,6 +162,12 @@ void Menus::settings_page(double fov, bool reflex_available)
             changed |= ImGui::Checkbox("Valorant lighting", &settings_.valorant_lighting);
             changed |= ImGui::Checkbox("Skybox", &settings_.skybox);
             changed |= ImGui::Checkbox("KAY/O arms in Duels", &settings_.kayo_arms);
+            int headshot_fx = settings_.headshot_effect == HeadshotEffect::blood ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Headshot effect", &headshot_fx, "Flash\0Blood\0")) {
+                settings_.headshot_effect = headshot_fx == 1 ? HeadshotEffect::blood : HeadshotEffect::flash;
+                changed = true;
+            }
             changed |= ImGui::Checkbox("Cascaded sun shadows", &settings_.shadow_cascades);
             changed |= ImGui::Checkbox("Ambient occlusion", &settings_.ssao);
             changed |= ImGui::Checkbox("Map effects", &settings_.map_vfx);

@@ -11,6 +11,7 @@
 #include "av/net/duels.hpp"
 #include "av/net/lobby_protocol.hpp"
 
+#include <glm/geometric.hpp>
 #include <winhttp.h>
 
 #include <algorithm>
@@ -688,6 +689,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
 {
     using av::sim::MoveButton;
     using namespace av::net;
+    shot_effects_.set_headshot_effect(player.headshot_effect);
     kayo_arms_ = settings.kayo_arms_override.value_or(player.kayo_arms);
     capture_fire_seconds_ = settings.duel_capture_pose.fire_seconds;
     capture_reload_seconds_ = settings.duel_capture_pose.reload_seconds;
@@ -1078,9 +1080,18 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             if (hit->victim == seat) {
                 shot_effects_.damage_from(vector(hit->origin), seconds());
             } else if (hit->shooter == seat) {
-                const bool head = hit->zone == static_cast<std::uint8_t>(av::sim::HitZone::head);
+                const auto zone = hit->zone <= static_cast<std::uint8_t>(av::sim::HitZone::legs)
+                    ? static_cast<av::sim::HitZone>(hit->zone)
+                    : av::sim::HitZone::body;
+                const bool head = zone == av::sim::HitZone::head;
+                const auto point = vector(hit->point);
+                const auto origin = vector(hit->origin);
+                const auto delta = point - origin;
+                const std::optional<av::sim::Vec3> dir = glm::dot(delta, delta) > 1e-9
+                    ? std::optional<av::sim::Vec3>(glm::normalize(delta))
+                    : std::nullopt;
                 confirmed_hit_until_ = seconds() + .16;
-                shot_effects_.confirm_hit(vector(hit->point), head, seconds());
+                shot_effects_.confirm_hit(point, zone, dir, true, seconds());
                 if (audio && (hit_audio_shot_ != hit->shot || (head && !hit_audio_head_))) {
                     audio->confirm_hit(weapon(), head);
                     hit_audio_shot_ = hit->shot;

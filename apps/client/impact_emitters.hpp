@@ -17,6 +17,13 @@ namespace aimval {
 
 using Vec3 = av::sim::Vec3;
 
+inline constexpr double impact_tick_rate = 128.0;
+
+[[nodiscard]] inline constexpr double seconds_to_impact_tick(double seconds) noexcept
+{
+    return seconds * impact_tick_rate;
+}
+
 struct EmitterCurve {
     bool present = false;
     bool has_c = false;

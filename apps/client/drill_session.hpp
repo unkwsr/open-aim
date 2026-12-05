@@ -93,6 +93,49 @@ struct DrillHitBurst {
     bool headshot = true;
 };
 
+struct DrillBloodImpact {
+    std::uint64_t id{};
+    av::sim::Vec3 point;
+    std::optional<av::sim::Vec3> direction;
+    av::sim::HitZone zone{av::sim::HitZone::head};
+    double seconds{};
+};
+
+enum class ImpactRoute {
+    blood_headshot,
+    blood_body,
+    blood_leg,
+    headshot_flipbook,
+    native_burst,
+};
+
+// Upstream app/site/next/js/OkAdunfX.js:4681-4703 (valHeadshotRenderer spawn routing).
+[[nodiscard]] inline constexpr ImpactRoute route_impact_effect(
+    HeadshotEffect effect, av::sim::HitZone zone, bool human,
+    bool blood_head_ready = true, bool blood_body_ready = true,
+    bool blood_leg_ready = true, bool flipbook_ready = true) noexcept
+{
+    if (zone == av::sim::HitZone::head) {
+        if (effect == HeadshotEffect::blood && blood_head_ready) {
+            return ImpactRoute::blood_headshot;
+        }
+        if (flipbook_ready) {
+            return ImpactRoute::headshot_flipbook;
+        }
+        return ImpactRoute::native_burst;
+    }
+    if (effect == HeadshotEffect::blood && human) {
+        if (zone == av::sim::HitZone::legs) {
+            if (blood_leg_ready) {
+                return ImpactRoute::blood_leg;
+            }
+        } else if (blood_body_ready) {
+            return ImpactRoute::blood_body;
+        }
+    }
+    return ImpactRoute::native_burst;
+}
+
 // One entry per kill the round recorded, for the bottom center kill banner.
 struct DrillKillEvent {
     double seconds;
@@ -103,30 +146,41 @@ struct DrillKillEvent {
 
 class DrillShotEffects {
 public:
+    DrillShotEffects();
     static constexpr double tracer_lifetime = .10;
     static constexpr double impact_flash_lifetime = .075;
     static constexpr std::size_t max_decals = 64;
 
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
+    void set_headshot_effect(HeadshotEffect effect) { headshot_effect_ = effect; }
+    [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds,
-             bool predicted = false);
+             bool predicted = false, std::span<const av::sim::DrillBot> bots = {});
     void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction);
     void add_remote(const av::sim::PelletResult&, double seconds);
     void confirm_hit(av::sim::Vec3 point, bool headshot, double seconds);
+    void confirm_hit(av::sim::Vec3 point, av::sim::HitZone zone,
+                     std::optional<av::sim::Vec3> direction, bool human, double seconds);
     void damage_from(av::sim::Vec3 origin, double seconds);
     [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
     [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return bursts_; }
+    [[nodiscard]] std::span<const DrillBloodImpact> blood_impacts() const { return blood_impacts_; }
+    [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
 private:
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
+    std::vector<DrillBloodImpact> blood_impacts_;
     std::uint64_t next_tracer_id_{1};
+    std::uint64_t next_blood_impact_id_{1};
+    std::uint64_t clear_epoch_{};
+    HeadshotEffect headshot_effect_{HeadshotEffect::flash};
     std::mt19937 burst_random_{1};
     unsigned burst_variants_{1}, max_bursts_{24};
     double burst_life_{.18};
@@ -161,6 +215,7 @@ public:
                  std::string agent = "jett", std::string movement_ruleset = "valorant");
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
+    void set_headshot_effect(HeadshotEffect effect) { shot_effects_.set_headshot_effect(effect); }
     void advance(double elapsed, DrillAudio* audio);
     void resume();
     [[nodiscard]] double alpha() const;

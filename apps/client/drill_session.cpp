@@ -6,6 +6,7 @@
 #include "crouch_toggle.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -17,6 +18,7 @@ namespace {
 namespace fs = std::filesystem;
 using namespace av::sim;
 constexpr double radians = std::numbers::pi / 180;
+std::atomic<std::uint64_t> next_effects_epoch{1};
 
 fs::path scenario_path(const fs::path& root, const fs::path& name)
 {
@@ -190,6 +192,8 @@ std::optional<DrillLoadout::Selection> DrillLoadout::select(int slot,
                      rules_.ready_seconds(slot, definition)};
 }
 
+DrillShotEffects::DrillShotEffects() : clear_epoch_(next_effects_epoch.fetch_add(1)) {}
+
 void DrillShotEffects::configure(const nlohmann::json& headshot)
 {
     burst_life_ = std::clamp(headshot.value("lifeSeconds", .18), .01, 2.);
@@ -209,6 +213,9 @@ void DrillShotEffects::expire(double seconds)
     std::erase_if(bursts_, [this, seconds](const DrillHitBurst& burst) {
         return seconds - burst.seconds >= burst_life_;
     });
+    std::erase_if(blood_impacts_, [seconds](const DrillBloodImpact& impact) {
+        return seconds - impact.seconds >= 1.0;
+    });
 }
 
 void DrillShotEffects::clear()
@@ -216,16 +223,31 @@ void DrillShotEffects::clear()
     tracers_.clear();
     decals_.clear();
     bursts_.clear();
+    blood_impacts_.clear();
     damage_.reset();
+    clear_epoch_ = next_effects_epoch.fetch_add(1);
 }
 
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
-                           bool predicted)
+                           bool predicted, std::span<const DrillBot> bots)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
     const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
     const Vec3 forward{view[0], view[1], view[2]};
     const auto up = glm::cross(right, forward);
+    const auto spawn_hit = [&](const ShotImpact& hit, const Vec3& direction) {
+        if (!hit.actor || !hit.zone) {
+            return;
+        }
+        bool human = false;
+        if (!bots.empty()) {
+            const auto bot = std::ranges::find(bots, *hit.actor, &DrillBot::id);
+            if (bot != bots.end() && bot->body) {
+                human = bot->body->shape == BodyShape::humanoid;
+            }
+        }
+        confirm_hit(hit.point, *hit.zone, direction, human, seconds);
+    };
     for (const auto& pellet : pellets) {
         const auto offset = forward * .42 + right * .17 - up * .18;
         const auto end = pellet.first ? pellet.first->point
@@ -239,12 +261,15 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             }
             decals_.push_back({impact, seconds, predicted});
         }
+        if (!predicted && pellet.first) {
+            spawn_hit(*pellet.first, pellet.direction);
+        }
+        if (!predicted) {
+            for (const auto& impact : pellet.additional) {
+                spawn_hit(impact, pellet.direction);
+            }
+        }
     }
-    // Upstream spawns the impact sprite once per head hit and only for the head zone.
-    const auto head = std::ranges::find_if(pellets, [](const PelletResult& pellet) {
-        return pellet.first && pellet.first->actor && pellet.first->zone == HitZone::head;
-    });
-    if (head != pellets.end()) confirm_hit(head->first->point, true, seconds);
 }
 
 void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double seconds,
@@ -290,6 +315,22 @@ std::optional<float> DrillShotEffects::damage_angle(const av::MapCamera& camera,
 
 void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
 {
+    confirm_hit(point, headshot ? HitZone::head : HitZone::body, std::nullopt, true, seconds);
+}
+
+void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3> direction,
+                                   bool human, double seconds)
+{
+    const ImpactRoute route = route_impact_effect(headshot_effect_, zone, human);
+    if (route == ImpactRoute::blood_headshot || route == ImpactRoute::blood_body ||
+        route == ImpactRoute::blood_leg) {
+        if (blood_impacts_.size() >= 128) {
+            blood_impacts_.erase(blood_impacts_.begin());
+        }
+        blood_impacts_.push_back({next_blood_impact_id_++, point, direction, zone, seconds});
+        return;
+    }
+    const bool headshot = route == ImpactRoute::headshot_flipbook;
     // Random variant without an immediate repeat, as upstream does.
     auto index = std::uniform_int_distribution<unsigned>(0, burst_variants_ - 1)(burst_random_);
     if (burst_variants_ > 1 && static_cast<int>(index) == previous_burst_) {
@@ -364,6 +405,7 @@ void DrillSession::resume()
 void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettings& player,
                                const Settings& settings)
 {
+    shot_effects_.set_headshot_effect(player.headshot_effect);
     const auto& binds = player.binds;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
@@ -522,7 +564,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
         }
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
-            shot_effects_.add(pellets, round_.player().view, result().time);
+            shot_effects_.add(pellets, round_.player().view, result().time, false, round_.bots());
         }
         const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
             auto [entry, inserted] = combat_participants_.try_emplace(id);

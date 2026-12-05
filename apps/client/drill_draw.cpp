@@ -83,6 +83,105 @@ constexpr char burst_shader[] = R"(
     float4 ps(Vertex vertex) : SV_TARGET { return atlas.Sample(spriteSampler, vertex.uv); }
 )";
 
+// Upstream app/site/next/js/OkAdunfX.js:4162-4165 (valHeadshotRenderer batched VS/FS).
+constexpr char emitter_shader[] = R"(
+    cbuffer EmitterCamera : register(b0) { row_major float4x4 view_projection; };
+    Texture2D t0 : register(t0);
+    Texture2D t1 : register(t1);
+    Texture2D t2 : register(t2);
+    Texture2D t3 : register(t3);
+    Texture2D t4 : register(t4);
+    Texture2D t5 : register(t5);
+    Texture2D t6 : register(t6);
+    Texture2D t7 : register(t7);
+    SamplerState emitterSampler : register(s0);
+
+    struct VSIn {
+        float2 corner : POSITION;
+        float3 aC : TEXCOORD0;
+        float3 aAx : TEXCOORD1;
+        float3 aAy : TEXCOORD2;
+        float4 aP : TEXCOORD3;
+        float4 aG : TEXCOORD4;
+        float4 aK : TEXCOORD5;
+        float4 aT : TEXCOORD6;
+        float2 aX : TEXCOORD7;
+    };
+
+    struct PSIn {
+        float4 pos : SV_POSITION;
+        float2 vA : TEXCOORD0;
+        float2 vB : TEXCOORD1;
+        float4 vK : TEXCOORD2;
+        float4 vT : TEXCOORD3;
+        float2 vX : TEXCOORD4;
+    };
+
+    float2 cell_uv(float f, float2 uv, float2 grid) {
+        float c = f - grid.x * floor(f / grid.x);
+        float r = floor(f / grid.x);
+        return float2((c + uv.x) / grid.x, (r + 1.0 - uv.y) / grid.y);
+    }
+
+    PSIn vs(VSIn input) {
+        float2 uv = input.corner + 0.5;
+        uv = float2(input.aP.z < 0.0 ? 1.0 - uv.x : uv.x,
+                    input.aP.w < 0.0 ? 1.0 - uv.y : uv.y);
+        PSIn output;
+        output.vA = cell_uv(input.aG.z, uv, input.aG.xy);
+        output.vB = cell_uv(input.aG.w, uv, input.aG.xy);
+        output.vK = input.aK;
+        output.vT = input.aT;
+        output.vX = input.aX;
+        float3 w = input.aC + input.aAx * (input.corner.x - input.aP.x)
+                            + input.aAy * (input.corner.y - input.aP.y);
+        output.pos = mul(float4(w, 1.0), view_projection);
+        return output;
+    }
+
+    float4 sample_tex(float idx, float2 uv, float2 dx, float2 dy) {
+        if (idx < 0.5) return t0.SampleGrad(emitterSampler, uv, dx, dy);
+        if (idx < 1.5) return t1.SampleGrad(emitterSampler, uv, dx, dy);
+        if (idx < 2.5) return t2.SampleGrad(emitterSampler, uv, dx, dy);
+        if (idx < 3.5) return t3.SampleGrad(emitterSampler, uv, dx, dy);
+        if (idx < 4.5) return t4.SampleGrad(emitterSampler, uv, dx, dy);
+        if (idx < 5.5) return t5.SampleGrad(emitterSampler, uv, dx, dy);
+        if (idx < 6.5) return t6.SampleGrad(emitterSampler, uv, dx, dy);
+        return t7.SampleGrad(emitterSampler, uv, dx, dy);
+    }
+
+    float4 ps(PSIn input) : SV_TARGET {
+        float2 dA_dx = ddx(input.vA);
+        float2 dA_dy = ddy(input.vA);
+        float2 dB_dx = ddx(input.vB);
+        float2 dB_dy = ddy(input.vB);
+        float4 t = sample_tex(input.vX.y, input.vA, dA_dx, dA_dy);
+        if (input.vX.x > 0.0) {
+            t = lerp(t, sample_tex(input.vX.y, input.vB, dB_dx, dB_dy), input.vX.x);
+        }
+        float3 col = input.vK.rgb;
+        float A = input.vK.a;
+        float mode = input.vT.a;
+        if (mode > 2.5) {
+            float a = clamp(t.a * A, 0.0, 1.0);
+            return float4(clamp(t.rgb * col * input.vT.rgb, 0.0, 1.0) * a, a);
+        }
+        float m = t.r * t.a;
+        float a = clamp(m * A, 0.0, 1.0);
+        if (mode > 1.5) {
+            return float4(0.0, 0.0, 0.0, a);
+        }
+        float mx = max(max(col.r, col.g), max(col.b, 1e-4));
+        float3 hue = col / mx;
+        float I = 1.0 - exp(-mx * m);
+        float3 c = lerp(hue * I, float3(I, I, I), clamp((mx * m - 10.0) / 40.0, 0.0, 0.5));
+        if (mode > 0.5) {
+            return float4(c * clamp(A, 0.0, 1.0), 0.0);
+        }
+        return float4(c * a, a);
+    }
+)";
+
 void require(HRESULT result, const char* operation)
 {
     if (FAILED(result)) {
@@ -120,6 +219,91 @@ ComPtr<ID3D11ShaderResourceView> load_sprite(ID3D11Device* device, const std::fi
     require(device->CreateShaderResourceView(image.Get(), nullptr, &view),
             "Create drill sprite view");
     return view;
+}
+
+ComPtr<ID3D11ShaderResourceView> load_emitter_texture(ID3D11Device* device,
+                                                      const std::filesystem::path& file)
+{
+    try {
+        const auto bytes = av::assets::read_asset_bytes(file);
+        auto chain = av::assets::decode_image(bytes, file.filename().string(),
+                                              av::assets::ImageUsage::linear);
+        if (chain.mips.empty()) {
+            return nullptr;
+        }
+        while (chain.mips.back().width > 1 || chain.mips.back().height > 1) {
+            const auto& src = chain.mips.back();
+            av::assets::TextureMip dst{std::max(1u, src.width / 2),
+                                       std::max(1u, src.height / 2), {}};
+            dst.bytes.resize(std::size_t{dst.width} * dst.height * 4);
+            for (unsigned y = 0; y < dst.height; ++y) {
+                const unsigned y0 = y * src.height / dst.height;
+                const unsigned y1 = (y + 1) * src.height / dst.height;
+                for (unsigned x = 0; x < dst.width; ++x) {
+                    const unsigned x0 = x * src.width / dst.width;
+                    const unsigned x1 = (x + 1) * src.width / dst.width;
+                    const float count = static_cast<float>((x1 - x0) * (y1 - y0));
+                    std::array<float, 4> sum{};
+                    for (unsigned sy = y0; sy < y1; ++sy) {
+                        for (unsigned sx = x0; sx < x1; ++sx) {
+                            const auto offset = (std::size_t{sy} * src.width + sx) * 4;
+                            for (unsigned c = 0; c < 4; ++c) {
+                                sum[c] += src.bytes[offset + c] / 255.0f;
+                            }
+                        }
+                    }
+                    const auto offset = (std::size_t{y} * dst.width + x) * 4;
+                    for (unsigned c = 0; c < 4; ++c) {
+                        const float value = std::clamp(sum[c] / count, 0.0f, 1.0f);
+                        dst.bytes[offset + c] = static_cast<std::uint8_t>(std::lround(value * 255.0f));
+                    }
+                }
+            }
+            chain.mips.push_back(std::move(dst));
+        }
+        D3D11_TEXTURE2D_DESC texture{};
+        texture.Width = chain.mips.front().width;
+        texture.Height = chain.mips.front().height;
+        texture.MipLevels = static_cast<UINT>(chain.mips.size());
+        texture.ArraySize = texture.SampleDesc.Count = 1;
+        texture.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        texture.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        texture.Usage = D3D11_USAGE_IMMUTABLE;
+        std::vector<D3D11_SUBRESOURCE_DATA> subresources;
+        subresources.reserve(chain.mips.size());
+        for (const auto& mip : chain.mips) {
+            subresources.push_back({mip.bytes.data(), mip.width * 4, 0});
+        }
+        ComPtr<ID3D11Texture2D> image;
+        if (FAILED(device->CreateTexture2D(&texture, subresources.data(), &image))) {
+            return nullptr;
+        }
+        ComPtr<ID3D11ShaderResourceView> view;
+        if (FAILED(device->CreateShaderResourceView(image.Get(), nullptr, &view))) {
+            return nullptr;
+        }
+        return view;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+
+XMFLOAT4X4 camera_view_projection(const av::MapCamera& camera, unsigned width, unsigned height)
+{
+    const auto direction = av::map_forward(camera.yaw, camera.pitch);
+    auto view = XMMatrixLookToRH(
+        XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1.f),
+        XMVectorSet(direction[0], direction[1], direction[2], 0.f),
+        XMVectorSet(0.f, 1.f, 0.f, 0.f));
+    if (camera.roll != 0.f) {
+        view = view * XMMatrixRotationZ(camera.roll);
+    }
+    const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360.f)) * 9.f / 16.f;
+    const auto projection = XMMatrixPerspectiveFovRH(
+        std::atan(tan_y) * 2.f, float(width) / float(height), .1f, 200.f);
+    XMFLOAT4X4 matrix{};
+    XMStoreFloat4x4(&matrix, view * projection);
+    return matrix;
 }
 
 }
@@ -211,6 +395,96 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     sampler.MaxLOD = D3D11_FLOAT32_MAX;
     require(device->CreateSamplerState(&sampler, &burst_sampler_), "Create sprite sampler");
 
+    const auto emitter_vs = compile("vs", "vs_5_0", emitter_shader, sizeof(emitter_shader) - 1,
+                                    "Drill blood emitters");
+    const auto emitter_ps = compile("ps", "ps_5_0", emitter_shader, sizeof(emitter_shader) - 1,
+                                    "Drill blood emitters");
+    require(device->CreateVertexShader(emitter_vs->GetBufferPointer(), emitter_vs->GetBufferSize(),
+                                       nullptr, &emitter_vs_), "Create emitter vertex shader");
+    require(device->CreatePixelShader(emitter_ps->GetBufferPointer(), emitter_ps->GetBufferSize(),
+                                      nullptr, &emitter_ps_), "Create emitter pixel shader");
+    const D3D11_INPUT_ELEMENT_DESC emitter_layout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(EmitterBatchVertex, corner),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(EmitterBatchVertex, c),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 1, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(EmitterBatchVertex, ax),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 2, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(EmitterBatchVertex, ay),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EmitterBatchVertex, p),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EmitterBatchVertex, g),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 5, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EmitterBatchVertex, k),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 6, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(EmitterBatchVertex, t),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 7, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(EmitterBatchVertex, x),
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    require(device->CreateInputLayout(emitter_layout, static_cast<UINT>(std::size(emitter_layout)),
+        emitter_vs->GetBufferPointer(), emitter_vs->GetBufferSize(), &emitter_layout_),
+        "Create emitter input layout");
+    const D3D11_BUFFER_DESC emitter_const_desc{sizeof(EmitterConstants), D3D11_USAGE_DEFAULT,
+                                               D3D11_BIND_CONSTANT_BUFFER};
+    require(device->CreateBuffer(&emitter_const_desc, nullptr, &emitter_constants_),
+            "Create emitter constants");
+    D3D11_BLEND_DESC emitter_blend{};
+    emitter_blend.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
+        D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
+        D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+    require(device->CreateBlendState(&emitter_blend, &emitter_blend_), "Create emitter blend");
+
+    std::vector<std::uint16_t> quad_indices;
+    quad_indices.reserve(ImpactEmitters::MAXP * 6);
+    for (std::size_t q = 0; q < ImpactEmitters::MAXP; ++q) {
+        const auto base = static_cast<std::uint16_t>(q * 4);
+        quad_indices.push_back(base);
+        quad_indices.push_back(static_cast<std::uint16_t>(base + 1));
+        quad_indices.push_back(static_cast<std::uint16_t>(base + 2));
+        quad_indices.push_back(static_cast<std::uint16_t>(base + 2));
+        quad_indices.push_back(static_cast<std::uint16_t>(base + 1));
+        quad_indices.push_back(static_cast<std::uint16_t>(base + 3));
+    }
+    const D3D11_BUFFER_DESC index_desc{static_cast<UINT>(quad_indices.size() * sizeof(std::uint16_t)),
+        D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+    const D3D11_SUBRESOURCE_DATA index_data{quad_indices.data(), 0, 0};
+    require(device->CreateBuffer(&index_desc, &index_data, &emitter_indices_),
+            "Create emitter index buffer");
+
+    const auto layers = av::FileLayers::upward(root);
+    std::random_device rd;
+    for (const auto& [set, dir] : {
+             std::pair{&blood_headshot_, "aim-impact/val-headshot-blood"},
+             std::pair{&blood_body_, "aim-impact/val-bodyshot-blood"},
+             std::pair{&blood_leg_, "aim-impact/val-legshot-blood"}}) {
+        const auto json_file = layers.resolve(std::string(dir) + "/emitters.json");
+        if (!json_file) {
+            continue;
+        }
+        try {
+            const auto doc = av::read_json(*json_file);
+            set->sim.emplace(doc, rd());
+            const auto& names = set->sim->textures();
+            for (std::size_t i = 0; i < names.size() && i < ImpactEmitters::NT; ++i) {
+                if (names[i].empty()) {
+                    continue;
+                }
+                if (const auto tex_file = layers.resolve(std::string(dir) + "/" + names[i])) {
+                    set->textures[i] = load_emitter_texture(device, *tex_file);
+                }
+            }
+            const D3D11_BUFFER_DESC vb_desc{
+                static_cast<UINT>(ImpactEmitters::MAXP * 4 * sizeof(EmitterBatchVertex)),
+                D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE};
+            require(device->CreateBuffer(&vb_desc, nullptr, &set->vertex_buffer),
+                    "Create emitter vertex buffer");
+        } catch (const std::exception&) {
+            set->sim.reset();
+        }
+    }
+
     const auto fx_path = root / "data/render/hit-fx.json";
     std::error_code error;
     if (!std::filesystem::is_regular_file(fx_path, error)) {
@@ -230,7 +504,6 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     burst_contact_ = std::clamp(headshot.value("contactY", .84375f), 0.f, 1.f);
     burst_lift_ = headshot.value("liftMeters", .025f);
     const auto directory = headshot.value("directory", std::string("aim-impact/headshots"));
-    const auto layers = av::FileLayers::upward(root);
     for (const auto& variant : headshot.value("variants", nlohmann::json::array())) {
         if (!variant.is_string()) {
             continue;
@@ -316,8 +589,17 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
                      std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
                      const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
-                     bool ssao, bool map_shadows_bound)
+                     bool ssao, bool map_shadows_bound,
+                     std::span<const DrillBloodImpact> blood_impacts,
+                     std::uint64_t effects_epoch)
 {
+    update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
+    std::span<const DrillHitBurst> active_bursts = bursts;
+    if (!fallback_bursts_.empty()) {
+        merged_bursts_.assign(bursts.begin(), bursts.end());
+        merged_bursts_.insert(merged_bursts_.end(), fallback_bursts_.begin(), fallback_bursts_.end());
+        active_bursts = merged_bursts_;
+    }
     const bool mapped = depth != nullptr;
     if (!depth) {
         const auto samples = av::target_samples(target);
@@ -471,7 +753,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(center, rim, rimAlpha);
         }
     };
-    for (const auto& burst : bursts) {
+    for (const auto& burst : active_bursts) {
         if (burst.headshot) continue;
         const auto age = seconds - burst.seconds;
         const auto opacity = static_cast<float>(std::clamp(1 - age / .12, 0., 1.));
@@ -505,7 +787,193 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, true);
     }
-    draw_bursts(context, target, depth, width, height, camera, seconds, bursts);
+    draw_bursts(context, target, depth, width, height, camera, seconds, active_bursts);
+    draw_blood_emitters(context, target, depth, width, height, camera);
+}
+
+std::size_t DrillDraw::blood_live_count() const
+{
+    std::size_t total = 0;
+    for (const auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+        if (set->sim) {
+            total += set->sim->live();
+        }
+    }
+    return total;
+}
+
+void DrillDraw::clear_blood_emitters()
+{
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+        if (set->sim) {
+            set->sim->clear();
+        }
+        set->cpu_vertices.clear();
+    }
+    fallback_bursts_.clear();
+    merged_bursts_.clear();
+    fallback_previous_burst_ = -1;
+    last_blood_impact_id_ = 0;
+    last_effects_epoch_ = 0;
+}
+
+void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camera,
+                                      std::span<const DrillBloodImpact> blood_impacts,
+                                      std::uint64_t effects_epoch)
+{
+    if (effects_epoch != 0 && effects_epoch != last_effects_epoch_) {
+        if (last_effects_epoch_ != 0) {
+            for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+                if (set->sim) {
+                    set->sim->clear();
+                }
+                set->cpu_vertices.clear();
+            }
+            fallback_bursts_.clear();
+            fallback_previous_burst_ = -1;
+            last_blood_impact_id_ = 0;
+        }
+        last_effects_epoch_ = effects_epoch;
+    }
+
+    const Vec3 camera_eye{camera.eye[0], camera.eye[1], camera.eye[2]};
+    for (const auto& impact : blood_impacts) {
+        if (impact.id <= last_blood_impact_id_) {
+            continue;
+        }
+        last_blood_impact_id_ = impact.id;
+        auto* set = impact.zone == HitZone::head ? &blood_headshot_
+                  : impact.zone == HitZone::legs ? &blood_leg_
+                                                 : &blood_body_;
+        const double spawn_tick = seconds_to_impact_tick(impact.seconds);
+        if (set->sim && set->sim->spawn(impact.point, spawn_tick, impact.direction, camera_eye)) {
+            continue;
+        }
+        const bool headshot = impact.zone == HitZone::head && !burst_atlases_.empty();
+        unsigned variant = 0;
+        if (headshot) {
+            const auto variants = static_cast<unsigned>(burst_atlases_.size());
+            variant = std::uniform_int_distribution<unsigned>(0, variants - 1)(fallback_random_);
+            if (variants > 1 && static_cast<int>(variant) == fallback_previous_burst_) {
+                variant = (variant + 1) % variants;
+            }
+            fallback_previous_burst_ = static_cast<int>(variant);
+        }
+        if (fallback_bursts_.size() >= 24) {
+            fallback_bursts_.erase(fallback_bursts_.begin());
+        }
+        fallback_bursts_.push_back({impact.point, variant, impact.seconds, headshot});
+    }
+
+    std::erase_if(fallback_bursts_, [this, seconds](const DrillHitBurst& burst) {
+        const double life = burst.headshot ? double(burst_life_) : 0.12;
+        return seconds - burst.seconds >= life;
+    });
+
+    const double tick = seconds_to_impact_tick(seconds);
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+        if (set->sim) {
+            set->sim->update(tick, camera);
+        }
+    }
+}
+
+void DrillDraw::draw_blood_emitters(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                                    ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                                    const av::MapCamera& camera)
+{
+    if (!width || !height || !emitter_vs_ || !emitter_ps_) {
+        return;
+    }
+
+    bool any_draw = false;
+    constexpr std::array<std::array<float, 2>, 4> corners{{
+        {-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}
+    }};
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+        set->cpu_vertices.clear();
+        if (!set->sim || !set->vertex_buffer) {
+            continue;
+        }
+        for (const auto& v : set->sim->vertices()) {
+            const int tex_idx = static_cast<int>(std::lround(v.x[1]));
+            if (tex_idx < 0 || tex_idx >= ImpactEmitters::NT || !set->textures[tex_idx]) {
+                continue;
+            }
+            if (set->cpu_vertices.size() >= ImpactEmitters::MAXP * 4) {
+                break;
+            }
+            for (const auto& corner : corners) {
+                EmitterBatchVertex bv{};
+                bv.corner[0] = corner[0];
+                bv.corner[1] = corner[1];
+                std::memcpy(bv.c, v.c, sizeof(v.c));
+                std::memcpy(bv.ax, v.ax, sizeof(v.ax));
+                std::memcpy(bv.ay, v.ay, sizeof(v.ay));
+                std::memcpy(bv.p, v.p, sizeof(v.p));
+                std::memcpy(bv.g, v.g, sizeof(v.g));
+                std::memcpy(bv.k, v.k, sizeof(v.k));
+                std::memcpy(bv.t, v.t, sizeof(v.t));
+                std::memcpy(bv.x, v.x, sizeof(v.x));
+                set->cpu_vertices.push_back(bv);
+            }
+        }
+        if (!set->cpu_vertices.empty()) {
+            any_draw = true;
+        }
+    }
+    if (!any_draw) {
+        return;
+    }
+
+    const auto matrix = camera_view_projection(camera, width, height);
+    EmitterConstants constants{};
+    std::memcpy(&constants.view_projection, &matrix, sizeof(matrix));
+    context->UpdateSubresource(emitter_constants_.Get(), 0, nullptr, &constants, 0, 0);
+
+    context->OMSetRenderTargets(1, &target, depth);
+    context->OMSetBlendState(emitter_blend_.Get(), nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(effect_depth_.Get(), 0);
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->RSSetState(raster_.Get());
+    context->IASetInputLayout(emitter_layout_.Get());
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->IASetIndexBuffer(emitter_indices_.Get(), DXGI_FORMAT_R16_UINT, 0);
+    context->VSSetShader(emitter_vs_.Get(), nullptr, 0);
+    context->VSSetConstantBuffers(0, 1, emitter_constants_.GetAddressOf());
+    context->PSSetShader(emitter_ps_.Get(), nullptr, 0);
+    context->PSSetSamplers(0, 1, burst_sampler_.GetAddressOf());
+
+    constexpr UINT stride = sizeof(EmitterBatchVertex);
+    constexpr UINT offset = 0;
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+        if (set->cpu_vertices.empty()) {
+            continue;
+        }
+        D3D11_MAPPED_SUBRESOURCE mapping{};
+        require(context->Map(set->vertex_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapping),
+                "Map blood emitter vertices");
+        std::memcpy(mapping.pData, set->cpu_vertices.data(),
+                    set->cpu_vertices.size() * sizeof(EmitterBatchVertex));
+        context->Unmap(set->vertex_buffer.Get(), 0);
+
+        std::array<ID3D11ShaderResourceView*, ImpactEmitters::NT> srvs{};
+        for (std::size_t i = 0; i < ImpactEmitters::NT; ++i) {
+            srvs[i] = set->textures[i].Get();
+        }
+        context->PSSetShaderResources(0, ImpactEmitters::NT, srvs.data());
+        context->IASetVertexBuffers(0, 1, set->vertex_buffer.GetAddressOf(), &stride, &offset);
+        const auto quad_count = static_cast<UINT>(set->cpu_vertices.size() / 4);
+        context->DrawIndexed(quad_count * 6, 0, 0);
+    }
+
+    std::array<ID3D11ShaderResourceView*, ImpactEmitters::NT> unbind{};
+    context->PSSetShaderResources(0, ImpactEmitters::NT, unbind.data());
+    context->IASetIndexBuffer(nullptr, DXGI_FORMAT_R16_UINT, 0);
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(nullptr, 0);
+    context->RSSetState(nullptr);
 }
 
 void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,

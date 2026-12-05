@@ -98,6 +98,9 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
+    if (const auto it = doc.find("headshotEffect"); it != doc.end() && it->is_string()) {
+        value.headshot_effect = parse_headshot_effect(it->get_ref<const std::string&>());
+    }
     read(doc, "valorant_lighting", value.valorant_lighting);
     read(doc, "skybox", value.skybox);
     if (const auto viewmodel = doc.find("viewmodel");
@@ -163,6 +166,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"crouch_toggle", value.crouch_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
+        {"headshotEffect", headshot_effect_name(value.headshot_effect)},
         {"volume", value.volume}, {"rank", value.rank},
         {"announcerVolume", value.announcer_volume},
         {"duelMap", value.duel_map}, {"duelWeapon", value.duel_weapon},

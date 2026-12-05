@@ -73,6 +73,8 @@ struct Frame {
     av::sim::DrillBlind blind;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::vector<DrillHitBurst> bursts;
+    std::vector<DrillBloodImpact> blood_impacts;
+    std::uint64_t effects_epoch{};
     std::vector<DrillKillEvent> kills;
     std::string kill_skin;
     bool kill_banner{};
@@ -537,7 +539,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy, video.ssao, map != nullptr);
+                             frame.bursts, video.anisotropy, video.ssao, map != nullptr,
+                             frame.blood_impacts, frame.effects_epoch);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -1902,6 +1905,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 frame.tracers.assign(p.effects->tracers().begin(), p.effects->tracers().end());
                 frame.decals.assign(p.effects->decals().begin(), p.effects->decals().end());
                 frame.bursts.assign(p.effects->bursts().begin(), p.effects->bursts().end());
+                frame.blood_impacts.assign(p.effects->blood_impacts().begin(),
+                                           p.effects->blood_impacts().end());
+                frame.effects_epoch = p.effects->clear_epoch();
             }
             frame.kills.assign(p.kills.begin(), p.kills.end());
             frame.kill_banner = menus->settings().killBanner;
