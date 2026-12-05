@@ -85,6 +85,34 @@ Fix:
 
 Tests: a `duel_round` case where seat 0 kills seat 1 and keeps holding forward; seat 0's position keeps changing through `death` and `result`, seat 1's does not, and both are at their new spawns in the next `freeze`. Done when a two client loopback capture sequence shows the survivor walking during the death camera of the other seat.
 
+## H6 Ready up fails with "Room unavailable" and unreadies everyone
+
+Ryan, 2026-12-05: two players in a Duel lobby on Sunset (`juliett`). One is ready; when the other readies, the lobby shows "Room unavailable. Check map, loadout and room capacity." and both players are set back to not ready.
+
+Cause (verified in code and the live config, 2026-12-05):
+
+- The live `aimval-server.json` has no `maxLoadedMaps`, so the server keeps one map in memory (`apps/server/main.cpp`, default 1). `MapCache::load` (`apps/server/map_cache.cpp`) only evicts a loaded map whose movement data no room holds. While any room on another map is still open (playing, abandoned and waiting for reconnect, or in its results grace), a new room on a different map gets `nullptr`.
+- `Rooms` then answers `roomCreated` with an empty ID, `tools/server/rooms.mjs` turns that into `ROOM_LIMIT`, and the lobby shows the capacity message. The live server history shows several abandoned Ascent sessions just before, and the server loaded Ascent at 04:54 UTC.
+- `launch` in `services/lobby/lobby.mjs` sets every player to not ready on any create failure.
+
+Fix:
+
+- Server: raise the default to a safe number of loaded maps for the node's memory (measure the resident size of the largest map, Ascent at 1754374 triangles, and pick a limit that keeps the server under 4 GB), and set it in the deployed config. When every slot is held by a busy map, answer with a distinct `mapBusy` room error instead of an empty room ID.
+- Lobby: map `mapBusy` to "Another match is using the server's map slots. Try again in a moment." Keep both players' ready state on a server error; only a settings change (revision bump) clears ready. Retry the launch once after a short delay before giving up.
+- Map changes between scenes use the same rule.
+
+Tests: a server test that a room on map B succeeds while a room on map A is open with the new limit, and returns `mapBusy` when the limit is 1; a lobby test that a failed launch keeps both players ready.
+
+## H7 Lobby roster names are blank
+
+Ryan, 2026-12-05: the two roster rows show only the color square and Ready or Not ready; the name stays blank, also after Save name.
+
+Evidence: the row markup in `game/screens/player_screens.cpp` (the roster loop that writes `duel-seat-name`) always includes the name and a literal " (you)" for the local row. Ryan's capture shows neither, so the text is not laid out, which points at the RmlUi layout of `.duel-seat-name` in `game/screens/documents/duel_lobby.rcss` (a flex row with `min-width: 0` and `overflow: hidden` whose text sits beside the swatch as a bare text node), not at missing lobby data. This is unverified until a capture proves it.
+
+Fix: put the name text in its own element, give the name container room to grow (`flex: 1`), keep the ellipsis for long names, and confirm the roster shows both names, the "(you)" marker, and the new name right after Save name. Also confirm the saved name reaches the other client on its next lobby poll.
+
+Done when a two client capture shows both names before and after a rename.
+
 ## Order and checks
 
 H3, then H2, then H1. Before each merge: build Debug, run the touched unit tests and `tools/check.ps1`, capture the result and look at every capture. Record evidence in `docs/HANDOFF.md`.
