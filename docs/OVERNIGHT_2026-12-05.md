@@ -1,6 +1,6 @@
 # Overnight 2026-12-05: openVaim 1.5.0 sync and parity
 
-Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (OpenCode `llama-local/qwen4-35b-a3b`, variant low), one at a time in the shared checkout. Opus orchestrates, reviews each diff and pushes.
+Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (OpenCode `llama-local/qwen4-35b-a3b`, variant none; low fails with "Conflicting thinking settings"), one at a time in the shared checkout. Opus orchestrates, reviews each diff and pushes.
 
 ## Rules for every worker
 
@@ -33,4 +33,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
 
 ## Log
+
+- 2026-12-05: v1.5.0 (`91eb5be`) found. The shallow clone reported a forced update and `sync.mjs` said "not a descendant"; after `git fetch --unshallow` the merge base is the lock `f74986c`, so it is a normal descendant. Upstream removed the 1.5.0 notes from `main`'s CHANGELOG in `91eb5be`, so the report is named 1.4.3-1.4.3 and `--accept` will refuse until the version check reads `6afd32e:CHANGELOG.md` or the tag. 1291 files: 221 port, 1056 import, 14 review.
+- S1 started on Qwen4.
 
