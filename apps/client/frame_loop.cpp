@@ -18,6 +18,7 @@
 #include "crosshair.hpp"
 
 #include "overlay.hpp"
+#include "../../game/screens/collection_catalog.hpp"
 
 #include <algorithm>
 #include <array>
@@ -429,6 +430,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                           !options.menu_capture && !options.menu_flow && !options.latency_report;
     std::optional<DrillDraw> drill_draw;
     std::optional<KillBanner> kill_banner;
+    const CollectionCatalog catalog = CollectionCatalog::load(av::executable_folder() / "data");
     std::optional<IngameHud> ingame_hud;
     std::optional<av::Crosshair> crosshair;
     auto profile = options.crosshair ? av::read_json(*options.crosshair)
@@ -1866,6 +1868,36 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
+            {
+                const auto& binds = menus->settings().binds;
+                const auto slot_for = [&](std::string_view wid) -> int {
+                    for (int s : {0, 1, 2}) {
+                        const auto sw = online ? online->slot_weapon(s)
+                            : drill ? std::string_view(drill->slot_weapon(s)) : std::string_view{};
+                        if (!sw.empty() && sw == wid) return s;
+                    }
+                    return -1;
+                };
+                for (auto& w : frame.ingame_hud.weapons) {
+                    const int s = slot_for(w.weapon_id);
+                    if (s < 0) continue;
+                    constexpr std::array<const char*, 3> actions{"equipPrimary", "equipSecondary", "equipMelee"};
+                    constexpr std::array<const char*, 3> defaults{"1", "2", "3"};
+                    w.keybind = hud_keybind_label(binds, actions[s], defaults[s]);
+                    const auto& sid = slot_skins[s].id;
+                    if (!sid.empty() && sid != "default" && sid != "melee") {
+                        if (const auto* col = catalog.find_weapon(w.weapon_id)) {
+                            for (const auto& item : col->skins) {
+                                if (item.id == sid) {
+                                    w.skin_name = item.name;
+                                    break;
+                                }
+                            }
+                        }
+                        if (w.skin_name.empty()) w.skin_name = sid;
+                    }
+                }
+            }
             if (p.effects) {
                 frame.tracers.assign(p.effects->tracers().begin(), p.effects->tracers().end());
                 frame.decals.assign(p.effects->decals().begin(), p.effects->decals().end());

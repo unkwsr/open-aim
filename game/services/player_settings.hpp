@@ -78,4 +78,39 @@ PlayerSettings load_player_settings(const std::filesystem::path&, PlayerSettings
 void save_player_settings(const std::filesystem::path&, const PlayerSettings&);
 void save_player_json(const std::filesystem::path&, const nlohmann::json&);
 
+[[nodiscard]] inline std::string hud_keybind_label(
+    const nlohmann::json& binds, std::string_view action, std::string_view fallback)
+{
+    const auto it = binds.find(std::string(action));
+    if (it == binds.end() || !it->is_array() || it->empty()) return std::string(fallback);
+    const unsigned vk = (*it)[0].is_number_unsigned() ? (*it)[0].get<unsigned>()
+                      : (*it)[0].is_number_integer()  ? static_cast<unsigned>(std::max(0, (*it)[0].get<int>()))
+                                                      : 0u;
+    if (vk == 0) return std::string(fallback);
+    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) {
+        return std::string(1, static_cast<char>(vk));
+    }
+    switch (vk) {
+    case 0x01: return "M1";
+    case 0x02: return "M2";
+    case 0x04: return "M3";
+    case 0x05: return "M4";
+    case 0x06: return "M5";
+    case 255: return "WU";
+    case 256: return "WD";
+    case 0x09: return "TAB";
+    case 0x20: return "SPC";
+    case 0xA0:
+    case 0x10: return "SHF";
+    case 0xA2:
+    case 0x11: return "CTL";
+    case 0xA4:
+    case 0x12: return "ALT";
+    case 0xC0: return "~";
+    case 0xBD: return "-";
+    case 0xBB: return "=";
+    default: return std::string(fallback);
+    }
+}
+
 }

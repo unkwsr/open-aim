@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 #include <wrl/client.h>
 
@@ -72,6 +73,13 @@ struct HudPortrait {
     return std::clamp(alive_bots, 0, 5);
 }
 
+struct WeaponSlotHud {
+    std::string weapon_id;
+    std::string display_name;
+    std::string skin_name;
+    std::string keybind;
+    bool equipped{};
+};
 struct AbilityBarLayout {
     float row_left;
     float pitch;
@@ -133,6 +141,11 @@ struct IngameHudData {
     av::sim::AgentId agent{av::sim::AgentId::none};
     bool abilities_enabled{};
     std::array<AbilitySlotHud, 4> abilities;
+
+    // Top to bottom: melee, secondary, primary (empty slots omitted).
+    std::vector<WeaponSlotHud> weapons;
+    double hud_time_seconds{};
+    double last_slot_change_seconds{-10.0};
 };
 
 // In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center
@@ -208,6 +221,8 @@ private:
     Sprite armor_icon_;
     // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot.
     std::array<Sprite, 5> portraits_;
+    Sprite weapon_ornament_;
+    std::unordered_map<std::string, Sprite> weapon_icons_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
     // Indexed by [agent: 0=jett, 1=neon, 2=chamber][slot: 0=C, 1=Q, 2=E, 3=X].

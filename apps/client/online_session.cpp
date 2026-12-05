@@ -693,6 +693,11 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     kills_.clear();
     aim_spring_.step(static_cast<float>(elapsed));
     land_shake_.advance(static_cast<float>(elapsed));
+    slot_keys_ = {
+        hud_keybind_label(player.binds, "equipPrimary", "1"),
+        hud_keybind_label(player.binds, "equipSecondary", "2"),
+        hud_keybind_label(player.binds, "equipMelee", "3"),
+    };
     const auto bound = [&](const char* action, unsigned key) {
         return key && std::ranges::any_of(player.binds.at(action), [key](const auto& slot) {
             return slot == key;
@@ -897,6 +902,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         if (active_slot() != previous_slot) {
             ++swaps_;
             previous_gun_ = gun_;
+            last_slot_change_seconds_ = seconds();
         }
         if (!previous_movement_.grounded && client_.predicted().movement.grounded) {
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_movement_.velocity.y)));
@@ -965,6 +971,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
         paused_death_tick_.reset();
         scene_fade_hold_ = false;
         kill_streak_ = 0;
+        last_slot_change_seconds_ = seconds();
     }
     if (!snapshot.duel) {
         scene_fade_hold_ = false;
@@ -1221,6 +1228,19 @@ SessionPresentation OnlineSession::presentation(
     h.player_x = camera.eye[0];
     h.player_z = camera.eye[2];
     h.player_yaw = camera.yaw;
+    h.hud_time_seconds = seconds();
+    h.last_slot_change_seconds = last_slot_change_seconds_;
+    for (const int slot : {2, 1, 0}) {
+        const auto wid = slot_weapon(slot);
+        if (wid.empty()) continue;
+        h.weapons.push_back({
+            std::string(wid),
+            combat_display_name(wid),
+            {},
+            slot_keys_[static_cast<std::size_t>(slot)],
+            slot == active_slot(),
+        });
+    }
     const auto& snapshot = client_.latest();
     if (const auto self = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
         self != snapshot.players.end() && self->weapon.slot != 0) {

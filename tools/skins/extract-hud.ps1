@@ -46,7 +46,8 @@ try {
         'UI/Screens/InGame/HUD/Minimap/Assets/TX_Minimap_backing3|' +
         'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight|' +
         'UI/Screens/Shared/Icons/Armor/TX_UI_HUD_Shield_ChannelPack|' +
-        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_(endpoint_top|socrebg)|TX_ammo_health_container|TX_top_ornamate_TRGA|TX_Healthbar)|' +
+        'UI/Screens/Shared/Icons/Weapons/Icons/TX_Hud_|' +
+        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_(endpoint_top|socrebg)|TX_ammo_health_container|TX_top_ornamate_TRGA|TX_Healthbar|TX_UI_WeaponWheelOrnament)|' +
         'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_(Wushu|Neon|Chamber|Grenadier|Bot)'
     Push-Location -LiteralPath $bin
     try {
@@ -101,6 +102,33 @@ try {
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_character_container_socrebg.png' (Join-Path $frames 'score_backing.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_ammo_health_container.png' (Join-Path $frames 'timer_side.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_ammo_health_containerfull.png' (Join-Path $frames 'timer_center.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_UI_WeaponWheelOrnament.png' (Join-Path $frames 'weapon_ornament.png')
+    $weaponsDir = Join-Path $dst 'weapons'
+    [void](New-Item -ItemType Directory -Path $weaponsDir -Force)
+    $weaponIcons = @{
+        'vandal'    = 'TX_Hud_Rifles_Volcano.png'
+        'phantom'   = 'TX_Hud_Rifles_Ghost.png'
+        'bulldog'   = 'TX_Hud_Rifles_Burst.png'
+        'guardian'  = 'TX_Hud_Rifles_DMR.png'
+        'classic'   = 'TX_Hud_Pistol_Classic.png'
+        'shorty'    = 'TX_Hud_Pistol_Compact.png'
+        'frenzy'    = 'TX_Hud_Pistol_AutoPistol.png'
+        'ghost'     = 'TX_Hud_Pistol_Luger.png'
+        'sheriff'   = 'TX_Hud_Pistol_Sheriff.png'
+        'stinger'   = 'TX_Hud_SMGs_Vector.png'
+        'spectre'   = 'TX_Hud_SMGs_Ninja.png'
+        'bucky'     = 'TX_Hud_Shotguns_Pump.png'
+        'judge'     = 'TX_Hud_Shotguns_Persuader.png'
+        'marshal'   = 'TX_Hud_Sniper_Bolt.png'
+        'outlaw'    = 'TX_Hud_Sniper_DoubleSniper.png'
+        'operator'  = 'TX_Hud_Sniper_Operater.png'
+        'ares'      = 'TX_Hud_LMG.png'
+        'odin'      = 'TX_Hud_HMG.png'
+        'melee'     = 'TX_Hud_Knife_Standard.png'
+    }
+    foreach ($kv in $weaponIcons.GetEnumerator()) {
+        & $copy "UI/Screens/Shared/Icons/Weapons/Icons/$($kv.Value)" (Join-Path $weaponsDir "$($kv.Key).png")
+    }
     & $copy 'UI/InGame/HUD/assets/TX_MainHud_AbilityBar_Frame.png' (Join-Path $frames 'ability_frame.png')
     & $copy 'UI/InGame/HUD/assets/TX_MainHud_AbilityBar_DarkBG.png' (Join-Path $frames 'ability_backing.png')
     & $copy 'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight.png' (Join-Path $frames 'armor_icon.png')

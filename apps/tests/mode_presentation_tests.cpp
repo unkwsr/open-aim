@@ -1,4 +1,5 @@
 #include "../client/death_camera.hpp"
+#include "../client/drill_session.hpp"
 #include "../client/ingame_hud.hpp"
 #include "../client/online_session.hpp"
 #include "../client/overlay.hpp"
@@ -1647,4 +1648,153 @@ TEST_CASE("Online armor type follows loadout and renders shield states offscreen
     render_shot("light-25-1080p.png", 1920, 1080, 25, IngameHudData::ArmorType::light);
     render_shot("none-0-1080p.png", 1920, 1080, std::nullopt, IngameHudData::ArmorType::none);
     render_shot("heavy-50-1440p.png", 2560, 1440, 50, IngameHudData::ArmorType::heavy);
+}
+
+TEST_CASE("Weapon inventory column populates slots, keybinds, and renders switch and idle fade")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    auto s = feed.duel(1, DuelPhase::fight, false, 0, 1);
+    s.duel->weapon = "vandal";
+    feed.send(s);
+    const auto f = feed.frame();
+    REQUIRE(f.hud.weapons.size() == 3);
+    CHECK(f.hud.weapons[0].weapon_id == "melee");
+    CHECK(f.hud.weapons[0].keybind == "3");
+    CHECK_FALSE(f.hud.weapons[0].equipped);
+    CHECK(f.hud.weapons[1].weapon_id == "classic");
+    CHECK(f.hud.weapons[1].keybind == "2");
+    CHECK_FALSE(f.hud.weapons[1].equipped);
+    CHECK(f.hud.weapons[2].weapon_id == "vandal");
+    CHECK(f.hud.weapons[2].keybind == "1");
+    CHECK(f.hud.weapons[2].equipped);
+
+    nlohmann::json custom_binds = {
+        {"equipPrimary", nlohmann::json::array({static_cast<unsigned>('Q')})},
+        {"equipSecondary", nlohmann::json::array({0x05u})},
+        {"equipMelee", nlohmann::json::array({static_cast<unsigned>('3')})},
+    };
+    CHECK(hud_keybind_label(custom_binds, "equipPrimary", "1") == "Q");
+    CHECK(hud_keybind_label(custom_binds, "equipSecondary", "2") == "M4");
+    CHECK(hud_keybind_label(custom_binds, "equipMelee", "3") == "3");
+
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &ctx)));
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    IngameHud hud(device.Get(), root);
+    const auto out_dir = root / "build/validation/h1";
+    std::filesystem::create_directories(out_dir);
+
+    const auto render_inv = [&](const char* filename, unsigned w, unsigned h,
+                                int equipped_idx, double time_s, double change_s,
+                                bool missing_icon = false) {
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = w;
+        td.Height = h;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &tex)));
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+        REQUIRE(SUCCEEDED(device->CreateRenderTargetView(tex.Get(), nullptr, &rtv)));
+        const float bg[4]{0.08f, 0.10f, 0.12f, 1.0f};
+        ctx->ClearRenderTargetView(rtv.Get(), bg);
+        D3D11_VIEWPORT vp{0.f, 0.f, static_cast<float>(w), static_cast<float>(h), 0.f, 1.f};
+        ctx->RSSetViewports(1, &vp);
+
+        IngameHudData data{};
+        data.active = true;
+        data.health = 100;
+        data.armor = 50;
+        data.armor_type = IngameHudData::ArmorType::heavy;
+        data.magazine = 25;
+        data.reserve = 75;
+        data.hud_time_seconds = time_s;
+        data.last_slot_change_seconds = change_s;
+        data.weapons = {
+            {"melee", "Melee", "VCT 2026 Sigil", "3", equipped_idx == 0},
+            {"classic", "Classic", "", "2", equipped_idx == 1},
+            {missing_icon ? "unknown-gun" : "vandal", "Vandal", "Prelude to Chaos", "1", equipped_idx == 2},
+        };
+        hud.draw(ctx.Get(), rtv.Get(), w, h, data);
+
+        td.Usage = D3D11_USAGE_STAGING;
+        td.BindFlags = 0;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &staging)));
+        ctx->CopyResource(staging.Get(), tex.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(w) * h * 4);
+        for (unsigned row = 0; row < h; ++row) {
+            std::memcpy(pixels.data() + static_cast<std::size_t>(row) * w * 4,
+                        static_cast<const std::uint8_t*>(mapped.pData) +
+                            static_cast<std::size_t>(row) * mapped.RowPitch,
+                        static_cast<std::size_t>(w) * 4);
+        }
+        ctx->Unmap(staging.Get(), 0);
+        const auto path = (out_dir / filename).string();
+        CHECK(stbi_write_png(path.c_str(), static_cast<int>(w), static_cast<int>(h), 4,
+                             pixels.data(), static_cast<int>(w * 4)) != 0);
+    };
+
+    render_inv("switch-1-1080p.png", 1920, 1080, 2, 1.0, 0.9);
+    render_inv("switch-2-1080p.png", 1920, 1080, 1, 2.0, 1.9);
+    render_inv("switch-3-1080p.png", 1920, 1080, 0, 3.0, 2.9);
+    render_inv("idle-fade-1080p.png", 1920, 1080, 2, 8.0, 2.9);
+    render_inv("switch-1-1440p.png", 2560, 1440, 2, 1.0, 0.9);
+    render_inv("missing-icon-1080p.png", 1920, 1080, 2, 1.0, 0.9, true);
+
+    // DrillSession presentation populates carried weapons and renders cleanly.
+    const auto drill_path = root / "data/drills/arena.json";
+    if (std::filesystem::is_regular_file(drill_path)) {
+        DrillSession drill(root, Drill{"aimval-arena", "", "", "", "", "arena.json"}, 0);
+        const auto drill_pres = drill.presentation();
+        CHECK_FALSE(drill_pres.hud.weapons.empty());
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = 1920;
+        td.Height = 1080;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &tex)));
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+        REQUIRE(SUCCEEDED(device->CreateRenderTargetView(tex.Get(), nullptr, &rtv)));
+        const float bg[4]{0.08f, 0.10f, 0.12f, 1.0f};
+        ctx->ClearRenderTargetView(rtv.Get(), bg);
+        D3D11_VIEWPORT vp{0.f, 0.f, 1920.f, 1080.f, 0.f, 1.f};
+        ctx->RSSetViewports(1, &vp);
+        auto drill_hud = drill_pres.hud;
+        drill_hud.active = true;
+        hud.draw(ctx.Get(), rtv.Get(), 1920, 1080, drill_hud);
+        td.Usage = D3D11_USAGE_STAGING;
+        td.BindFlags = 0;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &staging)));
+        ctx->CopyResource(staging.Get(), tex.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::vector<std::uint8_t> pixels(1920ull * 1080ull * 4ull);
+        for (unsigned row = 0; row < 1080; ++row) {
+            std::memcpy(pixels.data() + static_cast<std::size_t>(row) * 1920 * 4,
+                        static_cast<const std::uint8_t*>(mapped.pData) +
+                            static_cast<std::size_t>(row) * mapped.RowPitch,
+                        1920ull * 4ull);
+        }
+        ctx->Unmap(staging.Get(), 0);
+        const auto drill_png = (out_dir / "drill-1080p.png").string();
+        CHECK(stbi_write_png(drill_png.c_str(), 1920, 1080, 4, pixels.data(), 1920 * 4) != 0);
+    }
 }

@@ -178,6 +178,8 @@ private:
     std::string opponent_name_;
     std::vector<DrillKillEvent> kills_;
     double confirmed_hit_until_{};
+    double last_slot_change_seconds_{0.0};
+    std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     unsigned kill_streak_{};
     std::uint32_t hit_audio_shot_{};
     bool hit_audio_head_{};

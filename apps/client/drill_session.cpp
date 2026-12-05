@@ -363,6 +363,11 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                                const Settings& settings)
 {
     const auto& binds = player.binds;
+    slot_keys_ = {
+        hud_keybind_label(binds, "equipPrimary", "1"),
+        hud_keybind_label(binds, "equipSecondary", "2"),
+        hud_keybind_label(binds, "equipMelee", "3"),
+    };
     const auto bound = [&](const char* action, unsigned key) {
         return key && std::ranges::any_of(binds.at(action), [key](const auto& slot) {
             return slot == key;
@@ -782,6 +787,19 @@ SessionPresentation DrillSession::presentation() const
                              {HudPortraitKind::bot, true});
     h.agent = av.agent;
     h.abilities_enabled = av.enabled;
+    h.hud_time_seconds = r.result().time;
+    h.last_slot_change_seconds = equip_start_;
+    for (const int slot : {2, 1, 0}) {
+        const auto& wid = slot_weapon(slot);
+        if (wid.empty()) continue;
+        h.weapons.push_back({
+            wid,
+            combat_display_name(wid),
+            {},
+            slot_keys_[static_cast<std::size_t>(slot)],
+            slot == active_slot(),
+        });
+    }
     if (av.agent == av::sim::AgentId::jett) {
         h.abilities[0] = {0, 1, false, false, false, "C"};
         h.abilities[1] = {as.updraftCharges, 1, av.enabled && as.updraftCharges > 0,

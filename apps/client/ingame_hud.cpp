@@ -168,6 +168,67 @@ void draw_right_text(ImDrawList* dl, ImFont* font, float size, ImVec2 right_cent
     dl->AddText(font, size, pos, color, text);
 }
 
+std::string upper_ascii(std::string_view text)
+{
+    std::string out(text);
+    for (char& ch : out) {
+        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - ('a' - 'A'));
+    }
+    return out;
+}
+
+struct WeaponRowLayout {
+    float top{};
+    float icon_h{};
+    float cy{};
+    float total_h{};
+};
+
+struct WeaponColumnLayout {
+    float column_alpha{1.f};
+    float flash{0.f};
+    float right_edge{};
+    float line_x{};
+    float icon_right{};
+    float key_x{};
+    float diamond_x{};
+    std::vector<WeaponRowLayout> rows;
+};
+
+WeaponColumnLayout compute_weapon_column(const IngameHudData& data, unsigned width,
+                                         unsigned height, float scale)
+{
+    WeaponColumnLayout out;
+    const double age = std::max(0.0, data.hud_time_seconds - data.last_slot_change_seconds);
+    out.flash = age < 0.28 ? static_cast<float>(1.0 - age / 0.28) : 0.f;
+    if (age >= 3.6) out.column_alpha = 0.30f;
+    else if (age > 3.0) out.column_alpha = 1.f - 0.70f * static_cast<float>((age - 3.0) / 0.6);
+
+    out.right_edge = static_cast<float>(width) - 18.f * scale;
+    out.diamond_x = out.right_edge - 6.f * scale;
+    out.key_x = out.right_edge - 21.f * scale;
+    out.line_x = out.right_edge - 34.f * scale;
+    out.icon_right = out.line_x - 10.f * scale;
+
+    const float gap = 10.f * scale;
+    float total_h = 0.f;
+    out.rows.reserve(data.weapons.size());
+    for (std::size_t i = 0; i < data.weapons.size(); ++i) {
+        const auto& w = data.weapons[i];
+        const float icon_h = w.equipped ? 38.f * scale : 26.f * scale;
+        const float label_h = w.equipped ? (!w.skin_name.empty() ? 28.f * scale : 16.f * scale) : 0.f;
+        const float row_total = icon_h + label_h;
+        out.rows.push_back({total_h, icon_h, total_h + icon_h * .5f, row_total});
+        total_h += row_total + (i + 1 < data.weapons.size() ? gap : 0.f);
+    }
+    const float top_y = static_cast<float>(height) * 0.54f - total_h * .5f;
+    for (auto& r : out.rows) {
+        r.top += top_y;
+        r.cy += top_y;
+    }
+    return out;
+}
+
 } // namespace
 
 IngameHud::IngameHud(ID3D11Device* device, const std::filesystem::path& root)
@@ -312,6 +373,17 @@ void IngameHud::load_sprites()
         (void)load_sprite(
             std::format("ui/hud/portraits/{}.png", portrait_names[i]),
             portraits_[i]);
+    }
+    (void)load_sprite("ui/hud/frames/weapon_ornament.png", weapon_ornament_);
+    static constexpr std::array<const char*, 19> weapon_ids{
+        "vandal", "phantom", "bulldog", "guardian", "classic", "shorty", "frenzy",
+        "ghost", "sheriff", "stinger", "spectre", "bucky", "judge", "marshal",
+        "outlaw", "operator", "ares", "odin", "melee"};
+    for (const char* wid : weapon_ids) {
+        Sprite sp;
+        if (load_sprite(std::format("ui/hud/weapons/{}.png", wid), sp)) {
+            weapon_icons_.emplace(wid, std::move(sp));
+        }
     }
     for (int n = 1; n <= 4; ++n) {
         for (int k = 1; k <= n; ++k) {
@@ -509,6 +581,25 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     const float bar_bottom = bottom - 30.f * scale;
     const float bar_left = cx - 422.f * scale;
     const float readout_y = bottom - 58.f * scale;
+
+    const auto find_weapon_icon = [&](std::string_view id) -> const Sprite* {
+        if (const auto it = weapon_icons_.find(std::string(id)); it != weapon_icons_.end() && it->second.view) {
+            return &it->second;
+        }
+        if (id == "headhunter") {
+            if (const auto it = weapon_icons_.find("sheriff"); it != weapon_icons_.end() && it->second.view) {
+                return &it->second;
+            }
+        } else if (id == "tourdeforce") {
+            if (const auto it = weapon_icons_.find("operator"); it != weapon_icons_.end() && it->second.view) {
+                return &it->second;
+            }
+        }
+        return nullptr;
+    };
+    const auto wcol = !data.dead && !data.weapons.empty()
+        ? compute_weapon_column(data, width, height, scale)
+        : WeaponColumnLayout{};
 
     if (!data.dead) {
         draw_sprite(ctx, bottom_separator_,
@@ -721,6 +812,31 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                             width, height, fallback_col);
             }
         }
+
+        // Right-edge weapon inventory column.
+        for (std::size_t i = 0; i < data.weapons.size(); ++i) {
+            const auto& slot = data.weapons[i];
+            const auto& row = wcol.rows[i];
+            const float row_alpha = (slot.equipped ? 1.0f : 0.45f) * wcol.column_alpha;
+            if (weapon_ornament_.view) {
+                const float orn_w = 14.f * scale;
+                const float orn_h = std::max(row.icon_h, 30.f * scale);
+                draw_sprite(ctx, weapon_ornament_,
+                            {wcol.line_x - orn_w * .5f, row.cy - orn_h * .5f, orn_w, orn_h},
+                            width, height, {1.f, 1.f, 1.f, row_alpha});
+            }
+            if (const auto* icon = find_weapon_icon(slot.weapon_id)) {
+                const float aspect = icon->height > 0
+                    ? static_cast<float>(icon->width) / static_cast<float>(icon->height)
+                    : 3.66f;
+                const float max_w = slot.equipped ? 150.f * scale : 104.f * scale;
+                const float icon_w = std::min(max_w, row.icon_h * aspect);
+                const float icon_h = icon_w / aspect;
+                draw_sprite(ctx, *icon,
+                            {wcol.icon_right - icon_w, row.cy - icon_h * .5f, icon_w, icon_h},
+                            width, height, {1.f, 1.f, 1.f, row_alpha});
+            }
+        }
     }
 
     // 2. ImGui DrawList pass: crisp chamfered frames, pips, markers, and Bahnschrift readouts.
@@ -870,6 +986,65 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
             draw_right_text(dl, f_small, 16.f * scale,
                             {cx + 416.f * scale, readout_y},
                             IM_COL32(220, 226, 234, 220), res_str.c_str());
+        }
+
+        // Right-edge weapon inventory column text, ornament fallback, keybind and diamond.
+        for (std::size_t i = 0; i < data.weapons.size(); ++i) {
+            const auto& slot = data.weapons[i];
+            const auto& row = wcol.rows[i];
+            const float row_alpha = (slot.equipped ? 1.0f : 0.45f) * wcol.column_alpha;
+            if (slot.equipped && wcol.flash > 0.f) {
+                const int wash_a = static_cast<int>(36.f * wcol.flash * wcol.column_alpha);
+                dl->AddRectFilled({wcol.icon_right - 154.f * scale, row.top - 2.f * scale},
+                                  {wcol.right_edge, row.top + row.total_h + 2.f * scale},
+                                  IM_COL32(255, 255, 255, wash_a), 2.f * scale);
+            }
+            if (!weapon_ornament_.view) {
+                const int line_a = static_cast<int>(190.f * row_alpha);
+                dl->AddLine({wcol.line_x, row.cy - row.icon_h * .45f},
+                            {wcol.line_x, row.cy + row.icon_h * .45f},
+                            IM_COL32(240, 244, 248, line_a), 1.5f * scale);
+            }
+            const auto* icon = find_weapon_icon(slot.weapon_id);
+            const auto name_upper = upper_ascii(
+                slot.display_name.empty() ? slot.weapon_id : slot.display_name);
+            if (!icon) {
+                const int text_a = static_cast<int>(235.f * row_alpha);
+                draw_right_text(dl, f_med, (slot.equipped ? 16.f : 12.f) * scale,
+                                {wcol.icon_right, row.cy},
+                                IM_COL32(248, 250, 252, text_a), name_upper.c_str());
+            }
+            if (!slot.keybind.empty()) {
+                const int key_a = static_cast<int>(235.f * row_alpha);
+                draw_centered_text(dl, f_small, (slot.equipped ? 14.f : 12.f) * scale,
+                                   {wcol.key_x, row.cy},
+                                   IM_COL32(246, 248, 250, key_a), slot.keybind.c_str());
+            }
+            const float dr = (slot.equipped ? 4.4f : 3.0f) * scale;
+            const int d_a = static_cast<int>((slot.equipped ? 230.f : 185.f) * row_alpha);
+            const ImVec2 diamond[4]{
+                {wcol.diamond_x, row.cy - dr},
+                {wcol.diamond_x + dr, row.cy},
+                {wcol.diamond_x, row.cy + dr},
+                {wcol.diamond_x - dr, row.cy},
+            };
+            dl->AddConvexPolyFilled(diamond, 4, IM_COL32(248, 250, 252, d_a));
+
+            if (slot.equipped) {
+                const int name_a = static_cast<int>(235.f * wcol.column_alpha);
+                if (icon) {
+                    draw_right_text(dl, f_med, 13.f * scale,
+                                    {wcol.icon_right, row.top + row.icon_h + 7.f * scale},
+                                    IM_COL32(250, 252, 255, name_a), name_upper.c_str());
+                }
+                if (!slot.skin_name.empty()) {
+                    const auto skin_upper = upper_ascii(slot.skin_name);
+                    const int skin_a = static_cast<int>(170.f * wcol.column_alpha);
+                    draw_right_text(dl, f_small, 10.f * scale,
+                                    {wcol.icon_right, row.top + row.icon_h + 21.f * scale},
+                                    IM_COL32(226, 232, 238, skin_a), skin_upper.c_str());
+                }
+            }
         }
     }
 
