@@ -1,189 +1,175 @@
+<p align="center">
+  <img src="app/build/icon.png" alt="openVaim logo" width="128">
+</p>
+
 <h1 align="center">openVaim</h1>
 
 <p align="center">
-  Aim training on real VALORANT maps.<br>
-  Pre-aim the routes you actually play, build your own drills and share them.<br>
+  Warm up on the maps you actually queue. Bots that peek, flash and trade you. Free.<br>
   Inspired by <a href="https://aimpro.world">AimPro</a>.
+</p>
+
+<details open>
+<summary><b>Read this in other languages</b></summary>
+<p align="center">
+  <b>English</b> | <a href="docs/readme/README.zh-CN.md">简体中文</a> | <a href="docs/readme/README.ja.md">日本語</a> | <a href="docs/readme/README.ko.md">한국어</a> | <a href="docs/readme/README.tr.md">Türkçe</a> | <a href="docs/readme/README.es.md">Español</a> | <a href="docs/readme/README.pt-BR.md">Português</a>
+</p>
+</details>
+
+<p align="center">
+  <a href="https://github.com/unkwsr/open-aim/releases/latest"><img src="https://img.shields.io/github/v/release/unkwsr/open-aim?label=version&color=e8333a" alt="Latest version"></a>
+  <a href="https://discord.gg/W2RWG392Rm"><img src="https://img.shields.io/badge/Discord-chat%20with%20us-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-44cc11" alt="MIT license"></a>
+  <a href="https://github.com/unkwsr/open-aim/releases"><img src="https://img.shields.io/github/downloads/unkwsr/open-aim/total?label=downloads&color=44cc11" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4" alt="Windows 10 and 11">
 </p>
 
 <p align="center">
   <a href="https://github.com/unkwsr/open-aim/releases/latest/download/openVaim-Setup.exe"><b>Download for Windows</b></a>
-  &nbsp;·&nbsp;
-  <a href="#build-your-own-drills">Make a drill</a>
-  &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">What's new in 1.4.0</a>
-  &nbsp;·&nbsp;
-  <a href="#run-it-from-source">Run from source</a>
+  &nbsp;•&nbsp;
+  <a href="#creator">Make a scenario</a>
+  &nbsp;•&nbsp;
+  <a href="https://github.com/unkwsr/open-aim/releases/latest">What's new</a>
+  &nbsp;•&nbsp;
+  <a href="#run-from-source">Run from source</a>
+</p>
+
+<p align="center">Join us on</p>
+
+<p align="center">
+  <a href="https://discord.gg/W2RWG392Rm"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://github.com/unkwsr/open-aim"><img src="https://img.shields.io/github/stars/unkwsr/open-aim?style=for-the-badge&logo=github&label=GitHub&color=24292f" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/v1.3/hero-sunset.png" alt="Training against bots on Sunset with the RGX Vandal" width="100%">
+  <img src="docs/images/v1.5/hero-pearl.webp" alt="openVaim round on Pearl" width="100%">
 </p>
 
-<br>
+## Contents
 
-## Train where you play
+- [Download](#download)
+- [What's new in 1.5](#whats-new-in-15)
+- [Scenarios](#scenarios)
+- [Lobby and playlists](#lobby-and-playlists)
+- [Creator](#creator)
+- [Community Workshop](#community-workshop)
+- [Agents and skins](#agents-and-skins)
+- [Settings](#settings)
+- [Run from source](#run-from-source)
+- [About](#about)
 
-Walk real routes and clear the angles you'd check in a match. There are 104 drills on
-11 maps: Abyss, Ascent, Bind, Corrode, Haven, Icebox, Lotus, Pearl, Split, Summit and
-Sunset, plus the training range. Bots peek, flash, trade and shoot back.
+## Download
 
-**New in 1.4.0:** Pearl and Icebox, every map rebuilt, and 35 new drills where bots
-spawn in different spots each round.
+Grab **[openVaim-Setup.exe](https://github.com/unkwsr/open-aim/releases/latest/download/openVaim-Setup.exe)**, install, import your VALORANT settings and you're in.
+Same sens, same crosshair, same binds.
 
-- **Pre-aim:** walk a route and clear every common angle before anyone shows up.
-- **Retakes and site holds:** hold a site while bots push in, or take it back.
-- **Anti-flash:** they flash, then swing. Turn away in time, then take the duel.
-- **Fundamentals:** grid shooting, multi-target drills and tracking in the Target Workshop.
+Windows 10/11, any GPU with WebGL 2. Updates only pull what changed, your stuff stays.
 
-Pick the enemy rank on any drill, from **Iron to Radiant**. Each rank keeps its own
-records, and at higher ranks dying ends the round.
+## What's new in 1.5
 
-<br>
+- New lobby, pick a map and see where bots spawn before you load in
+- Playlists, queue your warmup once and share it with a code
+- Fracture
+- Aim Rush, Air Tracking, Bot Tracking
+- Iso ult duel and Counter Raze Ult (kill her before she lands)
+- Mystbloom Phantom, Prime Kunai, Phaseguard Splitter
 
-## Build your own drills
+Full patch notes: [releases](https://github.com/unkwsr/open-aim/releases).
 
-Pick a real map or build an arena from scratch in the **Creator**. Place bots, shape their
-routes, add cover and press play. Switch between 2D, clean 3D and the **Detailed** view
-of the actual game map, where you can put bots on boxes, crates and walls right where you
-click.
+## Scenarios
+
+87 scenarios on 12 maps: Abyss, Ascent, Bind, Corrode, Fracture, Haven, Icebox, Lotus,
+Pearl, Split, Summit, Sunset.
+
+- **Pre-aim:** clear A Main like it's a real round, every common angle
+- **Holds and retakes:** sit on site while they push, or retake it 1vX
+- **Anti-flash:** turn the flash, then hit the swing
+- **Tracking:** stick to ADAD spammers and bhoppers
+- **Aim Rush:** they come from everywhere, just keep clicking
+- **Target Workshop:** gridshot and the usual aim trainer stuff
+
+Set the bots anywhere from **Iron to Radiant**. On high ranks they kill you and the round's over.
 
 <p align="center">
-  <img src="docs/images/v1.3/studio-sunset.png" alt="Creator Detailed view: placing bots around Sunset's stairs and doorways" width="100%">
+  <img src="docs/images/v1.5/lobby-icebox.png" width="100%">
 </p>
+
+## Lobby and playlists
+
+Pick a map, pick a scenario, go. Change round length, turn on headshots only, pick your gun.
+
+Put scenarios in a **playlist** and run your whole warmup in one go. Send it to your friends
+with a `PL-` code.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/v1.3/studio-bot-options.png" alt="Bot controls for jump height, occasional crouching and flashes"></td>
-    <td width="50%"><img src="docs/images/studio-build.png" alt="Building cover with walls, stairs and a floor in the Creator"></td>
-  </tr>
-  <tr>
-    <td>Tune jumps, crouching, hit slowdown and flashes.</td>
-    <td>Build your own spot with walls, boxes, stairs, ramps and window walls.</td>
+    <td width="50%"><img src="docs/images/v1.5/map-picker.webp"></td>
+    <td width="50%"><img src="docs/images/v1.5/playlists.png"></td>
   </tr>
 </table>
 
-Use holders, strafers, peekers, runners and rushers. Make bots show up when you cross a
-line or when you kill another bot, give them random zones and spots so rounds don't
-repeat, and save bots to a library to reuse them. Drills can run up to 30 minutes.
+## Creator
 
-### Record yourself. Train against your run.
+Make your own scenarios on real maps or in a blank arena.
 
-**Copycat bots** repeat your recorded movement: strafes, stops, crouches and jumps.
-They can fire at the moments you fired or shoot as soon as they see you. Save recordings
-to your **Runs library** for other drills.
+- Put bots on any box, crate or ledge and draw where they walk
+- Holders, strafers, wide swingers, rushers, Hunters that pick a new peek every time
+- **Copycat:** record your own movement and fight a bot that plays like you
+- Bots can flash, trade, jiggle, crouch, tank up to 1000 HP
+- Play as Reyna, Iso or Raze
+- Build your own cover, ramps and boxes
 
 <p align="center">
-  <img src="docs/images/v1.3/studio-copycat.png" alt="Copycat bot with a recorded movement path, playback controls and options to save the run" width="100%">
+  <img src="docs/images/v1.5/creator-fracture.webp" width="100%">
 </p>
 
-<br>
+<p align="center">
+  <img src="docs/images/v1.5/creator-new.webp" width="100%">
+</p>
 
 ## Community Workshop
 
-Publish your drills straight from the Creator and play everyone else's. Sign in with
-Discord to publish, like drills and post scores. Every drill has a short share code and
-its own leaderboard, and uploads are checked by a moderator before they go public.
+Play what other people made, post your own.
 
-<br>
+- Log in with Discord to upload, like and get on the leaderboard
+- Every scenario has a code and its own leaderboard
+- Scenario of the Week and coach picks
+- Download scenarios and play them offline
 
-## Agents, skins and sights
+<p align="center">
+  <img src="docs/images/v1.5/workshop.webp" width="100%">
+</p>
 
-Press **N** in a round to play **Jett**, **Neon** or **Chamber**. Jett has her dash,
-Updraft and Blade Storm; Chamber has Headhunter and Tour de Force on top of your gun.
+## Agents and skins
+
+Hit **N** mid-round to switch to Jett, Neon or Chamber. Dash, updraft, Blade Storm, Headhunter, Tour de Force, all there.
+
+Skins in **Collection**: Champions, Kuronami, Primordium, RGX, Oni, Mystbloom and more,
+with their own sounds, finishers and knife inspects.
+
+<p align="center">
+  <img src="docs/images/v1.5/agents.webp" width="100%">
+</p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/v1.3/rifle-ads.png" alt="Aiming down the RGX Vandal's glowing sight on Sunset"></td>
-    <td width="50%"><img src="docs/images/v1.3/sniper-scope.png" alt="Two Sunset bots viewed through a sniper scope"></td>
-  </tr>
-  <tr>
-    <td>Animated aiming on rifles, SMGs and heavy weapons.</td>
-    <td>Sniper scopes for the Marshal, Outlaw and Operator.</td>
+    <td width="50%"><img src="docs/images/v1.5/skin-vandal.webp"></td>
+    <td width="50%"><img src="docs/images/v1.5/skin-melee.webp"></td>
   </tr>
 </table>
 
-Pick skins in the **Collection** tab: Champions, Kuronami, Primordium, RGX and Gaia
-Vandals, Recon, Helix and BlastX Phantoms, Arcane and Singularity Sheriffs, and a dozen
-melee skins with their own inspect animations. Skins bring their own firing sounds and
-kill effects, and every other gun gets a kill sound and banner too.
+## Settings
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/images/v1.3/gaia-white.png" alt="Gaia White Vandal"></td>
-    <td width="33%"><img src="docs/images/v1.3/blastx.png" alt="BlastX Phantom"></td>
-    <td width="33%"><img src="docs/images/v1.3/karambit.png" alt="Inspecting the Damascus Steel Karambit"></td>
-  </tr>
-  <tr>
-    <td>Gaia White Vandal</td>
-    <td>BlastX Phantom</td>
-    <td>Damascus Steel Karambit</td>
-  </tr>
-</table>
+- **Import from VALORANT:** sens, ADS/scope multipliers, crosshair, binds
+- **Coming from another game?** Sens converter for CS2, Apex, OW2, CoD, Destiny 2
+- **FPS:** match your monitor, uncapped or your own cap
+- **Languages:** English, 한국어, 日本語, 中文
+- **After the round:** hit rate, a per-shot error graph and a replay of the whole round
+- Everything's saved on your PC. Internet only needed for the Workshop.
 
-<br>
+## Run from source
 
-## Every shot counts
-
-Track score, time and hit rate while you play. The **shooting-error graph** shows a thin
-bar per shot: yellow for spray error and blue for movement error. After a round you can
-replay it on the map to see your route, the bots and every kill. Your training history
-keeps every run.
-
-<br>
-
-## Smooth
-
-The game runs on its own thread, separate from the menus, so frames stay steady. Turn on
-**Smooth aim** in Settings > Video for even smoother turning, and **Map culling** if your
-PC is on the slower side.
-
-<br>
-
-## Set it up like your game
-
-**Import your VALORANT settings**, including sensitivity, ADS and scope multipliers,
-crosshair and keybinds, with a preview, backup and Undo. Or use Sens tools to bring your
-sensitivity over from another game.
-
-Adjust resolution, stretched 4:3, render scale, viewmodel, weapon hand, flashes and
-enemy outlines. Crosshair changes apply immediately in a drill.
-
-<p align="center">
-  <img src="docs/images/sens-tools.png" alt="Sensitivity tools: eDPI, cm/360 and a converter from other games" width="420">
-</p>
-<p align="center">
-  <sub>Bring your sensitivity over from CS2, Apex, Overwatch 2, Call of Duty or Destiny 2.</sub>
-</p>
-
-- **Your frame rate.** Match display, Unlimited or a custom 30–1000 FPS cap, with an FPS counter.
-- **Fullscreen.** Starts fullscreen; F11 switches to a window and remembers your choice.
-- **Your data stays on your PC** in `%APPDATA%\AimTrainer`. Training works offline; only the Workshop needs internet.
-- **Backed up.** A backup is made at every start, and you can export to a folder whenever you like.
-
-<br>
-
-## Get it
-
-1. Download and run **[openVaim-Setup.exe](https://github.com/unkwsr/open-aim/releases/latest/download/openVaim-Setup.exe)** and pick where to install it.
-2. Import your VALORANT settings, or enter your sensitivity through **Sens tools**.
-3. Pick a drill, make your own in the Creator, or grab one from the Workshop.
-
-Requires Windows 10 or 11, any GPU with WebGL 2.
-The game runs a small local server on port 8000. If another program already uses that port,
-start openVaim with `--port=8001` (or any port from 1024 to 65535), for example by adding it
-to the end of the shortcut's **Target**. You can also set the `AIM_PORT` environment variable.
-Settings and training history are saved per port, so use the same port every time.
-The lobby's **Updates** button shows what's new when a release is available.
-Your settings and training data are kept when you update, including from AimTrainer 1.3.0.
-
-Read the full [1.4.0 changelog](CHANGELOG.md) for everything that's new.
-
-<br>
-
-## Run it from source
-
-You need [Node.js](https://nodejs.org) 20+ and the game files in `base/` and `app/site/`
+Need [Node.js](https://nodejs.org) 20+ and the game files in `base/` and `app/site/`
 (see [docs/game-files.md](docs/game-files.md)).
 
 ```bash
@@ -193,15 +179,22 @@ npm install
 npm start
 ```
 
-`npm run build` makes the installer. How it's put together: [docs/architecture.md](docs/architecture.md).
-Want to add a drill to the built-in list? See [docs/scenario-format.md](docs/scenario-format.md).
+`npm run build` makes the installer. More in [docs/architecture.md](docs/architecture.md)
+and [docs/scenario-format.md](docs/scenario-format.md).
 
-<br>
+Port 8000 taken? Start it with `--port=8001`.
+
+## About
+
+openVaim is a free, non-profit project made for the VALORANT community. Its only goal is to make
+VALORANT more fun for players who struggle with their aim, so they can get better at their own pace.
+
+openVaim is not affiliated with, endorsed or sponsored by Riot Games. VALORANT and all related names,
+maps and art belong to Riot Games.
 
 ---
 
 <sub>
 MIT licensed. Built with <a href="https://www.electronjs.org">Electron</a> and <a href="https://threejs.org">three.js</a>.
-A personal project for testing, not affiliated with or endorsed by Riot Games.
-VALORANT and its maps belong to Riot Games.
+Fan project, not affiliated with or endorsed by Riot Games. VALORANT and its maps belong to Riot Games.
 </sub>
