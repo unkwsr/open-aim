@@ -6,6 +6,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ffmpegPath } from '../skins/lib/skin-extras.cjs';
 import { classify } from '../upstream/rules.mjs';
 import { loadLock, upstreamDir } from '../upstream/lib.mjs';
 import { checkReleaseFiles, deploy, hash, metadata, readOptional } from './deploy.mjs';
@@ -93,7 +94,7 @@ function artifact(name) {
     return matches[0];
 }
 
-function duelAssets(add) {
+function devAssets(add, stage) {
     // The private channel carries only the generated runtime files this release uses.
     const root = process.env.AIMVAL_RELEASE_ASSETS || join(repo, 'assets-local');
     const registry = JSON.parse(readFileSync(join(repo, 'data/skins/registry.json'), 'utf8'));
@@ -107,15 +108,29 @@ function duelAssets(add) {
         for (const ext of ['bin', 'json']) required.push(`aim-skin3p/${variant.id}.${ext}`);
         required.push(`aim-ui/collection/vandal--${variant.id}.png`);
     }
-    for (const path of required) {
+    const kuronami = registry.skins.find(skin => skin.family === 'kuronami-vandal');
+    for (const variant of kuronami.variants) {
+        for (const ext of ['json', 'vfx.bin', 'vfx.json']) {
+            required.push(`aim-viewmodel/${variant.id}.${ext}`);
+        }
+    }
+    required.push('aim-viewmodel/kuronami-vandal-standard.bin', 'aim-viewmodel/kuronami-vandal-purple.bin');
+    const readData = path => JSON.parse(readFileSync(join(repo, 'data', path), 'utf8'));
+    const skies = Object.values(readData('map-skyboxes.json').maps).map(map => map.texture);
+    const ambience = new Set(Object.values(readData('map-ambience.json').maps)
+        .flatMap(map => map.clips.map(clip => clip.path)));
+    for (const path of [...required, ...skies, ...ambience]) {
         if (!existsSync(join(root, path))) throw new Error(`Missing Dev runtime asset: ${path}`);
     }
-    return Object.entries({
-        'aim-viewmodel': /^prelude-chaos-vandal[.-].*\.(bin|json|png)$/,
+
+    const files = Object.entries({
+        'aim-viewmodel': /^(prelude-chaos-vandal|kuronami-vandal)[.-].*\.(bin|json|png)$/,
         'aim-skin3p': /^prelude-chaos-vandal-.*\.(bin|json|png)$/,
         'aim-ui/collection': /^vandal--prelude-chaos-vandal-.*\.png$/,
         'media/prelude-chaos-vandal': /\.(wav|ogg|mp3|json)$/,
+        'media/kuronami-vandal': /\.(wav|ogg|mp3|json)$/,
         'ui/ads/demonstone': /\.png$/,
+        'ui/ads/kuronami-vandal': /\.png$/,
         'ui/hud': /\.png$/,
         'ui/killbanner': /\.png$/,
     }).flatMap(([directory, allowed]) =>
@@ -124,6 +139,15 @@ function duelAssets(add) {
             .map(entry => join(entry.parentPath, entry.name))
             .sort()
             .map(source => add('data/overrides/' + relative(root, source).split(sep).join('/'), source)));
+    for (const path of skies) files.push(add('data/overrides/' + path, join(root, path)));
+    const ffmpeg = ffmpegPath(dirname(root));
+    const vorbis = join(stage, 'ambience.ogg');
+    for (const path of ambience) {
+        execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error', '-y', '-i', join(root, path),
+            '-map_metadata', '-1', '-c:a', 'libvorbis', '-q:a', '5', '-fflags', '+bitexact', vorbis]);
+        files.push(add('data/overrides/' + path.replace(/\.wav$/, '.ogg'), vorbis));
+    }
+    return files;
 }
 
 function collect(stage, key, previousLauncher) {
@@ -162,7 +186,7 @@ function collect(stage, key, previousLauncher) {
     for (const path of git(repo, ['ls-files', '-z', '--', 'data']).split('\0').filter(Boolean)) {
         files.push(add(path, join(repo, path)));
     }
-    if (channel === 'dev' && !skipContent) files.push(...duelAssets(add));
+    if (channel === 'dev' && !skipContent) files.push(...devAssets(add, stage));
     const screens = 'game/screens/documents/';
     for (const path of git(repo, ['ls-files', '-z', '--', screens]).split('\0').filter(Boolean)) {
         files.push(add('data/ui/screens/' + path.slice(screens.length), join(repo, path)));

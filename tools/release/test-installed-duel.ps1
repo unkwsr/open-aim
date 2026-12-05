@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$run = Join-Path $repo "build/tmp/install-test/duel-$([guid]::NewGuid().ToString('N'))"
+$run = Join-Path $repo "build/tmp/install-test/duel-$([guid]::NewGuid().ToString('N').Substring(0, 12))"
 $site = Join-Path $run 'site'
 $upstream = Join-Path $repo '.upstream/open-aim'
 $mirror = Join-Path $run 'upstream'
@@ -9,7 +9,7 @@ $stack = $distribution = $null
 $clients = @()
 $environment = @{}
 foreach ($name in 'AIMVAL_INSTALL_DUEL_ROLE', 'AIMVAL_LOBBY_URL', 'AIMVAL_CONTENT', 'AIMVAL_ASSETS',
-        'AIMVAL_UPSTREAM', 'AIMVAL_PACK_ROOT', 'APPDATA') {
+        'AIMVAL_UPSTREAM', 'AIMVAL_PACK_ROOT', 'AIMVAL_AUDIO_TRACE', 'APPDATA') {
     $environment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
@@ -89,6 +89,11 @@ try {
                 }
             }
         }
+        foreach ($variant in 'standard', 'purple', 'white', 'black-red') {
+            if (!(Test-Path -LiteralPath (Join-Path $content "packs/viewmodels/kuronami-vandal-$variant.pack") -PathType Leaf)) {
+                throw "Installed importer did not build Kuronami ($variant)."
+            }
+        }
         foreach ($asset in 'ammo_icon.png', 'minimap_player.png', 'frames/bottom_outline.png',
                 'frames/score_backing.png') {
             $path = "data/overrides/ui/hud/$asset"
@@ -147,6 +152,7 @@ try {
     $client = $clients[0]
     $env:AIMVAL_UPSTREAM = Join-Path $client.Content 'upstream'
     $env:AIMVAL_PACK_ROOT = Join-Path $client.Content 'packs'
+    $env:AIMVAL_AUDIO_TRACE = '1'
     $solo = Join-Path $run 'solo-prelude.png'
     & $node (Join-Path $repo 'tools/game-guard.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked the installed Solo Duel.' }
@@ -162,6 +168,10 @@ try {
     } finally {
         if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
         $process.Dispose()
+    }
+    $soloLog = Join-Path (Split-Path -Parent $client.Exe) 'aimval.log'
+    if (!(Select-String -LiteralPath $soloLog -Pattern 'ambience map=ascent voices=[1-9][0-9]*$' -Quiet)) {
+        throw 'Installed Solo Duel did not start Ascent ambience.'
     }
     [pscustomobject]@{ Commit = $commit; Version = $manifest.version; Code = $clients[0].Code;
         Run = $run; Logs = $stack.Logs; Reports = @($clients.Report); Images = @($clients.Image) + $solo }

@@ -54,14 +54,14 @@ function vgmstreamPath() {
     path.join(path.resolve(__dirname, '../../..'), 'FModel/Output/.data/vgmstream-cli.exe');
 }
 
-function ffmpegPath() {
+function ffmpegPath(repo = path.resolve(__dirname, '../../..')) {
   if (process.env.AIMVAL_FFMPEG) return process.env.AIMVAL_FFMPEG;
   const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     if (dir && fs.existsSync(path.join(dir, exe))) return path.join(dir, exe);
   }
   // A sibling checkout that bundles ffmpeg, when one exists next to this repo.
-  return path.resolve(__dirname, '../../../../Upscaler/Upscaler/Tools', exe);
+  return path.resolve(repo, '../Upscaler/Upscaler/Tools', exe);
 }
 
 function decodeSounds(work) {
@@ -291,5 +291,5 @@ function importAttachment({ work, out, ids, attachment, upstream }) {
   return true;
 }
 
-module.exports = { importKillBanner, importSounds, importReticle, remapMaterials, importAttachment,
-  worldOf };
+module.exports = { ffmpegPath, importKillBanner, importSounds, importReticle, remapMaterials,
+  importAttachment, worldOf };

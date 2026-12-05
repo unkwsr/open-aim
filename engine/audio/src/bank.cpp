@@ -346,6 +346,9 @@ Bank::Bank(const std::filesystem::path& root)
                     }
                     if (score > best_score) {
                         auto path = resolve(candidate);
+                        if (!path && candidate.ends_with(".wav")) {
+                            path = resolve(candidate.substr(0, candidate.size() - 4) + ".ogg");
+                        }
                         if (!path) continue;
                         best_score = score;
                         resolved = std::move(path);
