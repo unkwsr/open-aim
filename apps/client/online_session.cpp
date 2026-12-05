@@ -636,6 +636,14 @@ av::net::PlayerState OnlineSession::predict(av::net::PlayerState state,
         predicted_shot_.reset();
         return state;
     }
+    if (const auto& duel = snapshot.duel) {
+        const bool active_post_kill = duel->phase == DuelPhase::death
+            || (duel->phase == DuelPhase::result && duel->result.reason == DuelEnd::elimination);
+        if (duel->phase != DuelPhase::freeze && duel->phase != DuelPhase::fight && !active_post_kill) {
+            predicted_shot_.reset();
+            return state;
+        }
+    }
     const bool frozen = snapshot.duel && snapshot.duel->phase == DuelPhase::freeze;
     loadout_.select(requested_slot(input.buttons));
     loadout_.aim(input.buttons);
@@ -858,7 +866,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     if (walk_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
     bool fired = false;
     for (int n = ticks_.advance(elapsed); n > 0; --n) {
-        const bool combat = round_ && (!duel || duel->phase == DuelPhase::fight);
+        const bool post_kill = duel && (duel->phase == DuelPhase::death
+            || (duel->phase == DuelPhase::result && duel->result.reason == DuelEnd::elimination));
+        const bool combat = round_ && !local_dead
+            && (!duel || duel->phase == DuelPhase::fight || post_kill);
         const auto zoom = player.ads_toggle ? desired_zoom_ : (pressed("ads") ? 1 : 0);
         if (zoom > 0) input.buttons |= aimButton;
         if (zoom == 2) input.buttons |= secondZoomButton;

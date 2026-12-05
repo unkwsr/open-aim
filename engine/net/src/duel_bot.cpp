@@ -189,6 +189,10 @@ sim::PlayerInput DuelBot::input(const Client& client, Tick now,
                 move_toward(input, goal - self.position, aim_.yaw);
             }
         }
+    } else if ((duel.phase == DuelPhase::death
+                || (duel.phase == DuelPhase::result && duel.result.reason == DuelEnd::elimination))
+               && client.predicted().weapon.health > 0) {
+        input.moveAxes = {127, 0};
     }
     input.yaw = static_cast<std::uint16_t>(std::lround(aim_.yaw * units));
     input.pitch = static_cast<std::int16_t>(std::lround(std::clamp(aim_.pitch, -pi / 2, pi / 2)

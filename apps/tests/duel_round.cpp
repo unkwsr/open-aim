@@ -1323,3 +1323,66 @@ TEST_CASE("All 143 draft duel scenes pass C++ spawn validation" * doctest::skip(
     CHECK(total == 143);
     CHECK(passed > 0);
 }
+
+TEST_CASE("Duel survivor keeps moving through death and result until next freeze")
+{
+    using enum net::DuelPhase;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("one", 0), Scenes::scene("two", 6)}));
+    f.start();
+    f.at(1);
+    REQUIRE(f.state().phase == freeze);
+    const double round1X = f.players[0].movement.position.x;
+    const double expectedRound2X = round1X < 3.0 ? 6.0 : 0.0;
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == fight);
+
+    // Aim seat 0 at seat 1 and keep firing until seat 1 dies.
+    const auto delta = f.players[1].movement.position - f.players[0].movement.position;
+    const double yaw = std::atan2(-delta.x, -delta.z);
+    const std::uint16_t yawUnits = static_cast<std::uint16_t>(
+        std::lround(yaw * 65536.0 / (2.0 * std::numbers::pi)));
+    f.moves[0].input.yaw = yawUnits;
+    for (int attempt = 0; attempt < 200 && f.state().phase == fight; ++attempt) {
+        f.at(f.tick + 1);
+        if (f.state().phase != fight) break;
+        f.moves[0].input.shotCount = 1;
+        f.room->fire(f.moves[0], {}, f.room->hitboxes(f.players));
+        f.moves[0].input.shotCount = 0;
+        f.room->finish_tick();
+    }
+    REQUIRE(f.state().phase == death);
+    REQUIRE(f.state().result.reason == net::DuelEnd::elimination);
+    REQUIRE(f.state().result.winner == 1);
+
+    // Seat 0 holds forward and seat 1 also tries to hold forward; only seat 0 moves.
+    f.moves[0].input.moveAxes = {127, 0};
+    f.moves[1].input.moveAxes = {127, 0};
+    const auto victimPosAtDeath = f.players[1].movement.position;
+    auto prevSurvivorPos = f.players[0].movement.position;
+
+    bool sawDeathMove = false;
+    bool sawResultMove = false;
+    while (f.state().phase == death || f.state().phase == result) {
+        const auto beforePhase = f.state().phase;
+        f.at(f.tick + 1);
+        if (f.state().phase != death && f.state().phase != result) break;
+        f.moves[0].input.shotCount = 1;
+        CHECK(f.room->fire(f.moves[0], {}, f.room->hitboxes(f.players)) == 0);
+        f.moves[0].input.shotCount = 0;
+        f.room->finish_tick();
+
+        CHECK(f.players[1].movement.position == victimPosAtDeath);
+        const double stepDist = glm::length(f.players[0].movement.position - prevSurvivorPos);
+        if (beforePhase == death && stepDist > 0.0) sawDeathMove = true;
+        if (f.state().phase == result && stepDist > 0.0) sawResultMove = true;
+        prevSurvivorPos = f.players[0].movement.position;
+    }
+    CHECK(sawDeathMove);
+    CHECK(sawResultMove);
+    REQUIRE(f.state().phase == freeze);
+    REQUIRE(f.state().round == 2);
+    // Both players reset to the new scene's spawns.
+    CHECK(f.players[0].movement.position.x == doctest::Approx(expectedRound2X).epsilon(0.05));
+    CHECK(f.players[1].movement.position.x == doctest::Approx(expectedRound2X).epsilon(0.05));
+}

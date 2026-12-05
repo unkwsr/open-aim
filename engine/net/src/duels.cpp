@@ -166,14 +166,15 @@ public:
         }
         for (std::size_t i = 0; i < players_.size(); ++i) {
             auto& p = players_[i];
-            if (state_.phase == freeze || state_.phase == fight) prepare_weapon(i);
+            const bool postKill = survivor_active() && health_[i] > 0;
+            if (state_.phase == freeze || state_.phase == fight || postKill) prepare_weapon(i);
             if (state_.phase == DuelPhase::freeze) {
                 const auto& input = moves[i].input;
                 constexpr double radians = 2 * std::numbers::pi / 65536;
                 p.movement.view = {input.yaw * radians,
                                    std::clamp(input.pitch * radians, -std::numbers::pi / 2,
                                               std::numbers::pi / 2)};
-            } else if (state_.phase == DuelPhase::fight) {
+            } else if (state_.phase == DuelPhase::fight || postKill) {
                 previousVelocity_[i] = p.movement.velocity;
                 move_player(i);
             }
@@ -191,7 +192,8 @@ public:
 
     bool continuing_burst(std::size_t i) const override
     {
-        if (!players_[i].id || state_.phase != fight) return false;
+        if (!players_[i].id) return false;
+        if (state_.phase != fight && !(survivor_active() && health_[i] > 0)) return false;
         const auto& gun = loadouts_[i].gun();
         return gun.zoomLevel > 0 && gun.burstRemaining > 0;
     }
@@ -212,12 +214,29 @@ public:
 
     std::uint64_t fire(const PlayerMove& shooter, sim::ShotInput, const Hitboxes& targets) override
     {
-        if (state_.phase != DuelPhase::fight) return 0;
+        const bool postKill = survivor_active();
+        if (state_.phase != DuelPhase::fight && !postKill) return 0;
         const std::size_t i = shooter.id == players_[0].id ? 0 : 1;
         if (!shooter.id || fired_[i] || shooter.id != players_[i].id || health_[i] <= 0) return 0;
         fired_[i] = true;
         const auto shot = advance_weapon(i, true);
         if (!shot) return 0;
+        if (postKill) {
+            const auto resolved = sim::resolve_weapon_shot(map_.movement->projectiles, rules_->weapons,
+                                                           loadouts_[i].weapon(), *shot, {});
+            const auto shotId = combat_shot_id(now_);
+            for (const auto& pellet : resolved.pellets) {
+                ShotEvent trace{shotId, static_cast<std::uint8_t>(i),
+                    static_cast<std::uint8_t>(loadouts_[i].active() + 1), event_point(pellet.origin),
+                    event_point(pellet.direction)};
+                if (pellet.first) {
+                    trace.impact = event_point(pellet.first->point);
+                    trace.contact = true;
+                }
+                events_.emplace_back(trace);
+            }
+            return 0;
+        }
         const bool firstShot = !shotStats_[i].fired;
         if (firstShot) {
             shotStats_[i].fired = true;
@@ -283,12 +302,13 @@ public:
 
     void finish_tick() override
     {
-        if (state_.phase != fight && state_.phase != freeze) return;
+        const bool postKill = survivor_active();
+        if (state_.phase != fight && state_.phase != freeze && !postKill) return;
         std::array<bool, roomCapacity> dead{}, lethalHit{}, headshots{};
         for (std::size_t i = 0; i < players_.size(); ++i) {
             if (!players_[i].id || health_[i] <= 0) continue;
             if (!fired_[i]) static_cast<void>(advance_weapon(i, false));
-            if (state_.phase == freeze) continue;
+            if (state_.phase != fight) continue;
             for (const auto& hit : pendingHits_[i]) {
                 const auto absorbed = health_[i] > 0
                     ? std::min(armor_[i], hit.damage * rules_->absorption) : 0;
@@ -310,6 +330,7 @@ public:
             dead[i] = lethalHit[i] || players_[i].movement.inKillVolume;
             if (dead[i]) health_[i] = 0;
         }
+        if (state_.phase != fight) return;
         for (std::size_t victim = 0; victim < players_.size(); ++victim) {
             if (!dead[victim]) continue;
             if (freePlay_) respawnAt_[victim] = now_ + sceneTransition;
@@ -456,6 +477,12 @@ public:
     }
 
 private:
+    bool survivor_active() const
+    {
+        return state_.phase == death
+            || (state_.phase == result && state_.result.reason == DuelEnd::elimination);
+    }
+
     bool transition(DuelPhase next)
     {
         if (!(transitions[static_cast<std::size_t>(state_.phase)] & phase_bit(next))) return false;

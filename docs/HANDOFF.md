@@ -42,6 +42,12 @@
 - Captures: `build/validation/connecting/connecting-copy.png` and `flow-ready.png`. The generic `capture-menus.ps1` PrintWindow returned white for this D3D screen; the inspected capture used CopyFromScreen with a nonactivating raise.
 - Audio research: `docs/AUDIO_LOAD_SPAWN.md`, extracted clips in `assets-local/media/audio/match-flow/`. `Set_State_Music_Spawn_Into_Map` media 468014303 starts with the loudest transient, the likely first-spawn sci-fi noise.
 
+## H5 survivor movement after Duel kill on 2026-12-04
+
+- `DuelRoom::step`, `fire`, `finish_tick` and `continuing_burst` (`engine/net/src/duels.cpp`) now keep the living player moving, looking, switching weapons, reloading and firing tracers (with no hit or damage processing) through `death` and post-elimination `result`. The dead player stays still, and `timeout`, `skipped` and `paused` keep their existing freeze behavior.
+- `OnlineSession::predict` and `OnlineSession::step` (`apps/client/online_session.cpp`) match server movement and weapon gating across every `DuelPhase`, so client prediction agrees with the server until the next `freeze` spawn. `DuelBot::input` (`engine/net/src/duel_bot.cpp`) keeps moving while alive after an elimination.
+- Checks: Debug `duel_round.cpp` (29 test cases, 4855 assertions, including `Duel survivor keeps moving through death and result until next freeze`), `tools/check.ps1 -Fast`, Release `tools/server/smoke-duel.mjs` (PvP and Solo, 2 rounds each), and a two-client loopback Solo Duel capture sequence at `0.2 s`, `0.6 s` and `1.0 s` into the death camera (`build/validation/h5/death-0.png`, `death-1.png`, `death.png`) showing the KAY/O survivor walking forward during the victim's death camera.
+
 ## Next action
 
 Overnight run: follow [OVERNIGHT_2026-12-03.md](OVERNIGHT_2026-12-03.md), its run list and its audit gate. It orders [DUELS_POLISH.md](DUELS_POLISH.md) items D1 to D14 behind the contracts A1 to A4 and adds the main menu Duels panel (M1), Network RTT (M2) and VALORANT coexistence (V1). Publishing Dev and deploying the lobby service (D1) still need Ryan's go.

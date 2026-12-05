@@ -600,13 +600,28 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (match_overlay_visible) {
             menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
         }
-        if (options.death_shot && !death_captured && frame.death_age &&
-            *frame.death_age >= options.weapon_view.seconds) {
-            auto temporary = *options.death_shot;
-            temporary += L".tmp";
-            save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
-            std::filesystem::rename(temporary, *options.death_shot);
-            death_captured = true;
+        if (options.death_shot && !death_captured && frame.death_age) {
+            if (std::getenv("AIMVAL_TEST_DEATH_SEQ")) {
+                static int seq_index = 0;
+                constexpr std::array<double, 2> seq_ages{0.2, 0.6};
+                if (seq_index < 2 && *frame.death_age >= seq_ages[seq_index]) {
+                    auto seq_path = *options.death_shot;
+                    seq_path.replace_filename(seq_path.stem().wstring() + L"-" +
+                        std::to_wstring(seq_index) + seq_path.extension().wstring());
+                    auto temporary = seq_path;
+                    temporary += L".tmp";
+                    save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
+                    std::filesystem::rename(temporary, seq_path);
+                    ++seq_index;
+                }
+            }
+            if (*frame.death_age >= options.weapon_view.seconds) {
+                auto temporary = *options.death_shot;
+                temporary += L".tmp";
+                save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
+                std::filesystem::rename(temporary, *options.death_shot);
+                death_captured = true;
+            }
         }
         if (solo && options.output && !captured && frame.room_ready && frame.network_stats.rtt_ms) {
             if (!capture_started) capture_started = frame.drill_seconds;
