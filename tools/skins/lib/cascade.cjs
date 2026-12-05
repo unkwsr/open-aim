@@ -99,7 +99,10 @@ function emitters(document) {
           count: burst.Count, time: burst.Time
         })),
         peak: lod.Properties?.PeakActiveParticles,
-        modules: [...modules.keys()]
+        modules: [...modules.keys()],
+        // Enabled module properties by short type name, for translators that need more than the
+        // summary fields above.
+        props: Object.fromEntries(modules)
       });
     }
   }

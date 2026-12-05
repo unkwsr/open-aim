@@ -1,7 +1,8 @@
 'use strict';
 // Packs a skin's effect textures and static mesh particles into the per-chroma files the
 // viewmodel loader reads. `textures` maps pack names to { file, channel } where channel is
-// 'r' (red mask), 'a' (alpha mask), 'ar' (alpha and emission detail) or 'rgb' (color).
+// 'r' (red mask), 'a' (alpha mask), 'ar' (alpha and emission detail), 'rg' (distortion) or 'rgb'
+// (color).
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -49,6 +50,8 @@ function convert(file, channel) {
   for (let i = 0; i < rgba.length; i += 4) {
     if (channel === 'ar') {
       rgba.set([png.rgba[i + 3], png.rgba[i], 0, 255], i);
+    } else if (channel === 'rg') {
+      rgba.set([png.rgba[i], png.rgba[i + 1], 0, 255], i);
     } else if (channel === 'a') {
       const alpha = png.rgba[i + 3];
       rgba.set([alpha, alpha, alpha, 255], i);

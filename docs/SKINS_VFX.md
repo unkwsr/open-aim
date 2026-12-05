@@ -71,6 +71,21 @@ Renderer requirements this adds (planned in M2 and M4):
 - Emissive texture and parameter slots in the standard material, driven by `material` effects.
 - GPU particle buffers with a per-frame budget so effects never cost more than a fixed slice of frame time (measured in the dev overlay).
 
+## Effect translator (`tools/skins/fx-translate.cjs`)
+
+Builds a first `<family>.vfx.json` straight from the extracted Cascade systems, FXC event sets and material instances, so step 3 below starts from game data instead of a blank file. Usage is in the file header. Output goes to `<work>/fx/` unless `--descriptor` is given, so a hand descriptor in `data/skins` is never overwritten. `--report` lists the material parameters it could not map.
+
+Rules it applies, checked against `data/skins/prelude-chaos-vandal.vfx.json` (2026-12-04, Prelude to Chaos only, so treat them as provisional on other skins):
+
+- `MuzzlePoint` attach names become the `Muzzle` bone; the Vandal rig has no `MuzzlePoint`.
+- Mesh rotation is `MeshRotation` turns times 360 plus the `TypeDataMesh` `RollPitchYawRange` table in degrees.
+- Disabled modules (`bEnabled: false`) are skipped.
+- LUT, iridescence and normal map textures never become opacity layers.
+- Sprite orientation: angle is the mean `StartRotation` times 2 pi. For a `ROTATE_X` lock the on-axis vector is `[cos, -sin]`, for `ROTATE_Z` it is `[-sin, cos]`. The pivot component along that axis, signed, is the forward offset. An offset of 0.45 or more makes a `beam` with pivot `0.5 - offset`, otherwise a sprite with that pivot. Facing locks (`NEGATIVE_X` and similar) stay camera facing.
+- `SizeMultiplyLife` first key scales the start size.
+
+The cosmetic idle clip (`*_IdleAdd_Cosmetic`) supplies orb bob and turbine spin. The importer finds the moving bones from the key spans instead of a fixed list; IdleAdd scale keys of 2.0 are dropped.
+
 ## Workflow for one skin
 
 1. Pick an upstream skin that has VFX in the real game (upstream ships emissive textures for some, see `docs/parity/INVENTORY.md`).

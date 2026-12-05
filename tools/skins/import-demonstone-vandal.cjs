@@ -333,7 +333,17 @@ function buildViewmodels(report) {
   const idleAdd = clip('GN_Core_AK_DemonStone_IdleAdd_Cosmetic');
   const n = skeleton.names.length;
   const idle = new Float32Array(idleAdd.spec.frames * n * 10);
-  const animated = new Set(['DS_Orb', 'DS_Turbine_Inner']);
+  // The bones that move in IdleAdd (orb bob, turbine spin), found from the keys themselves.
+  const animated = new Set();
+  for (let i = 0; i < n; i++) {
+    const first = idleAdd.data.subarray(i * 10, i * 10 + 7);
+    for (let f = 1; f < idleAdd.spec.frames && !animated.has(skeleton.names[i]); f++) {
+      const at = f * n * 10 + i * 10;
+      if (first.some((v, k) => Math.abs(idleAdd.data[at + k] - v) > 1e-4)) animated.add(skeleton.names[i]);
+    }
+  }
+  console.log('idle cosmetic bones: ' + [...animated].join(', '));
+  assert(animated.size > 0, 'IdleAdd moves no bone');
   for (let f = 0; f < idleAdd.spec.frames; f++) {
     for (let i = 0; i < n; i++) {
       const from = animated.has(skeleton.names[i]) ? idleAdd.data : idlePose.data;
