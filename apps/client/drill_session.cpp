@@ -3,6 +3,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "crouch_toggle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -350,6 +351,7 @@ void DrillSession::resume()
     held_.reset();
     click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
     ads_held_ = false;
+    crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
     intent_.zoom = 0;
@@ -418,6 +420,16 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     };
     const auto& gun = round_.weapon_state();
     const auto& definition = weapon();
+    // port: openVaim 1.5.0 (crouchToggle) the toggle setting flips on each rising edge;
+    // with it off the crouch key simply follows the held state.
+    if (player.crouch_toggle) {
+        intent_.movement.crouch = crouch_toggle_step(true, pressed("crouch"),
+                                                      crouch_last_pressed_, crouch_toggled_);
+    } else {
+        crouch_last_pressed_ = pressed("crouch");
+        crouch_toggled_ = false;
+        intent_.movement.crouch = crouch_last_pressed_;
+    }
     if (player.ads_toggle) {
         ads_held_ = false;
         if (ads_down && !definition.levels.empty()) {

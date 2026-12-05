@@ -128,6 +128,12 @@ void Menus::settings_page(double fov, bool reflex_available)
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Keybinds", nullptr, tab(1))) {
+            int crouch_mode = settings_.crouch_toggle ? 0 : 1;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Crouch mode", &crouch_mode, "Toggle\0Hold\0")) {
+                settings_.crouch_toggle = crouch_mode == 0;
+                changed = true;
+            }
             keybinds();
             ImGui::EndTabItem();
         }
