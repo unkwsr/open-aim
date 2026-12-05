@@ -767,6 +767,19 @@ SessionPresentation DrillSession::presentation() const
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)
         : static_cast<int>(r.result().expired);
+    const auto player_portrait = portrait_for_agent(
+        av.agent == av::sim::AgentId::none ? av::sim::AgentId::jett : av.agent);
+    h.ally_portraits.push_back({player_portrait, !r.result().playerDied && r.health() > 0.0});
+    const int alive_bots = static_cast<int>(
+        std::ranges::count_if(r.bots(), &av::sim::DrillBot::alive));
+    const bool has_bots = !r.bots().empty();
+    const bool unlimited_spawns = !r.result().targetsTotal.has_value();
+    const bool any_target_remains = !r.result().complete &&
+        (!r.result().targetsTotal || (r.result().kills + r.result().expired) < *r.result().targetsTotal);
+    const int enemy_count = drill_enemy_portrait_count(
+        alive_bots, has_bots, unlimited_spawns, any_target_remains);
+    h.enemy_portraits.assign(static_cast<std::size_t>(enemy_count),
+                             {HudPortraitKind::bot, true});
     h.agent = av.agent;
     h.abilities_enabled = av.enabled;
     if (av.agent == av::sim::AgentId::jett) {

@@ -1287,6 +1287,7 @@ SessionPresentation OnlineSession::presentation(
     h.timer_seconds = snapshot.tick * av::sim::tick_seconds;
     if (snapshot.duel) {
         const auto& duel = *snapshot.duel;
+        h.show_scores = true;
         h.left_score = duel.score[duel.slot];
         h.right_score = duel.score[1 - duel.slot];
         h.timer_seconds = duel.deadline > snapshot.tick
@@ -1300,6 +1301,23 @@ SessionPresentation OnlineSession::presentation(
                                 static_cast<float>(age), false});
             h.pulses.push_back({duel.enemyPulse[0] / 1000.f, duel.enemyPulse[1] / 1000.f,
                                 6.0f, static_cast<float>(age), true});
+        }
+    }
+    const auto self = std::ranges::find(snapshot.players, client_.id(), &av::net::PlayerState::id);
+    if (self != snapshot.players.end()) {
+        const auto seat = static_cast<std::size_t>(self - snapshot.players.begin());
+        const bool self_alive = !dead_since_[seat] && self->weapon.health > 0;
+        const auto self_kind = h.agent != av::sim::AgentId::none
+            ? portrait_for_agent(h.agent)
+            : HudPortraitKind::kayo;
+        h.ally_portraits.push_back({self_kind, self_alive});
+        for (std::size_t i = 0; i < snapshot.players.size(); ++i) {
+            const auto& p = snapshot.players[i];
+            if (p.id == 0 || p.id == client_.id()) {
+                continue;
+            }
+            const bool enemy_alive = !dead_since_[i] && p.weapon.health > 0;
+            h.enemy_portraits.push_back({HudPortraitKind::kayo, enemy_alive});
         }
     }
     if (remote && enemy_visible_on_minimap_) {

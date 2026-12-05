@@ -46,7 +46,8 @@ try {
         'UI/Screens/InGame/HUD/Minimap/Assets/TX_Minimap_backing3|' +
         'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight|' +
         'UI/Screens/Shared/Icons/Armor/TX_UI_HUD_Shield_ChannelPack|' +
-        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_(endpoint_top|socrebg)|TX_ammo_health_container|TX_top_ornamate_TRGA)'
+        'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_(endpoint_top|socrebg)|TX_ammo_health_container|TX_top_ornamate_TRGA|TX_Healthbar)|' +
+        'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_(Wushu|Neon|Chamber|Grenadier|Bot)'
     Push-Location -LiteralPath $bin
     try {
         & $exe export $pattern $work ue
@@ -95,6 +96,7 @@ try {
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_bottomhud_seperator.png' (Join-Path $frames 'bottom_separator.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_hud_bottom_backing.png' (Join-Path $frames 'bottom_backing.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_top_ornamate_TRGA.png' (Join-Path $frames 'top_ornament.png')
+    & $copy 'UI/InGame/HUD/Shared/Textures/TX_Healthbar.png' (Join-Path $frames 'healthbar.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_character_container_endpoint_top.png' (Join-Path $frames 'top_endpoint.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_character_container_socrebg.png' (Join-Path $frames 'score_backing.png')
     & $copy 'UI/InGame/HUD/Shared/Textures/TX_ammo_health_container.png' (Join-Path $frames 'timer_side.png')
@@ -138,6 +140,14 @@ try {
             & $copy "UI/InGame/HUD/Shared/Textures/AbilityCharges/TX_UI_AbilityCharge${n}_${k}.png" (Join-Path $frames "charge_${n}_${k}.png")
         }
     }
+
+    $portraits = Join-Path $dst 'portraits'
+    [void](New-Item -ItemType Directory -Path $portraits -Force)
+    & $copy 'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_Wushu.png'     (Join-Path $portraits 'jett.png')
+    & $copy 'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_Neon.png'      (Join-Path $portraits 'neon.png')
+    & $copy 'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_Chamber.png'   (Join-Path $portraits 'chamber.png')
+    & $copy 'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_Grenadier.png' (Join-Path $portraits 'kayo.png')
+    & $copy 'UI/Shared/Icons/Character/Thumbnails/TX_Character_Thumb_Bot.png'       (Join-Path $portraits 'bot.png')
 
     Remove-Item -LiteralPath $work -Recurse -Force
 } finally {

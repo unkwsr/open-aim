@@ -275,6 +275,20 @@ TEST_CASE("Ingame HUD ability bar uses the scaled bottom-center anchors")
     CHECK(legacy.key_cy == 1031.f);
 }
 
+TEST_CASE("H4 drill enemy portrait count rule")
+{
+    CHECK(drill_enemy_portrait_count(8, true, false, true) == 5);
+    CHECK(drill_enemy_portrait_count(6, true, false, true) == 5);
+    CHECK(drill_enemy_portrait_count(5, true, false, true) == 5);
+    CHECK(drill_enemy_portrait_count(4, true, false, true) == 4);
+    CHECK(drill_enemy_portrait_count(1, true, false, true) == 1);
+    CHECK(drill_enemy_portrait_count(0, true, false, false) == 0);
+    CHECK(drill_enemy_portrait_count(0, false, false, true) == 5);
+    CHECK(drill_enemy_portrait_count(0, false, false, false) == 0);
+    CHECK(drill_enemy_portrait_count(2, true, true, true) == 5);
+    CHECK(drill_enemy_portrait_count(0, true, true, false) == 0);
+}
+
 TEST_CASE("D8 combat report from a scripted Duel exchange")
 {
     const std::filesystem::path root = AV_TEST_SOURCE_ROOT;

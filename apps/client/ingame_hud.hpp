@@ -4,6 +4,8 @@
 #include "av/sim/abilities.hpp"
 
 #include <array>
+#include <algorithm>
+#include <cstdint>
 #include <d3d11.h>
 #include <filesystem>
 #include <optional>
@@ -39,6 +41,36 @@ struct AbilitySlotHud {
     bool primed{};
     std::string key{"C"};
 };
+
+enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot };
+
+struct HudPortrait {
+    HudPortraitKind kind{HudPortraitKind::none};
+    bool alive{true};
+};
+
+[[nodiscard]] constexpr HudPortraitKind portrait_for_agent(av::sim::AgentId agent) noexcept
+{
+    switch (agent) {
+    case av::sim::AgentId::jett: return HudPortraitKind::jett;
+    case av::sim::AgentId::neon: return HudPortraitKind::neon;
+    case av::sim::AgentId::chamber: return HudPortraitKind::chamber;
+    case av::sim::AgentId::none: return HudPortraitKind::none;
+    }
+    return HudPortraitKind::none;
+}
+
+[[nodiscard]] constexpr int drill_enemy_portrait_count(
+    int alive_bots, bool has_bots, bool unlimited_spawns, bool any_target_remains) noexcept
+{
+    if (!any_target_remains) {
+        return 0;
+    }
+    if (!has_bots || unlimited_spawns) {
+        return 5;
+    }
+    return std::clamp(alive_bots, 0, 5);
+}
 
 struct AbilityBarLayout {
     float row_left;
@@ -95,6 +127,8 @@ struct IngameHudData {
     int left_score{};
     int right_score{};
     bool show_scores{};
+    std::vector<HudPortrait> ally_portraits;
+    std::vector<HudPortrait> enemy_portraits;
 
     av::sim::AgentId agent{av::sim::AgentId::none};
     bool abilities_enabled{};
@@ -170,7 +204,10 @@ private:
     Sprite timer_center_;
     Sprite armor_shield_outline_;
     Sprite armor_shield_fill_;
+    Sprite healthbar_;
     Sprite armor_icon_;
+    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot.
+    std::array<Sprite, 5> portraits_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
     // Indexed by [agent: 0=jett, 1=neon, 2=chamber][slot: 0=C, 1=Q, 2=E, 3=X].

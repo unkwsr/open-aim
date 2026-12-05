@@ -304,7 +304,15 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/timer_center.png", timer_center_);
     (void)load_sprite("ui/hud/frames/armor_shield_outline.png", armor_shield_outline_);
     (void)load_sprite("ui/hud/frames/armor_shield_fill.png", armor_shield_fill_);
+    (void)load_sprite("ui/hud/frames/healthbar.png", healthbar_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
+    static constexpr std::array<const char*, 5> portrait_names{
+        "jett", "neon", "chamber", "kayo", "bot"};
+    for (std::size_t i = 0; i < portrait_names.size(); ++i) {
+        (void)load_sprite(
+            std::format("ui/hud/portraits/{}.png", portrait_names[i]),
+            portraits_[i]);
+    }
     for (int n = 1; n <= 4; ++n) {
         for (int k = 1; k <= n; ++k) {
             (void)load_sprite(
@@ -516,34 +524,90 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                     width, height, {0.90f, 0.93f, 0.95f, 0.86f}, 0.f, true);
     }
 
-    // Top-center timer plate, score plates, ornaments, and the thin wing lines.
-    const float top_line_y = 17.f * scale;
-    const float wing_len = 441.f * scale;
-    draw_sprite(ctx, top_ornament_, {cx - 210.f * scale, -6.f * scale, 128.f * scale, 128.f * scale},
+    // Top-center timer plate, team score boxes, team portrait bars, ornaments, and wing lines.
+    const float top_y0 = 15.0f * scale;
+    const float top_line_y = top_y0 + 2.2f * scale;
+    const float wing_len = 445.0f * scale;
+    draw_sprite(ctx, top_ornament_, {cx - 128.0f * scale, top_y0, 128.0f * scale, 128.0f * scale},
                 width, height, {0.92f, 0.94f, 0.96f, 0.34f}, 0.f, false);
-    draw_sprite(ctx, top_ornament_, {cx + 82.f * scale, -6.f * scale, 128.f * scale, 128.f * scale},
+    draw_sprite(ctx, top_ornament_, {cx, top_y0, 128.0f * scale, 128.0f * scale},
                 width, height, {0.92f, 0.94f, 0.96f, 0.34f}, 0.f, true);
     draw_sprite(ctx, bottom_separator_,
-                {cx - 150.f * scale - wing_len, top_line_y, wing_len, 1.1f * scale},
+                {cx - 128.0f * scale - wing_len, top_line_y, wing_len, 1.1f * scale},
                 width, height, {0.96f, 0.97f, 0.98f, 0.50f});
     draw_sprite(ctx, bottom_separator_,
-                {cx + 150.f * scale, top_line_y, wing_len, 1.1f * scale},
+                {cx + 128.0f * scale, top_line_y, wing_len, 1.1f * scale},
                 width, height, {0.96f, 0.97f, 0.98f, 0.50f});
     draw_sprite(ctx, bottom_separator_,
-                {cx - 591.f * scale - 6.f * scale, top_line_y, 6.f * scale, 2.4f * scale},
+                {cx - 573.0f * scale, top_line_y, 6.0f * scale, 2.2f * scale},
                 width, height, {0.96f, 0.97f, 0.98f, 0.72f});
     draw_sprite(ctx, bottom_separator_,
-                {cx + 591.f * scale, top_line_y, 6.f * scale, 2.4f * scale},
+                {cx + 567.0f * scale, top_line_y, 6.0f * scale, 2.2f * scale},
                 width, height, {0.96f, 0.97f, 0.98f, 0.72f});
 
-    draw_sprite(ctx, timer_center_, {cx - 62.f * scale, 18.f * scale, 124.f * scale, 45.f * scale},
+    const float timer_y = 20.0f * scale;
+    const float timer_h = 44.5f * scale;
+    const float bar_h = 38.0f * scale;
+    const float bar_y = timer_y + (timer_h - bar_h) * 0.5f;
+    draw_sprite(ctx, timer_center_, {cx - 62.0f * scale, timer_y, 124.0f * scale, timer_h},
                 width, height, {0.55f, 0.57f, 0.58f, 0.55f});
+
+    static constexpr std::array<float, 4> score_tint{0.55f, 0.58f, 0.60f, 0.35f};
+    static constexpr std::array<float, 4> ally_tint{0.337f, 0.910f, 0.722f, 0.38f};
+    static constexpr std::array<float, 4> enemy_tint{1.0f, 0.275f, 0.333f, 0.38f};
     if (data.show_scores) {
-        draw_sprite(ctx, score_backing_, {cx - 112.f * scale - 44.f * scale, 21.f * scale, 88.f * scale, 38.f * scale},
-                    width, height, {0.55f, 0.58f, 0.60f, 0.30f}, 0.f, false);
-        draw_sprite(ctx, score_backing_, {cx + 112.f * scale - 44.f * scale, 21.f * scale, 88.f * scale, 38.f * scale},
-                    width, height, {0.55f, 0.58f, 0.60f, 0.30f}, 0.f, true);
+        draw_sprite(ctx, score_backing_, {cx - 189.0f * scale, bar_y, 88.0f * scale, bar_h},
+                    width, height, score_tint, 0.f, false);
+        draw_sprite(ctx, score_backing_, {cx + 101.0f * scale, bar_y, 88.0f * scale, bar_h},
+                    width, height, score_tint, 0.f, true);
     }
+
+    const float bar_inner_x = 205.0f * scale;
+    const float bar_center_w = 336.0f * scale;
+    const float endcap_w = 32.0f * scale;
+    // Left (ally) team bar.
+    draw_sprite(ctx, top_endpoint_, {cx - bar_inner_x, bar_y, endcap_w, bar_h},
+                width, height, ally_tint, 0.f, true);
+    draw_sprite(ctx, bottom_separator_, {cx - bar_inner_x - bar_center_w, bar_y, bar_center_w, bar_h},
+                width, height, ally_tint);
+    draw_sprite(ctx, top_endpoint_, {cx - bar_inner_x - bar_center_w - endcap_w, bar_y, endcap_w, bar_h},
+                width, height, ally_tint, 0.f, false);
+    // Right (enemy) team bar.
+    draw_sprite(ctx, top_endpoint_, {cx + bar_inner_x - endcap_w, bar_y, endcap_w, bar_h},
+                width, height, enemy_tint, 0.f, false);
+    draw_sprite(ctx, bottom_separator_, {cx + bar_inner_x, bar_y, bar_center_w, bar_h},
+                width, height, enemy_tint);
+    draw_sprite(ctx, top_endpoint_, {cx + bar_inner_x + bar_center_w, bar_y, endcap_w, bar_h},
+                width, height, enemy_tint, 0.f, true);
+
+    const auto draw_team_portraits = [&](const std::vector<HudPortrait>& list, float dir) {
+        const float slot_pitch = (336.0f / 5.0f) * scale;
+        const float portrait_size = 34.0f * scale;
+        const float status_w = 34.0f * scale;
+        const float status_h = 3.5f * scale;
+        const std::size_t count = std::min<std::size_t>(list.size(), 5);
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& p = list[i];
+            const float slot_cx = cx + dir * (bar_inner_x + (static_cast<float>(i) + 0.5f) * slot_pitch);
+            const auto idx = static_cast<int>(p.kind);
+            if (idx >= 1 && idx <= 5) {
+                const std::array<float, 4> ptint = p.alive
+                    ? std::array<float, 4>{1.0f, 1.0f, 1.0f, 1.0f}
+                    : std::array<float, 4>{0.42f, 0.44f, 0.48f, 0.55f};
+                draw_sprite(ctx, portraits_[static_cast<std::size_t>(idx - 1)],
+                            {slot_cx - portrait_size * 0.5f, bar_y + 1.0f * scale, portrait_size, portrait_size},
+                            width, height, ptint);
+            }
+            const std::array<float, 4> stint = p.alive
+                ? std::array<float, 4>{0.96f, 0.98f, 1.0f, 0.95f}
+                : std::array<float, 4>{0.18f, 0.20f, 0.24f, 0.55f};
+            draw_sprite(ctx, healthbar_,
+                        {slot_cx - status_w * 0.5f, bar_y + bar_h - 2.5f * scale, status_w, status_h},
+                        width, height, stint);
+        }
+    };
+    draw_team_portraits(data.ally_portraits, -1.0f);
+    draw_team_portraits(data.enemy_portraits, 1.0f);
 
     if (!data.dead) {
         int agent_idx = -1;
@@ -729,17 +793,18 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     }
 
     // Top-center timer and score readouts, 22/28 pt in the UMG reference.
+    const float top_center_y = 42.25f * scale;
     const int total_sec = std::max(0, static_cast<int>(std::floor(data.timer_seconds)));
     const auto timer_str = std::format("{}:{:02d}", total_sec / 60, total_sec % 60);
-    draw_centered_text(dl, f_med, 28.f * scale, {cx, 40.5f * scale}, IM_COL32(250, 251, 252, 250),
+    draw_centered_text(dl, f_med, 28.f * scale, {cx, top_center_y}, IM_COL32(250, 251, 252, 250),
                        timer_str.c_str());
 
     if (data.show_scores) {
         const auto left_str = std::format("{}", data.left_score);
-        draw_centered_text(dl, f_med, 22.f * scale, {cx - 112.f * scale, 40.f * scale},
+        draw_centered_text(dl, f_med, 22.f * scale, {cx - 145.0f * scale, top_center_y},
                            IM_COL32(246, 248, 250, 245), left_str.c_str());
         const auto right_str = std::format("{}", data.right_score);
-        draw_centered_text(dl, f_med, 22.f * scale, {cx + 112.f * scale, 40.f * scale},
+        draw_centered_text(dl, f_med, 22.f * scale, {cx + 145.0f * scale, top_center_y},
                            IM_COL32(246, 248, 250, 245), right_str.c_str());
     }
 
