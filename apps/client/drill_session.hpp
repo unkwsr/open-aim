@@ -248,6 +248,7 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     bool jump_{}, reload_{}, alternate_{}, click_{}, release_fire_{}, ads_held_{};
+    bool crouch_last_pressed_{}, crouch_toggled_{};
     std::array<bool, 5> ability_edge_{}; // C, Q, E, X, weapon select.
     std::uint64_t previous_shots_{};
     bool script_fire_{}, script_walk_{};

@@ -492,6 +492,16 @@ void PlayerScreens::update_settings()
     } else if (active_tab == 2) {
         body += std::format(
             "<div class='st-row es-panel es-line'>"
+            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-seg'>"
+            "<button action='sens-crouch-mode' index='1' class='es-control {}'>{}</button>"
+            "<button action='sens-crouch-mode' index='0' class='es-control {}'>{}</button>"
+            "</div></div>",
+            t("Crouch mode"),
+            menus_.settings_.crouch_toggle ? "es-red-wash" : "", t("Toggle"),
+            !menus_.settings_.crouch_toggle ? "es-red-wash" : "", t("Hold"));
+        body += std::format(
+            "<div class='st-row es-panel es-line'>"
             "<span class='st-row-label es-muted'>{}</span></div><div class='kb-grid'>",
             t("Esc cancels. Delete clears the binding."));
         for (const auto& [action_id, label] : keybind_actions) {
@@ -851,6 +861,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "sens-ads-mode" && (index == 0 || index == 1)) {
         s.ads_toggle = (index == 1);
+        menus_.save();
+        return true;
+    }
+    if (action == "sens-crouch-mode" && (index == 0 || index == 1)) {
+        s.crouch_toggle = (index == 1);
         menus_.save();
         return true;
     }

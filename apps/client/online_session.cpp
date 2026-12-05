@@ -1,5 +1,6 @@
 #include "online_session.hpp"
 #include "combat_report.hpp"
+#include "crouch_toggle.hpp"
 #include "drill_session.hpp"
 #include "map_session.hpp"
 
@@ -706,6 +707,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     if (!active) {
         held_.reset();
         jump_ = click_ = reload_ = alternate_ = false;
+        crouch_last_pressed_ = crouch_toggled_ = false;
     }
     const auto& current_duel = client_.latest().duel;
     for (const auto& edge : sample.edges) {
@@ -828,6 +830,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             last_spring_pitch_ = view_.pitch;
             desired_zoom_ = 0;
             desired_slot_.reset();
+            crouch_last_pressed_ = crouch_toggled_ = false;
             shot_effects_.clear();
             predicted_ids_ = {};
             enemy_audio_ids_ = {};
@@ -865,7 +868,16 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                       static_cast<std::int8_t>(127 * (int(pressed("moveRight")) - int(pressed("moveLeft"))))};
     input.yaw = static_cast<std::uint16_t>(std::lround(view_.yaw * angle_units));
     input.pitch = static_cast<std::int16_t>(std::lround(view_.pitch * angle_units));
-    crouch_held_ = pressed("crouch");
+    // port: openVaim 1.5.0 (crouchToggle) the toggle setting flips on each rising edge;
+    // with it off the crouch key simply follows the held state.
+    if (player.crouch_toggle) {
+        crouch_held_ = crouch_toggle_step(true, pressed("crouch"),
+                                          crouch_last_pressed_, crouch_toggled_);
+    } else {
+        crouch_last_pressed_ = pressed("crouch");
+        crouch_toggled_ = false;
+        crouch_held_ = crouch_last_pressed_;
+    }
     walk_held_ = pressed("walk");
     if (crouch_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::crouch);
     if (walk_held_) input.buttons |= static_cast<std::uint32_t>(MoveButton::walk);
