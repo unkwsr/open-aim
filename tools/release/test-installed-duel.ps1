@@ -48,7 +48,8 @@ try {
     $null = New-Item -ItemType Directory -Path $mirror
     $archive = Join-Path $run 'upstream.tar'
     try {
-        & git -C $upstream archive --format=tar "--output=$archive" $manifest.content.upstreamCommit
+        & git -C $upstream -c core.autocrlf=false -c core.eol=lf archive --format=tar (
+            "--output=$archive") $manifest.content.upstreamCommit
         if ($LASTEXITCODE) { throw 'Could not export the pinned upstream tree.' }
         & tar.exe -xf $archive -C $mirror
         if ($LASTEXITCODE) { throw 'Could not extract the pinned upstream tree.' }
@@ -147,6 +148,8 @@ try {
     $env:AIMVAL_UPSTREAM = Join-Path $client.Content 'upstream'
     $env:AIMVAL_PACK_ROOT = Join-Path $client.Content 'packs'
     $solo = Join-Path $run 'solo-prelude.png'
+    & $node (Join-Path $repo 'tools/game-guard.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked the installed Solo Duel.' }
     $process = Start-Process -FilePath $client.Exe -PassThru -WindowStyle Hidden -ArgumentList (
         "--lobby $($stack.LobbyUrl) --solo-duel ascent --weapon vandal --bot-rank 3 " +
         "--viewmodel prelude-chaos-vandal-standard --monitor secondary --no-capture " +
