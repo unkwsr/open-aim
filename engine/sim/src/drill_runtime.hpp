@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <string_view>
+
 #include "av/sim/drill_round.hpp"
 
 #include <cmath>
@@ -27,6 +30,172 @@ struct Random {
     double range(SceneRange range) { return range.min + next() * (range.max - range.min); }
     std::size_t index(std::size_t count) { return static_cast<std::size_t>(next() * count); }
 };
+
+// port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
+struct MoveDodgeState {
+    static constexpr int keep = 64;
+    std::array<double, keep> x{}, y{}, z{};
+    double t = -1;
+    int n = 0;
+    int side = 0;
+    double sideEnd = -1e9;
+    double rev = -1e9;
+};
+
+struct MoveDodgeRules {
+    bool enabled = true;
+    bool adad = true;
+    bool dash = true;
+    double adadMiss = 0.5;
+    double adadWindow = -1; // -1 means use lagT
+    double adadGap = 0.15;
+    bool adadHeads = false;
+    int dashMaxHits = 1;
+    double dashLand = 0.5;
+};
+
+inline MoveDodgeRules move_dodge_rules(const nlohmann::json& extras)
+{
+    MoveDodgeRules rules;
+    const auto off = [&](const char* key) {
+        const auto it = extras.find(key);
+        return it != extras.end() && it->is_boolean() && !it->get<bool>();
+    };
+    const auto number = [&](const char* key, double& out) {
+        const auto it = extras.find(key);
+        if (it != extras.end() && it->is_number()) out = it->get<double>();
+    };
+    rules.enabled = !off("moveDodge");
+    rules.adad = !off("moveDodgeAdad");
+    rules.dash = !off("moveDodgeDash");
+    number("adadMiss", rules.adadMiss);
+    number("adadWindow", rules.adadWindow);
+    number("adadGap", rules.adadGap);
+    if (const auto it = extras.find("adadHeads"); it != extras.end() && it->is_boolean()) {
+        rules.adadHeads = it->get<bool>();
+    }
+    return rules;
+}
+
+inline double aim_lag_sec(double aimErrorDeg)
+{
+    constexpr double lagBase = 0.1;
+    constexpr double lagPerDeg = 0.025;
+    constexpr double lagMin = 0.05;
+    constexpr double lagMax = 0.35;
+    return std::min(lagMax, std::max(lagMin, lagBase + (aimErrorDeg - 1.1) * lagPerDeg));
+}
+
+inline void aim_pos_hist(MoveDodgeState& state, Vec3 pos, double t, int strafe, const MoveDodgeRules& rules)
+{
+    if (state.t == t) return;
+    state.t = t;
+    
+    // ADAD detection
+    const int sd = strafe > 0 ? 1 : strafe < 0 ? -1 : 0;
+    if (sd != 0) {
+        if (state.side != 0 && sd != state.side 
+            && t - state.sideEnd <= rules.adadGap * 128.0) {
+            state.rev = t;
+        }
+        state.side = sd;
+        state.sideEnd = t;
+    }
+    
+    const int i = static_cast<int>(t) % MoveDodgeState::keep;
+    state.x[i] = pos.x;
+    state.y[i] = pos.y;
+    state.z[i] = pos.z;
+    state.n = std::min(MoveDodgeState::keep, state.n + 1);
+}
+
+// port: __aimMDRand. The id is hashed as its decimal string, like String(id).
+inline double aim_md_rand(std::int64_t t, std::string_view id, std::uint32_t salt)
+{
+    std::uint32_t x = static_cast<std::uint32_t>(t) ^ 0x9e3779b9u;
+    x *= 0x85ebca6bu;
+    x ^= x >> 13;
+    x *= 0xc2b2ae35u;
+    x ^= x >> 16;
+    x ^= salt * 40503u;
+    for (const char c : id) {
+        x = (x ^ static_cast<unsigned char>(c)) * 16777619u;
+    }
+    x ^= x >> 15;
+    x *= 2246822519u;
+    x ^= x >> 13;
+    return static_cast<double>(x) / 4294967296.0;
+}
+
+struct MoveDodgeShot {
+    bool hit;
+    HitZone zone;
+    int hits;
+};
+
+// port: __aimMoveDodge without the Jett Dash branch (the drill sim has no Dash state).
+// botEye is the bot position plus offset; the player's chest is position.y + 1.2.
+inline MoveDodgeShot aim_move_dodge(const MoveDodgeState& state, const MoveDodgeRules& rules,
+                                    Vec3 pos, std::int64_t t, std::uint32_t botId,
+                                    MoveDodgeShot shot, double aimErrorDeg, Vec3 botPos)
+{
+    if (!shot.hit || !rules.enabled || state.n < 2) {
+        return shot;
+    }
+    constexpr int keep = MoveDodgeState::keep;
+    constexpr double hz = 128, body = 0.28, head = 0.12, soft = 0.1, lead = 0.85;
+    constexpr int vk = 4;
+    const auto id = std::to_string(botId);
+    const bool adadOn = rules.adad;
+    const auto lagT = std::min<std::int64_t>(state.n - 1,
+                                             std::llround(aim_lag_sec(aimErrorDeg) * hz));
+    const auto win = rules.adadWindow >= 0 ? std::llround(rules.adadWindow * hz) : lagT;
+    const auto wrap = [](std::int64_t i) { return static_cast<int>(((i % keep) + keep) % keep); };
+    const int j = wrap(t - lagT);
+    const double dx = pos.x - state.x[j], dy = pos.y - state.y[j], dz = pos.z - state.z[j];
+    double ux = pos.x - botPos.x, uy = pos.y + 1.2 - (botPos.y + 1.6), uz = pos.z - botPos.z;
+    double L = std::sqrt(ux * ux + uy * uy + uz * uz);
+    if (L == 0) L = 1;
+    ux /= L;
+    uy /= L;
+    uz /= L;
+    const auto lat = [&](double ax, double ay, double az) {
+        const double d = ax * ux + ay * uy + az * uz;
+        return std::sqrt((ax - d * ux) * (ax - d * ux) + (ay - d * uy) * (ay - d * uy)
+                         + (az - d * uz) * (az - d * uz));
+    };
+    const int j2 = wrap(t - lagT - vk);
+    const bool ok = state.n > lagT + vk;
+    const double Ls = (static_cast<double>(lagT) / hz) * lead * (hz / vk);
+    const double ex = ok ? (state.x[j] - state.x[j2]) * Ls : 0;
+    const double ey = ok ? (state.y[j] - state.y[j2]) * Ls : 0;
+    const double ez = ok ? (state.z[j] - state.z[j2]) * Ls : 0;
+    const double off = lat(dx - ex, dy - ey, dz - ez);
+    const auto kept = [&](double r) {
+        return off <= r - soft / 2 ? 1.0
+             : off >= r + soft / 2 ? 0.0
+             : (r + soft / 2 - off) / soft;
+    };
+    const bool reversing = adadOn && t - state.rev <= win;
+    if (shot.hits > 1) {
+        const int hits = static_cast<int>(std::llround(
+            shot.hits * kept(body) * (reversing ? 1 - rules.adadMiss : 1)));
+        if (hits <= 0) return {false, shot.zone, 1};
+        return {shot.hit, shot.zone == HitZone::head && kept(head) < 1 ? HitZone::body : shot.zone,
+                hits};
+    }
+    if (reversing) {
+        if (aim_md_rand(t, id, 4) < rules.adadMiss) return {false, shot.zone, shot.hits};
+        if (shot.zone == HitZone::head && !rules.adadHeads) shot.zone = HitZone::body;
+    }
+    const double r = aim_md_rand(t, id, 2);
+    if (shot.zone == HitZone::head) {
+        if (r < kept(head)) return shot;
+        if (aim_md_rand(t, id, 3) < kept(body)) return {shot.hit, HitZone::body, shot.hits};
+        return {false, shot.zone, shot.hits};
+    }
+    return r < kept(body) ? shot : MoveDodgeShot{false, shot.zone, shot.hits};
+}
 
 inline Vec3 point(const ScenePoint& point) { return {point.x, point.y, point.z}; }
 Vec3 point(const nlohmann::json& object);

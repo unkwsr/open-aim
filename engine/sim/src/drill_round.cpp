@@ -136,6 +136,10 @@ struct DrillRound::State {
     std::array<double, 3> killPoints;
     double reactionBonus, quickReaction, slowReaction, trackingPoints, trackingBody;
     double expiredPenalty;
+    
+    // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
+    MoveDodgeState moveDodgeState;
+    MoveDodgeRules moveDodgeRules;
 
     State(DrillFile file, const std::filesystem::path& drillRules,
           const DrillBodies& bodyRules, const MovementRules& movementRules,
@@ -201,6 +205,9 @@ struct DrillRound::State {
         trackingPoints = score.at("trackingPoints");
         trackingBody = score.at("trackingBody");
         expiredPenalty = std::max(0.0, drill.doc.rules.extras.value("expiredPenalty", 0.0));
+        
+        // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
+        moveDodgeRules = move_dodge_rules(drill.doc.rules.extras);
         const auto kind = drill.doc.rules.extras.value("startArmor", std::string("heavy"));
         const std::array<double, 3> armorSettings = kind == "none" ? std::array<double, 3>{}
             : rules.at("combat").at("armor").at(kind).get<std::array<double, 3>>();
@@ -509,6 +516,30 @@ struct DrillRound::State {
                 continue;
             }
             const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
+            
+            // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
+            // Move-dodge check before wall collision.
+            if (shot.hit && moveDodgeRules.enabled) {
+                double aimErrorDeg = 2.8;
+                for (const auto& behavior : bot.actor->behaviors) {
+                    if (const auto* shooter = behavior.as<ShooterBehavior>()) {
+                        aimErrorDeg = shooter->aimErrorDeg;
+                        break;
+                    }
+                }
+                // The shooter sets damage = hits x zone damage; recover hits to rebuild it.
+                const double each = weapon_damage(botWeapon, shot.zone, shot.distance);
+                const int hits = each > 0
+                    ? std::max(1, static_cast<int>(std::llround(shot.damage / each))) : 1;
+                const auto dodged = aim_move_dodge(moveDodgeState, moveDodgeRules, player.position,
+                    tick, bot.view.id, {true, shot.zone, hits}, aimErrorDeg,
+                    bot.view.position + bot.view.offset);
+                shot.hit = dodged.hit;
+                shot.zone = dodged.zone;
+                shot.damage = dodged.hit
+                    ? dodged.hits * weapon_damage(botWeapon, dodged.zone, shot.distance) : 0;
+            }
+            
             if (shot.hit) {
                 auto target = eye;
                 if (shot.zone != HitZone::head) {
@@ -672,6 +703,14 @@ struct DrillRound::State {
         modifiers.forceVelocity = abilityStep.forceSlide;
         modifiers.glide = abilityStep.glide;
         movement.step(player, move, collision, modifiers);
+        
+        // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
+        // Record position history for move-dodge system.
+        if (moveDodgeRules.enabled) {
+            aim_pos_hist(moveDodgeState, player.position, static_cast<double>(tick), 
+                         static_cast<int>(move.strafe), moveDodgeRules);
+        }
+        
         ability_after_movement(ability, abilityRules, tick, actions, player, player.hitWall,
                                player.wallNormal, abilityEvents);
         if (player.inKillVolume) {

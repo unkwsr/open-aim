@@ -11,6 +11,7 @@ add_executable(aimval_tests
     sim_scene_doc_tests.cpp
     sim_studio_tests.cpp
     sim_drill_tests.cpp
+    sim_drill_move_dodge_tests.cpp
     sim_drill_trace.cpp
     sim_abilities.cpp
     sim_ability_trace.cpp
