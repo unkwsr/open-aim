@@ -233,6 +233,7 @@ public:
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;
     [[nodiscard]] double health() const;
     [[nodiscard]] std::optional<double> armor() const;
+    [[nodiscard]] double armor_max() const;
     [[nodiscard]] std::span<const DrillHit> hits() const;
     [[nodiscard]] std::span<const PelletResult> pellets() const;
     [[nodiscard]] std::span<const DrillFlash> flashes() const;

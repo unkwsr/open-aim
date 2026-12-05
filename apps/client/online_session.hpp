@@ -143,6 +143,7 @@ private:
     av::sim::MovementRules rules_;
     av::sim::WeaponRules weapons_;
     av::net::PlayerLoadoutRules loadout_rules_;
+    std::map<std::string, double, std::less<>> loadout_armor_;
     av::net::CombatLoadout loadout_;
     struct WeaponPrediction {
         av::net::Tick tick;

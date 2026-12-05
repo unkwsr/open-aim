@@ -755,7 +755,12 @@ SessionPresentation DrillSession::presentation() const
     h.player_z = static_cast<float>(p.position.z);
     h.player_yaw = static_cast<float>(p.view.yaw);
     h.health = static_cast<int>(std::ceil(r.health()));
-    if (const auto armor = r.armor()) h.armor = static_cast<int>(std::ceil(*armor));
+    if (const auto armor = r.armor()) {
+        h.armor = static_cast<int>(std::ceil(*armor));
+        h.armor_type = r.armor_max() >= 50.0 ? IngameHudData::ArmorType::heavy
+                     : r.armor_max() > 0.0   ? IngameHudData::ArmorType::light
+                                             : IngameHudData::ArmorType::none;
+    }
     const double dur = df.doc.rules.duration;
     h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
     h.left_score = static_cast<int>(r.result().kills);

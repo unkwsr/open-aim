@@ -2,6 +2,7 @@
 
 ## HUD loadout, armor icon and kill banner tier
 
+- H2 (in-game armor shield icon): `tools/skins/extract-hud.ps1` now extracts `TX_UI_HUD_Shield_ChannelPack` into `ui/hud/frames/armor_shield_outline.png` and `armor_shield_fill.png`. `IngameHudData` carries `ArmorType` (`none`, `light`, `heavy`) from `DrillRound::armor_max()` and `OnlineSession` `duels.json` `loadoutArmor`, keeping heavy shield damaged to 20 green (`#22FFC5` / `#2F8871` from `ArmorHUDElement_CharacterHUD_Standard`) and centering the armor value inside the shield at 1080p and 1440p. Captures inspected in `build/validation/h2/` (`heavy-50-1080p.png`, `heavy-20-1080p.png`, `light-25-1080p.png`, `none-0-1080p.png`, `heavy-50-1440p.png`).
 - H3 (per-round kill banner tier in online modes): `OnlineSession` now resets `kill_streak_` on snapshot `generation` changes and counts kills per round instead of using a 3 s window, covering all banner families and kill sounds. Checks: Debug build, `aimval_tests.exe -tc="Online kill banner tier*"` (1 test case, 26 assertions passed), and `tools/check.ps1 -Fast` (23/23 fast ctests passed).
 
 ## Dev install content on 2026-12-04

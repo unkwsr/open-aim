@@ -1,4 +1,5 @@
 #include "../client/death_camera.hpp"
+#include "../client/ingame_hud.hpp"
 #include "../client/online_session.hpp"
 #include "../client/overlay.hpp"
 #include "../client/duel_announcer.hpp"
@@ -7,6 +8,11 @@
 #include "av/core/log.hpp"
 #include "av/net/map_assets.hpp"
 #include "av/net/simulation.hpp"
+
+#include <d3d11.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <cmath>
@@ -1530,4 +1536,101 @@ TEST_CASE("Online kill banner tier resets per round and increments within a roun
     auto same_round = feed.frame();
     REQUIRE(same_round.kills.size() == 1);
     CHECK(same_round.kills[0].tier == 2);
+}
+
+TEST_CASE("Online armor type follows loadout and renders shield states offscreen")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    auto heavy_full = feed.duel(1, DuelPhase::fight, false, 0, 1);
+    heavy_full.duel->weapon = "vandal";
+    heavy_full.players[0].weapon.armor = 5000;
+    feed.send(heavy_full);
+    const auto f_heavy = feed.frame();
+    CHECK(f_heavy.hud.armor == 50);
+    CHECK(f_heavy.hud.armor_type == IngameHudData::ArmorType::heavy);
+
+    // Heavy shield damaged to 20 stays heavy-styled.
+    auto heavy_dmg = feed.duel(2, DuelPhase::fight, false, 0, 1);
+    heavy_dmg.duel->weapon = "vandal";
+    heavy_dmg.players[0].weapon.armor = 2000;
+    feed.send(heavy_dmg);
+    const auto f_dmg = feed.frame();
+    CHECK(f_dmg.hud.armor == 20);
+    CHECK(f_dmg.hud.armor_type == IngameHudData::ArmorType::heavy);
+
+    // Light shield (Early/Mid loadout) uses light-styled shield.
+    auto light_full = feed.duel(3, DuelPhase::fight, false, 0, 2);
+    light_full.duel->weapon = "spectre";
+    light_full.players[0].weapon.armor = 2500;
+    feed.send(light_full);
+    const auto f_light = feed.frame();
+    CHECK(f_light.hud.armor == 25);
+    CHECK(f_light.hud.armor_type == IngameHudData::ArmorType::light);
+
+    // Offscreen D3D11 WARP render of all four armor states.
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &ctx)));
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    IngameHud hud(device.Get(), root);
+    const auto out_dir = root / "build/validation/h2";
+    std::filesystem::create_directories(out_dir);
+
+    const auto render_shot = [&](const char* filename, unsigned w, unsigned h,
+                                 std::optional<int> armor, IngameHudData::ArmorType type) {
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = w;
+        td.Height = h;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &tex)));
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+        REQUIRE(SUCCEEDED(device->CreateRenderTargetView(tex.Get(), nullptr, &rtv)));
+        const float bg[4]{0.08f, 0.10f, 0.12f, 1.0f};
+        ctx->ClearRenderTargetView(rtv.Get(), bg);
+        D3D11_VIEWPORT vp{0.f, 0.f, static_cast<float>(w), static_cast<float>(h), 0.f, 1.f};
+        ctx->RSSetViewports(1, &vp);
+
+        IngameHudData data{};
+        data.active = true;
+        data.health = 100;
+        data.armor = armor;
+        data.armor_type = type;
+        data.magazine = 25;
+        data.reserve = 75;
+        hud.draw(ctx.Get(), rtv.Get(), w, h, data);
+
+        td.Usage = D3D11_USAGE_STAGING;
+        td.BindFlags = 0;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &staging)));
+        ctx->CopyResource(staging.Get(), tex.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(w) * h * 4);
+        for (unsigned row = 0; row < h; ++row) {
+            std::memcpy(pixels.data() + static_cast<std::size_t>(row) * w * 4,
+                        static_cast<const std::uint8_t*>(mapped.pData) +
+                            static_cast<std::size_t>(row) * mapped.RowPitch,
+                        static_cast<std::size_t>(w) * 4);
+        }
+        ctx->Unmap(staging.Get(), 0);
+        const auto path = (out_dir / filename).string();
+        CHECK(stbi_write_png(path.c_str(), static_cast<int>(w), static_cast<int>(h), 4,
+                             pixels.data(), static_cast<int>(w * 4)) != 0);
+    };
+
+    render_shot("heavy-50-1080p.png", 1920, 1080, 50, IngameHudData::ArmorType::heavy);
+    render_shot("heavy-20-1080p.png", 1920, 1080, 20, IngameHudData::ArmorType::heavy);
+    render_shot("light-25-1080p.png", 1920, 1080, 25, IngameHudData::ArmorType::light);
+    render_shot("none-0-1080p.png", 1920, 1080, std::nullopt, IngameHudData::ArmorType::none);
+    render_shot("heavy-50-1440p.png", 2560, 1440, 50, IngameHudData::ArmorType::heavy);
 }

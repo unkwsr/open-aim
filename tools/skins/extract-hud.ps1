@@ -45,6 +45,7 @@ try {
         'UI/InGame/HUD/Minimap/TX_Hud_Icons_Minimap_Player_New|' +
         'UI/Screens/InGame/HUD/Minimap/Assets/TX_Minimap_backing3|' +
         'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight|' +
+        'UI/Screens/Shared/Icons/Armor/TX_UI_HUD_Shield_ChannelPack|' +
         'UI/InGame/HUD/Shared/Textures/(AbilityCharges/TX_UI_|TX_bottomhud_|TX_hud_bottom_|TX_character_container_(endpoint_top|socrebg)|TX_ammo_health_container|TX_top_ornamate_TRGA)'
     Push-Location -LiteralPath $bin
     try {
@@ -101,6 +102,36 @@ try {
     & $copy 'UI/InGame/HUD/assets/TX_MainHud_AbilityBar_Frame.png' (Join-Path $frames 'ability_frame.png')
     & $copy 'UI/InGame/HUD/assets/TX_MainHud_AbilityBar_DarkBG.png' (Join-Path $frames 'ability_backing.png')
     & $copy 'UI/Screens/Shared/Icons/Armor/TX_Armor_Icons_ArmorLight.png' (Join-Path $frames 'armor_icon.png')
+    $shieldPack = Join-Path $src 'UI/Screens/Shared/Icons/Armor/TX_UI_HUD_Shield_ChannelPack.png'
+    if (!(Test-Path -LiteralPath $shieldPack -PathType Leaf)) {
+        throw "Missing exported HUD texture: $shieldPack"
+    }
+    Add-Type -AssemblyName System.Drawing
+    $srcBmp = [System.Drawing.Bitmap]::new($shieldPack)
+    try {
+        $outlineBmp = [System.Drawing.Bitmap]::new($srcBmp.Width, $srcBmp.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $fillBmp = [System.Drawing.Bitmap]::new($srcBmp.Width, $srcBmp.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            for ($y = 0; $y -lt $srcBmp.Height; $y++) {
+                for ($x = 0; $x -lt $srcBmp.Width; $x++) {
+                    $p = $srcBmp.GetPixel($x, $y)
+                    $outlineBmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($p.R, 255, 255, 255))
+                    $fillBmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($p.B, 255, 255, 255))
+                }
+            }
+            $outlinePath = Join-Path $frames 'armor_shield_outline.png'
+            $fillPath = Join-Path $frames 'armor_shield_fill.png'
+            $outlineBmp.Save($outlinePath, [System.Drawing.Imaging.ImageFormat]::Png)
+            $fillBmp.Save($fillPath, [System.Drawing.Imaging.ImageFormat]::Png)
+            Write-Host "  $outlinePath"
+            Write-Host "  $fillPath"
+        } finally {
+            $outlineBmp.Dispose()
+            $fillBmp.Dispose()
+        }
+    } finally {
+        $srcBmp.Dispose()
+    }
     & $copy 'UI/InGame/HUD/Shared/Textures/AbilityCharges/TX_UI_ChargeBaseOrnament.png' (Join-Path $frames 'charge_ornament.png')
     foreach ($n in 1..4) {
         foreach ($k in 1..$n) {

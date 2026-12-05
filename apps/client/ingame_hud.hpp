@@ -82,8 +82,11 @@ struct IngameHudData {
     std::vector<MinimapMarker> markers;
     std::vector<MinimapPulse> pulses;
 
+    enum class ArmorType { none, light, heavy };
+
     std::optional<int> health;
     std::optional<int> armor;
+    ArmorType armor_type{ArmorType::none};
     int magazine{};
     int reserve{};
     bool is_melee{};
@@ -165,6 +168,8 @@ private:
     Sprite top_endpoint_;
     Sprite score_backing_;
     Sprite timer_center_;
+    Sprite armor_shield_outline_;
+    Sprite armor_shield_fill_;
     Sprite armor_icon_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;

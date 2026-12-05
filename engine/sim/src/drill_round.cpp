@@ -822,6 +822,7 @@ std::optional<double> DrillRound::armor() const
 {
     return state_->armorMax > 0 ? std::optional(state_->armor) : std::nullopt;
 }
+double DrillRound::armor_max() const { return state_->armorMax; }
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }

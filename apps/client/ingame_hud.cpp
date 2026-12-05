@@ -302,6 +302,8 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/top_endpoint.png", top_endpoint_);
     (void)load_sprite("ui/hud/frames/score_backing.png", score_backing_);
     (void)load_sprite("ui/hud/frames/timer_center.png", timer_center_);
+    (void)load_sprite("ui/hud/frames/armor_shield_outline.png", armor_shield_outline_);
+    (void)load_sprite("ui/hud/frames/armor_shield_fill.png", armor_shield_fill_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
     for (int n = 1; n <= 4; ++n) {
         for (int k = 1; k <= n; ++k) {
@@ -608,11 +610,52 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                          24.f * scale, 24.f * scale},
                         width, height, {0.92f, 0.94f, 0.97f, 0.92f});
         }
-        if (data.armor) {
-            draw_sprite(ctx, armor_icon_,
-                        {cx - 417.f * scale, readout_y - 17.f * scale,
-                         34.f * scale, 34.f * scale},
-                        width, height, {0.94f, 0.96f, 0.98f, 0.88f});
+        if (data.health || data.armor) {
+            const float shield_sz = 42.f * scale;
+            const std::array<float, 4> shield_rect{
+                cx - 400.f * scale - shield_sz * .5f,
+                readout_y - shield_sz * .5f,
+                shield_sz,
+                shield_sz};
+            const int armor_val = data.armor.value_or(0);
+            const auto type = data.armor ? data.armor_type : IngameHudData::ArmorType::none;
+            const bool has_shield_sprites = armor_shield_outline_.view && armor_shield_fill_.view;
+            if (has_shield_sprites) {
+                std::array<float, 4> fill_col{0.925f, 0.914f, 0.886f, 0.0f};
+                std::array<float, 4> stroke_col{0.925f, 0.914f, 0.886f, 0.25f};
+                if (type == IngameHudData::ArmorType::heavy) {
+                    if (armor_val > 0) {
+                        // ArmorHUDElement_CharacterHUD_Standard: DefenderFillColor (7F2F8871) & DefenderStrokeColor (22FFC5).
+                        fill_col = {0.184f, 0.533f, 0.443f, 0.50f};
+                        stroke_col = {0.133f, 1.000f, 0.773f, 1.00f};
+                    } else {
+                        // MI_UI_Temp_FillableArmor: Destroyed_Fill_Color & Destroyed_Outline_Color.
+                        fill_col = {0.925f, 0.914f, 0.886f, 0.30f};
+                        stroke_col = {0.925f, 0.914f, 0.886f, 0.394f};
+                    }
+                } else if (type == IngameHudData::ArmorType::light) {
+                    if (armor_val > 0) {
+                        fill_col = {0.925f, 0.914f, 0.886f, 0.22f};
+                        stroke_col = {0.925f, 0.914f, 0.886f, 0.92f};
+                    } else {
+                        fill_col = {0.925f, 0.914f, 0.886f, 0.30f};
+                        stroke_col = {0.925f, 0.914f, 0.886f, 0.394f};
+                    }
+                }
+                if (fill_col[3] > 0.0f) {
+                    draw_sprite(ctx, armor_shield_fill_, shield_rect, width, height, fill_col);
+                }
+                draw_sprite(ctx, armor_shield_outline_, shield_rect, width, height, stroke_col);
+            } else if (data.armor) {
+                const std::array<float, 4> fallback_col =
+                    type == IngameHudData::ArmorType::heavy && armor_val > 0
+                        ? std::array<float, 4>{0.133f, 1.000f, 0.773f, 0.92f}
+                        : std::array<float, 4>{0.94f, 0.96f, 0.98f, 0.88f};
+                draw_sprite(ctx, armor_icon_,
+                            {cx - 417.f * scale, readout_y - 17.f * scale,
+                             34.f * scale, 34.f * scale},
+                            width, height, fallback_col);
+            }
         }
     }
 
@@ -708,11 +751,15 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                             *data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
                             hp_str.c_str());
         }
-        if (data.armor) {
-            const auto ar_str = std::format("{}", *data.armor);
+        if (data.health || data.armor) {
+            const int armor_val = data.armor.value_or(0);
+            const auto ar_str = std::format("{}", armor_val);
+            const ImU32 ar_col = data.armor && armor_val > 0
+                ? IM_COL32(236, 240, 244, 245)
+                : IM_COL32(236, 233, 226, 110);
             draw_centered_text(dl, f_small, 14.f * scale,
-                               {cx - 400.f * scale, readout_y},
-                               IM_COL32(236, 240, 244, 240), ar_str.c_str());
+                               {cx - 400.f * scale, readout_y - 2.f * scale},
+                               ar_col, ar_str.c_str());
         }
 
         // Ability key labels and ult points.

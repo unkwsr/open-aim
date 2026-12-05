@@ -388,6 +388,19 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
     if (const auto file = root / "data/render/hit-fx.json"; std::filesystem::is_regular_file(file)) {
         shot_effects_.configure(av::read_json(file).at("headshot"));
     }
+    if (const auto file = root / "data/rulesets/duels.json"; std::filesystem::is_regular_file(file)) {
+        const auto doc = av::read_json(file);
+        if (const auto it = doc.find("loadouts"); it != doc.end() && it->is_array()) {
+            for (const auto& entry : *it) {
+                const double armor = entry.value("armor", 0.0);
+                if (const auto wit = entry.find("weapons"); wit != entry.end() && wit->is_array()) {
+                    for (const auto& w : *wit) {
+                        if (w.is_string()) loadout_armor_[w.get<std::string>()] = armor;
+                    }
+                }
+            }
+        }
+    }
     if (!connection_.local) socket_.emplace().bind(0);
 }
 
@@ -1202,6 +1215,17 @@ SessionPresentation OnlineSession::presentation(
         self != snapshot.players.end() && self->weapon.slot != 0) {
         h.health = static_cast<int>(std::ceil(self->weapon.health / 100.0));
         h.armor = static_cast<int>(std::ceil(self->weapon.armor / 100.0));
+        double max_armor = 0.0;
+        if (const auto found = loadout_armor_.find(start_weapon()); found != loadout_armor_.end()) {
+            max_armor = found->second;
+        } else if (*h.armor > 25) {
+            max_armor = 50.0;
+        } else if (*h.armor > 0) {
+            max_armor = 25.0;
+        }
+        h.armor_type = max_armor >= 50.0 ? IngameHudData::ArmorType::heavy
+                     : max_armor > 0.0   ? IngameHudData::ArmorType::light
+                                         : IngameHudData::ArmorType::none;
         const auto seat = static_cast<std::size_t>(self - snapshot.players.begin());
         if (dead_since_[seat] && (!snapshot.duel || snapshot.duel->phase != av::net::DuelPhase::complete)) {
             const auto& enemy = snapshot.players[1 - seat];
