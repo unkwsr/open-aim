@@ -27,6 +27,26 @@ its stable ID. `--once` runs one check for a local fixture or a service timer.
 The client confirms when the server has queued the flag.
 The dashboard's loopback flag route uses `DASHBOARD_DUEL_FLAGS=1`.
 
+### Hosted forwarding
+
+The live game writes to `duel-flag-outbox` in its Pelican volume. On the game host,
+install `forward-flags.mjs` and `hosted/send.mjs` under `/opt/aimval-flag-forward`,
+set the absolute queue path in `/etc/aimval-flag-forward/outbox.env`, and enable
+`aimval-flag-forward.timer`. Its SSH config at `/etc/aimval-flag-forward/ssh_config`
+uses a dedicated identity and pins the dashboard host key under `aimval-dashboard`.
+
+On the dashboard host, install `hosted/receive.mjs` at
+`/opt/aimval-flag-relay/receive.mjs`. Restrict the forwarding public key to the
+forced command `sudo -n -u bambooz-dashboard /usr/bin/node /opt/aimval-flag-relay/receive.mjs`
+with OpenSSH's `restrict` option. The relay calls HQ over loopback, using the
+ingest key on the dashboard host. Enable `DASHBOARD_DUEL_FLAGS=1` in a service
+drop-in so a dashboard redeploy preserves it.
+
+After a game or dashboard deployment, check that the timer is active, its outbox
+points at the running game's volume, and the running dashboard has flag delivery
+enabled. Check `journalctl -u aimval-flag-forward.service` for delivery and pending
+counts. The queue removes a flag only after HQ acknowledges it.
+
 `AIMVAL_UPSTREAM` points at the upstream clone (default `<repo>/.upstream/open-aim`).
 
 ## Coordinates
