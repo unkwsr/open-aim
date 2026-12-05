@@ -227,7 +227,8 @@ double firing_error(const SprayState& state, const FireModel& model, unsigned st
 
 ViewAngles spray_recoil(const SprayState& state)
 {
-    return {weapon_interpolation(state.yaw) * weapon_interpolation(state.yawSign)
+    // openVaim 1.5.0 recoil-mirror-v1: yaw is negated.
+    return {-weapon_interpolation(state.yaw) * weapon_interpolation(state.yawSign)
                 * state.yawScale.value * radians,
             weapon_interpolation(state.pitch) * state.pitchScale.value * radians};
 }
@@ -241,7 +242,8 @@ ViewAngles camera_recoil(const SprayState& state, const FireModel& model)
     if (state.progress.target != 0) {
         const double t = fraction(state.progress);
         const double p = state.pitch.target * state.pitchScale.value;
-        const double y = state.yaw.target * weapon_interpolation(state.yawSign)
+        // openVaim 1.5.0 recoil-mirror-v1: yaw is negated.
+        const double y = -state.yaw.target * weapon_interpolation(state.yawSign)
             * state.yawScale.value;
         // Some profiles specify a minimum greater than the maximum (Sheriff is 8 and 6).
         pitch = (p >= 0 ? 1 : -1)
