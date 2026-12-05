@@ -242,6 +242,56 @@ TEST_CASE("Smoke props hide a shooter from the player")
     CHECK(count_shots(true) == 0);
 }
 
+TEST_CASE("Lethal grace holds a killing shot for 0.15 seconds")
+{
+    // openVaim 1.5.0 lethal-grace-v1: a shot that would kill waits 19 ticks at 128 Hz.
+    const test::DrillResources resources;
+    struct Outcome {
+        std::int64_t deathTick = -1;
+        std::size_t recorded = 0, traded = 0;
+        DrillResult result;
+    };
+    const auto play = [&](bool grace) {
+        auto file = base_drill(20);
+        file.doc.rules.playerDeath = "endRound";
+        if (!grace) file.doc.rules.extras["lethalGrace"] = false;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.1, 0.1};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("only", actor, {0, 0, -10});
+        node.faceTarget = true;
+        file.doc.spawners.push_back(node);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        Outcome out;
+        while (!round.result().complete) {
+            round.step({});
+            for (const auto& shot : round.enemy_shots()) {
+                ++out.recorded;
+                out.traded += shot.traded != 0;
+            }
+        }
+        if (round.result().playerDied) out.deathTick = round.tick();
+        out.result = round.result();
+        return out;
+    };
+    const auto held = play(true);
+    const auto off = play(false);
+    REQUIRE(off.deathTick > 0);
+    REQUIRE(held.deathTick > 0);
+    CHECK(held.deathTick - off.deathTick == 19);
+    CHECK(held.traded == 0);
+    CHECK(held.recorded == held.result.enemyShotsFaced);
+    CHECK(off.recorded == off.result.enemyShotsFaced);
+}
+
 TEST_CASE("Drill rounds accept every enemy rank and report it")
 {
     const test::DrillResources resources;

@@ -88,6 +88,14 @@ Vec3 direction(ViewAngles view)
 
 }
 
+// A lethal enemy shot held back by lethal grace, applied a moment later.
+struct HeldShot {
+    std::uint32_t botId = 0;
+    std::uint64_t bornTick = 0;
+    std::int64_t tick = 0;
+    DrillEnemyShot shot;
+};
+
 struct DrillRound::State {
     const DrillBodies& bodies;
     const MovementRules& movement;
@@ -118,6 +126,7 @@ struct DrillRound::State {
     std::vector<DrillBot> views;
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
+    std::vector<HeldShot> heldShots;
     std::vector<DrillHit> hits;
     std::vector<DrillFlash> flashes;
     std::vector<DrillFlashThrow> flashThrows;
@@ -497,8 +506,99 @@ struct DrillRound::State {
 
     // port: app/site/next/js/BiMsX6Xn.js (beautified 6821-6873) @f74986c
     // port: app/site/next/js/CnrSARj_.js (beautified 2713-2795) @f74986c
+    // openVaim 1.5.0 post-kill-grace-v1: CnrSARj_.js __aimPKOn. A kill opens a window
+    // (rules.postKillGrace seconds, default 1, false turns it off) where a shot that
+    // would kill the player misses instead.
+    [[nodiscard]] bool post_kill_grace() const
+    {
+        const auto& value = drill.doc.rules.extras.value("postKillGrace", nlohmann::json(1.0));
+        if (!value.is_number() && !value.is_boolean()) return post_kill_window(1.0);
+        if (value.is_boolean()) return value.get<bool>() && post_kill_window(1.0);
+        return post_kill_window(value.get<double>());
+    }
+
+    [[nodiscard]] bool post_kill_window(double seconds) const
+    {
+        const auto window = static_cast<std::int64_t>(std::llround(seconds * 128));
+        return window > 0 && lastKill >= 0 && tick >= lastKill && tick - lastKill <= window;
+    }
+
+    // Armor first, then health; returns the damage dealt.
+    double take_damage(double raw)
+    {
+        const double absorbed = std::min(armor, raw * armorAbsorb);
+        const double lost = std::min(health, raw - absorbed);
+        armor -= absorbed;
+        health -= lost;
+        if (absorbed + lost > 0) {
+            lastHurt = tick;
+        }
+        return absorbed + lost;
+    }
+
+    void record_enemy_shot(DrillEnemyShot shot)
+    {
+        shot.healthAfter = health;
+        ++result.enemyShotsFaced;
+        if (shot.hit) {
+            ++result.enemyShotsHit;
+            result.damageTaken += shot.damage;
+        }
+        enemyShots.push_back(std::move(shot));
+        if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
+            result.playerDied = result.complete = true;
+        }
+    }
+
+    // Rush mimic bots (replay copy 1) skip lethal grace upstream.
+    static bool mimic(const Bot& bot)
+    {
+        return std::ranges::any_of(bot.actor->behaviors, [](const auto& behavior) {
+            const auto* replay = behavior.template as<ReplayBehavior>();
+            return replay && replay->extras.value("copy", 0) == 1;
+        });
+    }
+
+    static DrillEnemyShot traded_miss(DrillEnemyShot shot, int traded)
+    {
+        shot.hit = false;
+        shot.damage = 0;
+        shot.traded = traded;
+        return shot;
+    }
+
+    // openVaim 1.5.0 lethal-grace-v1: CnrSARj_.js hB queue. A held lethal shot lands
+    // 0.15 s later unless its bot died or respawned, or post-kill grace started.
+    void apply_held_shots()
+    {
+        const auto hold = static_cast<std::int64_t>(std::llround(0.15 * 128));
+        std::vector<HeldShot> waiting;
+        for (auto& held : heldShots) {
+            if (held.tick > tick) continue;
+            if (tick - held.tick < hold) {
+                waiting.push_back(std::move(held));
+                continue;
+            }
+            const auto bot = std::ranges::find_if(actors, [&](const Bot& b) {
+                return b.view.id == held.botId;
+            });
+            if (bot == actors.end() || !bot->view.alive || bot->view.bornTick != held.bornTick) {
+                record_enemy_shot(traded_miss(std::move(held.shot), 1));
+            } else if (post_kill_grace()) {
+                record_enemy_shot(traded_miss(std::move(held.shot), 2));
+            } else {
+                held.shot.damage = take_damage(held.shot.damage);
+                record_enemy_shot(std::move(held.shot));
+            }
+        }
+        heldShots = std::move(waiting);
+    }
+
     void apply_enemy_shots(Vec3 eye)
     {
+        apply_held_shots();
+        const auto lethalGrace = drill.doc.rules.extras.value("lethalGrace", nlohmann::json(true));
+        const bool lethalGraceOn = !(lethalGrace.is_boolean() && !lethalGrace.get<bool>());
         for (auto& bot : actors) {
             if (!bot.pendingShot) {
                 continue;
@@ -533,28 +633,25 @@ struct DrillRound::State {
                     }
                     shot.trace = std::move(wall);
                 }
-                const double absorbed = std::min(armor, shot.damage * armorAbsorb);
-                const double lost = std::min(health, shot.damage - absorbed);
-                armor -= absorbed;
-                health -= lost;
-                shot.damage = absorbed + lost;
-                if (shot.damage > 0) {
-                    lastHurt = tick;
-                }
             }
             if (!shot.trace) {
                 shot.trace = hitscan(projectiles, weapons, botWeapon, shot.origin, shot.direction, {});
             }
-            shot.healthAfter = health;
-            ++result.enemyShotsFaced;
+            if (shot.hit && shot.damage > 0 && lethalGraceOn && health > 0 && !mimic(bot)) {
+                const double absorbed = std::min(armor, shot.damage * armorAbsorb);
+                if (shot.damage - absorbed >= health) {
+                    if (post_kill_grace()) {
+                        record_enemy_shot(traded_miss(std::move(shot), 2));
+                    } else {
+                        heldShots.push_back({bot.view.id, bot.view.bornTick, tick, std::move(shot)});
+                    }
+                    continue;
+                }
+            }
             if (shot.hit) {
-                ++result.enemyShotsHit;
-                result.damageTaken += shot.damage;
+                shot.damage = take_damage(shot.damage);
             }
-            enemyShots.push_back(std::move(shot));
-            if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
-                result.playerDied = result.complete = true;
-            }
+            record_enemy_shot(std::move(shot));
         }
         if (armorPool > 0 && lastHurt >= 0
             && (tick - lastHurt) * tick_seconds >= tuning.regenDelay) {

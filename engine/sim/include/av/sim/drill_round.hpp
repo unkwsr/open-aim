@@ -39,6 +39,9 @@ struct DrillEnemyShot {
     double healthAfter;
     Vec3 origin{}, direction{};
     std::optional<PelletResult> trace;
+    // Why a lethal shot missed: 1 the bot died or respawned while it was held,
+    // 2 post-kill grace (openVaim 1.5.0 lethal-grace-v1 "traded").
+    int traded = 0;
 };
 
 struct DrillHit {
