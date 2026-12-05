@@ -156,6 +156,7 @@ function devAssets(add, stage) {
     const localOnly = [
         /^_work\//, // extraction scratch
         /^valorant-cache\//, // extractor keys
+        /^index\//, // asset index database and JSON cache
         /^server-maps\//, // game server collision
         /^content\/(audio|maps|viewmodels|agents\/weapon-)/, // rebuilt by the importer from shipped sources
         /^media\/ambience\/[a-z]+\/_wem\//, // raw Wwise extracts behind the decoded clips
