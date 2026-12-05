@@ -948,21 +948,6 @@ SceneRules parse_rules(const json& value, std::string_view drill)
                 "unknown player death rule (endRound is the only one)");
         }
     }
-    if (const auto* pkGrace = optional_member(object, "postKillGrace")) {
-        if (pkGrace->is_boolean()) {
-            rules.postKillGraceOff = !pkGrace->get<bool>();
-        } else {
-            rules.postKillGrace = require_number(*pkGrace, drill, path + ".postKillGrace");
-        }
-    }
-    if (const auto* lgGrace = optional_member(object, "lethalGrace")) {
-        if (lgGrace->is_boolean()) {
-            rules.lethalGraceOff = !lgGrace->get<bool>();
-        } else {
-            fail(drill, path + ".lethalGrace",
-                "lethalGrace must be a boolean");
-        }
-    }
     if (const auto* spawnerPick = optional_member(object, "spawnerPick")) {
         rules.spawnerPick = parse_spawner_pick(*spawnerPick, drill, path + ".spawnerPick");
     }

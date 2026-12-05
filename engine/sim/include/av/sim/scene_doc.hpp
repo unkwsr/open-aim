@@ -381,9 +381,6 @@ struct SceneRules {
     bool playerMovable = false;
     std::string fireMode; // "hold" or "single"
     std::optional<std::string> playerDeath; // "endRound"
-    std::optional<double> postKillGrace; // seconds of grace after a kill (default 1.0)
-    bool postKillGraceOff = false;       // true when postKillGrace is explicitly false
-    bool lethalGraceOff = false;         // true when lethalGrace is explicitly false
     std::optional<SpawnerPick> spawnerPick;
     std::optional<bool> healOnKill;
     std::optional<bool> limitedAmmo;

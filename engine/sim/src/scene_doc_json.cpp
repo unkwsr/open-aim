@@ -387,14 +387,6 @@ json rules_json(const SceneRules& rules)
     if (rules.playerDeath) {
         object["playerDeath"] = *rules.playerDeath;
     }
-    if (rules.postKillGraceOff) {
-        object["postKillGrace"] = false;
-    } else if (rules.postKillGrace) {
-        object["postKillGrace"] = *rules.postKillGrace;
-    }
-    if (rules.lethalGraceOff) {
-        object["lethalGrace"] = false;
-    }
     if (rules.spawnerPick) {
         object["spawnerPick"] = json{
             {"pool", rules.spawnerPick->pool}, {"count", rules.spawnerPick->count}};
