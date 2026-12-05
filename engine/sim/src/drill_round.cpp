@@ -520,23 +520,24 @@ struct DrillRound::State {
             // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
             // Move-dodge check before wall collision.
             if (shot.hit && moveDodgeRules.enabled) {
-                double aimErrorDeg = 0.0;
+                double aimErrorDeg = 2.8;
                 for (const auto& behavior : bot.actor->behaviors) {
                     if (const auto* shooter = behavior.as<ShooterBehavior>()) {
                         aimErrorDeg = shooter->aimErrorDeg;
                         break;
                     }
                 }
-                
-                // No Jett dash state in drill sim, so dashing is false.
-                const bool dashing = false;
-                const double twPhase = 0;
-                const double twSince = 0;
-                
-                shot.hit = aim_move_dodge(moveDodgeState, moveDodgeRules, player.position, 
-                                          static_cast<double>(tick), bot.view.id, shot.zone,
-                                          true, 1, aimErrorDeg, dashing, twPhase, twSince,
-                                          bot.view.position);
+                // The shooter sets damage = hits x zone damage; recover hits to rebuild it.
+                const double each = weapon_damage(botWeapon, shot.zone, shot.distance);
+                const int hits = each > 0
+                    ? std::max(1, static_cast<int>(std::llround(shot.damage / each))) : 1;
+                const auto dodged = aim_move_dodge(moveDodgeState, moveDodgeRules, player.position,
+                    tick, bot.view.id, {true, shot.zone, hits}, aimErrorDeg,
+                    bot.view.position + bot.view.offset);
+                shot.hit = dodged.hit;
+                shot.zone = dodged.zone;
+                shot.damage = dodged.hit
+                    ? dodged.hits * weapon_damage(botWeapon, dodged.zone, shot.distance) : 0;
             }
             
             if (shot.hit) {
