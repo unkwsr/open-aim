@@ -20,7 +20,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S1 | Content: check out v1.5.0 in the clone, `aimval_import --all`, add the six new map names to `data/maps.json`, run tests | queued |
 | S2 | Spray pattern was mirrored left/right upstream; port the fix | done on sync |
 | S3 | Toggle crouch control setting | done |
-| S4 | A bot cannot kill you right after you kill it | running |
+| S4 | A bot cannot kill you right after you kill it | done on sync |
 | S5 | Strafer "Duel" ADAD movement in Creator | done |
 | S6 | Gold+ bots hit less while the player A-D strafes | blocked: needs move-dodge (S16) |
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
@@ -30,9 +30,9 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S11 | Creator bots Hunter, Mirror, Dot; bot and dot HP 1 to 1000, Leaves after, shield refill | queued |
 | S12 | Playlists | queued |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | queued |
-| S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0 | queued |
+| S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | queued |
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
-| S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | queued |
+| S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | running (1.4.3 part, for main) |
 | S17 | Boxyard arena pack and Fracture 2D Basis KTX2 | queued |
 | S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
 
@@ -60,3 +60,6 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S15 (1.5.0 drill items) started on Qwen4, using `AIMVAL_UPSTREAM` pointed at the v1.5.0 checkout.
 - S15 done: the worker made `docBytes` optional and grew the map list to 15 (aimrush1, aimrush2, fastreflex, canyon), but missed the map list test, which the lead fixed. That growth also let Duels draft maps without Duel spawns, because the Duel draft, lobby combo and match map picker all read the upstream list. New `net::duel_map_ids()` keeps Duels on the maps in the network catalog (the 11 with two spawn scenarios). Pushed to `sync/1.5.0` at `6e80e53`. Canyon is Fracture and has no pack yet (S17).
 - S9 scoped: 1.5.0 adds a VALORANT emitter system (`valHeadshotRenderer`) with three live blood sets; the `val-headshot` spark set is dormant upstream (`__aimValHeadshot` is never set). Split into S9a (CPU simulation, Qwen4) and S9b (render batch and setting). It reads 1.5.0 assets, so it lands on `sync/1.5.0`.
+- S4: the worker merged into `main` and pushed on its own, and its port had two faults: every hit inside the grace window missed (upstream only stops shots that would kill), and a held shot was logged twice. Reverted on main (`ddfdb96`, tree equal to the last verified main). The lead rewrote it on `sync/1.5.0` (`16d0e65`): a killing shot waits 19 ticks and lands unless its bot died, respawned or post-kill grace started (`traded` 1 or 2); inside 1 s after a kill a killing shot misses; rush mimic bots skip it; `postKillGrace` and `lethalGrace` read from rule extras so docs round-trip. New test: death comes exactly 19 ticks later with grace on, and nothing is counted twice.
+- `aimval_drill_traces` fails on `sync/1.5.0` with or without S4 (first divergence tick 95 in `drill-shooter`). Cause: the 1.5.0 scenario `ascent-a-main-attack-pre-aim-easy.json` has a faster bot reaction. Re-record under S18.
+- First S9a attempt dropped (no distance scale, no 160 particle recycling, JSON rebuilt per particle). S9a redo and S16 started on Qwen4; worker specs now say not to merge or push.
