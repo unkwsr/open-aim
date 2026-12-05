@@ -1,5 +1,9 @@
 # Handoff
 
+## HUD loadout, armor icon and kill banner tier
+
+- H3 (per-round kill banner tier in online modes): `OnlineSession` now resets `kill_streak_` on snapshot `generation` changes and counts kills per round instead of using a 3 s window, covering all banner families and kill sounds. Checks: Debug build, `aimval_tests.exe -tc="Online kill banner tier*"` (1 test case, 26 assertions passed), and `tools/check.ps1 -Fast` (23/23 fast ctests passed).
+
 ## Dev install content on 2026-12-04
 
 - The signed Dev release includes the Duel HUD, all eight Prelude and Kuronami Vandal variants, eleven map skyboxes and 300 configured ambience clips. Publish reads the generated runtime assets from the signing PC and encodes ambience as deterministic Ogg Vorbis. Installed launchers include signed overrides in the import cache key and the importer builds skin packs inside the installed content root.
