@@ -329,6 +329,15 @@ json strafe_settings(const json& bot)
 {
     const double speed = bot_speed(bot);
     const double width = clamp(number(bot, "width", 3.0), 0.4, 12.0);
+    if (text(bot, "unpredictable") == "duel") {
+        // app/studio/strafe.js strafeSettings @v1.5.0
+        return json{{"speed", json::array({speed, speed})},
+            {"dwell", json::array({0.08, 0.3})},
+            {"travel", json::array({round2(width * 0.5), round2(width)})},
+            {"burst", json::array({0.45, 2, 5, round2(std::min(0.35, width * 0.3)),
+                          round2(std::min(0.8, width * 0.5)), 0.02, 0.1})},
+            {"hold", json::array({0.2, 0.45, 1.1})}};
+    }
     if (flag(bot, "unpredictable", false)) {
         return json{{"speed", json::array({speed, speed})},
             {"dwell", json::array({0.03, 0.25})},

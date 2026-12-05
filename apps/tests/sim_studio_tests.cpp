@@ -636,3 +636,76 @@ TEST_CASE("Creator zone samples keep points apart and follow the map floor")
     }
 }
 
+TEST_CASE("Duel strafe settings and legs")
+{
+    // Port: app/studio/strafe.js strafeSettings @v1.5.0 duel branch.
+    auto drill = av::sim::new_drill();
+    auto bot = av::sim::new_bot("strafe", point(0, 0, -4));
+    bot["unpredictable"] = "duel";
+    bot["width"] = 3.0;
+    drill["items"].push_back(bot);
+
+    const auto compiled = av::sim::compile(drill);
+    REQUIRE(compiled.doc.actors.size() == 1);
+    REQUIRE(compiled.doc.actors[0].behaviors.size() >= 1);
+
+    // Find the strafe behavior and verify duel fields are present.
+    const av::sim::StrafeBehavior* strafe = nullptr;
+    for (const auto& behavior : compiled.doc.actors[0].behaviors) {
+        if (const auto* data = behavior.as<av::sim::StrafeBehavior>()) {
+            strafe = data;
+            break;
+        }
+    }
+    REQUIRE(strafe != nullptr);
+
+    // Duel settings: speed [speed, speed], dwell [.08, .3], travel [round2(width*.5), round2(width)]
+    CHECK(strafe->speed.min == strafe->speed.max);
+    REQUIRE(strafe->dwell.has_value());
+    CHECK(strafe->dwell->min == 0.08);
+    CHECK(strafe->dwell->max == 0.3);
+    CHECK(strafe->travel.min == 1.5); // round2(3.0 * 0.5)
+    CHECK(strafe->travel.max == 3.0);
+
+    // Burst and hold must be present for duel.
+    REQUIRE(strafe->burst.has_value());
+    REQUIRE(strafe->hold.has_value());
+    const auto& burst = *strafe->burst;
+    const auto& hold = *strafe->hold;
+
+    // Burst: [.45, 2, 5, round2(min(.35,width*.3)), round2(min(.8,width*.5)), .02, .1]
+    REQUIRE(burst.size() == 7);
+    CHECK(burst[0] == 0.45); // chance to start burst
+    CHECK(burst[1] == 2);    // min taps
+    CHECK(burst[2] == 5);    // max taps
+    CHECK(burst[3] == 0.35); // round2(min(0.35, width*0.3)) = round2(min(0.35, 0.9))
+    CHECK(burst[4] == 0.8);  // round2(min(0.8, width*0.5)) = round2(min(0.8, 1.5))
+    CHECK(burst[5] == 0.02); // tap pause min
+    CHECK(burst[6] == 0.1);  // tap pause max
+
+    // Hold: [.2, .45, 1.1]
+    REQUIRE(hold.size() == 3);
+    CHECK(hold[0] == 0.2); // chance to hold
+    CHECK(hold[1] == 0.45); // min hold duration
+    CHECK(hold[2] == 1.1);  // max hold duration
+
+    // Verify the duel fields serialize correctly through JSON.
+    const auto doc_json = av::sim::to_json(compiled.doc);
+    REQUIRE(doc_json.contains("actors"));
+    const auto& actor = doc_json["actors"][0];
+    REQUIRE(actor.contains("behaviors"));
+    bool found_strafe = false;
+    for (const auto& behavior : actor["behaviors"]) {
+        if (behavior["kind"] == "strafe") {
+            found_strafe = true;
+            CHECK(behavior.contains("burst"));
+            CHECK(behavior.contains("hold"));
+            REQUIRE(behavior["burst"].is_array());
+            REQUIRE(behavior["hold"].is_array());
+            CHECK(behavior["burst"].size() == 7);
+            CHECK(behavior["hold"].size() == 3);
+        }
+    }
+    CHECK(found_strafe);
+}
+

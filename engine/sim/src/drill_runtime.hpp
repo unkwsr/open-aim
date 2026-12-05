@@ -84,6 +84,8 @@ struct Bot {
     double fullHealth = 0;
     RouteState path, cross, strafe;
     double strafeDirection = 1, strafePoint = 0, strafeCap = 0;
+    int duelBurst = 0; // duel-strafe-v1: taps left in the current ADAD burst
+    bool duelTapLeg = false; // duel-strafe-v1: last leg was a tap
     double jumpAt = -1, jumpStart = -1;
     double replayClock = 0;
     std::uint64_t replayBorn = 0;
