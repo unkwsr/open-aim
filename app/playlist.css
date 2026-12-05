@@ -137,7 +137,7 @@ html[data-aim-local]:not(#es) body .es-ml .es-plx .row .pill { padding: 6px 12px
 html[data-aim-local]:not(#es) body .es-ml .es-plx .row .play1 { padding: 9px 16px !important; border: 1px solid #3a2228 !important; background: #0e1117 !important; color: #fff !important; font-stretch: 75%; font-weight: 700; font-size: 16px !important; text-transform: uppercase; white-space: nowrap; }
 html[data-aim-local]:not(#es) body .es-ml .es-plx .row .play1:hover, html[data-aim-local]:not(#es) body .es-ml .es-plx .row .play1:focus-visible { background: var(--es-red) !important; border-color: var(--es-red) !important; }
 /* no-edit-v1: rows are always editable: grip | # | map | name | rounds | Play | remove */
-html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) { grid-template-columns: 22px 34px 180px minmax(0, 1fr) auto auto auto; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) { grid-template-columns: 22px 34px 180px minmax(0, 1fr) 200px auto auto auto; }
 html[data-aim-local]:not(#es) body .es-ml .es-plx .row .grip { text-align: center; font-size: 18px; }
 html[data-aim-local]:not(#es) body .es-ml .es-plx .row .step { border: 1px solid #2b3240; gap: 0; }
 html[data-aim-local]:not(#es) body .es-ml .es-plx .row .step button { width: 32px; height: 34px; background: transparent !important; font-size: 18px !important; }
@@ -183,3 +183,38 @@ html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover .tag 
 html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover .tag .on { display: none; }
 html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover .tag .off { display: inline; }
 html[data-aim-local]:not(#es) body .es-ml .es-plx .mapfirst .card.in:hover { border-color: #5b6270 !important; }
+
+/* rank-v2: Enemy rank stepper on each drill row */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk { display: flex; align-items: center; justify-content: space-between; height: 44px; border: 1px solid #2b3240; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk.none { border: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk > button { width: 28px; height: 100%; font-size: 20px !important; color: #8b919d !important; background: transparent !important; text-align: center; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk > button:hover:not(:disabled) { color: #fff !important; background: #1c2027 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk > button:disabled { opacity: .3; cursor: default; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk .es-pl-rkv { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk img { width: 30px; height: 30px; object-fit: contain; flex: none; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk b { font-size: 16px; font-stretch: normal; font-weight: 600; text-transform: none; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk small { font-size: 12px; margin-top: 0; }
+/* rank-v2: narrow windows keep the drill name readable: smaller map picture, rank cell without its icon */
+@media (max-width: 1500px) {
+  html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) { grid-template-columns: 18px 26px 120px minmax(140px, 1fr) 150px auto auto auto; gap: 14px; }
+  html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) > .th { height: 72px; }
+  html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-rk img { display: none; }
+  html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) > div:not(.rk):not(.step):not(.th) b { font-size: 21px; }
+}
+/* rank-v2b: the rank cell always stays in its row (a picker was seen pulled out to the top of the stage after a round) */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row > .es-pl-rk { position: relative !important; inset: auto !important; transform: none !important; float: none !important; margin: 0 !important; grid-row: auto !important; width: auto !important; }
+
+/* playlist-length-v1 (5 Dec 2026): Round length stepper on each drill row (only for this playlist). Same look as the rank cell. */
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) { grid-template-columns: 22px 34px 180px minmax(0, 1fr) 200px 130px auto auto auto; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row > .es-pl-len { position: relative !important; inset: auto !important; transform: none !important; margin: 0 !important; display: flex; align-items: center; justify-content: space-between; height: 44px; border: 1px solid #2b3240; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row > .es-pl-len.none { border: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len > button { width: 26px; height: 100%; font-size: 20px !important; color: #8b919d !important; background: transparent !important; text-align: center; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len > button:hover:not(:disabled) { color: #fff !important; background: #1c2027 !important; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len > button:disabled { opacity: .3; cursor: default; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len span { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len b { font-size: 16px; font-stretch: normal; font-weight: 600; text-transform: none; white-space: nowrap; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len small { font-size: 12px; margin-top: 0; }
+html[data-aim-local]:not(#es) body .es-ml .es-plx .row .es-pl-len.is-changed b { color: #ff4655; }
+@media (max-width: 1500px) {
+  html[data-aim-local]:not(#es) body .es-ml .es-plx .row:not(.is-res) { grid-template-columns: 18px 26px 120px minmax(140px, 1fr) 150px 110px auto auto auto; gap: 14px; }
+}

@@ -1,0 +1,179 @@
+// patch-updater-v1: download only the changed files of a release instead of the whole installer.
+// The release has openVaim-manifest.json (every resources/ file: size, sha256, and the byte range of its
+// bytes inside some release's openVaim-pack-N.bin). We hash the installed files, fetch only the ranges of
+// the files that differ, check every file's sha256, and stage them next to the install. patch-apply.cjs
+// swaps them in after the game closes (rolling back if anything fails) and restarts the game.
+// original-fs inside Electron: the normal fs treats app.asar as a folder. (Plain Node in tests has no asar.)
+const fs = (() => { try { return require("original-fs"); } catch { return require("node:fs"); } })();
+const asarFs = require("node:fs"); // reads our own helper out of app.asar
+const path = require("node:path");
+const crypto = require("node:crypto");
+const zlib = require("node:zlib");
+
+const PACK_PREFIX = "https://github.com/unkwsr/open-aim/releases/download/";
+const STAGING = ".openvaim-update";
+const MAX_FILES = 200000;
+const MERGE_GAP = 1024 * 1024;      // fetch neighbouring files in one request if the gap is small
+const MAX_RANGE = 64 * 1024 * 1024; // ...but keep one request's body in memory below this
+
+class FallbackError extends Error {} // patch not possible: use the full installer instead
+
+function safeRelative(rel) {
+  return typeof rel === "string" && rel.length > 0 && rel.length < 400 && !rel.includes("\\") && !rel.includes(":") &&
+    !rel.startsWith("/") && rel.split("/").every(p => p && p !== "." && p !== ".." && !/[<>"|?*\x00-\x1f]/.test(p));
+}
+function parseManifest(data, expectedVersion) {
+  const ok = data && data.format === 1 && data.version === expectedVersion && typeof data.electron === "string" &&
+    Array.isArray(data.files) && data.files.length > 0 && data.files.length <= MAX_FILES;
+  if (!ok) throw new FallbackError("Unsupported update manifest.");
+  const seen = new Set();
+  for (const f of data.files) {
+    if (!safeRelative(f.path) || seen.has(f.path.toLowerCase()) || !/^[a-f0-9]{64}$/.test(f.sha256) ||
+        !Number.isSafeInteger(f.size) || f.size < 0 || !/^v\d+\.\d+\.\d+$/.test(f.tag) ||
+        !Number.isInteger(f.part) || f.part < 1 || f.part > 50 || !Number.isSafeInteger(f.offset) || f.offset < 0 ||
+        !Number.isSafeInteger(f.length) || f.length < 0 || typeof f.gz !== "boolean") throw new FallbackError("Invalid update manifest entry.");
+    seen.add(f.path.toLowerCase());
+  }
+  if (!seen.has("app.asar")) throw new FallbackError("Update manifest has no app.asar.");
+  return data;
+}
+
+function walk(dir, base = dir, list = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, base, list);
+    else if (entry.isFile()) list.push(path.relative(base, full).split(path.sep).join("/"));
+  }
+  return list;
+}
+async function hashFile(file, signal) {
+  const hash = crypto.createHash("sha256");
+  for await (const chunk of fs.createReadStream(file, { highWaterMark: 1 << 20 })) { signal?.throwIfAborted(); hash.update(chunk); }
+  return hash.digest("hex");
+}
+// Hash the installed resources/. A cache (size + mtime) skips files already hashed on an earlier update.
+async function hashInstalled(resources, cacheFile, { signal, onProgress = () => {} } = {}) {
+  let cache = {};
+  try { cache = JSON.parse(fs.readFileSync(cacheFile, "utf8")) || {}; } catch {}
+  const next = {}, local = new Map();
+  const files = walk(resources);
+  let done = 0;
+  for (const rel of files) {
+    const stat = fs.statSync(path.join(resources, rel));
+    const hit = cache[rel];
+    const sha = hit && hit[0] === stat.size && hit[1] === stat.mtimeMs ? hit[2] : await hashFile(path.join(resources, rel), signal);
+    next[rel] = [stat.size, stat.mtimeMs, sha]; local.set(rel, { size: stat.size, sha256: sha });
+    onProgress(++done / files.length);
+  }
+  try { fs.writeFileSync(cacheFile, JSON.stringify(next)); } catch {}
+  return local;
+}
+
+function planPatch(manifest, local) {
+  const wanted = new Set(manifest.files.map(f => f.path.toLowerCase()));
+  const download = manifest.files.filter(f => { const have = local.get(f.path); return !have || have.size !== f.size || have.sha256 !== f.sha256; });
+  const remove = [...local.keys()].filter(rel => !wanted.has(rel.toLowerCase()));
+  return { download, remove, bytes: download.reduce((n, f) => n + f.length, 0) };
+}
+
+// Merge files that sit close together in the same pack into one ranged request.
+function groupRanges(entries) {
+  const byPack = new Map();
+  for (const f of entries) {
+    const key = f.tag + "/" + f.part;
+    if (!byPack.has(key)) byPack.set(key, []);
+    byPack.get(key).push(f);
+  }
+  const ranges = [];
+  for (const [key, list] of byPack) {
+    list.sort((a, b) => a.offset - b.offset);
+    let cur = null;
+    for (const f of list) {
+      if (cur && f.offset - cur.end <= MERGE_GAP && f.offset + f.length - cur.start <= MAX_RANGE) {
+        cur.files.push(f); cur.end = Math.max(cur.end, f.offset + f.length);
+      } else {
+        cur = { key, tag: f.tag, part: f.part, start: f.offset, end: f.offset + f.length, files: [f] };
+        ranges.push(cur);
+      }
+    }
+  }
+  return ranges;
+}
+
+async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, onProgress = () => {} } = {}) {
+  const total = entries.reduce((n, f) => n + f.length, 0) || 1;
+  let done = 0;
+  for (const range of groupRanges(entries)) {
+    signal?.throwIfAborted();
+    const url = `${PACK_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
+    let body;
+    if (range.end === range.start) body = Buffer.alloc(0);
+    else {
+      const response = await fetchImpl(url, { headers: { Range: `bytes=${range.start}-${range.end - 1}` }, signal });
+      if (response.status === 404) throw new FallbackError("An update pack is missing on GitHub.");
+      if (response.status !== 206 || !String(response.headers.get("content-range") || "").startsWith(`bytes ${range.start}-${range.end - 1}/`)) {
+        throw new FallbackError("GitHub did not return a partial download.");
+      }
+      const chunks = []; let size = 0, counted = 0;
+      for await (const chunk of response.body) {
+        signal?.throwIfAborted(); size += chunk.length;
+        if (size > range.end - range.start) throw new Error("The update download was larger than expected.");
+        chunks.push(chunk);
+        // progress by bytes of wanted files, approximated over the merged range
+        const share = Math.min(chunk.length, range.files.reduce((n, f) => n + f.length, 0) - counted);
+        counted += share; done += share; onProgress(done / total);
+      }
+      body = Buffer.concat(chunks);
+      if (body.length !== range.end - range.start) throw new Error("The update download was cut off. Please try again.");
+    }
+    for (const f of range.files) {
+      const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
+      const data = f.gz ? zlib.gunzipSync(raw, { maxOutputLength: f.size + 1 }) : raw;
+      if (data.length !== f.size || crypto.createHash("sha256").update(data).digest("hex") !== f.sha256) {
+        throw new Error("Update verification failed. Nothing was changed. Please try again.");
+      }
+      const target = path.join(filesDir, ...f.path.split("/"));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, data);
+    }
+  }
+}
+
+// Remove a staging folder a crashed / abandoned update left behind (the helper deletes its own on success).
+function cleanStaging(installDir, now = Date.now()) {
+  const dir = path.join(installDir, STAGING);
+  try { if (now - fs.statSync(dir).mtimeMs > 10 * 60 * 1000) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+}
+
+// Hash, download and stage; returns the plan file for patch-apply.cjs. Throws FallbackError when only the
+// full installer can do this update (different Electron, folder not writable, pack missing, ...).
+async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, onStage = () => {} }) {
+  if (manifest.electron !== electronVersion) throw new FallbackError("This update changes the Electron runtime.");
+  const resources = path.join(installDir, "resources");
+  if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
+  const staging = path.join(installDir, STAGING);
+  try { fs.rmSync(staging, { recursive: true, force: true }); fs.mkdirSync(path.join(staging, "files"), { recursive: true }); }
+  catch { throw new FallbackError("The install folder is not writable without the installer."); }
+  try {
+    onStage("checking", 0);
+    const local = await hashInstalled(resources, path.join(userData, "update-hash-cache.json"),
+      { signal, onProgress: p => onStage("checking", p) });
+    const plan = planPatch(manifest, local);
+    onStage("downloading", 0, plan.bytes);
+    await downloadFiles(plan.download, path.join(staging, "files"),
+      { fetchImpl, signal, onProgress: p => onStage("downloading", p, plan.bytes) });
+    signal?.throwIfAborted();
+    // The helper runs outside app.asar, so it is copied out as a plain file.
+    fs.writeFileSync(path.join(staging, "patch-apply.cjs"), asarFs.readFileSync(path.join(__dirname, "patch-apply.cjs")));
+    const planFile = path.join(staging, "plan.json");
+    fs.writeFileSync(planFile, JSON.stringify({ version: manifest.version, installDir, staging,
+      replace: plan.download.map(f => f.path), remove: plan.remove,
+      resultFile: path.join(userData, "update-result.json") }, null, 1));
+    return { planFile, helper: path.join(staging, "patch-apply.cjs"), bytes: plan.bytes, files: plan.download.length };
+  } catch (error) {
+    try { fs.rmSync(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}
+    throw error;
+  }
+}
+
+module.exports = { FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch, cleanStaging, safeRelative, STAGING };

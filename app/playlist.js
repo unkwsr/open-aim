@@ -42,6 +42,73 @@
   function edit(id, fn) { const all = mine(), p = all.find((x) => x.id === id); if (!p) return; fn(p); saveMine(all); }
   const runsOf = (pid) => get(RUNS, []).filter((x) => x.pid === pid);
   const optsOf = (p) => Object.assign({ auto: true, shuffle: false }, p.opts);
+
+  // rank-v2 (5 Dec 2026, user: "add the ranks here so player gets to choose drill and rank"): an Enemy rank stepper on
+  // each drill row. It is the drill's own rank (the same save as the lobby's stepper), so Start playlist and ▶ Play use it.
+  // Drills whose bots don't shoot get an empty cell (keeps the columns lined up).
+  const RK = () => window.__aimEnemyRank;
+  function rankCell(code) {
+    const ranks = RK()?.ranks, st = code && RK()?.cards?.get(code);
+    if (!ranks || !st || !st.eligible) return el("span", "es-pl-rk none");
+    const at = Math.max(0, ranks.findIndex((x) => x.id === st.rank)), r = ranks[at];
+    const box = el("div", "es-pl-rk");
+    const go = (i) => { const n = ranks[Math.max(0, Math.min(ranks.length - 1, i))]; if (n && n.id !== st.rank) { const p = RK().set(code, n.id); repaint(); Promise.resolve(p).finally(repaint); } };
+    const less = bt("", "‹", () => go(at - 1)), more = bt("", "›", () => go(at + 1));
+    less.disabled = at <= 0; more.disabled = at >= ranks.length - 1;
+    less.setAttribute("aria-label", "Lower enemy rank"); more.setAttribute("aria-label", "Higher enemy rank");
+    const mid = el("div", "es-pl-rkv");
+    if (r.id !== "off") { const i = el("img"); i.src = `/studio/icons/ranks/${r.id}.png`; i.alt = ""; i.draggable = false; mid.append(i); }
+    const tx = el("span"); tx.append(el("b", "", r.id === "off" ? "Off" : r.name), el("small", "", "Enemy rank")); mid.append(tx);
+    box.title = r.reaction ? `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}` : "Bots don't shoot back";
+    box.append(less, mid, more);
+    return box;
+  }
+  // playlist-length-v1 (5 Dec 2026, user: "only add round length"): a Round length stepper on each drill row. Unlike the
+  // rank, it belongs to the playlist row (item.secs) and is used only while the playlist plays: the lobby's own pick is put
+  // back after (SWAP). No item.secs = the lobby's pick. Drills without a round length get an empty cell.
+  const lenInfo = new Map(); // code -> info | null | "loading"
+  const sayLen = (n) => (n >= 120 && n % 60 === 0 ? `${n / 60} min` : `${n} sec`);
+  function lenCell(p, i, code) {
+    const info = code ? lenInfo.get(code) : null;
+    if (code && info === undefined) {
+      lenInfo.set(code, "loading");
+      Promise.resolve(L()?.length?.(code)).then((v) => { lenInfo.set(code, v || null); repaint(); }, () => lenInfo.set(code, null));
+    }
+    if (!info || info === "loading") return el("span", "es-pl-len none");
+    const it = p.items[i], base = info.lobby || info.def, now = it.secs && info.lengths.includes(it.secs) ? it.secs : base;
+    const at = info.lengths.indexOf(now);
+    const box = el("div", `es-pl-len${now !== base ? " is-changed" : ""}`);
+    const go = (j) => {
+      const n = info.lengths[Math.max(0, Math.min(info.lengths.length - 1, j))];
+      edit(p.id, (pp) => { if (n === base) delete pp.items[i].secs; else pp.items[i].secs = n; });
+      repaint();
+    };
+    const less = bt("", "‹", () => go(at - 1)), more = bt("", "›", () => go(at + 1));
+    less.disabled = at <= 0; more.disabled = at >= info.lengths.length - 1;
+    less.setAttribute("aria-label", "Shorter round"); more.setAttribute("aria-label", "Longer round");
+    const tx = el("span"); tx.append(el("b", "", sayLen(now)), el("small", "", "Round"));
+    box.title = now !== base ? `Only in this playlist · lobby: ${sayLen(base)}` : "Same as the lobby";
+    box.append(less, tx, more);
+    return box;
+  }
+  // The lobby's own length while a playlist length is in use: { code, seconds } (0 = drill default). Kept in localStorage so a
+  // closed game still puts it back next time.
+  const SWAP = "es-playlist-len-swap-v1";
+  let swapBusy = false;
+  async function useLength(code, secs) { // secs = 0: no playlist length for this round
+    const sw = get(SWAP, null);
+    if (sw && (sw.code !== code || !secs)) { await L()?.setLength?.(sw.code, sw.seconds); put(SWAP, null); }
+    if (!secs) return;
+    const info = await L()?.length?.(code);
+    if (!info) return;
+    if (!get(SWAP, null)) put(SWAP, { code, seconds: info.lobby });
+    await L()?.setLength?.(code, secs);
+  }
+  function restoreLength() { // back in the lobby with nothing playing: the lobby's own length again
+    if (swapBusy || !get(SWAP, null)) return;
+    swapBusy = true;
+    useLength("", 0).finally(() => { swapBusy = false; lenInfo.clear(); repaint(); });
+  }
   const setOpt = (p, k, v) => edit(p.id, (pp) => { pp.opts = { ...optsOf(pp), [k]: v }; });
 
   // ---- Share codes ----
@@ -190,7 +257,7 @@
     if (val === "edit") { editing = true; repaint(); const n = document.querySelector(".es-pl-name"); n?.focus(); n?.select(); return; } // no-edit-v1: "edit" = rename the playlist
     if (val === "done") { document.querySelector(".es-pl-name")?.dispatchEvent(new Event("change")); editing = picking = false; repaint(); return; }
     if (val === "auto" || val === "shuffle") { setOpt(p, val, !optsOf(p)[val]); repaint(); return; }
-    if (val === "share") { const tip = b.querySelector(".tip"); navigator.clipboard?.writeText(enc(p)).then(() => say(tip, "Copied")).catch(() => say(tip, "Copy failed")); return; }
+    if (val === "share") { shareCode(p, b.querySelector(".tip")); return; } // playlist-share-v1
     if (val === "del") {
       const tip = b.querySelector(".tip");
       if (!b.dataset.sure) { b.dataset.sure = "1"; b.classList.add("is-sure"); say(tip, "Click again to delete", 2500, () => { delete b.dataset.sure; b.classList.remove("is-sure"); }); return; }
@@ -233,9 +300,10 @@
     stepper.append(less, el("span", "", plural(it.rounds, "round")), more);
     const rm = bt("rm", "✕", () => { edit(p.id, (pp) => pp.items.splice(i, 1)); repaint(); });
     rm.setAttribute("aria-label", "Remove");
-    const go = d ? bt("play1", "▶ Play", () => playOne(d.code)) : el("span"); // play-one-v1
+    const code = d ? (d.codes.includes(it.code) ? it.code : d.code) : "";
+    const go = d ? bt("play1", "▶ Play", () => playOne(d.code, it.secs)) : el("span"); // play-one-v1
     if (d) { go.title = "Play only this drill"; go.setAttribute("aria-label", `Play only ${d.name}`); }
-    r.append(stepper, go, rm);
+    r.append(rankCell(code), lenCell(p, i, d ? d.code : ""), stepper, go, rm); // rank-v2, playlist-length-v1
     r.draggable = true;
     r.addEventListener("dragstart", (e) => { dragFrom = i; r.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
     r.addEventListener("dragend", () => { r.classList.remove("dragging"); dragFrom = -1; });
@@ -288,17 +356,81 @@
     box.append(bar, body);
     return box;
   }
+  // playlist-share-v1 (5 Dec 2026): Share = a short code (PL-XXXXXXXX) from the workshop service, with your own drills inside,
+  // so anyone can play the whole playlist. Same playlist = same code (remembered here, no request). Signed out: the old
+  // long PL1 code (official + Community drills only). Import: either code; drills you don't have are downloaded.
+  const WS = () => window.__aimDesktop?.workshop;
+  const REOPEN = "es-playlist-reopen-v1";
+  { // after an import reload: open the Playlists map on the imported playlist once the lobby is ready
+    let id = null; try { id = sessionStorage.getItem(REOPEN); sessionStorage.removeItem(REOPEN); } catch {}
+    if (id) { let n = 0; const t = setInterval(() => { if (L()?.ready?.()) { clearInterval(t); open(id); } else if (++n > 150) clearInterval(t); }, 200); }
+  }
+  const errText = (e) => String(e?.message || e || "").replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+  const codeOf = (it) => { const d = drillOf(it.code); return d ? (d.codes.includes(it.code) ? it.code : d.code) : it.code; };
+  const copy = (txt) => (navigator.clipboard ? navigator.clipboard.writeText(txt).then(() => true, () => false) : Promise.resolve(false));
+  async function shareCode(p, tip) {
+    const items = p.items.map((it) => { const code = codeOf(it), st = RK()?.cards?.get(code); return { code, rounds: it.rounds, ...(st && st.eligible && st.rank ? { rank: st.rank } : {}) }; });
+    const sig = JSON.stringify([p.name, items]);
+    if (p.shared && p.shared.sig === sig) { say(tip, (await copy(p.shared.code)) ? `Copied ${p.shared.code}` : "Copy failed", 2500); return; }
+    if (!WS()?.sharePlaylist) { say(tip, (await copy(enc(p))) ? "Copied" : "Copy failed"); return; }
+    say(tip, "Sharing…", 15000);
+    try {
+      const r = await WS().sharePlaylist({ name: p.name, items });
+      edit(p.id, (pp) => { pp.shared = { sig, code: r.code }; });
+      say(tip, (await copy(r.code)) ? `Copied ${r.code}` : "Copy failed", 3000);
+    } catch (e) {
+      const m = errText(e);
+      if (/sign in/i.test(m)) say(tip, (await copy(enc(p))) ? "Copied long code · sign in to Discord for a short code with your own drills" : "Copy failed", 4500);
+      else say(tip, m || "Could not share", 4500);
+    }
+  }
+  async function applyRanks(items) {
+    for (const it of items) if (it.rank) await fetch(`/api/local/enemy-rank?code=${encodeURIComponent(it.code)}&set=${encodeURIComponent(it.rank)}`, { headers: { "X-Aim-Local": "1" }, cache: "no-store" }).catch(() => {});
+  }
   function importBox() {
     const box = el("div", "imp"), inp = el("input"), msg = el("small");
-    inp.placeholder = "…or paste a playlist code (PL1.…) and press Enter"; inp.spellcheck = false;
-    inp.addEventListener("keydown", (e) => {
+    inp.placeholder = "…or paste a playlist code (PL-…) and press Enter"; inp.spellcheck = false;
+    let busy = false;
+    inp.addEventListener("keydown", async (e) => {
       e.stopPropagation();
-      if (e.key !== "Enter") return;
-      const got = dec(inp.value);
-      if (!got || !got.items.length) { msg.textContent = "That is not a playlist code."; return; }
-      const p = current();
+      if (e.key !== "Enter" || busy) return;
+      const v = inp.value.trim(), p = current(); if (!p) return;
+      let got = null;
+      const missing = [];
+      if (/^PL-?[2-9A-HJKMNP-Z]{8}$/i.test(v)) {
+        if (!WS()?.getPlaylist) { msg.textContent = "This version can't read short codes."; return; }
+        busy = true; inp.disabled = true; msg.textContent = "Getting the playlist and its drills…";
+        try {
+          const r = await WS().getPlaylist(v);
+          got = { name: String(r.name || "Shared playlist").slice(0, 40), items: r.items.map((i) => ({ code: i.code, rounds: Math.max(1, Math.min(9, i.rounds | 0 || 1)) })) };
+          missing.push(...(r.missing || []));
+          await applyRanks(r.items);
+        } catch (err) { msg.textContent = errText(err) || "This playlist could not be read."; }
+        busy = false; inp.disabled = false;
+        if (!got) return;
+      } else {
+        got = dec(v);
+        if (!got || !got.items.length) { msg.textContent = "That is not a playlist code."; return; }
+        // Community drills you don't have yet are downloaded (official ones are always there)
+        if (WS()?.download) {
+          busy = true; msg.textContent = "Getting the drills…";
+          for (const it of got.items) if (!drillOf(it.code)) await WS().download(it.code, true).catch(() => missing.push(it.code));
+          busy = false;
+        }
+      }
+      window.dispatchEvent(new CustomEvent("aim-downloads-changed"));
       edit(p.id, (pp) => { pp.items = got.items; if (/^Playlist \d+$/.test(pp.name)) pp.name = got.name; });
-      editing = picking = false; repaint();
+      editing = picking = false;
+      if (missing.length) console.warn("Playlist: drills not found", missing);
+      // The lobby lists the game's own drill cards, which the game only reads when the page loads: after new downloads,
+      // reload once and come back to this playlist.
+      if (got.items.some((it) => !drillOf(it.code) && !missing.includes(it.code))) {
+        msg.textContent = "Adding the drills to My scenarios…";
+        try { sessionStorage.setItem(REOPEN, p.id); } catch {}
+        location.reload();
+        return;
+      }
+      repaint();
     });
     box.append(inp, msg);
     return box;
@@ -354,11 +486,14 @@
   }
 
   // play-one-v1: play a single drill from a playlist, like from its map. A paused playlist run waits ("solo") and is still there afterwards.
-  function playOne(code) {
+  function playOne(code, secs) {
     if (live && live.phase === "paused") { live.phase = "solo"; live.soloAt = Date.now(); live.soloBegan = false; shownPause = false; saveLive(); }
     else if (live) return; // a run is going: its own buttons drive it
-    L()?.start(code);
+    else soloAt = Date.now();
+    swapBusy = true; // playlist-length-v1: this row's length for this one round; put back once the lobby shows again
+    useLength(code, secs || 0).finally(() => { swapBusy = false; L()?.start(code); });
   }
+  let soloAt = 0; // a ▶ Play without a playlist run: keep its length until that round is over
   function play() { const p = current(); if (p) { showRun = ""; start(p.id); } }
   function open(id) { if (id) choose(id); L()?.showPlaylists(); }
 
@@ -371,7 +506,7 @@
     const p = find(pid); if (!p) return;
     const o = optsOf(p);
     const queue = p.items.map((it) => ({ ...it, d: drillOf(it.code) })).filter((x) => x.d)
-      .map((x) => ({ code: x.d.codes.includes(x.code) ? x.code : x.d.code, codes: x.d.codes, name: x.d.name, src: x.d.src || "", sub: [x.d.map, x.d.type].filter(Boolean).join(" · "), rounds: x.rounds, timed: isTimed(x.d) }));
+      .map((x) => ({ code: x.d.codes.includes(x.code) ? x.code : x.d.code, codes: x.d.codes, name: x.d.name, src: x.d.src || "", sub: [x.d.map, x.d.type].filter(Boolean).join(" · "), rounds: x.rounds, timed: isTimed(x.d), lcode: x.d.code, secs: x.secs || 0 }));
     if (o.shuffle) for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
     if (!queue.length) return;
     live = { pid, name: p.name, opts: o, queue, i: 0, r: 0, startedAt: Date.now(), phase: "launch", tries: 0,
@@ -388,6 +523,10 @@
   function launch() {
     const q = cur();
     if (!L()?.ready()) return;
+    // playlist-length-v1: this row's round length (or the lobby's own) before Start
+    if (swapBusy) return;
+    const want = q.secs ? q.lcode + ":" + q.secs : "";
+    if (live.lenSet !== want) { swapBusy = true; useLength(q.lcode, q.secs).then(() => { if (live) { live.lenSet = want; saveLive(); } }).finally(() => { swapBusy = false; }); return; }
     live.seen = newest();
     if (L().start(q.code)) { live.phase = "playing"; live.began = false; live.launchedAt = Date.now(); live.tries = 0; live.waitRun = 0; saveLive(); return; }
     if (++live.tries > 10) { live.results[live.i].skipped = true; next(true); }
@@ -408,7 +547,7 @@
   const plan = () => (live.r < cur().rounds ? "again" : live.i + 1 < live.queue.length ? "next" : "done");
 
   function next(fromLobby) {
-    live.i++; live.r = 0;
+    live.i++; live.r = 0; live.lenSet = null;
     if (live.i >= live.queue.length) { finish(); return; }
     live.phase = fromLobby ? "launch" : "to-lobby"; saveLive();
   }
@@ -517,7 +656,7 @@
           else if (lobby) { const w = plan(); if (w === "done") finish(); else if (w === "next") next(true); else { live.phase = "launch"; saveLive(); } }
         } else if (live.phase === "card" && !card) showCard();
         break;
-      case "paused": if (tr) { paused(false); live.phase = "playing"; live.began = true; saveLive(); } else if (lobby) paused(true); break;
+      case "paused": if (tr) { paused(false); live.phase = "playing"; live.began = true; saveLive(); } else if (lobby) { paused(true); if (live.lenSet) { live.lenSet = null; saveLive(); } restoreLength(); } break; // playlist-length-v1: lobby length while paused
       case "solo": // play-one-v1
         if (tr) { if (!live.soloBegan) { live.soloBegan = true; saveLive(); } }
         else if (lobby && !ov && (live.soloBegan || Date.now() - (live.soloAt || 0) > 20000)) { live.phase = "paused"; delete live.soloBegan; saveLive(); }
@@ -525,7 +664,11 @@
       case "summary": if (summary(live.run)) { live = null; saveLive(); } break;
     }
   }
-  setInterval(() => { if (live) tick(); }, 400);
+  setInterval(() => {
+    if (live) tick();
+    // playlist-length-v1: nothing playing and the lobby is up -> the lobby's own round length again
+    else if (L()?.ready() && !overlay() && !training() && Date.now() - soloAt > 20000) restoreLength();
+  }, 400);
   // Esc while editing: leave Edit (the lobby's own Esc does nothing on the stage).
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !editing || !L()?.isOpen() || e.target.closest?.("input") || document.body.classList.contains("al-training-active")) return;

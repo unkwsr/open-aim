@@ -3,10 +3,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
+const patch = require("./patch-update.js");
 
 const API = "https://api.github.com/repos/unkwsr/open-aim/releases/latest";
 const RELEASES = "https://github.com/unkwsr/open-aim/releases";
 const MAX_INSTALLER = 2 * 1024 * 1024 * 1024;
+const MANIFEST_NAME = "openVaim-manifest.json"; // patch-updater-v1 (scripts/build-update-pack.mjs)
 const INSTALLER_NAMES = ["openVaim-Setup.exe", "AimTrainer-Setup.exe"];
 const APP_EXE_NAMES = ["openvaim.exe", "aimtrainer.exe"]; // either marks an existing install folder
 
@@ -32,15 +34,21 @@ function parseRelease(data, current) {
       !/^sha256:[a-f0-9]{64}$/i.test(asset.digest || "")) {
     throw new Error("This release has no verified Windows installer yet. Try again later or download it from GitHub.");
   }
+  // patch-updater-v1: optional; without it (or if it cannot be used) the full installer is downloaded.
+  const m = uploaded(MANIFEST_NAME);
+  const manifest = m && m.browser_download_url?.startsWith(prefix) && Number.isSafeInteger(m.size) && m.size > 0 &&
+    m.size <= 64 * 1024 * 1024 && /^sha256:[a-f0-9]{64}$/i.test(m.digest || "")
+    ? { url: m.browser_download_url, size: m.size, sha256: m.digest.slice(7).toLowerCase() } : null;
   return { version: data.tag_name.replace(/^v/, ""), url: asset.browser_download_url,
-    size: asset.size, sha256: asset.digest.slice(7).toLowerCase(),
+    size: asset.size, sha256: asset.digest.slice(7).toLowerCase(), manifest,
     name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : data.tag_name,
     notes: typeof data.body === "string" ? data.body.slice(0, 8000) : "" };
 }
 
 function createUpdater(options) {
   const { currentVersion, userData, installDirectory, supported, notify = () => {},
-    fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {} } = options;
+    fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {},
+    electronVersion = null, launchPatch = launchPatchHelper } = options;
   const prefFile = path.join(userData, "release-updates.json");
   const cache = path.join(userData, "update-downloads");
   // Only our stale download folders are removed; a newly launched installer
@@ -61,8 +69,21 @@ function createUpdater(options) {
   // prefs are ignored, so every launch asks again ("Update now" / "Cancel").
   const savedPending = typeof prefs.pendingVersion === "string" && newer(prefs.pendingVersion, currentVersion)
     ? prefs.pendingVersion : null;
+  // patch-updater-v1: what the helper reported after the last quick update (it restarts the game either way).
+  let lastResult = null;
+  try {
+    const resultFile = path.join(userData, "update-result.json");
+    lastResult = JSON.parse(fs.readFileSync(resultFile, "utf8")); fs.rmSync(resultFile, { force: true });
+  } catch {}
+  if (supported && installDirectory) patch.cleanStaging(installDirectory, now());
   let state = { status: "idle", currentVersion, directory: installDirectory, supported,
-    release: null, progress: 0, error: "", pendingVersion: savedPending };
+    release: null, progress: 0, error: "", pendingVersion: savedPending, updateKind: null, downloadBytes: 0 };
+  if (lastResult && lastResult.ok === false) {
+    // Do not try the quick path again for that version: the next "Update" uses the full installer.
+    prefs.patchFailedVersion = lastResult.version;
+    try { save({ patchFailedVersion: lastResult.version }); } catch {}
+    state.error = "The quick update could not finish, so nothing was changed. Update again to use the full installer.";
+  }
   let release = null, checking = null, controller = null, installing = false;
   const snapshot = () => ({ ...state, release: state.release && { ...state.release } });
   function update(values) { Object.assign(state, values); notify(snapshot()); return snapshot(); }
@@ -115,12 +136,17 @@ function createUpdater(options) {
     if (!supported) throw new Error("In-app installation is available in the installed Windows app. Portable and development builds can download releases from GitHub.");
     if (!release || state.status !== "available" || controller || installing) throw new Error("Check for an update before installing.");
     validateDirectory(state.directory);
+    if (release.manifest && electronVersion && prefs.patchFailedVersion !== release.version &&
+        installDirectory && path.resolve(state.directory) === path.resolve(installDirectory)) {
+      const result = await installPatch();
+      if (result) return result; // null = this update needs the full installer
+    }
     fs.mkdirSync(cache, { recursive: true });
     const directory = fs.mkdtempSync(path.join(cache, "installer-"));
     const file = path.join(directory, "openVaim-Setup.exe");
     controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60 * 1000)]);
-    update({ status: "downloading", progress: 0, error: "" });
+    update({ status: "downloading", progress: 0, error: "", updateKind: "full", downloadBytes: release.size });
     try {
       const response = await fetchImpl(release.url, { signal });
       if (!response.ok) throw new Error("The installer download failed. Please try again.");
@@ -152,6 +178,45 @@ function createUpdater(options) {
       try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}
       return update({ status: "available", progress: 0, error: controller.signal.aborted
         ? "Download cancelled. Nothing was installed." : error.message });
+    } finally { controller = null; }
+  }
+  // patch-updater-v1: download only changed files, then patch-apply.cjs swaps them in after the game closes.
+  async function installPatch() {
+    controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30 * 60 * 1000)]);
+    let lastProgress = 0;
+    const progress = (status, fraction, bytes) => {
+      if (state.status === status && fraction < 1 && now() - lastProgress < 250) return;
+      lastProgress = now();
+      update({ status, progress: Math.floor(fraction * 100), updateKind: "patch", downloadBytes: bytes || 0, error: "" });
+    };
+    try {
+      progress("checking-files", 0);
+      const response = await fetchImpl(release.manifest.url, { signal });
+      if (!response.ok) throw new patch.FallbackError("No update manifest.");
+      const chunks = []; let size = 0;
+      for await (const chunk of response.body) { size += chunk.length; if (size > release.manifest.size) throw new patch.FallbackError("Manifest too large."); chunks.push(chunk); }
+      const text = Buffer.concat(chunks);
+      if (size !== release.manifest.size || crypto.createHash("sha256").update(text).digest("hex") !== release.manifest.sha256) {
+        throw new Error("Update verification failed. Nothing was installed. Please try again.");
+      }
+      const manifest = patch.parseManifest(JSON.parse(text.toString("utf8")), release.version);
+      const prepared = await patch.preparePatch({ manifest, installDir: installDirectory, electronVersion, userData, fetchImpl, signal,
+        onStage: (stage, fraction, bytes) => progress(stage === "checking" ? "checking-files" : "downloading", fraction, bytes) });
+      signal.throwIfAborted();
+      await options.beforeInstall?.();
+      signal.throwIfAborted(); installing = true;
+      update({ status: "installing", progress: 100 });
+      await launchPatch(prepared.helper, prepared.planFile);
+      quit();
+      return snapshot();
+    } catch (error) {
+      installing = false;
+      if (error instanceof patch.FallbackError && !controller.signal.aborted) { controller = null; return null; }
+      try { fs.rmSync(path.join(installDirectory, patch.STAGING), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}
+      return update({ status: "available", progress: 0, updateKind: null, error: controller.signal.aborted
+        ? "Download cancelled. Nothing was installed." : error.message === "fetch failed"
+          ? "Could not reach GitHub. Check your connection and try again." : error.message || "The update failed." });
     } finally { controller = null; }
   }
   return { snapshot, check, selectDirectory, install,
@@ -189,6 +254,19 @@ function launchInstaller(file, directory) {
   });
 }
 
+// The game's own exe runs the helper as plain Node; it must outlive the game, so it is detached.
+function launchPatchHelper(helper, planFile) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [helper, planFile, String(process.pid)], {
+      // cwd outside the staging folder, or Windows will not let the helper delete it afterwards
+      detached: true, stdio: "ignore", windowsHide: true, cwd: path.dirname(path.dirname(helper)),
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    });
+    child.once("error", reject);
+    child.once("spawn", () => { child.unref(); resolve(); });
+  });
+}
+
 function register(getWindow) {
   const { app, ipcMain, dialog, shell, session } = require("electron");
   // Test launchers start Electron with a script, where app.getVersion() is Electron's own version;
@@ -199,8 +277,15 @@ function register(getWindow) {
   const previewVersion = !app.isPackaged && /^\d+\.\d+\.\d+$/.test(process.env.AIM_UPDATE_PREVIEW_VERSION || "")
     ? process.env.AIM_UPDATE_PREVIEW_VERSION : null;
   const gameVersion = previewVersion || (app.isPackaged ? app.getVersion() : require("./package.json").version);
-  const updater = createUpdater({ currentVersion: gameVersion, userData: app.getPath("userData"),
+  // patch-updater-v1 simulation only: OPENVAIM_UPDATE_TEST_SERVER=http://127.0.0.1:<port> answers the GitHub
+  // update requests (scripts/sim-patch-update). Only a localhost address is accepted.
+  const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
+  const fetchImpl = testServer
+    ? (url, init) => globalThis.fetch(String(url).replace("https://api.github.com", testServer).replace("https://github.com", testServer), init)
+    : globalThis.fetch;
+  const updater = createUpdater({ currentVersion: gameVersion, userData: app.getPath("userData"), fetchImpl,
     installDirectory: path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || app.getPath("exe")),
+    electronVersion: process.versions.electron,
     supported: app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE,
     notify(state) { const win = getWindow(); if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("aim:updates:state", state); },
     async beforeInstall() { session.defaultSession.flushStorageData(); await session.defaultSession.cookies.flushStore(); },
@@ -231,4 +316,4 @@ function register(getWindow) {
   return updater;
 }
 
-module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register };
+module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register, launchPatchHelper };

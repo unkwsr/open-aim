@@ -983,6 +983,22 @@
     repaint() { if (root && S.map === PL) paint(); },
     plan: planSvg, // plan-share-v1: (code, width, height, whole) -> <svg> of the drill's flat map, or null
     isOpen: () => !!(root && S.map === PL),
+    // playlist-length-v1 (5 Dec 2026): a drill's round length for playlist rows. length(code) -> { def, lobby, lengths }
+    // (def = the drill's own length, lobby = the lobby's saved pick or 0); setLength(code, seconds) saves the lobby's pick
+    // (playlist.js sets it for a playlist round and puts the old one back after). null = drill has no round length.
+    async length(code) {
+      for (let i = 0; i < 100; i++) { planOf(code); tweakOf(code); if (!(plans.get(code) instanceof Promise) && !(tweaks.get(code) instanceof Promise)) break; await new Promise((r) => setTimeout(r, 50)); }
+      const p = plans.get(code), t = tweaks.get(code);
+      if (!p || !p.seconds || !t || t instanceof Promise) return null;
+      return { def: p.seconds, lobby: t.seconds || 0, lengths: [...new Set([...LENGTHS, p.seconds])].sort((a, b) => a - b) };
+    },
+    async setLength(code, seconds) {
+      const info = await window.__aimLobby.length(code);
+      if (!info) return false;
+      await setTweak(code, { seconds: seconds && seconds !== info.def ? seconds : 0 });
+      if (root && sel()?.code === code) paintStage();
+      return true;
+    },
   };
 
   let queued = false;

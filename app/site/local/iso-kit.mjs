@@ -90,6 +90,8 @@ export function isoAfterTick(p, tick, dt, events, actors, { eye, sight = () => t
       if (t < bestT) { bestT = t; best = orb; }
     }
     if (!best) continue;
+    // iso-orb-hitrate-v1: a bullet that pops your orb and hits no bot is not a miss: stats leave it out of the hit rate.
+    if (e.hitActorId == null) e.isoOrb = 1;
     p.isoOrbs = p.isoOrbs.filter(x => x !== best);
     const refresh = p.isoShield === 1;
     p.isoShield = 1; p.isoShieldAt = tick;

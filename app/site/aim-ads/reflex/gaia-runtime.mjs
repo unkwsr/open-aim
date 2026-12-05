@@ -13,6 +13,7 @@ const cache=new Map(),base='/aim-viewmodel/';
 export async function loadSkinReflex(stem,skin){
   if((stem==='viewmodel'||stem==='vandal')&&/^champions-vandal(?:-mvp)?$/.test(skin||''))return loadChampionsReflex(skin.endsWith('-mvp'));
   if(stem==='phantom'&&skin==='oni-phantom')return loadOniReflex();
+  if(stem==='phantom'&&/^mystbloom-phantom(-blue|-orange|-purple)?$/.test(skin||''))return loadOniReflex('mystbloom-reflex',skin.replace('mystbloom-phantom','mystbloom-reflex'),true,{file:'mystbloom-ads-ring.png',width:4.55,delay:.15,color:{"":[1,0.783,0.35],"-blue":[0.35,1,0.892],"-orange":[1,0.3625,0.15],"-purple":[0.15,0.15,1]}[skin.slice(17)]});/* mystbloom-phantom-v1 mystbloom-ads-v1 */
   const kuronami=skin?.match(/^kuronami-vandal-(standard|black-red)$/);
   if(kuronami&&(stem==='viewmodel'||stem==='vandal'))return loadKuronamiReflex(stem,kuronami[1]);
   if(stem==='viewmodel'&&/^primordium-vandal(?:-cobalt)?$/.test(skin||''))return loadPrimordiumReflex(skin);

@@ -46,6 +46,7 @@ export function damageSide(yaw, fromX, fromZ) {
 
 export function createBotRagdolls({ finish, dispose, register, pose, now = () => performance.now() / 1000 } = {}) {
   const corpses = new Map(); // actor id -> corpse
+  globalThis.__aimRagdollCorpses = corpses; // read by previews/bot-ragdoll/air-probe.mjs (Node checks)
   const ground = new Map(); // actor id -> last grounded feet y
   const registered = new Set();
   const stats = globalThis.__aimRagdollStats ?? (globalThis.__aimRagdollStats = { started: 0, finished: 0, active: 0, last: null });
