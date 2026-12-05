@@ -290,6 +290,8 @@ struct StrafeBehavior {
     SceneRange travel;
     std::optional<SceneRange> dwell;
     std::optional<std::vector<double>> tap; // [chance, distance m, amount]
+    std::optional<std::vector<double>> burst; // duel: chance, min/max taps, step range, pause range
+    std::optional<std::vector<double>> hold; // duel: chance, min/max hold seconds
     bool counterStrafe = false;
     nlohmann::json extras = nlohmann::json::object();
 };

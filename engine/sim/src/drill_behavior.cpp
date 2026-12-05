@@ -276,12 +276,58 @@ Vec3 strafe_axis(const Bot& bot)
     return {std::cos(bot.homeYaw), 0, -std::sin(bot.homeYaw)};
 }
 
+// port: app/studio/strafe.js duelStep @v1.5.0 (game cb, tools/patch-duel-strafe.cjs).
+// Keeps the exact draw order: burst start check, tap step range, one leg-speed draw.
+void duel_step(Bot& bot, const StrafeBehavior& strafe)
+{
+    const auto& burst = *strafe.burst;
+    if (!(bot.duelBurst > 0) && !bot.duelTapLeg && bot.rng.next() < burst[0]) {
+        bot.duelBurst = static_cast<int>(burst[1] + std::floor(bot.rng.next() * (burst[2] - burst[1] + 1)));
+    }
+    if (bot.duelBurst > 0) {
+        --bot.duelBurst;
+        bot.duelTapLeg = true;
+        const double half = strafe.travel.max / 2;
+        const double step = bot.rng.range({burst[3], burst[4]});
+        double point = bot.strafePoint + bot.strafeDirection * step;
+        if (std::abs(point) > half) {
+            bot.strafeDirection *= -1;
+            point = bot.strafePoint + bot.strafeDirection * step;
+        }
+        bot.strafePoint = std::clamp(point, -half, half);
+        bot.rng.range(strafe.speed); // the game draws the leg speed here
+        return;
+    }
+    bot.duelTapLeg = false;
+    bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
+    bot.rng.range(strafe.speed);
+}
+
+// port: app/studio/strafe.js duelPause @v1.5.0 (game SN).
+double duel_pause(Bot& bot, const StrafeBehavior& strafe)
+{
+    if (bot.duelTapLeg && strafe.burst) {
+        return bot.rng.range({(*strafe.burst)[5], (*strafe.burst)[6]});
+    }
+    if (strafe.hold && bot.rng.next() < (*strafe.hold)[0]) {
+        return bot.rng.range({(*strafe.hold)[1], (*strafe.hold)[2]});
+    }
+    return bot.rng.range(strafe.dwell.value_or(SceneRange{}));
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 47180-47286) @f74986c
 void strafe_plan(Bot& bot, const StrafeBehavior& strafe)
 {
     if (!strafe.counterStrafe) {
         bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
         bot.rng.range(strafe.speed);
+        return;
+    }
+    if (strafe.burst && strafe.burst->size() >= 7) {
+        duel_step(bot, strafe);
+        bot.strafe = {};
+        bot.strafe.index = 1;
+        bot.strafeWaiting = false;
         return;
     }
     const auto& tap = strafe.tap;
@@ -340,7 +386,10 @@ void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
     follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
     if (bot.strafe.finished) {
         bot.strafeWaiting = true;
-        bot.strafe.pauseUntil = frame.elapsed + bot.rng.range(strafe.dwell.value_or(SceneRange{}));
+        const double pause = strafe.burst && strafe.burst->size() >= 7
+            ? duel_pause(bot, strafe)
+            : bot.rng.range(strafe.dwell.value_or(SceneRange{}));
+        bot.strafe.pauseUntil = frame.elapsed + pause;
     }
 }
 
@@ -532,6 +581,8 @@ void initialize(Bot& bot, const Frame& frame)
             restart_replay(bot, *replay);
         } else if (const auto* strafe = behavior.as<StrafeBehavior>()) {
             bot.strafeDirection = bot.rng.next() < 0.5 ? -1 : 1;
+            bot.duelBurst = 0;
+            bot.duelTapLeg = false;
             strafe_plan(bot, *strafe);
         } else if (const auto* jump = behavior.as<JumpBehavior>()) {
             bot.jumpAt = frame.elapsed + bot.rng.range(jump->interval);
