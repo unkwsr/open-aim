@@ -312,12 +312,23 @@
   // Share codes: the six characters printed on every card ("NO.5BDF31" -> 5BDF31).
   const shortCode = (code) => String(code || "").slice(0, 6).toUpperCase();
   const cleanCode = (text) => String(text || "").trim().replace(/^no\.?/i, "").replace(/[^0-9a-f]/gi, "").toUpperCase();
+  // Every creation in the catalog: the list answers at most 100 per page, so read every page.
+  async function allItems() {
+    const list = [];
+    for (let page = 1; page <= 50; page++) {
+      const value = await fetch(`/prod-api/api/v1/public/val/aimlab/pw/items?pageNum=${page}&pageSize=100&sort=LATEST`)
+        .then((response) => response.json());
+      const batch = value?.data?.list || [];
+      list.push(...batch);
+      if (batch.length < 100 || list.length >= (Number(value?.data?.total) || 0)) break;
+    }
+    return list;
+  }
   async function findByCode(text) {
     const wanted = cleanCode(text);
     if (wanted.length < 4) return { wanted, found: [] };
-    const value = await fetch("/prod-api/api/v1/public/val/aimlab/pw/items?pageNum=1&pageSize=100&sort=LATEST")
-      .then((response) => response.json()).catch(() => null);
-    const found = (value?.data?.list || []).filter((item) => String(item.code || "").toUpperCase().startsWith(wanted));
+    const items = await allItems().catch(() => []);
+    const found = items.filter((item) => String(item.code || "").toUpperCase().startsWith(wanted));
     return { wanted, found };
   }
   // Open a drill's panel in place: the game watches "?pw=<code>" on its own router, so handing the
@@ -947,11 +958,10 @@
   let cardLikes = { at: 0, promise: null, byPrefix: null };
   function loadCardLikes(force) {
     if (!force && cardLikes.promise && Date.now() - cardLikes.at < LIKES_REFRESH_MS) return cardLikes.promise;
-    const promise = fetch("/prod-api/api/v1/public/val/aimlab/pw/items?pageNum=1&pageSize=100&sort=LATEST")
-      .then((response) => response.json())
-      .then((value) => {
+    const promise = allItems()
+      .then((items) => {
         const byPrefix = {};
-        for (const item of value?.data?.list || []) {
+        for (const item of items) {
           const prefix = String(item.code || "").slice(0, 6).toUpperCase();
           byPrefix[prefix] = prefix in byPrefix ? null : { code: item.code, likes: Number(item.favorites) || 0 };
         }
