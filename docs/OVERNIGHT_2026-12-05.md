@@ -22,7 +22,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S3 | Toggle crouch control setting | done |
 | S4 | A bot cannot kill you right after you kill it | done on sync |
 | S5 | Strafer "Duel" ADAD movement in Creator | done |
-| S6 | Gold+ bots hit less while the player A-D strafes | queued (S16 landed) |
+| S6 | Gold+ bots hit less while the player A-D strafes | done on sync |
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
 | S9 | Headshot effect setting and blood: S9a emitter simulation (done on sync), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | running |
@@ -69,3 +69,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S9a third attempt (Qwen4, thinking high) cancelled after about 2 hours with only the header written. Gemini 4 Hydrogen redid it in about 15 minutes; review found it matches upstream `pick`, `curve`, `spawn` and `update` line by line (per component ranges, `rot` parsed, exact strings, scaleDist, 160 cap, rnd order). Cherry picked onto `sync/1.5.0` at `9255e50`; 7 emitter cases and 927 assertions pass. One deviation: upstream skips particles whose texture has not loaded; the renderer (S9b) owns that.
 - `sync/1.5.0` failing tests before and after S9a: map PVS (no canyon or boxyard pack, S17), shot vandal and phantom (S18), studio upstream and roundtrip.
 - Local model server moved from llama.cpp to Strata 0.1.74 with UD-IQ4_XS and its MTP draft layer (`~/Scripts/start-qwen4.ps1`, preset `qwen4-iq4`). Same workload: 120 generated tokens/sec against 43, 44K prompt at 2,786 tokens/sec against 2,320, one request at a time. The llama.cpp launcher is `~/Scripts/start-qwen4-llama.ps1`.
+- S6 (Gemini 4 Hydrogen on Agy Bambooz): 1.5.0 strafe-miss-v1 ported. Gold+ bots miss up to 13% more while the player moves sideways (32 tick average, teleports clamped at 0.1 m), pellets scale by `1 - smF`, single shots roll salt 7, `strafeMiss` and `adadMiss` rules follow upstream, and rush mimic bots skip move-dodge. Reviewed against upstream 12182 to 12305 and 3160 to 3170. Cherry picked onto `sync/1.5.0` at `790d418` (same tree as the tested commit): drill and dodge tests 34 of 34, check -Fast fails only shot vandal and phantom (S18).
+- S9b first worker (Gemini on Agy Bambooz) stopped on quota half way; WIP `04cde62`. GPT-6.1 Terra (high) is finishing it.
