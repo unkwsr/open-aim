@@ -28,6 +28,235 @@ struct Random {
     std::size_t index(std::size_t count) { return static_cast<std::size_t>(next() * count); }
 };
 
+// port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
+struct MoveDodgeState {
+    static constexpr int keep = 64;
+    std::array<double, keep> x{}, y{}, z{};
+    double t = -1;
+    int n = 0;
+    int side = 0;
+    double sideEnd = -1e9;
+    double rev = -1e9;
+};
+
+struct MoveDodgeRules {
+    bool enabled = true;
+    bool adad = true;
+    bool dash = true;
+    double adadMiss = 0.5;
+    double adadWindow = -1; // -1 means use lagT
+    double adadGap = 0.15;
+    int adadHeads = false;
+    int dashMaxHits = 1;
+    double dashLand = 0.5;
+};
+
+inline MoveDodgeRules move_dodge_rules(const nlohmann::json& extras)
+{
+    MoveDodgeRules rules;
+    if (extras.contains("moveDodge")) {
+        rules.enabled = extras.at("moveDodge").get<bool>();
+    }
+    if (extras.contains("moveDodgeAdad")) {
+        rules.adad = extras.at("moveDodgeAdad").get<bool>();
+    }
+    if (extras.contains("moveDodgeDash")) {
+        rules.dash = extras.at("moveDodgeDash").get<bool>();
+    }
+    if (extras.contains("adadMiss")) {
+        rules.adadMiss = extras.at("adadMiss").get<double>();
+    }
+    if (extras.contains("adadWindow")) {
+        rules.adadWindow = extras.at("adadWindow").get<double>();
+    }
+    if (extras.contains("adadGap")) {
+        rules.adadGap = extras.at("adadGap").get<double>();
+    }
+    if (extras.contains("adadHeads")) {
+        rules.adadHeads = extras.at("adadHeads").get<bool>() ? 1 : 0;
+    }
+    if (extras.contains("dashMaxHits")) {
+        rules.dashMaxHits = extras.at("dashMaxHits").get<int>();
+    }
+    if (extras.contains("dashLand")) {
+        rules.dashLand = extras.at("dashLand").get<double>();
+    }
+    return rules;
+}
+
+inline double aim_lag_sec(double aimErrorDeg)
+{
+    constexpr double lagBase = 0.1;
+    constexpr double lagPerDeg = 0.025;
+    constexpr double lagMin = 0.05;
+    constexpr double lagMax = 0.35;
+    return std::min(lagMax, std::max(lagMin, lagBase + (aimErrorDeg - 1.1) * lagPerDeg));
+}
+
+inline void aim_pos_hist(MoveDodgeState& state, Vec3 pos, double t, int strafe, const MoveDodgeRules& rules)
+{
+    if (state.t == t) return;
+    state.t = t;
+    
+    // ADAD detection
+    const int sd = strafe > 0 ? 1 : strafe < 0 ? -1 : 0;
+    if (sd != 0) {
+        if (state.side != 0 && sd != state.side 
+            && t - state.sideEnd <= rules.adadGap * 128.0) {
+            state.rev = t;
+        }
+        state.side = sd;
+        state.sideEnd = t;
+    }
+    
+    const int i = static_cast<int>(t) % MoveDodgeState::keep;
+    state.x[i] = pos.x;
+    state.y[i] = pos.y;
+    state.z[i] = pos.z;
+    state.n = std::min(MoveDodgeState::keep, state.n + 1);
+}
+
+inline double aim_md_rand(int t, int id, int salt)
+{
+    // port: app/site/next/js/CnrSARj_.js (__aimMDRand) @f74986c
+    auto h = static_cast<std::uint32_t>((t ^ 0x9e3779b9) * 0x85ebca6b);
+    h ^= h >> 13;
+    h *= 0xc2b2ae35;
+    h ^= h >> 16;
+    h = (h ^ static_cast<std::uint32_t>(salt * 40503));
+    
+    // Hash the id string
+    const auto* s = reinterpret_cast<const char*>(&id);
+    for (int i = 0; i < sizeof(id); i++) {
+        h = static_cast<std::uint32_t>((h ^ static_cast<std::uint32_t>(s[i])) * 16777619);
+    }
+    
+    h ^= h >> 15;
+    h *= 2246822519;
+    h ^= h >> 13;
+    return static_cast<double>(h) / 4294967296.0;
+}
+
+inline bool aim_move_dodge(MoveDodgeState& state, const MoveDodgeRules& rules, Vec3 pos, double t,
+                           int botId, HitZone zone, bool hit, int hits, double aimErrorDeg, 
+                           bool dashing, double twPhase, double twSince, Vec3 botPos)
+{
+    if (!hit || !rules.enabled) {
+        return hit;
+    }
+    
+    const bool adadOn = rules.adad;
+    const double aMiss = rules.adadMiss;
+    const bool aHeads = rules.adadHeads != 0;
+    const int dMax = rules.dashMaxHits;
+    const double dLand = rules.dashLand;
+    
+    // Dash check (Jett State_Dashing)
+    if (twPhase == 3 && adadOn && rules.dash) {
+        static std::map<int, std::pair<double, int>> dashState;
+        auto& [lastSince, count] = dashState[botId];
+        
+        if (lastSince != twSince) {
+            lastSince = twSince;
+            count = 0;
+        }
+        
+        if (count >= dMax || aim_md_rand(static_cast<int>(twSince), 1, 1) >= dLand) {
+            return false; // Miss during dash
+        }
+        count++;
+        return true; // Hit during dash (body zone)
+    }
+    
+    if (state.n < 2) {
+        return hit;
+    }
+    
+    const int lagT = std::min(state.n - 1, 
+                              static_cast<int>(std::round(aim_lag_sec(aimErrorDeg) * 128.0)));
+    const int win = rules.adadWindow >= 0 
+        ? static_cast<int>(std::round(rules.adadWindow * 128.0))
+        : lagT;
+    
+    const int j = (((static_cast<int>(t) - lagT) % MoveDodgeState::keep) + MoveDodgeState::keep) 
+                  % MoveDodgeState::keep;
+    
+    const double dx = pos.x - state.x[j];
+    const double dy = pos.y - state.y[j];
+    const double dz = pos.z - state.z[j];
+    
+    // Bot position from actual bot data
+    const double bx = botPos.x;
+    const double by = botPos.y + 1.6; // eye height
+    const double bz = botPos.z;
+    
+    double ux = pos.x - bx;
+    double uy = pos.y + 1.2 - by;
+    double uz = pos.z - bz;
+    
+    const double L = std::sqrt(ux * ux + uy * uy + uz * uz);
+    if (L > 0) {
+        ux /= L;
+        uy /= L;
+        uz /= L;
+    }
+    
+    // Calculate lateral offset
+    auto lat = [&](double ax, double ay, double az) {
+        const double d = ax * ux + ay * uy + az * uz;
+        return std::sqrt(std::pow(ax - d * ux, 2) + 
+                        std::pow(ay - d * uy, 2) + 
+                        std::pow(az - d * uz, 2));
+    };
+    
+    // Lead calculation
+    constexpr int vTicks = 4;
+    const int j2 = (((static_cast<int>(t) - lagT - vTicks) % MoveDodgeState::keep) 
+                    + MoveDodgeState::keep) % MoveDodgeState::keep;
+    const double s = 128.0 / vTicks;
+    const bool ok = state.n > lagT + vTicks;
+    const double Ls = (lagT / 128.0) * 0.85 * s;
+    
+    const double ex = ok ? (state.x[j] - state.x[j2]) * Ls : 0;
+    const double ey = ok ? (state.y[j] - state.y[j2]) * Ls : 0;
+    const double ez = ok ? (state.z[j] - state.z[j2]) * Ls : 0;
+    
+    const double off = lat(dx - ex, dy - ey, dz - ez);
+    
+    auto keepFn = [&](double r) {
+        constexpr double soft = 0.1;
+        return off <= r - soft / 2 ? 1.0
+             : off >= r + soft / 2 ? 0.0
+             : (r + soft / 2 - off) / soft;
+    };
+    
+    if (hits > 1) {
+        hits = static_cast<int>(std::round(hits * keepFn(0.28) * 
+                                           (adadOn && t - state.rev <= win ? 1 - aMiss : 1)));
+        return hits > 0;
+    }
+    
+    // ADAD check
+    if (adadOn && t - state.rev <= win) {
+        if (aim_md_rand(static_cast<int>(t), botId, 4) < aMiss) {
+            return false;
+        }
+        if (zone == HitZone::head && !aHeads) {
+            zone = HitZone::body;
+        }
+    }
+    
+    const double r = aim_md_rand(static_cast<int>(t), botId, 2);
+    
+    if (zone == HitZone::head) {
+        const double kh = keepFn(0.12);
+        if (r < kh) return true;
+        return aim_md_rand(static_cast<int>(t), botId, 3) < keepFn(0.28);
+    }
+    
+    return r < keepFn(0.28);
+}
+
 inline Vec3 point(const ScenePoint& point) { return {point.x, point.y, point.z}; }
 Vec3 point(const nlohmann::json& object);
 SceneRange range(const nlohmann::json& array);
