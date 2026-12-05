@@ -397,7 +397,7 @@ TEST_CASE("The map id list is the eleven upstream maps")
     CHECK_FALSE(av::sim::is_upstream_map(""));
 }
 
-TEST_CASE("All 104 upstream drills load")
+TEST_CASE("All 119 upstream drills load")
 {
     const auto directory = upstream_scenarios();
     if (!fs::is_directory(directory)) {
@@ -411,7 +411,7 @@ TEST_CASE("All 104 upstream drills load")
         }
     }
     std::sort(files.begin(), files.end());
-    REQUIRE(files.size() == 104);
+    REQUIRE(files.size() == 119);
 
     std::map<std::string, int> types;
     int spawners = 0;
@@ -435,8 +435,9 @@ TEST_CASE("All 104 upstream drills load")
             CHECK(av::sim::is_upstream_map(*drill.doc.environment.map));
         }
     }
-    CHECK(types["aim"] == 87);
-    CHECK(types["hold"] == 14);
+    CHECK(types["aim"] == 93);
+    CHECK(types["basic"] == 4);
+    CHECK(types["hold"] == 19);
     CHECK(types["flash"] == 2);
     CHECK(types["moment"] == 1);
     CHECK(spawners > 0);
