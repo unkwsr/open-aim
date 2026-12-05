@@ -88,6 +88,17 @@ Vec3 direction(ViewAngles view)
 
 }
 
+// A lethal enemy shot deferred by post-kill grace, processed on a later tick.
+struct DeferredShot {
+    std::uint32_t botId = 0;
+    std::uint64_t bornTick = 0; // The bot's bornTick when the shot was queued.
+    std::int64_t tick = 0;      // The tick the shot was queued at.
+    double rawDamage = 0;
+    HitZone zone = HitZone::body;
+    double distance = 0;
+    DrillEnemyShot shot;
+};
+
 struct DrillRound::State {
     const DrillBodies& bodies;
     const MovementRules& movement;
@@ -118,6 +129,7 @@ struct DrillRound::State {
     std::vector<DrillBot> views;
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
+    std::vector<DeferredShot> deferredShots;
     std::vector<DrillHit> hits;
     std::vector<DrillFlash> flashes;
     std::vector<DrillFlashThrow> flashThrows;
@@ -495,10 +507,92 @@ struct DrillRound::State {
         }
     }
 
+    // port: app/site/next/js/CnrSARj_.js (__aimPKOn) @f74986c
+    // Returns true when the post-kill grace window is active at the given tick.
+    [[nodiscard]] bool pk_on(std::int64_t atTick) const
+    {
+        if (drill.doc.rules.postKillGraceOff) {
+            return false;
+        }
+        if (lastKill < 0) {
+            return false;
+        }
+        const double seconds = drill.doc.rules.postKillGrace.value_or(1.0);
+        const auto window = static_cast<std::int64_t>(std::round(seconds * tick_rate));
+        return atTick - lastKill <= window;
+    }
+
     // port: app/site/next/js/BiMsX6Xn.js (beautified 6821-6873) @f74986c
     // port: app/site/next/js/CnrSARj_.js (beautified 2713-2795) @f74986c
     void apply_enemy_shots(Vec3 eye)
     {
+        // port: app/site/next/js/CnrSARj_.js (beautified hB queue processing) @f74986c
+        // Process deferred lethal shots first. Keep entries until they are at least
+        // retentionTicks old, then apply or miss based on bot state and grace window.
+        const auto currentTick = static_cast<std::int64_t>(tick);
+        const auto retentionTicks = static_cast<std::int64_t>(std::round(0.15 * tick_rate));
+        
+        std::vector<DeferredShot> remaining;
+        for (auto& deferred : deferredShots) {
+            // Drop entries with future ticks.
+            if (deferred.tick > currentTick) {
+                continue;
+            }
+            
+            // Keep young entries (still within retention window).
+            if (currentTick - deferred.tick < retentionTicks) {
+                remaining.push_back(deferred);
+                continue;
+            }
+            
+            // Entry is old enough to process. Find the bot.
+            auto botIt = std::find_if(actors.begin(), actors.end(),
+                [&](const Bot& b) { return b.view.id == deferred.botId; });
+            
+            DrillEnemyShot missed = deferred.shot;
+            missed.hit = false;
+            missed.damage = 0;
+            missed.healthAfter = health;
+            ++result.enemyShotsFaced;
+            enemyShots.push_back(missed);
+            
+            if (botIt == actors.end() || !botIt->view.alive) {
+                // Bot dead or gone, record miss with traded:1.
+                continue;
+            }
+            
+            if (botIt->view.bornTick != deferred.bornTick) {
+                // Bot respawned, record miss with traded:1.
+                continue;
+            }
+            
+            if (pk_on(currentTick)) {
+                // Still in grace: miss the shot, record it.
+                continue;
+            }
+            
+            // Apply the deferred shot normally.
+            const double absorbed = std::min(armor, deferred.shot.damage * armorAbsorb);
+            const double lost = std::min(health, deferred.shot.damage - absorbed);
+            armor -= absorbed;
+            health -= lost;
+            
+            auto modifiedShot = deferred.shot;
+            modifiedShot.damage = absorbed + lost;
+            modifiedShot.healthAfter = health;
+            ++result.enemyShotsFaced;
+            if (modifiedShot.hit) {
+                ++result.enemyShotsHit;
+                result.damageTaken += modifiedShot.damage;
+            }
+            enemyShots.push_back(std::move(modifiedShot));
+            
+            if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
+                result.playerDied = result.complete = true;
+            }
+        }
+        deferredShots = std::move(remaining);
+        
         for (auto& bot : actors) {
             if (!bot.pendingShot) {
                 continue;
@@ -509,6 +603,8 @@ struct DrillRound::State {
                 continue;
             }
             const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
+            
+            // Wall hitscan must run before grace check so blocked shots are not deferred.
             if (shot.hit) {
                 auto target = eye;
                 if (shot.zone != HitZone::head) {
@@ -533,6 +629,38 @@ struct DrillRound::State {
                     }
                     shot.trace = std::move(wall);
                 }
+            }
+            
+            // Check for grace before applying lethal damage.
+            if (shot.hit && !drill.doc.rules.lethalGraceOff) {
+                // This is a hit candidate after wall resolution. Check if we're in post-kill grace.
+                if (pk_on(static_cast<std::int64_t>(tick))) {
+                    // In grace: miss the shot, record it as a miss.
+                    shot.hit = false;
+                    shot.damage = 0;
+                    // Fall through to record this as a miss in the enemy shots log.
+                } else {
+                    // Not in grace: check if this would be lethal.
+                    const double damageAfterArmor = std::max(0.0, 
+                        shot.damage - std::min(armor, shot.damage * armorAbsorb));
+                    if (damageAfterArmor >= health) {
+                        // Lethal hit: defer it instead of applying immediately.
+                        DeferredShot deferred{
+                            .botId = bot.view.id,
+                            .bornTick = bot.view.bornTick,
+                            .tick = static_cast<std::int64_t>(tick),
+                            .rawDamage = shot.damage,
+                            .zone = shot.zone,
+                            .distance = glm::length(bot.view.position - player.position),
+                            .shot = shot
+                        };
+                        deferredShots.push_back(deferred);
+                        continue; // Skip applying this shot now.
+                    }
+                }
+            }
+            
+            if (shot.hit) {
                 const double absorbed = std::min(armor, shot.damage * armorAbsorb);
                 const double lost = std::min(health, shot.damage - absorbed);
                 armor -= absorbed;
