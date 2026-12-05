@@ -43,3 +43,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S1b (null lightmaps, agent table markers) started on Qwen4.
 - S5 done as `d36bde7` plus lead fix `9a9c0e7` (the duel path discarded the leg-speed draw, so `strafeCap` was never set). Strafe tests 3 cases, 68 assertions. Merged into `sync/1.5.0` at `5b9eb62`.
 - S3 (toggle crouch, copied from the `ads_toggle` plumbing) started on Qwen4.
+- S3 done as `acd6699`, merged straight into `main` at `7f511c6` (independent of the content sync). 15 settings and crouch cases, 23 fast ctests.
+- S8 (creator-scene-shuffle, `app/drill-shuffle.js`) started on Qwen4.
