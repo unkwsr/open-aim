@@ -19,6 +19,10 @@ std::string_view as_text(std::span<const std::byte> bytes)
     return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
+// Parse a JS object/array literal starting at position i. Handles quoted strings,
+// __aimB(...) calls (converted to arrays), bare identifiers as keys, and leading dots.
+json parse_table(std::string_view source, std::size_t i);
+
 // Read just the pinned data literal. The rest of the bundle is never evaluated.
 json table(std::string_view source, std::string_view marker)
 {
@@ -26,9 +30,25 @@ json table(std::string_view source, std::string_view marker)
     if (start == source.npos || source.find(marker, start + marker.size()) != source.npos) {
         throw std::runtime_error("Cannot locate agent table " + std::string(marker));
     }
+    return parse_table(source, start + marker.size());
+}
+
+// The ,go= marker is ambiguous in v1.5.0 (a local variable shadows the tracks table), so try
+// the stable key first and fall back to the bare marker for older bundles.
+json tracks(std::string_view source)
+{
+    if (const auto start = source.find(",go={\"jump\""); start != source.npos &&
+        source.find(",go={\"jump\"", start + 12) == source.npos) {
+        return parse_table(source, start + 5);
+    }
+    return table(source, ",go=");
+}
+
+json parse_table(std::string_view source, std::size_t i)
+{
     std::string literal;
     int depth = 0;
-    for (auto i = start + marker.size(); i < source.size(); ++i) {
+    for (; i < source.size(); ++i) {
         const auto c = source[i];
         if (c == '"') {
             auto end = i + 1;
@@ -79,7 +99,7 @@ json table(std::string_view source, std::string_view marker)
             return json::parse(literal);
         }
     }
-    throw std::runtime_error("Unterminated agent table " + std::string(marker));
+    throw std::runtime_error("Unterminated agent table");
 }
 
 assets::PackedBlob packed_json(std::string name, const json& data)
@@ -138,7 +158,7 @@ Inputs Sources::agent(const std::string& id) const
     script.name.insert(0, "agents-v1/");
     inputs.dependencies.push_back(std::move(script));
     if (id == "rig") {
-        const json rig = {{"animated", table(source, ",PD=")}, {"tracks", table(source, ",go=")},
+        const json rig = {{"animated", table(source, ",PD=")}, {"tracks", tracks(source)},
                           {"bases", table(source, ",MC=")}, {"clips", table(source, ",TQ=")},
                           {"bind", table(source, ",vw=")}, {"names", table(source, ",Zw=")},
                           {"phoenix", table(source, ",Lg=")}, {"bot", table(source, ",Ng=")}};

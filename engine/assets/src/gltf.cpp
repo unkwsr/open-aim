@@ -7,14 +7,170 @@
 #include <simdjson.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <numeric>
 #include <stdexcept>
+#include <vector>
 
 namespace av::assets {
 namespace {
 
 namespace fg = fastgltf;
+
+// Read a file into a byte vector.
+std::optional<std::vector<std::byte>> read_file_bytes(const std::filesystem::path& path)
+{
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file.is_open()) {
+        return std::nullopt;
+    }
+
+    auto size = file.tellg();
+    if (size < 0) {
+        return std::nullopt;
+    }
+
+    std::vector<std::byte> buffer(static_cast<size_t>(size));
+    file.seekg(0, std::ios::beg);
+    if (!file.read(reinterpret_cast<char*>(buffer.data()), size)) {
+        return std::nullopt;
+    }
+
+    return buffer;
+}
+
+// Repair GLB JSON chunk by replacing null min/max arrays with zero-filled arrays.
+// Some glTF exporters (e.g., openVaim 1.5.0) emit "min":[null,null,null] or "max":[null,null,null] 
+// for UV accessors, which fastgltf v0.9.0 rejects. This function replaces these with valid numeric arrays.
+std::vector<std::byte> repair_glb_json(std::span<const std::byte> glb)
+{
+    if (glb.size() < 20) {
+        throw std::runtime_error("GLB too small for header");
+    }
+
+    const auto* data = glb.data();
+    uint32_t magic = *reinterpret_cast<const uint32_t*>(data);
+    if (magic != 0x46546C67) { // 'glTF'
+        throw std::runtime_error("not a GLB file");
+    }
+
+    uint32_t version = *reinterpret_cast<const uint32_t*>(data + 4);
+    if (version != 2) {
+        throw std::runtime_error("unsupported GLB version");
+    }
+
+    uint32_t total_length = *reinterpret_cast<const uint32_t*>(data + 8);
+    if (total_length > glb.size()) {
+        throw std::runtime_error("GLB header length exceeds file size");
+    }
+
+    // Parse JSON chunk header
+    const auto* json_header = data + 12;
+    uint32_t json_length = *reinterpret_cast<const uint32_t*>(json_header);
+    uint32_t json_type = *reinterpret_cast<const uint32_t*>(json_header + 4);
+    
+    if (json_type != 0x4E4F534A) { // 'JSON'
+        throw std::runtime_error("GLB first chunk is not JSON");
+    }
+
+    const auto* json_data = json_header + 8;
+    std::string json_str(reinterpret_cast<const char*>(json_data), json_length);
+
+    // Replace "min":[null,...] and "max":[null,...] patterns with zero-filled arrays
+    // Pattern: "min":[null,null,null] -> "min":[0,0,0]
+    // Use regex-like approach to find exact pattern and replace entire array including brackets
+    
+    auto process_key = [&](const std::string& key) {
+        size_t pos = 0;
+        while ((pos = json_str.find("\"" + key + "\":[", pos)) != std::string::npos) {
+            size_t arr_start = pos + key.length() + 2; // After "\"key\":["
+            size_t arr_end = json_str.find(']', arr_start);
+            if (arr_end == std::string::npos) break;
+            
+            std::string arr_content = json_str.substr(arr_start, arr_end - arr_start);
+            
+            // Check if array contains null
+            if (arr_content.find("null") != std::string::npos) {
+                // Count elements to determine dimensionality
+                size_t comma_count = 0;
+                for (char c : arr_content) {
+                    if (c == ',') comma_count++;
+                }
+                size_t dim = comma_count + 1;
+                
+                // Build replacement: [0,0,...] with correct dimensionality
+                std::string replacement = "[";
+                for (size_t i = 0; i < dim; ++i) {
+                    if (i > 0) replacement += ",";
+                    replacement += "0";
+                }
+                replacement += "]";
+                
+                // Replace entire array including brackets: pos to arr_end+1
+                json_str.replace(pos, arr_end + 1 - pos, "\"" + key + "\":" + replacement);
+            }
+            
+            pos = arr_end + 1;
+        }
+    };
+    
+    process_key("min");
+    process_key("max");
+
+    // Rebuild GLB with repaired JSON
+    size_t new_json_length = json_str.length();
+    size_t padding = (4 - (new_json_length % 4)) % 4;
+    
+    // Calculate total length: header + JSON chunk + remaining chunks
+    size_t remaining_chunks_size = glb.size() - (12 + 8 + json_length);
+    size_t new_total_length = 12 + 8 + new_json_length + padding + remaining_chunks_size;
+    
+    std::vector<std::byte> result(new_total_length);
+    auto* out = result.data();
+    
+    // Write header
+    *reinterpret_cast<uint32_t*>(out) = magic;
+    *reinterpret_cast<uint32_t*>(out + 4) = version;
+    *reinterpret_cast<uint32_t*>(out + 8) = static_cast<uint32_t>(new_total_length);
+    
+    // Write JSON chunk header
+    out += 12;
+    *reinterpret_cast<uint32_t*>(out) = static_cast<uint32_t>(new_json_length);
+    *reinterpret_cast<uint32_t*>(out + 4) = json_type;
+    
+    // Write JSON data
+    out += 8;
+    std::memcpy(out, json_str.data(), new_json_length);
+    out += new_json_length;
+    
+    // Write padding (GLB spec says use spaces for JSON chunk padding)
+    for (size_t i = 0; i < padding; ++i) {
+        *out++ = std::byte{0x20};
+    }
+    
+    // Copy remaining chunks if any
+    size_t current_offset = 12 + 8 + json_length;
+    while (current_offset + 8 <= glb.size()) {
+        const auto* chunk_header = data + current_offset;
+        uint32_t chunk_length = *reinterpret_cast<const uint32_t*>(chunk_header);
+        uint32_t chunk_type = *reinterpret_cast<const uint32_t*>(chunk_header + 4);
+        
+        // Write chunk header
+        *reinterpret_cast<uint32_t*>(out) = chunk_length;
+        *reinterpret_cast<uint32_t*>(out + 4) = chunk_type;
+        out += 8;
+        
+        // Copy chunk data
+        std::memcpy(out, data + current_offset + 8, chunk_length);
+        out += chunk_length;
+        
+        current_offset += 8 + chunk_length;
+    }
+
+    return result;
+}
 
 struct Extras {
     std::vector<std::string> nodes;
@@ -43,8 +199,29 @@ void check(fg::Error error)
 
 fg::Asset parse(const std::filesystem::path& path, Extras* extras = nullptr)
 {
-    auto input = fg::GltfDataBuffer::FromPath(path);
-    check(input.error());
+    // Read the GLB file directly to avoid fastgltf's protected members
+    auto file_data = read_file_bytes(path);
+    if (!file_data.has_value()) {
+        throw std::runtime_error("Failed to read GLB file: " + path.string());
+    }
+
+    // Try to repair null min/max in GLB JSON chunk
+    std::vector<std::byte> repaired;
+    const std::byte* parse_data = file_data->data();
+    size_t parse_size = file_data->size();
+    
+    try {
+        repaired = repair_glb_json(std::span<const std::byte>(parse_data, parse_size));
+        parse_data = repaired.data();
+        parse_size = repaired.size();
+    } catch (...) {
+        // If repair fails, fall back to original data
+        parse_data = file_data->data();
+        parse_size = file_data->size();
+    }
+
+    auto buffer_input = fg::GltfDataBuffer::FromBytes(parse_data, parse_size);
+    check(buffer_input.error());
 
     fg::Parser parser(fg::Extensions::EXT_meshopt_compression |
                       fg::Extensions::KHR_mesh_quantization |
@@ -55,7 +232,9 @@ fg::Asset parse(const std::filesystem::path& path, Extras* extras = nullptr)
         parser.setUserPointer(extras);
         parser.setExtrasParseCallback(read_extras);
     }
-    auto parsed = parser.loadGltfBinary(input.get(), path.parent_path());
+    
+    // loadGltfBinary takes a GltfDataGetter reference, and GltfDataBuffer implements it
+    auto parsed = parser.loadGltfBinary(buffer_input.get(), path.parent_path());
     check(parsed.error());
     return std::move(parsed.get());
 }

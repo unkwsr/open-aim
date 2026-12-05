@@ -42,6 +42,9 @@ struct Placement {
 // openVaim app/site/next/js/BiMsX6Xn.js:4178-4190,4213 (f74986c), XP, jP and iA.
 Placement placement(const assets::Scene& scene, unsigned node, const json& metadata)
 {
+    if (metadata.is_null() || !metadata.contains("inst")) {
+        return {};
+    }
     const auto& table = metadata.at("inst");
     for (int depth = 0; node < scene.nodes.size() && depth < 8; ++depth) {
         const auto& source = scene.nodes[node];
@@ -269,6 +272,9 @@ const assets::Texture* find_image(const assets::Pack& pack, const std::string& n
 
 std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
 {
+    if (metadata.is_null() || !metadata.contains("atlases")) {
+        return {};
+    }
     const auto& atlases = metadata.at("atlases");
     std::vector<Atlas> result(atlases.size());
     for (const auto& [id, atlas] : atlases.items()) {
