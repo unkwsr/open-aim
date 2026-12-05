@@ -59,11 +59,15 @@ std::vector<unsigned char> decode(std::string_view text, std::size_t bytes)
 }
 
 // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), gU, mU and Wv.
+// A null bake (upstream loads it with .catch(() => null)) has no cells, so nothing is culled.
 Pvs::Pvs(const nlohmann::json& metadata)
-    : cell_(metadata.at("cell").get<float>()),
-      layer_(metadata.at("layer").get<float>()),
-      eye_offset_(metadata.value("eyeOffset", 0.0f))
+    : cell_(metadata.is_null() ? 1.0f : metadata.at("cell").get<float>()),
+      layer_(metadata.is_null() ? 1.0f : metadata.at("layer").get<float>()),
+      eye_offset_(metadata.is_null() ? 0.0f : metadata.value("eyeOffset", 0.0f))
 {
+    if (metadata.is_null()) {
+        return;
+    }
     if (!(cell_ > 0 && layer_ > 0)) {
         throw std::runtime_error("Invalid PVS cell size");
     }

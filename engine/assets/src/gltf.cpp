@@ -1,5 +1,6 @@
 #include "av/assets/scene.hpp"
 #include "av/assets/image.hpp"
+#include "av/core/glb.hpp"
 
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
@@ -7,9 +8,11 @@
 #include <simdjson.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
 #include <numeric>
 #include <stdexcept>
+#include <vector>
 
 namespace av::assets {
 namespace {
@@ -41,11 +44,8 @@ void check(fg::Error error)
     }
 }
 
-fg::Asset parse(const std::filesystem::path& path, Extras* extras = nullptr)
+fg::Parser make_parser(Extras* extras)
 {
-    auto input = fg::GltfDataBuffer::FromPath(path);
-    check(input.error());
-
     fg::Parser parser(fg::Extensions::EXT_meshopt_compression |
                       fg::Extensions::KHR_mesh_quantization |
                       fg::Extensions::KHR_texture_basisu |
@@ -55,9 +55,33 @@ fg::Asset parse(const std::filesystem::path& path, Extras* extras = nullptr)
         parser.setUserPointer(extras);
         parser.setExtrasParseCallback(read_extras);
     }
+    return parser;
+}
+
+fg::Asset parse(const std::filesystem::path& path, Extras* extras = nullptr)
+{
+    auto input = fg::GltfDataBuffer::FromPath(path);
+    check(input.error());
+    auto parser = make_parser(extras);
     auto parsed = parser.loadGltfBinary(input.get(), path.parent_path());
-    check(parsed.error());
-    return std::move(parsed.get());
+    if (parsed.error() == fg::Error::None) {
+        return std::move(parsed.get());
+    }
+    const auto first_error = parsed.error();
+    // A 1.5.0 map with null accessor bounds; see av/core/glb.hpp.
+    auto repaired = av::glb_without_null_bounds(av::read_bytes(path));
+    if (!repaired) {
+        check(first_error);
+    }
+    if (extras) {
+        *extras = {};
+    }
+    auto retry_input = fg::GltfDataBuffer::FromBytes(repaired->data(), repaired->size());
+    check(retry_input.error());
+    auto retry_parser = make_parser(extras);
+    auto retried = retry_parser.loadGltfBinary(retry_input.get(), path.parent_path());
+    check(retried.error());
+    return std::move(retried.get());
 }
 
 using Bytes = fg::span<const std::byte>;

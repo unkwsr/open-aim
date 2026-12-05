@@ -372,21 +372,23 @@ Inputs Sources::map(const std::string& id) const
     }
 
     const auto metadata = read_json(require(prefix + ".lightmaps.json").path);
-    const auto usage = metadata.value("encoding", "") == "packed-exponent-alpha-v1"
-                     ? ImageUsage::packed_lightmap : ImageUsage::linear;
-    for (const auto& atlas : metadata.at("atlases")) {
-        for (const auto* band : {"irr", "sh"}) {
-            const auto canonical = dir + atlas.at(band).get<std::string>();
-            auto source = resolve(canonical);
-            // Abyss metadata at f74986c names PNGs with alternate AVIF files.
-            if (!source && atlas.contains("avif") && atlas["avif"].contains(band)) {
-                source = resolve(dir + atlas["avif"].at(band).get<std::string>());
+    if (!metadata.is_null() && metadata.contains("atlases")) {
+        const auto usage = metadata.value("encoding", "") == "packed-exponent-alpha-v1"
+                         ? ImageUsage::packed_lightmap : ImageUsage::linear;
+        for (const auto& atlas : metadata.at("atlases")) {
+            for (const auto* band : {"irr", "sh"}) {
+                const auto canonical = dir + atlas.at(band).get<std::string>();
+                auto source = resolve(canonical);
+                // Abyss metadata at f74986c names PNGs with alternate AVIF files.
+                if (!source && atlas.contains("avif") && atlas["avif"].contains(band)) {
+                    source = resolve(dir + atlas["avif"].at(band).get<std::string>());
+                }
+                if (!source) {
+                    throw std::runtime_error("cannot resolve atlas " + canonical);
+                }
+                append(inputs, std::move(*source), canonical, usage,
+                       atlas.at("w").get<std::uint32_t>(), atlas.at("h").get<std::uint32_t>());
             }
-            if (!source) {
-                throw std::runtime_error("cannot resolve atlas " + canonical);
-            }
-            append(inputs, std::move(*source), canonical, usage,
-                   atlas.at("w").get<std::uint32_t>(), atlas.at("h").get<std::uint32_t>());
         }
     }
 

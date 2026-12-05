@@ -306,8 +306,8 @@ int check_maps()
             }
         }
     }
-    if (maps != 11 || !abyss) {
-        std::cerr << "Expected 11 map collision loads including Abyss, got " << maps << '\n';
+    if (maps != 15 || !abyss) {
+        std::cerr << "Expected 15 map collision loads including Abyss, got " << maps << '\n';
         return 1;
     }
     return 0;
