@@ -11,3 +11,4 @@ First playable build.
 - Fixed missing RmlUi menus in installed builds.
 - Fixed loading weapon skins whose animation clips omit the rig field.
 - Fixed loading the green and purple-red VCT 2026 Sigil knives.
+- Dev installs include the Solo Duel HUD, all Prelude and Kuronami Vandal variants, and the map skyboxes and ambience.

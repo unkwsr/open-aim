@@ -154,16 +154,25 @@ try {
     $env:AIMVAL_PACK_ROOT = Join-Path $client.Content 'packs'
     $env:AIMVAL_AUDIO_TRACE = '1'
     $solo = Join-Path $run 'solo-prelude.png'
+    [IO.File]::WriteAllText([IO.Path]::ChangeExtension($solo, '.ui.json'),
+        '{"skins":{"vandal":"prelude-chaos-vandal-standard"}}')
     & $node (Join-Path $repo 'tools/game-guard.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked the installed Solo Duel.' }
     $process = Start-Process -FilePath $client.Exe -PassThru -WindowStyle Hidden -ArgumentList (
         "--lobby $($stack.LobbyUrl) --solo-duel ascent --weapon vandal --bot-rank 3 " +
-        "--viewmodel prelude-chaos-vandal-standard --monitor secondary --no-capture " +
-        "--view-seconds 5 --out `"$solo`"")
+        "--monitor secondary --no-capture --view-seconds 5 --out `"$solo`"")
     try {
-        if (!$process.WaitForExit(120000) -or $process.ExitCode -ne 0 -or
-            !(Test-Path -LiteralPath $solo -PathType Leaf)) {
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while (!$process.HasExited -and !(Test-Path -LiteralPath $solo -PathType Leaf) -and
+            $deadline.Elapsed.TotalSeconds -lt 120) {
+            Start-Sleep -Milliseconds 100
+        }
+        if (!(Test-Path -LiteralPath $solo -PathType Leaf)) {
             throw "Installed Solo Duel did not capture a running match. See $($client.Log)."
+        }
+        if (!$process.HasExited) { $null = $process.CloseMainWindow() }
+        if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
+            throw "Installed Solo Duel did not close cleanly. See $($client.Log)."
         }
     } finally {
         if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }

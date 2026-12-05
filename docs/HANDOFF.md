@@ -1,5 +1,10 @@
 # Handoff
 
+## Dev install content on 2026-12-04
+
+- The signed Dev release includes the Duel HUD, all eight Prelude and Kuronami Vandal variants, eleven map skyboxes and 300 configured ambience clips. Publish reads the generated runtime assets from the signing PC and encodes ambience as deterministic Ogg Vorbis. Installed launchers include signed overrides in the import cache key and the importer builds skin packs inside the installed content root.
+- The installed Duel smoke uses a pinned Git archive, performs two clean signed installs, verifies skin packs and HUD hashes, joins a PvP match through the launcher and captures a Gold bot Solo Duel with the installed Prelude skin and an ambience trace. Pelican deploys the tracked rulesets beside the server binary, including the loadout rules needed by Solo Duel.
+
 ## Overnight integration on 2026-12-04
 
 - Integration checkout `dev`, baseline `a7e32f9`. `123b1e4` adds the shared Escape overlay and revisioned lobby settings. Party edits validate before mutation, roster changes clear stale ready state, and a stale asynchronous launch ends its unpublished room. Both menu backends expose host settings, kick and Copy invite. The lobby polls every 500 ms.
