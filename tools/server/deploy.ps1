@@ -18,7 +18,7 @@ if ($DryRun) {
     $uuidLabel = if ($Uuid -ne [guid]::Empty) { $Uuid } else { '<AimVal UUID>' }
     @(
         "Confirm AimVal ID $idLabel, UUID $uuidLabel, node 5, port $Port and installed status.",
-        'Stage the candidate and deploy-volume.sh under /home/ubuntu/aimval/ on noodleserver.',
+        'Stage the candidate, deploy-volume.sh and server rulesets on noodleserver.',
         "Request stop through Pelican for ID $idLabel and wait for the container to stop.",
         "Inspect the owner, group and executable mode in /var/lib/pterodactyl/volumes/$uuidLabel/.",
         'Verify the staged hash, retain aimval_server.prev and replace aimval_server atomically.',
@@ -43,7 +43,7 @@ function Invoke-Remote([string]$ServerAlias, [string]$Command) {
 }
 
 function Copy-Remote([string[]]$Sources, [string]$Destination) {
-    & $scp -o BatchMode=yes @Sources $Destination
+    & $scp -r -o BatchMode=yes @Sources $Destination
     if ($LASTEXITCODE -ne 0) { throw 'SCP failed.' }
 }
 
@@ -69,7 +69,8 @@ $power = 'cd /var/www/pelican && sudo -n -u www-data HOME=/tmp php artisan p:ser
 $stage = "/home/ubuntu/aimval/deploy-$Uuid"
 Invoke-Remote noodleserver "mkdir -p /home/ubuntu/aimval && mkdir -m 700 $stage"
 try {
-    Copy-Remote @($binary, "$PSScriptRoot/pelican/deploy-volume.sh") "noodleserver:$stage/"
+    Copy-Remote @($binary, "$PSScriptRoot/pelican/deploy-volume.sh", "$root/data/rulesets") (
+        "noodleserver:$stage/")
     Invoke-Remote minecraft-server "$power stop --servers=$ServerId --no-interaction"
 
     $running = 'sudo -n docker container ls --format {{.ID}}'
@@ -98,5 +99,7 @@ try {
 
     throw 'AimVal did not print the ready line within 60 seconds. Check the Pelican console.'
 } finally {
-    Invoke-Remote noodleserver "rm -f $stage/aimval_server $stage/deploy-volume.sh && rmdir $stage"
+    Invoke-Remote noodleserver (
+        "rm -f $stage/aimval_server $stage/deploy-volume.sh $stage/rulesets/*.json && " +
+        "if test -d $stage/rulesets; then rmdir $stage/rulesets; fi && rmdir $stage")
 }

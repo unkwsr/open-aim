@@ -3,12 +3,13 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $run = Join-Path $repo "build/tmp/install-test/duel-$([guid]::NewGuid().ToString('N'))"
 $site = Join-Path $run 'site'
 $upstream = Join-Path $repo '.upstream/open-aim'
-$packs = Join-Path $repo 'assets-local/content'
+$mirror = Join-Path $run 'upstream'
 $node = (Get-Command node.exe -CommandType Application).Source
 $stack = $distribution = $null
 $clients = @()
 $environment = @{}
-foreach ($name in 'AIMVAL_INSTALL_DUEL_ROLE', 'AIMVAL_LOBBY_URL', 'AIMVAL_CONTENT', 'AIMVAL_ASSETS', 'APPDATA') {
+foreach ($name in 'AIMVAL_INSTALL_DUEL_ROLE', 'AIMVAL_LOBBY_URL', 'AIMVAL_CONTENT', 'AIMVAL_ASSETS',
+        'AIMVAL_UPSTREAM', 'AIMVAL_PACK_ROOT', 'APPDATA') {
     $environment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
@@ -18,11 +19,11 @@ function Read-Json($path) {
 
 function Invoke-Installer($exe, $install, [switch] $Play) {
     $flags = @('--install-root', ('"' + $install + '"'), '--server', $base,
-        '--channel', 'dev', '--no-shell', '--headless')
+        '--content-mirror', ('"' + $mirror + '"'), '--channel', 'dev', '--no-shell', '--headless')
     if ($Play) { $flags += '--play' }
     $process = Start-Process -FilePath $exe -ArgumentList $flags -WindowStyle Hidden -PassThru
     try {
-        if (!$process.WaitForExit(180000) -or $process.ExitCode -ne 0) {
+        if (!$process.WaitForExit(900000) -or $process.ExitCode -ne 0) {
             throw 'Installer or Play failed. See build/tmp/install-test/last-error.txt.'
         }
     } finally {
@@ -33,13 +34,9 @@ function Invoke-Installer($exe, $install, [switch] $Play) {
 
 Push-Location -LiteralPath $repo
 try {
-    if (!(Test-Path -LiteralPath (Join-Path $packs 'maps/ascent.pack') -PathType Leaf) -or
-        !(Test-Path -LiteralPath (Join-Path $upstream 'app/site/aim-maps/ascent.collision.json'))) {
-        throw 'Ascent requires the local pack cache and pinned upstream tree.'
-    }
     $commit = & git rev-parse --short=12 HEAD
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the release commit.' }
-    & "$PSScriptRoot/publish.ps1" -Channel dev -LocalRoot $site -SkipContent -LocalTestFilter (
+    & "$PSScriptRoot/publish.ps1" -Channel dev -LocalRoot $site -LocalTestFilter (
         '^aimval_(mode_presentation|online_launch)$')
     & $node (Join-Path $repo 'tools/game-guard.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked the installed Duel.' }
@@ -48,6 +45,16 @@ try {
     $manifest = (Get-Content -LiteralPath (Join-Path $site 'dev/manifest.json') -Raw).Substring(129) |
         ConvertFrom-Json
     if (!$manifest.version.EndsWith("-dev.$commit")) { throw 'Signed version differs from HEAD.' }
+    $null = New-Item -ItemType Directory -Path $mirror
+    $archive = Join-Path $run 'upstream.tar'
+    try {
+        & git -C $upstream archive --format=tar "--output=$archive" $manifest.content.upstreamCommit
+        if ($LASTEXITCODE) { throw 'Could not export the pinned upstream tree.' }
+        & tar.exe -xf $archive -C $mirror
+        if ($LASTEXITCODE) { throw 'Could not extract the pinned upstream tree.' }
+    } finally {
+        Remove-Item -LiteralPath $archive -ErrorAction SilentlyContinue
+    }
     $game = $manifest.files | Where-Object { $_.path -eq 'aimval.exe' }
     $setup = Join-Path $site 'setup/AimValSetup.exe'
     $script = Join-Path $PSScriptRoot 'install-test-server.mjs'
@@ -60,7 +67,8 @@ try {
     }
     $base = 'http://127.0.0.1:' + (Get-Content -LiteralPath $port -Raw) + '/'
     $env:AIMVAL_CONTENT = $null
-    $env:AIMVAL_ASSETS = $null
+    # A nonempty empty directory prevents upward lookup from using the development asset layer.
+    $env:AIMVAL_ASSETS = (New-Item -ItemType Directory -Path (Join-Path $run 'empty-assets')).FullName
     foreach ($role in 'host', 'guest') {
         $install = Join-Path $run $role
         Invoke-Installer $setup $install
@@ -72,13 +80,24 @@ try {
             throw "$role executable differs from the signed manifest."
         }
         $content = Join-Path $install "content/$($state.content)"
-        $null = New-Item -ItemType Junction -Path (Join-Path $content 'upstream') -Target $upstream
-        foreach ($folder in Get-ChildItem -LiteralPath $packs -Directory) {
-            $link = Join-Path $content "packs/$($folder.Name)"
-            $null = New-Item -ItemType Junction -Path $link -Target $folder.FullName
+        foreach ($variant in 'standard', 'green', 'white', 'blue') {
+            foreach ($pack in "viewmodels/prelude-chaos-vandal-$variant.pack",
+                    "agents/weapon-prelude-chaos-vandal-$variant.pack") {
+                if (!(Test-Path -LiteralPath (Join-Path $content "packs/$pack") -PathType Leaf)) {
+                    throw "Installed importer did not build $pack."
+                }
+            }
+        }
+        foreach ($asset in 'ammo_icon.png', 'minimap_player.png', 'frames/bottom_outline.png',
+                'frames/score_backing.png') {
+            $path = "data/overrides/ui/hud/$asset"
+            $file = $manifest.files | Where-Object path -eq $path
+            if (!$file -or (Get-FileHash -LiteralPath (Join-Path $version $path)).Hash -ne $file.sha256) {
+                throw "Installed HUD asset does not match the signed manifest ($asset)."
+            }
         }
         $clients += [pscustomobject]@{ Role = $role; Install = $install; Slot = $state.slot;
-            Exe = $exe; Log = (Join-Path $version 'client-error.txt');
+            Exe = $exe; Content = $content; Log = (Join-Path $version 'client-error.txt');
             Report = (Join-Path $version 'smoke-report.json'); Process = $null }
     }
 
@@ -124,8 +143,25 @@ try {
     if ($clients[0].Code -ne $clients[1].Code -or !$clients[0].Code) {
         throw 'The installed clients reached different rooms.'
     }
+    $client = $clients[0]
+    $env:AIMVAL_UPSTREAM = Join-Path $client.Content 'upstream'
+    $env:AIMVAL_PACK_ROOT = Join-Path $client.Content 'packs'
+    $solo = Join-Path $run 'solo-prelude.png'
+    $process = Start-Process -FilePath $client.Exe -PassThru -WindowStyle Hidden -ArgumentList (
+        "--lobby $($stack.LobbyUrl) --solo-duel ascent --weapon vandal --bot-rank 3 " +
+        "--viewmodel prelude-chaos-vandal-standard --monitor secondary --no-capture " +
+        "--view-seconds 5 --out `"$solo`"")
+    try {
+        if (!$process.WaitForExit(120000) -or $process.ExitCode -ne 0 -or
+            !(Test-Path -LiteralPath $solo -PathType Leaf)) {
+            throw "Installed Solo Duel did not capture a running match. See $($client.Log)."
+        }
+    } finally {
+        if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+        $process.Dispose()
+    }
     [pscustomobject]@{ Commit = $commit; Version = $manifest.version; Code = $clients[0].Code;
-        Run = $run; Logs = $stack.Logs; Reports = @($clients.Report); Images = @($clients.Image) }
+        Run = $run; Logs = $stack.Logs; Reports = @($clients.Report); Images = @($clients.Image) + $solo }
 } finally {
     foreach ($client in $clients) {
         $process = $client.Process

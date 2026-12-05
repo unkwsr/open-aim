@@ -53,7 +53,8 @@ function content(inventory) {
         const path = record.slice(tab + 1);
         const rule = classify(path);
         const agentDependency = agentDependencies.delete(path);
-        if (rule.action !== 'import' && !agentDependency && !path.startsWith('base/media/')) {
+        if (rule.action !== 'import' && !agentDependency && !path.startsWith('base/media/') &&
+            !path.startsWith('app/site/local/loading/') && !path.startsWith('app/site/local/skies/')) {
             continue;
         }
         const [mode, type, gitBlob, rawSize] = record.slice(0, tab).trim().split(/\s+/);
@@ -92,6 +93,39 @@ function artifact(name) {
     return matches[0];
 }
 
+function duelAssets(add) {
+    // The private channel carries only the generated runtime files this release uses.
+    const root = process.env.AIMVAL_RELEASE_ASSETS || join(repo, 'assets-local');
+    const registry = JSON.parse(readFileSync(join(repo, 'data/skins/registry.json'), 'utf8'));
+    const prelude = registry.skins.find(skin => skin.family === 'prelude-chaos-vandal');
+    const required = ['ui/hud/ammo_icon.png', 'ui/hud/minimap_player.png',
+        'ui/hud/frames/bottom_outline.png', 'ui/hud/frames/score_backing.png'];
+    for (const variant of prelude.variants) {
+        for (const ext of ['bin', 'json', 'equip.bin', 'equip.json', 'vfx.bin', 'vfx.json']) {
+            required.push(`aim-viewmodel/${variant.id}.${ext}`);
+        }
+        for (const ext of ['bin', 'json']) required.push(`aim-skin3p/${variant.id}.${ext}`);
+        required.push(`aim-ui/collection/vandal--${variant.id}.png`);
+    }
+    for (const path of required) {
+        if (!existsSync(join(root, path))) throw new Error(`Missing Dev runtime asset: ${path}`);
+    }
+    return Object.entries({
+        'aim-viewmodel': /^prelude-chaos-vandal[.-].*\.(bin|json|png)$/,
+        'aim-skin3p': /^prelude-chaos-vandal-.*\.(bin|json|png)$/,
+        'aim-ui/collection': /^vandal--prelude-chaos-vandal-.*\.png$/,
+        'media/prelude-chaos-vandal': /\.(wav|ogg|mp3|json)$/,
+        'ui/ads/demonstone': /\.png$/,
+        'ui/hud': /\.png$/,
+        'ui/killbanner': /\.png$/,
+    }).flatMap(([directory, allowed]) =>
+        readdirSync(join(root, directory), { recursive: true, withFileTypes: true })
+            .filter(entry => entry.isFile() && allowed.test(entry.name))
+            .map(entry => join(entry.parentPath, entry.name))
+            .sort()
+            .map(source => add('data/overrides/' + relative(root, source).split(sep).join('/'), source)));
+}
+
 function collect(stage, key, previousLauncher) {
     const client = artifact('aimval.exe');
     const importer = artifact('aimval_import.exe');
@@ -128,6 +162,7 @@ function collect(stage, key, previousLauncher) {
     for (const path of git(repo, ['ls-files', '-z', '--', 'data']).split('\0').filter(Boolean)) {
         files.push(add(path, join(repo, path)));
     }
+    if (channel === 'dev' && !skipContent) files.push(...duelAssets(add));
     const screens = 'game/screens/documents/';
     for (const path of git(repo, ['ls-files', '-z', '--', screens]).split('\0').filter(Boolean)) {
         files.push(add('data/ui/screens/' + path.slice(screens.length), join(repo, path)));

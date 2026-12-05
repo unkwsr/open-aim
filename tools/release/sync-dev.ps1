@@ -84,7 +84,8 @@ try {
         Invoke-Git -C $upstream checkout --quiet --detach $pin.commit
         $env:AIMVAL_UPSTREAM = $upstream
         $env:AIMVAL_TOOLS = Join-Path $repo '.tools'
-        & (Join-Path $checkout 'tools/release/publish.ps1') -Channel dev -KeepLauncher -GitHubRemote $remote
+        $env:AIMVAL_RELEASE_ASSETS = Join-Path $repo 'assets-local'
+        & (Join-Path $checkout 'tools/release/publish.ps1') -Channel dev -KeepSetup -GitHubRemote $remote
         Set-Content -LiteralPath $lastPublished -Value $commit -Encoding ASCII
     } finally {
         Stop-Transcript | Out-Null

@@ -11,6 +11,9 @@ test -d "$volume" && test ! -L "$volume"
 
 cd "$stage"
 printf '%s  aimval_server\n' "$expected" | sha256sum -c -
+for name in duels player-loadout; do
+    test -s "rulesets/$name.json"
+done
 
 if docker container ls --filter "name=^/$uuid$" --format '{{.ID}}' | grep -q .; then
     echo "AimVal container is still running" >&2
@@ -32,6 +35,17 @@ printf 'Using UID %s, GID %s and mode %s from %s\n' "$owner" "$group" "$mode" "$
 work=$(mktemp -d .aimval-deploy.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 install -o "$owner" -g "$group" -m "$mode" "$stage/aimval_server" "$work/aimval_server"
+test ! -L data && test ! -L data/rulesets
+if [[ ! -d data/rulesets ]]; then
+    install -d -o "$owner" -g "$group" -m 0755 data/rulesets
+fi
+for source in "$stage"/rulesets/*.json; do
+    name=${source##*/}
+    install -o "$owner" -g "$group" -m 0644 "$source" "$work/$name"
+done
+for source in "$work"/*.json; do
+    mv -fT "$source" "data/rulesets/${source##*/}"
+done
 if [[ -f aimval_server ]]; then
     cp -p aimval_server "$work/aimval_server.prev"
     mv -fT "$work/aimval_server.prev" aimval_server.prev

@@ -575,6 +575,12 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     for (const auto& file : manifest.content) {
         inputs[file.path] = file.hash;
     }
+    for (const auto& file : manifest.files) {
+        if (file.path.starts_with("data/overrides/") ||
+            file.path == "data/skins/registry.json" || file.path == "data/viewmodels.json") {
+            inputs[file.path] = file.hash;
+        }
+    }
     const bool need_content = options.repair || !fs::exists(ready) ||
         Json::parse(read(ready), nullptr, false) != inputs;
 

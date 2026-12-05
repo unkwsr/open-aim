@@ -22,8 +22,11 @@ build to reach GitHub. Add `-CheckOnly` to check readiness without publishing.
 The task builds and tests GitHub `main` from a separate checkout, remembers the
 last successful publish, and skips builds while a game is running. Its log is
 `build/github-dev/sync.log`. Publishing waits for this PC to be available.
-Each automatic publish reuses the signed Dev launcher and the existing setup.
-Deliberate launcher changes still use the manual publisher.
+Automatic publishes reuse the existing setup and sign the current Dev launcher.
+The signing checkout reads the generated Dev runtime assets from
+`AIMVAL_RELEASE_ASSETS` (by default, the main checkout's `assets-local`).
+The signed files include the Solo Duel HUD and the four Prelude variants.
+Publishes fail if those inputs are missing.
 
 ```powershell
 .\tools\release\publish.ps1 -Channel dev -DryRun
