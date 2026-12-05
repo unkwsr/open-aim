@@ -134,6 +134,7 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
     std::wstring resource(parts.lpszUrlPath, parts.dwUrlPathLength);
     if (parts.dwExtraInfoLength) resource.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
     bool retried = false;
+    int throttled = 0;
     for (;;) {
         while (pause && pause()) {
             check_cancel();
@@ -187,6 +188,21 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
             expected = total - offset;
         } else if (status == 200) {
             offset = 0;
+        } else if ((status == 429 || status == 503) && throttled < 8) {
+            // Server rate limit: wait (Retry-After when given, else backoff) and try again.
+            DWORD wait = 1000u << (throttled < 5 ? throttled : 5);
+            const auto after = query(request.value, WINHTTP_QUERY_RETRY_AFTER);
+            if (!after.empty() && after.size() < 4 &&
+                after.find_first_not_of(L"0123456789") == after.npos) {
+                wait = static_cast<DWORD>(std::stoul(after)) * 1000u;
+            }
+            if (wait > 60000) wait = 60000;
+            ++throttled;
+            for (DWORD waited = 0; waited < wait; waited += 250) {
+                check_cancel();
+                Sleep(250);
+            }
+            continue;
         } else if (status == 401 || status == 403) {
             throw std::runtime_error("Access denied. Enter a valid access key in AimVal Setup.");
         } else {
