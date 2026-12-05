@@ -25,7 +25,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S6 | Gold+ bots hit less while the player A-D strafes | queued (S16 landed) |
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
-| S9 | Headshot effect setting and blood: S9a emitter simulation (running), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | running |
+| S9 | Headshot effect setting and blood: S9a emitter simulation (done on sync), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | running |
 | S10 | Warden and Bandit | queued |
 | S11 | Creator bots Hunter, Mirror, Dot; bot and dot HP 1 to 1000, Leaves after, shield refill | queued |
 | S12 | Playlists | queued |
@@ -66,3 +66,6 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S16 merged into `main` at `7ca4626` after lead fixes: the bot id is hashed as its decimal string like upstream `String(id)`, head shots that drift off the head become body shots with body damage, pellet counts are kept, aim error defaults to 2.8 and the bot offset is part of its aim origin. Jett Dash protection is not ported (the drill sim has no Dash state). `check -Fast` passes and all 12 shot, movement and drill traces pass on main.
 - S9a second attempt rejected: vec3 curves copied component 0 into all three, `rot` never parsed, mode names guessed.
 - llama-server retuned (thinking on by default, coding sampler, q8_0 KV, `-ncmoe 26`); verified with a 44K prompt and two at once. S9a third attempt started with thinking at medium as the comparison.
+- S9a third attempt (Qwen4, thinking high) cancelled after about 2 hours with only the header written. Gemini 4 Hydrogen redid it in about 15 minutes; review found it matches upstream `pick`, `curve`, `spawn` and `update` line by line (per component ranges, `rot` parsed, exact strings, scaleDist, 160 cap, rnd order). Cherry picked onto `sync/1.5.0` at `9255e50`; 7 emitter cases and 927 assertions pass. One deviation: upstream skips particles whose texture has not loaded; the renderer (S9b) owns that.
+- `sync/1.5.0` failing tests before and after S9a: map PVS (no canyon or boxyard pack, S17), shot vandal and phantom (S18), studio upstream and roundtrip.
+- Local model server moved from llama.cpp to Strata 0.1.74 with UD-IQ4_XS and its MTP draft layer (`~/Scripts/start-qwen4.ps1`, preset `qwen4-iq4`). Same workload: 120 generated tokens/sec against 43, 44K prompt at 2,786 tokens/sec against 2,320, one request at a time. The llama.cpp launcher is `~/Scripts/start-qwen4-llama.ps1`.
