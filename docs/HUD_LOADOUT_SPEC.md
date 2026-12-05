@@ -48,6 +48,27 @@ Cause (verified in code, 2026-12-04): `OnlineSession` (`apps/client/online_sessi
 
 Fix: in online modes the tier is the number of kills this player made in the current round, as in VALORANT. Reset the count when the round or scene changes (the snapshot `generation` that `round_audio` already watches). Drills keep their current multikill window. Add a test that two kills in consecutive Duel scenes both use tier 1 and two kills in the same round use tiers 1 and 2. The fix covers every banner family, not only Prelude.
 
+## H4 Top bar layout, team score boxes and portraits
+
+Ryan's capture of 2026-12-04 next to ours (`build/validation/dev-installed-content/local-solo-prelude.png`): our top bar pieces sit at hand-picked offsets that do not line up, the score plates are small grey boxes, and the team colored score bars and portraits are missing.
+
+Target layout, left to right, symmetric around the screen center:
+
+- Center: the timer plate.
+- Each side of it: a score box with that team's number. The ally box is green and the enemy box is red, both translucent with the angled ends of the reference.
+- Beyond each score box: a team bar in the same color that holds the team's portraits, ally to the left and enemy to the right, nearest the center first, each with a thin status line under it (white when alive). A dead player's portrait greys out and its status line goes dark.
+- The thin wing lines and the center ornament connect the timer to the bars the way the reference shows.
+
+Source data: read `/Game/UI/InGame/HUD/GameInfoHUD/GameInfoHUDv2/TeamScoreHUDElement_v2`, `PlayerParticipantPortrait` and `PlayerParticipantPortraitBase`, and the textures they reference (candidates: `TX_charactertopbar_mask`, `TX_HUD_GameInfo_Character_BG_multy`, `UI_ScoreboardBacker2`). Take every position, size, color and opacity from those widgets in one coordinate system scaled by the existing HUD `scale`, replacing the hand-placed offsets in `IngameHud` (`apps/client/ingame_hud.cpp`, the top-center section). Agent portraits are the agents' small display icons, extracted to `assets-local/ui/hud/portraits/<agent>.png`.
+
+Portraits per mode:
+
+- Duels and PvP: the local player's agent on the ally side and each opponent's agent on the enemy side (KAY/O in Duels), with alive and dead state from the snapshot.
+- Drills and Creator play: the ally side shows the player. The enemy side shows one bot portrait per alive bot, at most 5. While more than 5 bots are alive it shows 5, so 5 reads as "many". A portrait is removed only once the alive count drops below 5: 5 alive shows 5, 4 alive shows 4, down to none. Drills with no bots or unlimited spawns show 5 while any target remains.
+- The score numbers keep today's sources (drill kills and targets, Duel scores).
+
+Done when captures at 1920x1080 and 2560x1440 show the bar in a Solo Duel and in a drill with more than 5 bots, then with 4, 1 and 0 left, laid over the reference to check alignment.
+
 ## Order and checks
 
 H3, then H2, then H1. Before each merge: build Debug, run the touched unit tests and `tools/check.ps1`, capture the result and look at every capture. Record evidence in `docs/HANDOFF.md`.
