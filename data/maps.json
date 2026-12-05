@@ -1,5 +1,5 @@
 {
-  "upstream": "unkwsr/open-aim@f74986c",
+  "upstream": "unkwsr/open-aim@91eb5be",
   "maps": {
     "infinity": {
       "name": "Abyss",
@@ -142,6 +142,71 @@
         "yaw": 4.71238898038469
       },
       "spawnSource": "scenarios/summit-a-main-attack-pre-aim-easy.json",
+      "packVersion": 1
+    },
+    "aimrush1": {
+      "name": "Aim Rush Layout 1",
+      "defaultSpawn": {
+        "position": {
+          "x": -0.2,
+          "y": 0,
+          "z": -10.57
+        },
+        "yaw": 3.142
+      },
+      "spawnSource": "scenarios/aim-rush-layout-1.json",
+      "packVersion": 1
+    },
+    "aimrush2": {
+      "name": "Aim Rush Layout 2",
+      "defaultSpawn": {
+        "position": {
+          "x": -0.41,
+          "y": 0,
+          "z": -12.2
+        },
+        "yaw": 3.142
+      },
+      "spawnSource": "scenarios/aim-rush-layout-2.json",
+      "packVersion": 1
+    },
+    "boxyard": {
+      "name": "Boxyard",
+      "defaultSpawn": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 17
+        },
+        "yaw": 0
+      },
+      "spawnSource": "scenarios/aim-rush-boxyard.json",
+      "packVersion": 1
+    },
+    "canyon": {
+      "name": "Fracture",
+      "defaultSpawn": {
+        "position": {
+          "x": 8.91,
+          "y": 5.36,
+          "z": -42.16
+        },
+        "yaw": 0
+      },
+      "spawnSource": "scenarios/creator-fracture-drill-a.json",
+      "packVersion": 1
+    },
+    "fastreflex": {
+      "name": "Fast Reflex",
+      "defaultSpawn": {
+        "position": {
+          "x": 0.05,
+          "y": 0,
+          "z": 0.05
+        },
+        "yaw": 1.571
+      },
+      "spawnSource": "scenarios/fast-aim-reflex-rush.json",
       "packVersion": 1
     }
   }
