@@ -940,6 +940,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
         dead_since_ = {};
         paused_death_tick_.reset();
         scene_fade_hold_ = false;
+        kill_streak_ = 0;
     }
     if (!snapshot.duel) {
         scene_fade_hold_ = false;
@@ -1047,8 +1048,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             if (dead_since_[kill->victim]) dead_since_[kill->victim] = event.tick;
             if (kill->victim == seat && dead_since_[seat]) death_kill_ = *kill;
             if (kill->killer == seat && !kill->weapon.empty()) {
-                kill_streak_ = seconds() - last_kill_time_ <= 3 ? std::min(kill_streak_ + 1, 5u) : 1u;
-                last_kill_time_ = seconds();
+                kill_streak_ = std::min(kill_streak_ + 1, 5u);
                 kills_.push_back({seconds(), kill->headshot, kill_streak_, kill->skin});
                 if (audio) audio->confirm_kill(kill->weapon, kill->skin, kill_streak_);
             }

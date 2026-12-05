@@ -176,7 +176,7 @@ private:
     av::net::Tick flag_notice_until_ = 0;
     std::string opponent_name_;
     std::vector<DrillKillEvent> kills_;
-    double confirmed_hit_until_{}, last_kill_time_{-10};
+    double confirmed_hit_until_{};
     unsigned kill_streak_{};
     std::uint32_t hit_audio_shot_{};
     bool hit_audio_head_{};
