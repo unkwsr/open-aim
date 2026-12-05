@@ -7,6 +7,10 @@ description: Code-verified pipeline for importing Valorant FModel skins, animati
 
 ## Mandatory Pipeline
 
+0. **Look the skin up in the asset index** (`docs/ASSET_INDEX.md`), never guess codenames or folders:
+   `python tools/asset_index/assetdb.py skin <display name>` gives codename, levels, chromas, overrides and every
+   FXC, particle system, mesh, montage and sound; `python tools/asset_index/fxsummary.py <package>` gives attach
+   bones, offsets, notifies and emitter modules; `assetdb.py plan <skin> --out f.txt` gives the export regex.
 1. **Inspect FModel JSONs first (never read raw multi-thousand-line JSONs):**
    ```powershell
    python tools/fmodel_inspect.py <json_or_skin_dir>

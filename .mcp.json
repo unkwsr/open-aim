@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "valorant-assets": {
+      "command": "python",
+      "args": ["tools/asset_index/mcp_server.py"]
+    }
+  }
+}

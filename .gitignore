@@ -10,6 +10,9 @@ content/
 content-src/
 vcpkg_installed/
 
+# Python bytecode
+__pycache__/
+
 # Run output
 smoke-report.json
 traces/*.jsonl

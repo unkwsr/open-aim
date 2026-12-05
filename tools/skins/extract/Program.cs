@@ -3,11 +3,12 @@
 // Usage:
 //   --dry-run                                  resolve the game directory, UE version, AES key and
 //                                              .usmap, then print which source each came from
-//   list <regex>
+//   list <regex>                               <regex> may be @file to read it from a file
 //   json <regex> <outdir>
 //   export <regex> <outdir> [actorx|gltf|ue]   textures to png, meshes to psk, glb or uemodel,
 //                                              animations to psa (actorx) or ueanim
 //   sounds <regex> <outdir>                    Wwise events to wem or ogg files
+//   index <outdir> [skin-regex]                asset index NDJSON for tools/asset_index (AssetIndex.cs)
 //
 // Inputs are resolved without FModel when possible:
 //   game directory  AIMVAL_VALORANT_DIR, FModel's AppSettings.json, Riot Client install records
@@ -117,7 +118,15 @@ if (!GameStopped(force: true)) return 3;
 provider.PostMount();
 Console.WriteLine($"Mounted {provider.Files.Count} files");
 
-var pattern = new Regex(args[1], RegexOptions.IgnoreCase);
+if (args[0] == "index")
+{
+    return await AssetIndex.RunAsync(provider, args[1], args.Length > 2 ? args[2] : null,
+        inputs.KeyVersion ?? "unknown", force => GameStopped(force));
+}
+
+// "@path" reads the regex from a file, for patterns longer than the Windows command line.
+var patternText = args[1].StartsWith('@') ? File.ReadAllText(args[1][1..]).Trim() : args[1];
+var pattern = new Regex(patternText, RegexOptions.IgnoreCase);
 var hits = provider.Files
     .Where(entry => entry.Value.IsUePackage && pattern.IsMatch(entry.Key))
     .Select(entry => entry.Value)
@@ -241,7 +250,7 @@ return GameStopped(force: true) ? 0 : 3;
 static void Usage()
 {
     Console.Error.WriteLine("--dry-run | list <regex> | json <regex> <outdir> | export <regex> <outdir> [actorx|gltf|ue]"
-        + " | sounds <regex> <outdir>");
+        + " | sounds <regex> <outdir> | index <outdir> [skin-regex]");
 }
 
 async Task<Inputs.ResolvedInputs?> TryResolve()

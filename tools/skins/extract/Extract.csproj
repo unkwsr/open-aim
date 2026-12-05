@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <!-- A sibling checkout of the repo (repos/PreludeChaos-Work), else one level higher for worktrees. -->
+    <Cue4ParseDir Condition="'$(Cue4ParseDir)' == '' And Exists('$(MSBuildThisFileDirectory)../../../../PreludeChaos-Work/tools/CUE4Parse/CUE4Parse/CUE4Parse.csproj')">$(MSBuildThisFileDirectory)../../../../PreludeChaos-Work/tools/CUE4Parse</Cue4ParseDir>
     <Cue4ParseDir Condition="'$(Cue4ParseDir)' == ''">$(MSBuildThisFileDirectory)../../../../../PreludeChaos-Work/tools/CUE4Parse</Cue4ParseDir>
     <BaseOutputPath>$(MSBuildThisFileDirectory)../../../build/tmp/skin-extract/bin/</BaseOutputPath>
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../../build/tmp/skin-extract/obj/</BaseIntermediateOutputPath>

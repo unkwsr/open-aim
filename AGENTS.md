@@ -35,6 +35,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/launch-aimval.ps1 -Pre
 | Task Area | Read First |
 |---|---|
 | Skin importing, textures, materials | `docs/SKINS_ADDING.md`, `.agents/skills/valorant-ue-vfx/SKILL.md` |
+| Finding a skin's codename, files or effect facts | `docs/ASSET_INDEX.md` (`tools/asset_index/`, MCP `valorant-assets`) |
 | Skin VFX descriptors and shader math | `docs/SKINS_VFX.md`, `engine/render/vfx/descriptor.hpp` |
 | Upstream drill, map, viewmodel formats | `docs/CONTENT_FORMATS.md` |
 | Weapon stats, recoil, spread, ADS | `docs/WEAPONS.md` |
