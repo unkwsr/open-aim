@@ -557,7 +557,7 @@ struct DrillRound::State {
         }
     }
 
-    // Rush mimic bots (replay copy 1) skip lethal grace upstream.
+    // Rush mimic bots (replay copy 1) skip move-dodge and lethal grace upstream.
     static bool mimic(const Bot& bot)
     {
         return std::ranges::any_of(bot.actor->behaviors, [](const auto& behavior) {
@@ -617,9 +617,9 @@ struct DrillRound::State {
             }
             const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
             
-            // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
-            // Move-dodge check before wall collision.
-            if (shot.hit && moveDodgeRules.enabled) {
+            // port: app/site/next/js/CnrSARj_.js (beautified 3163-3180, 12030-12311, openVaim 1.5.0)
+            // Move-dodge check before wall collision (skipped for rush mimic bots).
+            if (shot.hit && moveDodgeRules.enabled && !mimic(bot)) {
                 double aimErrorDeg = 2.8;
                 for (const auto& behavior : bot.actor->behaviors) {
                     if (const auto* shooter = behavior.as<ShooterBehavior>()) {
