@@ -116,6 +116,9 @@ function devAssets(add, stage) {
     }
     required.push('aim-viewmodel/kuronami-vandal-standard.bin', 'aim-viewmodel/kuronami-vandal-purple.bin');
     const readData = path => JSON.parse(readFileSync(join(repo, 'data', path), 'utf8'));
+    const kayoArms = readData('render/viewmodel-graphs.json').kayo_arms + '.pack';
+    const kayoPack = `viewmodels/${kayoArms}`;
+    required.push('content/' + kayoPack, 'content/agents/kayo.pack', 'agent-effects/kayo-face.json');
     const skies = Object.values(readData('map-skyboxes.json').maps).map(map => map.texture);
     const ambience = new Set(Object.values(readData('map-ambience.json').maps)
         .flatMap(map => map.clips.map(clip => clip.path)));
@@ -123,7 +126,13 @@ function devAssets(add, stage) {
         if (!existsSync(join(root, path))) throw new Error(`Missing Dev runtime asset: ${path}`);
     }
 
+    const shipped = new Set(ambience);
+    const ship = (path, source) => {
+        shipped.add(relative(root, source).split(sep).join('/'));
+        return add(path, source);
+    };
     const files = Object.entries({
+        'agent-effects': /./,
         'aim-viewmodel': /^(prelude-chaos-vandal|kuronami-vandal)[.-].*\.(bin|json|png)$/,
         'aim-skin3p': /^prelude-chaos-vandal-.*\.(bin|json|png)$/,
         'aim-ui/collection': /^vandal--prelude-chaos-vandal-.*\.png$/,
@@ -138,8 +147,28 @@ function devAssets(add, stage) {
             .filter(entry => entry.isFile() && allowed.test(entry.name))
             .map(entry => join(entry.parentPath, entry.name))
             .sort()
-            .map(source => add('data/overrides/' + relative(root, source).split(sep).join('/'), source)));
-    for (const path of skies) files.push(add('data/overrides/' + path, join(root, path)));
+            .map(source => ship('data/overrides/' + relative(root, source).split(sep).join('/'), source)));
+    for (const path of skies) files.push(ship('data/overrides/' + path, join(root, path)));
+    files.push(ship('content-src/packs/' + kayoPack, join(root, 'content', kayoPack)));
+    // The agent renderer resolves the local KAY/O bot through the data/overrides layer.
+    files.push(ship('data/overrides/content/agents/kayo.pack', join(root, 'content/agents/kayo.pack')));
+    // Every other local asset must be listed here, so a new one cannot silently miss the release.
+    const localOnly = [
+        /^_work\//, // extraction scratch
+        /^valorant-cache\//, // extractor keys
+        /^server-maps\//, // game server collision
+        /^content\/(audio|maps|viewmodels|agents\/weapon-)/, // rebuilt by the importer from shipped sources
+        /^media\/ambience\/[a-z]+\/_wem\//, // raw Wwise extracts behind the decoded clips
+        /^media\/audio\/match-flow\//, // not loaded by the client yet
+        /^aim-viewmodel\/gaia-vandal-blue\./, // not in the skin registry
+    ];
+    const unaccounted = readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter(entry => entry.isFile())
+        .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
+        .filter(path => !shipped.has(path) && !localOnly.some(rule => rule.test(path)));
+    if (unaccounted.length) {
+        throw new Error(`Local assets neither shipped nor listed as local only:\n${unaccounted.join('\n')}`);
+    }
     const ffmpeg = ffmpegPath(dirname(root));
     const vorbis = join(stage, 'ambience.ogg');
     for (const path of ambience) {
@@ -192,8 +221,26 @@ function collect(stage, key, previousLauncher) {
         files.push(add('data/ui/screens/' + path.slice(screens.length), join(repo, path)));
     }
     const inventory = JSON.parse(readFileSync(join(repo, 'docs/parity/inventory.json')));
+    const upstream = content(inventory);
+    // Import every pinned viewmodel, as a checkout does; the parity inventory omits the
+    // Classic, knife and other default models that loadouts and Duel rounds equip.
+    const model = ext => new Set(upstream.files.map(file => new RegExp(
+        `^(?:app/site|base)/aim-viewmodel/([^/.]+)\\.${ext}$`).exec(file.path)?.[1]).filter(Boolean));
+    const manifests = model('json');
+    const pinned = [...model('bin')].filter(id => manifests.has(id));
+    const ids = new Set(pinned.length ? pinned : inventory.viewmodels.map(model => model.id));
+    if (pinned.length) {
+        const rules = path => JSON.parse(readFileSync(join(repo, 'data/rulesets', path), 'utf8'));
+        const loadout = rules('player-loadout.json');
+        const equipped = [loadout.secondaryWeapon, loadout.meleeViewmodel, ...loadout.sidearms,
+            ...rules('duels.json').loadouts.flatMap(round => round.weapons)];
+        // Frenzy has no viewmodel in the pinned upstream either.
+        const missing = equipped.filter(weapon => weapon !== 'frenzy' &&
+            !ids.has(weapon === 'vandal' ? 'default-vandal' : weapon));
+        if (missing.length) throw new Error(`Equippable weapons lack viewmodels: ${missing.join(', ')}`);
+    }
     const viewmodels = join(stage, 'viewmodels.json');
-    writeFileSync(viewmodels, JSON.stringify(inventory.viewmodels.map(model => model.id)));
+    writeFileSync(viewmodels, JSON.stringify([...ids].sort()));
     files.push(add('data/viewmodels.json', viewmodels));
     const notesFile = readFileSync(join(repo, 'PATCH_NOTES.md'), 'utf8');
     const notes = notesFile.match(/^## Next release\s*\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/m);
@@ -211,7 +258,7 @@ function collect(stage, key, previousLauncher) {
         version,
         launcher: previousLauncher ?? add('AimValLauncher.exe', artifact('AimValLauncher.exe')),
         files,
-        content: content(inventory),
+        content: upstream,
         notes: notes[1].trim(),
     }, key);
 }

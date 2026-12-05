@@ -25,10 +25,15 @@ last successful publish, and skips builds while a game is running. Its log is
 Automatic publishes reuse the existing setup and sign the current Dev launcher.
 The signing checkout reads the generated Dev runtime assets from
 `AIMVAL_RELEASE_ASSETS` (by default, the main checkout's `assets-local`).
-The signed files include the Solo Duel HUD, Prelude and Kuronami variants, and
+The signed files include the Solo Duel HUD, KAY/O first-person arms, the local
+KAY/O bot model and visor face, Prelude and Kuronami variants, and
 each map's skybox and configured ambience clips. The publisher encodes
 ambience to Ogg Vorbis using ffmpeg from `AIMVAL_FFMPEG`, PATH, or the
-sibling Upscaler checkout. Publishes fail if any required input is missing.
+sibling Upscaler checkout. Publishes fail if any required input is missing,
+or if a file under the assets folder is neither shipped nor listed in
+`localOnly` in `publish.mjs`. A new local asset must go into one of the two.
+The installer imports every pinned upstream viewmodel, including the Classic
+and knife models that loadouts equip.
 
 ```powershell
 .\tools\release\publish.ps1 -Channel dev -DryRun

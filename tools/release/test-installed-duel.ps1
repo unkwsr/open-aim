@@ -94,12 +94,20 @@ try {
                 throw "Installed importer did not build Kuronami ($variant)."
             }
         }
-        foreach ($asset in 'ammo_icon.png', 'minimap_player.png', 'frames/bottom_outline.png',
-                'frames/score_backing.png') {
-            $path = "data/overrides/ui/hud/$asset"
+        foreach ($model in 'classic', 'ghost', 'sheriff', 'guardian', 'operator', 'knife') {
+            if (!(Test-Path -LiteralPath (Join-Path $content "packs/viewmodels/$model.pack") -PathType Leaf)) {
+                throw "Installed importer did not build the $model viewmodel."
+            }
+        }
+        $arms = (Read-Json (Join-Path $version 'data/render/viewmodel-graphs.json')).kayo_arms
+        foreach ($path in 'data/overrides/ui/hud/ammo_icon.png', 'data/overrides/ui/hud/minimap_player.png',
+                'data/overrides/ui/hud/frames/bottom_outline.png',
+                'data/overrides/ui/hud/frames/score_backing.png',
+                "content-src/packs/viewmodels/$arms.pack", 'data/overrides/content/agents/kayo.pack',
+                'data/overrides/agent-effects/kayo-face.json') {
             $file = $manifest.files | Where-Object path -eq $path
             if (!$file -or (Get-FileHash -LiteralPath (Join-Path $version $path)).Hash -ne $file.sha256) {
-                throw "Installed HUD asset does not match the signed manifest ($asset)."
+                throw "Installed asset does not match the signed manifest ($path)."
             }
         }
         $clients += [pscustomobject]@{ Role = $role; Install = $install; Slot = $state.slot;
@@ -160,7 +168,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked the installed Solo Duel.' }
     $process = Start-Process -FilePath $client.Exe -PassThru -WindowStyle Hidden -ArgumentList (
         "--lobby $($stack.LobbyUrl) --solo-duel ascent --weapon vandal --bot-rank 3 " +
-        "--monitor secondary --no-capture --view-seconds 5 --out `"$solo`"")
+        "--kayo-color 6 --monitor secondary --no-capture --view-seconds 5 --out `"$solo`"")
     try {
         $deadline = [Diagnostics.Stopwatch]::StartNew()
         while (!$process.HasExited -and !(Test-Path -LiteralPath $solo -PathType Leaf) -and
