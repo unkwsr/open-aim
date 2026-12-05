@@ -1398,6 +1398,15 @@ const keepBoard = (code, board) => {
 };
 // workshop-download-v1: download (on) or remove (off) a published drill; list = codes downloaded on this computer.
 ipcMain.handle("aim:workshop:downloads", () => [...downloads().keys()]);
+function saveDownload(code, item, scene) {
+  const file = path.join(DOWNLOAD_DIR(), code + ".json");
+  const entry = { item: { ...item, sort: 90 }, scene, at: Date.now() };
+  fs.mkdirSync(DOWNLOAD_DIR(), { recursive: true });
+  const temp = file + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(entry));
+  fs.renameSync(temp, file);
+  downloads().set(code, { ...entry, downloaded: true });
+}
 ipcMain.handle("aim:workshop:download", async (_event, code, on) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || ""))) throw new Error("Invalid drill.");
   code = String(code).toLowerCase();
@@ -1407,19 +1416,53 @@ ipcMain.handle("aim:workshop:download", async (_event, code, on) => {
     try { fs.unlinkSync(file); } catch {}
     return { code, downloaded: false };
   }
+  return downloadDrill(code);
+});
+async function downloadDrill(code) {
   if (downloads().has(code)) return { code, downloaded: true };
   if (!communityItems.has(code)) await approvedCommunityCards();
   const item = communityItems.get(code);
   if (!item) throw new Error("This drill is not in the Community Workshop any more.");
   const scene = communitySceneCache.get(code) || await workshopRead("/v1/scenes/" + code);
   if (!scene) throw new Error("The drill could not be downloaded. Check your connection and try again.");
-  const entry = { item: { ...item, sort: 90 }, scene, at: Date.now() };
-  fs.mkdirSync(DOWNLOAD_DIR(), { recursive: true });
-  const temp = file + ".tmp";
-  fs.writeFileSync(temp, JSON.stringify(entry));
-  fs.renameSync(temp, file);
-  downloads().set(code, { ...entry, downloaded: true });
+  saveDownload(code, item, scene);
   return { code, downloaded: true };
+}
+// playlist-share-v1 (5 Dec 2026): share a playlist as a short code (PL-XXXXXXXX) on the workshop service. Your own Creator
+// drills (and drills you got from someone's shared playlist) travel inside it; official and Community drills go by code.
+const haveDrill = (code) => !!(trainingSet.scenes[code] || trainingSet.items.some((i) => i.shareCode === code) || downloads().has(code) || studio.all().some((e) => e.item.shareCode === code));
+ipcMain.handle("aim:playlist:share", async (_event, pl) => {
+  if (!pl || typeof pl !== "object" || !Array.isArray(pl.items)) throw new Error("Invalid playlist.");
+  const items = pl.items.slice(0, 20).filter((i) => i && /^[a-f0-9]{16}$/i.test(String(i.code || ""))).map((i) => ({ code: String(i.code).toLowerCase(), rounds: i.rounds, ...(i.rank ? { rank: String(i.rank) } : {}) }));
+  if (!items.length) throw new Error("Add a drill first.");
+  const drills = {}, own = studio.all();
+  for (const { code } of items) {
+    if (drills[code]) continue;
+    const entry = own.find((e) => e.item.shareCode === code) || (downloads().get(code)?.item?.shared ? downloads().get(code) : null);
+    if (!entry) continue;
+    const doc = typeof entry.scene.doc === "string" ? JSON.parse(entry.scene.doc) : entry.scene.doc;
+    drills[code] = { title: String(entry.item.name || "My drill").slice(0, 80), description: String(entry.item.description || "").slice(0, 500), doc };
+  }
+  return workshopRequest("/v1/playlists", { method: "POST", authorized: true, body: { name: String(pl.name || "").slice(0, 60), items, drills } });
+});
+// Read a shared playlist and put every drill it needs on this computer (My scenarios). Returns the playlist and the
+// codes that could not be fetched.
+ipcMain.handle("aim:playlist:get", async (_event, raw) => {
+  const code = String(raw || "").trim();
+  if (!/^PL-?[2-9A-HJKMNP-Z]{8}$/i.test(code)) throw new Error("That is not a playlist code.");
+  const pl = await workshopRequest("/v1/playlists/" + encodeURIComponent(code.toUpperCase()));
+  if (!pl || !Array.isArray(pl.items)) throw new Error("This playlist could not be read.");
+  for (const [c, d] of Object.entries(pl.drills || {})) {
+    if (!/^[a-f0-9]{16}$/.test(c) || !d || !d.item || !d.scene || d.item.shareCode !== c || downloads().has(c)) continue;
+    saveDownload(c, { ...d.item, shared: true }, d.scene);
+  }
+  const missing = [];
+  for (const it of pl.items) {
+    const c = String(it?.code || "").toLowerCase();
+    if (!/^[a-f0-9]{16}$/.test(c) || haveDrill(c)) continue;
+    try { await downloadDrill(c); } catch { missing.push(c); }
+  }
+  return { code: pl.code, name: pl.name, author: pl.author, items: pl.items, missing };
 });
 ipcMain.handle("aim:workshop:scores", async (_event, code) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || ""))) throw new Error("Invalid drill.");
@@ -1598,8 +1641,6 @@ app.whenReady().then(async () => {
     return;
   }
   mainWindow = createWindow(ORIGIN + START_PATH);
-  // focus-guard-v1: another program taking focus mid-round gets it taken back (focus-guard.js).
-  try { require("./focus-guard").attach(mainWindow); } catch (err) { console.log(`FOCUS GUARD: ${err.message}`); }
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require("./release-updates").register(() => mainWindow);
   mainWindow.on("closed", () => app.quit());

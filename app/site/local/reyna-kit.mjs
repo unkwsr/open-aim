@@ -8,12 +8,24 @@ export const reynaTuning = Object.freeze({
   overhealDecayPerSecond: 25, dismissSeconds: 1.5, dismissRecoverySeconds: .6,
   empressSeconds: 30, empressCastSeconds: 1, empressAutoHeal: 50,
   empressAutoHealSeconds: 2,
+  // reyna-dismiss-reequip-v1: Dismiss's UnequipState uses EEquipSpeed::Fast. The gun's EquipFast montage is
+  // .9803921 s vs 1.65 s for the normal Equip (FP_Core_AK_S0_EquipFast/Equip_Montage), so the fast draw takes
+  // that share of the weapon's normal ready time (estimate: the ready time itself is not in the data).
+  fastEquipRatio: .9803921 / 1.65,
+  // reyna-dismiss-release-v1: Ability_Vampire_E_Escape ubergraph adds the E-again input response (-> UnequipDelay)
+  // to both Dismiss buff states with 0.5 s: an early release is only taken after 0.5 s in Dismiss.
+  dismissReleaseAfterSeconds: .5,
+  // reyna-dismiss-reequip-v4: fire is allowed the moment the gun shows again: the first-person hand clip
+  // FP_Vampire_S0_E_Escape_End (.65041 s) + its .15 s fade-out (DXHU7cEs __aimReynaClip hides the gun until then),
+  // counted from the end of Dismiss; the hands are already free after dismissRecoverySeconds (.6), so .20041 s more.
+  gunBackSeconds: .65041 + .15 - .6,
 });
 
 export const reynaFields = [
   'reOrbs','reCharges','reHeal','reHealLostAt','reOverheal','reOverhealUntil',
   'reDismissAt','reDismissUntil','reRecoveryUntil','reEmpressUntil',
   'reEmpressCastUntil','reAutoHealUntil','reAutoHealLeft','reDevourAt','reEmpressAt',
+  'reEquipPending','reEquipFastAt',
 ];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -65,6 +77,10 @@ export function reynaDamage(p, damage, tick, dt) {
   if ((p.reOverheal ?? 0) > 0) p.reOverhealUntil = tick + ticks(reynaTuning.overhealSustainSeconds, dt);
 }
 
+// reyna-dismiss-reequip-v3: the fast redraw after Dismiss has its own timer (reEquipFastAt) and only blocks firing;
+// equipTick is left alone, so the viewmodel shows no draw clip and plays no equip sound (look as before, user request).
+export function reynaFastEquip(p) { return false; }
+
 export function reynaProtected(p, tick) { return (p.reDismissUntil ?? 0) > tick; }
 export function reynaHandsBusy(p, tick) { return reynaProtected(p, tick) || (p.reRecoveryUntil ?? 0) > tick || (p.reEmpressCastUntil ?? 0) > tick; }
 
@@ -87,11 +103,16 @@ export function stepReyna(p, tick, dt, { devour = false, dismiss = false, empres
   p.reOrbs = (p.reOrbs ?? []).filter(o => o.until > tick);
   p.reCharges ??= reynaTuning.devourCharges;
   const wasDismissed = p.reDismissUntil !== undefined && p.reDismissUntil <= tick && p.reDismissUntil > tick - 1;
-  if (wasDismissed) { p.reRecoveryUntil = tick + ticks(reynaTuning.dismissRecoverySeconds, dt); events.push({ kind: 'dismissEnd' }); }
+  if (wasDismissed) { p.reRecoveryUntil = tick + ticks(reynaTuning.dismissRecoverySeconds, dt); p.reEquipPending = 1; events.push({ kind: 'dismissEnd' }); }
+  // reyna-dismiss-reequip-v1: hands free after Dismiss (+ UnequipDelay) -> the gun is drawn again (fast equip), no instant shot.
+  if (p.reEquipPending && !reynaHandsBusy(p, tick)) {
+    delete p.reEquipPending; p.reEquipFastAt = tick; events.push({ kind: 'reynaReequip' });
+  }
   // Empress (X) removed on request, 26 Nov 2026: the `empress` input is ignored.
-  if (dismiss && reynaProtected(p, tick)) {
+  if (dismiss && reynaProtected(p, tick) && (tick - (p.reDismissAt ?? tick)) * dt >= reynaTuning.dismissReleaseAfterSeconds) {
     p.reDismissUntil = tick;
     p.reRecoveryUntil = tick + ticks(reynaTuning.dismissRecoverySeconds, dt);
+    p.reEquipPending = 1;
     events.push({ kind: 'dismissEnd', early: true });
   } else if (dismiss && alive(p, tick) && !reynaHandsBusy(p, tick)) {
     const orb = nearestOrb(p, tick, eye, sight);
@@ -147,6 +168,8 @@ export function reynaSnapshot(p, tick, dt) {
     dismiss: reynaProtected(p, tick) ? { seconds: (p.reDismissUntil - tick) * dt, invisible: (p.reEmpressUntil ?? 0) > tick } : null,
     // Dismiss is held in hand (1.5 s, PreventUnequip) plus UnequipDelay .6 s: no ADS (same window as firing).
     handsBusy: reynaHandsBusy(p, tick),
+    // reyna-dismiss-reequip-v1: viewmodel plays the gun's equip clip this much faster (EquipFast).
+    equipRate: reynaFastEquip(p) ? 1 / reynaTuning.fastEquipRatio : 1,
     recoverySeconds: Math.max(0, ((p.reRecoveryUntil ?? 0) - tick) * dt),
     health: p.health ?? 100, overheal: Math.max(0, (p.health ?? 100) - 100),
     empressSeconds: Math.max(0, ((p.reEmpressUntil ?? 0) - tick) * dt),

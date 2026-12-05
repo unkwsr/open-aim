@@ -150,4 +150,15 @@
   addEventListener('aim-video-settings-change',refreshOnChange);addEventListener('aim-frame-meter-change',refreshOnChange);renderFrameControls();
  }
  let addQueued=false;window.__aimWatchPage(()=>{if(addQueued)return;addQueued=true;requestAnimationFrame(()=>{addQueued=false;addVideoControls()})},{childList:true,subtree:true});addVideoControls();
+ // settings-no-tab-v1 (5 Dec 2026): Tab no longer walks through the options in Settings (page and in-round
+ // window). It scrolled the list and drew focus borders over the options' own outlines. Only the browser's focus
+ // move is stopped: a key slot waiting for a key still gets Tab (preventDefault, no stopPropagation).
+ document.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return;
+  const view=[...document.querySelectorAll('.st-view')].find(v=>v.getClientRects().length);
+  if(!view)return;
+  const a=document.activeElement;
+  if(a&&a!==document.body&&!view.contains(a)&&!a.closest('.hall-dialog,.hall-portal'))return; // focus elsewhere (another dialog) keeps Tab
+  e.preventDefault();
+ },true);
 })();

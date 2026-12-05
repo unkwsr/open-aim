@@ -44,11 +44,12 @@ function softTexture() {
   return new CanvasTexture(canvas);
 }
 
-export function primeKunaiSet(event) {
+// combo: light attacks per cycle (Prime Kunai 4; Phaseguard Splitter 5 via manifest.primeKunai.combo, phaseguard-splitter-v1)
+export function primeKunaiSet(event, combo = 4) {
   if (!event) return null;
   if (event.inspect) return 'inspect';
   if (event.heavy) return 'heavy';
-  return 'attack' + ((((event.combo ?? 0) % 4) + 4) % 4 + 1);
+  return 'attack' + ((((event.combo ?? 0) % combo) + combo) % combo + 1);
 }
 
 export function createPrimeKunai({ gun, manifest }) {
@@ -106,8 +107,10 @@ export function createPrimeKunai({ gun, manifest }) {
         object = new Sprite(material);
         object.scale.set(part.size[0], part.size[1], 1);
       }
-      object.name = 'prime-kunai-fx:' + part.system + ':' + part.emitter;
+      object.name = (spec.object ?? 'prime-kunai-fx') + ':' + part.system + ':' + part.emitter;
       object.position.fromArray(part.position);
+      if (part.scale) object.scale.fromArray(part.scale); // phaseguard-splitter-v1: Cascade start size / mesh rotation
+      if (part.quat) object.quaternion.fromArray(part.quat);
       object.frustumCulled = false;
       object.visible = false;
       const pivot = new Group();
@@ -152,7 +155,7 @@ export function createPrimeKunai({ gun, manifest }) {
       // newest of (equip, last melee event) decides
       let start = null;
       if (snapshot.equipAt != null && now >= snapshot.equipAt) start = { at: snapshot.equipAt, set: 'equip' };
-      if (last && now >= last.at && (!start || last.at >= start.at)) start = { at: last.at, set: primeKunaiSet(last) };
+      if (last && now >= last.at && (!start || last.at >= start.at)) start = { at: last.at, set: primeKunaiSet(last, spec.combo ?? 4) };
       if (!visible || !start) { if (active) { hide(sets[active.set]); active = null; } return; }
       if (active?.at !== start.at || active?.set !== start.set) { if (active) hide(sets[active.set]); active = start; }
       if (!play(sets[active.set], now - active.at)) hide(sets[active.set]);

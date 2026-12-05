@@ -23,6 +23,12 @@
   display: none !important;
 }
 
+/* Community Workshop results: the website "Leaderboard" box only ever shows its guest
+   variant here ("Only runs played while signed in are ranked..."), since sign-in is gone */
+.al-run-pw:has(> .is-guest) {
+  display: none !important;
+}
+
 /* play counts copied from the website */
 :is(.hall-ball-card-plays, .al-wk-meta, .pw-card-pl, .pw-shelf-note, .al-wk-feat-tags > .al-wk-tchip:not(:has(svg))) {
   display: none !important;

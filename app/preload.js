@@ -27,17 +27,6 @@ try {
   }
 } catch (error) { console.warn("New player defaults:", error); }
 
-// focus-guard-v1 (focus-guard.js): tell the main process when the mouse is locked to the game (a round) and when
-// Alt / Windows / Ctrl+Shift+Esc is pressed, so your own Alt+Tab or Windows key is never undone. Ctrl alone (crouch)
-// does not count.
-try {
-  const lockSend = () => ipcRenderer.send("aim:focus-guard", { t: "lock", on: !!document.pointerLockElement });
-  document.addEventListener("pointerlockchange", lockSend, true);
-  addEventListener("keydown", (e) => {
-    if (e.key === "Alt" || e.key === "Meta" || e.key === "OS" || e.altKey || e.metaKey || (e.key === "Escape" && e.ctrlKey)) ipcRenderer.send("aim:focus-guard", { t: "mod" });
-  }, true);
-} catch (error) { console.warn("Focus guard:", error); }
-
 contextBridge.exposeInMainWorld("__aimDesktop", {
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
   updates: {
@@ -114,6 +103,8 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     unban: (accountId) => ipcRenderer.invoke("aim:workshop:unban", accountId),
     preview: (code) => ipcRenderer.invoke("aim:workshop:preview", code),
     download: (code, on) => ipcRenderer.invoke("aim:workshop:download", code, on), // workshop-download-v1
+    sharePlaylist: (pl) => ipcRenderer.invoke("aim:playlist:share", pl), // playlist-share-v1
+    getPlaylist: (code) => ipcRenderer.invoke("aim:playlist:get", code),
     downloads: () => ipcRenderer.invoke("aim:workshop:downloads"),
     onAuth: (callback) => {
       const listener = (_event, result) => callback(result);

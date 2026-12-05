@@ -7,7 +7,7 @@
   if (window.__aimCollection) return;
   window.__aimCollection = true;
 
-  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' || id === 'oni-phantom' || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
+  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' /* mystbloom-cards-v2: oni + mystbloom use fitted webp */ || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
   // family: skins shown as one tile with a variant picker
   const WEAPONS = [
     { id: "ghost", label: "Ghost", key: "es-ghost-skin", global: "__aimGhostSkin", fallback: "default", skins: [
@@ -52,6 +52,11 @@
       { id: "default", name: "Phantom" },
       { id: "blastx-phantom", name: "BlastX Phantom" },
       /* oni-phantom-v1 */ { id: "oni-phantom", name: "Oni Phantom" },
+      /* mystbloom-phantom-v1 */
+      { id: "mystbloom-phantom", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#e86fb4", variant: "Pink" },
+      { id: "mystbloom-phantom-blue", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#4f8ff7", variant: "Blue" },
+      { id: "mystbloom-phantom-orange", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#f08a3c", variant: "Orange" },
+      { id: "mystbloom-phantom-purple", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#9d62e8", variant: "Purple" },
       { id: "recon-phantom", name: "Recon Phantom", family: "recon", swatch: "#d9cfb4", variant: "Base" },
       { id: "recon-phantom-red", name: "Recon Phantom", family: "recon", swatch: "#b8303a", variant: "Red Camo" },
       { id: "helix-phantom-purple", name: "Helix Phantom" },
@@ -106,6 +111,11 @@
       { id: "prime-kunai-orange", name: "Prime Kunai", family: "prime-kunai", swatch: "#ff6a1f", variant: "Orange" },
       { id: "prime-kunai-cyan", name: "Prime Kunai", family: "prime-kunai", swatch: "#17e3b0", variant: "Cyan" },
       { id: "prime-kunai-yellow", name: "Prime Kunai", family: "prime-kunai", swatch: "#ffc21a", variant: "Yellow" },
+      /* phaseguard-splitter-v1 */
+      { id: "phaseguard-splitter", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#ff6817", variant: "Orange" },
+      { id: "phaseguard-splitter-blue", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#2160ff", variant: "Blue" },
+      { id: "phaseguard-splitter-black", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#44bf2f", variant: "Black" },
+      { id: "phaseguard-splitter-gold", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#d99414", variant: "Gold" },
       { id: "half-life-crowbar", name: "Half Life Crowbar" },
       { id: "damascus-karambit", name: "Champions 2021 Karambit", family: "champions-2021-karambit", variant: "Normal" },
       { id: "champions-2021-karambit-mvp", name: "Champions 2021 Karambit", family: "champions-2021-karambit", variant: "MVP" },

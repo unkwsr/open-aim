@@ -25,6 +25,7 @@
     try { const next = await action(); if (next?.status) receive(next); return true; }
     catch (error) { if (!panel) open(); panel.querySelector("[role=status]").textContent = error.message; return false; }
   }
+  const megabytes = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   function close() {
     if (!panel) return;
     const previous = panel.previousFocus; panel.remove(); panel = null;
@@ -62,7 +63,7 @@
   }
   function render() {
     if (!panel || !state) return;
-    const busy = ["downloading", "installing", "checking"].includes(state.status);
+    const busy = ["downloading", "installing", "checking", "checking-files"].includes(state.status);
     panel.querySelector("[data-version]").textContent = `Installed version: ${state.currentVersion}${state.release ? ` · Available: ${state.release.version}` : ""}`;
     panel.querySelector("[data-description]").textContent = state.supported
       ? "Updates come from published releases on the official open-aim GitHub repository. Installing closes the app and opens the new version."
@@ -74,14 +75,17 @@
     panel.querySelector("[data-folder]").hidden = !state.supported || !state.release;
     panel.querySelector("output").textContent = state.directory;
     panel.querySelector("[data-browse]").disabled = busy;
-    const progress = panel.querySelector("progress"); progress.hidden = state.status !== "downloading"; progress.value = state.progress;
-    panel.querySelector("[role=status]").textContent = state.error || ({ checking: "Checking GitHub…", latest: "No newer release is available.", downloading: `Downloading and verifying installer… ${state.progress}%`, installing: "Opening the installer. openVaim will close to finish updating." }[state.status] || "");
+    const progress = panel.querySelector("progress"); progress.hidden = state.status !== "downloading" && state.status !== "checking-files"; progress.value = state.progress;
+    panel.querySelector("[role=status]").textContent = state.error || ({ checking: "Checking GitHub…", latest: "No newer release is available.", "checking-files": `Checking installed files… ${state.progress}%`,
+      // patch-updater-v1: quick updates only download the changed files
+      downloading: state.updateKind === "patch" ? `Downloading changed files (${megabytes(state.downloadBytes)})… ${state.progress}%` : `Downloading and verifying installer… ${state.progress}%`,
+      installing: state.updateKind === "patch" ? "Applying the update. openVaim will restart in a moment." : "Opening the installer. openVaim will close to finish updating." }[state.status] || "");
     const actions = panel.querySelector(".aim-update-actions");
     // Leave focused action buttons intact when download progress changes.
     const mode = `${state.status}:${!!state.release}:${state.supported}`;
     if (actions.dataset.mode === mode) return;
     actions.dataset.mode = mode; actions.replaceChildren();
-    if (state.status === "downloading") actions.append(button("Cancel download", () => run(api.cancel)));
+    if (state.status === "downloading" || state.status === "checking-files") actions.append(button("Cancel download", () => run(api.cancel)));
     else if (!busy) {
       if (state.release) {
         if (state.supported) {
