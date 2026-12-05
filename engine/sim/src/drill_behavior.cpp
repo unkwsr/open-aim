@@ -295,12 +295,12 @@ void duel_step(Bot& bot, const StrafeBehavior& strafe)
             point = bot.strafePoint + bot.strafeDirection * step;
         }
         bot.strafePoint = std::clamp(point, -half, half);
-        bot.rng.range(strafe.speed); // the game draws the leg speed here
+        bot.strafeCap = bot.rng.range(strafe.speed); // the game draws the leg speed here
         return;
     }
     bot.duelTapLeg = false;
     bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
-    bot.rng.range(strafe.speed);
+    bot.strafeCap = bot.rng.range(strafe.speed);
 }
 
 // port: app/studio/strafe.js duelPause @v1.5.0 (game SN).
