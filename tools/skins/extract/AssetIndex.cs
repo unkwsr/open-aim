@@ -249,6 +249,11 @@ internal static class AssetIndex
     {
         if (!package.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase)) return false;
         if (node.Classes.Any(c => c is "World" or "Level" or "MapBuildDataRegistry")) return false;
+        // The chroma's kill banner blueprint lives under /Game/UI/ and holds the kill sounds.
+        if (package.StartsWith("/Game/UI/InGame/KillBanner/" + codename + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
         if (StopPrefixes.Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) return false;
         if (package.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase)) return true;
         if (package.Contains("/" + codename + "/", StringComparison.OrdinalIgnoreCase)

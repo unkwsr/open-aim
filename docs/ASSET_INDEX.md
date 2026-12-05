@@ -33,6 +33,16 @@ python tools/asset_index/assetdb.py plan kuronami vandal --out plan.txt
 build/tmp/skin-extract/bin/Release/net10.0/Extract.exe export "@plan.txt" <dir> gltf
 ```
 
+Export notes for a plan (checked 2026-12-04 with Prelude to Chaos):
+
+- Pass Windows paths (`C:/...`) to `Extract.exe`. A Git Bash `/c/...` path is written under `C:\c\`.
+- `CUE4Parse-Natives.dll` must sit next to `Extract.exe` or every animation fails with
+  "Unable to load DLL". FModel unpacks one under `%TEMP%\.net\FModel\<id>\`.
+- Keep the work folder name short (`_work/dsauto`): deep Wwise paths pass 260 characters and
+  `vgmstream-cli` then reports the file as missing.
+- For sounds, match whole event names (`/(Play_A|Play_B)\.uasset$`). An empty pattern matches every
+  sound in the game.
+
 `--json` gives machine output. Kinds: `fxc`, `particle`, `mesh`, `skeleton`, `anim`, `material`,
 `texture`, `curve`, `sound`, `blueprint`, `other`. In Git Bash, set `MSYS_NO_PATHCONV=1` before passing
 `/Game/...` arguments; the tools also undo the `C:/Program Files/Git/Game/...` rewrite.
@@ -76,8 +86,8 @@ starts at every package under the skin folder plus everything those assets refer
 hard imports (IoStore imported package ids) and soft paths (`/Game/...` entries in the name map).
 
 Expansion rules keep a skin from pulling in the whole game: same codename folders outside other
-weapons' skin folders (finishers, buddies, `Attachments/RedDot/<Codename>`, streamed movies) expand
-fully; elsewhere only render assets expand (materials, textures, meshes, particle systems, Niagara,
+weapons' skin folders (finishers, buddies, `Attachments/RedDot/<Codename>`, streamed movies) and
+`/Game/UI/InGame/KillBanner/<Codename>` (kill sounds) expand fully; elsewhere only render assets expand (materials, textures, meshes, particle systems, Niagara,
 anim sequences, curves, physics assets). Blueprints, Wwise events, skeletons and maps outside those
 folders are recorded as reached but not followed. `reach` rows keep depth and the parent package, so
 `assets` output shows why each file is included.
