@@ -25,6 +25,9 @@ struct MapAssets {
 // status reply so a tool can see which ruleset the room simulation uses.
 inline constexpr std::string_view networkMovementRuleset = "valorant";
 [[nodiscard]] std::optional<MapAssets> map_assets(std::string_view map);
+// Upstream maps a Duel can be played on: the ones with two catalog spawns.
+[[nodiscard]] std::vector<std::string_view> duel_map_ids();
+[[nodiscard]] bool is_duel_map(std::string_view map);
 [[nodiscard]] bool verified_asset(const std::filesystem::path& path, const AssetDigest& digest);
 [[nodiscard]] MovementMap load_movement_map(const std::filesystem::path& root,
                                            const MapAssets& assets, bool duel = false);

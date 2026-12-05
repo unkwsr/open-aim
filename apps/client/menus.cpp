@@ -4,6 +4,7 @@
 
 #include "../installer_common/theme.hpp"
 #include "av/core/json.hpp"
+#include "av/net/map_assets.hpp"
 #include "av/platform/window.hpp"
 #include "av/render/d3d11_renderer.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -226,7 +227,7 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
         duel_weapon_tiers_.emplace_back(tier.at("name").get<std::string>(),
                                        tier.at("weapons").get<std::vector<std::string>>());
     }
-    if (settings_.duel_map != "random" && !av::sim::is_upstream_map(settings_.duel_map)) {
+    if (settings_.duel_map != "random" && !av::net::is_duel_map(settings_.duel_map)) {
         settings_.duel_map = "ascent";
     }
     if (capture_combat_report_fixture) {
@@ -595,7 +596,7 @@ void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
                                      ? "Random" : map_name(match_map_selection_))) {
             if (ImGui::Selectable("Random", match_map_selection_ == "random"))
                 match_map_selection_ = "random";
-            for (const auto id : av::sim::upstream_map_ids()) {
+            for (const auto id : av::net::duel_map_ids()) {
                 if (id != controls.map && ImGui::Selectable(map_name(std::string(id)),
                                                              match_map_selection_ == id))
                     match_map_selection_ = id;
@@ -929,7 +930,7 @@ void Menus::draw_duel_lobby_settings()
     if (ImGui::BeginCombo("Map", map == "random" ? "Random" : map_name(map))) {
         if (ImGui::Selectable("Random", map == "random"))
             duel_lobby_settings({{"map", "random"}});
-        for (const auto id : av::sim::upstream_map_ids()) {
+        for (const auto id : av::net::duel_map_ids()) {
             if (ImGui::Selectable(map_name(std::string(id)), map == id))
                 duel_lobby_settings({{"map", id}});
         }
@@ -990,7 +991,7 @@ MenuAction Menus::launch_panel_duel(bool solo)
     auto map = settings_.duel_map;
     auto weapon = settings_.duel_weapon;
     if (map == "random") {
-        const auto maps = av::sim::upstream_map_ids();
+        const auto maps = av::net::duel_map_ids();
         map = maps[std::uniform_int_distribution<std::size_t>(0, maps.size() - 1)(random)];
     }
     for (const auto& [tier, weapons] : duel_weapon_tiers_) {

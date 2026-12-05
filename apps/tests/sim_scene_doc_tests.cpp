@@ -379,7 +379,7 @@ TEST_CASE("Summary carries type, map and behavior kinds")
     CHECK(std::is_sorted(kinds.begin(), kinds.end()));
 }
 
-TEST_CASE("The map id list is the eleven upstream maps")
+TEST_CASE("The map id list is the fifteen upstream maps")
 {
     auto ids = av::sim::upstream_map_ids();
     std::vector<std::string> sorted;
@@ -389,7 +389,7 @@ TEST_CASE("The map id list is the eleven upstream maps")
     std::sort(sorted.begin(), sorted.end());
     const std::vector<std::string> expected{
         "ascent", "bonsai", "duality", "jam", "juliett", "pitt", "plummet", "port", "rook",
-        "triad", "infinity"};
+        "triad", "infinity", "aimrush1", "aimrush2", "fastreflex", "canyon"};
     auto expectedSorted = expected;
     std::sort(expectedSorted.begin(), expectedSorted.end());
     CHECK(sorted == expectedSorted);

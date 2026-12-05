@@ -1,9 +1,11 @@
 #include "av/net/map_assets.hpp"
 #include "av/core/json.hpp"
+#include "av/sim/scene_doc.hpp"
 #include "map_data.hpp"
 
 #include <openssl/evp.h>
 
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 
@@ -44,6 +46,22 @@ void require_verified_asset(const std::filesystem::path& root, const MapAsset& a
 std::string_view map_asset_commit()
 {
     return catalog().at("commit").get_ref<const std::string&>();
+}
+
+std::vector<std::string_view> duel_map_ids()
+{
+    std::vector<std::string_view> ids;
+    const auto& maps = catalog().at("maps");
+    for (const auto id : sim::upstream_map_ids()) {
+        if (maps.contains(id)) ids.push_back(id);
+    }
+    return ids;
+}
+
+bool is_duel_map(std::string_view map)
+{
+    const auto ids = duel_map_ids();
+    return std::ranges::find(ids, map) != ids.end();
 }
 
 std::optional<MapAssets> map_assets(std::string_view map)
