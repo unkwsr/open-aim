@@ -33,6 +33,7 @@ add_library(av_core STATIC
     engine/core/src/assert.cpp
     engine/core/src/clock.cpp
     engine/core/src/file_layers.cpp
+    engine/core/src/glb.cpp
     engine/core/src/json.cpp
     engine/core/src/log.cpp
     engine/core/src/rng.cpp

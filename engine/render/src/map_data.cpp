@@ -416,6 +416,13 @@ Geometry build_geometry(const assets::Scene& scene, const json& metadata, const 
             if (primitive.mode != 4 || primitive.indices.empty() || primitive.vertices.empty()) {
                 continue;
             }
+            // openVaim 1.5.0 aimrush1 has primitives whose positions are NaN (their glTF
+            // bounds were written as null). three.js draws nothing for them, so skip them.
+            if (std::ranges::any_of(primitive.vertices, [](const auto& v) {
+                    return !std::isfinite(v.position[0] + v.position[1] + v.position[2]);
+                })) {
+                continue;
+            }
             if (remove_details && !(mesh.primitives.size() == 1 && children[id]) &&
                 disposable_name(detail_name(scene, mesh, id, mesh.primitives.size() > 1)) &&
                 world_sphere_radius(primitive, matrix) <= 2.5f) {
@@ -434,10 +441,13 @@ Geometry build_geometry(const assets::Scene& scene, const json& metadata, const 
 
     // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), mU: a group takes every baked index
     // that shares its name, material, instance count and triangle count.
+    // Maps without a bake (openVaim 1.5.0 aimrush1, aimrush2, fastreflex) ship null.
     std::unordered_map<std::string, std::vector<unsigned>> pvs_indices;
-    const auto& pvs_batches = pvs.at("batches");
-    for (unsigned i = 0; i < pvs_batches.size(); ++i) {
-        pvs_indices[pvs_batches[i].get<std::string>()].push_back(i);
+    if (!pvs.is_null()) {
+        const auto& pvs_batches = pvs.at("batches");
+        for (unsigned i = 0; i < pvs_batches.size(); ++i) {
+            pvs_indices[pvs_batches[i].get<std::string>()].push_back(i);
+        }
     }
     std::unordered_set<std::string> matched;
 
