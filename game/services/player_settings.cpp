@@ -95,6 +95,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
+    read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
     read(doc, "valorant_lighting", value.valorant_lighting);
@@ -159,6 +160,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
                    {"agent_shadows", shadow_mode < agent_shadow_names.size()
                        ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
+        {"crouch_toggle", value.crouch_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
         {"volume", value.volume}, {"rank", value.rank},

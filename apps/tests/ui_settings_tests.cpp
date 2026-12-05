@@ -1,5 +1,6 @@
 #include "match_overlay.hpp"
 #include "player_settings.hpp"
+#include "crouch_toggle.hpp"
 #include "valorant_import.hpp"
 #include "av/core/json.hpp"
 #include "av/platform/window.hpp"
@@ -16,6 +17,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     const auto path = fs::path(AV_TEST_SCRATCH) / "menu-settings/settings.json";
     PlayerSettings settings;
     CHECK(settings.ads_toggle);
+    CHECK_FALSE(settings.crouch_toggle);
     settings.sensitivity = .32;
     settings.ads = .9;
     settings.scope = 1.2;
@@ -28,6 +30,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.borderless = false;
     settings.threaded = false;
     settings.ads_toggle = false;
+    settings.crouch_toggle = true;
     settings.volume = 0;
     settings.announcer_volume = .35f;
     settings.rank = 8;
@@ -56,6 +59,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.borderless);
     CHECK_FALSE(loaded.threaded);
     CHECK_FALSE(loaded.ads_toggle);
+    CHECK(loaded.crouch_toggle);
     CHECK(loaded.volume == 0);
     CHECK(loaded.announcer_volume == doctest::Approx(.35f));
     CHECK(loaded.rank == 8);
@@ -80,6 +84,27 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(damaged.movement_ruleset == defaults.movement_ruleset);
     CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
+}
+
+TEST_CASE("Crouch toggle edge rule flips on press and returns raw key when off")
+{
+    bool last{}, toggled{};
+    // Press/release/press: first press flips to true, release keeps true, second press flips to false.
+    CHECK(crouch_toggle_step(true, true, last, toggled));   // rising edge, toggled=true
+    CHECK(toggled);
+    CHECK(crouch_toggle_step(true, false, last, toggled));  // no edge, returns toggled=true
+    CHECK(toggled);
+    CHECK_FALSE(crouch_toggle_step(true, true, last, toggled)); // rising edge, toggled=false
+    CHECK_FALSE(toggled);
+    // Holding the key does not flip again.
+    CHECK_FALSE(crouch_toggle_step(true, true, last, toggled)); // no edge, returns toggled=false
+    CHECK_FALSE(toggled);
+    // Turning the setting off returns the raw held key and clears the state.
+    CHECK_FALSE(crouch_toggle_step(false, false, last, toggled));
+    CHECK_FALSE(toggled);
+    CHECK(crouch_toggle_step(false, true, last, toggled));
+    CHECK_FALSE(toggled);
+    CHECK(crouch_toggle_step(false, true, last, toggled));
 }
 
 TEST_CASE("CLI movement ruleset override stays out of saved settings")

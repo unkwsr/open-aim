@@ -1,6 +1,8 @@
 #include "av/core/json.hpp"
 #include "av/sim/drill_round.hpp"
 #include "av/sim/studio.hpp"
+#include "av/sim/drill_shuffle.hpp"
+#include "drill_runtime.hpp"
 
 #include <doctest/doctest.h>
 
@@ -199,6 +201,77 @@ TEST_CASE("Creator import decompiles a lobby drill")
     const auto recompiled = av::sim::compile(imported);
     CHECK(recompiled.doc.actors.size() == 2);
     CHECK(recompiled.doc.spawners.size() >= 2);
+}
+
+TEST_CASE("Scene shuffle is deterministic and stays inside its group")
+{
+    // Two groups of two actors each; one crouchable, one keepWeapon.
+    const auto run = [](std::uint32_t seedValue) {
+        av::sim::SceneDoc doc;
+        for (const auto& id : {"a1", "a2", "b1", "b2"}) {
+            av::sim::SceneActor actor;
+            actor.id = id;
+            actor.body.motion = "walk";
+            doc.actors.push_back(std::move(actor));
+        }
+        nlohmann::json shuffle;
+        shuffle["groups"] = nlohmann::json::array({
+            {{"actors", {"a1", "a2"}}, {"crouchable", true}},
+            {{"actors", {"b1", "b2"}}, {"keepWeapon", true}},
+        });
+        shuffle["crouch"] = 1;
+        doc.extras["aimShuffle"] = std::move(shuffle);
+        av::sim::drill_detail::Random rng{seedValue};
+        av::sim::drill_detail::apply_scene_shuffle(doc, rng, nullptr);
+        return doc;
+    };
+
+    auto first = run(7);
+    auto second = run(7);
+    for (std::size_t i = 0; i < first.actors.size(); ++i) {
+        CHECK(first.actors[i].body.look == second.actors[i].body.look);
+        CHECK(first.actors[i].body.weapon == second.actors[i].body.weapon);
+        CHECK(first.actors[i].body.motion == second.actors[i].body.motion);
+    }
+
+    // Every bot got a choice: look is set on every actor.
+    for (const auto& actor : first.actors) {
+        REQUIRE(actor.body.look.has_value());
+    }
+    // Find actors by id using indices.
+    int a1Idx = -1, b1Idx = -1;
+    for (std::size_t i = 0; i < first.actors.size(); ++i) {
+        if (first.actors[i].id == "a1") a1Idx = static_cast<int>(i);
+        if (first.actors[i].id == "b1") b1Idx = static_cast<int>(i);
+    }
+    REQUIRE(a1Idx >= 0);
+    REQUIRE(b1Idx >= 0);
+    CHECK(first.actors[a1Idx].body.weapon.has_value());
+    const auto& a1Weapon = *first.actors[a1Idx].body.weapon;
+    bool isRifle = (a1Weapon == "vandal") || (a1Weapon == "phantom");
+    CHECK(isRifle);
+    // keepWeapon group keeps no weapon, crouchable group got exactly one crouching group (2 actors).
+    CHECK_FALSE(first.actors[b1Idx].body.weapon.has_value());
+    int crouchers = 0;
+    for (const auto& actor : first.actors) {
+        if (actor.body.motion && *actor.body.motion == "crouch") {
+            ++crouchers;
+        }
+    }
+    // With crouch=1 and a group of 2 actors, both in that group crouch.
+    CHECK(crouchers == 2);
+
+    // A scene without aimShuffle is untouched.
+    av::sim::SceneDoc plain;
+    av::sim::SceneActor actor;
+    actor.id = "solo";
+    plain.actors.push_back(std::move(actor));
+    auto before = plain;
+    av::sim::drill_detail::Random plainRng{7};
+    av::sim::drill_detail::apply_scene_shuffle(plain, plainRng, nullptr);
+    CHECK(plain.actors.size() == 1);
+    CHECK_FALSE(plain.actors[0].body.look.has_value());
+    CHECK_FALSE(plain.actors[0].body.weapon.has_value());
 }
 
 TEST_CASE("Creator build shapes produce collision")
@@ -709,3 +782,30 @@ TEST_CASE("Duel strafe settings and legs")
     CHECK(found_strafe);
 }
 
+
+TEST_CASE("Scene shuffle matches upstream for a fixed drill code")
+{
+    // Expected values come from openVaim v1.5.0 app/drill-shuffle.js shuffleScene(scene, rnd, "TESTCODE").
+    av::sim::SceneDoc doc;
+    const char* ids[] = {"g1", "g2", "g3", "g4", "g5"};
+    nlohmann::json groups = nlohmann::json::array();
+    for (const auto* id : ids) {
+        av::sim::SceneActor actor;
+        actor.id = id;
+        doc.actors.push_back(std::move(actor));
+        groups.push_back({{"actors", {id}}});
+    }
+    doc.extras["aimShuffle"] = {{"groups", groups}, {"agentCount", 3}};
+    av::sim::drill_detail::Random rng{1};
+    const std::string code = "TESTCODE";
+    av::sim::drill_detail::apply_scene_shuffle(doc, rng, &code);
+    const char* looks[] = {"killjoy", "jett", "skye", "killjoy", "jett"};
+    const char* weapons[] = {"vandal", "phantom", "phantom", "phantom", "phantom"};
+    for (std::size_t i = 0; i < 5; ++i) {
+        CAPTURE(i);
+        REQUIRE(doc.actors[i].body.look.has_value());
+        CHECK(*doc.actors[i].body.look == looks[i]);
+        REQUIRE(doc.actors[i].body.weapon.has_value());
+        CHECK(*doc.actors[i].body.weapon == weapons[i]);
+    }
+}

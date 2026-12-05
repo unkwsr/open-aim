@@ -27,6 +27,7 @@ set_property(SOURCE core_tests.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimv
 set_property(SOURCE sim_trace.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimval_movement_main)
 set_property(SOURCE sim_weapon_trace.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimval_weapon_main)
 target_link_libraries(aimval_tests PRIVATE doctest::doctest av_sim av_core av_net)
+target_include_directories(aimval_tests PRIVATE ../../engine/sim/src)
 if(NOT AIMVAL_HEADLESS)
     target_sources(aimval_tests PRIVATE ui_rml_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_ui)
@@ -38,7 +39,7 @@ if(NOT AIMVAL_HEADLESS)
         ../../game/screens/valorant_preview.cpp
         ../../game/screens/collection_catalog.cpp
     )
-    target_include_directories(aimval_tests PRIVATE ../../game/screens)
+    target_include_directories(aimval_tests PRIVATE ../../game/screens ../client)
     target_sources(aimval_tests PRIVATE ui_settings_tests.cpp)
     target_sources(aimval_tests PRIVATE online_launch_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_player_settings)

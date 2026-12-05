@@ -1,5 +1,7 @@
 #include "drill_runtime.hpp"
 
+#include <av/sim/drill_shuffle.hpp>
+
 #include <algorithm>
 #include <av/core/json.hpp>
 #include <glm/geometric.hpp>
@@ -170,6 +172,10 @@ struct DrillRound::State {
         ability.tourdeforceAmmo = weapons.weapon(
             abilityRules.chamber.tourdeforceWeapon).magazineSize;
         apply_rank(drill, rules, options, result);
+        // port: app/drill-shuffle.js (v1.5.0) Creator-to-lobby scene shuffle @f74986c
+        const std::string* share = drill.item.shareCode.empty() ? nullptr : &drill.item.shareCode;
+        Random shuffleRng{seed(options)};
+        drill_detail::apply_scene_shuffle(drill.doc, shuffleRng, share);
         pick_player_spawn(drill.doc, seed(options));
         const Random round{seed(options)};
         spawners = make_spawners(drill.doc, round);
