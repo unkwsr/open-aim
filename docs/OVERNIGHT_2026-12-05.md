@@ -25,13 +25,13 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S6 | Gold+ bots hit less while the player A-D strafes | blocked: needs move-dodge (S16) |
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
-| S9 | Headshot effect setting and blood | queued |
+| S9 | Headshot effect setting and blood: S9a emitter simulation (running), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | running |
 | S10 | Warden and Bandit | queued |
 | S11 | Creator bots Hunter, Mirror, Dot; bot and dot HP 1 to 1000, Leaves after, shield refill | queued |
 | S12 | Playlists | queued |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | queued |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0 | queued |
-| S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | running |
+| S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
 | S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | queued |
 | S17 | Boxyard arena pack and Fracture 2D Basis KTX2 | queued |
 | S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
@@ -58,3 +58,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S2 done: the worker made both sign flips but reported it could not run commands; the lead built and tested. `aimval_shot_vandal` and `aimval_shot_phantom` then fail only on recoil yaw fields (first divergence frame 33, `recoilYawRadians`), which is the fix itself against 1.4.3 recordings. Merged into `sync/1.5.0` at `fb3c013` (this also brought `main` into the sync branch; one test file conflict, both cases kept), plus render poses for the new maps at `78c218e`. Re-recording is S18.
 - `aimval_installer_tests` and `aimval_installer_coexistence` failed once while a worker built in parallel and passed when rerun alone.
 - S15 (1.5.0 drill items) started on Qwen4, using `AIMVAL_UPSTREAM` pointed at the v1.5.0 checkout.
+- S15 done: the worker made `docBytes` optional and grew the map list to 15 (aimrush1, aimrush2, fastreflex, canyon), but missed the map list test, which the lead fixed. That growth also let Duels draft maps without Duel spawns, because the Duel draft, lobby combo and match map picker all read the upstream list. New `net::duel_map_ids()` keeps Duels on the maps in the network catalog (the 11 with two spawn scenarios). Pushed to `sync/1.5.0` at `6e80e53`. Canyon is Fracture and has no pack yet (S17).
+- S9 scoped: 1.5.0 adds a VALORANT emitter system (`valHeadshotRenderer`) with three live blood sets; the `val-headshot` spark set is dormant upstream (`__aimValHeadshot` is never set). Split into S9a (CPU simulation, Qwen4) and S9b (render batch and setting). It reads 1.5.0 assets, so it lands on `sync/1.5.0`.
