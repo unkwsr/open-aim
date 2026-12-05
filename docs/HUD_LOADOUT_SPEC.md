@@ -69,6 +69,22 @@ Portraits per mode:
 
 Done when captures at 1920x1080 and 2560x1440 show the bar in a Solo Duel and in a drill with more than 5 bots, then with 4, 1 and 0 left, laid over the reference to check alignment.
 
+## H5 Survivor keeps moving after a Duel kill
+
+Ryan, 2026-12-04: after a kill in Duels the player who lived freezes until the next scene. They should keep moving until the next round starts.
+
+Cause (verified in code, 2026-12-04): `DuelRoom::step` (`engine/net/src/duels.cpp`, the per-player loop after the phase checks) calls `move_player` only while the phase is `fight`. A kill moves the room to `death` (154 ticks of death presentation) and then `result` (`resultSeconds` 1 in `data/rulesets/duels.json`), so the survivor's position stops updating for about 3.4 s. The client predicts movement in every phase except `freeze` (`OnlineSession::predict`), so the local view also snaps back to the server position.
+
+Fix:
+
+- In `death` and `result`, the living player moves and looks with normal movement rules. The dead player stays dead and still.
+- The survivor can still switch weapons, reload and fire for feel, but no damage applies after the kill, as today (`finish_tick` already stops at that point). Shots fired then still play their local effects.
+- A timeout (`DuelEnd::timeout`) and a skip keep today's behavior for both players if neither died; this item covers the kill case only. Paused rooms stay frozen.
+- Client prediction and server movement agree in every phase, so there is no snap back when the result phase ends.
+- The next scene's `freeze` still places both players at the new spawns.
+
+Tests: a `duel_round` case where seat 0 kills seat 1 and keeps holding forward; seat 0's position keeps changing through `death` and `result`, seat 1's does not, and both are at their new spawns in the next `freeze`. Done when a two client loopback capture sequence shows the survivor walking during the death camera of the other seat.
+
 ## Order and checks
 
 H3, then H2, then H1. Before each merge: build Debug, run the touched unit tests and `tools/check.ps1`, capture the result and look at every capture. Record evidence in `docs/HANDOFF.md`.
