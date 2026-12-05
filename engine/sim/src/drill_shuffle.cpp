@@ -3,7 +3,8 @@
 #include "drill_runtime.hpp"
 
 #include <algorithm>
-#include <functional>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace av::sim::drill_detail {
@@ -20,8 +21,44 @@ constexpr std::string_view kRifles[] = {"vandal", "phantom"};
 // jett-only-v1: every shuffled bot is Jett; flashers keep theirs.
 std::vector<std::string> drill_pool() { return {"jett"}; }
 
-// port: app/drill-shuffle.js (v1.5.0) two-agents-v1 @f74986c
-std::vector<std::string> multi_pool(const std::string& key, Random& rng)
+// port: app/drill-shuffle.js seeded() @v1.5.0: FNV-1a over the key, then the same
+// generator shape as upstream, so a drill code picks the same agents and rifles as upstream.
+struct KeySeeded {
+    std::uint32_t h = 2166136261u;
+    explicit KeySeeded(std::string_view key)
+    {
+        for (const unsigned char ch : key) {
+            h = (h ^ ch) * 16777619u;
+        }
+    }
+    double next()
+    {
+        h += 0x6d2b79f5u;
+        std::uint32_t t = (h ^ (h >> 15)) * (1u | h);
+        t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
+        return static_cast<double>(t ^ (t >> 14)) / 4294967296.0;
+    }
+    std::size_t index(std::size_t count) { return static_cast<std::size_t>(next() * count); }
+};
+
+// Draws from the drill-code generator when there is a code (upstream fixedKey), else the round RNG.
+struct Pick {
+    KeySeeded* keyed;
+    Random* round;
+    std::size_t index(std::size_t count) { return keyed ? keyed->index(count) : round->index(count); }
+};
+
+// Fisher-Yates, matching upstream's shuffle(list, rnd): i from n-1 down to 1, j = floor(rnd * (i + 1)).
+template <typename T, typename R>
+void shuffle_in_place(std::vector<T>& out, R& rng)
+{
+    for (auto i = out.size(); i > 1; --i) {
+        std::swap(out[rng.index(i)], out[i - 1]);
+    }
+}
+
+// port: app/drill-shuffle.js (v1.5.0) two-agents-v1
+std::vector<std::string> multi_pool(const std::string& key)
 {
     std::vector<std::string> pool;
     pool.reserve(std::size(kAgents));
@@ -30,28 +67,10 @@ std::vector<std::string> multi_pool(const std::string& key, Random& rng)
             pool.emplace_back(agent);
         }
     }
-    // The upstream fixedKey path seeds the agent draw from the drill code, so the
-    // same pair comes back on every Start. AimVal keeps that shape but draws with
-    // its own seeded RNG instead of FNV-1a + xorshift.
-    std::string seed_key = "drill-agents:";
-    seed_key += key.empty() ? std::string{} : key;
-    Random seeded{static_cast<std::uint32_t>(std::hash<std::string>{}(seed_key))};
-    for (auto i = pool.size(); i > 0; --i) {
-        std::swap(pool[seeded.index(i)], pool[i - 1]);
-    }
+    KeySeeded seeded{"drill-agents:" + key};
+    shuffle_in_place(pool, seeded);
     pool.insert(pool.begin(), "jett");
     return pool;
-}
-
-// Fisher-Yates, matching upstream's shuffle(list, rnd).
-template <typename T>
-std::vector<T> shuffled(const std::vector<T>& list, Random& rng)
-{
-    auto out = list;
-    for (auto i = out.size(); i > 0; --i) {
-        std::swap(out[rng.index(i)], out[i - 1]);
-    }
-    return out;
 }
 
 } // namespace
@@ -73,7 +92,7 @@ void apply_scene_shuffle(SceneDoc& doc, Random& rng, const std::string* shareCod
     if (cfg.contains("agentCount") && cfg.at("agentCount").is_number_integer()
         && cfg.at("agentCount").get<int>() > 1) {
         const int n = cfg.at("agentCount").get<int>();
-        pool = multi_pool(shareCode ? *shareCode : std::string{}, rng);
+        pool = multi_pool(shareCode ? *shareCode : std::string{});
         if (static_cast<int>(pool.size()) > n) {
             pool.resize(static_cast<std::size_t>(n));
         }
@@ -88,9 +107,7 @@ void apply_scene_shuffle(SceneDoc& doc, Random& rng, const std::string* shareCod
         }
     }
     // Fisher-Yates over indices, same shape as upstream's shuffle of the group list.
-    for (auto i = crouchers.size(); i > 0; --i) {
-        std::swap(crouchers[rng.index(i)], crouchers[i - 1]);
-    }
+    shuffle_in_place(crouchers, rng);
     long crouchCount = 0;
     if (cfg.contains("crouch") && cfg.at("crouch").is_number_integer()) {
         crouchCount = cfg.at("crouch").get<long>();
@@ -104,10 +121,18 @@ void apply_scene_shuffle(SceneDoc& doc, Random& rng, const std::string* shareCod
     }
 
     // The agent bag is drawn lazily without repeats until the pool is exhausted.
+    // fixed-drill-models-v1: upstream main.js passes the drill code as fixedKey, so agents and
+    // rifles repeat on every Start of the same drill; only crouching uses the round RNG.
+    std::optional<KeySeeded> keyed;
+    if (shareCode && !shareCode->empty()) {
+        keyed.emplace("drill-models:" + *shareCode);
+    }
+    Pick pick{keyed ? &*keyed : nullptr, &rng};
     std::vector<std::string> bag;
     const auto nextAgent = [&] {
         if (bag.empty()) {
-            bag = shuffled(pool, rng);
+            bag = pool;
+            shuffle_in_place(bag, pick);
         }
         const auto agent = bag.back();
         bag.pop_back();
@@ -126,7 +151,7 @@ void apply_scene_shuffle(SceneDoc& doc, Random& rng, const std::string* shareCod
         const std::string look = keepLook ? std::string{} : nextAgent();
         const std::string weapon = keepWeapon
             ? std::string{}
-            : std::string{kRifles[rng.index(std::size(kRifles))]};
+            : std::string{kRifles[pick.index(std::size(kRifles))]};
         for (const auto& idValue : group.at("actors")) {
             if (!idValue.is_string()) {
                 continue;

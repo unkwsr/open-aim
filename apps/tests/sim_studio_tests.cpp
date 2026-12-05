@@ -709,3 +709,30 @@ TEST_CASE("Creator zone samples keep points apart and follow the map floor")
     }
 }
 
+
+TEST_CASE("Scene shuffle matches upstream for a fixed drill code")
+{
+    // Expected values come from openVaim v1.5.0 app/drill-shuffle.js shuffleScene(scene, rnd, "TESTCODE").
+    av::sim::SceneDoc doc;
+    const char* ids[] = {"g1", "g2", "g3", "g4", "g5"};
+    nlohmann::json groups = nlohmann::json::array();
+    for (const auto* id : ids) {
+        av::sim::SceneActor actor;
+        actor.id = id;
+        doc.actors.push_back(std::move(actor));
+        groups.push_back({{"actors", {id}}});
+    }
+    doc.extras["aimShuffle"] = {{"groups", groups}, {"agentCount", 3}};
+    av::sim::drill_detail::Random rng{1};
+    const std::string code = "TESTCODE";
+    av::sim::drill_detail::apply_scene_shuffle(doc, rng, &code);
+    const char* looks[] = {"killjoy", "jett", "skye", "killjoy", "jett"};
+    const char* weapons[] = {"vandal", "phantom", "phantom", "phantom", "phantom"};
+    for (std::size_t i = 0; i < 5; ++i) {
+        CAPTURE(i);
+        REQUIRE(doc.actors[i].body.look.has_value());
+        CHECK(*doc.actors[i].body.look == looks[i]);
+        REQUIRE(doc.actors[i].body.weapon.has_value());
+        CHECK(*doc.actors[i].body.weapon == weapons[i]);
+    }
+}
