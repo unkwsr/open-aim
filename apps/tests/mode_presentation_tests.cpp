@@ -1500,3 +1500,34 @@ TEST_CASE("Overlay row layout places stats left-to-right and room code top-right
     CHECK_FALSE(drill.loss.has_value());
     CHECK_FALSE(drill.room.has_value());
 }
+
+TEST_CASE("Online kill banner tier resets per round and increments within a round")
+{
+    using namespace av::net;
+    SnapshotFeed feed;
+    feed.send(feed.duel(1, DuelPhase::fight, false, 0, 1));
+    feed.send(feed.duel(2, DuelPhase::fight, false, 0, 1),
+              {feed.event(KillEvent{0, 1, 10000, 0, true, "vandal", "demonstone"}, 2, 1)});
+    auto first = feed.frame();
+    REQUIRE(first.kills.size() == 1);
+    CHECK(first.kills[0].tier == 1);
+    CHECK(first.kills[0].headshot);
+    CHECK(first.kills[0].skin == "demonstone");
+
+    // Next Duel scene (generation 2), even within 1 second: tier must reset to 1.
+    feed.step(0.5);
+    feed.send(feed.duel(3, DuelPhase::fight, false, 0, 2));
+    feed.send(feed.duel(4, DuelPhase::fight, false, 0, 2),
+              {feed.event(KillEvent{0, 1, 10000, 0, false, "vandal", "demonstone"}, 4, 2)});
+    auto second_scene = feed.frame();
+    REQUIRE(second_scene.kills.size() == 1);
+    CHECK(second_scene.kills[0].tier == 1);
+
+    // Second kill in the same round (generation 2), even > 3 seconds later: tier increments to 2.
+    feed.step(5.0);
+    feed.send(feed.duel(5, DuelPhase::fight, false, 0, 2),
+              {feed.event(KillEvent{0, 1, 10000, 0, true, "vandal", "demonstone"}, 5, 2)});
+    auto same_round = feed.frame();
+    REQUIRE(same_round.kills.size() == 1);
+    CHECK(same_round.kills[0].tier == 2);
+}
