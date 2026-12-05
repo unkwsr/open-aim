@@ -98,6 +98,11 @@ export async function createRoom({
             error.code = 'NO_PLAYABLE_SCENES';
             throw error;
         }
+        if (id.errorCode === 2) {
+            const error = new Error('Another match is using the server\'s map slots. Try again in a moment.');
+            error.code = 'MAP_BUSY';
+            throw error;
+        }
         const error = new Error('Room capacity reached or map unavailable');
         error.code = 'ROOM_LIMIT';
         throw error;

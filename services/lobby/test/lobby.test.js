@@ -736,3 +736,67 @@ test('both seats can recover the same scene records after leave and a rematch', 
     assert.equal((await from(guest, 'reconnect', { session: next }))[1].state, 'expired');
     assert.deepEqual((await from(guest, 'results', { session }))[1], closed);
 });
+
+test('createRoom maps mapBusy on AV3 and failed launch retries once while keeping players ready', async t => {
+    const { createRoom } = await import('../../../tools/server/rooms.mjs');
+    const server = createSocket('udp4');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    server.bind(0, '127.0.0.1');
+    await once(server, 'listening');
+    const secret = 'test fixture secret used only in this process';
+    const cookie = Buffer.alloc(16, 4);
+    const signature = data => createHmac('sha256', secret).update(data).digest().subarray(0, 16);
+    server.on('message', (request, from) => {
+        const kind = request[3];
+        const nonce = request.subarray(4, 20);
+        const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
+        if (kind === 8) {
+            send(Buffer.from([65, 86, 51, 9]), nonce, cookie);
+            return;
+        }
+        assert.equal(kind, 10);
+        const claims = Buffer.concat([Buffer.from([65, 86, 51, 19]), nonce, Buffer.from([2])]);
+        send(claims, signature(claims));
+    });
+    const admin = { host: '127.0.0.1', port: server.address().port, secret };
+    await assert.rejects(() => createRoom({ ...admin, map: 'juliett', mode: 'duels' }),
+        err => err.code === 'MAP_BUSY'
+            && err.message === "Another match is using the server's map slots. Try again in a moment.");
+
+    let attempts = 0;
+    let failLaunch = true;
+    const { call } = await fixture(t, {
+        launchRetryMs: 10,
+        create: async options => {
+            ++attempts;
+            if (failLaunch) return createRoom({ ...options, ...admin });
+            return '4'.padStart(32, '0');
+        },
+        status: async () => ({ active: true, mapGeneration: 1,
+            seats: [{ wins: 0, losses: 0, draws: 0 }, { wins: 0, losses: 0, draws: 0 }] })
+    });
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'juliett', name: 'Host' });
+    const { code } = host;
+    const from = (seat, op, fields) => party({ op, code, ticket: seat.ticket, ...fields });
+    const [, guest] = await party({ op: 'join', code, name: 'Guest' });
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: guest.revision });
+    const [failStatus, failBody] = await from(host, 'update', {
+        name: 'Host', ready: true, revision: guest.revision
+    });
+    assert.equal(failStatus, 503);
+    assert.deepEqual(failBody, {
+        error: "Another match is using the server's map slots. Try again in a moment."
+    });
+    assert.equal(attempts, 2);
+    const [, afterFail] = await from(guest, 'poll');
+    assert.equal(afterFail.started, false);
+    assert.deepEqual(afterFail.players.map(player => player.ready), [true, true]);
+
+    failLaunch = false;
+    const [okStatus, okBody] = await from(host, 'update', {
+        name: 'Host', ready: true, revision: afterFail.revision
+    });
+    assert.equal(okStatus, 200);
+    assert.equal(okBody.started, true);
+});

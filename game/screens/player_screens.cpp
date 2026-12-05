@@ -663,7 +663,8 @@ void PlayerScreens::update_duel_lobby()
         }
         roster += std::format(
             "<div class='duel-seat es-raised'><span class='duel-seat-name'>"
-            "<span class='duel-swatch' style='background-color: {};'></span>{}{}</span>"
+            "<span class='duel-swatch' style='background-color: {};'></span>"
+            "<span class='duel-seat-label'>{}{}</span></span>"
             "<span class='duel-seat-state {}'>{}</span></div>",
             color_hexes[seat_color],
             markup(player.at("name").get<std::string>()), you ? " (you)" : "",

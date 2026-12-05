@@ -324,7 +324,9 @@ MapCache::Loaded* MapCache::load(std::string_view map, bool staging)
         if (idle != maps_.end()) {
             previous = std::move(idle->second);
             maps_.erase(idle);
-        } else if (!staging || maps_.size() > limit_) {
+        } else if (!staging) {
+            throw net::MapBusy{};
+        } else if (maps_.size() > limit_) {
             return nullptr;
         }
     }

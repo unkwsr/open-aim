@@ -1405,4 +1405,81 @@ TEST_CASE("Equipped slot skins exchange via connect/welcome and reliable skin ev
     }
 }
 
+TEST_CASE("Rooms allows a second map with the new limit and returns mapBusy when limit is 1")
+{
+    auto makeFactory = [](std::size_t mapLimit) {
+        auto loadedMaps = std::make_shared<std::map<std::string, std::shared_ptr<int>, std::less<>>>();
+        return [loadedMaps, mapLimit](std::string_view map, std::string_view mode)
+                   -> std::unique_ptr<RoomSimulation> {
+            if (!loadedMaps->contains(map)) {
+                if (loadedMaps->size() >= mapLimit) {
+                    const auto idle = std::ranges::find_if(*loadedMaps, [](const auto& entry) {
+                        return entry.second.use_count() == 1;
+                    });
+                    if (idle == loadedMaps->end()) throw MapBusy{};
+                    loadedMaps->erase(idle);
+                }
+                loadedMaps->emplace(std::string(map), std::make_shared<int>(1));
+            }
+            struct HeldSimulation final : RoomSimulation {
+                std::shared_ptr<int> held;
+                std::unique_ptr<RoomSimulation> inner;
+                HeldSimulation(std::shared_ptr<int> h, std::unique_ptr<RoomSimulation> i)
+                    : held(std::move(h)), inner(std::move(i)) {}
+                PlayerStates step(Tick tick, const std::array<PlayerMove, roomCapacity>& moves) override {
+                    return inner->step(tick, moves);
+                }
+                Hitboxes hitboxes(const PlayerStates& state) const override {
+                    return inner->hitboxes(state);
+                }
+                std::uint64_t fire(const PlayerMove& shooter, av::sim::ShotInput shot,
+                                   const Hitboxes& targets) override {
+                    return inner->fire(shooter, shot, targets);
+                }
+                bool set_duel_timing(DuelTiming timing) override { return inner->set_duel_timing(timing); }
+            };
+            return std::make_unique<HeldSimulation>(
+                loadedMaps->at(std::string(map)), make_placeholder_simulation(map, mode));
+        };
+    };
+
+    {
+        Exchange limited(16, makeFactory(1));
+        const auto proofA = limited.challenge(limited.lobby, 1, Kind::adminHello);
+        const auto reqA = create_room_request(proofA, limited.secret, "ascent", "duel");
+        const auto idA = limited.create(reqA, 1);
+        CHECK(idA != Tag{});
+
+        const auto proofB = limited.challenge(limited.lobby, 2, Kind::adminHello);
+        const auto reqB = create_room_request(proofB, limited.secret, "juliett", "duel");
+        limited.replies.clear();
+        limited.rooms.admin(limited.lobby, reqB, 2, limited.send);
+        REQUIRE(limited.replies.size() == 1);
+        Reader body(limited.replies[0]);
+        REQUIRE(read_kind(body) == Kind::roomError);
+        Tag nonce, signature;
+        std::uint8_t errorCode = 0;
+        REQUIRE(body.get(nonce));
+        REQUIRE(body.get(errorCode));
+        REQUIRE(body.get(signature));
+        REQUIRE(body.rest.empty());
+        CHECK(nonce == proofB.nonce);
+        CHECK(errorCode == static_cast<std::uint8_t>(RoomError::mapBusy));
+    }
+
+    {
+        Exchange multi(16, makeFactory(6));
+        const auto proofA = multi.challenge(multi.lobby, 1, Kind::adminHello);
+        const auto idA = multi.create(
+            create_room_request(proofA, multi.secret, "ascent", "duel"), 1);
+        CHECK(idA != Tag{});
+
+        const auto proofB = multi.challenge(multi.lobby, 2, Kind::adminHello);
+        const auto idB = multi.create(
+            create_room_request(proofB, multi.secret, "juliett", "duel"), 2);
+        CHECK(idB != Tag{});
+        CHECK(idB != idA);
+    }
+}
+
 } // namespace

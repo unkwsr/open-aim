@@ -20,7 +20,8 @@
 .duel-seat, .server-row, .server-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px; }
 .duel-seat { justify-content: space-between; min-height: 28px; }
 .duel-seat + .duel-seat, .server-row + .server-row { margin-top: 4px; }
-.duel-seat-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.duel-seat-name { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.duel-seat-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .duel-seat-state { flex-shrink: 0; }
 .duel-swatch { display: inline-block; width: 12px; height: 12px; flex-shrink: 0; }
 .duel-colors { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

@@ -161,8 +161,7 @@ the same environment variable, with `.upstream/open-aim` as their fallback.
 Set `AIMVAL_MAP` on the bot only when testing a map other than Ascent.
 
 Rooms on the same map share the collision tree. With `maxLoadedMaps` at the
-default of 1, a different map can load once every room on the cached map has
-closed. An idle cached map is evicted when space is needed. Increase the limit
+default of 6, another map evicts an idle cached map once space is needed. Increase the limit
 only after measuring the peak on the target host with multiple maps. The
 loader serializes new map loads on a background thread. Allow for first-use
 latency when configuring a reverse proxy for room creation.

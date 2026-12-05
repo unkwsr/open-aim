@@ -663,6 +663,8 @@ void Rooms::admin(UdpEndpoint from, std::string_view packet, Tick now, const Sen
             return;
         } catch (const NoPlayableScenes&) {
             roomError = RoomError::noPlayableScenes;
+        } catch (const MapBusy&) {
+            roomError = RoomError::mapBusy;
         }
         if (simulation && (botRank.empty() || bot)) {
             do {

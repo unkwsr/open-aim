@@ -89,7 +89,7 @@ struct Settings {
     std::string lobbySecret;
     std::filesystem::path collisionPath = "assets-local/server-maps";
     bool fetchCollision = true;
-    std::size_t maxLoadedMaps = 1;
+    std::size_t maxLoadedMaps = 6;
     std::string duelSceneUrl;
 };
 

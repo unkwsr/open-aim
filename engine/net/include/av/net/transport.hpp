@@ -32,6 +32,7 @@ enum class Kind : std::uint8_t {
 enum class RoomError : std::uint8_t {
     none = 0,
     noPlayableScenes = 1,
+    mapBusy = 2,
 };
 
 inline bool is_admin_request(std::optional<Kind> kind)

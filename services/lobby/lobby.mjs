@@ -3,6 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { queryGameStatus } from '../../tools/server/game-status.mjs';
 import {
     adminProtocolVersion, createRoom, endRoomSession, issueRoomToken, roomSessionStatus,
@@ -64,7 +65,7 @@ export function createLobby({
     secret, address, gamePort, adminHost = address, adminPort = gamePort,
     maxCodes = 128, rateLimit = 30, sweepMs = 1000,
     create = createRoom, status = roomSessionStatus, end = endRoomSession,
-    scene = roomSessionScene, now = Date.now,
+    scene = roomSessionScene, now = Date.now, launchRetryMs = 250,
     stateDirectory = process.env.STATE_DIRECTORY
 }) {
     if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32
@@ -261,13 +262,26 @@ export function createLobby({
         if (!map || !weapon) throw new RequestError(400, 'Invalid duel setup');
         entry.launching = true;
         try {
-            const room = await create({ ...admin, map, mode: 'duels', weapon,
+            const createArgs = { ...admin, map, mode: 'duels', weapon,
                 scenes: entry.scenes ?? 0, seats: soloBot
                     ? [players[0][0], null] : players.map(([ticket]) => ticket),
                 ...(entry.bot ? { bot: entry.bot } : {}),
                 ...(entry.freezeSeconds == null ? {} : { freezeSeconds: entry.freezeSeconds }),
                 ...(entry.timeLimitSeconds == null ? {}
-                    : { timeLimitSeconds: entry.timeLimitSeconds }) });
+                    : { timeLimitSeconds: entry.timeLimitSeconds }) };
+            let room;
+            try {
+                room = await create(createArgs);
+            } catch (error) {
+                if (error.code === 'NO_PLAYABLE_SCENES') throw error;
+                if (launchRetryMs > 0) await delay(launchRetryMs);
+                expireParty(code, entry);
+                if (codes.get(code) !== entry || entry.hostTicket !== hostTicket ||
+                    entry.revision !== revision) {
+                    throw new RequestError(409, 'Lobby changed while starting. Ready again.');
+                }
+                room = await create(createArgs);
+            }
             expireParty(code, entry);
             if (codes.get(code) !== entry || entry.hostTicket !== hostTicket ||
                 entry.revision !== revision) {
@@ -281,7 +295,9 @@ export function createLobby({
             entry.summary = undefined;
             entry.counted = undefined;
         } catch (error) {
-            for (const player of entry.players.values()) player.ready = false;
+            if (error instanceof RequestError) {
+                for (const player of entry.players.values()) player.ready = false;
+            }
             throw error;
         } finally {
             entry.launching = false;
@@ -700,6 +716,10 @@ export function createLobby({
                 reply(response, error.status, { error: error.message });
             } else if (error.code === 'NO_PLAYABLE_SCENES') {
                 reply(response, 503, { error: 'No playable scenes on this map' });
+            } else if (error.code === 'MAP_BUSY') {
+                reply(response, 503, {
+                    error: "Another match is using the server's map slots. Try again in a moment."
+                });
             } else {
                 const full = error.code === 'ROOM_LIMIT';
                 reply(response, full ? 503 : 502, {
