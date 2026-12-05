@@ -22,9 +22,9 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr std::array<std::string_view, 11> kMapIds{
+constexpr std::array<std::string_view, 15> kMapIds{
     "ascent", "bonsai", "triad", "plummet", "jam", "infinity", "rook", "duality",
-    "juliett", "pitt", "port"};
+    "juliett", "pitt", "port", "aimrush1", "aimrush2", "fastreflex", "canyon"};
 
 constexpr double kMaxDurationSeconds = 86400.0;
 
@@ -1022,8 +1022,11 @@ DrillIdentity parse_item(const json& value, std::string_view drill)
     if (const auto* parSeconds = optional_member(object, "parSeconds")) {
         item.parSeconds = require_number(*parSeconds, drill, path + ".parSeconds");
     }
-    item.docBytes = require_integer(
-        require_member(object, "docBytes", drill, path), drill, path + ".docBytes");
+    if (const auto* docBytes = optional_member(object, "docBytes")) {
+        item.docBytes = require_integer(*docBytes, drill, path + ".docBytes");
+    } else {
+        item.docBytes = 0;
+    }
     item.createTime = require_string(
         require_member(object, "createTime", drill, path), drill, path + ".createTime");
     item.updateTime = require_string(

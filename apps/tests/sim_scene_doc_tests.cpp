@@ -435,8 +435,9 @@ TEST_CASE("All 119 upstream drills load")
             CHECK(av::sim::is_upstream_map(*drill.doc.environment.map));
         }
     }
-    CHECK(types["aim"] == 87);
-    CHECK(types["hold"] == 14);
+    CHECK(types["aim"] == 93);
+    CHECK(types["basic"] == 4);
+    CHECK(types["hold"] == 19);
     CHECK(types["flash"] == 2);
     CHECK(types["moment"] == 1);
     CHECK(spawners > 0);

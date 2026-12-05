@@ -17,18 +17,21 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | ID | Task | State |
 |---|---|---|
 | S1 | Content: check out v1.5.0 in the clone, `aimval_import --all`, add the six new map names to `data/maps.json`, run tests | queued |
-| S2 | Spray pattern was mirrored left/right upstream; port the fix | queued |
-| S3 | Toggle crouch control setting | queued |
-| S4 | A bot cannot kill you right after you kill it | queued |
-| S5 | Strafer "Duel" ADAD movement in Creator | queued |
-| S6 | Gold+ bots hit less while the player A-D strafes | queued |
-| S7 | Unlimited and Custom FPS cap applied at startup | queued |
-| S8 | creator-scene-shuffle parity row | queued |
+| S2 | Spray pattern was mirrored left/right upstream; port the fix | running |
+| S3 | Toggle crouch control setting | done |
+| S4 | A bot cannot kill you right after you kill it | running |
+| S5 | Strafer "Duel" ADAD movement in Creator | done |
+| S6 | Gold+ bots hit less while the player A-D strafes | blocked: needs move-dodge (S16) |
+| S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
+| S8 | creator-scene-shuffle parity row | done |
 | S9 | Headshot effect setting and blood | queued |
 | S10 | Warden and Bandit | queued |
 | S11 | Creator bots Hunter, Mirror, Dot; bot and dot HP 1 to 1000, Leaves after, shield refill | queued |
 | S12 | Playlists | queued |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | queued |
+| S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | queued |
+| S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | queued |
+| S17 | Boxyard arena pack and Fracture 2D Basis KTX2 | queued |
 | S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
@@ -45,3 +48,8 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S3 (toggle crouch, copied from the `ads_toggle` plumbing) started on Qwen4.
 - S3 done as `acd6699`, merged straight into `main` at `7f511c6` (independent of the content sync). 15 settings and crouch cases, 23 fast ctests.
 - S8 (creator-scene-shuffle, `app/drill-shuffle.js`) started on Qwen4.
+- Main restored from the shadow copy passes `check -Fast` 23/23. `AimVal Dev sync` re-enabled.
+- S1b done: the worker's string-scanning glTF repair was replaced. A normal parse runs first; only on failure `av::glb_without_null_bounds` (new, `engine/core`) rebuilds the JSON chunk with nlohmann, dropping min/max arrays that hold null. The null bounds come from POSITION accessors that are entirely NaN (aimrush1 has two), so the render map builder and sim collision skip those primitives, as three.js draws nothing for them. Null `pvs.json` means no culling, like upstream's `.catch(() => null)`. Collision loads all 15 maps. Counts bumped to 1.5.0 (15 maps, 119 drills). Merged into `sync/1.5.0` at `e0e5225`. Remaining fails on `sync/1.5.0`: boxyard pack (S17), drill `docBytes` (S15), studio upstream and roundtrip.
+- The S1b worktree (`C:/Users/Ryan/.t3/worktrees/AimVal/t3-12478e37-4ab97572115714df`) is kept as the `sync/1.5.0` workspace. Its `.upstream` is a junction to `C:/Users/Ryan/.t3/upstream-150` (a git worktree of the clone at v1.5.0), so main's clone stays at the lock. Its `content` holds hardlinks to main's packs: never reimport an existing map there. Remove junctions with `cmd /c rmdir` only.
+- S7 not applicable: AimVal has no in-game Unlimited or Custom cap; the cap comes from launch settings.
+- S2 (spray mirror, `recoil-mirror-v1`) and S4 (`post-kill-grace-v1`, `lethal-grace-v1`) started on Qwen4 in parallel worktrees.
