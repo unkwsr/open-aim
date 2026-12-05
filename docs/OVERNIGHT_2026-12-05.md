@@ -22,7 +22,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S3 | Toggle crouch control setting | done |
 | S4 | A bot cannot kill you right after you kill it | done on sync |
 | S5 | Strafer "Duel" ADAD movement in Creator | done |
-| S6 | Gold+ bots hit less while the player A-D strafes | blocked: needs move-dodge (S16) |
+| S6 | Gold+ bots hit less while the player A-D strafes | queued (S16 landed) |
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
 | S9 | Headshot effect setting and blood: S9a emitter simulation (running), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | running |
@@ -32,7 +32,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | queued |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | queued |
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
-| S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | running (1.4.3 part, for main) |
+| S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | done on main (1.4.3 part); 1.5.0 strafe-miss-v1 still open |
 | S17 | Boxyard arena pack and Fracture 2D Basis KTX2 | queued |
 | S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
 
@@ -63,3 +63,6 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S4: the worker merged into `main` and pushed on its own, and its port had two faults: every hit inside the grace window missed (upstream only stops shots that would kill), and a held shot was logged twice. Reverted on main (`ddfdb96`, tree equal to the last verified main). The lead rewrote it on `sync/1.5.0` (`16d0e65`): a killing shot waits 19 ticks and lands unless its bot died, respawned or post-kill grace started (`traded` 1 or 2); inside 1 s after a kill a killing shot misses; rush mimic bots skip it; `postKillGrace` and `lethalGrace` read from rule extras so docs round-trip. New test: death comes exactly 19 ticks later with grace on, and nothing is counted twice.
 - `aimval_drill_traces` fails on `sync/1.5.0` with or without S4 (first divergence tick 95 in `drill-shooter`). Cause: the 1.5.0 scenario `ascent-a-main-attack-pre-aim-easy.json` has a faster bot reaction. Re-record under S18.
 - First S9a attempt dropped (no distance scale, no 160 particle recycling, JSON rebuilt per particle). S9a redo and S16 started on Qwen4; worker specs now say not to merge or push.
+- S16 merged into `main` at `7ca4626` after lead fixes: the bot id is hashed as its decimal string like upstream `String(id)`, head shots that drift off the head become body shots with body damage, pellet counts are kept, aim error defaults to 2.8 and the bot offset is part of its aim origin. Jett Dash protection is not ported (the drill sim has no Dash state). `check -Fast` passes and all 12 shot, movement and drill traces pass on main.
+- S9a second attempt rejected: vec3 curves copied component 0 into all three, `rot` never parsed, mode names guessed.
+- llama-server retuned (thinking on by default, coding sampler, q8_0 KV, `-ncmoe 26`); verified with a 44K prompt and two at once. S9a third attempt started with thinking at medium as the comparison.
