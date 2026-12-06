@@ -1,5 +1,7 @@
 #pragma once
 
+#include "video_settings.hpp"
+
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -41,6 +43,12 @@ struct PlayerSettings {
     bool map_vfx{true};
     float map_vfx_density{1};
     int agent_shadows{1};
+    // openVaim 1.5.0 potato split, see video_settings.hpp.
+    bool few_map_lamps{false};
+    bool flat_map_textures{false};
+    bool map_culling{true};
+    bool bot_ragdoll{true};
+    bool sun_shadows{true};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};
@@ -66,6 +74,12 @@ struct PlayerSettings {
     nlohmann::json crosshair = nlohmann::json::object();
     nlohmann::json binds = nlohmann::json::object();
 };
+
+[[nodiscard]] inline VideoSplitSettings video_split_settings(const PlayerSettings& settings)
+{
+    return {settings.few_map_lamps, settings.flat_map_textures, settings.map_culling,
+            settings.bot_ragdoll, settings.sun_shadows};
+}
 
 inline constexpr int network_buffering_ticks(int mode)
 {

@@ -19,6 +19,7 @@
 
 #include "overlay.hpp"
 #include "../../game/screens/collection_catalog.hpp"
+#include "../../game/services/video_settings.hpp"
 
 #include <algorithm>
 #include <array>
@@ -503,15 +504,23 @@ nlohmann::json run(const Options& options, const Settings& settings,
         auto video = options.map_video;
         auto agent_shadow_mode = av::AgentShadowMode::blob;
         const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
+        const auto split_effect = menus
+            ? video_split_effect(video_split_settings(menus->settings()))
+            : VideoSplitEffect{};
         if (menus) {
             video.samples = av::aa_samples(aa);
             video.anisotropy = menus->settings().anisotropic_filtering;
             video.valorant_lighting |= menus->settings().valorant_lighting;
             video.skybox = video.skybox && menus->settings().skybox;
+            video.shadows &= split_effect.sun_shadows;
             video.shadow_cascades &= menus->settings().shadow_cascades;
             video.ssao &= menus->settings().ssao;
             video.map_vfx &= menus->settings().map_vfx;
             video.map_vfx_density = menus->settings().map_vfx_density;
+            video.point_lamps = split_effect.point_lamps;
+            video.spot_lamps = split_effect.spot_lamps;
+            video.flat_textures = split_effect.flat_textures;
+            video.map_culling = split_effect.map_culling;
             agent_shadow_mode = static_cast<av::AgentShadowMode>(
                 std::clamp(menus->settings().agent_shadows, 0, 1));
         }
@@ -548,7 +557,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
                                    renderer.height(), frame.map_camera, map_environment,
-                                   video, options.pvs, -1,
+                                   video, options.pvs && video.map_culling, -1,
                                    drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{},
                                    agent_shadows);
         } else if (drill_draw) {
@@ -1868,6 +1877,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     place_agent_head(agent, shapes);
                     if (const auto death = online->opponent_death_age()) {
+                        // openVaim 1.5.0 bot-ragdoll-v1: Off removes the body
+                        // at the kill instead of playing the death motion.
+                        if (menus && !menus->settings().bot_ragdoll) {
+                            continue;
+                        }
                         const auto drop = static_cast<float>(std::clamp(*death / .36, 0., 1.));
                         agent.death_roll = drop * drop * 1.53f;
                         agent.outline = false;
