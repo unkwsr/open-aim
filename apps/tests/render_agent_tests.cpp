@@ -390,7 +390,8 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
     CHECK(pos("ghost") < pos("bandit"));
     CHECK(pos("bandit") < pos("sheriff"));
     CHECK(pos("guardian") < pos("warden"));
-    CHECK(pos("warden") < pos("vandal"));
+    CHECK(pos("warden") < pos("phantom"));
+    CHECK(pos("phantom") < pos("vandal"));
     CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue", "vandal") ==
           (available.contains("prelude-chaos-vandal-blue") ? "prelude-chaos-vandal-blue" : "vandal"));
     CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue") ==

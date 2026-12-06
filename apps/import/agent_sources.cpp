@@ -140,8 +140,8 @@ std::uint16_t pack_u16(float value)
     return static_cast<std::uint16_t>(std::clamp<long>(std::lround(value), 0L, 65535L));
 }
 
-// Convert a 1P aim-viewmodel gun mesh into the 3P aim-weapons format when upstream omits
-// base/aim-weapons/<id>.* (used for 1.5.0 Warden and Bandit).
+// Upstream 91eb5be base/aim-weapons/ghost.json and aim-viewmodel/ghost.json place the
+// Trigger at the shared attachment offset; use that convention for missing 3P meshes.
 std::set<std::string> build_weapon_from_viewmodel(
     const std::string& weapon_id, const json& vm, std::span<const std::byte> vm_bytes,
     json& mesh_json, std::vector<std::byte>& mesh_bin)
