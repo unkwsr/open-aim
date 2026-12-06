@@ -2,7 +2,8 @@ param(
     [ValidateSet('dev', 'release')]
     [string] $Configuration = 'dev',
     [string] $Drill = 'ascent-a-main-attack-pre-aim-easy.json',
-    [int] $Frames = 900
+    [int] $Frames = 900,
+    [string] $Monitor = 'secondary'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,7 +88,7 @@ function Save-Window([IntPtr] $window, [string] $path) {
     $handle = [AimValSwitch]::MonitorFromWindow($window, 0)
     if ($handle -eq [IntPtr]::Zero -or
         ![AimValSwitch]::GetMonitorInfo($handle, [ref]$monitor) -or
-        ($monitor.Flags -band 1)) {
+        (($monitor.Flags -band 1) -and $Monitor -eq 'secondary')) {
         throw 'AimVal is not on a secondary monitor.'
     }
     if (![AimValSwitch]::GetWindowRect($window, [ref]$rect)) {
@@ -142,7 +143,7 @@ foreach ($path in $reportPath, $errorPath) {
     }
 }
 
-$arguments = "--play-test $Drill --switch-test --pipeline valorant --monitor secondary " +
+$arguments = "--play-test $Drill --switch-test --pipeline valorant --monitor $Monitor " +
     "--no-capture --fps-cap 120 --frames $Frames --out `"$reportPath`""
 $start = [Diagnostics.ProcessStartInfo]::new($exe, $arguments)
 $start.UseShellExecute = $false

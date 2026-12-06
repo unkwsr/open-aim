@@ -423,7 +423,7 @@ Options parse(int argc, wchar_t** argv)
         result.capture = false;
         result.window.borderless = true;
         result.window.no_activate = true;
-        result.window.monitor.reset();
+        if (!monitor_specified) result.window.monitor.reset();
         if (!result.output) {
             throw std::runtime_error("--play-test requires --out <report.json>");
         }
