@@ -151,6 +151,7 @@ struct DrillRound::State {
     MoveDodgeState moveDodgeState;
     MoveDodgeRules moveDodgeRules;
     MirrorHistory mirrorHistory;
+    HunterSharedState hunterState;
 
     State(DrillFile file, const std::filesystem::path& drillRules,
           const DrillBodies& bodyRules, const MovementRules& movementRules,
@@ -872,7 +873,8 @@ struct DrillRound::State {
         const auto eye = movement.interpolate(player, player, 1).eye;
         mirrorHistory.write(player, tick);
         Frame frame{tick, tick * tick_seconds, eye, tuning, collision,
-                    projectiles, botGround, weapons, {}, botSmokes, propSmokes, &mirrorHistory};
+                    projectiles, botGround, weapons, {}, botSmokes, propSmokes,
+                    &mirrorHistory, player.view.yaw, &hunterState};
 
         spawns.clear();
         enemyShots.clear();
@@ -889,9 +891,11 @@ struct DrillRound::State {
         // port: app/site/next/js/CnrSARj_.js leave-after-v1 @91eb5be, after flash resolution
         // and before the expired events.
         for (auto& bot : actors) {
-            if (bot.view.alive && bot.actor->leaveAfter && *bot.actor->leaveAfter > 0.0
+            const bool timed_out = bot.actor->leaveAfter && *bot.actor->leaveAfter > 0.0
                 && (frame.tick - static_cast<std::int64_t>(bot.view.bornTick)) * tick_seconds
-                    >= *bot.actor->leaveAfter - 1e-9) {
+                    >= *bot.actor->leaveAfter - 1e-9;
+            const bool left_early = bot.leaveAt >= 0.0 && frame.elapsed >= bot.leaveAt - 1e-9;
+            if (bot.view.alive && (timed_out || left_early)) {
                 bot.view.alive = bot.view.visible = false;
                 bot.expiredTick = frame.tick;
                 bot.leaveAt = -1;
@@ -943,6 +947,7 @@ struct DrillRound::State {
             coverage += weight;
         }
         if (shot) {
+            hunterState.playerShotTick = tick;
             player_shot(*shot);
         }
         if (abilityWeaponActive) {
