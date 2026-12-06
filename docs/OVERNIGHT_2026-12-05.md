@@ -29,9 +29,9 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S10 | Warden and Bandit | done on sync |
 | S11a | Creator Mirror bot, Leaves after, bot and dot HP 1 to 1000, shield refill | done on sync |
 | S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | done on sync; map walk grid wiring is S11c |
-| S11c | Hunter walk grid from map collision, Creator drag handles | Terra partial 6b808bb; GPT-6.2 Sol finishing |
+| S11c | Hunter walk grid from map collision, Creator drag handles | done on sync |
 | S12 | Playlists | queued |
-| S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | started (PORT_SPECS_2026-12-06.md) |
+| S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | done on sync; S12 Playlists can start |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | done on sync; vandal and phantom wait on S19 |
 | S19 | 1.5.0 native hitboxes from the animated skeleton (`all-motion-native-hitboxes-v1`) | started (PORT_SPECS_2026-12-06.md) |
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
@@ -39,7 +39,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | done on sync |
 | S20 | ADS camera follow, Warden and Bandit third person packs for Duels | done on sync |
 | S14 | Older parity rows, split: S14a tracers, shooting error, angle aids (started, GPT-6.1 Terra); S14b video settings, melee inspect, Collection sights (queued) | first pass mapped only |
-| S21 | First person weapon placement (Bandit sits too low) | diagnosed (Terra); fix on GPT-6.2 Sol high |
+| S21 | First person weapon placement (Bandit sits too low) | done on sync and main; Sheriff and knife fire still differ |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
 
@@ -86,3 +86,7 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S14 first pass (GPT-6.1 Terra high) mapped the six rows and stopped with no code; split into S14a and S14b. S20 Hydrogen stopped on quota with uncommitted work, committed as WIP d807dfe for a Terra worker. S21 (Terra xhigh): Bandit idle gun root matches upstream to 5 decimals; the first Bandit shot differs (AimVal adds a recoil offset upstream does not); other guns in progress.
 - S20 (Hydrogen WIP finished by GPT-6.1 Terra): camera recoil follow uses `adsFollowPitch` and `adsFollowYaw` while zoomed, else `followPitch` and `followYaw`, as upstream l5 (Vandal and Phantom have no zoomed fire table, so the hip table's 0.8 applies). Tour de Force ADS 0.1 s covered by a test. Warden and Bandit third person packs imported and in Duels (End: Warden, Phantom, Vandal, Operator; Early adds Bandit). Merged into sync/1.5.0 at b1801a4: 93 weapon, Duel and agent cases pass.
 - S21 diagnosis (Terra xhigh, 089b713 on port/s21, `docs/HANDOFF_S21.md`): idle placement matches upstream. In fire poses AimVal always parents the gun to WeaponGameOverride; upstream does that only with a native graph frame and otherwise uses the manifest MasterWeapon attachment, with procedural motion and burst punch on the shared rig. First Bandit shot root z -0.459 m vs upstream -0.498 m. Main has the same renderer code. Fix is on Sol. S14a and S11c moved from Terra to Sol after Terra returned no or partial code.
+- S11c (Terra partial, finished by GPT-6.2 Sol): `StudioLevels` from map collision (stacked floors, knee and chest wall checks) at every Creator Play and Export, draggable Hunter spots, ways in, stop spots and peek line. Pearl walk grid matches upstream 91eb5be byte for byte (4,718 cells). Merged into sync at 261ccd8: 114 Creator, drill, weapon and Duel cases pass.
+- S13 (Gemini 4 Hydrogen on Agy Ryan): VALORANT Training lobby with map banner, tabs, slanted map picker, flat drill map, per drill weapon and tweaks, enemy rank, hours played (top bar and per drill) and Stats. Lead fixes: the Stats chart was reversed twice (now oldest to latest as upstream), Best now covers every run as upstream runsOf, sample runs injected for captures removed. The worker's capture wrote hours-played.json and lobby-cache into Ryan's real profile; removed (drills.sqlite3 untouched) and the spec now requires a throwaway APPDATA. Merged into sync at 5c655e6 (CMake and event listener conflicts with S11c kept both).
+- S21 (GPT-6.2 Sol high from the Terra diagnosis; finished by the lead after Sol hit its usage limit): the gun uses the manifest MasterWeapon attachment unless a native graph frame drives the pose (live sessions set it for every gun but melee); without one, movement and burst punch move the shared rig as upstream DXHU7cEs.js. Reload, equip and inspect use the fallback. Fire sheet now matches upstream for 7 of 9; Sheriff and knife still differ (knife uses a synthetic fire clip). Merged into sync at 0be362a and cherry picked to main at c7d8944 (main fast suite 23 of 23).
+- S14a (GPT-6.2 Sol): three rows committed before the Sysco usage limit; WIP 48f0e77 holds verification edits plus an AIMVAL_S14A_CAPTURE hack; a Sol worker on the Ryan account is sorting and verifying.
