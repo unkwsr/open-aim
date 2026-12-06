@@ -87,6 +87,37 @@ void draw_shot_error(ImDrawList& draw, ImFont* font, const IngameHudData& data,
     }
 }
 
+void draw_angle_aids(ImDrawList& draw, const IngameHudData& data, ImVec2 center, float scale)
+{
+    // app/angle-aids.js:13-28,41-67 at 91eb5be.
+    if (data.guide_ndc) {
+        const auto& ndc = *data.guide_ndc;
+        const ImVec2 target{center.x * (1.f + ndc[0]), center.y * (1.f - ndc[1])};
+        draw.AddLine(center, target, hud_color(theme::background, 64), 4 * scale);
+        draw.AddLine(center, target, hud_color(theme::accent, int(data.guide_alpha * 255)), 2 * scale);
+    }
+    if (data.order_total) {
+        const float start = center.x - (data.order_total - 1) * 5.5f * scale;
+        for (unsigned i = 0; i < data.order_total; ++i) {
+            const ImVec2 point{start + float(i) * 11 * scale, center.y + 29 * scale};
+            draw.AddCircleFilled(point, 3 * scale, i < data.order_done
+                ? hud_color(theme::text, 217) : hud_color(theme::background, 64));
+            if (i >= data.order_done)
+                draw.AddCircle(point, 3 * scale, hud_color(theme::text, 179), 0, scale);
+        }
+    }
+    if (data.height_tick) {
+        const auto tick = *data.height_tick;
+        const float y = center.y + tick.offset * scale;
+        draw.AddRectFilled({center.x + 16 * scale, center.y - scale},
+                           {center.x + 19 * scale, center.y + scale}, hud_color(theme::text, 115));
+        draw.AddRectFilled({center.x + 19 * scale, y - 2 * scale},
+                           {center.x + 29 * scale, y + 2 * scale}, hud_color(theme::background, 153));
+        draw.AddRectFilled({center.x + 20 * scale, y - scale}, {center.x + 28 * scale, y + scale},
+                           hud_color(tick.level ? theme::green : theme::amber));
+    }
+}
+
 constexpr char sprite_shader[] = R"(
     cbuffer Sprite : register(b0) {
         float4 rect;
@@ -917,6 +948,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     auto* f_med = font_med_ ? font_med_ : ImGui::GetFont();
     auto* f_small = font_small_ ? font_small_ : ImGui::GetFont();
     draw_shot_error(*dl, f_small, data, static_cast<float>(width), scale);
+    draw_angle_aids(*dl, data, {width * .5f, height * .5f}, scale);
 
     // Minimap enemy dots.
     if (has_map_) {

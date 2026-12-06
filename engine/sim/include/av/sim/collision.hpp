@@ -47,6 +47,7 @@ public:
     }
     [[nodiscard]] bool in_kill_volume(Vec3 feet) const;
     [[nodiscard]] std::size_t triangle_count() const;
+    [[nodiscard]] std::span<const Triangle> terrain_triangles() const { return terrain_.triangles; }
 
 private:
     static CollisionWorld load(const std::filesystem::path& file,

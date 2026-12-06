@@ -621,3 +621,21 @@ TEST_CASE("Shooting error graph keeps the latest 30 shots and steps the scale")
     shot.spreadDegrees = 0;
     CHECK(ShotErrorGraph::Sample::from_shot(36, shot).firing == 0);
 }
+
+TEST_CASE("Angle aids limit the kill pips and map height errors to the crosshair tick")
+{
+    CHECK(kill_order_pips(1) == 0);
+    CHECK(kill_order_pips(12) == 12);
+    CHECK(kill_order_pips(13) == 0);
+    CHECK_FALSE(head_height_tick(.01, .5));
+    CHECK(head_height_tick(.01, 10)->level);
+    CHECK(head_height_tick(2, 5)->offset == -14);
+    CHECK(head_height_tick(-2, 5)->offset == 14);
+    const Triangle wall{{{0, 0, 0}, {0, 0, 4}, {0, 4, 0}}};
+    const auto line = slice_head_wall(wall, 0, 1.5, {1, 0, 0});
+    REQUIRE(line);
+    CHECK(line->start.y == 1.5);
+    CHECK(line->end.y == 1.5);
+    CHECK(line->start.x == doctest::Approx(.06));
+    CHECK_FALSE(slice_head_wall(wall, 4, 1.5, {1, 0, 0}));
+}

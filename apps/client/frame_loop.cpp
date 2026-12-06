@@ -83,6 +83,8 @@ struct Frame {
     float fade{};
     std::optional<float> damage_angle;
     IngameHudData ingame_hud;
+    std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines;
+    double player_floor{};
     double drill_seconds{};
     unsigned visible_bots{};
     bool script_target{};
@@ -541,7 +543,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
                              frame.bursts, video.anisotropy, video.ssao, map != nullptr,
-                             frame.blood_impacts, frame.effects_epoch);
+                             frame.blood_impacts, frame.effects_epoch,
+                             frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
+                                                   : std::span<const HeadWallLine>{},
+                             frame.player_floor);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -811,10 +816,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else {
                 const auto history = options.play_test
                     ? options.output->parent_path() / "history" : std::filesystem::path();
-                menus->results(save_drill_result(run.id, result, history));
+                if (drill && drill->used_unranked_aids()) {
+                    auto unranked = result;
+                    unranked.rank = "unranked";
+                    menus->results(save_drill_result(run.id, unranked, history));
+                } else {
+                    menus->results(save_drill_result(run.id, result, history));
+                }
                 if (options.play_test) {
                     av::sim::DrillHistory reopened(history);
-                    record_saved = reopened.record(run.id, result.rank).has_value();
+                    record_saved = reopened.record(run.id, drill && drill->used_unranked_aids()
+                        ? "unranked" : result.rank).has_value();
                 }
             }
         } catch (const std::exception& error) {
@@ -1612,6 +1624,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
+            drill->apply_angle_aids(presentation->hud, frame.map_camera,
+                                    float(renderer.width()) / float(renderer.height()));
+            frame.head_wall_lines = drill->head_wall_lines();
+            frame.player_floor = drill->local_feet()[1];
             frame.weapon = drill->weapon_view(alpha);
 
             frame.script_target = drill->script_seeing_target();

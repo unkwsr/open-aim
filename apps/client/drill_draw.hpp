@@ -46,7 +46,8 @@ public:
               std::span<const DrillHitBurst>, unsigned anisotropy = 1, bool ssao = true,
               bool map_shadows_bound = false,
               std::span<const DrillBloodImpact> blood_impacts = {},
-              std::uint64_t effects_epoch = 0);
+              std::uint64_t effects_epoch = 0,
+              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,

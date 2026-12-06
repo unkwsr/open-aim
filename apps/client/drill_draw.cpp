@@ -1,4 +1,5 @@
 #include "drill_draw.hpp"
+#include "../installer_common/theme.hpp"
 
 #include <charconv>
 #include "av/render/scene_target.hpp"
@@ -593,7 +594,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
                      bool ssao, bool map_shadows_bound,
                      std::span<const DrillBloodImpact> blood_impacts,
-                     std::uint64_t effects_epoch)
+                     std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
+                     double player_floor)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
@@ -708,6 +710,37 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(glm::mix(center, a, .62), charred, .85f);
             vertex(b, charred, 0.f);
             vertex(glm::mix(center, b, .62), charred, .85f);
+        }
+    }
+    if (!head_wall_lines.empty()) {
+        namespace theme = av::installer::theme;
+        constexpr auto rgb = theme::platinum;
+        const Vec3 cyan = Vec3{GetRValue(rgb), GetGValue(rgb), GetBValue(rgb)} / 255.0;
+        const auto raw = av::map_forward(camera.yaw, camera.pitch);
+        const Vec3 forward{raw[0], raw[1], raw[2]};
+        const double tan_y = std::tan(camera.fov_16_9 * std::numbers::pi / 360) * 9 / 16;
+        const auto ribbon = [&](const HeadWallLine& line, Vec3 color, float opacity,
+                                const Vec3& side, double pixels) {
+            const auto half = [&](const Vec3& point) {
+                return side * (std::max(.1, glm::dot(point - eye, forward)) * tan_y * pixels / 1080);
+            };
+            const auto u = half(line.start), v = half(line.end);
+            const auto a = line.start - u, b = line.start + u, c = line.end - v, d = line.end + v;
+            vertex(a, color, opacity);
+            vertex(b, color, opacity);
+            vertex(c, color, opacity);
+            vertex(c, color, opacity);
+            vertex(b, color, opacity);
+            vertex(d, color, opacity);
+        };
+        // app/site/next/js/OkAdunfX.js:540 at 91eb5be.
+        for (const auto& line : head_wall_lines) {
+            const auto delta = glm::cross(line.end - line.start, eye - line.start);
+            if (glm::dot(delta, delta) < 1e-10) continue;
+            const auto side = glm::normalize(delta);
+            const double brightness = std::abs(line.floor - player_floor) <= 1.2 ? 1 : .4;
+            ribbon(line, {}, .45f, side, 5);
+            ribbon(line, cyan * brightness, .95f, side, 2.5);
         }
     }
     for (const auto& tracer : tracers) {

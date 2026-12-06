@@ -13,6 +13,11 @@ enum class HeadshotEffect { flash, blood };
 enum class ShotGraphMode { off, graph, numbers };
 inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers"};
 
+struct AngleAidSettings {
+    bool kill_order{}, height_tick{}, wall_lines{};
+    [[nodiscard]] bool any() const { return kill_order || height_tick || wall_lines; }
+};
+
 [[nodiscard]] inline constexpr HeadshotEffect parse_headshot_effect(std::string_view value) noexcept
 {
     return value == "blood" ? HeadshotEffect::blood : HeadshotEffect::flash;
@@ -36,6 +41,8 @@ struct PlayerSettings {
     bool show_network_rtt{true};
     bool show_packet_loss{false};
     ShotGraphMode shot_graph{ShotGraphMode::off};
+    AngleAidSettings easy_angle_aids{true, true, true};
+    AngleAidSettings angle_aids;
     int network_buffering{0}; // 0 = Minimum (1 tick), 1 = Moderate (2 ticks), 2 = Maximum (4 ticks).
     int anti_aliasing{};
     int anisotropic_filtering{1};

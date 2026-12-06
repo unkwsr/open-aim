@@ -2,6 +2,7 @@
 
 #include "player_settings.hpp"
 #include "shot_error_graph.hpp"
+#include "angle_aids.hpp"
 
 #include "av/core/file_layers.hpp"
 #include "av/sim/abilities.hpp"
@@ -120,6 +121,10 @@ struct IngameHudData {
     bool dead{};
     ShotGraphMode shot_graph_mode{};
     ShotErrorGraph shot_errors;
+    unsigned order_total{}, order_done{};
+    std::optional<HeightTick> height_tick;
+    std::optional<std::array<float, 2>> guide_ndc;
+    float guide_alpha{};
     std::string map_id;
     float player_x{};
     float player_z{};

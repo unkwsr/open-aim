@@ -241,6 +241,9 @@ public:
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
+    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect) const;
+    [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines();
+    [[nodiscard]] bool used_unranked_aids() const { return used_unranked_aids_; }
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
     [[nodiscard]] const av::sim::DrillBodies& bodies() const { return bodies_; }
     [[nodiscard]] std::span<const av::sim::DrillBot> bots() const { return round_.bots(); }
@@ -288,6 +291,10 @@ private:
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
+    AngleAidSettings angle_aids_;
+    bool used_unranked_aids_{};
+    std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines_;
+    std::array<double, 3> wall_lines_view_{};
     std::string agent_;
     av::sim::DrillRound round_;
     DrillLoadout loadout_;

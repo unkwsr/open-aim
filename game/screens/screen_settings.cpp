@@ -731,6 +731,19 @@ void PlayerScreens::update_settings()
         body += toggle_row("vid-packet-loss", "", "Packet loss", menus_.settings_.show_packet_loss);
         video_choices("Shooting error graph", "vid-shot-graph", int(menus_.settings_.shot_graph),
                       std::array{"Off", "Graph", "Graph + numbers"}, std::array{0, 1, 2});
+        body += "<h2 class='st-section-title st-section-gap'>" + t("Pre-aim aids") + "</h2>";
+        body += "<div class='st-tracer-grid'>";
+        for (const bool easy : {true, false}) {
+            const auto& aids = easy ? menus_.settings_.easy_angle_aids : menus_.settings_.angle_aids;
+            const auto group = easy ? "easy" : "other";
+            body += "<div class='st-tracer-column es-line'><h3>" +
+                t(easy ? "Easy drills" : "Other drills") + "</h3>";
+            body += toggle_row("aid-order", group, "Kill order", aids.kill_order);
+            body += toggle_row("aid-height", group, "Crosshair guide line", aids.height_tick);
+            body += toggle_row("aid-walls", group, "Head-height wall lines", aids.wall_lines);
+            body += "</div>";
+        }
+        body += "</div>";
     } else if (active_tab == 4) {
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Audio"));
         const int master_pct = int(std::lround(menus_.settings_.volume * 100.0f));
@@ -860,6 +873,14 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     const std::string field = element->GetAttribute<Rml::String>("field", {});
     auto& s = menus_.settings_;
 
+    if (action == "aid-order" || action == "aid-height" || action == "aid-walls") {
+        auto& aids = field == "easy" ? s.easy_angle_aids : s.angle_aids;
+        auto& value = action == "aid-order" ? aids.kill_order
+                    : action == "aid-height" ? aids.height_tick : aids.wall_lines;
+        value = !value;
+        menus_.save();
+        return true;
+    }
     if (action == "vid-shot-graph" && index >= 0 && index < int(shot_graph_mode_names.size())) {
         s.shot_graph = static_cast<ShotGraphMode>(index);
         menus_.save();

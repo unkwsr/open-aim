@@ -60,6 +60,19 @@ void read_tracer_look(const json& doc, TracerLook& look)
     read(doc, "random", look.random);
 }
 
+void read_angle_aids(const json& doc, AngleAidSettings& aids)
+{
+    read(doc, "killOrder", aids.kill_order);
+    read(doc, "aimLine", aids.height_tick);
+    read(doc, "headLines", aids.wall_lines);
+}
+
+json write_angle_aids(const AngleAidSettings& aids)
+{
+    return {{"killOrder", aids.kill_order}, {"aimLine", aids.height_tick},
+            {"headLines", aids.wall_lines}};
+}
+
 json write_tracer_look(const TracerLook& look, bool shooter)
 {
     json doc{{"enabled", look.enabled}, {"color", look.color}};
@@ -126,6 +139,12 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     const auto graph = std::ranges::find(shot_graph_mode_names, graph_mode);
     if (graph != shot_graph_mode_names.end()) {
         value.shot_graph = static_cast<ShotGraphMode>(graph - shot_graph_mode_names.begin());
+    }
+    if (const auto aids = doc.find("angleAids"); aids != doc.end()) {
+        if (const auto easy = aids->find("easy"); easy != aids->end())
+            read_angle_aids(*easy, value.easy_angle_aids);
+        if (const auto other = aids->find("other"); other != aids->end())
+            read_angle_aids(*other, value.angle_aids);
     }
     read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
@@ -207,6 +226,8 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"show_network_rtt", value.show_network_rtt}, {"show_packet_loss", value.show_packet_loss},
         {"shootingErrorGraph", shot_graph_mode_names[static_cast<std::size_t>(value.shot_graph)]},
+        {"angleAids", {{"easy", write_angle_aids(value.easy_angle_aids)},
+                       {"other", write_angle_aids(value.angle_aids)}}},
         {"network_buffering", value.network_buffering},
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},

@@ -453,6 +453,11 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
 {
     shot_effects_.set_headshot_effect(player.headshot_effect);
     shot_effects_.set_tracer_settings(player.tracers);
+    // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
+    const bool easy = drill_.source.ends_with("-easy.json");
+    angle_aids_ = drill_.item.type == DrillType::aim && !drill_.doc.empty_arena()
+        ? (easy ? player.easy_angle_aids : player.angle_aids) : AngleAidSettings{};
+    used_unranked_aids_ |= !easy && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
@@ -837,6 +842,110 @@ SessionPresentation::SessionPresentation(const WeaponDefinition& weapon, const W
     for (std::size_t i = 0; i < keys.size(); ++i) {
         hud.abilities[i].key = keys[i];
     }
+}
+
+void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& camera, float aspect) const
+{
+    if (result().complete || result().playerDied || (!angle_aids_.kill_order && !angle_aids_.height_tick))
+        return;
+    if (angle_aids_.kill_order) {
+        hud.order_total = kill_order_pips(result().targetsTotal.value_or(0));
+        hud.order_done = static_cast<unsigned>(std::min<std::uint64_t>(hud.order_total, result().kills));
+    }
+    if (!angle_aids_.height_tick) return;
+    const auto raw = av::map_forward(camera.yaw, camera.pitch);
+    const Vec3 forward{raw[0], raw[1], raw[2]};
+    const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
+    const Vec3 right{std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
+    const auto up = glm::cross(right, forward);
+    const auto tan_y = std::tan(camera.fov_16_9 * radians / 2) * 9 / 16;
+    std::optional<Vec3> next;
+    double best_distance = std::numeric_limits<double>::infinity();
+    bool best_visible = false;
+    // shortcut: prioritize visible, then nearest live bots until the upstream
+    // route planner and its walkable grid are available in AimVal.
+    for (const auto& bot : bots()) {
+        if (!bot.alive || !bot.visible || !bot.body) continue;
+        DrillBodies::Shapes buffer;
+        const auto shapes = bodies_.place(*bot.body,
+            {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+        const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+        if (head == shapes.end()) continue;
+        const auto delta = head->center - eye;
+        const double distance = glm::length(delta);
+        if (distance <= .5) continue;
+        const auto hits = projectiles_.crossings(eye, delta / distance, distance);
+        const bool visible = std::ranges::none_of(hits, [](const SurfaceCrossing& hit) {
+            return hit.surface != ShotSurface::free && hit.surface != ShotSurface::ignored;
+        });
+        if ((visible && !best_visible) || (visible == best_visible && distance < best_distance)) {
+            next = delta;
+            best_visible = visible;
+            best_distance = distance;
+        }
+    }
+    if (!next) return;
+    const auto depth = glm::dot(*next, forward);
+    if (depth <= 1e-6) return;
+    const double distance = std::hypot(next->x, next->z);
+    const double flat_forward = std::hypot(forward.x, forward.z);
+    if (flat_forward < 1e-6) return;
+    const double error = forward.y / flat_forward * distance - next->y;
+    hud.height_tick = head_height_tick(error, distance);
+    // app/site/next/js/OkAdunfX.js:540,841 at 91eb5be.
+    const double x = glm::dot(*next, right), y = glm::dot(*next, up);
+    const double cosine = std::cos(camera.roll), sine = std::sin(camera.roll);
+    hud.guide_ndc = std::array{float((x * cosine - y * sine) / (depth * tan_y * aspect)),
+                               float((x * sine + y * cosine) / (depth * tan_y))};
+    hud.guide_alpha = float(.15 + .7 * std::min(1.0, std::abs(error)));
+}
+
+std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
+{
+    if (!angle_aids_.wall_lines || result().complete || result().playerDied) return {};
+    const auto feet = local_feet();
+    const std::array<double, 3> view{std::floor(feet[0] / 8), feet[1], std::floor(feet[2] / 8)};
+    if (head_wall_lines_ && view[0] == wall_lines_view_[0] && view[2] == wall_lines_view_[2] &&
+        std::abs(view[1] - wall_lines_view_[1]) < .3) return head_wall_lines_;
+    wall_lines_view_ = view;
+    auto lines = std::make_shared<std::vector<HeadWallLine>>();
+    DrillBodies::Shapes buffer;
+    ActorBody reference;
+    reference.weapon = "vandal";
+    const auto shapes = bodies_.place(reference, {}, buffer);
+    const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+    if (head == shapes.end()) return {};
+    const double height = head->center.y;
+    // app/site/next/js/OkAdunfX.js:540,841 at 91eb5be.
+    // shortcut: section AimVal's terrain triangles near walkable floors. Replace
+    // this with upstream's sampled and joined wall runs when porting its route grid.
+    const auto add = [&](std::span<const Triangle> triangles) {
+        for (const auto& triangle : triangles) {
+            const Vec3 a = triangle[0], b = triangle[1], c = triangle[2];
+            const auto center = (a + b + c) / 3.0;
+            constexpr double cell = 32;
+            constexpr double reach = 48 + cell * .71;
+            const double cx = (std::floor(center.x / cell) + .5) * cell;
+            const double cz = (std::floor(center.z / cell) + .5) * cell;
+            if (std::hypot(cx - feet[0], cz - feet[2]) > reach) continue;
+            const auto surface = glm::cross(b - a, c - a);
+            const double length = glm::length(surface);
+            if (length < 1e-6 || std::abs(surface.y) > length * .35) continue;
+            const auto normal = glm::normalize(Vec3{surface.x, 0, surface.z});
+            for (const auto side : {normal, -normal}) {
+                const auto near_wall = center + side * .25;
+                const Vec3 origin{near_wall.x, std::max(near_wall.y, feet[1] + height), near_wall.z};
+                const double drop = collision_.floor_distance(origin, 6.0, movement_.capsule().walkableNormal);
+                if (drop >= 6.0) continue;
+                if (const auto line = slice_head_wall(triangle, origin.y - drop, height, side))
+                    lines->push_back(*line);
+            }
+        }
+    };
+    add(collision_.terrain_triangles());
+    add(blocks_);
+    head_wall_lines_ = std::move(lines);
+    return head_wall_lines_;
 }
 
 SessionPresentation DrillSession::presentation() const
