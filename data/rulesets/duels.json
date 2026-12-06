@@ -1,9 +1,9 @@
 {
   "resultSeconds": 1,
   "loadouts": [
-    {"name": "Early", "armor": 25, "weapons": ["classic", "ghost", "sheriff"]},
+    {"name": "Early", "armor": 25, "weapons": ["classic", "ghost", "bandit", "sheriff"]},
     {"name": "Mid", "armor": 25, "weapons": ["stinger", "spectre", "bulldog", "guardian"]},
-    {"name": "End", "armor": 50, "weapons": ["vandal", "phantom", "operator"]}
+    {"name": "End", "armor": 50, "weapons": ["warden", "vandal", "phantom", "operator"]}
   ],
   "bot": {
     "headBelowEyeMeters": 0.07,
