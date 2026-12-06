@@ -106,3 +106,18 @@ Upstream: `app/site/next/js/CnrSARj_.js` lines 96, 1060 to 1200 (`aimWalkDescrip
 3. Update the shot trace tests to build their target through that path instead of the hardcoded head. `shot-sheriff` and `shot-operator` were recorded on 1.4.3: if they now fail, re-record them on 1.5.0 per `docs/TRACES.md` (patches already updated by S18) rather than keeping two hitbox models.
 
 Acceptance: every `ctest --preset dev -R "trace|shot"` test passes on the branch, plus the hitbox and drill tests you touch.
+
+## S11b: Creator Hunter bot
+
+The Hunter (`move: "hunter"`) runs to the player around boxes and walls and peeks. Two versions exist and both must work: the old Hunter (`rush-bot-v1`, `rush-push-v5`, `rush-peek-v8` and `v9`, `rush-pose-v1` and `v2`, `hunter-jiggle-v1`; fields `hunterHold`, `hunterJiggle`, `hunterFight`, `hunterPeek`, `hunterLine`, `hunterPose`, `hunterJiggle2`, `hunterStop`) and the new Hunter (`hunter-v2`, `bot.hunterV === 2`; fields `hunterDots`, `hunterVias`, `hunterMoves`, `hunterAfter`, `hunterFights`, `hunterChaos`). New Hunters default to `shoots: "gold"` and `hunterV: 2`.
+
+Upstream: `app/studio/drill.js` lines 198, 209 to 260 (ranges, `isHunter2`, `hunter2Parts`, `toHunter2`), 377 to 410 (defaults and exported fields), 1058 and on (the nav mesh: STEP_UP, DROP), 1349 and on (sight and peek line) plus every other `hunter` hit in `drill.js`; Creator panel in `app/studio/studio.js` (grep `hunter`, around 3703); game side in `app/site/next/js/BiMsX6Xn.js` lines 4406 to 4814 (every marker listed above) and `CnrSARj_.js` line 47. `app/aim-rush-bots-ui.js` may share pieces. S11a already ported the Mirror bot into `engine/sim/src/drill_behavior.cpp` and `drill_round.cpp`; follow its structure.
+
+1. Scene doc: parse, validate, export and round trip every Hunter field for both versions, with upstream defaults and ranges, plus "Switch to the new Hunter" (`toHunter2`).
+2. Navigation: port the upstream nav mesh build and path search exactly (step up, drop, walls), seeded the same way, so a Hunter picks the same route as upstream on the same scene.
+3. Behavior: run in, stop at `hunterHold` metres on sight, peek, jiggle, poses, push or hold after, re-peek; v2 builds each appearance from the ticked parts with `hunterChaos` variation, drawing random numbers in upstream order.
+4. Creator UI: Hunter bot kind and its fields for both versions, upstream labels.
+5. S11a left one gap: a custom `dotColor` survives Creator drafts but `import_drill` from compiled scenario JSON loses it. Fix it here.
+6. Tests: round trip of both versions, `toHunter2` mapping per upstream, a Hunter in a box arena reaches its hold distance without passing through a box, v2 with chaos 0 repeats the same run twice, and the dotColor import.
+
+Acceptance: build passes, new tests pass, the Creator smoke run with one old and one new Hunter plays 300 frames.
