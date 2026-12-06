@@ -26,16 +26,17 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
 | S9 | Headshot effect setting and blood: S9a emitter simulation (done on sync), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | done on sync |
-| S10 | Warden and Bandit | started (PORT_SPECS_2026-12-06.md) |
+| S10 | Warden and Bandit | done on sync; Duels wait on S20 |
 | S11a | Creator Mirror bot, Leaves after, bot and dot HP 1 to 1000, shield refill | done on sync |
 | S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | started (PORT_SPECS_2026-12-06.md) |
 | S12 | Playlists | queued |
-| S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | queued |
+| S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | started (PORT_SPECS_2026-12-06.md) |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | done on sync; vandal and phantom wait on S19 |
 | S19 | 1.5.0 native hitboxes from the animated skeleton (`all-motion-native-hitboxes-v1`) | started (PORT_SPECS_2026-12-06.md) |
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
 | S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | done on main (1.4.3 part); 1.5.0 strafe-miss-v1 still open |
-| S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | started (PORT_SPECS_2026-12-06.md) |
+| S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | done on sync |
+| S20 | ADS camera follow, Warden and Bandit third person packs for Duels | started (PORT_SPECS_2026-12-06.md) |
 | S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
@@ -77,3 +78,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - 2026-12-06: specs for S17, S18, S10 and S11a written to `docs/PORT_SPECS_2026-12-06.md`; Gemini 4 Hydrogen workers started, one per spec, each on a `port/<id>` branch from `sync/1.5.0`. Canyon textures are native BC1 and BC3 KTX2 (vkFormat 133, 134, 137, 138, Zstandard), not Basis. Boxyard has no glb upstream: it is a `mapId: null` crate arena drill and a Creator place, so its `data/maps.json` entry from S1 goes. S11 split: Hunter is S11b.
 - S18 (Gemini 4 Hydrogen on Agy Bambooz): recorder pinned to v1.5.0, two `patch-trace.cjs` anchors re-anchored on the 1.5.0 bundle (lead fix: damage is captured before the health check again, as in the 1.4.3 patch; patched bundle syntax checked), `shot-vandal`, `shot-phantom` and `drill-shooter` re-recorded. Recorder verify scripts pass; ctest trace and shot 11 of 13. `aimval_drill_traces` now passes. Vandal and phantom miss only frame 32 hit point by 2.6 mm (1.5.0 skeleton driven hitboxes), queued as S19. Fast-forwarded `sync/1.5.0` to `a54be06`.
 - S11a (Gemini 4 Hydrogen on Agy Ryan): Mirror bot (live copy with side, depth, delay, reach, 14 m/s cap and box collision), Leaves after, bot and dot HP to 1000 with dot body damage, shield and heal refill flushed after enemy shots as upstream T5 and __aimKRFlush, Creator panel fields. Lead review against upstream aimMirrorUpdate and leave-after-v1: one fix, Leaves after now runs after flash resolution as upstream. Merged into sync/1.5.0 at 3619af5: drill, studio upstream, ability and seven movement traces pass; studio roundtrip fails only the two Fracture scenarios it failed before. The worker smoke run played the drill (11 hits, 2 kills) but rendered 0 frames because the second monitor was occluded; a 300 frame smoke is still owed. S11b (Hunter) started on Agy Ryan.
+- S17 (Gemini 4 Hydrogen on Agy Bambooz): native KTX2 BC1, BC3 and BC7 unpacked (vkFormat 133, 134, 137, 138, 145, 146) with sRGB variants through the pack and D3D11 paths; canyon (Fracture) pack builds and the offscreen shot is textured. Boxyard left `data/maps.json` and is now an arena drill and Creator place. Merge conflict in `sim_studio_tests.cpp` resolved keeping both sides. Merged into sync/1.5.0 at dabca72; map PVS passes. 300 frame smoke still owed (display occluded).
+- S10 (Gemini 4 Hydrogen on Agy Ryan): extractor prefers top level names when a name is ambiguous and is pinned to 91eb5be; weapon table regenerated. Warden (with ACOG scope overlay) and Bandit added to loadout, HUD and audio; captures inspected. Other table changes: Vandal and Phantom gain `adsFollowPitch` and `adsFollowYaw` 0.8 (not yet read by the camera), Tour de Force ADS transition 0.1 s. Duels leave both guns out until third person packs exist. Merged into sync/1.5.0 at 0a778bf. Follow ups are S20; S13 (Training lobby) started.
