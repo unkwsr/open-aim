@@ -115,6 +115,11 @@ TEST_CASE("Audio scripted drill renders an offline WAV")
         input.fire = tick == 160 || tick == 545 || tick == 625 || tick == 705;
         input.reload = tick == 256;
         input.movement.strafe = tick > 730 ? 1 : 0;
+        // 1.5.0 posed hitboxes put every level shot on the head; aim the second shot at
+        // the chest so the round still plays a body hit.
+        if (tick >= 540 && tick <= 550) {
+            input.movement.view.pitch = -.05;
+        }
         round.step(input);
         audio.step(round, false);
         const auto start = mix.size();
