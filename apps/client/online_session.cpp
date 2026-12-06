@@ -1201,21 +1201,12 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     model.run_speed = static_cast<float>(definition.runSpeed);
     model.zoomable = !definition.levels.empty();
     model.is_melee = active_slot() == 2;
+    model.native_graph_frame = !model.is_melee;
     if (gun_.zoomLevel > 0) {
         const auto fov = definition.levels.at(gun_.zoomLevel - 1).viewmodelFovDegrees;
         if (fov > 0) model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
     }
-    if (gun_.lastFireTick >= 0) {
-        if (gun_.lastFireTick == gun_.tick && interp < 1.0 && previous_gun_.lastFireTick >= 0) {
-            model.fire_seconds = static_cast<float>(
-                (previous_gun_.tick - previous_gun_.lastFireTick + interp) * av::sim::tick_seconds);
-            model.fire_tick = previous_gun_.lastFireTick;
-        } else {
-            model.fire_seconds = static_cast<float>(
-                std::max(0.0, (gun_.tick - gun_.lastFireTick - 1 + interp) * av::sim::tick_seconds));
-            model.fire_tick = gun_.lastFireTick;
-        }
-    }
+    set_viewmodel_fire(model, previous_gun_, gun_, interp, definition);
     if (gun_.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0, definition.reloadSeconds -
             (gun_.reloadEndTick - (gun_.tick - 1 + interp)) * av::sim::tick_seconds));
@@ -1224,6 +1215,9 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
         model.equip_seconds = -1.f;
         model.fire_seconds = capture_fire_seconds_;
         model.fire_tick = capture_fire_seconds_ >= 0.f ? 0 : -1;
+        model.fire_burst_span = 0.f;
+        model.fire_burst_index = 0;
+        model.fire_interval_seconds = 0.f;
         model.reload_seconds = capture_reload_seconds_;
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.

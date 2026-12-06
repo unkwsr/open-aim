@@ -147,6 +147,11 @@ struct RecoilKickResult {
                                                       std::int64_t fire_tick, bool left_handed,
                                                       float kick_distance = 1.0f);
 
+[[nodiscard]] float fallback_fire_envelope(float elapsed, float burst_span, float last_interval);
+[[nodiscard]] glm::mat4 fallback_rig_motion(const glm::vec3& movement_pivot, const glm::vec3& punch_pivot,
+    const ProceduralOffset& lean, const ProceduralOffset& lower, float hip_weight,
+    float fire_envelope, unsigned burst_index);
+
 struct ArmIkRig {
     int wgo{-1};
     struct Arm {

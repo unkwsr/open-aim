@@ -37,6 +37,10 @@ TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
     const auto second = step_weapon(state, vandal, input, player, {}, random);
     REQUIRE(second);
     CHECK(second->spreadDegrees > first->spreadDegrees);
+    CHECK(state.viewmodel_burst.first_tick == 1);
+    CHECK(state.viewmodel_burst.last_tick == 14);
+    CHECK(state.viewmodel_burst.interval_ticks == 13);
+    CHECK(state.viewmodel_burst.index == 1);
     input.fire = false;
     input.reload = true;
     CHECK_FALSE(step_weapon(state, vandal, input, player, {}, random));
@@ -48,6 +52,10 @@ TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
     CHECK(state.magazine == vandal.magazineSize);
     CHECK(state.reloadEndTick == 0);
     CHECK(state.cameraRecoil.pitch == doctest::Approx(0));
+    input.fire = true;
+    REQUIRE(step_weapon(state, vandal, input, player, {}, random));
+    CHECK(state.viewmodel_burst.first_tick == state.tick);
+    CHECK(state.viewmodel_burst.index == 0);
 
     const auto& bulldog = rules().weapon("bulldog");
     auto burst = equip_weapon(bulldog);
@@ -59,6 +67,9 @@ TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
         const auto shot = step_weapon(burst, bulldog, input, player, {}, random);
         CHECK(shot.has_value() == (tick == 11 || tick == 21));
     }
+    CHECK(burst.viewmodel_burst.last_tick == 21);
+    CHECK(burst.viewmodel_burst.interval_ticks == 10);
+    CHECK(burst.viewmodel_burst.index == 2);
 }
 
 TEST_CASE("Weapon movement error and alternate fire select the upstream channels")

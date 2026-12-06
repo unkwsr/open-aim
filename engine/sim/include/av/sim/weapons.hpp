@@ -104,9 +104,17 @@ struct SprayState {
     double recovery = 0;
 };
 
+struct WeaponShotBurst {
+    std::int64_t last_tick{-1};
+    std::int64_t first_tick{-1};
+    std::int64_t interval_ticks{};
+    unsigned index{};
+};
+
 struct WeaponState {
     std::int64_t tick = 0;
     std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
+    WeaponShotBurst viewmodel_burst;
     std::int64_t reloadEndTick = 0;
     std::int64_t zoomUnlockTick = 0;
     std::int64_t equipReadyTick = 0; // Firing waits for this tick after an equip.

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace av::vm {
 namespace {
@@ -541,6 +542,58 @@ RecoilKickResult procedural_recoil_kick(float fire_seconds, float recoil_pitch_d
         out.noise_yaw_deg = hash_signed(seed, 6) * recoil_yaw_deg * 2.4f * noise_err;
     }
     return out;
+}
+
+float fallback_fire_envelope(float elapsed, float burst_span, float last_interval)
+{
+    // DXHU7cEs.js:22,114 @91eb5be (Ie and bu).
+    if (elapsed < 0.f) {
+        return 0.f;
+    }
+    constexpr float rise = .02f;
+    constexpr float settle = .25f;
+    const float since_first = elapsed + burst_span;
+    if (since_first < rise) {
+        return since_first / rise;
+    }
+    const float hold = std::max(last_interval, rise - burst_span);
+    const float remaining = std::clamp(1.f - (elapsed - hold) / settle, 0.f, 1.f);
+    return remaining * remaining;
+}
+
+glm::mat4 fallback_rig_motion(const glm::vec3& movement_pivot, const glm::vec3& punch_pivot,
+    const ProceduralOffset& lean, const ProceduralOffset& lower, float hip_weight,
+    float fire_envelope, unsigned burst_index)
+{
+    // DXHU7cEs.js:22,40,169-177 @91eb5be (Xt, aP, procedural and punch groups).
+    const auto movement_rotation = [hip_weight](const ProceduralOffset& offset) {
+        const glm::vec3 angles = glm::radians(glm::vec3{offset.roll_deg, -offset.pitch_deg, -offset.yaw_deg});
+        return glm::slerp(glm::quat{1, 0, 0, 0}, glm::quat{angles}, offset.alpha * hip_weight);
+    };
+    const auto around = [](const glm::vec3& pivot, const glm::quat& rotation, const glm::vec3& shift) {
+        auto transform = glm::mat4_cast(rotation);
+        transform[3] = glm::vec4(pivot - rotation * pivot + shift, 1.f);
+        return transform;
+    };
+    const glm::quat motion = movement_rotation(lower) * movement_rotation(lean);
+    const glm::vec3 shift = (lean.translation_rig * lean.alpha + lower.translation_rig * lower.alpha) * hip_weight;
+
+    const float time = std::min(1.f, static_cast<float>(burst_index) / 24.f);
+    constexpr float middle_t = .70518386f;
+    constexpr float middle_value = .81287855f;
+    const bool first = time < middle_t;
+    const float span = first ? middle_t : 1.f - middle_t;
+    const float t = (time - (first ? 0.f : middle_t)) / span;
+    const float h = 1.f - t;
+    const float v0 = first ? 0.f : middle_value;
+    const float v1 = first ? middle_value : 1.f;
+    const float leave = first ? .09317862f : 1.952853f;
+    const float arrive = first ? 1.9528542f : 0.f;
+    const float curve = h * h * (1.f + 2.f * t) * v0 + t * t * (3.f - 2.f * t) * v1
+        + t * h * span * (h * leave - t * arrive);
+    const float punch = fire_envelope * curve;
+    const auto pitch = glm::angleAxis(glm::radians(-1.15f * punch), glm::vec3{0, 1, 0});
+    return around(movement_pivot, motion, shift) * around(punch_pivot, pitch, {-5.f * punch, 0.f, 0.f});
 }
 
 bool ArmIkRig::valid() const
