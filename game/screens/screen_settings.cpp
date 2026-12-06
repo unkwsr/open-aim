@@ -639,6 +639,73 @@ void PlayerScreens::update_settings()
             !menus_.settings_.threaded ? "es-red-wash" : "", t("Lowest latency"));
         body += toggle_row("vid-killbanner", "", "Kill banner",
                            menus_.settings_.killBanner);
+        auto& tracers = menus_.settings_.tracers;
+        body += toggle_row("tracer-master", "", "Bullet tracers", tracers.enabled);
+        body += std::format(
+            "<button action='tracer-expand' class='st-tracer-heading es-control'>{}</button>",
+            t("Advanced bullet tracers"));
+        if (tracer_controls_open_) {
+            // app/advanced-tracers.js:21-33 at 91eb5be.
+            body += "<div class='st-tracer-settings es-panel es-line'>";
+            video_choices("Appearance", "tracer-mode", int(tracers.custom),
+                          std::array{"Original", "Custom"}, std::array{0, 1});
+            body += "<button action='tracer-reset' class='es-control'>" + t("Reset tracers") + "</button>";
+            if (tracers.custom) {
+                const auto tracer_controls = [&](int index) {
+                    const auto& look = tracers.look(index);
+                    const bool skin = index >= 2;
+                    const auto field = std::to_string(index);
+                    body += toggle_row("tracer-use", field, skin ? "Use skin tracer" : "Enabled",
+                                       look.enabled);
+                    body += std::format(
+                        "<div class='st-row'><label for='tracer-color-{}' class='st-row-label'>{}</label>"
+                        "<input type='text' id='tracer-color-{}' field='tracer:{}:color' "
+                        "class='st-input es-input' maxlength='7' value='{}'/></div>",
+                        index, t("Color"), index, index, look.color);
+                    for (const auto& range : tracer_ranges) {
+                        if (range.value == &TracerLook::chance && (skin || !look.random)) continue;
+                        body += std::format(
+                            "<div class='st-row'><label for='tracer-{}-{}' class='st-row-label'>{}</label>"
+                            "<input type='range' id='tracer-{}-{}' field='tracer:{}:{}' "
+                            "class='st-map-density' min='{}' max='{}' step='{}' value='{}'/></div>",
+                            index, range.key, t(range.label), index, range.key, index, range.key,
+                            range.min, range.max, range.step, look.*range.value);
+                    }
+                    if (!skin) {
+                        body += std::format(
+                            "<div class='st-row'><label for='tracer-frequency-{}' class='st-row-label'>{}</label>"
+                            "<select id='tracer-frequency-{}' class='es-control' field='tracer:{}:frequency'>",
+                            index, t("Frequency"), index, index);
+                        for (int frequency = 1; frequency <= 11; ++frequency) {
+                            const bool selected = look.random ? frequency == 11 : frequency == look.frequency;
+                            const auto label = frequency == 11 ? t("Random") : frequency == 1
+                                ? t("Every bullet") : std::format("Every {} bullets", frequency);
+                            body += std::format(
+                                "<option value='{}' {}>{}</option>", frequency,
+                                selected ? "selected" : "", label);
+                        }
+                        body += "</select></div>";
+                    }
+                };
+                body += "<div class='st-tracer-grid'>";
+                for (int index = 0; index < 2; ++index) {
+                    body += "<div class='st-tracer-column es-line'><h3>" +
+                        t(index == 0 ? "Your shots" : "Enemy shots") + "</h3>";
+                    tracer_controls(index);
+                    body += "</div>";
+                }
+                body += "</div><h3>" + t("Skin tracers") + "</h3><div class='st-tracer-grid'>";
+                for (int index = 0; index < int(std::size(tracer_skins)); ++index) {
+                    const auto& skin = tracer_skins[index];
+                    body += std::format("<div class='st-tracer-column es-line'><h4>{} {}</h4>",
+                                        t(skin.label), t(skin.weapon));
+                    tracer_controls(index + 2);
+                    body += "</div>";
+                }
+                body += "</div>";
+            }
+            body += "</div>";
+        }
         video_choices("Headshot effect", "vid-headshot-effect",
                       static_cast<int>(menus_.settings_.headshot_effect),
                       std::array{"Flash", "Blood"}, std::array{0, 1});
@@ -791,6 +858,31 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     const std::string field = element->GetAttribute<Rml::String>("field", {});
     auto& s = menus_.settings_;
 
+    if (action == "tracer-expand") {
+        tracer_controls_open_ = !tracer_controls_open_;
+        return true;
+    }
+    if (action.starts_with("tracer-")) {
+        if (action == "tracer-master") {
+            s.tracers.enabled = !s.tracers.enabled;
+        } else if (action == "tracer-mode") {
+            s.tracers.custom = index == 1;
+        } else if (action == "tracer-reset") {
+            const bool enabled = s.tracers.enabled;
+            s.tracers = {};
+            s.tracers.enabled = enabled;
+        } else {
+            double target{};
+            if (!parse_double(field, target) || target < 0 ||
+                target >= double(s.tracers.skins.size() + 2)) return false;
+            auto& look = s.tracers.look(int(target));
+            if (action == "tracer-use") {
+                look.enabled = !look.enabled;
+            }
+        }
+        menus_.save();
+        return true;
+    }
     if (action == "st-tab" && index >= 0 && index < int(settings_tabs.size())) {
         menus_.settings_tab_ = index;
         num_edit_field_.clear();
@@ -1139,14 +1231,46 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
 
 void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
 {
-    if (!element || element->GetTagName() != "input") {
+    if (!element) {
         return;
     }
     const std::string field = element->GetAttribute<Rml::String>("field", {});
+    if (element->GetTagName() != "input" &&
+        !(element->GetTagName() == "select" && field.starts_with("tracer:"))) return;
     auto* control = dynamic_cast<Rml::ElementFormControl*>(element);
     const std::string raw = control ? control->GetValue()
                                     : element->GetAttribute<Rml::String>("value", {});
     if (field.empty()) {
+        return;
+    }
+    if (field.starts_with("tracer:")) {
+        const auto separator = field.find(':', 7);
+        double target{};
+        auto& tracers = menus_.settings_.tracers;
+        if (separator == std::string::npos ||
+            !parse_double(std::string_view(field).substr(7, separator - 7), target) ||
+            target < 0 || target >= double(tracers.skins.size() + 2)) return;
+        auto& look = tracers.look(int(target));
+        const auto key = std::string_view(field).substr(separator + 1);
+        if (key == "color") {
+            if (!valid_tracer_color(raw) || raw == look.color) return;
+            look.color = raw;
+        } else if (key == "frequency") {
+            double value{};
+            if (target >= 2 || !parse_double(raw, value) || value < 1 || value > 11) return;
+            const bool random = value == 11;
+            update_ = look.random != random;
+            look.random = random;
+            if (!random) look.frequency = int(value);
+        } else {
+            const auto range = std::ranges::find(tracer_ranges, key, &TracerRange::key);
+            double value{};
+            if (range == std::end(tracer_ranges) || !parse_double(raw, value)) return;
+            value = std::clamp(value, range->min, range->max);
+            if (look.*range->value == value) return;
+            look.*range->value = value;
+        }
+        menus_.save();
         return;
     }
     if (field == "vid-map-vfx-density") {

@@ -583,3 +583,20 @@ TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projectio
         }
     }
 }
+TEST_CASE("Advanced tracer styles, cadence and fade")
+{
+    TracerSettings settings;
+    CHECK(settings.player_look("rgx-vandal-blue").color == "#337cff");
+    settings.skins[1].enabled = false;
+    CHECK(settings.player_look("rgx-vandal-blue").color == settings.player.color);
+    settings.player.frequency = 3;
+    CHECK(select_tracer(settings.player, 0, 0));
+    CHECK_FALSE(select_tracer(settings.player, 1, 1));
+    CHECK(select_tracer(settings.player, 3, 3));
+    settings.player.random = true;
+    CHECK(select_tracer(settings.player, 0, 3) == select_tracer(settings.player, 9, 3));
+    const auto segment = tracer_segment(settings.player, 20, .05);
+    CHECK(segment.head == doctest::Approx(20));
+    CHECK(segment.tail == doctest::Approx(8));
+    CHECK(segment.opacity == doctest::Approx(.25));
+}

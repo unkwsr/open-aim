@@ -1,4 +1,6 @@
 #include "drill_draw.hpp"
+
+#include <charconv>
 #include "av/render/scene_target.hpp"
 
 #include "av/assets/image.hpp"
@@ -709,20 +711,44 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
     }
     for (const auto& tracer : tracers) {
-        const auto side = glm::cross(tracer.end - tracer.start, eye - tracer.start);
+        auto start = tracer.start;
+        auto end = tracer.end;
+        Vec3 color{1, .72, .35};
+        double half_width = .009;
+        const double age = seconds - tracer.seconds;
+        float opacity = float(std::clamp(1 - age / DrillShotEffects::tracer_lifetime, 0., 1.));
+        float start_fade = .35f;
+        if (tracer.look) {
+            const auto& look = *tracer.look;
+            const auto delta = end - start;
+            const auto span = glm::length(delta);
+            if (span < .001 || age < 0) continue;
+            const auto direction = delta / span;
+            // app/site/aim-tracers/renderer.mjs:16,18-19 at 91eb5be.
+            const double muzzle_gap = tracer.id ? .1 : 0;
+            if (span <= muzzle_gap) continue;
+            const auto segment = tracer_segment(look, span - muzzle_gap, age);
+            end = start + direction * (muzzle_gap + segment.head);
+            start += direction * (muzzle_gap + segment.tail);
+            const auto& hex = look.color;
+            unsigned rgb{};
+            std::from_chars(hex.data() + 1, hex.data() + hex.size(), rgb, 16);
+            color = Vec3((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) * (look.brightness / 255);
+            half_width = look.width * .5;
+            opacity = float(segment.opacity);
+            start_fade = 1.f;
+        }
+        const auto side = glm::cross(end - start, eye - start);
         if (glm::dot(side, side) < 1e-10) {
             continue;
         }
-        const auto width = glm::normalize(side) * .009;
-        const float opacity = float(std::clamp(
-            1 - (seconds - tracer.seconds) / DrillShotEffects::tracer_lifetime, 0., 1.));
-        const Vec3 gold{1, .72, .35};
-        vertex(tracer.start - width, gold, .35f * opacity);
-        vertex(tracer.start + width, gold, .35f * opacity);
-        vertex(tracer.end + width, gold, opacity);
-        vertex(tracer.start - width, gold, .35f * opacity);
-        vertex(tracer.end + width, gold, opacity);
-        vertex(tracer.end - width, gold, opacity);
+        const auto width = glm::normalize(side) * half_width;
+        vertex(start - width, color, start_fade * opacity);
+        vertex(start + width, color, start_fade * opacity);
+        vertex(end + width, color, opacity);
+        vertex(start - width, color, start_fade * opacity);
+        vertex(end + width, color, opacity);
+        vertex(end - width, color, opacity);
     }
     // Anti-flash drills (M5.6): the thrown curveball and its white burst.
     // port: app/site/next/js/BiMsX6Xn.js (beautified 245773-245800, 1066400) @f74986c

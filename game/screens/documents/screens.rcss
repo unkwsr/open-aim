@@ -195,6 +195,34 @@ input.text {
     height: 16px;
     margin-top: 8px;
 }
+.st-tracer-heading {
+    display: block;
+    width: 100%;
+    text-align: left;
+    box-sizing: border-box;
+}
+.st-tracer-settings {
+    padding: 10px;
+    margin-bottom: 8px;
+}
+.st-tracer-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.st-tracer-column {
+    flex: 1 1 300px;
+    padding: 8px;
+}
+.st-tracer-settings h3, .st-tracer-settings h4 {
+    font-size: 17dp;
+    margin: 8px 0;
+}
+.st-tracer-column select {
+    min-width: 128px;
+    padding: 6px 8px;
+}
 .st-seg {
     display: flex;
     align-items: center;

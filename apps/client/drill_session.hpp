@@ -77,6 +77,7 @@ struct DrillTracer {
     std::uint64_t id{};
     av::sim::Vec3 start, end;
     double seconds;
+    std::optional<TracerLook> look;
 };
 
 struct DrillDecal {
@@ -154,13 +155,16 @@ public:
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
     void set_headshot_effect(HeadshotEffect effect) { headshot_effect_ = effect; }
+    void set_tracer_settings(const TracerSettings&);
     [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds,
-             bool predicted = false, std::span<const av::sim::DrillBot> bots = {});
-    void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction);
-    void add_remote(const av::sim::PelletResult&, double seconds);
+             bool predicted = false, std::span<const av::sim::DrillBot> bots = {},
+             std::string_view weapon = {}, std::string_view skin = {});
+    void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction,
+                           bool enemy = true);
+    void add_remote(const av::sim::PelletResult&, double seconds, std::uint32_t shooter = 0);
     void confirm_hit(av::sim::Vec3 point, bool headshot, double seconds);
     void confirm_hit(av::sim::Vec3 point, av::sim::HitZone zone,
                      std::optional<av::sim::Vec3> direction, bool human, double seconds);
@@ -173,6 +177,10 @@ public:
     [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
 private:
+    bool tracer_selected(bool enemy, std::string key, std::optional<std::uint32_t> seed = {});
+    void add_tracer(DrillTracer);
+    TracerSettings tracer_settings_;
+    std::unordered_map<std::string, std::uint32_t> tracer_counts_;
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
@@ -216,6 +224,7 @@ public:
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
     void set_headshot_effect(HeadshotEffect effect) { shot_effects_.set_headshot_effect(effect); }
+    void set_tracer_skins(std::array<std::string, 3> skins) { tracer_skins_ = std::move(skins); }
     void advance(double elapsed, DrillAudio* audio);
     void resume();
     [[nodiscard]] double alpha() const;
@@ -286,6 +295,7 @@ private:
     double equip_start_{}, equip_ready_{};
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
+    std::array<std::string, 3> tracer_skins_;
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
     CombatReport combat_report_;
     std::uint32_t killer_id_{};

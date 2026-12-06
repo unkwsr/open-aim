@@ -1412,6 +1412,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
                                           menus->movement_ruleset());
                             preload_viewmodels(*drill);
+                            drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                             active_skin = drill_skin.id;
                             if (!drill_draw) {
                                 drill_draw.emplace(renderer.device(), root);

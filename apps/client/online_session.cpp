@@ -690,6 +690,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     using av::sim::MoveButton;
     using namespace av::net;
     shot_effects_.set_headshot_effect(player.headshot_effect);
+    shot_effects_.set_tracer_settings(player.tracers);
     kayo_arms_ = settings.kayo_arms_override.value_or(player.kayo_arms);
     capture_fire_seconds_ = settings.duel_capture_pose.fire_seconds;
     capture_reload_seconds_ = settings.duel_capture_pose.reload_seconds;
@@ -927,7 +928,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             const auto& state = client_.predicted().movement;
             const auto resolved = av::sim::resolve_weapon_shot(connection_.terrain->projectiles,
                 weapons_, loadout_.weapon(), *predicted_shot_, {});
-            shot_effects_.add(resolved.pellets, state.view, seconds(), true);
+            shot_effects_.add(resolved.pellets, state.view, seconds(), true, {},
+                              loadout_.weapon().id, tracer_skins_[active_slot()]);
             predicted_ids_[predicted_shot_id_ % predicted_ids_.size()] = predicted_shot_id_;
         }
         if (gun_.reloadEndTick || (predicted_shot_ && loadout_.weapon().unscopeAfterShot))
@@ -1058,7 +1060,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
         if (const auto* shot = std::get_if<ShotEvent>(&event.payload)) {
             const bool predicted = shot->shooter == seat &&
                 predicted_ids_[shot->shot % predicted_ids_.size()] == shot->shot;
-            shot_effects_.add_authoritative(*shot, seconds(), predicted);
+            shot_effects_.add_authoritative(*shot, seconds(), predicted, shot->shooter != seat);
             if (audio && shot->shooter != seat && !shot->contactOnly) {
                 auto& heard = enemy_audio_ids_[shot->shot % enemy_audio_ids_.size()];
                 if (heard != shot->shot) {

@@ -77,7 +77,7 @@ public:
     [[nodiscard]] const std::optional<av::net::KillEvent>& death_kill() const { return death_kill_; }
     [[nodiscard]] std::string skin_key(int slot) const;
     [[nodiscard]] std::string viewmodel_weapon(int slot) const;
-    void set_skins(av::net::SlotSkins skins) { client_.set_skins(std::move(skins)); }
+    void set_skins(av::net::SlotSkins skins) { tracer_skins_ = skins; client_.set_skins(std::move(skins)); }
     [[nodiscard]] int active_slot() const { return loadout_.active(); }
     [[nodiscard]] int magazine() const { return gun_.magazine; }
     [[nodiscard]] int reserve() const { return loadout_.weapon().reserveAmmo; }
@@ -162,6 +162,7 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     DrillShotEffects shot_effects_;
+    av::net::SlotSkins tracer_skins_;
     CombatParticipantReport combat_participant_;
     std::optional<av::net::KillEvent> death_kill_;
     std::array<std::optional<av::net::Tick>, 2> dead_since_;

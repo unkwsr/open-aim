@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tracer_settings.hpp"
+
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -47,6 +49,7 @@ struct PlayerSettings {
     bool crouch_toggle{false};
     bool left_handed{false};
     bool killBanner{true};
+    TracerSettings tracers;
     HeadshotEffect headshot_effect{HeadshotEffect::flash};
     float volume{1};
     float announcer_volume{1};

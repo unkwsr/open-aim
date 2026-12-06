@@ -208,7 +208,7 @@ void DrillShotEffects::expire(double seconds)
         return decal.predicted && seconds - decal.seconds >= impact_flash_lifetime;
     });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
-        return seconds - tracer.seconds >= tracer_lifetime;
+        return seconds - tracer.seconds >= (tracer.look ? tracer.look->lifetime : tracer_lifetime);
     });
     std::erase_if(bursts_, [this, seconds](const DrillHitBurst& burst) {
         return seconds - burst.seconds >= burst_life_;
@@ -221,6 +221,7 @@ void DrillShotEffects::expire(double seconds)
 void DrillShotEffects::clear()
 {
     tracers_.clear();
+    tracer_counts_.clear();
     decals_.clear();
     bursts_.clear();
     blood_impacts_.clear();
@@ -228,8 +229,39 @@ void DrillShotEffects::clear()
     clear_epoch_ = next_effects_epoch.fetch_add(1);
 }
 
+void DrillShotEffects::set_tracer_settings(const TracerSettings& settings)
+{
+    if (settings.custom != tracer_settings_.custom || settings.enabled != tracer_settings_.enabled) {
+        tracers_.clear();
+        tracer_counts_.clear();
+    }
+    tracer_settings_ = settings;
+}
+
+bool DrillShotEffects::tracer_selected(bool enemy, std::string key,
+                                      std::optional<std::uint32_t> seed)
+{
+    if (!tracer_settings_.enabled) return false;
+    if (!tracer_settings_.custom) return true;
+    const auto& look = enemy ? tracer_settings_.enemy : tracer_settings_.player;
+    if (!look.enabled) return false;
+    if (tracer_counts_.size() >= 256 && !tracer_counts_.contains(key))
+        tracer_counts_.erase(tracer_counts_.begin());
+    auto& count = tracer_counts_[std::move(key)];
+    const bool selected = select_tracer(look, count, seed.value_or(count));
+    ++count;
+    return selected;
+}
+
+void DrillShotEffects::add_tracer(DrillTracer tracer)
+{
+    if (tracer.look && tracers_.size() >= 96) tracers_.erase(tracers_.begin());
+    tracers_.push_back(std::move(tracer));
+}
+
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
-                           bool predicted, std::span<const DrillBot> bots)
+                           bool predicted, std::span<const DrillBot> bots,
+                           std::string_view weapon, std::string_view skin)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
     const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
@@ -248,13 +280,20 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
         }
         confirm_hit(hit.point, *hit.zone, direction, human, seconds);
     };
+    const bool draw_tracer = !pellets.empty() && tracer_selected(false, std::string(weapon));
+    std::optional<TracerLook> look;
+    if (draw_tracer && tracer_settings_.custom) {
+        look = weapon == "tourdeforce" ? TracerLook{true, "#ffd52a", 2.5, .045, 30, .18}
+                                        : tracer_settings_.player_look(skin);
+    }
     for (const auto& pellet : pellets) {
         const auto offset = forward * .42 + right * .17 - up * .18;
         const auto end = pellet.first ? pellet.first->point
-            : pellet.origin + pellet.direction * std::min(pellet.range, 100.0);
+            : pellet.origin + pellet.direction * (look ? 200.0 : std::min(pellet.range, 100.0));
         // Keep the start on the player's side of surfaces hit at point-blank range.
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
-        tracers_.push_back({next_tracer_id_++, pellet.origin + offset * scale, end, seconds});
+        if (draw_tracer)
+            add_tracer({next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look});
         for (const auto& impact : pellet.holes) {
             if (decals_.size() == max_decals) {
                 decals_.erase(decals_.begin());
@@ -273,15 +312,19 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
 }
 
 void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double seconds,
-                                         bool own_prediction)
+                                         bool own_prediction, bool enemy)
 {
     const Vec3 origin{shot.origin[0], shot.origin[1], shot.origin[2]};
     const Vec3 direction{shot.direction[0], shot.direction[1], shot.direction[2]};
     const Vec3 impact{shot.impact[0], shot.impact[1], shot.impact[2]};
     const Vec3 normal{shot.normal[0], shot.normal[1], shot.normal[2]};
-    if (!own_prediction && !shot.contactOnly) {
-        const auto end = shot.contact ? impact : origin + direction * 100.;
-        tracers_.push_back({0, origin, end, seconds});
+    if (!own_prediction && !shot.contactOnly &&
+        tracer_selected(enemy, enemy ? "enemy:" + std::to_string(shot.shooter)
+                                     : "slot:" + std::to_string(shot.slot), shot.shot)) {
+        const auto look = tracer_settings_.custom
+            ? std::optional{enemy ? tracer_settings_.enemy : tracer_settings_.player} : std::nullopt;
+        const auto end = shot.contact ? impact : origin + direction * (look ? 200.0 : 100.0);
+        add_tracer({0, origin, end, seconds, look});
     }
     if (shot.contact && glm::dot(normal, normal) > 1e-6) {
         if (decals_.size() == max_decals) decals_.erase(decals_.begin());
@@ -290,11 +333,14 @@ void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double 
     }
 }
 
-void DrillShotEffects::add_remote(const PelletResult& shot, double seconds)
+void DrillShotEffects::add_remote(const PelletResult& shot, double seconds, std::uint32_t shooter)
 {
-    const auto end = shot.first ? shot.first->point :
-        shot.origin + shot.direction * std::min(shot.range, 100.0);
-    tracers_.push_back({0, shot.origin, end, seconds});
+    if (tracer_selected(true, "enemy:" + std::to_string(shooter))) {
+        const auto look = tracer_settings_.custom ? std::optional{tracer_settings_.enemy} : std::nullopt;
+        const auto end = shot.first ? shot.first->point :
+            shot.origin + shot.direction * (look ? 200.0 : std::min(shot.range, 100.0));
+        add_tracer({0, shot.origin, end, seconds, look});
+    }
     for (const auto& contact : shot.holes) {
         if (decals_.size() == max_decals) decals_.erase(decals_.begin());
         decals_.push_back({contact, seconds});
@@ -406,6 +452,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                                const Settings& settings)
 {
     shot_effects_.set_headshot_effect(player.headshot_effect);
+    shot_effects_.set_tracer_settings(player.tracers);
     const auto& binds = player.binds;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
@@ -564,7 +611,9 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
         }
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
-            shot_effects_.add(pellets, round_.player().view, result().time, false, round_.bots());
+            shot_effects_.add(pellets, round_.player().view, result().time, false, round_.bots(),
+                              weapon().id, weapon().id == loadout_.active_weapon()
+                                  ? std::string_view{tracer_skins_[loadout_.active()]} : std::string_view{});
         }
         const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
             auto [entry, inserted] = combat_participants_.try_emplace(id);
@@ -593,7 +642,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 participant(hit.id).record(true, hit.zone, hit.damage);
         }
         for (const auto& shot : round_.enemy_shots()) {
-            if (shot.trace) shot_effects_.add_remote(*shot.trace, result().time);
+            if (shot.trace) shot_effects_.add_remote(*shot.trace, result().time, shot.id);
             if (!shot.hit || shot.damage <= 0) continue;
             shot_effects_.damage_from(shot.origin, result().time);
             if (drill_.doc.rules.playerDeath == "endRound") {
