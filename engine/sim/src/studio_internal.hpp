@@ -145,7 +145,9 @@ inline double ground_at(const StudioFloor& floor_at, double x, double z, double 
 }
 
 // tools/export-studio-drills.mjs @f74986c, and its file naming.
-[[nodiscard]] json export_scenario_impl(const StudioDrill& drill, std::uint64_t seed);
+[[nodiscard]] json export_scenario_impl(const StudioDrill& drill, std::uint64_t seed,
+                                        const StudioFloor& floor_at = {},
+                                        const StudioLevels* levels = nullptr);
 [[nodiscard]] std::string export_file_name_impl(const StudioDrill& drill);
 
 // Item constructors used while importing a shipped drill.

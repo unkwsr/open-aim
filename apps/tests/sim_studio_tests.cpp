@@ -1205,4 +1205,13 @@ TEST_CASE("Creator Hunter v1 and v2 round trip, toHunter2 and walk grid")
     REQUIRE(rMap->walk.has_value());
     REQUIRE(rMap->gridKey.has_value());
     CHECK(rMap->gridKey->find(":w") != std::string::npos);
+
+    // Creator Play uses the exported scenario, not the direct compile result.
+    const auto exportedMap = av::sim::export_scenario(mapDrill, 1, {}, levels);
+    const auto parsedMap = av::sim::parse_scene_doc(exportedMap["scene"]["doc"], "hunter-map-export");
+    const auto* exportedReplay = getReplay(parsedMap.actors[0]);
+    REQUIRE(exportedReplay != nullptr);
+    REQUIRE(exportedReplay->walk.has_value());
+    REQUIRE(exportedReplay->gridKey.has_value());
+    CHECK(exportedReplay->gridKey->find(":w") != std::string::npos);
 }

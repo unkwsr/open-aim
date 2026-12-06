@@ -104,6 +104,9 @@ struct DecodedWalkGrid {
 // The full export { item, scene } for one Creator drill, matching
 // tools/export-studio-drills.mjs @f74986c, ready to drop into scenarios/*.json.
 [[nodiscard]] nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed = 1);
+[[nodiscard]] nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed,
+                                              const StudioFloor& floor_at,
+                                              const StudioLevels& levels);
 
 // The scenarios/ file name the export uses (creator-<map>-<name>.json).
 [[nodiscard]] std::string export_file_name(const StudioDrill& drill);
