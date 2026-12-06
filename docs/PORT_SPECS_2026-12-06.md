@@ -1,0 +1,96 @@
+# openVaim 1.5.0 port specs, 2026-12-06
+
+Worker specs for the queue in `docs/OVERNIGHT_2026-12-05.md`. Each section is one worker. All work lands on `sync/1.5.0`, never `main`.
+
+## Setup for every worker
+
+Your T3 worktree starts at `main`. Before any edit, in the worktree root (PowerShell):
+
+```powershell
+git fetch origin
+git switch -c port/<id> origin/sync/1.5.0
+cmd /c mklink /J .upstream C:\Users\Ryan\.t3\upstream-150
+cmd /c mklink /J content C:\Users\Ryan\.t3\worktrees\AimVal\t3-12478e37-4ab97572115714df\content
+$env:AIMVAL_TOOLS = 'C:\Users\Ryan\source\repos\AimVal\.tools'
+$env:AIMVAL_UPSTREAM = 'C:\Users\Ryan\.t3\upstream-150\open-aim'
+. .\tools\devshell.ps1
+cmake --preset dev
+cmake --build --preset dev
+```
+
+- `.upstream/open-aim` is upstream at v1.5.0 (`91eb5be`), read only. The 1.4.3 lock is `f74986c`; `git -C .upstream/open-aim diff f74986c 91eb5be -- <path>` shows what 1.5.0 changed. Changelog: `git -C .upstream/open-aim show 6afd32e:CHANGELOG.md`. Sync report: `docs/sync/2026-12-05-1.4.3-1.4.3.md` (125 KB, grep it).
+- `content` is shared with the sync workspace and holds hardlinks to main's packs. Never reimport a map, agent or viewmodel that already has a folder there. Remove junctions with `cmd /c rmdir`, never `Remove-Item -Recurse`.
+- Never pass `-D` flags to `cmake --preset dev` and never edit `CMakeCache.txt`.
+- Run every command in the foreground. Grep files over 300 lines and read only the line ranges you need.
+- Keep every AimVal addition: Duels and PvP, KAY/O and Grenadier face, map ambience and VFX, skins and skin VFX, HUD work, the `valorant` ruleset, launcher and Dev channel.
+- Port upstream behavior line for line from the readable upstream source or the minified bundle (`app/site/next/js/*.js`); cite upstream file and line ranges in code comments only where the mapping is not obvious. Do not guess constants: find them.
+- Never commit `assets-local/`, `content/`, `.upstream`, or anything Riot derived. No em dash or en dash anywhere, including comments and commit messages.
+- Build, then run only the test cases you touched or added: `build/dev/apps/tests/aimval_tests.exe -tc="<name>"`. The lead runs the wider suites.
+- Commit on `port/<id>` with plain messages. Do not merge, do not push, do not touch `main` or `sync/1.5.0`.
+- Final report in under 30 lines: commits, files changed, tests run with pass counts, upstream line ranges you ported from, anything left open.
+
+Known failing on `sync/1.5.0` before your work: map PVS (canyon and boxyard, S17), `aimval_shot_vandal` and `aimval_shot_phantom` and `aimval_drill_traces` (S18), `aimval_studio_upstream` and `aimval_studio_roundtrip`. Do not "fix" those unless your section owns them.
+
+## S17: Boxyard and Fracture
+
+Two parts in one branch.
+
+Part A, Fracture (`canyon`). `aimval_import --map canyon` fails with `canyon.glb: image 0: invalid or unsupported 2D Basis KTX2`. Cause (checked by the lead): canyon's 250 textures are native BC1 and BC3, not Basis. KTX2 headers show `vkFormat` 133 and 134 (BC1 RGBA unorm and sRGB) and 137 and 138 (BC3 unorm and sRGB), all with Zstandard supercompression (scheme 2), sizes from 4x4 to 1024x1024. `engine/assets/src/basis.cpp` `decode_ktx2` only accepts native BC7 (145, 146) through `unpack_bc7`.
+
+1. Generalize `unpack_bc7` to native BC1 (8 byte blocks) and BC3 (16 byte blocks) as well as BC7, keeping the authored mip chain and the size checks. Add `TextureFormat` values for BC1 and BC3 and carry them through every place that switches on `TextureFormat::bc7`: pack writer and reader, D3D11 upload (`DXGI_FORMAT_BC1_UNORM(_SRGB)`, `DXGI_FORMAT_BC3_UNORM(_SRGB)`), any CPU decode path. Grep `bc7` across `engine` and `apps` to find them. Keep the sRGB flag rule `usage == ImageUsage::color`.
+2. Tests in `apps/tests/assets_image_tests.cpp`: one native BC1 and one native BC3 KTX2 built in the test (like the existing native BC7 case), mips and block bytes preserved, plus a wrong-size mip rejected.
+3. Run `aimval_import --map canyon` with `AIMVAL_UPSTREAM` set. It writes the new `content/packs/maps/canyon` folder (new, so allowed). Fix whatever fails next the same way: find the cause in the data first.
+4. `canyon.ropes.json` is out of scope (ropes are a later row); the import must ignore it.
+5. Render poses: if render smoke tests need a pose for each map, add canyon the way `78c218e` added the other 1.5.0 maps.
+
+Part B, Boxyard. Upstream has no `boxyard.glb`. Boxyard is a crate arena built from blocks: `scenarios/aim-rush-boxyard.json` has `mapId: null`, a `studioArenaSize` and 24 blocks, and `app/studio/boxyards.js` plus `boxyardDrill` in `app/studio/studio.js` (lines 681 to 750) make it a Creator place. S1 wrongly added `boxyard` to `data/maps.json` as a map.
+
+6. Remove the `boxyard` entry from `data/maps.json` and from any map list or count that S1 or S1b grew for it (grep `boxyard`). Keep `net::is_duel_map("boxyard")` false.
+7. Make `scenarios/aim-rush-boxyard.json` load and play as an empty arena drill: arena bounds, wall height, crate floor and wall surfaces, every block solid for movement and bullets, the five starts. Check how AimVal already plays `mapId: null` drills (`engine/sim/src/scene_doc.cpp`, `studio_export.cpp`) and reuse that path. If the drill needs arena fields AimVal does not parse yet (`arenaWallHeight`, `arenaTheme`, `floorSurface`, `wallSurface`, `floorTileScale`), port them from upstream `app/studio/arena.js` and `drill.js` and make them round trip.
+8. Add Boxyard as a Creator place right after the Aim Rush layouts, built like `boxyardDrill`, if AimVal's Creator has a place picker; otherwise note it as open.
+9. Tests: map list test without boxyard, the boxyard drill loads with 19 crates as solids and 5 starts, the canyon pack passes the map PVS test.
+
+Acceptance: `aimval_import --map canyon` exits 0, map PVS test passes on the branch, new image and boxyard tests pass, a 300 frame smoke run on canyon and on the boxyard drill exits 0 (`tools/smoke-client.ps1`, throwaway APPDATA, second monitor, muted).
+
+## S18: Re-record 1.5.0 traces
+
+`aimval_shot_vandal` and `aimval_shot_phantom` fail on `sync/1.5.0` because 1.5.0 mirrored spray yaw (S2, `recoil-mirror-v1`), and `aimval_drill_traces` fails in `drill-shooter` (first divergence tick 95) because the 1.5.0 scenario `ascent-a-main-attack-pre-aim-easy.json` cut bot reaction from 0.9 to 1.1 s to 0.6 to 0.75 s. The 1.4.3 traces are not wrong; they are 1.4.3 truth. The sync branch needs 1.5.0 recordings.
+
+1. Read `docs/TRACES.md` in full first. The recorder is `tools/trace/record.mjs` with `tools/trace/patch-trace.cjs` and `tools/trace/worker-trace.mjs`, applied to a scratch copy of the upstream app in `build/upstream-app`.
+2. Point the recorder at the v1.5.0 app. Every patch anchor in `patch-trace.cjs` that no longer matches the 1.5.0 bundle must be re-anchored on the equivalent 1.5.0 code; each anchor must match exactly once. Do not loosen an anchor to a regex that could match elsewhere.
+3. Re-record `shot-vandal`, `shot-phantom` and `drill-shooter` only, with the same inputs and settings as the 1.4.3 recordings (see TRACES.md and the trace headers).
+4. Then check every other trace still passes on the branch with the new patches; if one fails, report its first divergence and do not re-record it without finding the cause.
+5. The recorder runs Electron. Keep any window off Ryan's primary monitor, muted, and never send real mouse or keyboard input. Stop every process you start by exact PID.
+
+Acceptance: the three traces pass, all other trace tests still pass, `tools/trace` diffs reviewed line by line in the report.
+
+## S10: Warden and Bandit
+
+1.5.0 adds two guns: Warden (a scoped battle rifle with its own ACOG overlay) and Bandit (a sidearm). Upstream sources: `app/site/aim-viewmodel/{warden,bandit}.json` and `.equip.json`, `app/site/aim-ads/warden/`, `app/site/media/{warden,bandit}/fire-*.wav`, `app/site/local/equipment-icons/{warden,bandit}.png`, `app/sniper-scopes.js` (`warden-bandit-v2`, the Warden overlay), `app/studio/drill.js` weapon list (line 22), `app/match-lobby.js`, `app/workshop-layout.js`, and the weapon table in the minified bundle.
+
+1. Rerun `tools/upstream/weapons/extract.mjs` against v1.5.0 so `data/rulesets/upstream-weapons.json` gains both guns with every stat (damage by range and zone, fire rate, magazine, reload, spread, recoil, ADS zoom and its movement and spread rules). If the extractor misses fields for them, extend it; never hand-type stats.
+2. Import viewmodels with `aimval_import --viewmodel warden` and `--viewmodel bandit` (new folders, allowed) and add them to `data/render/viewmodel-graphs.json` like the other guns.
+3. Sim: both weapons fire, reload and ADS per the rules. Warden ADS uses the scope path like the Marshal and Outlaw, plus its own overlay per `sniper-scopes.js`.
+4. Audio: fire sounds through the audio bank like other guns (`engine/audio/src/bank.cpp`), loaded at runtime from the upstream path, nothing committed.
+5. Everywhere a weapon list exists, add them in upstream order: HUD (`apps/client/ingame_hud.cpp`), Creator weapon picker, loadout and buy lists, Duels weapon choice if Duels lists guns, `apps/tests/sim_movement.cpp` list.
+6. Tests: weapon table values for both guns match the extracted upstream values, damage at three ranges and three zones, fire interval, magazine and reload, Warden ADS zoom.
+
+Acceptance: build passes, new tests pass, a 300 frame smoke run holding each gun exits 0, and a second monitor capture of Warden ADS shows the overlay.
+
+## S11a: Creator Mirror bot, Leaves after, HP and shield refill
+
+1.5.0 Creator additions (read the 1.5.0 changelog entries for Creator first):
+
+- Mirror bot (`move: "mirror"`, `mirror-bot-v1`, `app/studio/drill.js` lines 199 to 208 and 377 to 410): copies the player's movement live along the line from the bot to the player's start. Fields `mirrorSide` same or flip, `mirrorDepth` toward or away, `mirrorDelay` 0 to 1 s, `mirrorReach` 0.5 to 2, max speed 14 m/s, blocked by boxes and walls. The game side lives in the minified bundle; find it by the field names.
+- Leaves after (`leave-after-v1`, `drill.js` 1964 to 1966, `studio.js` 3763 and 3849): a bot not killed within `leaveAfter` seconds (max 30, slider 0 to 15 step 0.5) of showing up leaves.
+- Bot and dot HP range 1 to 1000, and shield refill: find both in the 1.5.0 changelog and the `drill.js` diff (`git -C .upstream/open-aim diff f74986c 91eb5be -- app/studio/drill.js`).
+- The Dot target changes in 1.5.0 if any (same diff).
+
+1. Scene doc: parse, validate and round trip every new field exactly as upstream exports them (`aimval_studio_roundtrip` style). Defaults per `drill.js` line 379.
+2. Sim: Mirror movement, Leaves after, HP range and shield refill behave as upstream, on the sim tick.
+3. Creator UI: the new bot kind and fields in the bot panel, with upstream labels.
+4. Tests: round trip of each new field, Mirror moves same and flip with the right delay and reach and stops at a box, a bot with `leaveAfter` 2 leaves at 2 s, HP 1000 bot takes the right number of hits, shield refill.
+
+Hunter (`rush-bot-v1`, `hunter-v2`) is S11b, a later spec. Do not start it.
+
+Acceptance: build passes, new tests pass, a Creator drill with one Mirror bot and one Leaves after bot plays for 300 frames in a smoke run.
