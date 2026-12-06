@@ -39,7 +39,7 @@ Part A, Fracture (`canyon`). `aimval_import --map canyon` fails with `canyon.glb
 
 1. Generalize `unpack_bc7` to native BC1 (8 byte blocks) and BC3 (16 byte blocks) as well as BC7, keeping the authored mip chain and the size checks. Add `TextureFormat` values for BC1 and BC3 and carry them through every place that switches on `TextureFormat::bc7`: pack writer and reader, D3D11 upload (`DXGI_FORMAT_BC1_UNORM(_SRGB)`, `DXGI_FORMAT_BC3_UNORM(_SRGB)`), any CPU decode path. Grep `bc7` across `engine` and `apps` to find them. Keep the sRGB flag rule `usage == ImageUsage::color`.
 2. Tests in `apps/tests/assets_image_tests.cpp`: one native BC1 and one native BC3 KTX2 built in the test (like the existing native BC7 case), mips and block bytes preserved, plus a wrong-size mip rejected.
-3. Run `aimval_import --map canyon` with `AIMVAL_UPSTREAM` set. It writes the new `content/packs/maps/canyon` folder (new, so allowed). Fix whatever fails next the same way: find the cause in the data first.
+3. Run `aimval_import --map canyon` with `AIMVAL_UPSTREAM` set. It writes the new `content/maps/canyon.pack` (new, so allowed). Fix whatever fails next the same way: find the cause in the data first.
 4. `canyon.ropes.json` is out of scope (ropes are a later row); the import must ignore it.
 5. Render poses: if render smoke tests need a pose for each map, add canyon the way `78c218e` added the other 1.5.0 maps.
 
@@ -94,3 +94,15 @@ Acceptance: build passes, new tests pass, a 300 frame smoke run holding each gun
 Hunter (`rush-bot-v1`, `hunter-v2`) is S11b, a later spec. Do not start it.
 
 Acceptance: build passes, new tests pass, a Creator drill with one Mirror bot and one Leaves after bot plays for 300 frames in a smoke run.
+
+## S19: 1.5.0 native hitboxes from the animated skeleton
+
+After S18 re-recorded `shot-vandal` and `shot-phantom` on 1.5.0, both fail only on frame 32 `hitPointMeters` (error 0.00265 and 0.00260 m against a 0.001 m tolerance). Worker finding, not yet checked by the lead: 1.5.0 `walk-hitbox-sync-v1` and `all-motion-native-hitboxes-v1` place bot hitboxes from the skeleton pose (`aimWalkDescriptor` and `aimWalkSkeletonPose`, `walkPose.time` 0.62 s for this bot), so the head sits about 2.65 mm forward of the 1.4.3 pose. The test builds the target from a hardcoded `standing_head` (`apps/tests/sim_weapon_trace.cpp` lines 49 and 149).
+
+Upstream: `app/site/next/js/CnrSARj_.js` lines 96, 1060 to 1200 (`aimWalkDescriptor`, `aimWalkSkeletonPose` and their callers), plus the same tags in `BiMsX6Xn.js` line 4984. Compare with 1.4.3 at `f74986c` to see exactly what changed.
+
+1. First confirm the cause: compute the 1.5.0 head shape for the trace's bot from the upstream code and show it matches the recorded frame 32 hit point within 0.001 m, and that the 1.4.3 shape does not. Report the numbers. If the cause is different, stop and report.
+2. Port the 1.5.0 hitbox placement for every motion upstream covers (stand, crouch, walk, run, jump, fall, land) into the sim where AimVal builds bot hit shapes, so production and tests use the same path. Keep the agent bodies, Duels and skins behavior that AimVal added.
+3. Update the shot trace tests to build their target through that path instead of the hardcoded head. `shot-sheriff` and `shot-operator` were recorded on 1.4.3: if they now fail, re-record them on 1.5.0 per `docs/TRACES.md` (patches already updated by S18) rather than keeping two hitbox models.
+
+Acceptance: every `ctest --preset dev -R "trace|shot"` test passes on the branch, plus the hitbox and drill tests you touch.
