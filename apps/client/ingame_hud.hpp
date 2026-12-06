@@ -1,5 +1,8 @@
 #pragma once
 
+#include "player_settings.hpp"
+#include "shot_error_graph.hpp"
+
 #include "av/core/file_layers.hpp"
 #include "av/sim/abilities.hpp"
 
@@ -115,6 +118,8 @@ struct AbilityBarLayout {
 struct IngameHudData {
     bool active{};
     bool dead{};
+    ShotGraphMode shot_graph_mode{};
+    ShotErrorGraph shot_errors;
     std::string map_id;
     float player_x{};
     float player_z{};

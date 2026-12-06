@@ -3,6 +3,7 @@
 #include "av/sim/abilities.hpp"
 #include "av/sim/drill_body.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -176,6 +177,14 @@ struct DrillResult {
     struct ErrorSample {
         std::uint64_t tick;
         double movement, firing;
+
+        // app/shooting-error.js:30-38 at 91eb5be.
+        [[nodiscard]] static ErrorSample from_shot(std::uint64_t tick, const WeaponShot& shot)
+        {
+            const double total = std::max(0.0, shot.spreadDegrees);
+            const double firing = std::clamp(shot.firingDegrees, 0.0, total);
+            return {tick, total - firing, firing};
+        }
     };
     std::vector<ErrorSample> shootingErrors;
 

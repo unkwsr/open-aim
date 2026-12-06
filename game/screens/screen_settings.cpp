@@ -729,6 +729,8 @@ void PlayerScreens::update_settings()
         body += "</div></div>";
         body += toggle_row("vid-network-rtt", "", "Network RTT", menus_.settings_.show_network_rtt);
         body += toggle_row("vid-packet-loss", "", "Packet loss", menus_.settings_.show_packet_loss);
+        video_choices("Shooting error graph", "vid-shot-graph", int(menus_.settings_.shot_graph),
+                      std::array{"Off", "Graph", "Graph + numbers"}, std::array{0, 1, 2});
     } else if (active_tab == 4) {
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Audio"));
         const int master_pct = int(std::lround(menus_.settings_.volume * 100.0f));
@@ -858,6 +860,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     const std::string field = element->GetAttribute<Rml::String>("field", {});
     auto& s = menus_.settings_;
 
+    if (action == "vid-shot-graph" && index >= 0 && index < int(shot_graph_mode_names.size())) {
+        s.shot_graph = static_cast<ShotGraphMode>(index);
+        menus_.save();
+        return true;
+    }
     if (action == "tracer-expand") {
         tracer_controls_open_ = !tracer_controls_open_;
         return true;

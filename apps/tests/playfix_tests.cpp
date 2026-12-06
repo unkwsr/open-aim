@@ -600,3 +600,24 @@ TEST_CASE("Advanced tracer styles, cadence and fade")
     CHECK(segment.tail == doctest::Approx(8));
     CHECK(segment.opacity == doctest::Approx(.25));
 }
+
+TEST_CASE("Shooting error graph keeps the latest 30 shots and steps the scale")
+{
+    ShotErrorGraph graph;
+    CHECK(graph.scale() == .25);
+    WeaponShot shot;
+    shot.spreadDegrees = 11;
+    shot.firingDegrees = 5;
+    for (std::uint64_t tick = 0; tick < 35; ++tick)
+        graph.push(ShotErrorGraph::Sample::from_shot(tick, shot));
+    REQUIRE(graph.count == 30);
+    CHECK(graph.at(0).tick == 5);
+    CHECK(graph.at(29).tick == 34);
+    CHECK(graph.at(29).movement == 6);
+    CHECK(graph.scale() == 12);
+    shot.spreadDegrees = 46;
+    graph.push(ShotErrorGraph::Sample::from_shot(35, shot));
+    CHECK(graph.scale() == 60);
+    shot.spreadDegrees = 0;
+    CHECK(ShotErrorGraph::Sample::from_shot(36, shot).firing == 0);
+}

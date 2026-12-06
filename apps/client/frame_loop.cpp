@@ -1878,6 +1878,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
+            if ((drill && !drill->result().complete) || (online && frame.room_ready && !p.combat_report))
+                frame.ingame_hud.shot_graph_mode = menus->settings().shot_graph;
             {
                 const auto& binds = menus->settings().binds;
                 const auto slot_for = [&](std::string_view wid) -> int {

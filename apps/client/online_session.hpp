@@ -162,6 +162,7 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     DrillShotEffects shot_effects_;
+    ShotErrorGraph shot_errors_;
     av::net::SlotSkins tracer_skins_;
     CombatParticipantReport combat_participant_;
     std::optional<av::net::KillEvent> death_kill_;

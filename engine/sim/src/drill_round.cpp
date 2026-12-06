@@ -499,8 +499,8 @@ struct DrillRound::State {
     void player_shot(const WeaponShot& shot)
     {
         ++result.shots;
-        result.shootingErrors.push_back({static_cast<std::uint64_t>(tick),
-                                        gun.movementError, shot.firingDegrees});
+        result.shootingErrors.push_back(DrillResult::ErrorSample::from_shot(
+            static_cast<std::uint64_t>(tick), shot));
         resolved = resolve_weapon_shot(projectiles, weapons, *weapon, shot, targets);
         const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
         for (const auto& pellet : resolved.pellets) {

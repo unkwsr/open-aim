@@ -835,6 +835,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             desired_slot_.reset();
             crouch_last_pressed_ = crouch_toggled_ = false;
             shot_effects_.clear();
+            shot_errors_ = {};
             predicted_ids_ = {};
             enemy_audio_ids_ = {};
             hit_audio_shot_ = 0;
@@ -925,6 +926,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         if (predicted_shot_) {
             fired = true;
             ++shots_;
+            shot_errors_.push(av::sim::DrillResult::ErrorSample::from_shot(tick_, *predicted_shot_));
             const auto& state = client_.predicted().movement;
             const auto resolved = av::sim::resolve_weapon_shot(connection_.terrain->projectiles,
                 weapons_, loadout_.weapon(), *predicted_shot_, {});
@@ -1249,6 +1251,7 @@ SessionPresentation OnlineSession::presentation(
     out.kills = kills_;
     out.damage_angle = shot_effects_.damage_angle(camera, seconds());
     auto& h = out.hud;
+    h.shot_errors = shot_errors_;
     h.map_id = map();
     h.player_x = camera.eye[0];
     h.player_z = camera.eye[2];

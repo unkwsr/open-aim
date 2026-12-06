@@ -10,6 +10,8 @@
 namespace aimval {
 
 enum class HeadshotEffect { flash, blood };
+enum class ShotGraphMode { off, graph, numbers };
+inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers"};
 
 [[nodiscard]] inline constexpr HeadshotEffect parse_headshot_effect(std::string_view value) noexcept
 {
@@ -33,6 +35,7 @@ struct PlayerSettings {
     int reflex{1};
     bool show_network_rtt{true};
     bool show_packet_loss{false};
+    ShotGraphMode shot_graph{ShotGraphMode::off};
     int network_buffering{0}; // 0 = Minimum (1 tick), 1 = Moderate (2 ticks), 2 = Maximum (4 ticks).
     int anti_aliasing{};
     int anisotropic_filtering{1};

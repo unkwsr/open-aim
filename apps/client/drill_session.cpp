@@ -854,6 +854,9 @@ SessionPresentation DrillSession::presentation() const
         out.combat_report = combat_report_;
     }
     auto& h = out.hud;
+    const auto errors = std::span(result().shootingErrors);
+    for (const auto& shot : errors.last(std::min(errors.size(), ShotErrorGraph::capacity)))
+        h.shot_errors.push(shot);
     const auto& r = round();
     const auto& p = r.player();
     const auto& av = r.abilities();
