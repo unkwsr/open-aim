@@ -27,7 +27,7 @@ namespace av::melee {
     if (id.starts_with("champions-2024-blade")) {
         return "champions-2024-blade.motions";
     }
-    if (id.starts_with("kuronami")) {
+    if (id == "kuronami" || id == "kuronami-jettview") {
         return "kuronami.motions";
     }
     if (id.starts_with("soulstrife")) {
