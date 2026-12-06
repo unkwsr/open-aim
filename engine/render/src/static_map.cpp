@@ -102,9 +102,17 @@ public:
         desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
         ComPtr<ID3D11Texture2D> decoded;
         require(device_->CreateTexture2D(&desc, nullptr, &decoded), "Create decoded small texture");
-        const DXGI_FORMAT source = texture.format == F::bc7 ? DXGI_FORMAT_BC7_UNORM :
-            texture.format == F::bc5 ? DXGI_FORMAT_BC5_UNORM : DXGI_FORMAT_BC4_UNORM;
-        const UINT block = texture.format == F::bc4 ? 8 : 16;
+        DXGI_FORMAT source = DXGI_FORMAT_UNKNOWN;
+        switch (texture.format) {
+        case F::bc1: source = DXGI_FORMAT_BC1_UNORM; break;
+        case F::bc3: source = DXGI_FORMAT_BC3_UNORM; break;
+        case F::bc4: source = DXGI_FORMAT_BC4_UNORM; break;
+        case F::bc5: source = DXGI_FORMAT_BC5_UNORM; break;
+        case F::bc7: source = DXGI_FORMAT_BC7_UNORM; break;
+        case F::rgba8:
+            throw std::runtime_error("SmallDecoder expects a block-compressed texture format");
+        }
+        const UINT block = (texture.format == F::bc1 || texture.format == F::bc4) ? 8 : 16;
         context_->IASetInputLayout(nullptr);
         context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context_->VSSetShader(vertex_, nullptr, 0);
@@ -183,6 +191,8 @@ ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Text
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     switch (texture.format) {
     case F::rgba8: desc.Format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : color_format; break;
+    case F::bc1: desc.Format = srgb ? DXGI_FORMAT_BC1_UNORM_SRGB : DXGI_FORMAT_BC1_UNORM; break;
+    case F::bc3: desc.Format = srgb ? DXGI_FORMAT_BC3_UNORM_SRGB : DXGI_FORMAT_BC3_UNORM; break;
     case F::bc7: desc.Format = srgb ? DXGI_FORMAT_BC7_UNORM_SRGB : DXGI_FORMAT_BC7_UNORM; break;
     case F::bc5: desc.Format = DXGI_FORMAT_BC5_UNORM; break;
     case F::bc4: desc.Format = DXGI_FORMAT_BC4_UNORM; break;
@@ -190,7 +200,8 @@ ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Text
     std::vector<D3D11_SUBRESOURCE_DATA> data;
     for (const auto& mip : texture.mips) {
         const UINT pitch = texture.format == F::rgba8 ? mip.width * 4 :
-            ((mip.width + 3) / 4) * (texture.format == F::bc4 ? 8 : 16);
+            ((mip.width + 3) / 4) *
+                ((texture.format == F::bc1 || texture.format == F::bc4) ? 8 : 16);
         data.push_back({mip.bytes.data(), pitch, 0});
     }
     ComPtr<ID3D11Texture2D> resource;

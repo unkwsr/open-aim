@@ -48,6 +48,14 @@
     "weapon": "vandal"
   },
   {
+    "id": "a17a008000000120",
+    "file": "aim-rush-boxyard.json",
+    "name": "Aim Rush - Boxyard",
+    "map": "",
+    "type": "basic",
+    "weapon": "vandal"
+  },
+  {
     "id": "8bc169307d5a99cd",
     "file": "ascent-a-main-attack-pre-aim-easy.json",
     "name": "Easy-Ascent - A Main attack, pre-aim",

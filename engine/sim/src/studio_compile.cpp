@@ -216,8 +216,11 @@ bool dark_arena(const json& drill)
     return text(drill, "arenaTheme", "charcoal") != "light";
 }
 
-json palette_color(const json& drill, std::string_view key)
+std::optional<std::string> custom_arena_color(const json& drill, std::string_view key)
 {
+    if (key != "floor" && key != "wall" && key != "seam" && key != "target") {
+        return std::nullopt;
+    }
     if (drill.contains("arenaColors") && drill["arenaColors"].is_object()) {
         const auto custom = text(drill["arenaColors"], key);
         if (custom.size() == 7 && custom.front() == '#'
@@ -225,6 +228,14 @@ json palette_color(const json& drill, std::string_view key)
                 [](unsigned char ch) { return std::isxdigit(ch) != 0; })) {
             return to_lower(custom);
         }
+    }
+    return std::nullopt;
+}
+
+json palette_color(const json& drill, std::string_view key)
+{
+    if (const auto custom = custom_arena_color(drill, key)) {
+        return *custom;
     }
     if (key == "sky") {
         return dark_arena(drill) ? json("#14171c") : json("#c1c5cb");
@@ -248,6 +259,10 @@ std::string arena_color(const json& drill, std::string_view key)
 
 std::string arena_surface(const json& drill)
 {
+    // Port: app/studio/arena.js line 37 @91eb5be.
+    if (text(drill, "floorSurface") == "crates") {
+        return "crates";
+    }
     if (text(drill, "floorSurface") == "industrial") {
         return "industrial";
     }
@@ -260,6 +275,7 @@ std::string arena_surface(const json& drill)
 
 json surface_for(const json& drill, const json* item, bool floor)
 {
+    // Port: app/studio/arena.js lines 42-63 @91eb5be.
     const std::string inherited =
         text(drill, floor ? "floorSurface" : "wallSurface", arena_surface(drill));
     std::string selected = inherited;
@@ -270,6 +286,9 @@ json surface_for(const json& drill, const json* item, bool floor)
         selected = arena_surface(drill);
     }
     const bool industrial = selected == "industrial";
+    const bool crates = selected == "crates";
+    const bool surface_floor = floor && (!crates || !item);
+    const bool crate_wall = !surface_floor && !item;
     std::string custom_color;
     if (item) {
         const auto color = text(*item, "surfaceColor");
@@ -279,20 +298,33 @@ json surface_for(const json& drill, const json* item, bool floor)
             custom_color = color;
         }
     }
-    const double fallback_scale = floor ? 2.4 : 1.2;
     const auto scale_key = floor ? "floorTileScale" : "wallTileScale";
-    (void)fallback_scale;
-    const std::string color = !custom_color.empty()
-        ? custom_color
-        : (industrial ? (floor ? "#343d42" : "#48606d")
-                      : arena_color(drill, floor ? "floor" : "wall"));
+    const auto own = custom_arena_color(drill, surface_floor ? "floor" : "wall");
+    const std::string theme_color = own
+        ? *own
+        : (crates ? (surface_floor ? "#8f8d82" : (crate_wall ? "#4f5151" : "#b96508"))
+                  : (industrial ? (floor ? "#343d42" : "#48606d")
+                                : arena_color(drill, floor ? "floor" : "wall")));
+    const std::string color = !custom_color.empty() ? custom_color : theme_color;
     json result{{"color", color}};
     if (selected != "plain") {
         result["surface"] = "tile";
-        result["surfaceStyle"] =
-            industrial ? (floor ? "industrial-grid" : "industrial") : "squares";
-        result["surfaceScale"] = clamp(string_scale(drill, item, scale_key), 0.25, 8.0);
-        result["surfaceSeam"] = arena_color(drill, "seam");
+        result["surfaceStyle"] = crates
+            ? (surface_floor ? "crates-floor" : (crate_wall ? "crates-wall" : "crates"))
+            : (industrial ? (floor ? "industrial-grid" : "industrial") : "squares");
+        if (item && item->contains("surfaceScale") && (*item)["surfaceScale"].is_number()) {
+            result["surfaceScale"] = clamp((*item)["surfaceScale"].get<double>(), 0.25, 8.0);
+        } else if (crates) {
+            result["surfaceScale"] = surface_floor ? 2.4 : (crate_wall ? 3.2512 : 1.6256);
+        } else {
+            result["surfaceScale"] = clamp(string_scale(drill, item, scale_key), 0.25, 8.0);
+        }
+        if (crates) {
+            const auto seam = custom_arena_color(drill, "seam");
+            result["surfaceSeam"] = seam ? *seam : (surface_floor ? "#aba89b" : "#b8b8ad");
+        } else {
+            result["surfaceSeam"] = arena_color(drill, "seam");
+        }
     }
     return result;
 }

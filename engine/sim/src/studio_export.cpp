@@ -3,6 +3,7 @@
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <ctime>
 #include <map>
@@ -633,7 +634,59 @@ StudioDrill import_drill_impl(const DrillFile& file)
         drill["createTime"] = file.item.createTime;
     }
     if (file.doc.environment.studioArenaSize) {
-        drill["arenaSize"] = *file.doc.environment.studioArenaSize / 2.0;
+        drill["arenaSize"] = *file.doc.environment.studioArenaSize;
+    }
+    if (!file.doc.environment.map) {
+        const auto block_surface = [](const SceneBlock& block) -> std::string {
+            if (block.surfaceStyle && block.surfaceStyle->starts_with("crates")) {
+                return "crates";
+            }
+            if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
+                return "industrial";
+            }
+            if (block.surface) {
+                return *block.surface == "plain" ? "plain" : "tile";
+            }
+            return "plain";
+        };
+        const SceneBlock* ground = nullptr;
+        const SceneBlock* wall = nullptr;
+        for (const auto& block : file.doc.blocks) {
+            if (block.id == "ground") {
+                ground = &block;
+            } else if (!wall && block.id.starts_with("arena-")) {
+                wall = &block;
+            }
+        }
+        if (ground) {
+            const double x0 = ground->position.x - ground->size.x / 2.0;
+            const double x1 = ground->position.x + ground->size.x / 2.0;
+            const double z0 = ground->position.z - ground->size.z / 2.0;
+            const double z1 = ground->position.z + ground->size.z / 2.0;
+            if (std::abs(x0 + x1) > 1e-6 || std::abs(z0 + z1) > 1e-6
+                || std::abs(ground->size.x - ground->size.z) > 1e-6) {
+                drill["arena"] = json{{"x0", x0}, {"x1", x1}, {"z0", z0}, {"z1", z1}};
+            } else {
+                drill["arenaSize"] = ground->size.x;
+            }
+            drill["floorSurface"] = block_surface(*ground);
+            if (ground->surfaceScale) {
+                drill["floorTileScale"] = *ground->surfaceScale;
+            }
+        }
+        if (wall) {
+            drill["arenaWallHeight"] = wall->size.y;
+            const auto wall_surf = block_surface(*wall);
+            drill["wallSurface"] = wall_surf;
+            if (wall->surfaceScale && wall_surf != "crates") {
+                drill["wallTileScale"] = *wall->surfaceScale;
+            }
+        }
+        const auto& sky = file.doc.environment.skyColor;
+        if (sky == "#c1c5cb" || sky == "#a4bac4"
+            || (ground && (ground->color == "#c6c8cc" || ground->surfaceStyle == "crates-floor"))) {
+            drill["arenaTheme"] = "light";
+        }
     }
     drill["start"] = json{{"x", file.doc.playerSpawn.position.x},
         {"y", file.doc.playerSpawn.position.y}, {"z", file.doc.playerSpawn.position.z},
@@ -697,7 +750,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
     // industrial tile style survive a re-export; without this an industrial
     // #48606d block came back as the default #202024 wall color.
     const auto keep_surface = [](const SceneBlock& block, json& item) {
-        if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
+        if (block.surfaceStyle && block.surfaceStyle->starts_with("crates")) {
+            item["surface"] = "crates";
+        } else if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
             item["surface"] = "industrial";
         } else if (block.surface) {
             item["surface"] = *block.surface == "plain" ? "plain" : "tile";
