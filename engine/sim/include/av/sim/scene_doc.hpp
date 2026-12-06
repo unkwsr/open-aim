@@ -296,8 +296,8 @@ struct StrafeBehavior {
     nlohmann::json extras = nlohmann::json::object();
 };
 
-// replay: a recorded run. frames hold six numbers per sample (x, y, z and three
-// more), smokes hold four numbers per smoke (seconds, x, y, z).
+// replay: a recorded run or live mirror behavior. frames hold six numbers per
+// sample (x, y, z and three more), smokes hold four numbers per smoke (seconds, x, y, z).
 struct ReplayBehavior {
     double hz = 0.0;
     std::string playback; // "loop", "pingpong" or "once"
@@ -308,6 +308,17 @@ struct ReplayBehavior {
     std::optional<double> delay;
     std::vector<double> frames;
     std::vector<double> smokes;
+    std::optional<int> live;
+    std::optional<double> tx;
+    std::optional<double> tz;
+    std::optional<double> side;
+    std::optional<double> depth;
+    std::optional<double> lag;
+    std::optional<double> reach;
+    std::optional<double> maxSpeed;
+    std::vector<double> solids; // [cx, cz, halfX, halfZ, cos, sin, ...]
+    std::vector<double> bounds; // [x0, x1, z0, z1]
+    std::optional<std::string> gridKey;
     nlohmann::json extras = nlohmann::json::object();
 };
 
@@ -362,6 +373,8 @@ struct SceneActor {
     std::optional<double> health;
     std::optional<double> armor;
     std::optional<bool> hitSlow;
+    std::optional<double> leaveAfter;
+    std::optional<bool> dotBody;
     std::optional<ActorStudioCrouch> studioCrouch;
     std::vector<Behavior> behaviors;
     nlohmann::json extras = nlohmann::json::object();
@@ -385,6 +398,8 @@ struct SceneRules {
     std::optional<std::string> playerDeath; // "endRound"
     std::optional<SpawnerPick> spawnerPick;
     std::optional<bool> healOnKill;
+    std::optional<bool> shieldOnKill;
+    std::optional<double> shieldAmount;
     std::optional<bool> limitedAmmo;
     std::optional<SceneMoment> moment;
     std::optional<std::string> agent; // "jett", "neon" or "chamber" scene override.

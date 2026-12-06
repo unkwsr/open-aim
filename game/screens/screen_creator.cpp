@@ -62,7 +62,10 @@ std::string letter_for(const json& item)
 {
     const auto kind = item.value("kind", std::string());
     if (kind == "bot") {
-        return item.value("form", std::string()) == "dot" ? "D" : "H";
+        if (item.value("form", std::string()) == "dot") {
+            return "D";
+        }
+        return item.value("move", std::string()) == "mirror" ? "M" : "H";
     }
     if (kind == "targets") {
         return "T";
@@ -440,6 +443,28 @@ std::string PlayerScreens::creator_props_markup()
         "<input class='text' type='text' field='creator:atOnce' value='{}'/></div>",
         number_text(round.value("time", 60.0)), PlayerScreens::markup(round.value("weapon", std::string("vandal"))),
         number_text(round.value("gap", 1.0)), static_cast<int>(round.value("atOnce", 1.0)));
+    const bool heal_on = round.value("heal", false);
+    const bool shield_on = round.contains("shield") && round["shield"].is_boolean()
+        ? round["shield"].get<bool>()
+        : heal_on;
+    markup += std::format(
+        "<div class='creator-prop-actions'>"
+        "<button action='creator-round-heal' class='es-control {}'>Refill HP when I kill a bot</button>"
+        "<button action='creator-round-shield' class='es-control {}'>Refill shield when I kill a bot</button>"
+        "</div>",
+        heal_on ? "es-red-wash" : "", shield_on ? "es-red-wash" : "");
+    if (heal_on) {
+        markup += std::format(
+            "<div class='creator-field'><label>HP per kill</label>"
+            "<input class='text' type='text' field='creator:healHp' value='{}'/></div>",
+            number_text(round.value("healHp", 100.0)));
+    }
+    if (shield_on) {
+        markup += std::format(
+            "<div class='creator-field'><label>Shield per kill</label>"
+            "<input class='text' type='text' field='creator:shieldAmt' value='{}'/></div>",
+            number_text(round.value("shieldAmt", 50.0)));
+    }
     if (order == "waves") {
         markup += "<div class='creator-prop-actions'>"
                   "<button action='creator-wave-add' class='es-control'>Add to wave A</button>"
@@ -479,16 +504,48 @@ std::string PlayerScreens::creator_props_markup()
         markup += field("Height", "height", item.value("height", 2.5));
         markup += field("Count", "count", item.value("count", 1.0));
     } else if (item.value("kind", std::string()) == "bot") {
-        markup += field("HP", "hp", item.value("hp", 150.0));
-        markup += field("Comes back", "backAfter", item.value("backAfter", 1.5));
-        markup += field("Wait", "wait", item.value("wait", 1.2));
-        markup += field("Width", "width", item.value("width", 3.0));
-        markup += std::format(
-            "<div class='creator-prop-actions'>"
-            "<button action='creator-move-here' class='es-control'>Move to cursor</button>"
-            "<button action='creator-trigger' class='es-control'>Trigger line</button>"
-            "<button action='creator-run-import' class='es-control'>Import run</button>"
-            "</div>");
+        if (av::sim::is_dot(item)) {
+            markup += field("HP", "dotHp", item.value("dotHp", 1.0));
+            markup += field("Leaves after", "leaveAfter", item.value("leaveAfter", 0.0));
+            markup += field("Width", "width", item.value("width", 2.0));
+            markup +=
+                "<div class='creator-prop-actions'>"
+                "<button action='creator-move-here' class='es-control'>Move to cursor</button>"
+                "<button action='creator-trigger' class='es-control'>Trigger line</button>"
+                "</div>";
+        } else {
+            markup += field("HP", "hp", item.value("hp", 150.0));
+            markup += field("Comes back", "backAfter", item.value("backAfter", 1.5));
+            markup += field("Leaves after", "leaveAfter", item.value("leaveAfter", 0.0));
+            if (item.value("move", std::string()) == "mirror") {
+                const bool flip = item.value("mirrorSide", std::string("same")) == "flip";
+                const bool away = item.value("mirrorDepth", std::string("toward")) == "away";
+                markup += std::format(
+                    "<div class='creator-field'><label>Left and right</label></div>"
+                    "<div class='creator-prop-actions'>"
+                    "<button action='creator-mirror-side' side='same' class='es-control {}'>Same as you</button>"
+                    "<button action='creator-mirror-side' side='flip' class='es-control {}'>Flipped</button>"
+                    "</div>"
+                    "<div class='creator-field'><label>Forward and back</label></div>"
+                    "<div class='creator-prop-actions'>"
+                    "<button action='creator-mirror-depth' depth='toward' class='es-control {}'>Comes to you</button>"
+                    "<button action='creator-mirror-depth' depth='away' class='es-control {}'>Backs off</button>"
+                    "</div>",
+                    flip ? "" : "es-red-wash", flip ? "es-red-wash" : "",
+                    away ? "" : "es-red-wash", away ? "es-red-wash" : "");
+                markup += field("Delay", "mirrorDelay", item.value("mirrorDelay", 0.0));
+                markup += field("Distance", "mirrorReach", item.value("mirrorReach", 1.0));
+            } else {
+                markup += field("Wait", "wait", item.value("wait", 1.2));
+                markup += field("Width", "width", item.value("width", 3.0));
+            }
+            markup += std::format(
+                "<div class='creator-prop-actions'>"
+                "<button action='creator-move-here' class='es-control'>Move to cursor</button>"
+                "<button action='creator-trigger' class='es-control'>Trigger line</button>"
+                "<button action='creator-run-import' class='es-control'>Import run</button>"
+                "</div>");
+        }
     } else if (item.value("kind", std::string()) == "smoke") {
         markup += field("Height", "height", item.value("height", 0.0));
         markup += field("Life", "life", item.value("life", 0.0));
@@ -553,7 +610,8 @@ void PlayerScreens::update_creator()
     std::string adds;
     for (const auto& [action, label] : std::vector<std::pair<const char*, const char*>>{
              {"holder", "Holder"}, {"strafe", "Strafer"}, {"peek", "Peeker"},
-             {"cross", "Runner"}, {"patrol", "Rusher"}, {"copycat", "Copycat"}}) {
+             {"cross", "Runner"}, {"patrol", "Rusher"}, {"copycat", "Copycat"},
+             {"mirror", "Mirror"}}) {
         adds += std::format("<button action='creator-add-bot' move='{}' class='es-control'>{}</button>",
             action, label);
     }
@@ -648,6 +706,17 @@ bool PlayerScreens::handle_creator_field(const std::string& field, const std::st
         creator_["round"]["atOnce"] = std::max(1.0, std::round(value));
         return true;
     }
+    if (key == "healHp") {
+        creator_["round"]["healHp"] = std::clamp(std::round(value), 10.0, 100.0);
+        return true;
+    }
+    if (key == "shieldAmt") {
+        if (!creator_["round"].contains("shield") || !creator_["round"]["shield"].is_boolean()) {
+            creator_["round"]["shield"] = creator_["round"].value("heal", false);
+        }
+        creator_["round"]["shieldAmt"] = std::clamp(std::round(value), 5.0, 50.0);
+        return true;
+    }
     if (key == "start-x") {
         creator_["start"]["x"] = value;
         return true;
@@ -661,7 +730,17 @@ bool PlayerScreens::handle_creator_field(const std::string& field, const std::st
         return false;
     }
     auto& item = creator_["items"][creator_selected_];
-    item[key] = value;
+    if (key == "hp" || key == "dotHp") {
+        item[key] = std::clamp(std::round(value), 1.0, 1000.0);
+    } else if (key == "leaveAfter") {
+        item[key] = std::clamp(value, 0.0, 30.0);
+    } else if (key == "mirrorDelay") {
+        item[key] = std::clamp(value, 0.0, 1.0);
+    } else if (key == "mirrorReach") {
+        item[key] = std::clamp(value, 0.5, 2.0);
+    } else {
+        item[key] = value;
+    }
     return true;
 }
 
@@ -772,6 +851,30 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
         creator_["round"]["order"] = "random";
     } else if (action == "creator-order-waves") {
         creator_ensure_wave();
+    } else if (action == "creator-round-heal") {
+        auto& round = creator_["round"];
+        if (!round.contains("shield") || !round["shield"].is_boolean()) {
+            round["shield"] = round.value("heal", false);
+        }
+        round["heal"] = !round.value("heal", false);
+    } else if (action == "creator-round-shield") {
+        auto& round = creator_["round"];
+        const bool cur = round.contains("shield") && round["shield"].is_boolean()
+            ? round["shield"].get<bool>()
+            : round.value("heal", false);
+        round["shield"] = !cur;
+    } else if (action == "creator-mirror-side") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto side = element->GetAttribute<Rml::String>("side", "same");
+            creator_["items"][creator_selected_]["mirrorSide"] = side == "flip" ? "flip" : "same";
+        }
+    } else if (action == "creator-mirror-depth") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto depth = element->GetAttribute<Rml::String>("depth", "toward");
+            creator_["items"][creator_selected_]["mirrorDepth"] = depth == "away" ? "away" : "toward";
+        }
     } else if (action == "creator-wave-add") {
         creator_ensure_wave();
         if (creator_selected_ >= 0

@@ -52,6 +52,9 @@ std::string move_short(std::string_view move)
     if (move == "copycat") {
         return "Copycat";
     }
+    if (move == "mirror") {
+        return "Mirror";
+    }
     return "Bot";
 }
 
@@ -210,7 +213,11 @@ StudioDrill new_bot(std::string_view move, const ScenePoint& at)
         {"replaySpeed", 1},
         {"mirror", false},
         {"randomStart", false},
-        {"fireWhen", "mine"}};
+        {"fireWhen", "mine"},
+        {"mirrorSide", "same"},
+        {"mirrorDepth", "toward"},
+        {"mirrorDelay", 0},
+        {"mirrorReach", 1}};
     if (move == "peek") {
         bot["route"] = json::array({json{{"x", at.x - 2}, {"y", at.y}, {"z", at.z}, {"wait", 0}},
             json{{"x", at.x}, {"y", at.y}, {"z", at.z}, {"wait", 1.2}}});
@@ -241,6 +248,7 @@ StudioDrill new_dot(const ScenePoint& at)
     bot["shoots"] = "off";
     bot["width"] = 2;
     bot["wall"] = nullptr;
+    bot["dotHp"] = 150;
     return bot;
 }
 
@@ -345,7 +353,7 @@ void normalize(StudioDrill& drill)
         "coverWait", "flash", "unpredictable", "hitSlow", "jump", "jumpHeight", "jumpMin",
         "jumpMax", "crouchRandom", "crouchStill", "crouchMin", "crouchMax", "crouchGapMin",
         "crouchGapMax", "track", "playback", "replaySpeed", "mirror", "randomStart", "fireWhen",
-        "trigger"};
+        "trigger", "mirrorSide", "mirrorDepth", "mirrorDelay", "mirrorReach"};
     for (auto& item : drill["items"]) {
         if (studio_detail::text(item, "kind") != "bot") {
             continue;

@@ -657,12 +657,23 @@ StudioDrill import_drill_impl(const DrillFile& file)
     if (file.doc.rules.moment && file.doc.rules.moment->parSeconds) {
         round["par"] = *file.doc.rules.moment->parSeconds;
     }
+    bool partial_heal = false;
     if (file.doc.rules.healOnKill.value_or(false)) {
         round["heal"] = true;
         if (const auto amount = file.doc.rules.extras.find("healAmount");
             amount != file.doc.rules.extras.end() && amount->is_number()) {
-            round["healHp"] = amount->get<double>();
+            const double ha = amount->get<double>();
+            round["healHp"] = ha;
+            partial_heal = ha > 0.0 && ha < 100.0;
         }
+    }
+    if (file.doc.rules.shieldOnKill.has_value()) {
+        round["shield"] = *file.doc.rules.shieldOnKill;
+        if (*file.doc.rules.shieldOnKill && file.doc.rules.shieldAmount.has_value()) {
+            round["shieldAmt"] = *file.doc.rules.shieldAmount;
+        }
+    } else if (file.doc.rules.healOnKill.value_or(false)) {
+        round["shield"] = !partial_heal;
     }
     if (file.doc.extras.contains("dispatchers") && file.doc.extras["dispatchers"].is_array()
         && !file.doc.extras["dispatchers"].empty()) {
@@ -788,6 +799,12 @@ StudioDrill import_drill_impl(const DrillFile& file)
             move = "patrol";
         } else if (actor.name.starts_with("Copycat")) {
             move = "copycat";
+        } else if (actor.name.starts_with("Mirror")) {
+            move = "mirror";
+        } else if (const auto* replay = behavior_named(actor, "replay")) {
+            if (const auto* data = replay->as<ReplayBehavior>(); data && data->live == 1) {
+                move = "mirror";
+            }
         }
         json bot = dot ? new_dot(ScenePoint{at.value("x", 0.0), at.value("y", 0.0), at.value("z", 0.0)})
                        : new_bot(move, ScenePoint{at.value("x", 0.0), at.value("y", 0.0),
@@ -795,7 +812,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
         bot["look"] = actor.body.look.value_or("phoenix");
         bot["weapon"] = actor.body.weapon.value_or("");
         bot["crouch"] = actor.body.motion == "crouch";
-        bot["hp"] = actor.health.value_or(150.0);
+        if (dot) {
+            bot["dotHp"] = actor.health.value_or(1.0);
+        } else {
+            bot["hp"] = actor.health.value_or(150.0);
+        }
+        if (actor.leaveAfter && *actor.leaveAfter > 0.0) {
+            bot["leaveAfter"] = *actor.leaveAfter;
+        }
         if (actor.hitSlow.value_or(false)) {
             bot["hitSlow"] = true;
         }
@@ -910,9 +934,22 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
             }
         }
-        // copycat track: reverse copycatFrames
+        // mirror or copycat replay behavior
         if (const auto* replay = behavior_named(actor, "replay")) {
-            if (const auto* data = replay->as<ReplayBehavior>()) {
+            if (const auto* data = replay->as<ReplayBehavior>(); data && data->live == 1) {
+                bot["mirrorSide"] = data->side.value_or(1.0) < 0.0 ? "flip" : "same";
+                bot["mirrorDepth"] = data->depth.value_or(-1.0) > 0.0 ? "away" : "toward";
+                bot["mirrorDelay"] = data->lag.value_or(0.0);
+                bot["mirrorReach"] = data->reach.value_or(1.0);
+                if (const auto* again = behavior_named(actor, "respawn")) {
+                    if (const auto* respawn = again->as<RespawnBehavior>()) {
+                        bot["back"] = respawn->respawns();
+                        if (respawn->respawns()) {
+                            bot["backAfter"] = respawn->delay.min;
+                        }
+                    }
+                }
+            } else if (const auto* data = replay->as<ReplayBehavior>()) {
                 const double bx = bot.value("x", 0.0);
                 const double by = bot.value("y", 0.0);
                 const double bz = bot.value("z", 0.0);
@@ -1199,6 +1236,12 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 move = "patrol";
             } else if (base->name.starts_with("Copycat")) {
                 move = "copycat";
+            } else if (base->name.starts_with("Mirror")) {
+                move = "mirror";
+            } else if (const auto* replay = behavior_named(*base, "replay")) {
+                if (const auto* data = replay->as<ReplayBehavior>(); data && data->live == 1) {
+                    move = "mirror";
+                }
             }
             json bot = make_bot(*base, route_at(dispatcher["routes"].front(), *base));
             // One spot per place the bot shows up. A peeker's two modes (strafe

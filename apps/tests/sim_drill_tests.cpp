@@ -757,3 +757,290 @@ TEST_CASE("Duel history adds D13 columns to a v1 table without losing rows")
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);
 }
+
+TEST_CASE("Mirror bot copies player movement with side, depth, delay, reach and solids")
+{
+    const test::DrillResources resources;
+    const auto run_mirror = [&](int side, int depth, double lag, double reach,
+                                std::optional<std::vector<double>> solids,
+                                double strafe, double forward, int steps) {
+        auto file = base_drill(10);
+        file.doc.rules.playerMovable = true;
+        file.doc.playerSpawn.position = {0, 0, 8};
+        file.doc.playerSpawn.yaw = 0;
+        auto actor = sphere_actor("mirror");
+        actor.body.shape = BodyShape::humanoid;
+        av::sim::ReplayBehavior replay;
+        replay.live = 1;
+        replay.tx = 0.0;
+        replay.tz = 1.0;
+        replay.side = side;
+        replay.depth = depth;
+        replay.lag = lag;
+        replay.reach = reach;
+        replay.maxSpeed = 14.0;
+        replay.solids = solids.value_or(std::vector<double>{});
+        replay.bounds = std::vector<double>{-20.0, 20.0, -20.0, 20.0};
+        actor.behaviors.push_back({av::sim::BehaviorKind::replay, replay});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -6}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 11});
+        DrillInput input;
+        input.movement.strafe = strafe;
+        input.movement.forward = forward;
+        for (int i = 0; i < steps; ++i) {
+            round.step(input);
+        }
+        REQUIRE(round.bots().size() == 1);
+        return std::pair{round.player().position, round.bots()[0].position};
+    };
+
+    // Player strafes right (+x): same side moves +x, flip moves -x.
+    const auto [playerSame, botSame] = run_mirror(1, -1, 0.0, 1.0, std::nullopt, 1.0, 0.0, 48);
+    CHECK(playerSame.x > 1.0);
+    CHECK(botSame.x == doctest::Approx(playerSame.x).epsilon(0.02));
+
+    const auto [playerFlip, botFlip] = run_mirror(-1, -1, 0.0, 1.0, std::nullopt, 1.0, 0.0, 48);
+    CHECK(botFlip.x == doctest::Approx(-playerFlip.x).epsilon(0.02));
+
+    // Reach 1.5 scales displacement, and delay 0.25 s (32 ticks) holds bot near origin at tick 30.
+    const auto [playerReach, botReach] = run_mirror(1, -1, 0.0, 1.5, std::nullopt, 1.0, 0.0, 48);
+    CHECK(botReach.x == doctest::Approx(playerReach.x * 1.5).epsilon(0.03));
+
+    const auto [playerEarly, botDelayed] = run_mirror(1, -1, 0.25, 1.0, std::nullopt, 1.0, 0.0, 30);
+    CHECK(playerEarly.x > 0.5);
+    CHECK(std::abs(botDelayed.x) < 0.01);
+
+    // Depth away vs toward when player walks forward (-z).
+    const auto [playerToward, botToward] = run_mirror(1, -1, 0.0, 1.0, std::nullopt, 0.0, 1.0, 48);
+    const auto [playerAway, botAway] = run_mirror(1, 1, 0.0, 1.0, std::nullopt, 0.0, 1.0, 48);
+    CHECK(playerToward.z < 8.0);
+    CHECK(botToward.z > -6.0);
+    CHECK(botAway.z < -6.0);
+
+    // Box solid at x = 1.0, z = -6.0 (halfW = 0.5, halfD = 2.0) blocks bot before x = 0.1 (radius 0.4).
+    const auto [playerBox, botBox] = run_mirror(
+        1, -1, 0.0, 1.0, std::vector<double>{1.0, -6.0, 0.5, 2.0, 1.0, 0.0}, 1.0, 0.0, 80);
+    CHECK(playerBox.x > 1.5);
+    CHECK(botBox.x <= 0.11);
+}
+
+TEST_CASE("Bots with leaveAfter expire at the exact timeout")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(10);
+    auto actor = sphere_actor("leaver");
+    actor.leaveAfter = 2.0;
+    RespawnBehavior never;
+    never.delay = {0, 0};
+    never.mode = "never";
+    actor.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 1.5, -8}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles, {.seed = 1});
+
+    // Spawner spawnDelay = 1/64 s = 2 ticks -> bornTick = 2.
+    while (round.tick() < 257) {
+        round.step({});
+    }
+    REQUIRE(round.bots().size() == 1);
+    CHECK(round.bots()[0].bornTick == 2);
+    CHECK(round.bots()[0].alive);
+    CHECK(round.bots()[0].visible);
+    CHECK(round.result().expired == 0);
+
+    round.step({}); // tick 258: (258 - 2) / 128 == 2.0 s -> expires.
+    CHECK_FALSE(round.bots()[0].alive);
+    CHECK_FALSE(round.bots()[0].visible);
+    CHECK(round.result().expired == 1);
+}
+
+TEST_CASE("High HP humanoid bot and dotBody sphere take exact hit counts")
+{
+    const test::DrillResources resources;
+    // Dot with dotBody = true centered at eye height (head zone) takes 40 body dmg instead of 160 head dmg.
+    {
+        auto file = base_drill(10);
+        auto dot = sphere_actor("dot");
+        dot.body.headSize = 0.2;
+        dot.body.radius = 0.2;
+        dot.health = 150;
+        dot.dotBody = true;
+        RespawnBehavior never;
+        never.delay = {0, 0};
+        never.mode = "never";
+        dot.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(dot);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                      resources.weapons, world.collision, world.projectiles);
+        const auto eye = probe.pose().eye;
+        file.doc.spawners.push_back(fixed_spawner("only", dot, {eye.x, eye.y, eye.z - 8}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 7});
+
+        auto shoot_once = [&]() {
+            DrillInput in;
+            in.fire = true;
+            round.step(in);
+            const auto shotHits = std::vector<av::sim::DrillHit>(round.hits().begin(), round.hits().end());
+            for (int i = 0; i < 40; ++i) {
+                round.step({});
+            }
+            return shotHits;
+        };
+        round.step({});
+        round.step({});
+        REQUIRE(round.bots().size() == 1);
+        const auto hit1 = shoot_once();
+        REQUIRE(hit1.size() == 1);
+        CHECK(hit1[0].damage == doctest::Approx(40.0));
+        CHECK(round.bots()[0].health == doctest::Approx(110.0));
+        CHECK(round.bots()[0].alive);
+
+        shoot_once();
+        shoot_once();
+        CHECK(round.bots()[0].health == doctest::Approx(30.0));
+        CHECK(round.bots()[0].alive);
+
+        shoot_once();
+        CHECK_FALSE(round.bots()[0].alive);
+        CHECK(round.result().kills == 1);
+    }
+
+    // Humanoid bot with 1000 HP survives 6 Vandal headshots (960 dmg) and dies on the 7th (1120 dmg).
+    {
+        auto file = base_drill(20);
+        auto tank = sphere_actor("tank");
+        tank.body.shape = BodyShape::humanoid;
+        tank.body.headSize = 1;
+        tank.health = 1000;
+        RespawnBehavior never;
+        never.delay = {0, 0};
+        never.mode = "never";
+        tank.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(tank);
+        // Compute exact pitch to aim at the humanoid head sphere center (shape[10]).
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        file.doc.spawners.push_back(fixed_spawner("only", tank, {0, 0, -8}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 7});
+        round.step({});
+        round.step({});
+        REQUIRE(round.bots().size() == 1);
+        DrillBodies::Shapes buffer;
+        const auto shapes = resources.bodies.place(tank.body, {round.bots()[0].position}, buffer);
+        const auto delta = shapes[10].center - round.pose().eye;
+        const double headPitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
+        const double headYaw = std::atan2(-delta.x, -delta.z);
+        for (int s = 0; s < 6; ++s) {
+            DrillInput in;
+            in.movement.view = {headYaw, headPitch};
+            in.fire = true;
+            round.step(in);
+            REQUIRE(round.hits().size() == 1);
+            CHECK(round.hits()[0].zone == av::sim::HitZone::head);
+            CHECK(round.hits()[0].damage == doctest::Approx(160.0));
+            for (int i = 0; i < 40; ++i) {
+                round.step({});
+            }
+        }
+        CHECK(round.bots()[0].health == doctest::Approx(40.0));
+        CHECK(round.bots()[0].alive);
+        CHECK(round.result().kills == 0);
+
+        DrillInput fin;
+        fin.movement.view = {headYaw, headPitch};
+        fin.fire = true;
+        round.step(fin);
+        CHECK_FALSE(round.bots()[0].alive);
+        CHECK(round.result().kills == 1);
+    }
+}
+
+TEST_CASE("Shield and heal kill refills follow refill-split-v1 rules")
+{
+    const test::DrillResources resources;
+    const auto run_refill = [&](std::optional<bool> healOnKill, double healAmount,
+                                std::optional<bool> shieldOnKill,
+                                std::optional<double> shieldAmount) {
+        auto file = base_drill(20);
+        file.doc.rules.healOnKill = healOnKill;
+        if (healAmount > 0) {
+            file.doc.rules.extras["healAmount"] = healAmount;
+        }
+        file.doc.rules.shieldOnKill = shieldOnKill;
+        file.doc.rules.shieldAmount = shieldAmount;
+
+        // One accurate shooter off to the side wounds the player once, then a sphere sits at aim center.
+        auto shooterActor = sphere_actor("shooter");
+        shooterActor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.05, 0.05};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 40;
+        shooterActor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(shooterActor);
+        auto spShooter = fixed_spawner("shooter", shooterActor, {6, 0, -6});
+        spShooter.faceTarget = true;
+        file.doc.spawners.push_back(spShooter);
+
+        auto targetActor = sphere_actor("target");
+        targetActor.body.headSize = 0.25;
+        targetActor.body.radius = 0.25;
+        targetActor.health = 100;
+        file.doc.actors.push_back(targetActor);
+
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                      resources.weapons, world.collision, world.projectiles);
+        const auto eye = probe.pose().eye;
+        file.doc.spawners.push_back(fixed_spawner("target", targetActor, {eye.x, eye.y, eye.z - 8}));
+
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        // Wait until shooter wounds us (armor < 50), then shoot target dead center.
+        while (!round.result().complete && round.armor().value_or(50.0) >= 50.0 && round.tick() < 400) {
+            round.step({});
+        }
+        const double hpBefore = round.health();
+        const double armorBefore = round.armor().value_or(0.0);
+        REQUIRE(armorBefore < 50.0);
+
+        DrillInput in;
+        in.fire = true;
+        round.step(in);
+        REQUIRE(round.result().kills == 1);
+        return std::tuple{hpBefore, armorBefore, round.health(), round.armor().value_or(0.0)};
+    };
+
+    // 1. shieldOnKill = true, shieldAmount = 15, healOnKill = false -> +15 armor, no HP heal.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(false, 0.0, true, 15.0);
+        CHECK(hp1 <= hp0 + 0.01);
+        CHECK(sh1 == doctest::Approx(std::min(50.0, sh0 + 15.0)));
+    }
+    // 2. Partial heal (healAmount = 25) without shieldOnKill -> +25 HP, no armor refill.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(true, 25.0, std::nullopt, std::nullopt);
+        CHECK(hp1 == doctest::Approx(std::min(100.0, hp0 + 25.0)));
+        CHECK(sh1 == doctest::Approx(sh0));
+    }
+    // 3. Legacy full heal (healOnKill = true, no shieldOnKill, no healAmount) -> full HP and full armor.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(true, 0.0, std::nullopt, std::nullopt);
+        CHECK(hp1 == doctest::Approx(100.0));
+        CHECK(sh1 == doctest::Approx(50.0));
+    }
+    // 4. shieldOnKill = true (full), healOnKill = false -> full armor, HP unchanged.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(false, 0.0, true, std::nullopt);
+        CHECK(hp1 <= hp0 + 0.01);
+        CHECK(sh1 == doctest::Approx(50.0));
+    }
+}
