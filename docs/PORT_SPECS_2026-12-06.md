@@ -121,3 +121,25 @@ Upstream: `app/studio/drill.js` lines 198, 209 to 260 (ranges, `isHunter2`, `hun
 6. Tests: round trip of both versions, `toHunter2` mapping per upstream, a Hunter in a box arena reaches its hold distance without passing through a box, v2 with chaos 0 repeats the same run twice, and the dotColor import.
 
 Acceptance: build passes, new tests pass, the Creator smoke run with one old and one new Hunter plays 300 frames.
+
+## S20: 1.5.0 weapon follow-ups
+
+Found while reviewing S10.
+
+1. ADS camera follow. The 1.5.0 weapon table (already extracted by S10) gives the Vandal and Phantom `hipFire.cam.adsFollowPitch` and `adsFollowYaw` 0.8. Upstream `BiMsX6Xn.js` (grep `adsFollowPitch`): while zoomed, the camera recoil follow uses `adsFollowPitch` and `adsFollowYaw` when present, else `followPitch` and `followYaw`. Port that into the AimVal camera recoil code and its weapon model loader. Test: zoomed camera recoil for the Vandal uses 0.8, hip fire is unchanged, a weapon without the fields is unchanged.
+2. Tour de Force ADS transition is 0.1 s in 1.5.0 (was 0.2). Confirm the sim reads it from the table and a test covers it.
+3. Duels: `data/rulesets/duels.json` leaves out Warden and Bandit because no third person weapon packs exist (`render_agent_tests.cpp` checks packs). Import `content/agents/weapon-warden.pack` and `weapon-bandit.pack` the way the other third person weapons were imported (find the importer path with grep `weapon-vandal`), then add both guns to Duels in upstream order.
+
+Acceptance: build passes, new tests pass, `render_agent_tests` passes with both guns in Duels.
+
+## S13: VALORANT Training lobby
+
+1.5.0 replaces the drill page with one lobby screen. Upstream: `app/match-lobby.js` (998 lines) and `app/match-lobby.css`, plus `app/site/local/training-arena-config.mjs`, `training-arena-style.mjs`, `app/site/local/loading/maps/*.cover.svg` and map banner art. Read the header comments of `match-lobby.js` first: left is the map banner and its drills, Change map opens the slanted map picker, right is a flat map of the picked drill (bots, your start) with one row for rank, bots, mirror and Start, plus tabs, per-drill weapon and tweaks, the hours played counter (`hours-played-v1`) and the Stats view.
+
+1. Find AimVal's current drill selection screen (`game/screens/player_screens.cpp` and its RmlUi documents) and rebuild it as the lobby, keeping every existing function (favorites, stats, scores, start) working.
+2. Port the lobby's behavior and data exactly: what each tab lists, map picker order, per-drill weapon and tweak choices and where they are stored, hours played (total, per day, per drill, rounds cut short not counted, 1800 s cap per round, seeded from saved runs the first time).
+3. Look: match upstream layout and labels, built from AimVal's existing RmlUi theme tokens and styles. Ryan's UI rules apply and win where upstream differs: no em or en dash, no label above a title, no helper sentence under a title, no hardcoded colors. List any upstream element you dropped for these rules.
+4. Leave a seam for Playlists: upstream shows Playlists as a map in the picker (`app/playlist.js`, S12). Add the picker entry only if S12 is in; otherwise leave a named hook.
+5. Tests for the data side (hours played math, tweak storage round trip, drill list per tab). Captures: lobby, map picker and Stats at 1920x1080 through the existing offscreen screen capture path (grep `--shot` and `screen` in `apps/client/main.cpp`), inspected by you before reporting.
+
+Acceptance: build passes, new tests pass, the three captures exist and show the screens, starting a drill from the lobby plays it.
