@@ -491,3 +491,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     font-size: 20px;
     font-weight: bold;
 }
+
+#playlist-result.hidden { display: none; }
+.playlist-result { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; margin-top: 16px; }
+.playlist-ring { width: 56px; height: 56px; border-radius: 28px; }

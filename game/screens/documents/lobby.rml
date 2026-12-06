@@ -61,6 +61,7 @@
             <div id="error" class="error-banner es-red-2"></div>
             <div class="ml-plan-area es-bg">
                 <img id="ml-plan-img" class="ml-plan-img"/>
+                <div id="playlist-stage" class="playlist-stage hidden"></div>
                 <div id="ml-gun-popup" class="ml-guns es-panel es-line es-red-top hidden"></div>
             </div>
 
@@ -83,6 +84,7 @@
                     </button>
                 </div>
             </div>
+            <div id="playlist-foot" class="ml-foot es-bg es-line hidden"></div>
         </div>
 
         <div id="ml-picker" class="ml-picker es-bg hidden">

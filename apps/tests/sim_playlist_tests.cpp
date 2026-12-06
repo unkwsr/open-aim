@@ -3,6 +3,7 @@
 #include "av/sim/playlist.hpp"
 
 #include <filesystem>
+#include <fstream>
 #include <random>
 
 TEST_CASE("Playlist storage, share codes and queue")
@@ -32,6 +33,15 @@ TEST_CASE("Playlist storage, share codes and queue")
     CHECK(queue.size() == 2);
     CHECK((queue[0] == playlist.items[0] || queue[0] == playlist.items[1]));
     CHECK(queue[0] != queue[1]);
+    std::size_t index = 0;
+    int round = 0;
+    CHECK(av::sim::playlist_advance(playlist.items, index, round));
+    CHECK(index == 0);
+    CHECK(round == 1);
+    CHECK(av::sim::playlist_advance(playlist.items, index, round));
+    CHECK(index == 1);
+    CHECK(round == 0);
+    CHECK_FALSE(av::sim::playlist_advance(playlist.items, index, round));
 
     av::sim::DrillHistory history(dir);
     av::sim::DrillResult run;
@@ -49,4 +59,17 @@ TEST_CASE("Playlist storage, share codes and queue")
     CHECK(av::sim::playlist_best(runs, {"abcd"}, false) == 400);
     CHECK(av::sim::playlist_best(runs, {"abcd"}, true) == 12);
     CHECK_FALSE(av::sim::playlist_best(runs, {"other"}, false).has_value());
+    const auto broken = dir / "broken.json";
+    std::ofstream(broken) << "not json";
+    CHECK_THROWS((void)av::sim::load_playlists(broken));
+}
+
+TEST_CASE("Playlist capture fixture")
+{
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "playlist-capture" / "AimVal";
+    av::sim::save_playlists(root / "es-playlists-v1.json", {
+        {"fixture1", "Warmup", {{"36afa3da2e3134c5", 2}, {"becafa3cd2560b03", 1}}, true, false},
+        {"fixture2", "Practice", {{"bcc026278b45c206", 3}}, false, true},
+    });
+    CHECK(av::sim::load_playlists(root / "es-playlists-v1.json").size() == 2);
 }

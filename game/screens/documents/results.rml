@@ -26,6 +26,7 @@
             <button id="btn-retry" action="retry" class="es-primary">Play again</button>
             <button id="btn-leave" action="leave" class="es-control">Drills</button>
         </div>
+        <div id="playlist-result" class="hidden"></div>
     </div>
 </body>
 </rml>

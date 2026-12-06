@@ -81,13 +81,17 @@ std::vector<Playlist> load_playlists(const std::filesystem::path& file)
     try {
         std::ifstream in(file, std::ios::binary);
         const auto all = json::parse(in);
-        if (!all.is_array()) return result;
+        if (!all.is_array()) throw std::runtime_error("Invalid playlist file");
         for (const auto& p : all) {
             if (!p.is_object()) continue;
             Playlist list;
             list.id = p.value("id", std::string{});
             list.name = p.value("name", std::string{});
-            if (list.id.empty()) continue;
+            if (list.id.empty() || list.id.size() > 40 ||
+                !std::ranges::all_of(list.id, [](unsigned char c) {
+                    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                           (c >= '0' && c <= '9') || c == '_' || c == '-';
+                })) continue;
             if (p.contains("opts") && p["opts"].is_object()) {
                 list.autoNext = p["opts"].value("auto", true);
                 list.shuffle = p["opts"].value("shuffle", false);
@@ -102,6 +106,7 @@ std::vector<Playlist> load_playlists(const std::filesystem::path& file)
             result.push_back(std::move(list));
         }
     } catch (const std::exception&) {
+        if (std::filesystem::exists(file)) throw;
         return {};
     }
     return result;
@@ -199,6 +204,13 @@ std::vector<PlaylistItem> playlist_queue(const Playlist& playlist, std::mt19937&
     auto queue = playlist.items;
     if (playlist.shuffle) std::shuffle(queue.begin(), queue.end(), random);
     return queue;
+}
+
+bool playlist_advance(const std::vector<PlaylistItem>& queue, std::size_t& index, int& round)
+{
+    if (index >= queue.size()) return false;
+    if (++round >= queue[index].rounds) { round = 0; ++index; }
+    return index < queue.size();
 }
 
 } // namespace av::sim

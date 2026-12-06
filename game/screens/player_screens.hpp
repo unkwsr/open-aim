@@ -2,6 +2,7 @@
 
 #include "av/ui/rml_context.hpp"
 #include "av/sim/lobby_data.hpp"
+#include "av/sim/playlist.hpp"
 #include "av/sim/studio.hpp"
 #include "collection_catalog.hpp"
 #include "creator_map.hpp"
@@ -13,6 +14,7 @@
 #include <RmlUi/Core/EventListener.h>
 
 #include <optional>
+#include <chrono>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -53,6 +55,13 @@ private:
     void update_content();
     void lobby_load_state();
     void update_lobby();
+    void update_playlists();
+    bool handle_playlist_action(const std::string& action, Rml::Element* element);
+    bool handle_playlist_input(Rml::Element* element, bool commit);
+    void handle_playlist_drag(Rml::Event& event);
+    void launch_playlist_round();
+    void advance_playlist();
+    void update_playlist_results();
     void sync_lobby_launch_config();
     bool handle_lobby_action(const std::string& action, Rml::Element* element);
     bool handle_lobby_input(Rml::Element* element, bool commit_or_enter);
@@ -125,6 +134,27 @@ private:
 
     // S13 Training lobby state
     LobbyPlaylistsHook lobby_playlists_;
+    std::vector<av::sim::Playlist> playlists_;
+    std::vector<av::sim::DrillHistory::RunSummary> playlist_drill_runs_;
+    nlohmann::json playlist_runs_ = nlohmann::json::array();
+    std::string playlist_selected_;
+    std::string playlist_run_id_;
+    std::string playlist_pick_map_;
+    bool playlist_editing_{};
+    bool playlist_picking_{};
+    bool playlist_delete_pending_{};
+    int playlist_drag_index_{-1};
+    bool playlist_running_{};
+    bool playlist_paused_{};
+    bool playlist_recorded_{};
+    bool playlist_summary_{};
+    bool playlist_auto_{};
+    std::vector<av::sim::PlaylistItem> playlist_queue_;
+    std::vector<std::vector<std::optional<double>>> playlist_scores_;
+    std::size_t playlist_index_{};
+    int playlist_round_{};
+    std::chrono::steady_clock::time_point playlist_started_;
+    std::chrono::steady_clock::time_point playlist_deadline_;
     av::sim::LobbyPicks lobby_picks_;
     av::sim::HoursPlayed lobby_hours_;
     av::sim::DrillTweaksMap lobby_tweaks_;

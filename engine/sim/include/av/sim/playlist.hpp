@@ -33,5 +33,6 @@ void save_playlists(const std::filesystem::path& file, const std::vector<Playlis
 [[nodiscard]] std::optional<double> playlist_best(const std::vector<DrillHistory::RunSummary>& runs,
                                                   const std::vector<std::string>& codes, bool timed);
 [[nodiscard]] std::vector<PlaylistItem> playlist_queue(const Playlist& playlist, std::mt19937& random);
+[[nodiscard]] bool playlist_advance(const std::vector<PlaylistItem>& queue, std::size_t& index, int& round);
 
 } // namespace av::sim

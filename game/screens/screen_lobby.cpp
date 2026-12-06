@@ -8,6 +8,9 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Input.h>
+#include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/SystemInterface.h>
 
 #include <algorithm>
 #include <array>
@@ -18,10 +21,13 @@
 #include <fstream>
 #include <map>
 #include <ranges>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
+#define NOMINMAX
+#include <windows.h>
 
 namespace aimval {
 namespace {
@@ -225,12 +231,24 @@ void PlayerScreens::lobby_load_state()
         lobby_aim_rush_ = av::sim::load_aim_rush_picks(dir / "aim-rush.json");
         lobby_loadouts_ = av::sim::load_drill_loadouts(dir / "start-weapons.json");
         lobby_ranks_ = av::sim::load_enemy_ranks(dir / "enemy-ranks.json");
+        playlists_ = av::sim::load_playlists(dir / "es-playlists-v1.json");
+        try {
+            auto runs = av::read_json(dir / "es-playlist-runs-v1.json");
+            if (runs.is_array()) playlist_runs_ = std::move(runs);
+        } catch (const std::exception&) {}
+        lobby_playlists_.enabled = true;
+        lobby_playlists_.count = static_cast<int>(playlists_.size());
+        try { playlist_selected_ = av::read_json(dir / "es-playlist-sel-v1.json").get<std::string>(); }
+        catch (const std::exception&) {}
         const auto cap = Menus::lobby_capture_view();
         if (cap == "lobby-picker") {
             lobby_menu_ = "map";
             lobby_hovered_map_ = "Ascent";
         } else if (cap == "lobby-stats") {
             lobby_stats_open_ = true;
+        } else if (cap == "playlists" || cap == "playlist-edit") {
+            lobby_picks_.map = "Playlists";
+            playlist_editing_ = cap == "playlist-edit";
         }
     }
 
@@ -251,9 +269,11 @@ void PlayerScreens::lobby_load_state()
 
     std::map<std::string, av::sim::DrillHistory::RunSummary> best_by_drill;
     std::map<std::string, std::int64_t> last_id_by_drill;
+    playlist_drill_runs_.clear();
     if (history) {
         try {
-            for (const auto& r : history->all_runs()) {
+            playlist_drill_runs_ = history->all_runs();
+            for (const auto& r : playlist_drill_runs_) {
                 last_id_by_drill[r.drill] = std::max(last_id_by_drill[r.drill], r.id);
                 auto it = best_by_drill.find(r.drill);
                 if (it == best_by_drill.end() || r.score > it->second.score) {
@@ -326,6 +346,284 @@ void PlayerScreens::lobby_load_state()
         }
         menus_.lobby_selection_dirty_ = false;
     }
+}
+
+bool PlayerScreens::handle_playlist_action(const std::string& action, Rml::Element* element)
+{
+    if (!action.starts_with("pl-")) return false;
+    const auto dir = lobby_data_dir(menus_);
+    const std::string value = element->GetAttribute<Rml::String>("value", {});
+    auto current = std::ranges::find(playlists_, playlist_selected_, &av::sim::Playlist::id);
+    auto save = [&] {
+        av::sim::save_playlists(dir / "es-playlists-v1.json", playlists_);
+        lobby_playlists_.count = static_cast<int>(playlists_.size());
+    };
+    auto select = [&](const std::string& id) {
+        playlist_selected_ = id;
+        std::filesystem::create_directories(dir);
+        const auto file = dir / "es-playlist-sel-v1.json";
+        auto temp = file;
+        temp += ".tmp";
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << nlohmann::json(id).dump();
+        out.close();
+        if (!out || !MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING))
+            throw std::runtime_error("Cannot save playlist selection");
+    };
+    if (action == "pl-new") {
+        std::mt19937_64 random(std::random_device{}());
+        std::string id;
+        do { id = std::format("{:016x}", random()); }
+        while (std::ranges::find(playlists_, id, &av::sim::Playlist::id) != playlists_.end());
+        playlists_.push_back({id, std::format("Playlist {}", playlists_.size() + 1)});
+        save();
+        select(id);
+        playlist_summary_ = false;
+        playlist_editing_ = playlist_picking_ = true;
+        return true;
+    }
+    if (action == "pl-select") {
+        select(value);
+        playlist_summary_ = false;
+        playlist_editing_ = playlist_picking_ = false;
+        playlist_delete_pending_ = false;
+        return true;
+    }
+    if (current == playlists_.end()) return true;
+    if (action == "pl-edit") playlist_editing_ = !playlist_editing_;
+    else if (action == "pl-pick") { playlist_picking_ = true; playlist_pick_map_.clear(); }
+    else if (action == "pl-pick-done") { playlist_picking_ = false; playlist_pick_map_.clear(); }
+    else if (action == "pl-pick-map") {
+        playlist_pick_map_.clear();
+        if (!value.empty()) {
+            std::set<std::string> maps;
+            for (const auto& group : lobby_groups_) {
+                if (const auto entry = lobby_by_code_.find(group.code); entry != lobby_by_code_.end()) maps.insert(entry->second.mapLabel);
+            }
+            try {
+                const auto index = std::stoull(value);
+                if (index < maps.size()) playlist_pick_map_ = *std::next(maps.begin(), index);
+            } catch (const std::exception&) {}
+        }
+    }
+    else if (action == "pl-auto") { current->autoNext = !current->autoNext; save(); }
+    else if (action == "pl-shuffle") { current->shuffle = !current->shuffle; save(); }
+    else if (action == "pl-share") Rml::GetSystemInterface()->SetClipboardText(av::sim::playlist_share_code(*current));
+    else if (action == "pl-start") {
+        std::mt19937 random(std::random_device{}());
+        playlist_queue_ = av::sim::playlist_queue(*current, random);
+        std::erase_if(playlist_queue_, [&](const auto& item) { return !lobby_by_code_.contains(item.code); });
+        if (playlist_queue_.empty()) return true;
+        playlist_scores_.assign(playlist_queue_.size(), {});
+        playlist_index_ = 0;
+        playlist_round_ = 0;
+        playlist_auto_ = current->autoNext;
+        playlist_run_id_ = current->id;
+        playlist_running_ = true;
+        playlist_paused_ = false;
+        playlist_summary_ = false;
+        playlist_started_ = std::chrono::steady_clock::now();
+        launch_playlist_round();
+    }
+    else if (action == "pl-resume" && playlist_running_ && playlist_paused_) {
+        playlist_paused_ = false;
+        launch_playlist_round();
+    }
+    else if (action == "pl-skip" && playlist_running_ && playlist_paused_) {
+        playlist_paused_ = false;
+        playlist_round_ = playlist_queue_[playlist_index_].rounds - 1;
+        advance_playlist();
+    }
+    else if (action == "pl-cancel" && playlist_paused_) {
+        playlist_running_ = playlist_paused_ = false;
+    }
+    else if (action == "pl-finish" && playlist_running_ && playlist_paused_) {
+        playlist_paused_ = false;
+        playlist_index_ = playlist_queue_.size() - 1;
+        playlist_round_ = playlist_queue_.back().rounds - 1;
+        advance_playlist();
+    }
+    else if (action == "pl-summary-back") playlist_summary_ = false;
+    else if (action == "pl-delete") {
+        if (!playlist_delete_pending_) { playlist_delete_pending_ = true; return true; }
+        playlist_delete_pending_ = false;
+        playlists_.erase(current);
+        save();
+        select(playlists_.empty() ? std::string{} : playlists_.front().id);
+    } else if (action == "pl-add") {
+        const auto it = std::ranges::find(current->items, value, &av::sim::PlaylistItem::code);
+        if (it == current->items.end()) current->items.push_back({value, 1});
+        else std::erase_if(current->items, [&](const auto& item) { return item.code == value; });
+        save();
+    } else if (action == "pl-less" || action == "pl-more" || action == "pl-remove" ||
+               action == "pl-up" || action == "pl-down") {
+        std::size_t index;
+        try { index = std::stoull(value); } catch (const std::exception&) { return true; }
+        if (index >= current->items.size()) return true;
+        if (action == "pl-remove") current->items.erase(current->items.begin() + index);
+        else if (action == "pl-less") current->items[index].rounds = std::max(1, current->items[index].rounds - 1);
+        else if (action == "pl-more") current->items[index].rounds = std::min(9, current->items[index].rounds + 1);
+        else if (action == "pl-up" && index > 0) std::swap(current->items[index], current->items[index - 1]);
+        else if (action == "pl-down" && index + 1 < current->items.size()) std::swap(current->items[index], current->items[index + 1]);
+        save();
+    }
+    return true;
+}
+
+void PlayerScreens::launch_playlist_round()
+{
+    const auto& code = playlist_queue_[playlist_index_].code;
+    for (const auto& group : lobby_groups_) {
+        if (group.code == code || std::ranges::any_of(group.versions, [&](const auto& v) { return v.code == code; })) {
+            lobby_picks_.sel = group.key;
+            lobby_picks_.ver[group.key] = code;
+            break;
+        }
+    }
+    lobby_groups_ = av::sim::build_lobby_groups(lobby_entries_, lobby_picks_.ver, lobby_picks_.at);
+    sync_lobby_launch_config();
+    playlist_recorded_ = false;
+    action_ = MenuAction::start;
+}
+
+void PlayerScreens::advance_playlist()
+{
+    if (!playlist_running_) return;
+    if (av::sim::playlist_advance(playlist_queue_, playlist_index_, playlist_round_)) {
+        launch_playlist_round();
+        return;
+    }
+    playlist_running_ = false;
+    playlist_summary_ = true;
+    playlist_selected_ = playlist_run_id_;
+    try {
+        const auto file = lobby_data_dir(menus_) / "es-playlist-runs-v1.json";
+        nlohmann::json runs = nlohmann::json::array();
+        if (std::filesystem::exists(file)) {
+            runs = av::read_json(file);
+            if (!runs.is_array()) throw std::runtime_error("Invalid playlist history");
+        }
+        nlohmann::json items = nlohmann::json::array();
+        double total = 0;
+        for (std::size_t i = 0; i < playlist_queue_.size(); ++i) {
+            const auto& item = playlist_queue_[i];
+            const auto entry = lobby_by_code_.find(item.code);
+            const bool timed = entry != lobby_by_code_.end() && entry->second.timeBased;
+            nlohmann::json scores = nlohmann::json::array();
+            for (const auto score : playlist_scores_[i]) {
+                if (score) { scores.push_back(*score); if (!timed) total += *score; }
+                else scores.push_back(nullptr);
+            }
+            items.push_back({{"code", item.code}, {"name", entry == lobby_by_code_.end() ? item.code : entry->second.name},
+                             {"timed", timed}, {"scores", scores}});
+        }
+        const auto current = std::ranges::find(playlists_, playlist_selected_, &av::sim::Playlist::id);
+        const auto now = std::chrono::system_clock::now().time_since_epoch();
+        const auto at = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+        const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - playlist_started_).count();
+        runs.insert(runs.begin(), {{"id", std::to_string(at)}, {"pid", playlist_selected_},
+                    {"name", current == playlists_.end() ? std::string{} : current->name},
+                    {"at", at}, {"secs", seconds}, {"total", total}, {"items", items}});
+        while (runs.size() > 200) runs.erase(runs.size() - 1);
+        std::filesystem::create_directories(file.parent_path());
+        auto temp = file;
+        temp += ".tmp";
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << runs.dump(2) << '\n';
+        out.close();
+        if (!out || !MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            throw std::runtime_error("Cannot save playlist history");
+        }
+        playlist_runs_ = std::move(runs);
+    } catch (const std::exception& error) { menus_.error(error.what()); }
+    lobby_picks_.map = "Playlists";
+    menus_.set_screen(Screen::drills);
+    update_ = true;
+}
+
+void PlayerScreens::update_playlist_results()
+{
+    if (!playlist_running_ || screen_ != Screen::results) return;
+    if (!playlist_recorded_) {
+        const auto& result = menus_.result_;
+        const auto it = lobby_by_code_.find(playlist_queue_[playlist_index_].code);
+        const bool timed = it != lobby_by_code_.end() && it->second.timeBased;
+        playlist_scores_[playlist_index_].push_back(timed
+            ? (result.end_reason == "cleared" ? std::optional(result.seconds) : std::nullopt)
+            : result.score);
+        playlist_recorded_ = true;
+        playlist_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    }
+    const auto remaining = std::max(0, static_cast<int>(std::ceil(
+        std::chrono::duration<double>(playlist_deadline_ - std::chrono::steady_clock::now()).count())));
+    const auto& current = playlist_queue_[playlist_index_];
+    const bool again = playlist_round_ + 1 < current.rounds;
+    const bool done = !again && playlist_index_ + 1 >= playlist_queue_.size();
+    const auto& next = again ? current : done ? current : playlist_queue_[playlist_index_ + 1];
+    const auto it = lobby_by_code_.find(next.code);
+    const std::string label = done ? "Results" : it == lobby_by_code_.end() ? next.code : it->second.name;
+    const auto score = playlist_scores_[playlist_index_].back();
+    set_text(document_, "playlist-result", std::format(
+        "<div class='playlist-result es-raised es-line'><span>Score: {}</span><span>Next: {}</span>"
+        "<button action='pl-next' class='playlist-ring es-primary'>{}</button>"
+        "<button action='pl-stop' class='es-control'>Stop playlist</button></div>",
+        score ? std::format("{:.2f}", *score) : std::string("-"), markup(label),
+        playlist_auto_ ? std::to_string(remaining) : "Go now"));
+    document_->GetElementById("playlist-result")->SetClass("hidden", false);
+    if (playlist_auto_ && remaining == 0) advance_playlist();
+}
+
+bool PlayerScreens::handle_playlist_input(Rml::Element* element, bool commit)
+{
+    if (element->GetId() == "playlist-import") {
+        if (!commit) return true;
+        const auto* input = dynamic_cast<Rml::ElementFormControl*>(element);
+        const auto current = std::ranges::find(playlists_, playlist_selected_, &av::sim::Playlist::id);
+        const auto decoded = input ? av::sim::decode_playlist_share_code(input->GetValue()) : std::nullopt;
+        if (current != playlists_.end() && decoded && !decoded->items.empty()) {
+            current->items = decoded->items;
+            if (current->name.starts_with("Playlist ")) current->name = decoded->name;
+            av::sim::save_playlists(lobby_data_dir(menus_) / "es-playlists-v1.json", playlists_);
+            playlist_editing_ = playlist_picking_ = false;
+        } else menus_.error("Invalid playlist code");
+        update_ = true;
+        return true;
+    }
+    if (element->GetId() != "playlist-name") return false;
+    if (!commit) return true;
+    const auto current = std::ranges::find(playlists_, playlist_selected_, &av::sim::Playlist::id);
+    const auto* input = dynamic_cast<Rml::ElementFormControl*>(element);
+    if (current != playlists_.end() && input && !input->GetValue().empty()) {
+        current->name = input->GetValue();
+        av::sim::save_playlists(lobby_data_dir(menus_) / "es-playlists-v1.json", playlists_);
+    }
+    update_ = true;
+    return true;
+}
+
+void PlayerScreens::handle_playlist_drag(Rml::Event& event)
+{
+    if (event.GetId() == Rml::EventId::Dragstart) {
+        playlist_drag_index_ = event.GetTargetElement()->GetAttribute<int>("data-pl-index", -1);
+        return;
+    }
+    if (event.GetId() != Rml::EventId::Dragend || playlist_drag_index_ < 0) return;
+    int target = -1;
+    for (auto* el = ui_.context().GetHoverElement(); el; el = el->GetParentNode()) {
+        if (el->HasAttribute("data-pl-index")) { target = el->GetAttribute<int>("data-pl-index", -1); break; }
+    }
+    const auto current = std::ranges::find(playlists_, playlist_selected_, &av::sim::Playlist::id);
+    if (current != playlists_.end() && target >= 0 &&
+        static_cast<std::size_t>(target) < current->items.size() &&
+        static_cast<std::size_t>(playlist_drag_index_) < current->items.size()) {
+        auto item = current->items[playlist_drag_index_];
+        current->items.erase(current->items.begin() + playlist_drag_index_);
+        current->items.insert(current->items.begin() + target, std::move(item));
+        av::sim::save_playlists(lobby_data_dir(menus_) / "es-playlists-v1.json", playlists_);
+        update_ = true;
+    }
+    playlist_drag_index_ = -1;
 }
 
 void PlayerScreens::sync_lobby_launch_config()
@@ -452,7 +750,9 @@ void PlayerScreens::update_lobby()
         bico->SetAttribute("src", "/" + ensure_map_icon_png(cache, data_, active_map_id, false));
     }
     set_text(document_, "ml-banner-name", markup(lobby_picks_.map.empty() ? std::string("All maps") : lobby_picks_.map));
-    set_text(document_, "ml-banner-count", format_count_word(active_map_count, "drill", "drills"));
+    set_text(document_, "ml-banner-count", lobby_picks_.map == "Playlists"
+        ? format_count_word(active_map_count, "playlist", "playlists")
+        : format_count_word(active_map_count, "drill", "drills"));
 
     // Type Tabs
     const auto tabs = av::sim::lobby_tabs_for_map(lobby_groups_, lobby_by_code_, lobby_picks_.map);
@@ -622,6 +922,9 @@ void PlayerScreens::update_lobby()
                  preview_id == "create" ? std::string("Scenario studio")
                                         : format_count_word(preview_count, "drill", "drills"));
     }
+
+    update_playlists();
+    if (lobby_picks_.map == "Playlists") return;
 
     // Active Drill Stage + Controls
     if (!active) {
@@ -1042,6 +1345,8 @@ bool PlayerScreens::handle_lobby_action(const std::string& action, Rml::Element*
     const fs::path dir = lobby_data_dir(menus_);
     const std::string val = element->GetAttribute<Rml::String>("value", {});
 
+    if (handle_playlist_action(action, element)) return true;
+
     if (action == "ml-toggle-map") {
         lobby_menu_ = (lobby_menu_ == "map") ? "" : "map";
         lobby_hovered_map_.clear();
@@ -1066,6 +1371,8 @@ bool PlayerScreens::handle_lobby_action(const std::string& action, Rml::Element*
             lobby_picks_.at[lobby_picks_.map] = lobby_picks_.sel;
         }
         lobby_picks_.map = val;
+        lobby_search_.clear();
+        if (auto* input = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("ml-search-input"))) input->SetValue("");
         lobby_picks_.type.clear();
         if (const auto it = lobby_picks_.at.find(lobby_picks_.map); it != lobby_picks_.at.end()) {
             lobby_picks_.sel = it->second;
@@ -1265,6 +1572,7 @@ bool PlayerScreens::handle_lobby_input(Rml::Element* element, bool commit_or_ent
     if (screen_ != Screen::drills || !element) {
         return false;
     }
+    if (handle_playlist_input(element, commit_or_enter)) return true;
     const std::string& id = element->GetId();
     if (id == "ml-search-input") {
         auto* inp = dynamic_cast<Rml::ElementFormControl*>(element);
