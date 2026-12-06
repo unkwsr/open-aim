@@ -256,6 +256,37 @@ TEST_CASE("Video shadow settings round-trip and retain defaults for invalid valu
     CHECK(av::read_json(path).at("video").at("agent_shadows") == "blob");
 }
 
+TEST_CASE("S14a video settings round-trip with legacy defaults")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "video-s14a/settings.json";
+    PlayerSettings settings;
+    settings.shot_graph = ShotGraphMode::numbers;
+    settings.easy_angle_aids.wall_lines = false;
+    settings.angle_aids.height_tick = true;
+    settings.tracers.custom = true;
+    settings.tracers.player.frequency = 5;
+    settings.tracers.enemy.enabled = true;
+    settings.tracers.skins[1].width = .053;
+    save_player_settings(path, settings);
+    const auto saved = load_player_settings(path, {});
+    CHECK(saved.shot_graph == ShotGraphMode::numbers);
+    CHECK_FALSE(saved.easy_angle_aids.wall_lines);
+    CHECK(saved.angle_aids.height_tick);
+    CHECK(saved.tracers.custom);
+    CHECK(saved.tracers.player.frequency == 5);
+    CHECK(saved.tracers.enemy.enabled);
+    CHECK(saved.tracers.player_look("rgx-vandal-blue").width == doctest::Approx(.053));
+
+    std::ofstream(path) << R"({"shootingErrorGraph":"bad","bulletTracers":{"player":{"color":"bad","width":8}}})";
+    const auto legacy = load_player_settings(path, {});
+    CHECK(legacy.shot_graph == ShotGraphMode::off);
+    CHECK(legacy.easy_angle_aids.wall_lines);
+    CHECK_FALSE(legacy.angle_aids.any());
+    CHECK_FALSE(legacy.tracers.custom);
+    CHECK(legacy.tracers.player.color == settings.tracers.player.color);
+    CHECK(legacy.tracers.player.width == doctest::Approx(.12));
+}
+
 TEST_CASE("KAY/O arms Video setting round-trips")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "kayo-arms-settings/settings.json";

@@ -200,6 +200,8 @@ input.text {
     width: 100%;
     text-align: left;
     box-sizing: border-box;
+    min-height: 42px;
+    margin-bottom: 6px;
 }
 .st-tracer-settings {
     padding: 10px;
@@ -222,6 +224,13 @@ input.text {
 .st-tracer-column select {
     min-width: 128px;
     padding: 6px 8px;
+}
+.st-tracer-column .st-row-label {
+    min-width: auto;
+}
+.st-tracer-value {
+    min-width: 56px;
+    text-align: right;
 }
 .st-seg {
     display: flex;

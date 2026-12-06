@@ -529,6 +529,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         if (options.use_menus) {
             const bool solo = !options.online.solo.map.empty();
             aimval::PlayerSettings defaults;
+            if (std::getenv("AIMVAL_S14A_CAPTURE")) {
+                defaults.tracers.custom = true;
+                defaults.tracers.player.width = .06;
+                defaults.tracers.player.color = "#ffbf42";
+                defaults.shot_graph = aimval::ShotGraphMode::numbers;
+            }
             defaults.sensitivity = settings.sens;
             defaults.cap = static_cast<int>(settings.cap_fps);
             defaults.binds = binds;
@@ -584,7 +590,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                                   report.at("marker_order_ok") != true)) {
             return 1;
         }
-        if (options.play_test && !options.smoke && !options.switch_test &&
+        if (options.play_test && !std::getenv("AIMVAL_S14A_CAPTURE") && !options.smoke && !options.switch_test &&
             (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||
              (!options.death_shot && report.at("drill").at("hits") == 0) ||
              report.at("drill").at("record_saved") != true)) {

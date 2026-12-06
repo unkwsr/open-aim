@@ -7,6 +7,9 @@
 #include "map_session.hpp"
 #include "av/core/json.hpp"
 #include "crosshair.hpp"
+#include "drill_draw.hpp"
+#include "drill_session.hpp"
+#include "ingame_hud.hpp"
 
 #include <d3d11sdklayers.h>
 #include <wincodec.h>
@@ -412,6 +415,68 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
 
 void run_map_offscreen(const Options& options, const Settings& settings, const fs::path& root)
 {
+    if (const auto* capture_folder = std::getenv("AIMVAL_S14A_OFFSCREEN")) {
+        constexpr unsigned width = 1920, height = 1080;
+        Offscreen output(false, width, height);
+        av::SceneTarget scene;
+        scene.reset(output.device.Get(), width, height, 1, false);
+        DrillSession drill(root, {"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"}, 1);
+        DrillDraw draw(output.device.Get(), root);
+        IngameHud hud(output.device.Get(), root);
+        av::Crosshair crosshair(output.device.Get(), root, false);
+        PlayerSettings player;
+        player.binds = av::read_json(root / "data/input/default-binds.json");
+        player.tracers.custom = true;
+        player.tracers.player.width = .06;
+        player.angle_aids = {true, true, true};
+        bool tracer_saved = false, graph_saved = false, angle_saved = false;
+        for (int step = 0; step < 1000 && !drill.result().complete; ++step) {
+            const auto input = drill.scripted_input(player, settings);
+            drill.apply_input(input, player, settings);
+            drill.advance(av::sim::tick_seconds, nullptr);
+            auto p = drill.presentation();
+            const auto camera = drill.camera(settings.fov_16_9, 1);
+            const bool tracer = !tracer_saved && !p.effects->tracers().empty();
+            const bool graph = !graph_saved && p.hud.shot_errors.count >= 2;
+            if (!angle_saved) drill.apply_angle_aids(p.hud, camera, float(width) / height);
+            const auto lines = drill.head_wall_lines();
+            const bool angle = !angle_saved && lines && !lines->empty() && p.hud.height_tick && p.hud.order_total;
+            if (!tracer && !graph && !angle) continue;
+            p.hud.shot_graph_mode = graph ? ShotGraphMode::numbers : ShotGraphMode::off;
+            if (!angle) {
+                p.hud.height_tick.reset();
+                p.hud.guide_ndc.reset();
+                p.hud.order_total = 0;
+            }
+            std::vector<av::sim::HitShape> shapes;
+            for (const auto& bot : drill.bots()) {
+                if (!bot.alive || !bot.visible) continue;
+                av::sim::DrillBodies::Shapes buffer;
+                const auto placed = drill.bodies().place(*bot.body,
+                    {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+                shapes.insert(shapes.end(), placed.begin(), placed.end());
+            }
+            const float clear[] = {.035f, .047f, .06f, 1};
+            output.context->ClearRenderTargetView(scene.target(), clear);
+            const auto wall_lines = angle ? std::span<const HeadWallLine>{*lines}
+                                          : std::span<const HeadWallLine>{};
+            draw.draw(output.context.Get(), scene.target(), nullptr, width, height, camera, {},
+                      drill.blocks(), shapes, drill.result().time, {}, p.effects->tracers(),
+                      p.effects->decals(), {}, drill.flash_rules(), drill.blind(), {},
+                      1, false, false, {}, 0, wall_lines, drill.local_feet()[1]);
+            scene.finish(output.context.Get(), output.target.Get());
+            crosshair.draw(output.context.Get(), output.target.Get(), width, height, json::object(), p.crosshair);
+            hud.draw(output.context.Get(), output.target.Get(), width, height, p.hud);
+            const auto save = [&](const char* name) {
+                save_png(fs::path(capture_folder) / name, output.pixels(), width, height);
+            };
+            if (tracer) { save("tracers.png"); tracer_saved = true; }
+            if (graph) { save("shooting-error.png"); graph_saved = true; }
+            if (angle) { save("angle-aids.png"); angle_saved = true; }
+            if (tracer_saved && graph_saved && angle_saved) return;
+        }
+        throw std::runtime_error(std::format("S14a capture flags {} {} {}", tracer_saved, graph_saved, angle_saved));
+    }
     const auto poses = map_poses(root / "data", options.map, settings.fov_16_9);
     const auto path = map_pack(root, options.map);
     const auto [width, height] = options.shot_size.value_or(

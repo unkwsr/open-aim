@@ -750,7 +750,6 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         double half_width = .009;
         const double age = seconds - tracer.seconds;
         float opacity = float(std::clamp(1 - age / DrillShotEffects::tracer_lifetime, 0., 1.));
-        float start_fade = .35f;
         if (tracer.look) {
             const auto& look = *tracer.look;
             const auto delta = end - start;
@@ -769,17 +768,39 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             color = Vec3((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) * (look.brightness / 255);
             half_width = look.width * .5;
             opacity = float(segment.opacity);
-            start_fade = 1.f;
         }
         const auto side = glm::cross(end - start, eye - start);
         if (glm::dot(side, side) < 1e-10) {
             continue;
         }
         const auto width = glm::normalize(side) * half_width;
-        vertex(start - width, color, start_fade * opacity);
-        vertex(start + width, color, start_fade * opacity);
+        if (tracer.look) {
+            // app/site/aim-tracers/renderer.mjs:10 at 91eb5be. Sample the soft
+            // edge and tip in the existing colored geometry batch.
+            constexpr std::array along{0., .06, .12, .88, .94, 1.};
+            constexpr std::array across{0., .19, .38, .62, .81, 1.};
+            const auto sample = [&](double u, double v) {
+                const auto tip = glm::smoothstep(0., .12, u) * (1 - glm::smoothstep(.88, 1., u));
+                const auto edge = 1 - glm::smoothstep(.12, .5, std::abs(v - .5));
+                vertex(start + (end - start) * u + width * (2 * v - 1), color,
+                       opacity * float(tip * edge));
+            };
+            for (std::size_t u = 1; u < along.size(); ++u) {
+                for (std::size_t v = 1; v < across.size(); ++v) {
+                    sample(along[u - 1], across[v - 1]);
+                    sample(along[u - 1], across[v]);
+                    sample(along[u], across[v]);
+                    sample(along[u - 1], across[v - 1]);
+                    sample(along[u], across[v]);
+                    sample(along[u], across[v - 1]);
+                }
+            }
+            continue;
+        }
+        vertex(start - width, color, .35f * opacity);
+        vertex(start + width, color, .35f * opacity);
         vertex(end + width, color, opacity);
-        vertex(start - width, color, start_fade * opacity);
+        vertex(start - width, color, .35f * opacity);
         vertex(end + width, color, opacity);
         vertex(end - width, color, opacity);
     }

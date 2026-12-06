@@ -115,6 +115,15 @@ bool valid_hex_color(std::string_view text)
     });
 }
 
+std::string tracer_value_label(const TracerRange& range, double value)
+{
+    if (range.value == &TracerLook::brightness) return std::format("{:.1f}x", value);
+    if (range.value == &TracerLook::width) return std::format("{:.1f} cm", value * 100);
+    if (range.value == &TracerLook::length) return std::format("{:.1f} m", value);
+    if (range.value == &TracerLook::lifetime) return std::format("{:.0f} ms", value * 1000);
+    return std::format("{:.0f}%", value * 100);
+}
+
 }
 
 void PlayerScreens::update_settings()
@@ -130,6 +139,8 @@ void PlayerScreens::update_settings()
         }
     }
     const int active_tab = std::clamp(menus_.settings_tab_, 0, int(settings_tabs.size()) - 1);
+    const bool tracer_fixture = std::getenv("AIMVAL_S14A_TRACER_MENU") != nullptr;
+    if (tracer_fixture) tracer_controls_open_ = true;
     std::string tabs_rml;
     for (int i = 0; i < int(settings_tabs.size()); ++i) {
         tabs_rml += std::format(
@@ -642,7 +653,7 @@ void PlayerScreens::update_settings()
         auto& tracers = menus_.settings_.tracers;
         body += toggle_row("tracer-master", "", "Bullet tracers", tracers.enabled);
         body += std::format(
-            "<button action='tracer-expand' class='st-tracer-heading es-control'>{}</button>",
+            "<button id='tracer-heading' action='tracer-expand' class='st-tracer-heading es-control'>{}</button>",
             t("Advanced bullet tracers"));
         if (tracer_controls_open_) {
             // app/advanced-tracers.js:21-33 at 91eb5be.
@@ -658,22 +669,24 @@ void PlayerScreens::update_settings()
                     body += toggle_row("tracer-use", field, skin ? "Use skin tracer" : "Enabled",
                                        look.enabled);
                     body += std::format(
-                        "<div class='st-row'><label for='tracer-color-{}' class='st-row-label'>{}</label>"
+                        "<div class='st-row es-panel es-line'><label for='tracer-color-{}' class='st-row-label'>{}</label>"
                         "<input type='text' id='tracer-color-{}' field='tracer:{}:color' "
                         "class='st-input es-input' maxlength='7' value='{}'/></div>",
                         index, t("Color"), index, index, look.color);
                     for (const auto& range : tracer_ranges) {
                         if (range.value == &TracerLook::chance && (skin || !look.random)) continue;
                         body += std::format(
-                            "<div class='st-row'><label for='tracer-{}-{}' class='st-row-label'>{}</label>"
+                            "<div class='st-row es-panel es-line'><label for='tracer-{}-{}' class='st-row-label'>{}</label>"
+                            "<span class='st-tracer-value es-muted' id='tracer-value-{}-{}'>{}</span>"
                             "<input type='range' id='tracer-{}-{}' field='tracer:{}:{}' "
                             "class='st-map-density' min='{}' max='{}' step='{}' value='{}'/></div>",
-                            index, range.key, t(range.label), index, range.key, index, range.key,
+                            index, range.key, t(range.label), index, range.key,
+                            tracer_value_label(range, look.*range.value), index, range.key, index, range.key,
                             range.min, range.max, range.step, look.*range.value);
                     }
                     if (!skin) {
                         body += std::format(
-                            "<div class='st-row'><label for='tracer-frequency-{}' class='st-row-label'>{}</label>"
+                            "<div class='st-row es-panel es-line'><label for='tracer-frequency-{}' class='st-row-label'>{}</label>"
                             "<select id='tracer-frequency-{}' class='es-control' field='tracer:{}:frequency'>",
                             index, t("Frequency"), index, index);
                         for (int frequency = 1; frequency <= 11; ++frequency) {
@@ -717,7 +730,7 @@ void PlayerScreens::update_settings()
                            menus_.settings_.skybox);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Display and pipeline changes require restart."));
-        body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
+        body += std::format("<h2 id='video-stats' class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Network buffering") + "</span><div class='st-seg'>";
         const std::array<const char*, 3> buffering_labels{"Minimum", "Moderate", "Maximum"};
@@ -860,6 +873,13 @@ void PlayerScreens::update_settings()
     }
 
     set_text(document_, "st-body", body);
+    if (std::getenv("AIMVAL_S14A_CAPTURE")) {
+        auto* scroll = document_->GetElementById("st-body");
+        if (auto* first_row = document_->GetElementById(tracer_fixture ? "tracer-heading" : "video-stats")) {
+            document_->UpdateDocument();
+            scroll->SetScrollTop(first_row->GetAbsoluteTop() - scroll->GetAbsoluteTop() - 16 + scroll->GetScrollTop());
+        }
+    }
     if (!num_edit_field_.empty()) {
         if (auto* input = document_->GetElementById("active-num-input")) {
             input->Focus();
@@ -1297,6 +1317,8 @@ void PlayerScreens::handle_input_commit(Rml::Element* element, bool blur_only)
             value = std::clamp(value, range->min, range->max);
             if (look.*range->value == value) return;
             look.*range->value = value;
+            if (auto* label = document_->GetElementById(std::format("tracer-value-{}-{}", int(target), range->key)))
+                label->SetInnerRML(tracer_value_label(*range, value));
         }
         menus_.save();
         return;

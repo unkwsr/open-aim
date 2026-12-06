@@ -455,7 +455,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     shot_effects_.set_tracer_settings(player.tracers);
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     const bool easy = drill_.source.ends_with("-easy.json");
-    angle_aids_ = drill_.item.type == DrillType::aim && !drill_.doc.empty_arena()
+    angle_aids_ = drill_.item.type == DrillType::aim
         ? (easy ? player.easy_angle_aids : player.angle_aids) : AngleAidSettings{};
     used_unranked_aids_ |= !easy && angle_aids_.any();
     const auto& binds = player.binds;
@@ -903,7 +903,11 @@ void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& cam
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
 {
     if (!angle_aids_.wall_lines || result().complete || result().playerDied) return {};
-    const auto feet = local_feet();
+    auto feet = local_feet();
+    const Vec3 floor_probe{feet[0], feet[1] + .1, feet[2]};
+    const double floor_drop = collision_.floor_distance(
+        floor_probe, 4.0, movement_.capsule().walkableNormal);
+    if (floor_drop < 4.0) feet[1] = float(floor_probe.y - floor_drop);
     const std::array<double, 3> view{std::floor(feet[0] / 8), feet[1], std::floor(feet[2] / 8)};
     if (head_wall_lines_ && view[0] == wall_lines_view_[0] && view[2] == wall_lines_view_[2] &&
         std::abs(view[1] - wall_lines_view_[1]) < .3) return head_wall_lines_;
