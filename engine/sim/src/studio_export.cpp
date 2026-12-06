@@ -761,6 +761,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (block.surfaceScale) {
             item["surfaceScale"] = *block.surfaceScale;
         }
+        if (!block.color.empty()) {
+            item["surfaceColor"] = block.color;
+        }
     };
     for (const auto& block : file.doc.blocks) {
         if (is_arena_block(block)) {
@@ -971,6 +974,18 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
                 bot["backAfter"] = data->killDelay ? data->killDelay->min : 1.5;
                 bot["back"] = data->respawn;
+                if (!data->flashStops.empty()) {
+                    const auto& stop = data->flashStops.front();
+                    bot["flash"]["on"] = true;
+                    bot["flash"]["agent"] = stop.agent.value_or("phoenix");
+                    bot["flash"]["curve"] = stop.curve.value_or("right");
+                    bot["flash"]["wait"] = stop.wait;
+                    bot["flash"]["target"] = json{{"x", stop.target.x}, {"z", stop.target.z}};
+                    const auto index = static_cast<std::size_t>(stop.at);
+                    if (index < data->waypoints.size()) {
+                        bot["flash"]["height"] = round2(stop.target.y - data->waypoints[index].y);
+                    }
+                }
             }
         } else if (const auto* path = behavior_named(actor, "path")) {
             if (const auto* data = path->as<PathBehavior>()) {
@@ -1317,8 +1332,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
         // the bot). A copycat's spawner keeps the recording's own height, so its
         // position is the bot's y and subtracting 0.3 there moved every track up
         // one 0.3 m step per pass.
+        const bool dot = actor->body.shape == BodyShape::sphere && actor->name.starts_with("Dot");
         const double feet = round2(spawner.position.y
-            - (spawner.groundSnap.value_or(true) ? 0.3 : 0.0));
+            - (dot ? 0.2 : spawner.groundSnap.value_or(true) ? 0.3 : 0.0));
         const json at = json{{"x", spawner.position.x}, {"y", feet},
             {"z", spawner.position.z}, {"floor", feet}};
         json bot = make_bot(*actor, at);
@@ -1334,7 +1350,16 @@ StudioDrill import_drill_impl(const DrillFile& file)
             bot["zone"] = json{{"on", true}, {"w", spawner.size.x}, {"d", spawner.size.z},
                 {"turn", 0}};
         }
-        add_bot(std::move(bot), {actor});
+        const auto index = add_bot(std::move(bot), {actor});
+        if (!spawner.afterKill.empty()) {
+            json waiting{{"index", index}, {"after", spawner.afterKill},
+                {"min", spawner.spawnDelay.min}, {"max", spawner.spawnDelay.max}};
+            if (spawner.afterKillFirst) {
+                waiting["first"] = json::array({spawner.afterKillFirst->min,
+                    spawner.afterKillFirst->max});
+            }
+            trade_waiting.push_back(std::move(waiting));
+        }
     }
 
     // Upstream gives a bot with random spots (or a random strafe-or-hold peek)
@@ -1367,7 +1392,15 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (actors.empty()) {
                 continue;
             }
-            const bool per_bot = names.size() == 1 && text(dispatcher, "name") != "One at a time";
+            const bool is_shared = text(dispatcher, "name") == "One at a time";
+            const bool per_bot = names.size() == 1;
+            if (is_shared && per_bot) {
+                if (shared) {
+                    throw std::runtime_error(
+                        "Creator import: more than one shared dispatch queue is not represented");
+                }
+                shared = &dispatcher;
+            }
             if (!per_bot) {
                 if (shared) {
                     throw std::runtime_error(
@@ -1398,6 +1431,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     "Creator import: a per-bot dispatcher with several alive is not represented");
             }
             const SceneActor* base = actors.front();
+            for (const auto* actor : actors) {
+                const auto* cross = behavior_named(*actor, "cross");
+                const auto* data = cross ? cross->as<CrossBehavior>() : nullptr;
+                if (data && !data->flashStops.empty()) {
+                    base = actor;
+                    break;
+                }
+            }
             std::string move = "still";
             if (base->name.starts_with("Strafer")) {
                 move = "strafe";
@@ -1430,6 +1471,8 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 json point;
                 std::size_t strafes = 0;
                 std::size_t holds = 0;
+                std::size_t flashes = 0;
+                std::size_t no_flashes = 0;
             };
             std::vector<Spot> spots;
             const auto spot_key = [](const json& point) {
@@ -1479,12 +1522,17 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
                 const auto key = spot_key(point);
                 const bool strafe = move == "peek" && cross_strafes(*actor);
+                const auto* cross = behavior_named(*actor, "cross");
+                const auto* cross_data = cross ? cross->as<CrossBehavior>() : nullptr;
+                const bool flashes = cross_data && !cross_data->flashStops.empty();
                 const auto found = spot_index.find(key);
                 if (found == spot_index.end()) {
                     spot_index[key] = spots.size();
-                    spots.push_back({point, strafe ? 1u : 0u, strafe ? 0u : 1u});
+                    spots.push_back({point, strafe ? 1u : 0u, strafe ? 0u : 1u,
+                        flashes ? 1u : 0u, flashes ? 0u : 1u});
                 } else {
                     Spot& spot = spots[found->second];
+                    flashes ? ++spot.flashes : ++spot.no_flashes;
                     if (strafe) {
                         ++spot.strafes;
                     } else {
@@ -1512,13 +1560,29 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bool strafes = false;
                 bool holds = false;
                 for (const auto& spot : spots) {
-                    if (spot.strafes > 1 || spot.holds > 1) {
+                    const auto modes = (spot.strafes > 0 ? 1u : 0u) + (spot.holds > 0 ? 1u : 0u);
+                    const auto variants = (spot.strafes + spot.holds) / modes;
+                    const auto& first = spots.front();
+                    if ((spot.strafes && spot.strafes != variants)
+                        || (spot.holds && spot.holds != variants)
+                        || (variants != 1 && variants != 2 && variants != 4)
+                        || (variants > 1 && (!spot.flashes || !spot.no_flashes))
+                        || spot.flashes * (first.flashes + first.no_flashes)
+                            != first.flashes * (spot.flashes + spot.no_flashes)) {
                         throw std::runtime_error(
                             "Creator import: a peeker repeats one mode at a spot, which the "
                             "Creator cannot represent");
                     }
                     strafes = strafes || spot.strafes > 0;
                     holds = holds || spot.holds > 0;
+                }
+                const auto& first = spots.front();
+                if (first.flashes && first.no_flashes) {
+                    const auto chance = 100 * first.flashes / (first.flashes + first.no_flashes);
+                    if (chance != 25 && chance != 50 && chance != 75) {
+                        throw std::runtime_error("Creator import: unsupported flash chance");
+                    }
+                    bot["flash"]["chance"] = chance;
                 }
                 if (strafes && holds) {
                     bool mixed = false;
