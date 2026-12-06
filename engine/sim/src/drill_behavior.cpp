@@ -780,7 +780,7 @@ void update_facing(Bot& bot, const Frame& frame)
         return;
     }
     const bool engaged = bot.readyTick >= 0;
-    if (bot.moving && !engaged) {
+    if (bot.moving && !engaged && !bot.hunt) {
         bot.heldYaw = bot.heldYaw.value_or(bot.view.yaw);
     } else {
         bot.heldYaw.reset();
@@ -789,8 +789,8 @@ void update_facing(Bot& bot, const Frame& frame)
     const double diff = goal - bot.view.yaw;
     const double angle = std::atan2(std::sin(diff), std::cos(diff));
     const auto& s = frame.settings;
-    const double rate = engaged ? s.engagedTurnRate : s.idleTurnRate;
-    const double ease = engaged ? s.engagedTurnEase : s.idleTurnEase;
+    const double rate = bot.hunt ? 25.132741228718345 : (engaged ? s.engagedTurnRate : s.idleTurnRate);
+    const double ease = (engaged || bot.hunt) ? s.engagedTurnEase : s.idleTurnEase;
     const double cap = std::min(rate * tick_seconds,
                                 std::abs(angle) * (1 - std::exp(-ease * tick_seconds)));
     const auto position = bot.view.position + bot.view.offset;

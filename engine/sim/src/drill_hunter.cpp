@@ -538,6 +538,10 @@ bool aim_h2_aimed_at(glm::dvec3 eye, double yaw, double x, double z)
 void restart_hunter(Bot& bot, const ReplayBehavior& replay)
 {
     bot.hunter = {};
+    bot.hunter.seeAt = -1;
+    bot.hunter.phEnd = -1;
+    bot.hunter.lane = aim_rush_lane(bot);
+    bot.hunter.hasLane = true;
     bot.hunter2 = {};
     bot.replayBorn = bot.view.bornTick;
     bot.replayFire = replay.hv != 2;
@@ -554,9 +558,1134 @@ void restart_hunter(Bot& bot, const ReplayBehavior& replay)
     bot.crouchEnd = -1.0;
 }
 
-void update_hunter(Bot& /*bot*/, const ReplayBehavior& /*replay*/, const Frame& /*frame*/)
+namespace {
+
+void hunter_separation(const HunterSharedState& shared, const Bot& self, const std::string& gridKey,
+                       glm::dvec3 pos, std::int64_t tick, double& sx, double& sz)
 {
-    // Behavior implemented in Stage 3.
+    sx = 0.0;
+    sz = 0.0;
+    for (const auto& [other, q] : shared.positions) {
+        if (other == &self || q.gridKey != gridKey || q.tick > tick || tick - q.tick > 2) {
+            continue;
+        }
+        const double ax = pos.x - q.x;
+        const double az = pos.z - q.z;
+        const double d = std::hypot(ax, az);
+        if (d >= 1.4) {
+            continue;
+        }
+        if (d < 1e-3) {
+            sx += (self.view.bornTick % 2) != 0 ? 1.0 : -1.0;
+            continue;
+        }
+        const double f = (1.4 - d) / 1.4;
+        sx += ax / d * f;
+        sz += az / d * f;
+    }
+}
+
+void update_hunter_sight(Bot& bot, HunterBotState& s, glm::dvec3 pos, std::int64_t tick, double dt,
+                         const Frame& frame)
+{
+    if ((tick + static_cast<std::int64_t>(bot.view.bornTick)) % 6 == 0) {
+        const bool see = sight_clear(frame, {pos.x, pos.y + 1.5, pos.z});
+        if (see) {
+            s.see = 1;
+            s.seeAt = tick;
+        } else if (tick - s.seeAt > static_cast<std::int64_t>(std::floor(0.5 / dt + 0.5))) {
+            s.see = 0;
+        }
+    }
+}
+
+void steer_and_collide(Bot& bot, const ReplayBehavior& replay, HunterNavGrid& g,
+                       HunterBotState& s, double gx, double gz, double v, double speed,
+                       double accel, bool arrive, bool allowCrowd, double sx, double sz,
+                       double dt, double& outX, double& outZ, double& outY)
+{
+    const auto p = bot.view.position;
+    const double wx = gx - p.x;
+    const double wz = gz - p.z;
+    const double L = std::hypot(wx, wz);
+    const double cur = std::hypot(s.vx, s.vz);
+    const double brake = cur * cur / (2.0 * accel) + 0.04;
+    const double want = (v <= 0.0 || L < 0.03) ? 0.0 : (arrive && L <= brake ? 0.0 : v);
+    double tvx = L > 1e-6 ? wx / L * want : 0.0;
+    double tvz = L > 1e-6 ? wz / L * want : 0.0;
+    if (allowCrowd && want > 0.0) {
+        const double push = speed * 1.2;
+        tvx += sx * push;
+        tvz += sz * push;
+        const double m = std::hypot(tvx, tvz);
+        if (m > speed && m > 1e-9) {
+            tvx *= speed / m;
+            tvz *= speed / m;
+        }
+    }
+    double ddx = tvx - s.vx;
+    double ddz = tvz - s.vz;
+    const double dl = std::hypot(ddx, ddz);
+    const double acc = accel * dt;
+    if (dl > acc && dl > 1e-9) {
+        ddx *= acc / dl;
+        ddz *= acc / dl;
+    }
+    double vx = s.vx + ddx;
+    double vz = s.vz + ddz;
+    if (want == 0.0 && std::hypot(vx, vz) < 0.8) {
+        vx = 0.0;
+        vz = 0.0;
+    }
+    outX = 0.0;
+    outZ = 0.0;
+    mirror_collide(replay, p.x + vx * dt, p.z + vz * dt, outX, outZ);
+    if (g.hasWalk) {
+        aim_rush_walk_move(g, p, outX, outZ);
+    }
+    s.vx = (outX - p.x) / dt;
+    s.vz = (outZ - p.z) / dt;
+    const double baseY = replay.frames.size() >= 2 ? replay.frames[1] : p.y;
+    outY = g.hasWalk ? aim_rush_walk_y(g, outX, outZ, s, dt, baseY) : baseY;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js aimRushUpdate (4502-4629) @1.5.0
+void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame, double dt)
+{
+    if (!frame.hunter || !(dt > 0.0)) {
+        return;
+    }
+    const std::int64_t tick = frame.tick;
+    auto& s = bot.hunter;
+    auto p = bot.view.position;
+    const auto P = frame.eye;
+    auto& g = aim_rush_grid(*frame.hunter, replay);
+    update_hunter_sight(bot, s, p, tick, dt, frame);
+
+    const double dx = P.x - p.x;
+    const double dz = P.z - p.z;
+    const double far = std::max(1e-6, std::hypot(dx, dz));
+    const double speed = replay.runSpeed.value_or(5.4) * bot.speedScale;
+    const double close = replay.closeRange.value_or(2.5);
+    const double A = replay.accel.value_or(70.0);
+    const std::string gridKey = replay.gridKey.value_or("");
+
+    if (s.close == 1) {
+        if (far > close + 0.7) {
+            s.close = 0;
+        }
+    } else if (far < close) {
+        s.close = 1;
+    }
+
+    const int fightVal = replay.fight.value_or(0);
+    if (fightVal == 3) {
+        const bool leaked = replay.leakBox
+            ? (std::abs(p.x - replay.leakBox->x) < replay.leakBox->h
+               && std::abs(p.z - replay.leakBox->z) < replay.leakBox->h)
+            : (far < replay.leakRange.value_or(1.3));
+        if (leaked && bot.leaveAt < 0.0) {
+            bot.leaveAt = frame.elapsed;
+        }
+    }
+
+    double sx = 0.0;
+    double sz = 0.0;
+    hunter_separation(*frame.hunter, bot, gridKey, p, tick, sx, sz);
+    const bool crowded = std::hypot(sx, sz) > 0.05;
+
+    double gx = p.x;
+    double gz = p.z;
+    double v = speed;
+    bool fight = false;
+    auto ticks_from_sec = [&](double sec) {
+        return static_cast<std::int64_t>(std::floor(sec / dt + 0.5));
+    };
+
+    bool stopGo = false;
+    if (replay.stopAt && s.sa < 1) {
+        const double ds = std::hypot(replay.stopAt->x - p.x, replay.stopAt->z - p.z);
+        if (ds < 0.15 || (ds < 0.6 && std::hypot(s.vx, s.vz) < 0.3)) {
+            s.sa = 2;
+        } else {
+            stopGo = true;
+        }
+    }
+
+    bool peekMode = false;
+    if (fightVal == 2 && replay.peekFrom && replay.peekDir && far > 0.5 && !stopGo) {
+        const double ahead = (p.x - replay.peekFrom->x) * replay.peekDir->x
+            + (p.z - replay.peekFrom->z) * replay.peekDir->z;
+        const double pd = replay.peekDist.value_or(5.0);
+        if (s.l0 < 0) {
+            s.l0 = ahead >= pd ? 1 : 0;
+        }
+        bool crossed = false;
+        if (replay.peekA && replay.peekB) {
+            const double qx = replay.peekB->x - replay.peekA->x;
+            const double qz = replay.peekB->z - replay.peekA->z;
+            const double QL = std::hypot(qx, qz) > 0.0 ? std::hypot(qx, qz) : 1.0;
+            const double al = ((p.x - replay.peekA->x) * qx + (p.z - replay.peekA->z) * qz) / QL;
+            crossed = (s.hasPa && s.pa >= pd && ahead < pd && al >= -0.5 && al <= QL + 0.5)
+                || (s.l0 == 0 && s.see == 1 && far < pd + 1.0);
+            s.pa = ahead;
+            s.hasPa = true;
+        } else {
+            crossed = (s.l0 == 1 && ahead < pd) || (s.see == 1 && far < pd + 1.0);
+        }
+        if (replay.stopAt) {
+            crossed = s.sa == 2;
+            if (s.sa == 2) {
+                s.sa = 1;
+            }
+        }
+        if (s.pk == 0 && !crossed && s.see == 1) {
+            if (s.rxAt < 0) {
+                const double r = bot.rng.next();
+                const double delay = r < 0.4 ? bot.rng.range({0.0, 0.15})
+                    : r < 0.75              ? bot.rng.range({0.3, 0.8})
+                                            : bot.rng.range({0.8, 1.6});
+                s.rxAt = tick + ticks_from_sec(delay);
+            }
+            if (tick >= s.rxAt) {
+                s.pk = 2;
+                s.rxAt = -1;
+            }
+        } else if (s.pk == 0 && s.see != 1) {
+            s.rxAt = -1;
+        }
+
+        const double px = -dz / far;
+        const double pz = dx / far;
+        const double ux = dx / far;
+        const double uz = dz / far;
+        auto pick = [&](double len, double fwd) {
+            for (int tries = 0; tries < 2; ++tries) {
+                double tx = p.x + px * s.dir * len + ux * fwd;
+                double tz = p.z + pz * s.dir * len + uz * fwd;
+                for (int k = 0; k < 5 && !aim_rush_clear(g, p.x, p.z, tx, tz); ++k) {
+                    tx = p.x + (tx - p.x) * 0.6;
+                    tz = p.z + (tz - p.z) * 0.6;
+                }
+                if (aim_rush_clear(g, p.x, p.z, tx, tz) && std::hypot(tx - p.x, tz - p.z) > 0.6
+                    && !aim_rush_near(*frame.hunter, &bot, gridKey, tx, tz, tick, 1.4)) {
+                    s.fx = tx;
+                    s.fz = tz;
+                    return true;
+                }
+                s.dir = -s.dir;
+            }
+            return false;
+        };
+
+        if (s.pk == 0 && crossed && replay.jigglePeek && !replay.jigglePeek->empty()
+            && s.jgd == 0) {
+            s.jgd = 1;
+            const int cnt = (*replay.jigglePeek == "random" && bot.rng.next() < 0.5)
+                ? 0
+                : (bot.rng.next() < 0.5 ? 1 : 2);
+            if (cnt > 0) {
+                const int L0 = s.lane;
+                int sd = L0 < 0 ? -1 : L0 > 0 ? 1 : (bot.rng.next() < 0.5 ? -1 : 1);
+                auto ok = [&](int k) {
+                    return aim_rush_clear(g, p.x, p.z, p.x + px * k * 0.6, p.z + pz * k * 0.6);
+                };
+                if (!ok(sd)) {
+                    sd = -sd;
+                }
+                if (ok(sd)) {
+                    s.pk = 4;
+                    s.jx = p.x;
+                    s.jz = p.z;
+                    s.jsd = sd;
+                    s.jl = cnt;
+                    s.jph = 1;
+                    s.fx = p.x + px * sd * 0.6;
+                    s.fz = p.z + pz * sd * 0.6;
+                    s.phEnd = tick + ticks_from_sec(0.45);
+                }
+            }
+        }
+        if (s.pk == 0 && (crossed || s.wide == 1)) {
+            s.wide = 0;
+            const int L0 = s.lane;
+            const int pref = L0 < 0 ? -1 : L0 > 0 ? 1 : (bot.rng.next() < 0.5 ? -1 : 1);
+            const double len = bot.rng.range({2.5, 3.5});
+            auto reach = [&](int side) {
+                static constexpr std::array<double, 5> fracs{1.0, 0.8, 0.6, 0.45, 0.3};
+                for (const double f : fracs) {
+                    const double tx = p.x + px * side * len * f + ux * 0.8;
+                    const double tz = p.z + pz * side * len * f + uz * 0.8;
+                    if (aim_rush_clear(g, p.x, p.z, tx, tz)
+                        && !aim_rush_near(*frame.hunter, &bot, gridKey, tx, tz, tick, 1.4)) {
+                        return len * f;
+                    }
+                }
+                return 0.0;
+            };
+            const double r1 = reach(pref);
+            const double r2 = reach(-pref);
+            s.dir = r2 > r1 + 0.3 ? -pref : pref;
+            const double got = std::max(r1, r2);
+            if (got >= 1.0) {
+                s.fx = p.x + px * s.dir * got + ux * 0.8;
+                s.fz = p.z + pz * s.dir * got + uz * 0.8;
+                s.pk = 1;
+            } else {
+                double tx = p.x + ux * 1.5;
+                double tz = p.z + uz * 1.5;
+                for (int k = 0; k < 4 && !aim_rush_clear(g, p.x, p.z, tx, tz); ++k) {
+                    tx = p.x + (tx - p.x) * 0.6;
+                    tz = p.z + (tz - p.z) * 0.6;
+                }
+                s.fx = tx;
+                s.fz = tz;
+                s.pk = 1;
+            }
+            s.phEnd = tick + ticks_from_sec(1.0);
+        }
+        if (s.pk == 2 && s.see == 1 && crowded && !bot.combatHold) {
+            s.dir = (sx * px + sz * pz) >= 0.0 ? 1 : -1;
+            if (pick(1.6, 0.0)) {
+                s.pk = 3;
+                s.phEnd = tick + ticks_from_sec(0.6);
+            }
+        }
+        if (s.pk == 4) {
+            peekMode = true;
+            s.hold = 1;
+            const double sp = std::hypot(s.vx, s.vz);
+            const bool there = std::hypot(s.fx - p.x, s.fz - p.z) < 0.12 && sp < 0.8;
+            if (s.jph == 3) {
+                gx = p.x;
+                gz = p.z;
+                v = 0.0;
+                if (tick >= s.phEnd) {
+                    if (s.jl > 0) {
+                        s.jph = 1;
+                        s.fx = s.jx + px * s.jsd * 0.6;
+                        s.fz = s.jz + pz * s.jsd * 0.6;
+                        s.phEnd = tick + ticks_from_sec(0.45);
+                    } else {
+                        s.pk = 0;
+                        s.wide = 1;
+                    }
+                }
+            } else {
+                gx = s.fx;
+                gz = s.fz;
+                v = speed;
+                if (there || tick >= s.phEnd) {
+                    if (s.jph == 1) {
+                        s.jph = 2;
+                        s.fx = s.jx;
+                        s.fz = s.jz;
+                        s.phEnd = tick + ticks_from_sec(0.45);
+                    } else {
+                        --s.jl;
+                        s.jph = 3;
+                        s.phEnd = tick + ticks_from_sec(bot.rng.range({0.15, 0.35}));
+                    }
+                }
+            }
+        } else if (s.pk == 1 || s.pk == 3) {
+            peekMode = true;
+            s.hold = 1;
+            gx = s.fx;
+            gz = s.fz;
+            v = speed;
+            const double sp = std::hypot(s.vx, s.vz);
+            if ((std::hypot(s.fx - p.x, s.fz - p.z) < 0.12 && sp < 0.8) || tick >= s.phEnd) {
+                s.pk = 2;
+                gx = p.x;
+                gz = p.z;
+                v = 0.0;
+            }
+        } else if (s.pk == 2 && s.see == 1) {
+            peekMode = true;
+            s.hold = 1;
+            v = 0.0;
+        }
+    }
+
+    if (peekMode) {
+        fight = true;
+    } else if (fightVal == 1 && s.see == 1 && far < replay.holdRange.value_or(40.0) && far > 0.5
+               && !stopGo) {
+        fight = true;
+        const double px = -dz / far;
+        const double pz = dx / far;
+        const double ux = dx / far;
+        const double uz = dz / far;
+        const double keep = replay.keep.value_or(7.0);
+        auto fwdOf = [&](double m) {
+            if (replay.stopAt) {
+                return 0.0;
+            }
+            if (far > keep) {
+                return std::min(m, far - keep);
+            }
+            return far < keep - 3.0 ? -0.8 : 0.0;
+        };
+        auto pick = [&](double len, double fwd) {
+            for (int tries = 0; tries < 2; ++tries) {
+                double tx = p.x + px * s.dir * len + ux * fwd;
+                double tz = p.z + pz * s.dir * len + uz * fwd;
+                for (int k = 0; k < 5 && !aim_rush_clear(g, p.x, p.z, tx, tz); ++k) {
+                    tx = p.x + (tx - p.x) * 0.6;
+                    tz = p.z + (tz - p.z) * 0.6;
+                }
+                if (aim_rush_clear(g, p.x, p.z, tx, tz) && std::hypot(tx - p.x, tz - p.z) > 0.6
+                    && !aim_rush_near(*frame.hunter, &bot, gridKey, tx, tz, tick, 1.4)) {
+                    s.fx = tx;
+                    s.fz = tz;
+                    return;
+                }
+                s.dir = -s.dir;
+            }
+            s.fx = p.x;
+            s.fz = p.z;
+        };
+        if (s.hold != 1) {
+            s.hold = 1;
+            const int L0 = s.lane;
+            s.dir = L0 < 0 ? -1 : L0 > 0 ? 1 : (bot.rng.next() < 0.5 ? -1 : 1);
+            pick(bot.rng.range({2.2, 3.5}), fwdOf(1.5));
+            s.ph = 0;
+            s.phEnd = tick + ticks_from_sec(1.0);
+        }
+        if (s.ph == 1 && crowded) {
+            s.dir = (sx * px + sz * pz) >= 0.0 ? 1 : -1;
+            pick(1.8, 0.0);
+            s.ph = 0;
+            s.phEnd = tick + ticks_from_sec(0.6);
+        }
+        if (s.ph == 0) {
+            gx = s.fx;
+            gz = s.fz;
+            const double sp = std::hypot(s.vx, s.vz);
+            if ((std::hypot(s.fx - p.x, s.fz - p.z) < 0.12 && sp < 0.8) || tick >= s.phEnd) {
+                s.ph = 1;
+                s.phEnd = tick + ticks_from_sec(bot.rng.range({0.35, 0.7}));
+            }
+        } else {
+            v = 0.0;
+            if (tick >= s.phEnd) {
+                s.dir = bot.rng.next() < 0.7 ? -s.dir : s.dir;
+                pick(bot.rng.range({1.2, 2.4}), fwdOf(1.0));
+                s.ph = 0;
+                s.phEnd = tick + ticks_from_sec(0.8);
+                gx = s.fx;
+                gz = s.fz;
+                v = speed;
+            }
+        }
+    } else if (bot.combatHold && replay.hold != "move" && fightVal == 0 && !stopGo) {
+        v = 0.0;
+    } else if (fightVal == 0 && s.see == 1 && far < replay.holdRange.value_or(40.0) && !stopGo) {
+        if (s.hold != 1) {
+            const double sp = std::hypot(s.vx, s.vz);
+            const double k = sp / (2.0 * A);
+            s.hx = p.x + s.vx * k;
+            s.hz = p.z + s.vz * k;
+            s.hold = 1;
+        }
+        if (crowded && !bot.combatHold) {
+            s.hx += sx * speed * 1.2 * dt;
+            s.hz += sz * speed * 1.2 * dt;
+        }
+        const double J = replay.jiggle.value_or(0.0);
+        if (J > 0.0 && far > 0.5) {
+            const std::int64_t per = std::max<std::int64_t>(
+                16, ticks_from_sec(0.45 + static_cast<double>(bot.view.bornTick % 5) * 0.06));
+            const int side = ((tick + static_cast<std::int64_t>(bot.view.bornTick) * 7) / per) % 2
+                ? 1
+                : -1;
+            gx = s.hx + (-dz / far) * side * J * 0.5;
+            gz = s.hz + (dx / far) * side * J * 0.5;
+            v = speed * 0.9;
+        } else {
+            gx = s.hx;
+            gz = s.hz;
+        }
+    } else if (replay.stopAt && !stopGo) {
+        s.hold = 0;
+        v = 0.0;
+        if (s.sa == 2) {
+            s.sa = 1;
+        }
+    } else if (s.close == 1 && !stopGo) {
+        s.hold = 0;
+        v = 0.0;
+    } else {
+        s.hold = 0;
+        const int lane = (stopGo || replay.leakBox || far <= 10.0) ? 0 : s.lane;
+        double tx = stopGo ? replay.stopAt->x : replay.leakBox ? replay.leakBox->x : P.x;
+        double tz = stopGo ? replay.stopAt->z : replay.leakBox ? replay.leakBox->z : P.z;
+        if (lane != 0) {
+            if (std::isnan(s.baseAngle)) {
+                s.baseAngle = std::atan2(p.z - P.z, p.x - P.x);
+            }
+            const double a = s.baseAngle + static_cast<double>(lane) * 0.6;
+            tx = P.x + std::cos(a) * 6.0;
+            tz = P.z + std::sin(a) * 6.0;
+        }
+        if (lane != s.ln) {
+            s.ln = lane;
+            s.wt = -99;
+            s.wx = std::numeric_limits<double>::quiet_NaN();
+        }
+        const std::string laneKey = stopGo
+            ? ("stop" + std::to_string(tx) + "," + std::to_string(tz))
+            : (lane != 0 ? std::to_string(lane) : std::string{});
+        const auto& D = aim_rush_field(g, tx, tz, tick, laneKey);
+        if (stopGo && !g.block.empty() && g.block[static_cast<std::size_t>(aim_rush_cell(g, tx, tz))]
+            && D[static_cast<std::size_t>(aim_rush_cell(g, p.x, p.z))] <= 1.0) {
+            s.sa = 2;
+        }
+        const bool reached = std::isnan(s.wx) || std::hypot(s.wx - p.x, s.wz - p.z) < 0.35;
+        if ((reached || tick - s.wt >= 8) && !D.empty()) {
+            int c = aim_rush_cell(g, p.x, p.z);
+            int best = -1;
+            int first = -1;
+            auto ctr = [&](int k) {
+                return std::pair<double, double>{
+                    g.x0 + (static_cast<double>(k % g.w) + 0.5) * g.C,
+                    g.z0 + (static_cast<double>(k / g.w) + 0.5) * g.C};
+            };
+            for (int step = 0; step < 16; ++step) {
+                const int cx = c % g.w;
+                const int cz = c / g.w;
+                int nxt = -1;
+                double nd = D[static_cast<std::size_t>(c)];
+                for (int oz = -1; oz <= 1; ++oz) {
+                    for (int ox = -1; ox <= 1; ++ox) {
+                        const int nx = cx + ox;
+                        const int nz = cz + oz;
+                        if (nx < 0 || nz < 0 || nx >= g.w || nz >= g.h) {
+                            continue;
+                        }
+                        const int k = nz * g.w + nx;
+                        if (D[static_cast<std::size_t>(k)] < nd) {
+                            nd = D[static_cast<std::size_t>(k)];
+                            nxt = k;
+                        }
+                    }
+                }
+                if (nxt < 0) {
+                    break;
+                }
+                c = nxt;
+                if (first < 0) {
+                    first = c;
+                }
+                const auto [wx, wz] = ctr(c);
+                if (aim_rush_clear(g, p.x, p.z, wx, wz)) {
+                    best = c;
+                } else if (best >= 0) {
+                    break;
+                }
+            }
+            const int pick = best >= 0 ? best : first;
+            if (pick >= 0) {
+                const auto [wx, wz] = ctr(pick);
+                s.wx = wx;
+                s.wz = wz;
+            } else if (stopGo) {
+                s.wx = tx;
+                s.wz = tz;
+            } else {
+                s.wx = P.x;
+                s.wz = P.z;
+            }
+            s.wt = tick;
+        }
+        gx = s.wx;
+        gz = s.wz;
+    }
+
+    const bool arrive = fight || s.hold == 1;
+    double outX = 0.0;
+    double outZ = 0.0;
+    double outY = 0.0;
+    steer_and_collide(
+        bot, replay, g, s, gx, gz, v, speed, A, arrive, crowded && !arrive, sx, sz, dt,
+        outX, outZ, outY);
+    p = {outX, outY, outZ};
+    s.air = false;
+    s.vy = 0.0;
+    if (replay.pose && !replay.pose->empty()) {
+        const bool fighting = (fight || (s.hold == 1 && s.see == 1)) && s.pk != 4;
+        const double G = frame.settings.gravity;
+        const double jv = std::sqrt(2.0 * G * replay.jumpHeight.value_or(1.15));
+        const double jt = 2.0 * jv / G;
+        const double el = s.hasJt ? static_cast<double>(tick - s.jt) * dt : 1e9;
+        const bool inAir = s.pp == "jump" && el < jt;
+        if (fighting && s.pf == 0) {
+            s.pf = 1;
+            s.pp = *replay.pose == "random" ? (bot.rng.next() < 0.5 ? "crouch" : "jump")
+                                            : *replay.pose;
+            if (s.pp == "jump") {
+                s.jt = tick;
+                s.hasJt = true;
+                s.jn = tick + ticks_from_sec(jt + bot.rng.range({0.6, 1.6}));
+            }
+        } else if (!fighting && !inAir) {
+            s.pf = 0;
+        }
+        if (s.pf != 0 && fighting && s.pp == "jump" && !inAir && tick >= s.jn) {
+            s.jt = tick;
+            s.hasJt = true;
+            s.jn = tick + ticks_from_sec(jt + bot.rng.range({0.6, 1.6}));
+        }
+        const double E = s.hasJt ? static_cast<double>(tick - s.jt) * dt : 1e9;
+        if (s.pp == "jump" && E < jt) {
+            p.y += std::max(0.0, jv * E - 0.5 * G * E * E);
+            s.vy = jv - G * E;
+            s.air = true;
+        }
+        const bool still = std::hypot(s.vx, s.vz) < 0.8;
+        const double wantCrouch = (s.pf != 0 && fighting && s.pp == "crouch" && still) ? 1.0 : 0.0;
+        s.cr += std::max(-dt / 0.15, std::min(dt / 0.15, wantCrouch - s.cr));
+        bot.view.crouch = s.cr;
+        bot.crouchLow = s.cr > 0.5;
+    }
+    bot.view.position = p;
+    bot.replayAir = s.air;
+    bot.mirrorVy = s.vy;
+    (*frame.hunter).positions[&bot] = {p.x, p.z, tick, gridKey};
+}
+
+// port: app/site/next/js/BiMsX6Xn.js aimH2Plan (4672-4704) @1.5.0
+void aim_h2_plan(const ReplayBehavior& replay, Bot& bot, const Frame& frame, HunterNavGrid& g,
+                 HunterH2State& h, glm::dvec3 p)
+{
+    auto& rng = bot.rng;
+    const auto P = frame.eye;
+    const double chaos = replay.chaos.value_or(0.5);
+    const std::string memKey = replay.hid.value_or("");
+    const std::string prevCombo = (*frame.hunter).h2Mem[memKey].combo;
+    const auto& dots = replay.dots;
+    const auto& vias = replay.vias;
+    const std::vector<std::string> fallbackMoves{"wide"};
+    const std::vector<std::string> fallbackAfter{"hold"};
+    const auto& moves = !replay.moves.empty() ? replay.moves : fallbackMoves;
+    const auto& after = !replay.after.empty() ? replay.after : fallbackAfter;
+
+    auto pickStr = [&](const std::vector<std::string>& a) {
+        return a[std::min(a.size() - 1,
+            static_cast<std::size_t>(std::floor(rng.next() * static_cast<double>(a.size()))))];
+    };
+
+    int bestDi = -1;
+    int bestVi = -1;
+    std::string bestMv;
+    std::string bestAf;
+    std::string bestCombo;
+    for (int tries = 0; tries < 10; ++tries) {
+        int di = -1;
+        if (!dots.empty()) {
+            std::vector<int> c;
+            for (int k = 0; k < static_cast<int>(dots.size()); ++k) {
+                if (k != h.lastDot) {
+                    c.push_back(k);
+                }
+            }
+            if (c.empty()) {
+                for (int k = 0; k < static_cast<int>(dots.size()); ++k) {
+                    c.push_back(k);
+                }
+            }
+            std::vector<int> notAimed;
+            for (const int k : c) {
+                const std::size_t idx = static_cast<std::size_t>(k);
+                if (!aim_h2_aimed_at(frame.eye, frame.playerYaw, dots[idx].x, dots[idx].z)) {
+                    notAimed.push_back(k);
+                }
+            }
+            if (!notAimed.empty() && rng.next() < 0.5 + 0.5 * chaos) {
+                c = std::move(notAimed);
+            }
+            di = c[std::min(c.size() - 1,
+                static_cast<std::size_t>(std::floor(rng.next() * static_cast<double>(c.size()))))];
+        }
+        const int vi = !vias.empty()
+            ? static_cast<int>(std::floor(rng.next() * static_cast<double>(vias.size())))
+            : -1;
+        std::string mv = pickStr(moves);
+        if (moves.size() > 1 && mv == h.lastMove) {
+            std::vector<std::string> other;
+            for (const auto& m : moves) {
+                if (m != h.lastMove) {
+                    other.push_back(m);
+                }
+            }
+            if (!other.empty()) {
+                mv = pickStr(other);
+            }
+        }
+        const std::string af = pickStr(after);
+        const std::string combo =
+            std::to_string(di) + "|" + std::to_string(vi) + "|" + mv + "|" + af;
+        bestDi = di;
+        bestVi = vi;
+        bestMv = mv;
+        bestAf = af;
+        bestCombo = combo;
+        if (combo != prevCombo) {
+            break;
+        }
+    }
+    h.di = bestDi;
+    h.mv = bestMv;
+    h.af = bestAf;
+    h.lastDot = bestDi;
+    h.lastMove = bestMv;
+    (*frame.hunter).h2Mem[memKey].combo = bestCombo;
+
+    HunterH2State::Waypoint end;
+    if (bestDi >= 0) {
+        const auto& pt = dots[static_cast<std::size_t>(bestDi)];
+        end = {pt.x, pt.z, false, true, false};
+    } else {
+        end = {0.0, 0.0, false, false, true};
+    }
+
+    h.route.clear();
+    if (bestVi >= 0
+        && std::hypot(vias[static_cast<std::size_t>(bestVi)].x - p.x,
+               vias[static_cast<std::size_t>(bestVi)].z - p.z)
+            > 1.5) {
+        const auto& vp = vias[static_cast<std::size_t>(bestVi)];
+        h.route.push_back({vp.x, vp.z, true, false, false});
+    } else if (vias.empty() && chaos > 0.0) {
+        const double tx = end.you ? P.x : end.x;
+        const double tz = end.you ? P.z : end.z;
+        const double L = std::hypot(tx - p.x, tz - p.z);
+        if (L > 6.0) {
+            const double f = rng.range({0.35, 0.65});
+            const double o = (rng.next() * 2.0 - 1.0) * (1.0 + 3.0 * chaos);
+            const double qx = (tz - p.z) / L;
+            const double qz = -(tx - p.x) / L;
+            const double vx = p.x + (tx - p.x) * f + qx * o;
+            const double vz = p.z + (tz - p.z) * f + qz * o;
+            const int k = aim_rush_cell(g, vx, vz);
+            if (!g.block.empty() && !g.block[static_cast<std::size_t>(k)]) {
+                const auto& dist = aim_rush_field(
+                    g, tx, tz, frame.tick, end.you ? std::string{} : aim_h2_key(tx, tz));
+                if (static_cast<std::size_t>(k) < dist.size() && dist[static_cast<std::size_t>(k)] < 1e9) {
+                    h.route.push_back({vx, vz, true, false, false});
+                }
+            }
+        }
+    }
+    h.route.push_back(end);
+    h.ri = 0;
+    h.ph = "in";
+    h.hasBd = false;
+    h.t0 = frame.tick;
+    h.trail.clear();
+    h.early = rng.next() < 0.25 * chaos;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js aimHunter2Update (4705-4798) @1.5.0
+void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame, double dt)
+{
+    if (!frame.hunter || !(dt > 0.0)) {
+        return;
+    }
+    const std::int64_t tick = frame.tick;
+    auto p = bot.view.position;
+    const auto P = frame.eye;
+    auto& g = aim_rush_grid(*frame.hunter, replay);
+    auto& s = bot.hunter;
+    auto& h = bot.hunter2;
+    auto& rng = bot.rng;
+    const double chaos = replay.chaos.value_or(0.5);
+    const double A = replay.accel.value_or(70.0);
+    const std::string gridKey = replay.gridKey.value_or("");
+
+    update_hunter_sight(bot, s, p, tick, dt, frame);
+
+    if (!h.initialized) {
+        h.initialized = true;
+        h.hp = bot.view.health;
+        h.shot = frame.hunter->playerShotTick;
+        h.cr = 0.0;
+        h.lastDot = -1;
+        h.wt = -99;
+        h.speed = replay.runSpeed.value_or(5.4) * (1.0 + (rng.next() - 0.5) * 0.24 * chaos);
+        aim_h2_plan(replay, bot, frame, g, h, p);
+    }
+    if (h.ph == "push") {
+        bot.replayFire = true;
+        ReplayBehavior pushReplay = replay;
+        pushReplay.fight = 1;
+        pushReplay.hv = 0;
+        pushReplay.pose.reset();
+        aim_rush_update(bot, pushReplay, frame, dt);
+        return;
+    }
+
+    const double dx = P.x - p.x;
+    const double dz = P.z - p.z;
+    const double far = std::max(1e-6, std::hypot(dx, dz));
+    const double ux = dx / far;
+    const double uz = dz / far;
+    const double px = -uz;
+    const double pz = ux;
+    const double speed = h.speed * bot.speedScale;
+
+    const bool shot = frame.hunter->playerShotTick != h.shot;
+    if (shot) {
+        h.shot = frame.hunter->playerShotTick;
+    }
+    const bool hit = bot.view.health < h.hp;
+    h.hp = bot.view.health;
+
+    const double sp = std::hypot(s.vx, s.vz);
+    auto R = [&](double a, double b) { return a + rng.next() * (b - a); };
+    auto T = [&](double sec) { return tick + static_cast<std::int64_t>(std::floor(sec / dt + 0.5)); };
+
+    double gx = p.x;
+    double gz = p.z;
+    double v = speed;
+    int fire = 0;
+    bool fight = false;
+    bool run = false;
+
+    auto startFight = [&]() {
+        h.ph = "fight";
+        h.ft = tick;
+        h.seen = 0.0;
+        h.blind = 0.0;
+        h.fdur = h.af == "push" ? R(1.0, 2.5) : R(0.8, 2.2) * (1.0 + 0.5 * chaos * (rng.next() - 0.5));
+        const std::vector<std::string> fallbackFights{"stand"};
+        const auto& fs = !replay.fights.empty() ? replay.fights : fallbackFights;
+        if (h.mv == "crouch") {
+            h.fs = "crouch";
+        } else if (h.mv == "jump") {
+            h.fs = "jump";
+        } else {
+            h.fs = fs[std::min(fs.size() - 1,
+                static_cast<std::size_t>(std::floor(rng.next() * static_cast<double>(fs.size()))))];
+        }
+        h.ad = 0;
+        h.adEnd = T(R(0.35, 0.7));
+        h.jn = tick;
+    };
+
+    auto startPeek = [&]() {
+        if (h.mv == "hold") {
+            startFight();
+            return;
+        }
+        const double len = h.mv == "crouch" ? R(1.5, 2.5) : R(2.5, 3.5) + chaos * R(-0.6, 0.8);
+        auto reach = [&](int side) {
+            static constexpr std::array<double, 5> fracs{1.0, 0.8, 0.6, 0.45, 0.3};
+            for (const double f : fracs) {
+                const double tx = p.x + px * side * len * f + ux * 0.8;
+                const double tz = p.z + pz * side * len * f + uz * 0.8;
+                if (aim_rush_clear(g, p.x, p.z, tx, tz)
+                    && !aim_rush_near(*frame.hunter, &bot, gridKey, tx, tz, tick, 1.4)) {
+                    return len * f;
+                }
+            }
+            return 0.0;
+        };
+        int side = rng.next() < 0.5 ? -1 : 1;
+        const double r1 = reach(side);
+        const double r2 = reach(-side);
+        if (r2 > r1 + 0.3 || (r1 < 1.0 && r2 >= 1.0)) {
+            side = -side;
+        }
+        const double got = std::max(r1, r2);
+        if (got >= 1.0) {
+            h.fx = p.x + px * side * got + ux * 0.8;
+            h.fz = p.z + pz * side * got + uz * 0.8;
+        } else {
+            double tx = p.x + ux * 1.5;
+            double tz = p.z + uz * 1.5;
+            for (int k = 0; k < 4 && !aim_rush_clear(g, p.x, p.z, tx, tz); ++k) {
+                tx = p.x + (tx - p.x) * 0.6;
+                tz = p.z + (tz - p.z) * 0.6;
+            }
+            h.fx = tx;
+            h.fz = tz;
+        }
+        h.ph = "swing";
+        h.until = T(1.0);
+        if (h.mv == "jump") {
+            h.jt = tick;
+            h.hasJt = true;
+        }
+    };
+
+    auto arrive = [&]() {
+        h.ph = "pre";
+        h.at = tick;
+        h.jl = 0;
+        const bool aimed = aim_h2_aimed_at(frame.eye, frame.playerYaw, p.x, p.z)
+            && rng.next() < 0.4 + 0.6 * chaos;
+        if (h.mv == "delay" || aimed) {
+            h.until = T(h.mv == "delay" ? R(0.3, 0.3 + 1.7 * (0.3 + 0.7 * chaos)) : R(0.3, 1.0));
+        } else {
+            h.until = tick;
+        }
+        if (h.mv == "jiggle") {
+            h.jl = rng.next() < 0.5 ? 1 : 2;
+            h.jph = 1;
+            h.jx = p.x;
+            h.jz = p.z;
+            h.jsd = rng.next() < 0.5 ? -1 : 1;
+            if (!aim_rush_clear(g, p.x, p.z, p.x + px * h.jsd * 0.6, p.z + pz * h.jsd * 0.6)) {
+                h.jsd = -h.jsd;
+            }
+            h.fx = p.x + px * h.jsd * 0.6;
+            h.fz = p.z + pz * h.jsd * 0.6;
+            h.jend = T(0.45);
+        }
+    };
+
+    auto goBack = [&]() {
+        const HunterH2State::TrailPt* cover = nullptr;
+        for (int k = static_cast<int>(h.trail.size()) - 1; k >= 0; --k) {
+            const auto& q = h.trail[static_cast<std::size_t>(k)];
+            if (std::hypot(q.x - p.x, q.z - p.z) < 2.0) {
+                continue;
+            }
+            if (!cover) {
+                cover = &q;
+            }
+            if (!sight_clear(frame, {q.x, q.y + 1.5, q.z})) {
+                cover = &q;
+                break;
+            }
+        }
+        if (!cover) {
+            h.ph = "wait";
+            h.until = T(R(0.3, 0.8));
+            return;
+        }
+        h.ph = "back";
+        h.cx = cover->x;
+        h.cz = cover->z;
+        h.until = T(3.0);
+    };
+
+    if (h.ph == "in" && h.ri < h.route.size()) {
+        run = true;
+        const auto tg = h.route[h.ri];
+        if (h.trail.empty()
+            || std::hypot(h.trail.back().x - p.x, h.trail.back().z - p.z) > 0.5) {
+            h.trail.push_back({p.x, p.y, p.z});
+            if (h.trail.size() > 24) {
+                h.trail.erase(h.trail.begin());
+            }
+        }
+        if (tg.you) {
+            aim_h2_path(g, h, tick, P.x, P.z, p, "");
+            gx = h.wx;
+            gz = h.wz;
+            if ((s.see == 1 && far < replay.holdRange.value_or(40.0)) || far < 2.5) {
+                arrive();
+            }
+        } else {
+            const std::string key = aim_h2_key(tg.x, tg.z);
+            const double d = aim_h2_path(g, h, tick, tg.x, tg.z, p, key);
+            gx = h.wx;
+            gz = h.wz;
+            const double ds = std::hypot(tg.x - p.x, tg.z - p.z);
+            const bool inWall =
+                !g.block.empty() && g.block[static_cast<std::size_t>(aim_rush_cell(g, tg.x, tg.z))] != 0;
+            if (tg.via) {
+                if (ds < 1.0 || !(d < 1e9) || (inWall && d <= 1.0)
+                    || aim_h2_stuck(h, d, tick, dt)) {
+                    ++h.ri;
+                    h.hasBd = false;
+                }
+            } else if (ds < 0.15 || (ds < 0.6 && sp < 0.3 && tick - h.t0 > 10) || !(d < 1e9)
+                       || (inWall && d <= 1.0) || aim_h2_stuck(h, d, tick, dt)) {
+                h.hasBd = false;
+                arrive();
+            }
+            if (h.ph == "in" && h.early && s.see == 1 && far < 25.0
+                && tick - h.t0 > static_cast<std::int64_t>(std::floor(0.5 / dt + 0.5))) {
+                arrive();
+            }
+        }
+    }
+    if (h.ph == "pre") {
+        v = 0.0;
+        run = false;
+        if (h.jl > 0) {
+            if (h.jph == 3) {
+                if (tick >= h.jend) {
+                    h.jph = 1;
+                    h.fx = h.jx + px * h.jsd * 0.6;
+                    h.fz = h.jz + pz * h.jsd * 0.6;
+                    h.jend = T(0.45);
+                }
+            } else {
+                gx = h.fx;
+                gz = h.fz;
+                v = speed;
+                if ((std::hypot(h.fx - p.x, h.fz - p.z) < 0.12 && sp < 0.8) || tick >= h.jend) {
+                    if (h.jph == 1) {
+                        h.jph = 2;
+                        h.fx = h.jx;
+                        h.fz = h.jz;
+                        h.jend = T(0.45);
+                    } else {
+                        --h.jl;
+                        h.jph = 3;
+                        h.jend = T(R(0.15, 0.35));
+                        if (h.jl == 0) {
+                            startPeek();
+                        }
+                    }
+                }
+            }
+        } else if (tick >= h.until) {
+            startPeek();
+        }
+    }
+    if (h.ph == "swing") {
+        gx = h.fx;
+        gz = h.fz;
+        v = speed;
+        if ((std::hypot(h.fx - p.x, h.fz - p.z) < 0.12 && sp < 0.8) || tick >= h.until) {
+            startFight();
+            gx = p.x;
+            gz = p.z;
+            v = 0.0;
+        }
+    }
+    if (h.ph == "fight") {
+        fight = true;
+        fire = 1;
+        v = 0.0;
+        gx = p.x;
+        gz = p.z;
+        if (s.see == 1) {
+            h.seen += dt;
+            h.blind = 0.0;
+        } else {
+            h.blind += dt;
+        }
+        if (h.fs == "ad") {
+            if (h.ad == 1) {
+                gx = h.fx;
+                gz = h.fz;
+                v = speed;
+                if ((std::hypot(h.fx - p.x, h.fz - p.z) < 0.12 && sp < 0.8) || tick >= h.adEnd) {
+                    h.ad = 0;
+                    h.adEnd = T(R(0.35, 0.7));
+                }
+            } else if (tick >= h.adEnd && s.see == 1) {
+                const int sd = rng.next() < 0.7 ? -h.adSide : h.adSide;
+                const double L = R(1.2, 2.4);
+                double tx = p.x + px * sd * L;
+                double tz = p.z + pz * sd * L;
+                for (int k = 0; k < 4 && !aim_rush_clear(g, p.x, p.z, tx, tz); ++k) {
+                    tx = p.x + (tx - p.x) * 0.6;
+                    tz = p.z + (tz - p.z) * 0.6;
+                }
+                h.adSide = sd;
+                if (std::hypot(tx - p.x, tz - p.z) > 0.6) {
+                    h.fx = tx;
+                    h.fz = tz;
+                    h.ad = 1;
+                    h.adEnd = T(0.8);
+                } else {
+                    h.adEnd = T(0.3);
+                }
+            }
+        }
+        const bool shotAt = (shot || hit) && s.see == 1;
+        if (h.af == "push" && h.seen > h.fdur) {
+            h.ph = "push";
+        } else if (h.af == "repeek"
+                   && (h.seen > h.fdur || (shotAt && rng.next() < 0.5 + 0.5 * chaos))) {
+            goBack();
+        } else if (h.blind > 4.0) {
+            goBack();
+        }
+    }
+    if (h.ph == "back") {
+        run = true;
+        aim_h2_path(g, h, tick, h.cx, h.cz, p, aim_h2_key(h.cx, h.cz));
+        gx = h.wx;
+        gz = h.wz;
+        if (std::hypot(h.cx - p.x, h.cz - p.z) < 0.4 || tick >= h.until) {
+            h.ph = "wait";
+            h.until = T(R(0.3, 0.3 + 1.2 * chaos));
+        }
+    }
+    if (h.ph == "wait") {
+        v = 0.0;
+        gx = p.x;
+        gz = p.z;
+        run = false;
+        if (tick >= h.until) {
+            aim_h2_plan(replay, bot, frame, g, h, p);
+        }
+    }
+    if (h.ph == "push") {
+        bot.replayFire = true;
+        return;
+    }
+
+    double sx = 0.0;
+    double sz = 0.0;
+    hunter_separation(*frame.hunter, bot, gridKey, p, tick, sx, sz);
+    const bool crowded = std::hypot(sx, sz) > 0.05;
+    double outX = 0.0;
+    double outZ = 0.0;
+    double outY = 0.0;
+    steer_and_collide(
+        bot, replay, g, s, gx, gz, v, speed, A, !run, run && crowded, sx, sz, dt,
+        outX, outZ, outY);
+    p = {outX, outY, outZ};
+    s.air = false;
+    s.vy = 0.0;
+    bot.replayFire = fire == 1;
+
+    const double G = frame.settings.gravity;
+    const double jv = std::sqrt(2.0 * G * replay.jumpHeight.value_or(1.15));
+    const double jt = 2.0 * jv / G;
+    const double jumpEl = h.hasJt ? static_cast<double>(tick - h.jt) * dt : 1e9;
+    if (fight && h.fs == "jump" && (!h.hasJt || jumpEl >= jt) && tick >= h.jn) {
+        h.jt = tick;
+        h.hasJt = true;
+        h.jn = tick + T(jt + R(0.6, 1.6));
+    }
+    const double E = h.hasJt ? static_cast<double>(tick - h.jt) * dt : 1e9;
+    if (E < jt) {
+        p.y += std::max(0.0, jv * E - 0.5 * G * E * E);
+        s.vy = jv - G * E;
+        s.air = true;
+    }
+    const bool still = std::hypot(s.vx, s.vz) < 0.8;
+    const double cw = (fight && h.fs == "crouch" && still) ? 1.0 : 0.0;
+    h.cr += std::max(-dt / 0.15, std::min(dt / 0.15, cw - h.cr));
+    bot.view.crouch = h.cr;
+    bot.crouchLow = h.cr > 0.5;
+    bot.view.position = p;
+    bot.replayAir = s.air;
+    bot.mirrorVy = s.vy;
+    (*frame.hunter).positions[&bot] = {p.x, p.z, tick, gridKey};
+}
+
+} // namespace
+
+void update_hunter(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
+{
+    if (replay.hv == 2) {
+        aim_hunter2_update(bot, replay, frame, tick_seconds);
+    } else {
+        aim_rush_update(bot, replay, frame, tick_seconds);
+    }
 }
 
 } // namespace av::sim::drill_detail

@@ -422,6 +422,7 @@ void update_bot(Bot& bot, const Frame& frame);
 void update_facing(Bot& bot, const Frame& frame);
 void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& frame);
 bool smoke_blocks(Vec3 from, Vec3 to, const Frame& frame);
+bool sight_clear(const Frame& frame, Vec3 origin);
 std::vector<PropSmoke> make_prop_smokes(const SceneDoc& doc, const nlohmann::json& rules);
 double tag_scale(const Bot& bot, const Settings& settings);
 std::optional<double> ground(const Frame& frame, Vec3 position, double up, double down);

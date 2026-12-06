@@ -1126,3 +1126,160 @@ TEST_CASE("Hunter navigation grid, BFS field, walk height and pathfinder match u
     act.id = "actor-3";
     CHECK(aim_rush_lane(b) == 1);
 }
+
+TEST_CASE("Hunter v1 navigates around solid box to holdRange and honors v2 chaos=0 determinism")
+{
+    const test::DrillResources resources;
+
+    // 1. Hunter v1 in a box arena reaches hunterHold without passing through the center box.
+    {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["round"]["move"] = true;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+
+        auto box = new_block("box", {0.0, 0.0, 0.0});
+        box["w"] = 4.0;
+        box["d"] = 1.5;
+        box["h"] = 2.5;
+        drill["items"].push_back(box);
+
+        auto h1 = new_bot("hunter", {0.0, 0.0, -10.0});
+        h1["hunterV"] = 1;
+        h1["hunterFight"] = false;
+        h1["hunterHold"] = 6;
+        h1["shoots"] = "off";
+        h1["delay"] = 0.05;
+        drill["items"].push_back(h1);
+
+        const auto compiled = compile(drill, 1);
+        DrillFile file;
+        file.doc = compiled.doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+
+        bool sawSpawn = false;
+        bool passedBox = false;
+        double minDist = 1e9;
+        for (int t = 0; t < 512; ++t) {
+            round.step({});
+            if (!round.bots().empty() && round.bots()[0].alive) {
+                sawSpawn = true;
+                const auto p = round.bots()[0].position;
+                // Must never clip inside the 4m x 1.5m box.
+                CHECK_FALSE((std::abs(p.x) < 1.95 && std::abs(p.z) < 0.7));
+                if (p.z > 0.8) {
+                    passedBox = true;
+                }
+                minDist = std::min(minDist, std::hypot(p.x - 0.0, p.z - 8.0));
+            }
+        }
+        CHECK(sawSpawn);
+        CHECK(passedBox);
+        CHECK(minDist < 6.5);
+        CHECK(minDist > 4.0); // stops when it sees player within hunterHold = 6 m
+    }
+
+    // 2. Hunter v2 with hunterChaos = 0 repeats the exact same trajectory twice and withholds fire while running.
+    {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["round"]["move"] = true;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+
+        auto h2 = new_bot("hunter", {0.0, 0.0, -10.0});
+        h2["hunterV"] = 2;
+        h2["hunterDots"] = {{{"x", 2.0}, {"z", -2.0}}};
+        h2["hunterVias"] = {{{"x", 4.0}, {"z", -6.0}}};
+        h2["hunterMoves"] = {"wide"};
+        h2["hunterAfter"] = {"hold"};
+        h2["hunterFights"] = {"crouch"};
+        h2["hunterChaos"] = 0;
+        h2["shoots"] = "gold";
+        h2["delay"] = 0.05;
+        drill["items"].push_back(h2);
+
+        const auto compiled = compile(drill, 42);
+        DrillFile file;
+        file.doc = compiled.doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+
+        auto runOnce = [&]() {
+            DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                             resources.weapons, world.collision, world.projectiles, {.seed = 42});
+            std::vector<std::array<double, 5>> trace;
+            int shotsEarly = 0;
+            int shotsLate = 0;
+            for (int t = 0; t < 560; ++t) {
+                round.step({});
+                if (!round.bots().empty() && round.bots()[0].alive) {
+                    const auto& b = round.bots()[0];
+                    trace.push_back({b.position.x, b.position.y, b.position.z, b.yaw, b.crouch});
+                }
+                if (t < 80) {
+                    shotsEarly += static_cast<int>(round.enemy_shots().size());
+                } else {
+                    shotsLate += static_cast<int>(round.enemy_shots().size());
+                }
+            }
+            return std::tuple{trace, shotsEarly, shotsLate};
+        };
+
+        const auto [traceA, earlyA, lateA] = runOnce();
+        const auto [traceB, earlyB, lateB] = runOnce();
+        REQUIRE(traceA.size() > 300);
+        CHECK(traceA.size() == traceB.size());
+        CHECK(earlyA == 0); // does not fire while running in
+        CHECK(lateA > 0);   // fires after arriving + peeking
+        CHECK(earlyB == 0);
+        CHECK(lateB == lateA);
+        for (std::size_t i = 0; i < traceA.size(); ++i) {
+            for (int k = 0; k < 5; ++k) {
+                CHECK(traceA[i][k] == doctest::Approx(traceB[i][k]).epsilon(1e-12));
+            }
+        }
+        // Ended crouched while shooting
+        CHECK(traceA.back()[4] > 0.9);
+    }
+
+    // 3. Hunter v1 rush mode expires (leaveAt) when reaching player.
+    {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 4.0}, {"facing", 0.0}};
+
+        auto rush = new_bot("hunter", {0.0, 0.0, 0.0});
+        rush["hunterV"] = 1;
+        rush["hunterFight"] = "rush";
+        rush["shoots"] = "off";
+        rush["back"] = false;
+        rush["delay"] = 0.05;
+        drill["items"].push_back(rush);
+
+        const auto compiled = compile(drill, 1);
+        DrillFile file;
+        file.doc = compiled.doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        bool vanished = false;
+        bool spawned = false;
+        for (int t = 0; t < 256; ++t) {
+            round.step({});
+            if (!round.bots().empty()) {
+                if (round.bots()[0].alive) {
+                    spawned = true;
+                } else if (spawned) {
+                    vanished = true;
+                    break;
+                }
+            }
+        }
+        CHECK(spawned);
+        CHECK(vanished);
+    }
+}
