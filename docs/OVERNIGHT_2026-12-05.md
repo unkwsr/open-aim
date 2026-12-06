@@ -30,7 +30,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S11a | Creator Mirror bot, Leaves after, bot and dot HP 1 to 1000, shield refill | done on sync |
 | S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | done on sync; map walk grid wiring is S11c |
 | S11c | Hunter walk grid from map collision, Creator drag handles | done on sync |
-| S12 | Playlists | queued |
+| S12 | Playlists | Terra running |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | done on sync; S12 Playlists can start |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | done on sync; vandal and phantom wait on S19 |
 | S19 | 1.5.0 native hitboxes from the animated skeleton (`all-motion-native-hitboxes-v1`) | done on sync; shot-vandal and shot-phantom pass |
@@ -40,6 +40,9 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S20 | ADS camera follow, Warden and Bandit third person packs for Duels | done on sync |
 | S14 | Older parity rows, split: S14a tracers, shooting error, angle aids (GPT-6.2 Sol, captures on DeepSeek V4.1 Flash); S14b video settings (done on sync), melee inspect (done on sync), Collection sights (Qwen4 35B local) | S14a, S14b video and melee inspect done on sync; Collection sights running |
 | S21 | First person weapon placement (Bandit sits too low) | done on sync and main; Sheriff and knife fire still differ |
+| S22 | Creator round trip, 2 of 41 scenarios fail on sync | Terra running |
+| S23 | Sheriff and knife fire placement | Terra running |
+| S24 | Kuronami pack error, tracers and shooting-error parity notes | done on sync |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
 
@@ -95,3 +98,4 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S14b melee inspect (DeepSeek V4.1 Flash high): inspect key plays the skin specific motion montage (int16 and trs32 decode, hold bones, loop timing) for the knife and skins; a swing, reload, slot change or ADS cancels it. The importer now packs the melee motion files beside the viewmodel. The worker reimported knife.pack in the shared sync content (the hardlink broke, main's pack is unchanged); main needs that reimport when sync lands. Damascus Karambit has no motion pack, as upstream. Merged into sync at b13526e; fast suite shows only the 3 known failures.
 - S19 (DeepSeek V4.1 Flash high, from the Hydrogen WIP): bot hitboxes come from the posed 1.5.0 skeleton for every motion (walk descriptor, air pick, crouch blend, bot pitch, gait clock). Cause confirmed: the 1.4.3 head sat 2.65 mm off; the posed head matches the recorded hit points to 5e-8 m. shot-sheriff and shot-operator re-recorded on 1.5.0. The ability trace hang did not reproduce (3 direct runs at about 4 s). Merged into sync at f438727; all 13 trace and shot tests pass. The scripted audio test lost its body hit (every level shot now lands on the head); the lead aimed one shot at the chest (d9b4888). Fast suite: only aimval_studio_roundtrip still fails.
 - S14a (GPT-6.2 Sol, captures by DeepSeek V4.1 Flash): in-round captures show the custom player tracer, the shooting error box with Graph + numbers, kill order pips, the height tick and head height wall lines. The capture worker found play-test never loaded player settings and added an AIMVAL_PLAYER_SETTINGS hook; `tools/ui/capture-round-aids.ps1` reproduces the shots. Merged into sync at 85156c9 (settings header and test conflicts with S14b video kept both).
+- S24 (GPT-6.1 Terra): Kuronami guns picked up the Kuronami knife inspect clip (bone 14 `R:Chain_jnt_12` is outside the 14 bone Vandal rig). The knife motion manifest now applies to `kuronami` and `kuronami-jettview` only (the lead added the jettview case and a test in review). Tracers and shooting-error parity notes cite their tests and the capture script; `tools/parity/check.mjs` passes. 21 render_viewmodel cases pass. Captures used a reimported pack in the worker build (the shared `kuronami-vandal-standard.pack` lacks a VFX texture the current descriptor needs), so that pack needs a reimport when sync content is refreshed. Merged into sync at ab92d8b. S23 and S24 first launched on the Sysco account and failed at start on its usage limit; relaunched on Ryan.
