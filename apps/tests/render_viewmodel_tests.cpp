@@ -40,6 +40,8 @@ TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
             {.18103f, -.18040f, -.51663f}},
         {"default-vandal", {.14167f, -.18044f, -.25247f}, {.14080f, -.18104f, -.25056f},
             {.14080f, -.18113f, -.25020f}},
+        {"sheriff", {}, {.15855f, -.14405f, -.48098f}, {}},
+        {"knife", {}, {.41735f, -.21408f, -.72528f}, {}},
     };
     Microsoft::WRL::ComPtr<ID3D11Device> gpu;
     for (const auto& reference : references) {
@@ -78,17 +80,21 @@ TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
             for (std::size_t axis = 0; axis < expected.size(); ++axis) {
                 CAPTURE(axis);
                 CAPTURE((*position)[axis]);
-                CHECK(std::abs((*position)[axis] - expected[axis]) < .00002f);
+                const float tolerance = std::string_view(reference.id) == "knife" ? .0001f : .00002f;
+                CHECK(std::abs((*position)[axis] - expected[axis]) < tolerance);
             }
         };
-        check({}, reference.idle);
+        const bool first_only = std::string_view(reference.id) == "sheriff" ||
+            std::string_view(reference.id) == "knife";
+        if (!first_only) check({}, reference.idle);
         av::ViewmodelInput shot;
         shot.seconds = shot.fire_seconds = 1.f / 30.f;
+        shot.is_melee = std::string_view(reference.id) == "knife";
         check(shot, reference.first_shot);
         shot.seconds += .1f;
         shot.fire_burst_span = shot.fire_interval_seconds = .1f;
         shot.fire_burst_index = 1;
-        check(shot, reference.second_shot);
+        if (!first_only) check(shot, reference.second_shot);
         if (std::string_view(reference.id) == "bandit") {
             av::ViewmodelInput movement;
             movement.forward_speed = 4.f;
@@ -733,7 +739,10 @@ TEST_CASE("melee motion manifest follows upstream skin mapping")
     CHECK(motion_stem("knife") == "melee.knife.b996f03cc9");
     CHECK(motion_stem("xenohunter-knife") == "xenohunter-knife.motions");
     CHECK(motion_stem("kuronami") == "kuronami.motions");
-    CHECK(motion_stem("kuronami-vandal-white") == "kuronami.motions");
+    CHECK(motion_stem("kuronami-jettview") == "kuronami.motions");
+    CHECK(motion_stem("kuronami-vandal-standard").empty());
+    CHECK(motion_stem("kuronami-vandal-white").empty());
+    CHECK(motion_stem("kuronami-sheriff-white").empty());
     CHECK(motion_stem("vct-2026-sigil-green") == "vct-2026-sigil.motions");
     CHECK(motion_stem("champions-2021-karambit") == "champions-2021-karambit.motions");
     CHECK(motion_stem("champions-2024-blade") == "champions-2024-blade.motions");

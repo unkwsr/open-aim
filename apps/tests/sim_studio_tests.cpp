@@ -500,6 +500,27 @@ TEST_CASE("Creator import keeps peek spots, runner spots and random peeks stable
     }
 }
 
+TEST_CASE("Creator preserves weighted flash peeks")
+{
+    auto drill = av::sim::new_drill();
+    auto bot = av::sim::new_bot("peek", point(0, 0, -3));
+    bot["peekStrafe"] = "random";
+    bot["flash"]["on"] = true;
+    bot["flash"]["chance"] = 75;
+    bot["flash"]["agent"] = "breach";
+    bot["flash"]["target"] = {{"x", 2}, {"z", -4}};
+    drill["items"].push_back(bot);
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto scene = av::sim::parse_drill(av::sim::export_scenario(drill), "flash");
+        REQUIRE(scene.doc.extras["dispatchers"][0]["routes"].size() == 8);
+        drill = av::sim::import_drill(scene);
+        CHECK(drill["items"][0]["peekStrafe"] == "random");
+        CHECK(drill["items"][0]["flash"]["on"] == true);
+        CHECK(drill["items"][0]["flash"]["chance"] == 75);
+        CHECK(drill["items"][0]["flash"]["agent"] == "breach");
+    }
+}
+
 TEST_CASE("Creator import round trips every shipped creator scenario")
 {
     // The same loop as tools/studio/roundtrip.mjs, reduced to the structure of
@@ -516,7 +537,8 @@ TEST_CASE("Creator import round trips every shipped creator scenario")
                    .size()
             && count(doc["actors"]) == original.doc.actors.size();
     };
-    for (const auto* name : {"creator-haven-a-long-hold", "creator-icebox-hold-site",
+    for (const auto* name : {"creator-fracture-drill-300-hp-tracking",
+             "creator-fracture-drill-hold-a-site", "creator-haven-a-long-hold", "creator-icebox-hold-site",
              "creator-sunset-drill-top-mid-holding"}) {
         CAPTURE(name);
         const auto scenario = std::filesystem::path(AV_UPSTREAM_DIR) / "scenarios"

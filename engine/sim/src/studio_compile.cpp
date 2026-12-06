@@ -1774,12 +1774,25 @@ json spots_with_zones(const json& bot, const ScenePoint& start, const json& dril
     return out;
 }
 
+std::vector<int> flash_ways(const json& bot)
+{
+    if (bot.contains("flash") && bot["flash"].is_object()
+        && flag(bot["flash"], "on", false) && bot.contains("route")
+        && bot["route"].is_array()) {
+        const auto chance = number(bot["flash"], "chance", 100);
+        if (chance == 25) return {1, 0, 0, 0};
+        if (chance == 50) return {1, 0};
+        if (chance == 75) return {1, 1, 1, 0};
+    }
+    return {-1};
+}
+
 bool uses_own_dispatcher(const json& bot)
 {
     if (!can_random_spot(bot) || zone_spawner(bot)) {
         return false;
     }
-    return bot_spots(bot).size() > 1 || zone_has(bot)
+    return bot_spots(bot).size() > 1 || zone_has(bot) || flash_ways(bot).size() > 1
         || (text(bot, "move") == "peek"
             && (number(bot, "randomWait", 0.0) > 0
                 || (bot.contains("peekStrafe") && bot["peekStrafe"].is_string()
@@ -1973,12 +1986,13 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
         item["trigger"] = nullptr;
     }
     const auto modes = text(item, "move") == "peek" ? peek_modes(item) : std::vector<Vec2>{{1, 0}};
+    const auto flashes = flash_ways(item);
     json actors = json::array();
     json routes = json::array();
     long v = 0;
     const auto spots = spots_with_zones(item, start, drill, random, floor_at);
     for (std::size_t g = 0; g < spots.size(); ++g) {
-        for (const auto& mode : modes) {
+        for (const auto& mode : modes) for (const auto flash : flashes) {
             json bot = item;
             bot["x"] = spots[g]["x"];
             bot["y"] = spots[g]["y"];
@@ -1994,6 +2008,10 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
                 bot[key] = value;
             }
             bot["peekStrafe"] = !(mode.x == 0.0);
+            if (flash >= 0) {
+                bot["flash"]["on"] = flash != 0;
+                bot["flash"]["chance"] = 100;
+            }
             bot = with_floors(bot, floor_at);
             const std::string id = "actor-" + std::to_string(n)
                 + (v > 0 ? "-spot" + std::to_string(v + 1) : "");
@@ -2002,7 +2020,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
                 true, random, ctx);
             actors.push_back(actor);
             json route{{"templateId", id}, {"streak", json::array({1, 1})}};
-            if (modes.size() > 1) {
+            if (modes.size() * flashes.size() > 1) {
                 route["group"] = g;
             }
             const auto move = text(bot, "move");
@@ -2570,7 +2588,8 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 && item.contains("peekStrafe") && item["peekStrafe"].is_string()
                 && item["peekStrafe"].get<std::string>() == "random";
             const auto spots = bot_spots(item);
-            if (turn_taker && (spots.size() > 1 || zone_has(item) || random_peek)) {
+            if (turn_taker && (spots.size() > 1 || zone_has(item) || random_peek
+                    || flash_ways(item).size() > 1)) {
                 json spot_list = spots;
                 if (zone_has(item)) {
                     spot_list = json::array();
@@ -2600,11 +2619,14 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 const auto modes = text(item, "move") == "peek"
                     ? peek_modes(item)
                     : std::vector<Vec2>{{1, 0}};
+                const auto flashes = flash_ways(item);
                 json ways = json::array();
                 for (std::size_t g = 0; g < spot_list.size(); ++g) {
                     for (const auto& mode : modes) {
-                        ways.push_back(json{{"spot", spot_list[g]}, {"g", g},
-                            {"mode", mode.x != 0.0}});
+                        for (const auto flash : flashes) {
+                            ways.push_back(json{{"spot", spot_list[g]}, {"g", g},
+                                {"mode", mode.x != 0.0}, {"flash", flash}});
+                        }
                     }
                 }
                 json pick = json::array();
@@ -2625,13 +2647,18 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                         sb[key] = value;
                     }
                     sb["peekStrafe"] = ways[v]["mode"];
+                    const int flash = ways[v]["flash"].get<int>();
+                    if (flash >= 0) {
+                        sb["flash"]["on"] = flash != 0;
+                        sb["flash"]["chance"] = 100;
+                    }
                     sb = with_floors(sb, floor_at);
                     const std::string tid = v ? id + "-spot" + std::to_string(v + 1) : id;
                     doc["actors"].push_back(bot_template(sb, drill, tid, item_name(drill, item),
                         start, true, random, ctx));
                     const bool fixed_v = fixed_yaw(sb).has_value();
                     json route{{"templateId", tid}, {"streak", json::array({1, 1})}};
-                    if (modes.size() > 1) {
+                    if (modes.size() * flashes.size() > 1) {
                         route["group"] = id + ":" + std::to_string(ways[v]["g"].get<long>());
                     }
                     const auto move = text(sb, "move");

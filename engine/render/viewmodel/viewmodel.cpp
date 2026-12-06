@@ -754,7 +754,7 @@ struct Viewmodel::Impl {
     };
 
     // port: app/site/next/js/DXHU7cEs.js:5 (bo, melee montage pack) @91eb5be
-    struct MeleeInspect {
+    struct MeleeMontage {
         Clip arms;
         std::optional<Clip> gun;
         float duration{};
@@ -812,7 +812,8 @@ struct Viewmodel::Impl {
     std::unordered_map<std::string, Clip> clips;
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
-    std::optional<MeleeInspect> melee_inspect;
+    std::optional<MeleeMontage> melee_inspect;
+    std::optional<MeleeMontage> melee_attack;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -984,27 +985,31 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                                          equip->manifest.at("gun"), gun, false);
         }
     }
-    // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, skin specific melee inspect) @91eb5be
+    // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
     if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
             const auto& montages = source->manifest.value("montages", json::object());
-            if (const auto inspect = montages.find("inspect"); inspect != montages.end()) {
-                const auto& spec = *inspect;
-                MeleeInspect loaded;
-                loaded.duration = spec.value("duration", spec.value("length", 0.f));
+            const auto load_montage = [&](const char* name, std::optional<MeleeMontage>& target) {
+                const auto found = montages.find(name);
+                if (found == montages.end()) return;
+                const auto& spec = *found;
+                MeleeMontage loaded;
+                loaded.duration = spec.value("length", spec.value("duration", 0.f));
                 loaded.blend_in = spec.value("blendIn", 0.f);
                 loaded.blend_out = spec.value("blendOut", 0.f);
                 loaded.looping = spec.contains("loopStart");
-                loaded.arms = read_montage_clip(source->manifest, source->bytes, "inspect",
+                loaded.arms = read_montage_clip(source->manifest, source->bytes, name,
                                                 spec, arms);
                 if (spec.contains("gun")) {
                     loaded.gun = read_montage_clip(source->manifest, source->bytes,
-                                                   "inspect.gun", spec.at("gun"), gun);
+                                                   std::string(name) + ".gun", spec.at("gun"), gun);
                 }
                 if (loaded.duration > 0.f) {
-                    melee_inspect = std::move(loaded);
+                    target = std::move(loaded);
                 }
-            }
+            };
+            load_montage("inspect", melee_inspect);
+            load_montage("attack1", melee_attack);
         }
     }
 
@@ -1255,17 +1260,19 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_equip) {
             apply_equip(g, *gun_equip, input.equip_seconds);
         }
-    } else if (melee_inspecting) {
-        const auto weight = av::melee::montage_weight(input.inspect_seconds,
-            melee_inspect->duration, melee_inspect->blend_in, melee_inspect->blend_out,
-            melee_inspect->looping);
+    } else if (melee_inspecting || (is_melee && melee_attack && input.fire_seconds >= 0.f &&
+                                   input.fire_seconds < melee_attack->duration)) {
+        const auto& montage = melee_inspecting ? *melee_inspect : *melee_attack;
+        const float elapsed = melee_inspecting ? input.inspect_seconds : input.fire_seconds;
+        const auto weight = av::melee::montage_weight(elapsed,
+            montage.duration, montage.blend_in, montage.blend_out, montage.looping);
         if (weight > 0.f) {
             auto arms_target = a;
-            melee_inspect->arms.sample(input.inspect_seconds, false, arms_target);
+            montage.arms.sample(elapsed, false, arms_target);
             blend_pose(a, arms_target, weight);
-            if (melee_inspect->gun) {
+            if (montage.gun) {
                 auto gun_target = g;
-                melee_inspect->gun->sample(input.inspect_seconds, false, gun_target);
+                montage.gun->sample(elapsed, false, gun_target);
                 blend_pose(g, gun_target, weight);
             }
         }
