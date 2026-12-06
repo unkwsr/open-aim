@@ -1669,8 +1669,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
                     av::sim::DrillBodies::Shapes buffer;
-                    const auto shapes = drill->bodies().place(*bot.body,
-                        {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+                    const auto shapes =
+                        drill->bodies().place(*bot.body, av::sim::bot_pose(bot), buffer);
                     if (bot.body->shape != av::sim::BodyShape::sphere && drill_draw->has_agents()) {
                         av::agents::Instance agent{bot.id, bot.bornTick,
                             glm::vec3(bot.position + bot.offset), float(bot.yaw),

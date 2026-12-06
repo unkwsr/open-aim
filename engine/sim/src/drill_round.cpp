@@ -418,9 +418,7 @@ struct DrillRound::State {
             if (!bot.visible || !bot.alive) {
                 continue;
             }
-            const DrillBodies::Pose pose{bot.position + bot.offset, bot.yaw, bot.scale,
-                                         bot.crouch};
-            const auto boxes = bodies.place(*bot.body, pose, shapes[i]);
+            const auto boxes = bodies.place(*bot.body, bot_pose(bot), shapes[i]);
             targets.push_back({bot.id, boxes, bot.body->shape == BodyShape::humanoid});
         }
     }

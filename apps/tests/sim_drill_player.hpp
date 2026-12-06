@@ -61,8 +61,7 @@ public:
                 continue;
             }
             DrillBodies::Shapes buffer;
-            const auto shapes = bodies_.place(
-                *bot.body, {position, bot.yaw, bot.scale, bot.crouch}, buffer);
+            const auto shapes = bodies_.place(*bot.body, bot_pose(bot), buffer);
             auto zone = std::ranges::find(shapes, HitZone::body, &HitShape::zone);
             if (zone == shapes.end()) {
                 zone = std::ranges::find(shapes, HitZone::head, &HitShape::zone);

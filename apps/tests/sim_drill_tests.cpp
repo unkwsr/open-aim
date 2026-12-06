@@ -43,6 +43,76 @@ TEST_CASE("Drill bodies expose upstream sphere and humanoid hit zones")
     CHECK(shapes[10].center != unarmed);
 }
 
+TEST_CASE("Drill bodies pose animated skeleton across crouch, walk, run, air, and pitch")
+{
+    const auto bodies = DrillBodies::load(
+        std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/upstream-drills.json");
+    DrillBodies::Shapes standBuf, crouchMidBuf, crouchBuf, walkBuf, walkStrafeBuf, runBuf, jumpBuf,
+        fallBuf, landBuf, pitchBuf;
+    ActorBody body;
+    body.shape = BodyShape::humanoid;
+    body.headSize = 1;
+    body.weapon = "vandal";
+
+    DrillBodies::Pose standPose{{0, 0, -8}};
+    standPose.walkTime = 0.62;
+    const auto stand = bodies.place(body, standPose, standBuf);
+    REQUIRE(stand.size() == 22);
+
+    auto crouchMidPose = standPose;
+    crouchMidPose.crouch = 0.5;
+    const auto crouchMid = bodies.place(body, crouchMidPose, crouchMidBuf);
+    auto crouchPose = standPose;
+    crouchPose.crouch = 1.0;
+    const auto crouch = bodies.place(body, crouchPose, crouchBuf);
+    CHECK(crouchMid[10].center.y < stand[10].center.y);
+    CHECK(crouch[10].center.y < crouchMid[10].center.y);
+
+    auto walkPose = standPose;
+    walkPose.moving = true;
+    walkPose.velocity = {0, 0, 3.0};
+    walkPose.hasVelocity = true;
+    walkPose.walkTime = 0.35;
+    const auto walk = bodies.place(body, walkPose, walkBuf);
+    CHECK(walk[2].center != stand[2].center);
+
+    auto walkStrafePose = walkPose;
+    walkStrafePose.velocity = {3.0, 0, 0};
+    walkStrafePose.moveDir = "right";
+    const auto walkStrafe = bodies.place(body, walkStrafePose, walkStrafeBuf);
+    CHECK(walkStrafe[2].center != walk[2].center);
+
+    auto runPose = walkPose;
+    runPose.running = true;
+    runPose.velocity = {0, 0, 5.4};
+    const auto run = bodies.place(body, runPose, runBuf);
+    CHECK(run[2].center != walk[2].center);
+
+    auto jumpPose = standPose;
+    jumpPose.airPhase = 1;
+    jumpPose.airTime = 0.15;
+    const auto jump = bodies.place(body, jumpPose, jumpBuf);
+    CHECK(jump[2].center != stand[2].center);
+
+    auto fallPose = standPose;
+    fallPose.airPhase = 2;
+    fallPose.airTime = 0.25;
+    const auto fall = bodies.place(body, fallPose, fallBuf);
+    CHECK(fall[2].center != jump[2].center);
+
+    auto landPose = standPose;
+    landPose.airPhase = 3;
+    landPose.airTime = 0.08;
+    const auto land = bodies.place(body, landPose, landBuf);
+    CHECK(land[10].center != stand[10].center);
+
+    auto pitchPose = standPose;
+    pitchPose.pitch = -0.35;
+    const auto pitched = bodies.place(body, pitchPose, pitchBuf);
+    CHECK(pitched[10].center != stand[10].center);
+    CHECK(pitched[2].center.y == doctest::Approx(stand[2].center.y).epsilon(1e-6));
+}
+
 TEST_CASE("Drill rounds honor seeded spawner picks, limits and duration")
 {
     const test::DrillResources resources;

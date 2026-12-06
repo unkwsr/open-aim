@@ -4,7 +4,11 @@
 #include "av/sim/scene_doc.hpp"
 
 #include <array>
+#include <cstdint>
 #include <map>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace av::sim {
 
@@ -18,6 +22,15 @@ public:
         double yaw = 0;
         double scale = 1;
         double crouch = 0;
+        double pitch = 0;
+        double walkTime = 0;
+        bool moving = false;
+        bool running = false;
+        Vec3 velocity{};
+        bool hasVelocity = false;
+        std::string_view moveDir = "forward";
+        int airPhase = 0;
+        double airTime = 0;
     };
 
     static constexpr std::size_t shapeCount = 22;
@@ -27,14 +40,40 @@ public:
                                                   Shapes& output) const;
 
 private:
-    struct LocalPose {
-        Vec3 center;
-        glm::dquat orientation;
+    struct Joint {
+        Vec3 translation{};
+        glm::dquat orientation{1, 0, 0, 0};
     };
-    using PoseTable = std::array<LocalPose, shapeCount>;
+    struct Track {
+        bool loopSeam = false;
+        std::vector<std::uint16_t> moving;
+        std::vector<Joint> frames;
+    };
+    struct Clip {
+        unsigned frames = 1;
+        double duration = 0;
+        double ground = 0;
+        const std::vector<Joint>* base = nullptr;
+        const Track* track = nullptr;
+    };
+    struct Attachment {
+        std::uint16_t bone = 0;
+        glm::dmat4 frame{1.0};
+    };
+    struct PitchBone {
+        std::uint16_t bone = 0;
+        double weight = 0;
+    };
 
-    Shapes shapes_;
-    std::map<std::string, PoseTable, std::less<>> poses_;
+    Shapes shapes_{};
+    std::array<Attachment, shapeCount> attachments_{};
+    std::vector<int> parents_;
+    std::vector<std::uint16_t> animated_;
+    std::vector<Joint> bind_;
+    std::map<std::string, std::vector<Joint>, std::less<>> bases_;
+    std::map<std::string, Track, std::less<>> tracks_;
+    std::map<std::string, Clip, std::less<>> clips_;
+    std::vector<PitchBone> pitchBones_;
     double sphereRadius_ = 0;
 };
 

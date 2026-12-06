@@ -23,7 +23,22 @@ struct DrillBot {
     bool visible = true;
     std::uint64_t bornTick = 0;
     bool armed = false, running = false, airborne = false, reloading = false;
+    double pitch = 0;
+    bool poseMoving = false, poseRunning = false;
+    std::string_view moveDir = "forward";
+    double walkTime = 0;
+    Vec3 walkVelocity{};
+    bool hasWalkVelocity = false;
+    int airPhase = 0;
+    double airTime = 0;
 };
+
+[[nodiscard]] inline DrillBodies::Pose bot_pose(const DrillBot& bot)
+{
+    return {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch, bot.pitch,
+            bot.walkTime, bot.poseMoving, bot.poseRunning, bot.walkVelocity,
+            bot.hasWalkVelocity, bot.moveDir, bot.airPhase, bot.airTime};
+}
 
 struct DrillSpawn {
     std::uint32_t id;
