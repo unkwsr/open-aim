@@ -181,7 +181,8 @@ void PlayerScreens::creator_export()
 {
     creator_export_ok_ = false;
     try {
-        const auto exported = av::sim::export_scenario(creator_);
+        const auto exported = export_creator_scenario(av::FileLayers::upward(data_.parent_path()),
+            creator_);
         const auto name = av::sim::export_file_name(creator_);
         const auto path = creator_folder() / name;
         write_text(path, exported.dump(1));
@@ -386,38 +387,53 @@ std::string PlayerScreens::creator_view_markup()
             if (item.value("kind", std::string()) == "bot"
                 && item.value("move", std::string()) == "hunter"
                 && (selected || creator_detailed_)) {
+                // Port: app/studio/studio.js:2522-2541, 2831-2847 @91eb5be.
+                const auto handle = [&](std::string_view field, int index, double x, double z,
+                                        std::string_view label, std::string_view color) {
+                    if (selected) {
+                        markup += std::format(
+                            "<div id='hunter-{}-{}' hunter-field='{}' hunter-index='{}' "
+                            "class='creator-hunter-handle {}' style='{}' title='{}'></div>",
+                            field, index, field, index, color, at(x, z), label);
+                    } else {
+                        const auto cls = field == "hunterStop" || field == "hunterDots"
+                            ? "creator-dotpoint" : "creator-triggerpoint";
+                        markup += std::format("<div class='{}' style='{}'></div>", cls, at(x, z));
+                    }
+                };
                 if (av::sim::is_hunter2(item)) {
-                    if (item.contains("hunterDots") && item["hunterDots"].is_array()) {
-                        for (const auto& pt : item["hunterDots"]) {
-                            markup += std::format(
-                                "<div class='creator-dotpoint' style='{}'></div>",
-                                at(pt.value("x", 0.0), pt.value("z", 0.0)));
+                    const auto points = [&](const char* field, std::string_view label,
+                                            std::string_view color) {
+                        const auto it = item.find(field);
+                        if (it == item.end() || !it->is_array()) {
+                            return;
                         }
-                    }
-                    if (item.contains("hunterVias") && item["hunterVias"].is_array()) {
-                        for (const auto& pt : item["hunterVias"]) {
-                            markup += std::format(
-                                "<div class='creator-triggerpoint' style='{}'></div>",
-                                at(pt.value("x", 0.0), pt.value("z", 0.0)));
+                        for (std::size_t j = 0; j < it->size(); ++j) {
+                            const auto& pt = (*it)[j];
+                            if (pt.is_object() && pt.contains("x") && pt["x"].is_number()
+                                && pt.contains("z") && pt["z"].is_number()) {
+                                handle(field, static_cast<int>(j), pt["x"].get<double>(),
+                                    pt["z"].get<double>(), label, color);
+                            }
                         }
-                    }
-                } else {
+                    };
+                    points("hunterVias", "Way in", "es-rank-gold");
+                    points("hunterDots", "Peek spot", "es-red-line");
+                } else if (const auto fight = item.find("hunterFight");
+                           fight == item.end() || *fight != "rush") {
                     if (item.contains("hunterStop") && item["hunterStop"].is_object()) {
                         const auto& st = item["hunterStop"];
-                        markup += std::format(
-                            "<div class='creator-dotpoint' style='{}'></div>",
-                            at(st.value("x", 0.0), st.value("z", 0.0)));
-                    }
-                    if (item.contains("hunterLine") && item["hunterLine"].is_object()) {
-                        const auto& line = item["hunterLine"];
-                        if (line.contains("a") && line.contains("b")) {
-                            markup += std::format(
-                                "<div class='creator-triggerpoint' style='{}'></div>",
-                                at(line["a"].value("x", 0.0), line["a"].value("z", 0.0)));
-                            markup += std::format(
-                                "<div class='creator-triggerpoint' style='{}'></div>",
-                                at(line["b"].value("x", 0.0), line["b"].value("z", 0.0)));
+                        handle("hunterStop", 0, st.value("x", 0.0), st.value("z", 0.0),
+                            "Stop spot", "es-red-line");
+                    } else if (fight != item.end() && *fight == "peek") {
+                        const auto [a, b] = av::sim::hunter_peek_segment(item, drill);
+                        if (selected) {
+                            markup += "<div id='hunter-line' hunter-field='hunterLine' "
+                                      "class='creator-hunter-line' title='Peek line'>"
+                                      "<div class='creator-hunter-line-stroke es-red-line'></div></div>";
                         }
+                        handle("hunterLine", 0, a.x, a.z, "Peek line start", "es-red-line");
+                        handle("hunterLine", 1, b.x, b.z, "Peek line end", "es-red-line");
                     }
                 }
             }
@@ -870,23 +886,113 @@ void PlayerScreens::update_creator()
     }
 }
 
+bool PlayerScreens::creator_pointer(Rml::Event& event, double& x, double& z) const
+{
+    auto* canvas = document_ ? document_->GetElementById("creator-markers") : nullptr;
+    if (!canvas || canvas->GetClientWidth() <= 0 || canvas->GetClientHeight() <= 0) {
+        return false;
+    }
+    const auto offset = canvas->GetAbsoluteOffset();
+    const double u = (event.GetParameter("mouse_x", 0.0f) - offset.x) / canvas->GetClientWidth();
+    const double v = (event.GetParameter("mouse_y", 0.0f) - offset.y) / canvas->GetClientHeight();
+    creator_unproject(u * 100.0, v * 100.0, x, z);
+    return true;
+}
+
 void PlayerScreens::handle_creator_map(Rml::Event& event)
 {
-    auto* map = document_ ? document_->GetElementById("creator-map") : nullptr;
-    if (!map) {
+    if (creator_pointer(event, creator_cursor_x_, creator_cursor_z_)) {
+        update_ = true;
+    }
+}
+
+void PlayerScreens::position_creator_hunter_line()
+{
+    auto* line = document_->GetElementById("hunter-line");
+    if (!line) {
         return;
     }
-    const float width = map->GetClientWidth();
-    const float height = map->GetClientHeight();
-    if (width <= 0 || height <= 0) {
+    const auto endpoints = av::sim::hunter_peek_segment(creator_["items"][creator_selected_], creator_);
+    auto* canvas = line->GetParentNode();
+    double left, top, right, bottom;
+    creator_project(endpoints[0].x, endpoints[0].z, left, top);
+    creator_project(endpoints[1].x, endpoints[1].z, right, bottom);
+    const double dx = (right - left) * canvas->GetClientWidth() / 100;
+    const double dy = (bottom - top) * canvas->GetClientHeight() / 100;
+    line->SetProperty("left", std::format("{:.4f}%", left));
+    line->SetProperty("top", std::format("{:.4f}%", top));
+    line->SetProperty("width", std::format("{:.2f}px", std::hypot(dx, dy)));
+    line->SetProperty("transform", std::format("rotate({:.6f}rad)", std::atan2(dy, dx)));
+}
+
+void PlayerScreens::handle_creator_hunter_drag(Rml::Event& event)
+{
+    auto* handle = event.GetTargetElement();
+    if (!handle) {
         return;
     }
-    const float mouse_x = event.GetParameter("mouse_x", 0.0f);
-    const float mouse_y = event.GetParameter("mouse_y", 0.0f);
-    const double u = std::clamp(static_cast<double>(mouse_x / width), 0.0, 1.0);
-    const double v = std::clamp(static_cast<double>(mouse_y / height), 0.0, 1.0);
-    creator_unproject(u * 100.0, v * 100.0, creator_cursor_x_, creator_cursor_z_);
-    update_ = true;
+    const auto field = handle->GetAttribute<Rml::String>("hunter-field", {});
+    if (field.empty() || creator_selected_ < 0
+        || static_cast<std::size_t>(creator_selected_) >= creator_["items"].size()) {
+        return;
+    }
+    if (event.GetId() == Rml::EventId::Dragend) {
+        creator_hunter_dragging_ = false;
+        update_ = true;
+        return;
+    }
+    double x, z;
+    if (!creator_pointer(event, x, z)) {
+        return;
+    }
+    auto& item = creator_["items"][creator_selected_];
+    if (event.GetId() == Rml::EventId::Dragstart) {
+        creator_hunter_dragging_ = true;
+        creator_hunter_drag_from_ = {x, z};
+        if (field == "hunterLine") {
+            creator_hunter_drag_line_ = av::sim::hunter_peek_segment(item, creator_);
+        }
+        return;
+    }
+    if (!creator_hunter_dragging_) {
+        return;
+    }
+    const bool free = event.GetParameter("alt_key", 0) != 0;
+    const auto snap = [free](double value) {
+        return free ? value : std::floor(value * 10 + 0.5) / 10;
+    };
+    const auto position = [&](Rml::Element* marker, const json& point) {
+        if (!marker) {
+            return;
+        }
+        double left, top;
+        creator_project(point["x"].get<double>(), point["z"].get<double>(), left, top);
+        marker->SetProperty("left", std::format("{:.4f}%", left));
+        marker->SetProperty("top", std::format("{:.4f}%", top));
+    };
+    const int index = handle->GetAttribute<int>("hunter-index", -1);
+    const auto point = json{{"x", snap(x)}, {"z", snap(z)}};
+    if (field == "hunterLine") {
+        auto& line = item[field];
+        for (int i = 0; i < 2; ++i) {
+            const auto& from = creator_hunter_drag_line_[i];
+            const auto end = i == 0 ? "a" : "b";
+            if (index < 0) {
+                line[end] = {{"x", snap(from.x + x - creator_hunter_drag_from_.x)},
+                             {"z", snap(from.z + z - creator_hunter_drag_from_.z)}};
+            } else {
+                line[end] = index == i ? point : json{{"x", from.x}, {"z", from.z}};
+            }
+            position(document_->GetElementById(std::format("hunter-hunterLine-{}", i)), line[end]);
+        }
+    } else {
+        if (field == "hunterStop") {
+            item[field] = point;
+        } else {
+            item[field][index] = point;
+        }
+        position(handle, point);
+    }
 }
 
 bool PlayerScreens::handle_creator_field(const std::string& field, const std::string& raw)

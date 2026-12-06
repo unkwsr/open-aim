@@ -64,6 +64,7 @@ private:
     bool handle_agent_action(const std::string& action, Rml::Element* element);
     bool handle_creator_action(const std::string& action, Rml::Element* element);
     void handle_creator_map(Rml::Event& event);
+    void handle_creator_hunter_drag(Rml::Event& event);
     bool handle_duel_setup_action(const std::string&, Rml::Element*, Rml::Event*);
     void load_duel_setups(std::string map);
     bool handle_creator_field(const std::string& field, const std::string& raw);
@@ -82,6 +83,8 @@ private:
     [[nodiscard]] std::array<double, 4> creator_world_bounds() const;
     void creator_project(double x, double z, double& left, double& top) const;
     void creator_unproject(double left, double top, double& x, double& z) const;
+    bool creator_pointer(Rml::Event& event, double& x, double& z) const;
+    void position_creator_hunter_line();
     [[nodiscard]] double creator_x() const;
     [[nodiscard]] double creator_z() const;
 
@@ -145,6 +148,9 @@ private:
     bool creator_detailed_{};
     std::string creator_place_loaded_;
     int creator_selected_{-1};
+    bool creator_hunter_dragging_{};
+    av::sim::ScenePoint2 creator_hunter_drag_from_{};
+    std::array<av::sim::ScenePoint, 2> creator_hunter_drag_line_{};
     double creator_cursor_x_{0.0};
     double creator_cursor_z_{-2.0};
     CreatorMap duel_map_;

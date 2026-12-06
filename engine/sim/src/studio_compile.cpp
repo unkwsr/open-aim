@@ -233,6 +233,49 @@ bool solid_at_floor(const json& drill, double x, double y, double z)
     return false;
 }
 
+// Port: app/studio/drill.js:588-604 and app/studio/studio.js:324-331 @91eb5be.
+void add_structure_tops(const json& drill, double x, double z, std::vector<double>& levels)
+{
+    const auto items = drill.find("items");
+    if (items == drill.end() || !items->is_array()) {
+        return;
+    }
+    for (const auto& block : *items) {
+        if (text(block, "kind") != "block") {
+            continue;
+        }
+        const auto shape = text(block, "shape");
+        if (shape != "floor" && shape != "box" && shape != "pillar"
+            && shape != "ramp" && shape != "stairs") {
+            continue;
+        }
+        const double a = rad(number_in(block, "turn", 0.0));
+        const double c = std::cos(a), s = std::sin(a);
+        const double dx = x - number(block, "x", 0.0), dz = z - number(block, "z", 0.0);
+        const double lx = dx * c - dz * s, lz = dx * s + dz * c;
+        const double w = number(block, "w", 0.0), d = number(block, "d", 0.0);
+        const bool inside = shape == "pillar" ? std::hypot(lx, lz) <= w / 2
+            : d > 0 && std::abs(lx) <= w / 2 && std::abs(lz) <= d / 2;
+        if (!inside) {
+            continue;
+        }
+        const double bottom = number_in(block, "y", 0.0) + number_in(block, "lift", 0.0);
+        const double h = number(block, "h", 0.0);
+        double fraction = 1.0;
+        if (shape == "ramp" || shape == "stairs") {
+            fraction = lz / d + 0.5;
+            if (shape == "stairs") {
+                const double steps = std::max(2.0, js_round(h / 0.25));
+                fraction = std::min(steps, std::ceil(fraction * steps)) / steps;
+            }
+        }
+        const double top = r2(bottom + h * fraction);
+        if (std::ranges::find(levels, top) == levels.end()) {
+            levels.push_back(top);
+        }
+    }
+}
+
 std::vector<Vec2> h2_points(const json& bot, std::string_view key, std::size_t max_count)
 {
     std::vector<Vec2> out;
@@ -2852,6 +2895,12 @@ bool walk_applies(const StudioDrill& drill)
     return !place.empty() && place != "range" && !studio_detail::find_map_solids(place);
 }
 
+std::array<ScenePoint, 2> hunter_peek_segment(const StudioDrill& bot, const StudioDrill& drill)
+{
+    const auto [a, b] = studio_detail::hunter_peek_seg(bot, drill);
+    return {ScenePoint{a.x, 0, a.z}, ScenePoint{b.x, 0, b.z}};
+}
+
 std::optional<DecodedWalkGrid> hunter_map_grid(
     const StudioDrill& drill, const StudioDrill& bot, const StudioLevels& levels)
 {
@@ -2945,9 +2994,11 @@ std::optional<DecodedWalkGrid> hunter_map_grid(
         const std::int64_t key = ix * 1048576LL + iz;
         auto it = level_cache.find(key);
         if (it == level_cache.end()) {
-            it = level_cache.emplace(key, levels.at(static_cast<double>(ix) / 4.0,
-                                         static_cast<double>(iz) / 4.0))
-                     .first;
+            const double sample_x = static_cast<double>(ix) / 4.0;
+            const double sample_z = static_cast<double>(iz) / 4.0;
+            auto heights = levels.at(sample_x, sample_z);
+            add_structure_tops(drill, sample_x, sample_z, heights);
+            it = level_cache.emplace(key, std::move(heights)).first;
         }
         return it->second;
     };
@@ -3016,7 +3067,9 @@ std::optional<DecodedWalkGrid> hunter_map_grid(
                 y = l;
             }
         }
-        hgt[static_cast<std::size_t>(k)] = (!y || std::abs(*y - p.y) > 1.5) ? p.y : *y;
+        // Port: app/studio/drill.js:1410-1434 @91eb5be stores flood heights as Float32.
+        hgt[static_cast<std::size_t>(k)] =
+            static_cast<float>((!y || std::abs(*y - p.y) > 1.5) ? p.y : *y);
         queue[tail++] = k;
     }
 
@@ -3047,7 +3100,7 @@ std::optional<DecodedWalkGrid> hunter_map_grid(
             if (!l || !free_cell(k, *l) || crosses(c, y, k, *l)) {
                 continue;
             }
-            hgt[static_cast<std::size_t>(k)] = *l;
+            hgt[static_cast<std::size_t>(k)] = static_cast<float>(*l);
             queue[tail++] = k;
         }
     }

@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -55,6 +56,8 @@ void normalize(StudioDrill& drill);
 [[nodiscard]] bool is_dot(const StudioDrill& bot);
 [[nodiscard]] bool is_hunter2(const StudioDrill& bot);
 void to_hunter2(StudioDrill& bot);
+[[nodiscard]] std::array<ScenePoint, 2> hunter_peek_segment(
+    const StudioDrill& bot, const StudioDrill& drill);
 
 // Result of compiling a Creator drill. `type` is upstream's lobby category
 // string ("basic", "aim", "hold", "moment"), not the shipped DrillType enum.
