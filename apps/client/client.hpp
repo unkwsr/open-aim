@@ -60,6 +60,8 @@ struct Options {
     bool rml_ui{true};
     // Scripted 2, 3, 1 slot test through the play harness; never the real keyboard.
     bool switch_test{};
+    std::optional<std::filesystem::path> script;
+    std::optional<std::array<unsigned, 2>> script_size;
     std::optional<PlayerSettings> player;
     // Session-only override for drills and Creator play; never written to settings.
     std::optional<std::string> movement_ruleset;

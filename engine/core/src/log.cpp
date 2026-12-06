@@ -16,6 +16,8 @@ namespace {
 
 std::mutex log_mutex;
 std::ofstream log_file;
+bool capture_errors = false;
+std::vector<std::string> error_history;
 
 std::string_view level_name(LogLevel level)
 {
@@ -50,6 +52,13 @@ void log(LogLevel level, std::string_view message)
     line += '\n';
 
     std::scoped_lock lock(log_mutex);
+    if (capture_errors && (level == LogLevel::warning || level == LogLevel::error)) {
+        std::string entry("[");
+        entry += level_name(level);
+        entry += "] ";
+        entry += message;
+        error_history.push_back(std::move(entry));
+    }
     if (log_file.is_open()) {
         log_file << line << std::flush;
     }
@@ -58,6 +67,21 @@ void log(LogLevel level, std::string_view message)
 #else
     std::fwrite(line.data(), 1, line.size(), stderr);
 #endif
+}
+
+void set_capture_log_errors(bool enabled)
+{
+    std::scoped_lock lock(log_mutex);
+    capture_errors = enabled;
+    if (enabled) {
+        error_history.clear();
+    }
+}
+
+std::vector<std::string> captured_log_errors()
+{
+    std::scoped_lock lock(log_mutex);
+    return error_history;
 }
 
 }

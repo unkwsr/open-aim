@@ -9,6 +9,7 @@
 #include "map_offscreen.hpp"
 #include "map_session.hpp"
 #include "online_session.hpp"
+#include "scene_script.hpp"
 
 #include "av/core/clock.hpp"
 #include "av/core/json.hpp"
@@ -94,6 +95,7 @@ struct Frame {
     std::optional<av::net::Tick> duel_smoke_tick;
     OverlayNetworkStats network_stats;
     std::optional<av::net::ShotView> remote_view;
+    std::vector<std::filesystem::path> script_shots;
 };
 
 void place_agent_head(av::agents::Instance& agent, std::span<const av::sim::HitShape> shapes)
@@ -362,6 +364,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         ? SIZE{static_cast<LONG>((*options.shot_size)[0]), static_cast<LONG>((*options.shot_size)[1])}
         : options.menu_size
             ? SIZE{static_cast<LONG>((*options.menu_size)[0]), static_cast<LONG>((*options.menu_size)[1])}
+        : options.script_size
+            ? SIZE{static_cast<LONG>((*options.script_size)[0]), static_cast<LONG>((*options.script_size)[1])}
         : options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
@@ -493,6 +497,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             renderer.wait_for_frame();
         }
         if (!renderer.resize()) {
+            if (!frame.script_shots.empty()) {
+                throw std::runtime_error("Render target unavailable for script shot");
+            }
             return;
         }
         const bool match_overlay_visible = menus && menus->match_overlay_visible();
@@ -665,6 +672,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 {"tick", *frame.duel_smoke_tick},
                                 {"width", renderer.width()}, {"height", renderer.height()}};
         }
+        for (const auto& shot_path : frame.script_shots) {
+            auto temporary = shot_path;
+            temporary += L".tmp";
+            save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
+            std::filesystem::rename(temporary, shot_path);
+        }
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
         frame.trace.record(FrameStep::present);
@@ -674,11 +687,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
             std::scoped_lock lock(displayed_mutex);
             displayed = frame.remote_view;
         }
-        if (visible) {
+        if (visible || options.window.hidden) {
             peak_visible_bots = std::max(peak_visible_bots, frame.visible_bots);
             results.add(frame, options.threaded,
                         options.smoke || options.latency_report || options.play_test);
-            if (options.play_test && !options.smoke) {
+            if (options.play_test && !options.smoke && !options.script) {
                 if (!signaled_impact && !frame.decals.empty() && !frame.tracers.empty()) {
                     signaled_impact = true;
                     test_signal("impact");
@@ -777,7 +790,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             try {
                 load_slot_pack(skin);
             } catch (const std::exception& error) {
-                if (options.play_test || !options.viewmodel.empty()) {
+                if ((options.play_test && !options.script) || !options.viewmodel.empty()) {
                     throw;
                 }
                 av::log(av::LogLevel::warning,
@@ -867,6 +880,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool switch_down{}, switch_up{};
     nlohmann::json switches = nlohmann::json::array();
     nlohmann::json switch_timings = nlohmann::json::array();
+    std::optional<SceneScriptRunner> script_runner;
+    std::filesystem::path script_out_dir;
+    nlohmann::json script_shots = nlohmann::json::array();
+    if (options.script) {
+        script_runner.emplace(load_scene_script(*options.script),
+                              menus ? menus->settings().binds : binds);
+        script_out_dir = options.output->parent_path();
+        if (script_out_dir.empty()) {
+            script_out_dir = std::filesystem::current_path();
+        }
+    }
     bool first_game_frame = false;
     std::uint64_t previous_frame_time{};
     std::uint64_t round_started{}, results_started{};
@@ -971,7 +995,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const bool menu_open = menus && menus->open();
         const bool match_overlay = menus && menus->match_overlay_open();
         const auto& player = player_settings();
-        const auto new_background_cap = !focused && player.limit_fps_background
+        const auto new_background_cap = !focused && !options.script && player.limit_fps_background
             ? static_cast<unsigned>(player.max_fps_background) : 0U;
         if (new_background_cap != background_cap || focused != foreground) {
             next_background_frame = 0;
@@ -1405,7 +1429,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
                                         drill_skin.pack, root, drill_skin.id);
                                 } catch (const std::exception& error) {
-                                    if (options.play_test || !options.viewmodel.empty()) {
+                                    if ((options.play_test && !options.script) || !options.viewmodel.empty()) {
                                         throw;
                                     }
                                     av::log(av::LogLevel::warning,
@@ -1546,7 +1570,22 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 switch_down = switch_up = false;
             }
         }
-        auto scripted = options.play_test && !options.switch_test &&
+        std::optional<double> script_now;
+        av::InputSample script_sample;
+        if (script_runner && drill) {
+            script_now = drill->result().time;
+            const auto& player = menus->settings();
+            double zoom = 1.0;
+            const auto& gun = drill->round().weapon_state();
+            const auto& def = drill->weapon();
+            if (gun.zoomLevel > 0 && static_cast<std::size_t>(gun.zoomLevel) <= def.levels.size()) {
+                const auto& level = def.levels[static_cast<std::size_t>(gun.zoomLevel - 1)];
+                zoom = (level.scoped ? player.scope : player.ads) / level.magnification;
+            }
+            script_sample = script_runner->step_input(
+                *script_now, settings.yaw_per_count * player.sensitivity * zoom);
+        }
+        auto scripted = options.play_test && !options.switch_test && !options.script &&
                               !options.play_test_fixed_step
             ? drill->scripted_input(menus->settings(), settings) : av::InputSample{};
         if (options.death_shot && options.play_test) {
@@ -1555,7 +1594,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return std::ranges::any_of(fire_keys, [&](const auto& key) { return key == edge.key; });
             });
         }
-        const auto& sample = options.switch_test ? switch_sample
+        const auto& sample = options.script ? script_sample
+            : options.switch_test ? switch_sample
             : options.play_test ? scripted : raw;
         marker(frame, FrameStep::input_sample, LatencyMarker::input_sample);
         if (awaiting_escape_release && !(GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
@@ -2127,6 +2167,23 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    frame.map_camera.eye[2]},
                                   glm::vec3{forward[0], forward[1], forward[2]});
         }
+        if (script_runner && drill && script_now) {
+            for (const auto& shot_name : script_runner->take_shots(*script_now)) {
+                frame.script_shots.push_back(script_out_dir / (shot_name + ".png"));
+                script_shots.push_back({
+                    {"name", shot_name},
+                    {"file", shot_name + ".png"},
+                    {"time", frame.drill_seconds},
+                    {"active_weapon", drill->active_weapon()},
+                    {"viewmodel_weapon", drill->viewmodel_weapon()},
+                    {"skin", active_skin},
+                    {"slot", drill->active_slot()},
+                    {"shots_fired", drill->result().shots},
+                    {"hits", drill->result().hits},
+                    {"visible_bots", frame.visible_bots},
+                });
+            }
+        }
         frame.trace.record(FrameStep::fire);
         if (fired) {
             marker(frame, FrameStep::trigger_flash, LatencyMarker::trigger_flash);
@@ -2138,13 +2195,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
             draw(frame);
         }
         ++id;
+        if (script_runner && script_now && script_runner->should_end(*script_now)) {
+            break;
+        }
         if (death_captured && !options.play_test) break;
         if (presentation && presentation->result && presentation->result->stats.complete &&
             (!presentation->death_age || presentation->fade >= 1)) {
             stop_render_thread();
             (void)input.drain(false);
             show_results(*presentation->result);
-            if (options.smoke) {
+            if (options.smoke || options.script) {
                 break;
             }
         }
@@ -2242,6 +2302,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             report["switch_test"] = switches;
             report["switch_timings"] = switch_timings;
         }
+    }
+    if (options.script) {
+        report["shots"] = std::move(script_shots);
+        report["load_errors"] = av::captured_log_errors();
     }
     return report;
 }

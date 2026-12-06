@@ -1,0 +1,16 @@
+{
+  "size": [1920, 1080],
+  "steps": [
+    { "at": 0.5, "press": "equipSecondary" },
+    { "at": 1.6, "shot": "classic" },
+    { "at": 1.8, "press": "equipMelee" },
+    { "at": 2.5, "shot": "knife" },
+    { "at": 2.7, "press": "equipPrimary" },
+    { "at": 3.8, "shot": "vandal" },
+    { "at": 3.85, "look": { "yaw": 35.0, "pitch": -2.0 } },
+    { "at": 3.9, "hold": "fire", "for": 0.4 },
+    { "at": 4.05, "shot": "tracers" },
+    { "at": 4.45, "shot": "holes" },
+    { "at": 4.6, "end": true }
+  ]
+}

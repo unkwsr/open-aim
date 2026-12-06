@@ -1,6 +1,7 @@
 #include "client.hpp"
 #include "av/render/scene_target.hpp"
 #include "map_offscreen.hpp"
+#include "scene_script.hpp"
 
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
@@ -204,6 +205,8 @@ Options parse(int argc, wchar_t** argv)
             result.play_test_fixed_step = true;
         } else if (flag == L"--switch-test") {
             result.switch_test = true;
+        } else if (flag == L"--script") {
+            result.script = std::filesystem::path(arg());
         } else if (flag == L"--lang") {
             result.language = std::filesystem::path(arg()).string();
         } else if (flag == L"--menu-screen") {
@@ -314,6 +317,26 @@ Options parse(int argc, wchar_t** argv)
     if (result.switch_test && !result.play_test) {
         throw std::runtime_error("--switch-test requires --play-test");
     }
+    if (result.script) {
+        if (!result.play_test || !result.output) {
+            throw std::runtime_error("--script requires --play-test and --out");
+        }
+        if (result.switch_test || result.smoke) {
+            throw std::runtime_error("--script cannot be combined with --switch-test or --smoke");
+        }
+        result.play_test_fixed_step = true;
+        const auto loaded_script = load_scene_script(*result.script);
+        result.script_size = loaded_script.size;
+        auto out_dir = *result.output;
+        if (out_dir.extension() == L".json") {
+            out_dir = out_dir.parent_path();
+        } else {
+            result.output = out_dir / "report.json";
+        }
+        if (!out_dir.empty()) {
+            std::filesystem::create_directories(out_dir);
+        }
+    }
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
     }
@@ -423,7 +446,12 @@ Options parse(int argc, wchar_t** argv)
         result.capture = false;
         result.window.borderless = true;
         result.window.no_activate = true;
-        if (!monitor_specified) result.window.monitor.reset();
+        if (result.script) {
+            result.window.hidden = true;
+            if (!monitor_specified) result.window.monitor = 1;
+        } else if (!monitor_specified) {
+            result.window.monitor.reset();
+        }
         if (!result.output) {
             throw std::runtime_error("--play-test requires --out <report.json>");
         }
@@ -520,6 +548,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             throw std::runtime_error("CommandLineToArgvW failed");
         }
         auto options = aimval::parse(argc, argv.get());
+        if (options.script) {
+            av::set_capture_log_errors(true);
+        }
         wchar_t menu_backend[2]{};
         if (GetEnvironmentVariableW(L"AIMVAL_RML_UI", menu_backend, 2) == 1) {
             if (menu_backend[0] == L'0') {
@@ -608,10 +639,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                                   report.at("marker_order_ok") != true)) {
             return 1;
         }
-        if (options.play_test && !options.smoke && !options.switch_test &&
+        if (options.play_test && !options.smoke && !options.switch_test && !options.script &&
             (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||
              (!options.death_shot && report.at("drill").at("hits") == 0) ||
              report.at("drill").at("record_saved") != true)) {
+            return 1;
+        }
+        if (options.script && report.at("marker_order_ok") != true) {
             return 1;
         }
         if (options.switch_test &&
