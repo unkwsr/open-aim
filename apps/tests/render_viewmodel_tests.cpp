@@ -733,6 +733,7 @@ TEST_CASE("melee motion manifest follows upstream skin mapping")
     CHECK(motion_stem("knife") == "melee.knife.b996f03cc9");
     CHECK(motion_stem("xenohunter-knife") == "xenohunter-knife.motions");
     CHECK(motion_stem("kuronami") == "kuronami.motions");
+    CHECK(motion_stem("kuronami-jettview") == "kuronami.motions");
     CHECK(motion_stem("kuronami-vandal-standard").empty());
     CHECK(motion_stem("kuronami-vandal-white").empty());
     CHECK(motion_stem("kuronami-sheriff-white").empty());
