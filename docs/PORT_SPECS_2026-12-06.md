@@ -157,8 +157,24 @@ Branch from `origin/sync/1.5.0` (Bandit and Warden only exist there). Say in the
 
 Acceptance: build passes, the regression test passes, `ctest --preset dev-fast` no worse than before, captures match upstream placement.
 
-## S14: older parity rows
+## S14: older parity rows (superseded by S14a and S14b)
 
 Six rows open since 1.4.3: melee inspect, bullet tracers, the shooting error graph, angle aids, video settings and Collection sights. For each, find the upstream behavior at 91eb5be (grep the bundle and `app/`, and `docs/parity/` for the existing row) and what AimVal has today. Port what is missing, one commit per row, each with a test on the logic side and a port comment citing the upstream file. UI follows upstream layout and labels with AimVal theme tokens and Ryan's UI rules (no em or en dash, no label above a title, no helper sentence under a title, no hardcoded colors); list dropped upstream elements. Update the parity ledger rows. If a row is much bigger than the others, finish the rest and report it as open with what it needs.
 
 Acceptance: build passes, new tests pass, `ctest --preset dev-fast` no worse than before, captures of each visible change through the offscreen path, inspected by you.
+
+## S14a: tracers, shooting error and angle aids
+
+A first S14 pass mapped these rows without porting them. Its findings: tracers upstream have player, enemy and per skin controls for look and frequency, AimVal draws one fixed gold tracer; the shooting error graph shows during rounds upstream with Off, Graph and Graph + numbers, while the AimVal ledger row describes a results screen graph; angle aids upstream are kill order pips, a height tick and head height wall lines, and AimVal has none. Port all three from 91eb5be (grep the bundle and `app/`), one commit each, settings included, with logic tests and offscreen captures. UI rules as in S13. Update the parity ledger rows.
+
+## S14b: video settings, melee inspect and Collection sights
+
+Same first pass: upstream split Potato mode into separate video controls; melee inspect upstream plays skin specific motion montages, and AimVal has an inspect input on the renderer that live sessions never set and no load of the melee motion manifest (it is one long JSON line: read it with a parser, not a text dump); Collection sights were not mapped. Port all three from 91eb5be, one commit each, with tests and captures. UI rules as in S13. Update the parity ledger rows.
+
+## S11c: Hunter on map drills
+
+S11b merged into `sync/1.5.0` at 215c406 with the Hunter walk grid (`StudioLevels`, `hunter_map_grid`, `pack_walk`) and tests, but no game call site passes `StudioLevels`, so Hunters on map drills get no walk grid and fall back to the crate solids.
+
+1. Build `StudioLevels` from the loaded map collision (multi level floor heights at x, z and the chest and knee wall test that upstream `app/studio/drill.js` uses) and pass it everywhere a Creator drill compiles for play or export (grep `compile(` and `export_scenario(` in `game/` and `apps/client/`). Match upstream for what happens when the map is not loaded.
+2. Creator canvas: upstream edits `hunterDots`, `hunterVias`, `hunterStop` and `hunterLine` by dragging handles on the 2D map. S11b used add, remove and reset buttons. Port the drag handles the way existing draggable Creator markers work.
+3. Test: a map drill Hunter compiled through the game path has `walk` and a `:w` grid key. Smoke a Creator Hunter drill on a real map.
