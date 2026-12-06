@@ -6,11 +6,13 @@
 #include "rig.hpp"
 #include "vfx/system.hpp"
 
+#include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
 #include "av/core/melee_motion.hpp"
+#include "av/core/sight.hpp"
 #include "av/render/d3d11_renderer.hpp"
 
 #include <d3dcompiler.h>
@@ -734,6 +736,410 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
     return result;
 }
 
+// Collection sights: the folding optical device upstream mounts on the gun's Reflex bone.
+// port: app/site/aim-ads/reflex/device-runtime.mjs:4 (ah, inline device tracks) @91eb5be
+struct SightTrack {
+    std::size_t count{};
+    float duration{};
+    std::vector<int> bones;
+    std::vector<float> values;
+
+    [[nodiscard]] bool empty() const
+    {
+        return bones.empty() || count == 0;
+    }
+
+    void sample(float time, Pose& pose) const
+    {
+        if (empty()) {
+            return;
+        }
+        const auto [a, b, alpha] = frames(time, duration, count, false);
+        for (std::size_t i = 0; i < bones.size(); ++i) {
+            if (bones[i] < 0) {
+                continue;
+            }
+            const auto* x = values.data() + (a * bones.size() + i) * 7;
+            const auto* y = values.data() + (b * bones.size() + i) * 7;
+            auto& out = pose[static_cast<std::size_t>(bones[i])];
+            out.position = glm::mix(glm::vec3{x[0], x[1], x[2]},
+                                   glm::vec3{y[0], y[1], y[2]}, alpha);
+            auto from = glm::quat{x[6], x[3], x[4], x[5]};
+            auto to = glm::quat{y[6], y[3], y[4], y[5]};
+            // three.js slerpQuaternions walks the short arc; flip the target when the dot is
+            // negative so a sign-flipped export does not spin the wing the long way.
+            if (glm::dot(from, to) < 0.f) {
+                to = -to;
+            }
+            out.rotation = glm::normalize(glm::slerp(from, to, alpha));
+        }
+    }
+};
+
+std::optional<SightTrack> read_sight_track(const json& anim, const Rig& rig)
+{
+    if (!anim.is_object() || !anim.contains("tracks")) {
+        return std::nullopt;
+    }
+    const auto count = anim.at("frames").get<std::size_t>();
+    if (!count) {
+        return std::nullopt;
+    }
+    SightTrack track;
+    track.count = count;
+    track.duration = anim.value("duration", 0.f);
+    const auto& tracks = anim.at("tracks");
+    track.bones.assign(rig.bind.size(), -1);
+    std::vector<int> slots(rig.bind.size(), -1);
+    for (std::size_t i = 0; i < rig.bind.size(); ++i) {
+        if (tracks.contains(rig.names[i])) {
+            track.bones[i] = static_cast<int>(i);
+            slots[i] = static_cast<int>(i);
+        }
+    }
+    track.values.assign(count * track.bones.size() * 7, 0.f);
+    for (std::size_t i = 0; i < rig.bind.size(); ++i) {
+        if (slots[i] < 0) {
+            continue;
+        }
+        const auto& frames_json = tracks.at(rig.names[i]);
+        // Each track is one flat array of `frames` seven-float samples.
+        if (frames_json.size() != count * 7) {
+            throw std::runtime_error("Sight animation frame count mismatch");
+        }
+        for (std::size_t f = 0; f < count; ++f) {
+            auto* out = track.values.data() + (f * track.bones.size() + i) * 7;
+            for (std::size_t c = 0; c < 7; ++c) {
+                out[c] = frames_json.at(f * 7 + c).get<float>();
+            }
+        }
+    }
+    return track;
+}
+
+struct SightData {
+    av::sight::Route route;
+    Rig rig;
+    std::string socket_name;
+    int socket{-1};
+    unsigned vertices{};
+    float montage_open{};
+    float montage_close{};
+    std::optional<SightTrack> open;
+    std::optional<SightTrack> idle;
+    std::optional<SightTrack> close;
+    std::optional<Pose> open_pose;
+    glm::vec3 tritium{1.f};
+    glm::vec3 reticle_color{1.f};
+    std::vector<ViewTexture> views;
+    Mesh body;
+    Mesh glow;
+    Mesh reticle;
+};
+
+ViewTexture sight_view(ID3D11Device* gpu, const FileLayers& layers, const std::string& name,
+                       bool color)
+{
+    if (name.empty()) {
+        assets::Texture solid;
+        solid.format = assets::TextureFormat::rgba8;
+        solid.srgb = color;
+        solid.mips.push_back({1, 1, {255, 255, 255, 255}});
+        return upload(gpu, solid, color, false);
+    }
+    const auto file = layers.resolve(name);
+    if (!file) {
+        throw std::runtime_error("Missing sight texture " + name);
+    }
+    const auto bytes = assets::read_asset_bytes(*file);
+    return upload(gpu, assets::decode_image(bytes, file->filename().string(),
+                                            color ? assets::ImageUsage::color
+                                                  : assets::ImageUsage::linear),
+                  color, false);
+}
+
+// Builds the device mesh from the manifest's own vertex layout (one bone per vertex, float
+// attributes), which differs from the viewmodel `<part>.mesh` layout.
+Mesh sight_mesh(ID3D11Device* gpu, const json& device, std::span<const std::byte> bin,
+                const std::vector<Group>& groups)
+{
+    const auto count = device.at("vertices").get<std::size_t>();
+    const auto indices_count = device.at("indices").get<std::size_t>();
+    if (!count || count > 65536 || !indices_count ||
+        indices_count > UINT_MAX / sizeof(std::uint16_t)) {
+        throw std::runtime_error("Invalid sight mesh dimensions");
+    }
+    const auto& offsets = device.at("offsets");
+    const auto section = [&](const char* key, std::size_t bytes) {
+        const auto start = offsets.at(key).get<std::size_t>();
+        if (start > bin.size() || bytes > bin.size() - start) {
+            throw std::runtime_error(std::string("Invalid sight mesh range ") + key);
+        }
+        return bin.subspan(start, bytes);
+    };
+    auto positions = section("pos", count * sizeof(glm::vec3));
+    auto normals = section("nrm", count * sizeof(glm::vec3));
+    auto uvs = section("uv", count * sizeof(glm::vec2));
+    auto bones = section("bone", count);
+    auto indices = section("idx", indices_count * sizeof(std::uint16_t));
+    const auto pos = take<glm::vec3>(positions, count);
+    const auto nrm = take<glm::vec3>(normals, count);
+    const auto uv = take<glm::vec2>(uvs, count);
+    const auto joint = take<std::uint8_t>(bones, count);
+    auto index = take<std::uint16_t>(indices, indices_count);
+    std::vector<Vertex> vertices;
+    vertices.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& vertex = vertices.emplace_back(pos[i], nrm[i], uv[i],
+            std::array<std::uint8_t, 4>{joint[i], 0, 0, 0},
+            std::array<std::uint8_t, 4>{255, 0, 0, 0});
+        (void)vertex;
+    }
+    if (std::ranges::any_of(index, [count](auto i) { return i >= count; })) {
+        throw std::runtime_error("Invalid sight mesh indices");
+    }
+    Mesh result;
+    result.vertices = buffer(gpu, static_cast<unsigned>(vertices.size() * sizeof(Vertex)),
+                             D3D11_BIND_VERTEX_BUFFER, vertices.data());
+    result.indices = buffer(gpu, static_cast<unsigned>(index.size() * sizeof(std::uint16_t)),
+                            D3D11_BIND_INDEX_BUFFER, index.data());
+    result.groups = groups;
+    return result;
+}
+
+// Kuronami's lens reticle is a plane on the Lens bone (app/site/aim-ads/reflex/kuronami-runtime.mjs:74).
+Mesh sight_reticle(ID3D11Device* gpu, const json& data, int lens, const Material& material)
+{
+    const auto width = data.at("reticle").at("width").get<float>();
+    const auto height = data.at("reticle").at("height").get<float>();
+    const auto offset_y = data.at("reticle").value("offsetY", 0.f);
+    const std::array<glm::vec3, 4> pos{
+        glm::vec3{-width * .5f, offset_y - height * .5f, 0.f},
+        glm::vec3{width * .5f, offset_y - height * .5f, 0.f},
+        glm::vec3{width * .5f, offset_y + height * .5f, 0.f},
+        glm::vec3{-width * .5f, offset_y + height * .5f, 0.f}};
+    // The three.js plane's v axis is flipped by the material's repeat.y = -1, offset.y = 1.
+    const std::array<glm::vec2, 4> uv{glm::vec2{0.f, 1.f}, glm::vec2{1.f, 1.f},
+                                      glm::vec2{1.f, 0.f}, glm::vec2{0.f, 0.f}};
+    std::vector<Vertex> vertices;
+    vertices.reserve(4);
+    for (std::size_t i = 0; i < 4; ++i) {
+        vertices.emplace_back(pos[i], glm::vec3{0.f, 0.f, 1.f}, uv[i],
+            std::array<std::uint8_t, 4>{static_cast<std::uint8_t>(std::max(lens, 0)), 0, 0, 0},
+            std::array<std::uint8_t, 4>{255, 0, 0, 0});
+    }
+    const std::array<std::uint16_t, 6> index{0, 1, 2, 0, 2, 3};
+    Mesh mesh;
+    mesh.vertices = buffer(gpu, static_cast<unsigned>(vertices.size() * sizeof(Vertex)),
+                           D3D11_BIND_VERTEX_BUFFER, vertices.data());
+    mesh.indices = buffer(gpu, static_cast<unsigned>(index.size() * sizeof(std::uint16_t)),
+                          D3D11_BIND_INDEX_BUFFER, index.data());
+    mesh.groups.push_back({0, static_cast<unsigned>(index.size()), material});
+    return mesh;
+}
+
+// Loads a routed sight device from the shared layer stack (upstream, or a pack that carries it).
+std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
+                                    const FileLayers& layers, av::sight::Route route)
+{    std::vector<std::byte> json_bytes;
+    std::vector<std::byte> bin_bytes;
+    const auto read = [&](const std::string& name, std::vector<std::byte>& out) {
+        const auto packed = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+        if (packed != pack.blobs.end()) {
+            out = packed->bytes;
+            return true;
+        }
+        const auto file = layers.resolve(name);
+        if (!file) {
+            return false;
+        }
+        out = assets::read_asset_bytes(*file);
+        return true;
+    };
+    if (!read(route.manifest + ".json", json_bytes) || !read(route.binary, bin_bytes)) {
+        return std::nullopt;
+    }
+    const auto* first = reinterpret_cast<const char*>(json_bytes.data());
+    const auto data = json::parse(first, first + json_bytes.size());
+    const auto& device = data.at("device");
+    SightData sight;
+    sight.route = std::move(route);
+    sight.rig = read_rig(device.at("bones"));
+    sight.socket_name = data.value("socket", std::string{});
+    if (sight.socket_name.empty()) {
+        throw std::runtime_error("Sight manifest has no socket bone");
+    }
+    sight.vertices = static_cast<unsigned>(device.at("vertices").get<std::size_t>());
+    const auto montages = data.value("montages", json::object());
+    sight.montage_open = montages.value("open", json::object()).value("duration", 0.f);
+    sight.montage_close = montages.value("close", json::object()).value("duration", 0.f);
+    const auto anims = data.value("anims", json::object());
+    sight.open = read_sight_track(anims.value("open", json::object()), sight.rig);
+    sight.idle = read_sight_track(anims.value("openIdle", json::object()), sight.rig);
+    sight.close = read_sight_track(anims.value("close", json::object()), sight.rig);
+    if (data.contains("openPose") && data.at("openPose").is_array()) {
+        Pose pose = sight.rig.bind;
+        const auto& rows = data.at("openPose");
+        if (rows.size() == pose.size()) {
+            for (std::size_t i = 0; i < pose.size(); ++i) {
+                const auto row = rows.at(i).get<std::array<float, 7>>();
+                pose[i].position = {row[0], row[1], row[2]};
+                pose[i].rotation = glm::normalize(glm::quat{row[6], row[3], row[4], row[5]});
+            }
+        }
+        sight.open_pose = std::move(pose);
+    }
+    if (data.contains("tritium")) {
+        const auto& tritium = data.at("tritium");
+        const auto b = tritium.at("colorB").get<std::array<float, 3>>();
+        sight.tritium = {b[0], b[1], b[2]};
+    }
+    const auto variant = data.value("variants", json::object());
+    if (variant.contains(sight.route.variant)) {
+        const auto& entry = variant.at(sight.route.variant);
+        if (entry.contains("reticleColor")) {
+            const auto c = entry.at("reticleColor").get<std::array<float, 3>>();
+            sight.reticle_color = {c[0], c[1], c[2]};
+        }
+    }
+    // Materials. The shared red dot embeds its body map in the device binary; skin rigs carry
+    // per variant maps beside the manifest.
+    sight.views.reserve(8);
+    const auto white = sight_view(gpu, layers, {}, false);
+    sight.views.push_back(white);
+    auto color_view = white;
+    auto normal_view = white;
+    auto orm_view = white;
+    auto emissive_view = white;
+    if (!sight.route.body_texture.empty()) {
+        color_view = sight_view(gpu, layers, sight.route.body_texture, true);
+        sight.views.push_back(color_view);
+    } else if (device.contains("texture")) {
+        const auto& spec = device.at("texture");
+        const auto offset = spec.at("offset").get<std::size_t>();
+        const auto length = spec.at("byteLength").get<std::size_t>();
+        if (offset > bin_bytes.size() || length > bin_bytes.size() - offset) {
+            throw std::runtime_error("Invalid sight texture range");
+        }
+        const auto bytes = std::span<const std::byte>(bin_bytes).subspan(offset, length);
+        assets::Texture embedded = assets::decode_image(bytes,
+            spec.value("mime", std::string{"image/png"}), assets::ImageUsage::color);
+        ViewTexture view = upload(gpu, embedded, true, false);
+        sight.views.push_back(std::move(view));
+        color_view = sight.views.back();
+    }
+    if (!sight.route.orm_texture.empty()) {
+        orm_view = sight_view(gpu, layers, sight.route.orm_texture, false);
+        sight.views.push_back(orm_view);
+    }
+    if (!sight.route.normal_texture.empty()) {
+        normal_view = sight_view(gpu, layers, sight.route.normal_texture, false);
+        sight.views.push_back(normal_view);
+    }
+    if (!sight.route.emissive_texture.empty()) {
+        emissive_view = sight_view(gpu, layers, sight.route.emissive_texture, true);
+        sight.views.push_back(emissive_view);
+    }
+    const auto bind_views = [&](Material& material, const ViewTexture& color,
+                                const ViewTexture& normal, const ViewTexture& orm,
+                                const ViewTexture& glow) {
+        const std::array<const ViewTexture*, 6> bound{
+            &color, &normal, &orm, &glow, &white, &white};
+        for (std::size_t slot = 0; slot < bound.size(); ++slot) {
+            material.textures[slot] = bound[slot]->legacy.Get();
+            material.valorant_textures[slot] = bound[slot]->enhanced();
+        }
+    };
+    float roughness = .52f;
+    float metalness = .15f;
+    switch (sight.route.device) {
+    case av::sight::Device::gaia: roughness = .35f; metalness = .2f; break;
+    case av::sight::Device::prime:
+    case av::sight::Device::rogue:
+    case av::sight::Device::champions: roughness = 1.f; metalness = 1.f; break;
+    case av::sight::Device::evori: roughness = 1.f; metalness = .25f; break;
+    case av::sight::Device::oni: roughness = .8f; metalness = .3f; break;
+    case av::sight::Device::kuronami: roughness = 1.f; metalness = 1.f; break;
+    default: break;
+    }
+    Material body;
+    body.values = {1.f, 1.f, roughness, metalness};
+    body.surface = {1.f, 0.f, 0.f, 0.f};
+    bind_views(body, color_view, normal_view, orm_view, white);
+    Material glass = body;
+    glass.transparent = true;
+    glass.tint = {0.f, 0.f, 0.f, .35f};
+    glass.values = {1.f, 1.f, .08f, .1f};
+    Material glow;
+    glow.surface = {1.f, 0.f, 0.f, 0.f};
+    glow.emissive = {sight.tritium.x, sight.tritium.y, sight.tritium.z, 0.f};
+    bind_views(glow, white, white, white, emissive_view);
+    std::vector<Group> body_groups;
+    std::vector<Group> glow_groups;
+    for (const auto& group : device.at("groups")) {
+        const auto role = group.value("role", group.value("material", std::string{"body"}));
+        const Group entry{group.at("start").get<unsigned>(),
+                          group.at("count").get<unsigned>(), {}};
+        if (role == "tritium" || role == "emissive") {
+            auto material = glow;
+            glow_groups.push_back({entry.first, entry.count, material});
+        } else if (role == "glass") {
+            body_groups.push_back({entry.first, entry.count, glass});
+        } else if (role == "lens") {
+            auto lens = glass;
+            if (variant.contains(sight.route.variant) &&
+                variant.at(sight.route.variant).contains("lensColor")) {
+                const auto c = variant.at(sight.route.variant)
+                    .at("lensColor").get<std::array<float, 3>>();
+                lens.tint = {c[0], c[1], c[2], .35f};
+            }
+            body_groups.push_back({entry.first, entry.count, lens});
+        } else {
+            body_groups.push_back({entry.first, entry.count, body});
+        }
+    }
+    if (!body_groups.empty()) {
+        sight.body = sight_mesh(gpu, device, bin_bytes, body_groups);
+    }
+    if (!glow_groups.empty()) {
+        sight.glow = sight_mesh(gpu, device, bin_bytes, glow_groups);
+    }
+    if (!sight.route.reticle_texture.empty() && data.contains("reticle")) {
+        ViewTexture reticle = sight_view(gpu, layers, sight.route.reticle_texture, true);
+        sight.views.push_back(reticle);
+        Material material = glow;
+        material.emissive = {sight.reticle_color.x, sight.reticle_color.y,
+                             sight.reticle_color.z, 0.f};
+        const std::array<const ViewTexture*, 6> bound{
+            &sight.views.back(), &white, &white, &sight.views.back(), &white, &white};
+        for (std::size_t slot = 0; slot < bound.size(); ++slot) {
+            material.textures[slot] = bound[slot]->legacy.Get();
+            material.valorant_textures[slot] = bound[slot]->enhanced();
+        }
+        const auto lens = sight.rig.index("Lens");
+        if (lens >= 0) {
+            sight.reticle = sight_reticle(gpu, data, lens, material);
+        }
+    }
+    return sight;
+}
+
+const char* sight_device_name(av::sight::Device device)
+{
+    switch (device) {
+    case av::sight::Device::red_dot: return "red-dot";
+    case av::sight::Device::gaia: return "gaia";
+    case av::sight::Device::prime: return "prime";
+    case av::sight::Device::kuronami: return "kuronami";
+    case av::sight::Device::primordium: return "primordium";
+    case av::sight::Device::rogue: return "rogue";
+    case av::sight::Device::evori: return "evori";
+    case av::sight::Device::oni: return "oni";
+    case av::sight::Device::champions: return "champions";
+    default: return "none";
+    }
+}
+
 }
 
 struct Viewmodel::Impl {
@@ -741,9 +1147,12 @@ struct Viewmodel::Impl {
         std::vector<glm::mat4> aw;
         std::vector<glm::mat4> kaw;
         std::vector<glm::mat4> gw;
+        std::vector<glm::mat4> sw;
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
+        bool sight_visible{};
+        bool sight_open{};
     };
 
     struct KayoArms {
@@ -813,6 +1222,8 @@ struct Viewmodel::Impl {
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
     std::optional<MeleeInspect> melee_inspect;
+    std::optional<SightData> sight;
+    av::sight::OpenState sight_open;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -970,6 +1381,29 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     };
     graph = load_graph("ads", ".fpgraph.", false);
     locomotion = load_graph("locomotion", ".loco.", true);
+    // Collection sights: pick the device for the skin, then load its manifest, mesh and maps.
+    // port: app/site/aim-ads/reflex/gaia-runtime.mjs:13 and DXHU7cEs.js:32 @91eb5be
+    {
+        const auto skin = manifest.contains("skin") && manifest.at("skin").is_object()
+            ? manifest.at("skin").value("id", std::string{}) : std::string{};
+        const auto sight_route = av::sight::route(weapon, skin,
+            gun_spec.value("texture", std::string{}), graph.has_value());
+        if (sight_route.device != av::sight::Device::none) {
+            try {
+                sight = load_sight(gpu, pack, layers, sight_route);
+                if (sight) {
+                    sight->socket = gun.index(sight->socket_name);
+                    if (sight->socket < 0) {
+                        av::log(LogLevel::warning, "Sight socket " + sight->socket_name +
+                            " missing on " + std::string(id));
+                        sight.reset();
+                    }
+                }
+            } catch (const std::exception& exception) {
+                av::log(LogLevel::warning, std::string("Sight unavailable: ") + exception.what());
+            }
+        }
+    }
     auto equip = animation_pack(pack, layers, stem + ".equip");
     if (!equip && weapon != id) {
         equip = animation_pack(pack, layers, "aim-viewmodel/" + weapon + ".equip");
@@ -1360,6 +1794,32 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const int gun_bone = native_frame ? ik.wgo : attach_bone;
     pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
     pose.ads = ads;
+    if (sight) {
+        sight_open.update(ads, input.seconds);
+        auto device_pose = sight->rig.bind;
+        if (sight->open_pose) {
+            if (sight_open.open) {
+                device_pose = *sight->open_pose;
+            }
+        } else if (!sight_open.open) {
+            const auto fold = av::sight::fold(input.seconds, false, -1.f, sight_open.close_at,
+                                              sight->montage_open, sight->montage_close);
+            if (fold.clip == av::sight::Fold::Clip::close && sight->close) {
+                sight->close->sample(fold.time, device_pose);
+            }
+        } else if (sight->open) {
+            const auto fold = av::sight::fold(input.seconds, true, sight_open.open_at, -1.f,
+                                              sight->montage_open, sight->montage_close);
+            if (fold.clip == av::sight::Fold::Clip::open) {
+                sight->open->sample(fold.time, device_pose);
+            } else if (sight->idle) {
+                sight->idle->sample(0.f, device_pose);
+            }
+        }
+        pose.sw = sight->rig.world(device_pose);
+        pose.sight_visible = sight->route.mesh_visible;
+        pose.sight_open = sight_open.open;
+    }
     if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
         const auto p = glm::vec3(pose.gun_mount *
             pose.gw[static_cast<std::size_t>(muzzle_bone_)] *
@@ -1488,6 +1948,74 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->DrawIndexed(group.count, group.first, 0);
         }
     }
+    // Collection sights: the device hangs off the gun's Reflex socket and folds with ADS.
+    // port: app/site/next/js/DXHU7cEs.js:35,182 and device-runtime.mjs:4 @91eb5be
+    if (sight && pose.sight_visible && !pose.sw.empty() &&
+        sight->socket >= 0 && static_cast<std::size_t>(sight->socket) < gw.size()) {
+        const glm::mat4 device_mount = gun_mount *
+            gw[static_cast<std::size_t>(sight->socket)] *
+            glm::translate(glm::mat4{1}, {0.f, 0.f, sight->route.mount_z});
+        const auto palette_count = std::min(pose.sw.size(), cb.palette.size());
+        for (std::size_t i = 0; i < palette_count; ++i) {
+            cb.palette[i] = device_mount * pose.sw[i] * sight->rig.inverse[i];
+        }
+        const auto bind_sight = [&](const Mesh& mesh) {
+            const UINT stride = sizeof(Vertex);
+            const UINT offset = 0;
+            context->IASetVertexBuffers(0, 1, mesh.vertices.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        };
+        const auto draw_group = [&](const Group& group, bool emissive_pass) {
+            if (emissive_pass) {
+                context->PSSetShader(emissive_ps.Get(), nullptr, 0);
+                context->OMSetBlendState(blend.Get(), nullptr, UINT_MAX);
+                context->OMSetDepthStencilState(blend_depth.Get(), 0);
+                cb.emissive = {group.material.emissive.x, group.material.emissive.y,
+                               group.material.emissive.z, 0.f};
+            } else {
+                context->PSSetShader(ps.Get(), nullptr, 0);
+                context->OMSetBlendState(group.material.transparent ? blend.Get() : nullptr,
+                                         nullptr, UINT_MAX);
+                context->OMSetDepthStencilState(
+                    group.material.transparent ? blend_depth.Get() : nullptr, 0);
+                cb.emissive = group.material.emissive;
+            }
+            cb.tint = group.material.tint;
+            cb.material = group.material.values;
+            cb.glow_mask = {0.f, 0.f, 0.f, 0.f};
+            cb.kuronami = {0.f, 0.f, 0.f, 0.f};
+            cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
+            cb.surface = group.material.surface;
+            cb.surface.z = 1.f;
+            cb.iridescence = {0.f, 0.f, 0.f, 0.f};
+            cb.arm_tint = {0.f, 0.f, 0.f, 0.f};
+            cb.arm_mask_info = {0.f, 0.f, 0.f, 0.f};
+            context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+            const auto& bound_textures = input.valorant_lighting
+                ? group.material.valorant_textures : group.material.textures;
+            context->PSSetShaderResources(0, 6, bound_textures.data());
+            context->DrawIndexed(group.count, group.first, 0);
+        };
+        if (!sight->body.groups.empty()) {
+            bind_sight(sight->body);
+            for (const auto& group : sight->body.groups) {
+                draw_group(group, false);
+            }
+        }
+        if (!sight->glow.groups.empty()) {
+            bind_sight(sight->glow);
+            for (const auto& group : sight->glow.groups) {
+                draw_group(group, true);
+            }
+        }
+        if (!sight->reticle.groups.empty() && pose.sight_open) {
+            bind_sight(sight->reticle);
+            for (const auto& group : sight->reticle.groups) {
+                draw_group(group, true);
+            }
+        }
+        context->PSSetShader(ps.Get(), nullptr, 0);
+    }
     if (effects) {
         effects->begin_hdr(context, target, depth.Get());
         context->PSSetShader(emissive_ps.Get(), nullptr, 0);
@@ -1582,6 +2110,20 @@ void Viewmodel::prepare(const ViewmodelInput& input)
 std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
 {
     return impl_->muzzle_view_pos_;
+}
+
+std::optional<Viewmodel::SightInfo> Viewmodel::sight_info() const
+{
+    if (!impl_->sight) {
+        return std::nullopt;
+    }
+    SightInfo info;
+    info.device = sight_device_name(impl_->sight->route.device);
+    info.socket = impl_->sight->socket_name;
+    info.vertices = impl_->sight->vertices;
+    info.open = impl_->sight_open.open;
+    info.visible = impl_->sight->route.mesh_visible;
+    return info;
 }
 
 void Viewmodel::prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height)
