@@ -954,6 +954,9 @@ void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& cam
 
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
 {
+    // Upstream never draws the head-height wall lines: OkAdunfX.js gates headLines() with
+    // `Ln&&!1&&...`, so they are always off there. Match it.
+    if (true) return {};
     if (!angle_aids_.wall_lines || result().complete || result().playerDied) return {};
     auto feet = local_feet();
     const Vec3 floor_probe{feet[0], feet[1] + .1, feet[2]};
