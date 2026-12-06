@@ -884,6 +884,11 @@ struct DrillRound::State {
         frame.actors = actors;
         for (auto& bot : actors) {
             update_bot(bot, frame);
+        }
+        resolve_flashes(frame, eye, projectiles);
+        // port: app/site/next/js/CnrSARj_.js leave-after-v1 @91eb5be, after flash resolution
+        // and before the expired events.
+        for (auto& bot : actors) {
             if (bot.view.alive && bot.actor->leaveAfter && *bot.actor->leaveAfter > 0.0
                 && (frame.tick - static_cast<std::int64_t>(bot.view.bornTick)) * tick_seconds
                     >= *bot.actor->leaveAfter - 1e-9) {
@@ -893,7 +898,6 @@ struct DrillRound::State {
             }
             expired += bot.expiredTick == tick;
         }
-        resolve_flashes(frame, eye, projectiles);
         for (const auto& bot : actors) {
             // Keep the throw visible for a moment past the pop so the client can draw the
             // burst, even when the player turned away from it.
