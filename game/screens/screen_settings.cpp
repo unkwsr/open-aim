@@ -139,8 +139,6 @@ void PlayerScreens::update_settings()
         }
     }
     const int active_tab = std::clamp(menus_.settings_tab_, 0, int(settings_tabs.size()) - 1);
-    const bool tracer_fixture = std::getenv("AIMVAL_S14A_TRACER_MENU") != nullptr;
-    if (tracer_fixture) tracer_controls_open_ = true;
     std::string tabs_rml;
     for (int i = 0; i < int(settings_tabs.size()); ++i) {
         tabs_rml += std::format(
@@ -653,7 +651,7 @@ void PlayerScreens::update_settings()
         auto& tracers = menus_.settings_.tracers;
         body += toggle_row("tracer-master", "", "Bullet tracers", tracers.enabled);
         body += std::format(
-            "<button id='tracer-heading' action='tracer-expand' class='st-tracer-heading es-control'>{}</button>",
+            "<button action='tracer-expand' class='st-tracer-heading es-control'>{}</button>",
             t("Advanced bullet tracers"));
         if (tracer_controls_open_) {
             // app/advanced-tracers.js:21-33 at 91eb5be.
@@ -730,7 +728,7 @@ void PlayerScreens::update_settings()
                            menus_.settings_.skybox);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Display and pipeline changes require restart."));
-        body += std::format("<h2 id='video-stats' class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
+        body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Network buffering") + "</span><div class='st-seg'>";
         const std::array<const char*, 3> buffering_labels{"Minimum", "Moderate", "Maximum"};
@@ -873,13 +871,6 @@ void PlayerScreens::update_settings()
     }
 
     set_text(document_, "st-body", body);
-    if (std::getenv("AIMVAL_S14A_CAPTURE")) {
-        auto* scroll = document_->GetElementById("st-body");
-        if (auto* first_row = document_->GetElementById(tracer_fixture ? "tracer-heading" : "video-stats")) {
-            document_->UpdateDocument();
-            scroll->SetScrollTop(first_row->GetAbsoluteTop() - scroll->GetAbsoluteTop() - 16 + scroll->GetScrollTop());
-        }
-    }
     if (!num_edit_field_.empty()) {
         if (auto* input = document_->GetElementById("active-num-input")) {
             input->Focus();

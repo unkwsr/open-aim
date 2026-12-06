@@ -357,18 +357,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::RawInput input(&window);
     // Keep NVAPI loaded until D3D11 has released the Reflex device.
     std::optional<av::Latency> latency_owner;
-    const auto* capture_folder = std::getenv("AIMVAL_S14A_CAPTURE");
-    const SIZE fixed_size = capture_folder ? SIZE{1920, 1080} : options.shot_size
+    const SIZE fixed_size = options.shot_size
         ? SIZE{static_cast<LONG>((*options.shot_size)[0]), static_cast<LONG>((*options.shot_size)[1])}
         : options.menu_size
             ? SIZE{static_cast<LONG>((*options.menu_size)[0]), static_cast<LONG>((*options.menu_size)[1])}
         : options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
-    const auto capture_frame = [&](const char* name) {
-        const auto output = std::filesystem::path(capture_folder) / name;
-        if (!std::filesystem::exists(output))
-            save_render_target_png(output, renderer.device(), renderer.context(), renderer.target());
-    };
     auto& latency = latency_owner.emplace(renderer.device());
     Overlay overlay(renderer, settings.trace_frames);
     const bool solo = !options.online.solo.map.empty();
@@ -665,16 +659,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
         frame.trace.record(FrameStep::present);
-        if (capture_folder && frame.ingame_hud.active) {
-            if (std::ranges::any_of(frame.tracers, [&](const auto& tracer) {
-                    return tracer.look && frame.drill_seconds - tracer.seconds < .06;
-                })) capture_frame("tracers.png");
-            if (frame.ingame_hud.shot_errors.count >= 2) capture_frame("shooting-error.png");
-            if (frame.head_wall_lines && !frame.head_wall_lines->empty() &&
-                frame.ingame_hud.height_tick && frame.ingame_hud.order_total)
-                capture_frame("angle-aids.png");
-        }
-        const bool visible = capture_folder || renderer.present(options.vsync);
+        const bool visible = renderer.present(options.vsync);
         marker(frame, FrameStep::present_end, LatencyMarker::present_end);
         if (visible && !frame.room_status.empty()) {
             std::scoped_lock lock(displayed_mutex);
@@ -1037,9 +1022,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     renderer.clear(bg);
                 }
                 action = menus->draw(renderer, settings.fov_16_9, latency.available());
-                if (capture_folder && options.menu_capture && menu_frames == 2) {
-                    capture_frame(std::getenv("AIMVAL_S14A_TRACER_MENU") ? "tracer-settings.png" : "video-settings.png");
-                }
                 update_audio_volume();
                 if (std::exchange(duel_smoke_begin, false)) {
                     menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
@@ -1513,7 +1495,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         frame.viewmodel = viewmodel;
         if (!pace_online && render_thread) {
             render_thread->wait_for_slot(id);
-        } else if (!capture_folder && !pace_online && !minimized) {
+        } else if (!pace_online && !minimized) {
             renderer.wait_for_frame();
         }
         frame.trace.record(FrameStep::sleep);
