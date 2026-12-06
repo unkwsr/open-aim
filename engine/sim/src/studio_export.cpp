@@ -801,9 +801,15 @@ StudioDrill import_drill_impl(const DrillFile& file)
             move = "copycat";
         } else if (actor.name.starts_with("Mirror")) {
             move = "mirror";
+        } else if (actor.name.starts_with("Hunter")) {
+            move = "hunter";
         } else if (const auto* replay = behavior_named(actor, "replay")) {
-            if (const auto* data = replay->as<ReplayBehavior>(); data && data->live == 1) {
-                move = "mirror";
+            if (const auto* data = replay->as<ReplayBehavior>(); data) {
+                if (data->live == 1) {
+                    move = "mirror";
+                } else if (data->live == 2) {
+                    move = "hunter";
+                }
             }
         }
         json bot = dot ? new_dot(ScenePoint{at.value("x", 0.0), at.value("y", 0.0), at.value("z", 0.0)})
@@ -834,6 +840,20 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (dot) {
             bot["dotSize"] = dot_size_from_radius(actor.body.radius.value_or(0.2));
             bot["dotHeight"] = std::max(0.2, at.value("y", 0.0) - at.value("floor", 0.0));
+            const auto color = to_lower(actor.color);
+            const bool hex = color.size() == 7 && color.front() == '#'
+                && std::all_of(color.begin() + 1, color.end(),
+                    [](unsigned char ch) { return std::isxdigit(ch) != 0; });
+            std::string default_target =
+                text(drill, "arenaTheme", "charcoal") == "light" ? "#000000" : "#ffffff";
+            if (drill.contains("arenaColors") && drill["arenaColors"].is_object()
+                && drill["arenaColors"].contains("target")
+                && drill["arenaColors"]["target"].is_string()) {
+                default_target = to_lower(drill["arenaColors"]["target"].get<std::string>());
+            }
+            if (hex && color != default_target) {
+                bot["dotColor"] = color;
+            }
         }
         // shooter rank from the reaction and error
         if (const auto* shooter = behavior_named(actor, "shooter")) {
@@ -941,6 +961,103 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bot["mirrorDepth"] = data->depth.value_or(-1.0) > 0.0 ? "away" : "toward";
                 bot["mirrorDelay"] = data->lag.value_or(0.0);
                 bot["mirrorReach"] = data->reach.value_or(1.0);
+                if (const auto* again = behavior_named(actor, "respawn")) {
+                    if (const auto* respawn = again->as<RespawnBehavior>()) {
+                        bot["back"] = respawn->respawns();
+                        if (respawn->respawns()) {
+                            bot["backAfter"] = respawn->delay.min;
+                        }
+                    }
+                }
+            } else if (const auto* data = replay->as<ReplayBehavior>();
+                       data && data->live == 2) {
+                auto pt2_arr = [](const std::vector<ScenePoint2>& pts) {
+                    json arr = json::array();
+                    for (const auto& pt : pts) {
+                        arr.push_back(json{{"x", pt.x}, {"z", pt.z}});
+                    }
+                    return arr;
+                };
+                if (data->runSpeed) {
+                    const double scale = std::max(0.75, std::min(3.0, *data->runSpeed / 5.4));
+                    const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;
+                    if (std::abs(scale - fallback) > 1e-9) {
+                        bot["speedScale"] = scale;
+                    }
+                }
+                if (data->hv == 2) {
+                    bot["hunterV"] = 2;
+                    bot["hunterDots"] = pt2_arr(data->dots);
+                    bot["hunterVias"] = pt2_arr(data->vias);
+                    if (!data->moves.empty()) {
+                        bot["hunterMoves"] = data->moves;
+                    }
+                    if (!data->after.empty()) {
+                        bot["hunterAfter"] = data->after;
+                    }
+                    if (!data->fights.empty()) {
+                        bot["hunterFights"] = data->fights;
+                    }
+                    if (data->chaos) {
+                        bot["hunterChaos"] = static_cast<long>(js_round(*data->chaos * 100.0));
+                    }
+                } else {
+                    bot["hunterV"] = 1;
+                    if (data->holdRange) {
+                        bot["hunterHold"] = *data->holdRange;
+                    }
+                    if (data->jiggle) {
+                        bot["hunterJiggle"] = *data->jiggle;
+                    }
+                    if (data->fight == 3) {
+                        bot["hunterFight"] = "rush";
+                    } else if (data->fight == 2) {
+                        bot["hunterFight"] = "peek";
+                        if (data->peekDist) {
+                            bot["hunterPeek"] = *data->peekDist;
+                        }
+                        if (data->peekA && data->peekB) {
+                            const double f = file.doc.playerSpawn.yaw;
+                            const double dx = -std::sin(f);
+                            const double dz = -std::cos(f);
+                            const double pd = data->peekDist.value_or(5.0);
+                            const double cx = file.doc.playerSpawn.position.x + dx * pd;
+                            const double cz = file.doc.playerSpawn.position.z + dz * pd;
+                            const double def_ax = round2(cx + dz * 6.0);
+                            const double def_az = round2(cz - dx * 6.0);
+                            const double def_bx = round2(cx - dz * 6.0);
+                            const double def_bz = round2(cz + dx * 6.0);
+                            const bool matches_default =
+                                (std::abs(data->peekA->x - def_ax) < 0.02
+                                    && std::abs(data->peekA->z - def_az) < 0.02
+                                    && std::abs(data->peekB->x - def_bx) < 0.02
+                                    && std::abs(data->peekB->z - def_bz) < 0.02)
+                                || (std::abs(data->peekA->x - def_bx) < 0.02
+                                    && std::abs(data->peekA->z - def_bz) < 0.02
+                                    && std::abs(data->peekB->x - def_ax) < 0.02
+                                    && std::abs(data->peekB->z - def_az) < 0.02);
+                            if (!matches_default) {
+                                bot["hunterLine"] = json{
+                                    {"a", json{{"x", data->peekA->x}, {"z", data->peekA->z}}},
+                                    {"b", json{{"x", data->peekB->x}, {"z", data->peekB->z}}}};
+                            }
+                        }
+                        if (data->jigglePeek) {
+                            bot["hunterJiggle2"] = *data->jigglePeek;
+                        }
+                    } else if (data->fight == 1) {
+                        bot["hunterFight"] = true;
+                    } else {
+                        bot["hunterFight"] = false;
+                    }
+                    if (data->pose) {
+                        bot["hunterPose"] = *data->pose;
+                    }
+                    if (data->stopAt) {
+                        bot["hunterStop"] =
+                            json{{"x", data->stopAt->x}, {"z", data->stopAt->z}};
+                    }
+                }
                 if (const auto* again = behavior_named(actor, "respawn")) {
                     if (const auto* respawn = again->as<RespawnBehavior>()) {
                         bot["back"] = respawn->respawns();
@@ -1238,9 +1355,15 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 move = "copycat";
             } else if (base->name.starts_with("Mirror")) {
                 move = "mirror";
+            } else if (base->name.starts_with("Hunter")) {
+                move = "hunter";
             } else if (const auto* replay = behavior_named(*base, "replay")) {
-                if (const auto* data = replay->as<ReplayBehavior>(); data && data->live == 1) {
-                    move = "mirror";
+                if (const auto* data = replay->as<ReplayBehavior>(); data) {
+                    if (data->live == 1) {
+                        move = "mirror";
+                    } else if (data->live == 2) {
+                        move = "hunter";
+                    }
                 }
             }
             json bot = make_bot(*base, route_at(dispatcher["routes"].front(), *base));

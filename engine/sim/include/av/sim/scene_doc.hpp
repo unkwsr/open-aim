@@ -24,6 +24,30 @@ struct ScenePoint {
     double z = 0.0;
 };
 
+struct ScenePoint2 {
+    double x = 0.0;
+    double z = 0.0;
+};
+
+struct HunterLeakBox {
+    double x = 0.0;
+    double z = 0.0;
+    double h = 0.0;
+};
+
+// Compressed walkable floor grid emitted by Studio for map-aware Hunter bots.
+struct HunterWalkGrid {
+    double x0 = 0.0;
+    double z0 = 0.0;
+    double c = 0.5;
+    int w = 0;
+    int h = 0;
+    double base = 0.0;
+    double q = 0.02;
+    std::string runs;
+    std::string ys;
+};
+
 // Upstream writes random draws as a two element [min, max] array and samples
 // uniformly between the ends (never a fixed value).
 struct SceneRange {
@@ -319,6 +343,34 @@ struct ReplayBehavior {
     std::vector<double> solids; // [cx, cz, halfX, halfZ, cos, sin, ...]
     std::vector<double> bounds; // [x0, x1, z0, z1]
     std::optional<std::string> gridKey;
+    // Hunter v1 / v2 fields (live == 2).
+    std::optional<int> hv;
+    std::optional<std::string> hid;
+    std::optional<double> runSpeed;
+    std::optional<double> holdRange;
+    std::optional<double> closeRange;
+    std::optional<double> jiggle;
+    std::optional<int> fight; // 1 = A-D + push, 2 = wide peek once, 3 = run in
+    std::optional<double> leakRange;
+    std::optional<HunterLeakBox> leakBox;
+    std::optional<ScenePoint2> peekFrom;
+    std::optional<ScenePoint2> peekDir;
+    std::optional<double> peekDist;
+    std::optional<ScenePoint2> peekA;
+    std::optional<ScenePoint2> peekB;
+    std::optional<std::string> jigglePeek; // "jiggle" or "random"
+    std::optional<std::string> pose; // "crouch", "jump" or "random"
+    std::optional<double> jumpHeight;
+    std::optional<ScenePoint2> stopAt;
+    std::optional<double> accel;
+    std::optional<double> keep;
+    std::vector<ScenePoint2> dots;
+    std::vector<ScenePoint2> vias;
+    std::vector<std::string> moves;
+    std::vector<std::string> after;
+    std::vector<std::string> fights;
+    std::optional<double> chaos;
+    std::optional<HunterWalkGrid> walk;
     nlohmann::json extras = nlohmann::json::object();
 };
 

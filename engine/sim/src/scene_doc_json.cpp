@@ -20,6 +20,20 @@ json point_json(const ScenePoint& point)
     return json{{"x", point.x}, {"y", point.y}, {"z", point.z}};
 }
 
+json point2_json(const ScenePoint2& point)
+{
+    return json{{"x", point.x}, {"z", point.z}};
+}
+
+json points2_json(const std::vector<ScenePoint2>& points)
+{
+    json array = json::array();
+    for (const auto& point : points) {
+        array.push_back(point2_json(point));
+    }
+    return array;
+}
+
 json range_json(const SceneRange& range)
 {
     return json::array({range.min, range.max});
@@ -188,6 +202,91 @@ json behavior_json(const Behavior& behavior)
         }
         if (replay.gridKey) {
             object["gridKey"] = *replay.gridKey;
+        }
+        if (replay.hv) {
+            object["hv"] = *replay.hv;
+        }
+        if (replay.hid) {
+            object["hid"] = *replay.hid;
+        }
+        if (replay.runSpeed) {
+            object["runSpeed"] = *replay.runSpeed;
+        }
+        if (replay.holdRange) {
+            object["holdRange"] = *replay.holdRange;
+        }
+        if (replay.closeRange) {
+            object["closeRange"] = *replay.closeRange;
+        }
+        if (replay.jiggle) {
+            object["jiggle"] = *replay.jiggle;
+        }
+        if (replay.fight) {
+            object["fight"] = *replay.fight;
+        }
+        if (replay.leakRange) {
+            object["leakRange"] = *replay.leakRange;
+        }
+        if (replay.leakBox) {
+            object["leakBox"] = json{
+                {"x", replay.leakBox->x}, {"z", replay.leakBox->z}, {"h", replay.leakBox->h}};
+        }
+        if (replay.peekFrom) {
+            object["peekFrom"] = point2_json(*replay.peekFrom);
+        }
+        if (replay.peekDir) {
+            object["peekDir"] = point2_json(*replay.peekDir);
+        }
+        if (replay.peekDist) {
+            object["peekDist"] = *replay.peekDist;
+        }
+        if (replay.peekA) {
+            object["peekA"] = point2_json(*replay.peekA);
+        }
+        if (replay.peekB) {
+            object["peekB"] = point2_json(*replay.peekB);
+        }
+        if (replay.jigglePeek) {
+            object["jigglePeek"] = *replay.jigglePeek;
+        }
+        if (replay.pose) {
+            object["pose"] = *replay.pose;
+        }
+        if (replay.jumpHeight) {
+            object["jumpHeight"] = *replay.jumpHeight;
+        }
+        if (replay.stopAt) {
+            object["stopAt"] = point2_json(*replay.stopAt);
+        }
+        if (replay.accel) {
+            object["accel"] = *replay.accel;
+        }
+        if (replay.keep) {
+            object["keep"] = *replay.keep;
+        }
+        if (!replay.dots.empty() || replay.hv == 2) {
+            object["dots"] = points2_json(replay.dots);
+        }
+        if (!replay.vias.empty() || replay.hv == 2) {
+            object["vias"] = points2_json(replay.vias);
+        }
+        if (!replay.moves.empty()) {
+            object["moves"] = replay.moves;
+        }
+        if (!replay.after.empty()) {
+            object["after"] = replay.after;
+        }
+        if (!replay.fights.empty()) {
+            object["fights"] = replay.fights;
+        }
+        if (replay.chaos) {
+            object["chaos"] = *replay.chaos;
+        }
+        if (replay.walk) {
+            object["walk"] = json{{"x0", replay.walk->x0}, {"z0", replay.walk->z0},
+                {"c", replay.walk->c}, {"w", replay.walk->w}, {"h", replay.walk->h},
+                {"base", replay.walk->base}, {"q", replay.walk->q},
+                {"runs", replay.walk->runs}, {"ys", replay.walk->ys}};
         }
         return merge_extras(std::move(object), replay.extras);
     }

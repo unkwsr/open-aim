@@ -52,6 +52,8 @@ void normalize(StudioDrill& drill);
 // "Holder 2", "Box 1", "Dot 1", "Wall 1", "Targets 1", "Smoke 1" (port: itemName).
 [[nodiscard]] std::string item_name(const StudioDrill& drill, const StudioDrill& item);
 [[nodiscard]] bool is_dot(const StudioDrill& bot);
+[[nodiscard]] bool is_hunter2(const StudioDrill& bot);
+void to_hunter2(StudioDrill& bot);
 
 // Result of compiling a Creator drill. `type` is upstream's lobby category
 // string ("basic", "aim", "hold", "moment"), not the shipped DrillType enum.
@@ -66,10 +68,37 @@ struct StudioCompiled {
 // Studio's stored heights are used, as upstream does when floorAt is null.
 using StudioFloor = std::function<std::optional<double>(double x, double z, double near_y)>;
 
+// Multi-level floor and chest/knee wall queries for Hunter walk-grid packing.
+struct StudioLevels {
+    std::function<std::vector<double>(double x, double z)> at;
+    std::function<bool(double ax, double ay, double az, double bx, double by, double bz)> wall;
+};
+
+struct DecodedWalkGrid {
+    double x0 = 0.0;
+    double z0 = 0.0;
+    double c = 0.5;
+    int w = 0;
+    int h = 0;
+    std::vector<std::uint8_t> block;
+    std::vector<double> hgt; // NaN when blocked
+    std::size_t cells = 0;
+};
+
+[[nodiscard]] bool walk_applies(const StudioDrill& drill);
+[[nodiscard]] std::optional<DecodedWalkGrid> hunter_map_grid(
+    const StudioDrill& drill, const StudioDrill& bot, const StudioLevels& levels);
+[[nodiscard]] HunterWalkGrid pack_walk(const DecodedWalkGrid& grid);
+[[nodiscard]] DecodedWalkGrid unpack_walk(const HunterWalkGrid& packed);
+[[nodiscard]] std::optional<double> walk_floor(const DecodedWalkGrid& grid, double x, double z);
+
 // Port: app/studio/drill.js compile @f74986c. `seed` seeds the random draws.
 [[nodiscard]] StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed = 1);
 [[nodiscard]] StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed,
                                      const StudioFloor& floor_at);
+[[nodiscard]] StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed,
+                                     const StudioFloor& floor_at,
+                                     const StudioLevels& levels);
 
 // The full export { item, scene } for one Creator drill, matching
 // tools/export-studio-drills.mjs @f74986c, ready to drop into scenarios/*.json.
