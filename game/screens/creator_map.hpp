@@ -1,6 +1,8 @@
 #pragma once
 
 #include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
+#include "av/sim/studio.hpp"
 
 #include <filesystem>
 #include <string>
@@ -32,6 +34,8 @@ struct CreatorMap {
 [[nodiscard]] std::filesystem::path creator_folder();
 [[nodiscard]] CreatorMap load_creator_map(const std::filesystem::path& data, std::string_view map_id);
 [[nodiscard]] std::string creator_map_image(const std::filesystem::path& data, std::string_view map_id);
+[[nodiscard]] nlohmann::json export_creator_scenario(const av::FileLayers& layers,
+    const av::sim::StudioDrill& drill);
 
 // The backdrop encoder and its staleness check, exposed for the Creator tests:
 // a real PNG that is rewritten when the map pack is newer or the file is not a

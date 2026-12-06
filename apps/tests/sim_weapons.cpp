@@ -291,3 +291,73 @@ TEST_CASE("Warden and Bandit match extracted upstream stats, damage, cadence, re
     }
     CHECK(banditState.magazine == 8);
 }
+
+TEST_CASE("ADS camera follow uses adsFollowPitch and adsFollowYaw when zoomed and falls back otherwise")
+{
+    const auto spray_and_recover = [](const WeaponDefinition& weapon, int zoom_level) {
+        auto state = equip_weapon(weapon);
+        if (zoom_level > 0) {
+            update_weapon_zoom(state, weapon, zoom_level);
+            REQUIRE(state.zoomLevel == zoom_level);
+        }
+        ShotRandom random(1);
+        PlayerState player;
+        WeaponInput input;
+        input.fire = true;
+        input.holdFire = true;
+        int shots = 0;
+        for (int tick = 0; tick < 256 && shots < 10; ++tick) {
+            if (step_weapon(state, weapon, input, player, {}, random)) {
+                ++shots;
+            }
+        }
+        REQUIRE(shots == 10);
+        // Step past the 10th shot's interpolation window so recovery begins and pop is 0.
+        input.fire = false;
+        input.holdFire = false;
+        for (int tick = 0; tick < 32; ++tick) {
+            CHECK_FALSE(step_weapon(state, weapon, input, player, {}, random));
+            if (state.hip.progress.target == 0 && state.shotRecoil.pitch != 0
+                && state.shotRecoil.yaw != 0) {
+                return state;
+            }
+        }
+        FAIL("Expected weapon spray to enter recovery with non-zero pitch and yaw recoil");
+        return state;
+    };
+
+    const auto& vandal = rules().weapon("vandal");
+    const auto vandal_hip = spray_and_recover(vandal, 0);
+    CHECK(vandal_hip.cameraRecoil.pitch / vandal_hip.shotRecoil.pitch == doctest::Approx(0.5));
+    CHECK(vandal_hip.cameraRecoil.yaw / vandal_hip.shotRecoil.yaw == doctest::Approx(0.5));
+
+    const auto vandal_ads = spray_and_recover(vandal, 1);
+    CHECK(vandal_ads.cameraRecoil.pitch / vandal_ads.shotRecoil.pitch == doctest::Approx(0.8));
+    CHECK(vandal_ads.cameraRecoil.yaw / vandal_ads.shotRecoil.yaw == doctest::Approx(0.8));
+
+    const auto& spectre = rules().weapon("spectre");
+    const auto spectre_hip = spray_and_recover(spectre, 0);
+    CHECK(spectre_hip.cameraRecoil.pitch / spectre_hip.shotRecoil.pitch == doctest::Approx(0.5));
+    CHECK(spectre_hip.cameraRecoil.yaw / spectre_hip.shotRecoil.yaw == doctest::Approx(0.5));
+
+    const auto spectre_ads = spray_and_recover(spectre, 1);
+    CHECK(spectre_ads.cameraRecoil.pitch / spectre_ads.shotRecoil.pitch == doctest::Approx(0.5));
+    CHECK(spectre_ads.cameraRecoil.yaw / spectre_ads.shotRecoil.yaw == doctest::Approx(0.5));
+}
+
+TEST_CASE("Tour de Force ADS transition completes in 0.1 s")
+{
+    const auto& tdf = rules().weapon("tourdeforce");
+    CHECK(tdf.zoomInSeconds == doctest::Approx(0.1));
+    auto state = equip_weapon(tdf);
+    update_weapon_zoom(state, tdf, 1);
+    CHECK(state.zoomLevel == 1);
+    CHECK(state.adsAmount == doctest::Approx(tick_seconds / 0.1));
+    for (int tick = 2; tick <= 12; ++tick) {
+        update_weapon_zoom(state, tdf, 1);
+        CHECK(state.adsAmount < 1.0);
+    }
+    update_weapon_zoom(state, tdf, 1);
+    CHECK(state.adsAmount == doctest::Approx(1.0));
+    CHECK(state.zoomMagnification == doctest::Approx(2.5));
+}

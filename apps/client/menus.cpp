@@ -42,6 +42,7 @@ std::wstring duel_lobby_override;
 bool capture_duel_panel{};
 bool capture_combat_report_fixture{};
 bool capture_duel_summary_fixture{};
+std::string lobby_capture_view_mode;
 std::optional<std::array<int, 2>> menu_capture_size;
 
 ImVec4 ink(COLORREF value)
@@ -157,6 +158,16 @@ void Menus::configure_duel_summary_fixture(bool enabled)
     capture_duel_summary_fixture = enabled;
 }
 
+void Menus::configure_lobby_capture(std::string view)
+{
+    lobby_capture_view_mode = std::move(view);
+}
+
+std::string_view Menus::lobby_capture_view()
+{
+    return lobby_capture_view_mode;
+}
+
 namespace {
 
 av::sim::DuelSessionSummary duel_summary_fixture()
@@ -244,10 +255,26 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     const auto catalog = av::read_json(data / "ui/drills.json");
     for (const auto& row : catalog) {
-        drills_.push_back({row.at("id"), row.at("name"), row.at("map"), row.at("type"),
-                           row.at("weapon"), row.at("file")});
+        drills_.push_back({
+            row.at("id"),
+            row.at("name"),
+            row.at("map"),
+            row.at("type"),
+            row.at("weapon"),
+            row.at("file"),
+            row.value("playCount", std::int64_t{0}),
+            row.value("sort", std::int64_t{0}),
+            row.value("description", std::string{}),
+            row.value("buyMenu", true),
+            row.value("duration", 0.0),
+            row.value("trackNoFire", false),
+            false,
+        });
     }
-    drills_.push_back({"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"});
+    drills_.push_back({
+        "aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json",
+        0, 9999, {}, true, 0.0, false, false
+    });
     catalog_size_ = drills_.size();
     refresh_creator_drills();
     maps_ = {"*", ""};
@@ -630,6 +657,7 @@ void Menus::select_drill(std::string_view file)
         throw std::runtime_error("Unknown drill file: " + std::string(file));
     }
     selected_ = static_cast<std::size_t>(found - drills_.begin());
+    lobby_selection_dirty_ = true;
 }
 
 void Menus::refresh_creator_drills()
@@ -646,9 +674,21 @@ void Menus::refresh_creator_drills()
         try {
             const auto drill = av::sim::load_drill(entry.path());
             std::string type = std::string(av::sim::to_string(drill.item.type));
-            drills_.push_back({drill.item.shareCode, drill.item.name,
-                drill.doc.environment.map.value_or(""), type, drill.doc.rules.weapon,
-                entry.path().filename().string()});
+            drills_.push_back({
+                drill.item.shareCode,
+                drill.item.name,
+                drill.doc.environment.map.value_or(""),
+                type,
+                drill.doc.rules.weapon,
+                entry.path().filename().string(),
+                0,
+                0,
+                drill.item.description,
+                drill.doc.rules.extras.value("buyMenu", true) && drill.doc.rules.weapon != "melee",
+                drill.doc.rules.duration,
+                drill.doc.rules.extras.value("trackNoFire", false),
+                true,
+            });
         } catch (const std::exception&) {
             // A half-written or hand-edited export does not hide the lobby.
             continue;

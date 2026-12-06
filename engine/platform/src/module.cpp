@@ -83,7 +83,9 @@ Window::Window(const WindowOptions& options) : no_activate_(options.no_activate)
     if (!handle_) {
         window_error("CreateWindowExW");
     }
-    if (GetEnvironmentVariableW(L"AIMVAL_S14A_CAPTURE", nullptr, 0)) return;
+    if (options.hidden) {
+        return;
+    }
     if (no_activate_) {
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);

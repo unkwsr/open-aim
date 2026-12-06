@@ -18,6 +18,8 @@ target_compile_definitions(aimval PRIVATE "$<$<CONFIG:Debug>:AV_DEV_OVERLAY>")
 target_sources(aimval PRIVATE menus.cpp menu_settings.cpp)
 target_sources(aimval PRIVATE
     ../../game/screens/player_screens.cpp
+    ../../game/screens/screen_lobby.cpp
+    ../../game/screens/lobby_art.cpp
     ../../game/screens/screen_settings.cpp
     ../../game/screens/screen_collection.cpp
     ../../game/screens/screen_creator.cpp

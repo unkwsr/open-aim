@@ -13,6 +13,7 @@ namespace av::sim {
 
 using Vec3 = glm::dvec3;
 using Triangle = std::array<glm::vec3, 3>;
+struct StudioLevels;
 
 struct Capsule {
     double radius;
@@ -37,6 +38,7 @@ public:
     // Loads the collision sidecar and sibling GLB, with optional surface and rope sidecars.
     [[nodiscard]] static CollisionWorld load_map(const std::filesystem::path& file,
                                                  std::span<const Triangle> blocks = {});
+    [[nodiscard]] static StudioLevels load_studio_levels(const std::filesystem::path& file);
 
     [[nodiscard]] CollisionResult move(Vec3 center, Vec3 displacement, const Capsule& capsule,
                                        bool snapToGround) const;
@@ -74,6 +76,8 @@ private:
         std::vector<std::uint32_t> order;
         std::vector<Node> nodes;
     };
+    static StudioLevels studio_levels(std::vector<Triangle> walls, std::vector<Triangle> solids,
+                                      std::vector<Triangle> volumes, std::vector<Triangle> nav);
     struct KillVolume {
         Bounds bounds;
         std::vector<Triangle> triangles;

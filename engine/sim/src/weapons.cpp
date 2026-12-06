@@ -310,7 +310,7 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     const auto& spray = zoomed ? state.zoom : state.hip;
     const auto& fire = zoomed ? *model.zoom : model.hip;
     state.shotRecoil = input.perfectAccuracy ? ViewAngles{} : spray_recoil(spray);
-    state.cameraRecoil = input.perfectAccuracy ? ViewAngles{} : camera_recoil(spray, fire);
+    state.cameraRecoil = input.perfectAccuracy ? ViewAngles{} : camera_recoil(spray, fire, ads);
     if (result && ads && weapon.unscopeAfterShot) {
         state.zoomLevel = 0;
         state.zoomUnlockTick = state.tick + duration_ticks(weapon.zoomLockSeconds);

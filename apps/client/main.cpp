@@ -211,6 +211,9 @@ Options parse(int argc, wchar_t** argv)
             menu_screen_name = std::wstring(value);
             if (value == L"drills" || value == L"lobby") {
                 result.menu_capture = Screen::drills;
+            } else if (value == L"lobby-picker" || value == L"lobby-stats") {
+                result.menu_capture = Screen::drills;
+                result.rml_ui = true;
             } else if (value == L"settings" || value == L"sens" || value == L"sensitivity" ||
                        value == L"crosshair" || value == L"keybinds" || value == L"video" ||
                        value == L"audio" || value == L"language" || value == L"import") {
@@ -450,9 +453,24 @@ Options parse(int argc, wchar_t** argv)
     if (menu_size && (!result.menu_capture || result.smoke)) {
         throw std::runtime_error("--menu-size requires --menu-screen");
     }
-    if (menu_size) result.window.borderless = true;
+    if (menu_size) {
+        result.menu_size = {static_cast<unsigned>((*menu_size)[0]),
+                            static_cast<unsigned>((*menu_size)[1])};
+        result.window.borderless = true;
+    }
+    if (result.menu_capture && result.output) {
+        result.window.hidden = true;
+        result.window.no_activate = true;
+        if (!monitor_specified) {
+            result.window.monitor = 1;
+        }
+    }
     Menus::configure_duel_panel(result.online.lobby,
         result.menu_capture == Screen::drills && !result.online.lobby.empty(), menu_size);
+    Menus::configure_lobby_capture(
+        (menu_screen_name == L"lobby-picker" || menu_screen_name == L"lobby-stats")
+            ? std::string(menu_screen_name.begin(), menu_screen_name.end())
+            : std::string{});
     Menus::configure_combat_report_fixture(result.menu_capture == Screen::combat_report);
     Menus::configure_duel_summary_fixture(result.menu_capture == Screen::duel_summary);
     return result;

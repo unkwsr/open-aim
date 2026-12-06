@@ -5,7 +5,7 @@
     <link type="text/rcss" href="player.rcss"/>
     <link type="text/rcss" href="creator.rcss"/>
 </head>
-<body class="es-bg es-text es-head">
+<body class="creator-screen es-bg es-text es-head">
     <div class="bar es-chrome es-red-bottom">
         <div class="brand">
             <h1 id="creator-title">Creator</h1>

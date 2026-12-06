@@ -1,4 +1,5 @@
 #include "creator_map.hpp"
+#include "av/sim/collision.hpp"
 
 #include <doctest/doctest.h>
 
@@ -68,4 +69,74 @@ TEST_CASE("Creator map backdrop is a PNG and refreshes when stale")
     if (SUCCEEDED(com)) {
         CoUninitialize();
     }
+}
+
+TEST_CASE("Creator play and export pack a collision-backed Hunter grid")
+{
+    namespace fs = std::filesystem;
+    using nlohmann::json;
+    using namespace av::sim;
+    const auto root = fs::path(AV_TEST_SCRATCH) / "creator-hunter";
+    const auto folder = root / "aim-maps";
+    const auto collision = folder / "pitt.collision.json";
+    const av::FileLayers layers({root});
+    fs::create_directories(folder);
+    fs::remove(collision);
+
+    auto drill = new_drill("pitt");
+    drill["start"] = {{"x", -4}, {"y", 0}, {"z", 3}, {"facing", 0}};
+    drill["items"].push_back(new_bot("hunter", {-4, 0, -3}));
+    const auto replay = [&](const json& exported) {
+        const auto parsed = parse_drill(exported, "creator-hunter-test.json");
+        const auto& behaviors = parsed.doc.actors.at(0).behaviors;
+        for (const auto& behavior : behaviors) {
+            if (const auto* hunter = behavior.as<ReplayBehavior>()) {
+                return *hunter;
+            }
+        }
+        FAIL("Expected a Hunter replay behavior");
+        return ReplayBehavior{};
+    };
+    CHECK_FALSE(replay(aimval::export_creator_scenario(layers, drill)).walk.has_value());
+
+    json vertices = json::array();
+    const auto quad = [&](const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) {
+        for (const auto& p : {a, b, c, a, c, d}) {
+            for (double component : {p.x, p.y, p.z}) {
+                vertices.push_back(component);
+            }
+        }
+    };
+    quad({-10, 0, -10}, {10, 0, -10}, {10, 0, 10}, {-10, 0, 10});
+    quad({-7, 3, -5}, {-2, 3, -5}, {-2, 3, 5}, {-7, 3, 5});
+    quad({0, 0.5, -10}, {0, 0.5, 10}, {0, 0.7, 10}, {0, 0.7, -10});
+    quad({-8, 1.2, -10}, {-8, 1.2, 10}, {-8, 1.4, 10}, {-8, 1.4, -10});
+    std::vector<int> indices;
+    for (std::size_t i = 0; i < vertices.size() / 3; ++i) {
+        indices.push_back(static_cast<int>(i));
+    }
+    const json doc{{"space", "studio-m"},
+        {"prims", json::array({{{"name", "Test"}, {"pos", vertices},
+            {"idx", indices}, {"tris", 8}}})},
+        {"sets", {{"pawn", {{"prim", {0}}, {"m", {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}},
+            {"count", 1}, {"tris", 8}}}}}};
+    std::ofstream(collision) << doc.dump();
+
+    const auto levels = CollisionWorld::load_studio_levels(collision);
+    const std::vector<double> stacked{0, 3};
+    CHECK(levels.at(-4, 0) == stacked);
+    CHECK(levels.wall(-0.25, 0.6, 0, 0.25, 0.6, 0));
+    CHECK_FALSE(levels.wall(-0.25, 1.3, 0, 0.25, 1.3, 0));
+    CHECK(levels.wall(-7.75, 1.3, 0, -8.25, 1.3, 0));
+    CHECK_FALSE(levels.wall(-7.75, 0.6, 0, -8.25, 0.6, 0));
+    const auto hunter = replay(aimval::export_creator_scenario(layers, drill));
+    REQUIRE(hunter.walk);
+    REQUIRE(hunter.gridKey);
+    CHECK(hunter.gridKey->find(":w") != std::string::npos);
+    const auto grid = unpack_walk(*hunter.walk);
+    CHECK(grid.cells > 20);
+    CHECK(walk_floor(grid, -4, 0) == 0.0);
+    CHECK_FALSE(walk_floor(grid, 1, 0));
+    CHECK_FALSE(walk_floor(grid, -9, 0));
+    fs::remove(collision);
 }

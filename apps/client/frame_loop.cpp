@@ -360,6 +360,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto* capture_folder = std::getenv("AIMVAL_S14A_CAPTURE");
     const SIZE fixed_size = capture_folder ? SIZE{1920, 1080} : options.shot_size
         ? SIZE{static_cast<LONG>((*options.shot_size)[0]), static_cast<LONG>((*options.shot_size)[1])}
+        : options.menu_size
+            ? SIZE{static_cast<LONG>((*options.menu_size)[0]), static_cast<LONG>((*options.menu_size)[1])}
         : options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     const auto capture_frame = [&](const char* name) {
@@ -1093,6 +1095,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         action = sequence[flow_step++];
                     }
                 }
+                if (options.menu_capture && options.output && menu_frames + 1 >= 2) {
+                    save_render_target_png(*options.output, renderer.device(),
+                                           renderer.context(), renderer.target());
+                    break;
+                }
                 (void)renderer.present(false);
             }
             if (options.play_test && drill && drill->result().complete && !options.smoke) {
@@ -1373,8 +1380,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     if (action == MenuAction::start) {
                         menus->draw_loading(renderer);
                         const auto chosen = menus->selected();
+                        const auto launch = menus->drill_launch_config();
+                        const auto effective_weapon_utf8 = !launch.start_weapon.empty()
+                            ? launch.start_weapon : chosen.weapon;
                         const auto map_id = std::wstring(chosen.map.begin(), chosen.map.end());
-                        const auto weapon = std::wstring(chosen.weapon.begin(), chosen.weapon.end());
+                        const auto weapon = std::wstring(
+                            effective_weapon_utf8.begin(), effective_weapon_utf8.end());
                         if (audio) audio->stop_ambience();
                         map.reset();
                         loaded_map.clear();
@@ -1383,7 +1394,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         viewmodel.reset();
                         drill_skin_status = {};
                         // A play test can read an isolated Collection selection beside its report.
-                        const auto equipped = active_ui_prefs().equipped_skin(chosen.weapon);
+                        const auto equipped = active_ui_prefs().equipped_skin(effective_weapon_utf8);
                         const auto selected = options.viewmodel.empty()
                             ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
                         load_off_window_thread([&] {
@@ -1437,10 +1448,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     if (action == MenuAction::start) {
                         const auto chosen = menus->selected();
+                        const auto launch = menus->drill_launch_config();
                         const int rank = menus->settings().rank;
+                        DrillLaunchOptions session_launch{
+                            launch.start_weapon,
+                            launch.secondary_weapon,
+                            launch.primary_weapon,
+                            launch.rank_id.empty() ? std::nullopt : std::optional(launch.rank_id),
+                            launch.tweaks,
+                            launch.aim_rush,
+                        };
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
-                                          menus->movement_ruleset());
+                                          menus->movement_ruleset(), std::move(session_launch));
                             preload_viewmodels(*drill);
                             drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                             active_skin = drill_skin.id;

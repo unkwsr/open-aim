@@ -56,7 +56,8 @@ FileLayers FileLayers::from_content(const std::filesystem::path& repo_root)
         assets = repo_root / "assets-local";
     }
     return FileLayers({repo_root / "data" / "overrides", assets,
-                       upstream / "app" / "site", upstream / "base"});
+                       upstream / "app" / "site", upstream / "base",
+                       upstream / "app"});
 }
 
 FileLayers FileLayers::upward(const std::filesystem::path& repo_root)

@@ -5,6 +5,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/net/combat_loadout.hpp"
 #include "av/sim/drill_history.hpp"
+#include "av/sim/lobby_data.hpp"
 #include "combat_report.hpp"
 #include "crosshair.hpp"
 #include "ingame_hud.hpp"
@@ -46,7 +47,8 @@ public:
     };
 
     DrillLoadout(const av::sim::WeaponRules& weapons, const DrillLoadoutRules& rules,
-                 const std::string& start);
+                 const std::string& start, const std::string& secondary_override = {},
+                 const std::string& primary_override = {});
 
     [[nodiscard]] int active() const { return active_; }
     [[nodiscard]] const std::string& active_weapon() const;
@@ -217,10 +219,20 @@ struct SessionPresentation {
     std::uint32_t killer_id{};
 };
 
+struct DrillLaunchOptions {
+    std::string start_weapon;
+    std::string secondary_weapon;
+    std::string primary_weapon;
+    std::optional<std::string> rank_id;
+    std::optional<av::sim::DrillTweaks> tweaks;
+    std::optional<av::sim::AimRushPick> aim_rush;
+};
+
 class DrillSession {
 public:
     DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
-                 std::string agent = "jett", std::string movement_ruleset = "valorant");
+                 std::string agent = "jett", std::string movement_ruleset = "valorant",
+                 DrillLaunchOptions launch = {});
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
     void set_headshot_effect(HeadshotEffect effect) { shot_effects_.set_headshot_effect(effect); }

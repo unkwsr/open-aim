@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -55,6 +56,8 @@ void normalize(StudioDrill& drill);
 [[nodiscard]] bool is_dot(const StudioDrill& bot);
 [[nodiscard]] bool is_hunter2(const StudioDrill& bot);
 void to_hunter2(StudioDrill& bot);
+[[nodiscard]] std::array<ScenePoint, 2> hunter_peek_segment(
+    const StudioDrill& bot, const StudioDrill& drill);
 
 // Result of compiling a Creator drill. `type` is upstream's lobby category
 // string ("basic", "aim", "hold", "moment"), not the shipped DrillType enum.
@@ -104,6 +107,9 @@ struct DecodedWalkGrid {
 // The full export { item, scene } for one Creator drill, matching
 // tools/export-studio-drills.mjs @f74986c, ready to drop into scenarios/*.json.
 [[nodiscard]] nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed = 1);
+[[nodiscard]] nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed,
+                                              const StudioFloor& floor_at,
+                                              const StudioLevels& levels);
 
 // The scenarios/ file name the export uses (creator-<map>-<name>.json).
 [[nodiscard]] std::string export_file_name(const StudioDrill& drill);
