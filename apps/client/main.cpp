@@ -332,6 +332,9 @@ Options parse(int argc, wchar_t** argv)
             throw std::runtime_error("Solo Duel --state must be idle, fire or reload");
         }
         if (*result.viewmodel_state == L"fire") {
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = 1.f / 30.f;
+            }
             result.weapon_view.fire_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : 1.f / 30;
         } else if (*result.viewmodel_state == L"walk") {
