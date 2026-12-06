@@ -758,6 +758,7 @@ static av::CrosshairInput weapon_crosshair(const WeaponDefinition& weapon, const
     const auto level = gun.zoomLevel;
     crosshair.ads = level > 0;
     crosshair.scope = crosshair.ads && weapon.levels.at(level - 1).scoped ? 1.f : 0.f;
+    crosshair.warden_scope = crosshair.scope > 0 && weapon.id == "warden";
     const auto pixels = [height](double angle) {
         return static_cast<float>(height * std::tan(angle * radians));
     };

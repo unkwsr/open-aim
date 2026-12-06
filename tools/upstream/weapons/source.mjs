@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const UPSTREAM_COMMIT = 'f74986c5b731826985c9a325efd165d404b0d5b8';
+export const UPSTREAM_COMMIT = '91eb5be6415a952ccb07fec2aa953f56569d221a';
 export const BUNDLE = 'app/site/next/js/BiMsX6Xn.js';
 export const GAME_BUNDLE = 'app/site/next/js/CnrSARj_.js';
 export const PRETTIER = 'prettier@3.3.3';

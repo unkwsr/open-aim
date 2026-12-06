@@ -6,7 +6,7 @@
   "meleeWeapon": "melee",
   "meleeViewmodel": "knife",
   "meleeSkin": "melee",
-  "sidearms": ["classic", "shorty", "frenzy", "ghost", "sheriff", "headhunter"],
+  "sidearms": ["classic", "shorty", "frenzy", "ghost", "bandit", "sheriff", "headhunter"],
   "readySeconds": {
     "primary": 1.0,
     "secondary": 1.0,

@@ -320,8 +320,9 @@ Options parse(int argc, wchar_t** argv)
     }
     if (result.viewmodel_state) {
         const bool solo_capture = !result.online.solo.map.empty() && result.output.has_value();
-        if (!solo_capture && (result.viewmodel.empty() || result.map_mode != MapMode::shot)) {
-            throw std::runtime_error("--state requires --shot and --viewmodel or a solo Duel PNG capture");
+        if (!solo_capture && (result.viewmodel.empty() ||
+            (result.map_mode != MapMode::shot && result.map_mode != MapMode::free_camera))) {
+            throw std::runtime_error("--state requires --shot/--free-camera and --viewmodel or a solo Duel PNG capture");
         }
         if (solo_capture && *result.viewmodel_state != L"idle" &&
             *result.viewmodel_state != L"fire" && *result.viewmodel_state != L"reload") {

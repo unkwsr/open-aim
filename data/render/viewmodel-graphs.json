@@ -12,6 +12,7 @@
   "kayo_arms": "kayo-player-arms",
   "locomotion": {
     "ares": "aim-viewmodel/ares.loco.3f7909cdb2",
+    "bandit": "aim-viewmodel/ghost.loco.387fb5576f",
     "bucky": "aim-viewmodel/bucky.loco.c9635a3aa2",
     "bulldog": "aim-viewmodel/bulldog.loco.f16b5a95ae",
     "classic": "aim-viewmodel/classic.loco.be2b5725d9",
@@ -27,6 +28,7 @@
     "sheriff": "aim-viewmodel/sheriff.loco.90927b6eaf",
     "spectre": "aim-viewmodel/spectre.loco.ae8236aa1e",
     "stinger": "aim-viewmodel/stinger.loco.25762ecc12",
-    "viewmodel": "aim-viewmodel/viewmodel.loco.400bc9e98f"
+    "viewmodel": "aim-viewmodel/viewmodel.loco.400bc9e98f",
+    "warden": "aim-viewmodel/bulldog.loco.f16b5a95ae"
   }
 }

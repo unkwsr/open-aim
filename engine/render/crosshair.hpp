@@ -22,6 +22,7 @@ struct CrosshairInput {
     float scope{};
     float stretch{1};
     bool ads{};
+    bool warden_scope{};
     bool shotgun{};
     bool spectating{};
     bool hit{};

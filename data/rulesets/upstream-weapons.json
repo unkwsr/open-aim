@@ -3,7 +3,7 @@
   "generatedBy": "tools/upstream/weapons/extract.mjs",
   "source": {
     "repo": "unkwsr/open-aim",
-    "commit": "f74986c5b731826985c9a325efd165d404b0d5b8",
+    "commit": "91eb5be6415a952ccb07fec2aa953f56569d221a",
     "bundle": {
       "path": "app/site/next/js/BiMsX6Xn.js"
     },
@@ -29,57 +29,57 @@
     "weaponDefs": {
       "anchor": "Mr",
       "lines": [
-        3216,
-        3453
+        3251,
+        3703
       ]
     },
     "hipFire": {
       "anchor": "hN",
       "lines": [
-        45003,
-        46544
+        45745,
+        47454
       ]
     },
     "zoomedFire": {
       "anchor": "dN",
       "lines": [
-        46545,
-        46806
+        47455,
+        47716
       ]
     },
     "damage": {
       "anchor": "gf",
       "lines": [
-        6901,
-        6980
+        7346,
+        7433
       ]
     },
     "penetration": {
       "anchor": "Q5",
       "lines": [
-        7244,
-        7267
+        7710,
+        7735
       ]
     },
     "reserveAmmo": {
       "anchor": "Gt",
       "lines": [
-        676,
-        698
+        694,
+        718
       ]
     },
     "reloadSeconds": {
       "anchor": "Ht",
       "lines": [
-        699,
-        721
+        719,
+        743
       ]
     },
     "movementError": {
       "anchor": "oM",
       "lines": [
-        4695,
-        5878
+        4946,
+        6237
       ]
     }
   },
@@ -495,6 +495,8 @@
         "cam": {
           "followPitch": 0.5,
           "followYaw": 0.5,
+          "adsFollowPitch": 0.8,
+          "adsFollowYaw": 0.8,
           "popPitch": [
             [
               0,
@@ -993,41 +995,41 @@
       "viewmodelEquip": null,
       "sourceLines": {
         "weaponDefs": [
-          3217,
-          3224
+          3252,
+          3259
         ],
         "primaryStability": [
-          2979,
-          2991
+          3014,
+          3026
         ],
         "ads": [
-          263,
-          283
+          281,
+          301
         ],
         "hipFire": [
-          45839,
-          45926
+          46747,
+          46836
         ],
         "zoomedFire": null,
         "movementError": [
-          5276,
-          5329
+          5635,
+          5688
         ],
         "damageByDistance": [
-          6902,
-          6902
+          7347,
+          7347
         ],
         "penetration": [
-          7245,
-          7245
+          7711,
+          7711
         ],
         "reserveAmmo": [
-          680,
-          680
+          698,
+          698
         ],
         "reloadSeconds": [
-          703,
-          703
+          723,
+          723
         ],
         "viewmodelEquip": null
       }
@@ -1395,6 +1397,8 @@
         "cam": {
           "followPitch": 0.5,
           "followYaw": 0.5,
+          "adsFollowPitch": 0.8,
+          "adsFollowYaw": 0.8,
           "popPitch": [
             [
               0,
@@ -1914,41 +1918,41 @@
       "viewmodelEquip": null,
       "sourceLines": {
         "weaponDefs": [
-          3225,
-          3232
+          3260,
+          3267
         ],
         "primaryStability": [
-          3161,
-          3173
+          3196,
+          3208
         ],
         "ads": [
-          410,
-          430
+          428,
+          448
         ],
         "hipFire": [
-          45749,
-          45838
+          46655,
+          46746
         ],
         "zoomedFire": null,
         "movementError": [
-          5222,
-          5275
+          5581,
+          5634
         ],
         "damageByDistance": [
-          6903,
-          6906
+          7348,
+          7351
         ],
         "penetration": [
-          7246,
-          7246
+          7712,
+          7712
         ],
         "reserveAmmo": [
-          681,
-          681
+          699,
+          699
         ],
         "reloadSeconds": [
-          704,
-          704
+          724,
+          724
         ],
         "viewmodelEquip": null
       }
@@ -3093,41 +3097,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3233,
-          3240
+          3268,
+          3275
         ],
         "primaryStability": [
-          3096,
-          3108
+          3131,
+          3143
         ],
         "ads": [
-          1281,
-          1301
+          1303,
+          1323
         ],
         "hipFire": [
-          45583,
-          45672
+          46325,
+          46414
         ],
         "zoomedFire": null,
         "movementError": [
-          5114,
-          5167
+          5365,
+          5418
         ],
         "damageByDistance": [
-          6907,
-          6909
+          7352,
+          7354
         ],
         "penetration": [
-          7247,
-          7247
+          7713,
+          7713
         ],
         "reserveAmmo": [
-          693,
-          693
+          713,
+          713
         ],
         "reloadSeconds": [
-          716,
-          716
+          738,
+          738
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/bulldog.equip.json"
       }
@@ -3741,41 +3745,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3241,
-          3248
+          3276,
+          3283
         ],
         "primaryStability": [
-          2992,
-          3004
+          3027,
+          3039
         ],
         "ads": [
-          450,
-          470
+          468,
+          488
         ],
         "hipFire": [
-          45004,
-          45072
+          45746,
+          45814
         ],
         "zoomedFire": null,
         "movementError": [
-          4696,
-          4749
+          4947,
+          5000
         ],
         "damageByDistance": [
-          6942,
-          6945
+          7395,
+          7398
         ],
         "penetration": [
-          7250,
-          7250
+          7716,
+          7716
         ],
         "reserveAmmo": [
-          682,
-          682
+          700,
+          700
         ],
         "reloadSeconds": [
-          705,
-          705
+          725,
+          725
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/classic.equip.json"
       }
@@ -4495,41 +4499,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3249,
-          3289
+          3284,
+          3324
         ],
         "primaryStability": [
-          3253,
-          3286
+          3288,
+          3321
         ],
         "ads": [
-          3267,
-          3284
+          3302,
+          3319
         ],
         "hipFire": [
-          45218,
-          45294
+          45960,
+          46036
         ],
         "zoomedFire": null,
         "movementError": [
-          4858,
-          4914
+          5109,
+          5165
         ],
         "damageByDistance": [
-          6954,
-          6956
+          7407,
+          7409
         ],
         "penetration": [
-          7257,
-          7257
+          7723,
+          7723
         ],
         "reserveAmmo": [
-          679,
-          679
+          697,
+          697
         ],
         "reloadSeconds": [
-          702,
-          702
+          722,
+          722
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/headhunter.equip.json"
       }
@@ -5116,41 +5120,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3290,
-          3306
+          3325,
+          3341
         ],
         "primaryStability": [
-          3294,
-          3303
+          3329,
+          3338
         ],
         "ads": [
-          3301,
-          3301
+          3336,
+          3336
         ],
         "hipFire": [
-          45295,
-          45362
+          46037,
+          46104
         ],
         "zoomedFire": null,
         "movementError": [
-          4915,
-          4953
+          5166,
+          5204
         ],
         "damageByDistance": [
-          6957,
-          6959
+          7410,
+          7412
         ],
         "penetration": [
-          7258,
-          7258
+          7724,
+          7724
         ],
         "reserveAmmo": [
-          677,
-          677
+          695,
+          695
         ],
         "reloadSeconds": [
-          700,
-          700
+          720,
+          720
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/bladestorm.equip.json"
       }
@@ -5792,41 +5796,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3307,
-          3314
+          3342,
+          3349
         ],
         "primaryStability": [
-          3005,
-          3017
+          3040,
+          3052
         ],
         "ads": [
-          538,
-          558
+          556,
+          576
         ],
         "hipFire": [
-          45363,
-          45433
+          46105,
+          46175
         ],
         "zoomedFire": null,
         "movementError": [
-          4954,
-          5007
+          5205,
+          5258
         ],
         "damageByDistance": [
-          6960,
-          6963
+          7413,
+          7416
         ],
         "penetration": [
-          7259,
-          7259
+          7725,
+          7725
         ],
         "reserveAmmo": [
-          683,
-          683
+          701,
+          701
         ],
         "reloadSeconds": [
-          706,
-          706
+          726,
+          726
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/sheriff.equip.json"
       }
@@ -6745,7 +6749,7 @@
         "recoveryCurveOverride": null,
         "fireRateMultiplier": 1,
         "movementRatio": 0.72,
-        "transitionSeconds": 0.2,
+        "transitionSeconds": 0.1,
         "zoomOutSeconds": 0,
         "zoomSuccessiveSeconds": 0,
         "zoomLockAfterShotSeconds": 1.1111111111111112,
@@ -6839,7 +6843,7 @@
           "recoveryCurveOverride": null,
           "fireRateMultiplier": 1,
           "movementRatio": 0.72,
-          "transitionSeconds": 0.2,
+          "transitionSeconds": 0.1,
           "zoomOutSeconds": 0,
           "zoomSuccessiveSeconds": 0,
           "zoomLockAfterShotSeconds": 1.1111111111111112,
@@ -6878,44 +6882,44 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3315,
-          3340
+          3350,
+          3376
         ],
         "primaryStability": [
-          3319,
-          3337
+          3354,
+          3373
         ],
         "ads": [
-          3328,
-          3336
+          3363,
+          3372
         ],
         "hipFire": [
-          46293,
-          46354
+          47203,
+          47264
         ],
         "zoomedFire": [
-          46546,
-          46607
+          47456,
+          47517
         ],
         "movementError": [
-          5553,
-          5647
+          5912,
+          6006
         ],
         "damageByDistance": [
-          6913,
-          6915
+          7366,
+          7368
         ],
         "penetration": [
-          7261,
-          7261
+          7729,
+          7729
         ],
         "reserveAmmo": [
-          678,
-          678
+          696,
+          696
         ],
         "reloadSeconds": [
-          701,
-          701
+          721,
+          721
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/tourdeforce.equip.json"
       }
@@ -7884,44 +7888,44 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3341,
-          3348
+          3377,
+          3384
         ],
         "primaryStability": [
-          3148,
-          3160
+          3183,
+          3195
         ],
         "ads": [
-          489,
-          512
+          507,
+          530
         ],
         "hipFire": [
-          46355,
-          46416
+          47265,
+          47326
         ],
         "zoomedFire": [
-          46608,
-          46669
+          47518,
+          47579
         ],
         "movementError": [
-          5648,
-          5725
+          6007,
+          6084
         ],
         "damageByDistance": [
-          6916,
-          6918
+          7369,
+          7371
         ],
         "penetration": [
-          7262,
-          7262
+          7730,
+          7730
         ],
         "reserveAmmo": [
-          686,
-          686
+          704,
+          704
         ],
         "reloadSeconds": [
-          709,
-          709
+          729,
+          729
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/operator.equip.json"
       }
@@ -8664,41 +8668,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3349,
-          3356
+          3385,
+          3392
         ],
         "primaryStability": [
-          3018,
-          3030
+          3053,
+          3065
         ],
         "ads": [
-          603,
-          623
+          621,
+          641
         ],
         "hipFire": [
-          45927,
-          46006
+          46837,
+          46916
         ],
         "zoomedFire": null,
         "movementError": [
-          5330,
-          5382
+          5689,
+          5741
         ],
         "damageByDistance": [
-          6934,
-          6937
+          7387,
+          7390
         ],
         "penetration": [
-          7263,
-          7263
+          7731,
+          7731
         ],
         "reserveAmmo": [
-          685,
-          685
+          703,
+          703
         ],
         "reloadSeconds": [
-          708,
-          708
+          728,
+          728
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/ares.equip.json"
       }
@@ -9406,41 +9410,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3357,
-          3364
+          3393,
+          3400
         ],
         "primaryStability": [
-          3135,
-          3147
+          3170,
+          3182
         ],
         "ads": [
-          653,
-          673
+          671,
+          691
         ],
         "hipFire": [
-          45506,
-          45582
+          46248,
+          46324
         ],
         "zoomedFire": null,
         "movementError": [
-          5061,
-          5113
+          5312,
+          5364
         ],
         "damageByDistance": [
-          6929,
-          6933
+          7382,
+          7386
         ],
         "penetration": [
-          7252,
-          7252
+          7718,
+          7718
         ],
         "reserveAmmo": [
-          684,
-          684
+          702,
+          702
         ],
         "reloadSeconds": [
-          707,
-          707
+          727,
+          727
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/spectre.equip.json"
       }
@@ -10235,41 +10239,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3365,
-          3372
+          3401,
+          3408
         ],
         "primaryStability": [
-          3083,
-          3095
+          3118,
+          3130
         ],
         "ads": [
-          1326,
-          1346
+          1348,
+          1368
         ],
         "hipFire": [
-          45434,
-          45505
+          46176,
+          46247
         ],
         "zoomedFire": null,
         "movementError": [
-          5008,
-          5060
+          5259,
+          5311
         ],
         "damageByDistance": [
-          6925,
-          6928
+          7378,
+          7381
         ],
         "penetration": [
-          7256,
-          7256
+          7722,
+          7722
         ],
         "reserveAmmo": [
-          694,
-          694
+          714,
+          714
         ],
         "reloadSeconds": [
-          717,
-          717
+          739,
+          739
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/stinger.equip.json"
       }
@@ -11138,41 +11142,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3373,
-          3380
+          3409,
+          3416
         ],
         "primaryStability": [
-          3031,
-          3043
+          3066,
+          3078
         ],
         "ads": [
-          863,
-          883
+          885,
+          905
         ],
         "hipFire": [
-          46007,
-          46095
+          46917,
+          47005
         ],
         "zoomedFire": null,
         "movementError": [
-          5383,
-          5435
+          5742,
+          5794
         ],
         "damageByDistance": [
-          6938,
-          6941
+          7391,
+          7394
         ],
         "penetration": [
-          7264,
-          7264
+          7732,
+          7732
         ],
         "reserveAmmo": [
-          688,
-          688
+          706,
+          706
         ],
         "reloadSeconds": [
-          711,
-          711
+          731,
+          731
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/odin.equip.json"
       }
@@ -11853,41 +11857,41 @@
       "viewmodelEquip": null,
       "sourceLines": {
         "weaponDefs": [
-          3381,
-          3388
+          3417,
+          3424
         ],
         "primaryStability": [
-          3044,
-          3056
+          3079,
+          3091
         ],
         "ads": [
-          912,
-          932
+          934,
+          954
         ],
         "hipFire": [
-          45073,
-          45148
+          45815,
+          45890
         ],
         "zoomedFire": null,
         "movementError": [
-          4750,
-          4803
+          5001,
+          5054
         ],
         "damageByDistance": [
-          6950,
-          6953
+          7403,
+          7406
         ],
         "penetration": [
-          7251,
-          7251
+          7717,
+          7717
         ],
         "reserveAmmo": [
-          689,
-          689
+          707,
+          707
         ],
         "reloadSeconds": [
-          712,
-          712
+          732,
+          732
         ],
         "viewmodelEquip": null
       }
@@ -12501,41 +12505,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3389,
-          3396
+          3425,
+          3432
         ],
         "primaryStability": [
-          3122,
-          3134
+          3157,
+          3169
         ],
         "ads": [
-          741,
-          761
+          763,
+          783
         ],
         "hipFire": [
-          45149,
-          45217
+          45891,
+          45959
         ],
         "zoomedFire": null,
         "movementError": [
-          4804,
-          4857
+          5055,
+          5108
         ],
         "damageByDistance": [
-          6946,
-          6949
+          7399,
+          7402
         ],
         "penetration": [
-          7248,
-          7248
+          7714,
+          7714
         ],
         "reserveAmmo": [
-          687,
-          687
+          705,
+          705
         ],
         "reloadSeconds": [
-          710,
-          710
+          730,
+          730
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/ghost.equip.json"
       }
@@ -13219,43 +13223,1685 @@
       "viewmodelEquip": null,
       "sourceLines": {
         "weaponDefs": [
-          3397,
-          3404
+          3433,
+          3440
         ],
         "primaryStability": [
-          3057,
-          3069
+          3092,
+          3104
         ],
         "ads": [
-          967,
-          987
+          989,
+          1009
         ],
         "hipFire": [
-          45673,
-          45748
+          46579,
+          46654
         ],
         "zoomedFire": null,
         "movementError": [
-          5168,
-          5221
+          5527,
+          5580
         ],
         "damageByDistance": [
-          6910,
-          6912
+          7363,
+          7365
         ],
         "penetration": [
-          7260,
-          7260
+          7726,
+          7726
         ],
         "reserveAmmo": [
-          690,
-          690
+          708,
+          708
         ],
         "reloadSeconds": [
-          713,
-          713
+          733,
+          733
         ],
         "viewmodelEquip": null
+      }
+    },
+    {
+      "id": "warden",
+      "label": "Warden",
+      "pickerLabel": "Warden rifle",
+      "baseRunSpeedMetersPerSecond": 5.4,
+      "hasAdsPose": true,
+      "canFire": true,
+      "magazineSize": 18,
+      "reserveAmmo": 36,
+      "reloadSeconds": 2.5,
+      "pelletsPerShot": 1,
+      "pelletErrorRetries": 0,
+      "fireRatePerSecond": 7,
+      "adsFireRateMultiplier": 1,
+      "adsFireRatePerSecond": 7,
+      "hipFire": {
+        "rate": 7,
+        "adsRate": null,
+        "error": {
+          "curve": [
+            [
+              0,
+              0.15,
+              "Cubic",
+              0,
+              0.09206375
+            ],
+            [
+              1,
+              0.2,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              2,
+              0.5,
+              "Cubic",
+              0.2125,
+              0.08114728
+            ],
+            [
+              5,
+              1,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "state": [
+            1,
+            1,
+            1,
+            0.85,
+            1,
+            1,
+            1
+          ],
+          "adsMult": [
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1
+          ],
+          "adsAdd": [
+            -0.13,
+            -0.13,
+            -0.13,
+            -0.13,
+            -0.13,
+            -0.13,
+            0
+          ]
+        },
+        "pitch": {
+          "curve": [
+            [
+              0,
+              0,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              1,
+              0.6,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              2,
+              1.5,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              3,
+              2.5,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              4,
+              3.75,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              6,
+              6,
+              "Cubic",
+              0.85714287,
+              0.85714287
+            ],
+            [
+              7.5,
+              6.75,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              8.773702,
+              7.455394,
+              "Cubic",
+              0.44616514,
+              0.44616514
+            ],
+            [
+              10.48918,
+              8.083668,
+              "Cubic",
+              0.019690927,
+              0.019690927
+            ],
+            [
+              12.802314,
+              7.534721,
+              "Cubic",
+              0.018103043,
+              0.018103043
+            ],
+            [
+              14.871182,
+              8.162995,
+              "Cubic",
+              0.049517445,
+              0.049517445
+            ],
+            [
+              17.608381,
+              7.772705,
+              "Cubic",
+              0.04025254,
+              0.04025254
+            ],
+            [
+              19.819836,
+              8.362191,
+              "Cubic",
+              0.034534954,
+              0.034534954
+            ],
+            [
+              22.202414,
+              7.93136,
+              "Cubic",
+              0.089791,
+              0.089791
+            ]
+          ],
+          "state": [
+            1,
+            1.5,
+            1.5,
+            0.85,
+            1.5,
+            1.5,
+            1
+          ],
+          "adsMult": [
+            0.7,
+            0.7,
+            0.7,
+            0.7,
+            0.7,
+            0.7,
+            1
+          ],
+          "adsAdd": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "yaw": {
+          "curve": [
+            [
+              0,
+              0,
+              "Cubic",
+              0.009512,
+              0.009512
+            ],
+            [
+              3,
+              0.15,
+              "Cubic",
+              0.113663,
+              0.113663
+            ],
+            [
+              8.357543,
+              1.3373636,
+              "Cubic",
+              0.09143004,
+              0.09143004
+            ],
+            [
+              15.310655,
+              1.2755636,
+              "Cubic",
+              0.008836789,
+              0.008836789
+            ],
+            [
+              17.525127,
+              1.4183756,
+              "Cubic",
+              0,
+              0
+            ],
+            [
+              19.66642,
+              1.2755636,
+              "Cubic",
+              0.008243046,
+              0.008243046
+            ],
+            [
+              22.16563,
+              1.4566275,
+              "Cubic",
+              -0.003875304,
+              -0.003875304
+            ],
+            [
+              24.411346,
+              1.2571756,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "state": [
+            1,
+            1.5,
+            1.5,
+            0.85,
+            1.5,
+            1.5,
+            1
+          ],
+          "adsMult": [
+            0.7,
+            0.7,
+            0.7,
+            0.7,
+            0.7,
+            0.7,
+            1
+          ],
+          "adsAdd": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "pitchDecay": {
+          "curve": [
+            [
+              0,
+              2,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "add": 1,
+          "inc": 12
+        },
+        "yawDecay": {
+          "curve": [
+            [
+              0,
+              2,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "add": 1,
+          "inc": 12
+        },
+        "errorPowers": [
+          0.75,
+          0.52,
+          0.52,
+          0.75,
+          0.52,
+          0.52,
+          1
+        ],
+        "incInterp": "Linear",
+        "recInterp": "Linear",
+        "recoveryEnabled": true,
+        "recovery": [
+          [
+            0,
+            0.025,
+            "Linear",
+            0.2210704,
+            0
+          ],
+          [
+            2,
+            0.15,
+            "Linear",
+            0,
+            0
+          ],
+          [
+            5,
+            0.4,
+            "Linear",
+            0,
+            0
+          ]
+        ],
+        "yawDir": {
+          "baseChance": 0.07,
+          "mult": [
+            1,
+            1.5,
+            1.5,
+            0.67,
+            1.5,
+            1.5,
+            1
+          ],
+          "timeToSwitch": 0.6,
+          "protected": 3,
+          "increaseInterp": "QuadraticEaseOut",
+          "recoveryInterp": "QuadraticEaseOut",
+          "overInterp": "QuadraticEaseOut"
+        },
+        "gunRecovery": 0.4,
+        "tapEff": 9,
+        "tapDeduct": 0,
+        "cam": {
+          "followPitch": 0.5,
+          "followYaw": 0.5,
+          "popPitch": [
+            [
+              0,
+              0,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              0.01,
+              0.25,
+              "Cubic",
+              -0.059356,
+              -0.059356
+            ],
+            [
+              1,
+              0,
+              "Cubic",
+              -0.520864,
+              -0.520874
+            ]
+          ],
+          "popYaw": [
+            [
+              0,
+              0,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              0.01,
+              0.25,
+              "Cubic",
+              -0.059933,
+              -0.059933
+            ],
+            [
+              1,
+              0,
+              "Cubic",
+              -0.598185,
+              -0.598196
+            ]
+          ],
+          "pitchMinPop": 4,
+          "pitchMaxPop": 6,
+          "yawMinPop": 0,
+          "yawMaxPop": 2
+        }
+      },
+      "zoomedFire": null,
+      "movementError": {
+        "move": [
+          [
+            [
+              0,
+              0,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.275,
+              3,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.601,
+              5,
+              "Constant",
+              3.6288788,
+              0
+            ]
+          ],
+          [
+            [
+              0.601,
+              6,
+              "Constant",
+              3.6288788,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              10,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              0,
+              "Cubic",
+              0,
+              0
+            ],
+            [
+              0.29,
+              0,
+              "Linear",
+              -0.0027382998,
+              -0.0027382998
+            ],
+            [
+              0.3,
+              0.8,
+              "Cubic",
+              3.6288788,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              1.3,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.275,
+              2,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.6,
+              5,
+              "Constant",
+              3.6288788,
+              0
+            ]
+          ],
+          [],
+          []
+        ],
+        "decay": {
+          "curve": [
+            [
+              1.25,
+              100,
+              "Cubic",
+              -206.33188,
+              -206.34274
+            ],
+            [
+              2.5,
+              3,
+              "Cubic",
+              0,
+              0
+            ]
+          ],
+          "add": 4,
+          "inc": 1000000
+        },
+        "tag": [
+          [
+            [
+              0,
+              0,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.75,
+              4.5,
+              "Constant",
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              0,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.75,
+              4.5,
+              "Constant",
+              0,
+              0
+            ]
+          ],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "tagMin": 0.15,
+        "land": [
+          [
+            0,
+            0.7,
+            "Constant",
+            -3,
+            0
+          ],
+          [
+            0.225,
+            0,
+            "Cubic",
+            0,
+            0
+          ]
+        ],
+        "walkDelay": 0.04,
+        "runTrigger": 0.04,
+        "zoomed": null
+      },
+      "ads": {
+        "pitchRecoilMultiplier": 0.7,
+        "yawRecoilMultiplier": 0.7,
+        "errorMultiplier": 1.15,
+        "errorAddendDegrees": -0.13,
+        "errorCurveOverride": null,
+        "pitchCurveOverride": null,
+        "yawCurveOverride": null,
+        "yawSwitchOverride": null,
+        "burst": null,
+        "recoveryCurveOverride": null,
+        "fireRateMultiplier": 1,
+        "zoomSuccessiveSeconds": 0,
+        "zoomLockAfterShotSeconds": 0,
+        "unscopeAfterShot": false,
+        "cameraFollowPercent": 0.8,
+        "levels": [
+          {
+            "zoomMultiplier": 2,
+            "fov1PDegrees": 14.99
+          }
+        ],
+        "movementRatio": 0.76,
+        "transitionSeconds": 0.1,
+        "zoomOutSeconds": 0
+      },
+      "primaryStability": {
+        "firingRatePerSecond": 7,
+        "magazineSize": 18,
+        "reserveAmmo": 36,
+        "reloadSeconds": 2.5,
+        "errorCurve": [
+          {
+            "t": 0,
+            "v": 0.15,
+            "interp": "cubic",
+            "arrive": 0,
+            "leave": 0.09206375
+          },
+          {
+            "t": 1,
+            "v": 0.2,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 2,
+            "v": 0.5,
+            "interp": "cubic",
+            "arrive": 0.2125,
+            "leave": 0.08114728
+          },
+          {
+            "t": 5,
+            "v": 1,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "recoveryCurve": [
+          {
+            "t": 0,
+            "v": 0.025,
+            "interp": "linear",
+            "arrive": 0.2210704,
+            "leave": 0
+          },
+          {
+            "t": 2,
+            "v": 0.15,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 5,
+            "v": 0.4,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "pitchCurve": [
+          {
+            "t": 0,
+            "v": 0,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 1,
+            "v": 0.6,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 2,
+            "v": 1.5,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 3,
+            "v": 2.5,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 4,
+            "v": 3.75,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 6,
+            "v": 6,
+            "interp": "cubic",
+            "arrive": 0.85714287,
+            "leave": 0.85714287
+          },
+          {
+            "t": 7.5,
+            "v": 6.75,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 8.773702,
+            "v": 7.455394,
+            "interp": "cubic",
+            "arrive": 0.44616514,
+            "leave": 0.44616514
+          },
+          {
+            "t": 10.48918,
+            "v": 8.083668,
+            "interp": "cubic",
+            "arrive": 0.019690927,
+            "leave": 0.019690927
+          },
+          {
+            "t": 12.802314,
+            "v": 7.534721,
+            "interp": "cubic",
+            "arrive": 0.018103043,
+            "leave": 0.018103043
+          },
+          {
+            "t": 14.871182,
+            "v": 8.162995,
+            "interp": "cubic",
+            "arrive": 0.049517445,
+            "leave": 0.049517445
+          },
+          {
+            "t": 17.608381,
+            "v": 7.772705,
+            "interp": "cubic",
+            "arrive": 0.04025254,
+            "leave": 0.04025254
+          },
+          {
+            "t": 19.819836,
+            "v": 8.362191,
+            "interp": "cubic",
+            "arrive": 0.034534954,
+            "leave": 0.034534954
+          },
+          {
+            "t": 22.202414,
+            "v": 7.93136,
+            "interp": "cubic",
+            "arrive": 0.089791,
+            "leave": 0.089791
+          }
+        ],
+        "yawCurve": [
+          {
+            "t": 0,
+            "v": 0,
+            "interp": "cubic",
+            "arrive": 0.009512,
+            "leave": 0.009512
+          },
+          {
+            "t": 3,
+            "v": 0.15,
+            "interp": "cubic",
+            "arrive": 0.113663,
+            "leave": 0.113663
+          },
+          {
+            "t": 8.357543,
+            "v": 1.3373636,
+            "interp": "cubic",
+            "arrive": 0.09143004,
+            "leave": 0.09143004
+          },
+          {
+            "t": 15.310655,
+            "v": 1.2755636,
+            "interp": "cubic",
+            "arrive": 0.008836789,
+            "leave": 0.008836789
+          },
+          {
+            "t": 17.525127,
+            "v": 1.4183756,
+            "interp": "cubic",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 19.66642,
+            "v": 1.2755636,
+            "interp": "cubic",
+            "arrive": 0.008243046,
+            "leave": 0.008243046
+          },
+          {
+            "t": 22.16563,
+            "v": 1.4566275,
+            "interp": "cubic",
+            "arrive": -0.003875304,
+            "leave": -0.003875304
+          },
+          {
+            "t": 24.411346,
+            "v": 1.2571756,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "yawSwitch": {
+          "protectedBulletCount": 3,
+          "timeToSwitchSeconds": 0.6,
+          "baseSwitchChance": 0.07
+        },
+        "ads": {
+          "pitchRecoilMultiplier": 0.7,
+          "yawRecoilMultiplier": 0.7,
+          "errorMultiplier": 1.15,
+          "errorAddendDegrees": -0.13,
+          "errorCurveOverride": null,
+          "pitchCurveOverride": null,
+          "yawCurveOverride": null,
+          "yawSwitchOverride": null,
+          "burst": null,
+          "recoveryCurveOverride": null,
+          "fireRateMultiplier": 1,
+          "zoomSuccessiveSeconds": 0,
+          "zoomLockAfterShotSeconds": 0,
+          "unscopeAfterShot": false,
+          "cameraFollowPercent": 0.8,
+          "levels": [
+            {
+              "zoomMultiplier": 2,
+              "fov1PDegrees": 14.99
+            }
+          ],
+          "movementRatio": 0.76,
+          "transitionSeconds": 0.1,
+          "zoomOutSeconds": 0
+        },
+        "pelletsPerShot": 1
+      },
+      "damageByDistance": [
+        {
+          "startMeters": 0,
+          "endMeters": 50,
+          "head": 200,
+          "body": 50,
+          "legs": 42.5
+        }
+      ],
+      "penetration": {
+        "stopping": 1.5,
+        "power": 1.2
+      },
+      "spreadPreviewDegrees": {
+        "standingStillFirstShotDegrees": 0.15,
+        "runningFirstShotDegrees": 6.15,
+        "walkingFirstShotDegrees": 5.15,
+        "crouchedStillFirstShotDegrees": 0.1275,
+        "crouchedMovingFirstShotDegrees": 0.9275,
+        "note": "Degrees. Sampled at firing progress 0 with the movement error curves at speed ratio 1. Upstream adds the firing error and the movement error in CnrSARj_.js 2431-2443; ADS uses the hip profile with the ads multipliers unless the weapon has a zoomed profile.",
+        "adsFirstShotDegrees": 0.0425
+      },
+      "altFire": null,
+      "viewmodelEquip": {
+        "readySeconds": 1,
+        "clipSeconds": 2.3333332491634993
+      },
+      "sourceLines": {
+        "weaponDefs": [
+          3441,
+          3591
+        ],
+        "primaryStability": [
+          3445,
+          3588
+        ],
+        "ads": [
+          3564,
+          3586
+        ],
+        "hipFire": [
+          46415,
+          46506
+        ],
+        "zoomedFire": null,
+        "movementError": [
+          5419,
+          5472
+        ],
+        "damageByDistance": [
+          7355,
+          7357
+        ],
+        "penetration": [
+          7727,
+          7727
+        ],
+        "reserveAmmo": [
+          709,
+          709
+        ],
+        "reloadSeconds": [
+          734,
+          734
+        ],
+        "viewmodelEquip": "app/site/aim-viewmodel/warden.equip.json"
+      }
+    },
+    {
+      "id": "bandit",
+      "label": "Bandit",
+      "pickerLabel": "Bandit pistol",
+      "baseRunSpeedMetersPerSecond": 5.7375,
+      "hasAdsPose": false,
+      "canFire": true,
+      "magazineSize": 8,
+      "reserveAmmo": 24,
+      "reloadSeconds": 1.5,
+      "pelletsPerShot": 1,
+      "pelletErrorRetries": 0,
+      "fireRatePerSecond": 5.1,
+      "adsFireRateMultiplier": 1,
+      "adsFireRatePerSecond": 5.1,
+      "hipFire": {
+        "rate": 5.1,
+        "adsRate": null,
+        "error": {
+          "curve": [
+            [
+              0,
+              0.275,
+              "Cubic",
+              0,
+              0
+            ],
+            [
+              1,
+              0.55,
+              "Cubic",
+              0.12401753,
+              0.12401796
+            ],
+            [
+              2,
+              0.9,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              3,
+              2,
+              "Constant",
+              0,
+              0
+            ]
+          ],
+          "state": [
+            1,
+            1,
+            1,
+            0.75,
+            1,
+            1,
+            1
+          ],
+          "adsMult": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "adsAdd": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "pitch": {
+          "curve": [
+            [
+              0,
+              0,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              1,
+              0.55,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              2,
+              1,
+              "Linear",
+              0,
+              0
+            ],
+            [
+              4,
+              3,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "state": [
+            1,
+            1.5,
+            1.5,
+            0.75,
+            1.5,
+            1.5,
+            1
+          ],
+          "adsMult": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "adsAdd": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "yaw": {
+          "curve": [
+            [
+              0,
+              0,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "state": [
+            1,
+            1.5,
+            1.5,
+            0.75,
+            1.5,
+            1.5,
+            1
+          ],
+          "adsMult": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "adsAdd": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "pitchDecay": {
+          "curve": [
+            [
+              0,
+              2,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "add": 0.5,
+          "inc": 1000000
+        },
+        "yawDecay": {
+          "curve": [
+            [
+              0,
+              2,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          "add": 0.5,
+          "inc": 1000000
+        },
+        "errorPowers": [
+          0.75,
+          0.52,
+          0.52,
+          0.75,
+          0.52,
+          0.52,
+          1
+        ],
+        "incInterp": "Linear",
+        "recInterp": "Linear",
+        "recoveryEnabled": true,
+        "recovery": [
+          [
+            0,
+            0.025,
+            "Linear",
+            0.059881,
+            0
+          ],
+          [
+            4,
+            0.4,
+            "Linear",
+            0,
+            0
+          ]
+        ],
+        "yawDir": {
+          "baseChance": 0,
+          "mult": [
+            1,
+            3,
+            6,
+            0.5,
+            0,
+            6,
+            1
+          ],
+          "timeToSwitch": 0.225,
+          "protected": 0,
+          "increaseInterp": "QuadraticEaseOut",
+          "recoveryInterp": "QuadraticEaseOut",
+          "overInterp": "QuadraticEaseOut"
+        },
+        "gunRecovery": 0.4,
+        "tapEff": 4,
+        "tapDeduct": 0,
+        "cam": {
+          "followPitch": 0.8,
+          "followYaw": 0.8,
+          "popPitch": [
+            [
+              0,
+              0,
+              "Linear",
+              7.689672,
+              0
+            ],
+            [
+              0.05,
+              0.3,
+              "Linear",
+              -0.037077,
+              -0.037076
+            ],
+            [
+              1,
+              0,
+              "Cubic",
+              -0.172203,
+              -0.172203
+            ]
+          ],
+          "popYaw": [
+            [
+              0,
+              0,
+              "Linear",
+              7.689672,
+              0
+            ],
+            [
+              0.05,
+              0.15,
+              "Linear",
+              -0.037077,
+              -0.037076
+            ],
+            [
+              1,
+              0,
+              "Cubic",
+              -0.172203,
+              -0.172203
+            ]
+          ],
+          "pitchMinPop": 5.75,
+          "pitchMaxPop": 8,
+          "yawMinPop": 0,
+          "yawMaxPop": 6
+        }
+      },
+      "zoomedFire": null,
+      "movementError": {
+        "move": [
+          [
+            [
+              0,
+              0,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.275,
+              1.1,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.62,
+              2.3,
+              "Constant",
+              3.6288788,
+              0
+            ]
+          ],
+          [
+            [
+              0.601,
+              2.3,
+              "Constant",
+              3.6288788,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              7,
+              "Linear",
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              0,
+              "Cubic",
+              0,
+              0
+            ],
+            [
+              0.25,
+              0,
+              "Constant",
+              -0.0027382998,
+              0
+            ],
+            [
+              0.3,
+              0.5,
+              "Cubic",
+              3.6288788,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              0.6,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.275,
+              0.92,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.62,
+              2.3,
+              "Constant",
+              3.6288788,
+              0
+            ]
+          ],
+          [],
+          []
+        ],
+        "decay": {
+          "curve": [
+            [
+              1.25,
+              100,
+              "Cubic",
+              -206.33188,
+              -206.34274
+            ],
+            [
+              2.5,
+              3,
+              "Cubic",
+              0,
+              0
+            ]
+          ],
+          "add": 4,
+          "inc": 1000000
+        },
+        "tag": [
+          [
+            [
+              0,
+              0,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.25,
+              1.6,
+              "Constant",
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              0,
+              "Constant",
+              0,
+              0
+            ],
+            [
+              0.25,
+              1.6,
+              "Constant",
+              0,
+              0
+            ]
+          ],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "tagMin": 0.15,
+        "land": [
+          [
+            0,
+            0.7,
+            "Constant",
+            -3,
+            0
+          ],
+          [
+            0.225,
+            0,
+            "Cubic",
+            0,
+            0
+          ]
+        ],
+        "walkDelay": 0.04,
+        "runTrigger": 0.04,
+        "zoomed": null
+      },
+      "ads": {
+        "pitchRecoilMultiplier": 1,
+        "yawRecoilMultiplier": 1,
+        "errorMultiplier": 1,
+        "errorAddendDegrees": 0,
+        "errorCurveOverride": null,
+        "pitchCurveOverride": null,
+        "yawCurveOverride": null,
+        "yawSwitchOverride": null,
+        "burst": null,
+        "recoveryCurveOverride": null,
+        "fireRateMultiplier": 1,
+        "zoomSuccessiveSeconds": 0,
+        "zoomLockAfterShotSeconds": 0,
+        "unscopeAfterShot": false,
+        "cameraFollowPercent": 0.8,
+        "levels": [],
+        "movementRatio": 1,
+        "transitionSeconds": 0.15,
+        "zoomOutSeconds": 0.15
+      },
+      "primaryStability": {
+        "firingRatePerSecond": 5.1,
+        "magazineSize": 8,
+        "reserveAmmo": 24,
+        "reloadSeconds": 1.5,
+        "errorCurve": [
+          {
+            "t": 0,
+            "v": 0.275,
+            "interp": "cubic",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 1,
+            "v": 0.55,
+            "interp": "cubic",
+            "arrive": 0.12401753,
+            "leave": 0.12401796
+          },
+          {
+            "t": 2,
+            "v": 0.9,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 3,
+            "v": 2,
+            "interp": "constant",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "recoveryCurve": [
+          {
+            "t": 0,
+            "v": 0.025,
+            "interp": "linear",
+            "arrive": 0.059881,
+            "leave": 0
+          },
+          {
+            "t": 4,
+            "v": 0.4,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "pitchCurve": [
+          {
+            "t": 0,
+            "v": 0,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 1,
+            "v": 0.55,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 2,
+            "v": 1,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          },
+          {
+            "t": 4,
+            "v": 3,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "yawCurve": [
+          {
+            "t": 0,
+            "v": 0,
+            "interp": "linear",
+            "arrive": 0,
+            "leave": 0
+          }
+        ],
+        "yawSwitch": {
+          "protectedBulletCount": 0,
+          "timeToSwitchSeconds": 0.225,
+          "baseSwitchChance": 0
+        },
+        "ads": {
+          "pitchRecoilMultiplier": 1,
+          "yawRecoilMultiplier": 1,
+          "errorMultiplier": 1,
+          "errorAddendDegrees": 0,
+          "errorCurveOverride": null,
+          "pitchCurveOverride": null,
+          "yawCurveOverride": null,
+          "yawSwitchOverride": null,
+          "burst": null,
+          "recoveryCurveOverride": null,
+          "fireRateMultiplier": 1,
+          "zoomSuccessiveSeconds": 0,
+          "zoomLockAfterShotSeconds": 0,
+          "unscopeAfterShot": false,
+          "cameraFollowPercent": 0.8,
+          "levels": [],
+          "movementRatio": 1,
+          "transitionSeconds": 0.15,
+          "zoomOutSeconds": 0.15
+        },
+        "pelletsPerShot": 1
+      },
+      "damageByDistance": [
+        {
+          "startMeters": 0,
+          "endMeters": 10,
+          "head": 152.1,
+          "body": 39,
+          "legs": 33.15
+        },
+        {
+          "startMeters": 10,
+          "endMeters": 30,
+          "head": 128.7,
+          "body": 39,
+          "legs": 33.15
+        },
+        {
+          "startMeters": 30,
+          "endMeters": 50,
+          "head": 112.2,
+          "body": 34,
+          "legs": 28.9
+        }
+      ],
+      "penetration": {
+        "stopping": 1,
+        "power": 1
+      },
+      "spreadPreviewDegrees": {
+        "standingStillFirstShotDegrees": 0.275,
+        "runningFirstShotDegrees": 2.575,
+        "walkingFirstShotDegrees": 2.575,
+        "crouchedStillFirstShotDegrees": 0.20625,
+        "crouchedMovingFirstShotDegrees": 0.70625,
+        "note": "Degrees. Sampled at firing progress 0 with the movement error curves at speed ratio 1. Upstream adds the firing error and the movement error in CnrSARj_.js 2431-2443; ADS uses the hip profile with the ads multipliers unless the weapon has a zoomed profile.",
+        "adsFirstShotDegrees": 0.275
+      },
+      "altFire": null,
+      "viewmodelEquip": {
+        "readySeconds": 0.75,
+        "clipSeconds": 1.3833333061107258
+      },
+      "sourceLines": {
+        "weaponDefs": [
+          3592,
+          3654
+        ],
+        "primaryStability": [
+          3596,
+          3651
+        ],
+        "ads": [
+          3629,
+          3649
+        ],
+        "hipFire": [
+          46507,
+          46578
+        ],
+        "zoomedFire": null,
+        "movementError": [
+          5473,
+          5526
+        ],
+        "damageByDistance": [
+          7358,
+          7362
+        ],
+        "penetration": [
+          7728,
+          7728
+        ],
+        "reserveAmmo": [
+          710,
+          710
+        ],
+        "reloadSeconds": [
+          735,
+          735
+        ],
+        "viewmodelEquip": "app/site/aim-viewmodel/bandit.equip.json"
       }
     },
     {
@@ -14211,44 +15857,44 @@
       "viewmodelEquip": null,
       "sourceLines": {
         "weaponDefs": [
-          3405,
-          3412
+          3655,
+          3662
         ],
         "primaryStability": [
-          3070,
-          3082
+          3105,
+          3117
         ],
         "ads": [
-          1006,
-          1026
+          1028,
+          1048
         ],
         "hipFire": [
-          46417,
-          46478
+          47327,
+          47388
         ],
         "zoomedFire": [
-          46670,
-          46737
+          47580,
+          47647
         ],
         "movementError": [
-          5726,
-          5801
+          6085,
+          6160
         ],
         "damageByDistance": [
-          6919,
-          6921
+          7372,
+          7374
         ],
         "penetration": [
-          7249,
-          7249
+          7715,
+          7715
         ],
         "reserveAmmo": [
-          691,
-          691
+          711,
+          711
         ],
         "reloadSeconds": [
-          714,
-          714
+          736,
+          736
         ],
         "viewmodelEquip": null
       }
@@ -15267,44 +16913,44 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3413,
-          3420
+          3663,
+          3670
         ],
         "primaryStability": [
-          3109,
-          3121
+          3144,
+          3156
         ],
         "ads": [
-          1087,
-          1107
+          1109,
+          1129
         ],
         "hipFire": [
-          46479,
-          46543
+          47389,
+          47453
         ],
         "zoomedFire": [
-          46738,
-          46805
+          47648,
+          47715
         ],
         "movementError": [
-          5802,
-          5877
+          6161,
+          6236
         ],
         "damageByDistance": [
-          6922,
-          6924
+          7375,
+          7377
         ],
         "penetration": [
-          7265,
-          7265
+          7733,
+          7733
         ],
         "reserveAmmo": [
-          692,
-          692
+          712,
+          712
         ],
         "reloadSeconds": [
-          715,
-          715
+          737,
+          737
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/outlaw.equip.json"
       }
@@ -15799,41 +17445,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3421,
-          3428
+          3671,
+          3678
         ],
         "primaryStability": [
-          3188,
-          3201
+          3223,
+          3236
         ],
         "ads": [
-          1422,
-          1442
+          1444,
+          1464
         ],
         "hipFire": [
-          46096,
-          46157
+          47006,
+          47067
         ],
         "zoomedFire": null,
         "movementError": [
-          5436,
-          5474
+          5795,
+          5833
         ],
         "damageByDistance": [
-          6964,
-          6968
+          7417,
+          7421
         ],
         "penetration": [
-          7255,
-          7255
+          7721,
+          7721
         ],
         "reserveAmmo": [
-          696,
-          696
+          716,
+          716
         ],
         "reloadSeconds": [
-          719,
-          719
+          741,
+          741
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/shorty.equip.json"
       }
@@ -16357,41 +18003,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3429,
-          3436
+          3679,
+          3686
         ],
         "primaryStability": [
-          3202,
-          3215
+          3237,
+          3250
         ],
         "ads": [
-          1452,
-          1472
+          1474,
+          1494
         ],
         "hipFire": [
-          46158,
-          46216
+          47068,
+          47126
         ],
         "zoomedFire": null,
         "movementError": [
-          5475,
-          5513
+          5834,
+          5872
         ],
         "damageByDistance": [
-          6969,
-          6973
+          7422,
+          7426
         ],
         "penetration": [
-          7253,
-          7253
+          7719,
+          7719
         ],
         "reserveAmmo": [
-          697,
-          697
+          717,
+          717
         ],
         "reloadSeconds": [
-          720,
-          720
+          742,
+          742
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/bucky.equip.json"
       }
@@ -17046,41 +18692,41 @@
       },
       "sourceLines": {
         "weaponDefs": [
-          3437,
-          3444
+          3687,
+          3694
         ],
         "primaryStability": [
-          3174,
-          3187
+          3209,
+          3222
         ],
         "ads": [
-          1383,
-          1403
+          1405,
+          1425
         ],
         "hipFire": [
-          46217,
-          46292
+          47127,
+          47202
         ],
         "zoomedFire": null,
         "movementError": [
-          5514,
-          5552
+          5873,
+          5911
         ],
         "damageByDistance": [
-          6974,
-          6978
+          7427,
+          7431
         ],
         "penetration": [
-          7254,
-          7254
+          7720,
+          7720
         ],
         "reserveAmmo": [
-          695,
-          695
+          715,
+          715
         ],
         "reloadSeconds": [
-          718,
-          718
+          740,
+          740
         ],
         "viewmodelEquip": "app/site/aim-viewmodel/judge.equip.json"
       }
@@ -17115,24 +18761,24 @@
       "viewmodelEquip": null,
       "sourceLines": {
         "weaponDefs": [
-          3445,
-          3452
+          3695,
+          3702
         ],
         "primaryStability": [
-          3445,
-          3452
+          3695,
+          3702
         ],
         "ads": null,
         "hipFire": null,
         "zoomedFire": null,
         "movementError": null,
         "damageByDistance": [
-          6979,
-          6979
+          7432,
+          7432
         ],
         "penetration": [
-          7266,
-          7266
+          7734,
+          7734
         ],
         "reserveAmmo": null,
         "reloadSeconds": null,

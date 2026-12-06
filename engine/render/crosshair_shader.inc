@@ -9,6 +9,8 @@ cbuffer Overlay : register(b0) {
     uint textured;
     float spreadRadius;
     float scopeDot;
+    uint scopeStyle;
+    float3 scopePad;
 };
 Texture2D housing : register(t0);
 SamplerState scopeSampler : register(s0);
@@ -25,6 +27,24 @@ float segment(float2 p, float2 a, float2 b) {
 float4 over(float4 behind, float4 front) {
     return float4(behind.rgb * (1 - front.a) + front.rgb * front.a,
                   behind.a * (1 - front.a) + front.a);
+}
+
+float reticle_alpha(float2 q, float radius) {
+    float2 v = abs(q);
+    float reticle = 1 - smoothstep(.2, .65, min(v.x, v.y));
+    float distanceToMark = segment(v, float2(265, 25), float2(276, 25));
+    distanceToMark = min(distanceToMark, segment(v, float2(276, 0), float2(276, 25)));
+    distanceToMark = min(distanceToMark, segment(v, float2(255, 0), float2(255, 6)));
+    float hardware = 1 - smoothstep(.6, 1.4, distanceToMark);
+    hardware = max(hardware, 1 - smoothstep(2.1, 2.9,
+        segment(v, float2(0, 246), float2(0, 286))));
+    distanceToMark = min(segment(v, float2(105, 264), float2(245, 225)),
+        segment(v, float2(21, 264), float2(105, 264)));
+    float angle = atan2(v.y, max(.0001, q.x));
+    if (angle >= .14 && angle <= .39)
+        distanceToMark = min(distanceToMark, min(abs(radius - 279), abs(radius - 286)));
+    hardware = max(hardware, 1 - smoothstep(.1, .9, distanceToMark));
+    return max(reticle * .78, hardware);
 }
 
 // port: app/sniper-scopes.js:38-59 (drawScope, tick) @f74986c
@@ -45,27 +65,36 @@ float4 scoped(float2 p) {
     if (textured && v.x <= 512 && v.y <= 286)
         textureColor = housing.Sample(scopeSampler, q / float2(1024, 572) + .5).rgb;
 
-    float reticle = 1 - smoothstep(.2, .65, min(v.x, v.y));
-    float distanceToMark = segment(v, float2(265, 25), float2(276, 25));
-    distanceToMark = min(distanceToMark, segment(v, float2(276, 0), float2(276, 25)));
-    distanceToMark = min(distanceToMark, segment(v, float2(255, 0), float2(255, 6)));
-    float hardware = 1 - smoothstep(.6, 1.4, distanceToMark);
-    hardware = max(hardware, 1 - smoothstep(2.1, 2.9,
-        segment(v, float2(0, 246), float2(0, 286))));
-    distanceToMark = min(segment(v, float2(105, 264), float2(245, 225)),
-        segment(v, float2(21, 264), float2(105, 264)));
-    float angle = atan2(v.y, max(.0001, q.x));
-    if (angle >= .14 && angle <= .39)
-        distanceToMark = min(distanceToMark, min(abs(radius - 279), abs(radius - 286)));
-    hardware = max(hardware, 1 - smoothstep(.1, .9, distanceToMark));
-    float alpha = max(reticle * .78, hardware) * (1 - mask);
+    float alpha = reticle_alpha(q, radius) * (1 - mask);
     float3 ink = float3(8, 10, 11) / 255;
     return float4((textureColor * mask + ink * alpha) * opacity, (mask + alpha) * opacity);
 }
 
+// port: app/sniper-scopes.js:29-34 (drawWardenScope, tick) @91eb5be
+float4 warden_scoped(float2 p) {
+    float opacity = smoothstep(0, 1, scope);
+    float zoomScale = 1 + .12 * (1 - opacity);
+    float size = center.y * 2 * (.60 / .276) * zoomScale;
+    float2 uv = p / float2(size * stretch, size) + .5;
+    float4 housingSample = 0;
+    if (textured && all(uv >= 0) && all(uv <= 1))
+        housingSample = housing.Sample(scopeSampler, uv);
+
+    float reticleScale = center.y * 2 * (.60 / 320) * zoomScale;
+    float2 q = p / float2(reticleScale * stretch, reticleScale);
+    float radius = length(q);
+    float lens = 1 - smoothstep(319.6, 320.4, radius);
+    float alpha = reticle_alpha(q, radius) * lens;
+    float3 ink = float3(8, 10, 11) / 255;
+    float4 behind = float4(housingSample.rgb * housingSample.a, housingSample.a);
+    return over(behind, float4(ink, alpha)) * opacity;
+}
+
 float4 ps_main(float4 position : SV_Position) : SV_Target {
     float2 p = position.xy - center;
-    float4 result = scope > 0 ? scoped(p) : float4(0, 0, 0, 0);
+    float4 result = scope > 0
+        ? (scopeStyle == 1 ? warden_scoped(p) : scoped(p))
+        : float4(0, 0, 0, 0);
     if (spreadRadius > 0) {
         float distanceToRing = abs(length(p / float2(stretch, 1)) - spreadRadius);
         result = over(result, float4(1, 1, 1, .65 * (1 - smoothstep(.1, .9, distanceToRing))));
