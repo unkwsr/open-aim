@@ -2179,6 +2179,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     {"skin", active_skin},
                     {"slot", drill->active_slot()},
                     {"shots_fired", drill->result().shots},
+                    {"magazine", drill->magazine()},
                     {"hits", drill->result().hits},
                     {"visible_bots", frame.visible_bots},
                 });
