@@ -30,9 +30,9 @@ function transform(file, source, workerTrace) {
       rep("...B?{firingDeg:b}:{}});",
         "...B?{firingDeg:b}:{},damage:__aimTraceDamage});");
       rep('const y=N8(z);if(y!==null){const $=bA.get(z.templateId)?.dotBody===!0/* dot-body-hp-v1 */?"body":V.part??"body",IA=y-(V.__dmg!==void 0&&bA.get(z.templateId)?.dotBody===!0?V.__dmg/(V.part==="head"?2:1):V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);',
-        'const y=N8(z);if(y!==null){const $=bA.get(z.templateId)?.dotBody===!0/* dot-body-hp-v1 */?"body":V.part??"body",__aimDamage=(V.__dmg!==void 0&&bA.get(z.templateId)?.dotBody===!0?V.__dmg/(V.part==="head"?2:1):V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);'
+        'const y=N8(z),$=bA.get(z.templateId)?.dotBody===!0/* dot-body-hp-v1 */?"body":V.part??"body",__aimDamage=(V.__dmg!==void 0&&bA.get(z.templateId)?.dotBody===!0?V.__dmg/(V.part==="head"?2:1):V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);'
         + "__aimTraceDamage.push({actorId:z.id,zone:$,damage:__aimDamage,healthBefore:y});"
-        + "const IA=y-__aimDamage;");
+        + "if(y!==null){const IA=y-__aimDamage;");
       break;
     case "threaded-game-bridge.mjs":
       rep("const diagnostic={engine,canvas,worker,ready:started,status:()=>latestReport};",
