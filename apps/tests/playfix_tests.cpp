@@ -583,3 +583,59 @@ TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projectio
         }
     }
 }
+TEST_CASE("Advanced tracer styles, cadence and fade")
+{
+    TracerSettings settings;
+    CHECK(settings.player_look("rgx-vandal-blue").color == "#337cff");
+    settings.skins[1].enabled = false;
+    CHECK(settings.player_look("rgx-vandal-blue").color == settings.player.color);
+    settings.player.frequency = 3;
+    CHECK(select_tracer(settings.player, 0, 0));
+    CHECK_FALSE(select_tracer(settings.player, 1, 1));
+    CHECK(select_tracer(settings.player, 3, 3));
+    settings.player.random = true;
+    CHECK(select_tracer(settings.player, 0, 3) == select_tracer(settings.player, 9, 3));
+    const auto segment = tracer_segment(settings.player, 20, .05);
+    CHECK(segment.head == doctest::Approx(20));
+    CHECK(segment.tail == doctest::Approx(8));
+    CHECK(segment.opacity == doctest::Approx(.25));
+}
+
+TEST_CASE("Shooting error graph keeps the latest 30 shots and steps the scale")
+{
+    ShotErrorGraph graph;
+    CHECK(graph.scale() == .25);
+    WeaponShot shot;
+    shot.spreadDegrees = 11;
+    shot.firingDegrees = 5;
+    for (std::uint64_t tick = 0; tick < 35; ++tick)
+        graph.push(ShotErrorGraph::Sample::from_shot(tick, shot));
+    REQUIRE(graph.count == 30);
+    CHECK(graph.at(0).tick == 5);
+    CHECK(graph.at(29).tick == 34);
+    CHECK(graph.at(29).movement == 6);
+    CHECK(graph.scale() == 12);
+    shot.spreadDegrees = 46;
+    graph.push(ShotErrorGraph::Sample::from_shot(35, shot));
+    CHECK(graph.scale() == 60);
+    shot.spreadDegrees = 0;
+    CHECK(ShotErrorGraph::Sample::from_shot(36, shot).firing == 0);
+}
+
+TEST_CASE("Angle aids limit the kill pips and map height errors to the crosshair tick")
+{
+    CHECK(kill_order_pips(1) == 0);
+    CHECK(kill_order_pips(12) == 12);
+    CHECK(kill_order_pips(13) == 0);
+    CHECK_FALSE(head_height_tick(.01, .5));
+    CHECK(head_height_tick(.01, 10)->level);
+    CHECK(head_height_tick(2, 5)->offset == -14);
+    CHECK(head_height_tick(-2, 5)->offset == 14);
+    const Triangle wall{{{0, 0, 0}, {0, 0, 4}, {0, 4, 0}}};
+    const auto line = slice_head_wall(wall, 0, 1.5, {1, 0, 0});
+    REQUIRE(line);
+    CHECK(line->start.y == 1.5);
+    CHECK(line->end.y == 1.5);
+    CHECK(line->start.x == doctest::Approx(.06));
+    CHECK_FALSE(slice_head_wall(wall, 4, 1.5, {1, 0, 0}));
+}

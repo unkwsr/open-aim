@@ -1,4 +1,7 @@
 #include "drill_draw.hpp"
+#include "../installer_common/theme.hpp"
+
+#include <charconv>
 #include "av/render/scene_target.hpp"
 
 #include "av/assets/image.hpp"
@@ -591,7 +594,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
                      bool ssao, bool map_shadows_bound,
                      std::span<const DrillBloodImpact> blood_impacts,
-                     std::uint64_t effects_epoch)
+                     std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
+                     double player_floor)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
@@ -708,21 +712,97 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(glm::mix(center, b, .62), charred, .85f);
         }
     }
+    if (!head_wall_lines.empty()) {
+        namespace theme = av::installer::theme;
+        constexpr auto rgb = theme::platinum;
+        const Vec3 cyan = Vec3{GetRValue(rgb), GetGValue(rgb), GetBValue(rgb)} / 255.0;
+        const auto raw = av::map_forward(camera.yaw, camera.pitch);
+        const Vec3 forward{raw[0], raw[1], raw[2]};
+        const double tan_y = std::tan(camera.fov_16_9 * std::numbers::pi / 360) * 9 / 16;
+        const auto ribbon = [&](const HeadWallLine& line, Vec3 color, float opacity,
+                                const Vec3& side, double pixels) {
+            const auto half = [&](const Vec3& point) {
+                return side * (std::max(.1, glm::dot(point - eye, forward)) * tan_y * pixels / 1080);
+            };
+            const auto u = half(line.start), v = half(line.end);
+            const auto a = line.start - u, b = line.start + u, c = line.end - v, d = line.end + v;
+            vertex(a, color, opacity);
+            vertex(b, color, opacity);
+            vertex(c, color, opacity);
+            vertex(c, color, opacity);
+            vertex(b, color, opacity);
+            vertex(d, color, opacity);
+        };
+        // app/site/next/js/OkAdunfX.js:540 at 91eb5be.
+        for (const auto& line : head_wall_lines) {
+            const auto delta = glm::cross(line.end - line.start, eye - line.start);
+            if (glm::dot(delta, delta) < 1e-10) continue;
+            const auto side = glm::normalize(delta);
+            const double brightness = std::abs(line.floor - player_floor) <= 1.2 ? 1 : .4;
+            ribbon(line, {}, .45f, side, 5);
+            ribbon(line, cyan * brightness, .95f, side, 2.5);
+        }
+    }
     for (const auto& tracer : tracers) {
-        const auto side = glm::cross(tracer.end - tracer.start, eye - tracer.start);
+        auto start = tracer.start;
+        auto end = tracer.end;
+        Vec3 color{1, .72, .35};
+        double half_width = .009;
+        const double age = seconds - tracer.seconds;
+        float opacity = float(std::clamp(1 - age / DrillShotEffects::tracer_lifetime, 0., 1.));
+        if (tracer.look) {
+            const auto& look = *tracer.look;
+            const auto delta = end - start;
+            const auto span = glm::length(delta);
+            if (span < .001 || age < 0) continue;
+            const auto direction = delta / span;
+            // app/site/aim-tracers/renderer.mjs:16,18-19 at 91eb5be.
+            const double muzzle_gap = tracer.id ? .1 : 0;
+            if (span <= muzzle_gap) continue;
+            const auto segment = tracer_segment(look, span - muzzle_gap, age);
+            end = start + direction * (muzzle_gap + segment.head);
+            start += direction * (muzzle_gap + segment.tail);
+            const auto& hex = look.color;
+            unsigned rgb{};
+            std::from_chars(hex.data() + 1, hex.data() + hex.size(), rgb, 16);
+            color = Vec3((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) * (look.brightness / 255);
+            half_width = look.width * .5;
+            opacity = float(segment.opacity);
+        }
+        const auto side = glm::cross(end - start, eye - start);
         if (glm::dot(side, side) < 1e-10) {
             continue;
         }
-        const auto width = glm::normalize(side) * .009;
-        const float opacity = float(std::clamp(
-            1 - (seconds - tracer.seconds) / DrillShotEffects::tracer_lifetime, 0., 1.));
-        const Vec3 gold{1, .72, .35};
-        vertex(tracer.start - width, gold, .35f * opacity);
-        vertex(tracer.start + width, gold, .35f * opacity);
-        vertex(tracer.end + width, gold, opacity);
-        vertex(tracer.start - width, gold, .35f * opacity);
-        vertex(tracer.end + width, gold, opacity);
-        vertex(tracer.end - width, gold, opacity);
+        const auto width = glm::normalize(side) * half_width;
+        if (tracer.look) {
+            // app/site/aim-tracers/renderer.mjs:10 at 91eb5be. Sample the soft
+            // edge and tip in the existing colored geometry batch.
+            constexpr std::array along{0., .06, .12, .88, .94, 1.};
+            constexpr std::array across{0., .19, .38, .62, .81, 1.};
+            const auto sample = [&](double u, double v) {
+                const auto tip = glm::smoothstep(0., .12, u) * (1 - glm::smoothstep(.88, 1., u));
+                const auto edge = 1 - glm::smoothstep(.12, .5, std::abs(v - .5));
+                vertex(start + (end - start) * u + width * (2 * v - 1), color,
+                       opacity * float(tip * edge));
+            };
+            for (std::size_t u = 1; u < along.size(); ++u) {
+                for (std::size_t v = 1; v < across.size(); ++v) {
+                    sample(along[u - 1], across[v - 1]);
+                    sample(along[u - 1], across[v]);
+                    sample(along[u], across[v]);
+                    sample(along[u - 1], across[v - 1]);
+                    sample(along[u], across[v]);
+                    sample(along[u], across[v - 1]);
+                }
+            }
+            continue;
+        }
+        vertex(start - width, color, .35f * opacity);
+        vertex(start + width, color, .35f * opacity);
+        vertex(end + width, color, opacity);
+        vertex(start - width, color, .35f * opacity);
+        vertex(end + width, color, opacity);
+        vertex(end - width, color, opacity);
     }
     // Anti-flash drills (M5.6): the thrown curveball and its white burst.
     // port: app/site/next/js/BiMsX6Xn.js (beautified 245773-245800, 1066400) @f74986c

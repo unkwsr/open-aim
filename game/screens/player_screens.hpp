@@ -153,6 +153,7 @@ private:
 
     // Sensitivity tools & numeric inline-edit state
     std::string num_edit_field_;
+    bool tracer_controls_open_{};
     bool suppress_blur_commit_{};
     double sens_other_value_{1.2};
     std::string sens_other_game_{"cs2"};

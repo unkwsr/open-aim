@@ -44,6 +44,48 @@ void read_range(const json& doc, const char* key, T& value, T low, T high)
     }
 }
 
+void read_tracer_look(const json& doc, TracerLook& look)
+{
+    read(doc, "enabled", look.enabled);
+    std::string color;
+    read(doc, "color", color);
+    if (valid_tracer_color(color)) look.color = color;
+    for (const auto& range : tracer_ranges) {
+        const auto it = doc.find(range.key);
+        if (it != doc.end() && it->is_number() && std::isfinite(it->get<double>())) {
+            look.*range.value = std::clamp(it->get<double>(), range.min, range.max);
+        }
+    }
+    read_range(doc, "frequency", look.frequency, 1, 10);
+    read(doc, "random", look.random);
+}
+
+void read_angle_aids(const json& doc, AngleAidSettings& aids)
+{
+    read(doc, "killOrder", aids.kill_order);
+    read(doc, "aimLine", aids.height_tick);
+    read(doc, "headLines", aids.wall_lines);
+}
+
+json write_angle_aids(const AngleAidSettings& aids)
+{
+    return {{"killOrder", aids.kill_order}, {"aimLine", aids.height_tick},
+            {"headLines", aids.wall_lines}};
+}
+
+json write_tracer_look(const TracerLook& look, bool shooter)
+{
+    json doc{{"enabled", look.enabled}, {"color", look.color}};
+    for (const auto& range : tracer_ranges) {
+        if (shooter || range.value != &TracerLook::chance) doc[range.key] = look.*range.value;
+    }
+    if (shooter) {
+        doc["frequency"] = look.frequency;
+        doc["random"] = look.random;
+    }
+    return doc;
+}
+
 }
 
 fs::path player_settings_path()
@@ -92,12 +134,40 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "borderless", value.borderless);
     read(doc, "show_network_rtt", value.show_network_rtt);
     read(doc, "show_packet_loss", value.show_packet_loss);
+    std::string graph_mode;
+    read(doc, "shootingErrorGraph", graph_mode);
+    const auto graph = std::ranges::find(shot_graph_mode_names, graph_mode);
+    if (graph != shot_graph_mode_names.end()) {
+        value.shot_graph = static_cast<ShotGraphMode>(graph - shot_graph_mode_names.begin());
+    }
+    if (const auto aids = doc.find("angleAids"); aids != doc.end()) {
+        if (const auto easy = aids->find("easy"); easy != aids->end())
+            read_angle_aids(*easy, value.easy_angle_aids);
+        if (const auto other = aids->find("other"); other != aids->end())
+            read_angle_aids(*other, value.angle_aids);
+    }
     read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
     read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
+    if (const auto it = doc.find("bulletTracers"); it != doc.end() && it->is_object()) {
+        read(*it, "enabled", value.tracers.enabled);
+        std::string mode;
+        read(*it, "mode", mode);
+        value.tracers.custom = mode == "custom";
+        if (const auto player = it->find("player"); player != it->end())
+            read_tracer_look(*player, value.tracers.player);
+        if (const auto enemy = it->find("enemy"); enemy != it->end())
+            read_tracer_look(*enemy, value.tracers.enemy);
+        if (const auto skins = it->find("skins"); skins != it->end()) {
+            for (std::size_t i = 0; i < value.tracers.skins.size(); ++i) {
+                if (const auto skin = skins->find(tracer_skins[i].id); skin != skins->end())
+                    read_tracer_look(*skin, value.tracers.skins[i]);
+            }
+        }
+    }
     if (const auto it = doc.find("headshotEffect"); it != doc.end() && it->is_string()) {
         value.headshot_effect = parse_headshot_effect(it->get_ref<const std::string&>());
     }
@@ -180,6 +250,9 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
 void save_player_settings(const fs::path& path, const PlayerSettings& value)
 {
     const auto shadow_mode = static_cast<unsigned>(value.agent_shadows);
+    json tracer_skins_json = json::object();
+    for (std::size_t i = 0; i < value.tracers.skins.size(); ++i)
+        tracer_skins_json[tracer_skins[i].id] = write_tracer_look(value.tracers.skins[i], false);
     const json doc{
         {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
@@ -187,6 +260,9 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"maxFpsBackground", value.max_fps_background},
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"show_network_rtt", value.show_network_rtt}, {"show_packet_loss", value.show_packet_loss},
+        {"shootingErrorGraph", shot_graph_mode_names[static_cast<std::size_t>(value.shot_graph)]},
+        {"angleAids", {{"easy", write_angle_aids(value.easy_angle_aids)},
+                       {"other", write_angle_aids(value.angle_aids)}}},
         {"network_buffering", value.network_buffering},
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
@@ -206,6 +282,11 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"crouch_toggle", value.crouch_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
+        {"bulletTracers", {{"enabled", value.tracers.enabled},
+                           {"mode", value.tracers.custom ? "custom" : "original"},
+                           {"player", write_tracer_look(value.tracers.player, true)},
+                           {"enemy", write_tracer_look(value.tracers.enemy, true)},
+                           {"skins", std::move(tracer_skins_json)}}},
         {"headshotEffect", headshot_effect_name(value.headshot_effect)},
         {"volume", value.volume}, {"rank", value.rank},
         {"announcerVolume", value.announcer_volume},

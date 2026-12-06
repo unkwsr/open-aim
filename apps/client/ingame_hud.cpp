@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "ingame_hud.hpp"
+#include "../installer_common/theme.hpp"
 
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
@@ -23,6 +24,99 @@ namespace aimval {
 namespace {
 
 using Microsoft::WRL::ComPtr;
+namespace theme = av::installer::theme;
+
+constexpr ImU32 hud_color(COLORREF color, int alpha = 255)
+{
+    return color | static_cast<ImU32>(alpha) << 24;
+}
+
+void draw_shot_error(ImDrawList& draw, ImFont* font, const IngameHudData& data,
+                     float width, float scale)
+{
+    if (data.shot_graph_mode == ShotGraphMode::off) return;
+    // app/shooting-error.js:21-26,66-116 and app/theme-esports.css:554-563 at 91eb5be.
+    const auto& graph = data.shot_errors;
+    const bool numbers = data.shot_graph_mode == ShotGraphMode::numbers;
+    constexpr float axis = 30, plot_width = 91, plot_height = 34;
+    const float x = width - (16 + axis + plot_width + (numbers ? 40 : 2)) * scale;
+    const auto point = [&](float dx, float dy) {
+        return ImVec2{x + dx * scale, (120 + dy) * scale};
+    };
+    const auto label = [&](float dx, float dy, float size, ImU32 color,
+                           const std::string& text, bool right = false) {
+        auto at = point(dx, dy);
+        if (right) at.x -= font->CalcTextSizeA(size * scale, FLT_MAX, 0, text.c_str()).x;
+        draw.AddText(font, size * scale, {at.x + scale, at.y + scale},
+                     hud_color(theme::background, 204), text.c_str());
+        draw.AddText(font, size * scale, at, color, text.c_str());
+    };
+    constexpr float top = 15, bottom = top + plot_height;
+    const auto firing = hud_color(theme::amber);
+    const auto movement = hud_color(theme::platinum);
+    draw.AddRectFilled(point(axis, top), point(axis + plot_width, bottom),
+                       hud_color(theme::background, 160));
+    draw.AddRect(point(axis, top), point(axis + plot_width, bottom),
+                 hud_color(theme::amber, 192), 0, 0, scale);
+    draw.AddLine(point(axis, top + plot_height / 2), point(axis + plot_width, top + plot_height / 2),
+                 hud_color(theme::text, 32), scale);
+    label(0, 0, 11, hud_color(theme::text), "Shooting error");
+    const double limit = graph.scale();
+    const int digits = limit < 1 ? 2 : 1;
+    label(axis - 3, top, 9, hud_color(theme::muted), std::format("{:.{}f}\xc2\xb0", limit, digits), true);
+    label(axis - 3, top + plot_height / 2 - 5, 9, hud_color(theme::muted),
+          std::format("{:.{}f}\xc2\xb0", limit / 2, digits), true);
+    const auto bar = [&](double degrees) {
+        return degrees > 0 ? std::max(1.f, std::round(float(degrees / limit) * (plot_height - 2))) : 0.f;
+    };
+    for (std::size_t i = 0; i < graph.count; ++i) {
+        const auto& shot = graph.at(i);
+        const float left = axis + 1 + float(ShotErrorGraph::capacity - graph.count + i) * 3;
+        const float fire = bar(shot.firing);
+        const float move = shot.movement > .01 ? std::min(plot_height - 2 - fire, bar(shot.movement)) : 0;
+        constexpr float base = bottom - 1;
+        draw.AddRectFilled(point(left, base - fire), point(left + 2, base), firing);
+        draw.AddRectFilled(point(left, base - fire - move), point(left + 2, base - fire), movement);
+    }
+    if (numbers) {
+        const auto* shot = graph.count ? &graph.at(graph.count - 1) : nullptr;
+        label(axis + plot_width + 4, top + 3, 10, movement,
+              shot ? std::format("{:.2f}\xc2\xb0", shot->movement) : "-");
+        label(axis + plot_width + 4, top + 18, 10, firing,
+              shot ? std::format("{:.2f}\xc2\xb0", shot->firing) : "-");
+    }
+}
+
+void draw_angle_aids(ImDrawList& draw, const IngameHudData& data, ImVec2 center, float scale)
+{
+    // app/angle-aids.js:13-28,41-67 at 91eb5be.
+    if (data.guide_ndc) {
+        const auto& ndc = *data.guide_ndc;
+        const ImVec2 target{center.x * (1.f + ndc[0]), center.y * (1.f - ndc[1])};
+        draw.AddLine(center, target, hud_color(theme::background, 64), 4 * scale);
+        draw.AddLine(center, target, hud_color(theme::accent, int(data.guide_alpha * 255)), 2 * scale);
+    }
+    if (data.order_total) {
+        const float start = center.x - (data.order_total - 1) * 5.5f * scale;
+        for (unsigned i = 0; i < data.order_total; ++i) {
+            const ImVec2 point{start + float(i) * 11 * scale, center.y + 29 * scale};
+            draw.AddCircleFilled(point, 3 * scale, i < data.order_done
+                ? hud_color(theme::text, 217) : hud_color(theme::background, 64));
+            if (i >= data.order_done)
+                draw.AddCircle(point, 3 * scale, hud_color(theme::text, 179), 0, scale);
+        }
+    }
+    if (data.height_tick) {
+        const auto tick = *data.height_tick;
+        const float y = center.y + tick.offset * scale;
+        draw.AddRectFilled({center.x + 16 * scale, center.y - scale},
+                           {center.x + 19 * scale, center.y + scale}, hud_color(theme::text, 115));
+        draw.AddRectFilled({center.x + 19 * scale, y - 2 * scale},
+                           {center.x + 29 * scale, y + 2 * scale}, hud_color(theme::background, 153));
+        draw.AddRectFilled({center.x + 20 * scale, y - scale}, {center.x + 28 * scale, y + scale},
+                           hud_color(tick.level ? theme::green : theme::amber));
+    }
+}
 
 constexpr char sprite_shader[] = R"(
     cbuffer Sprite : register(b0) {
@@ -853,6 +947,8 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     auto* f_big = font_big_ ? font_big_ : ImGui::GetFont();
     auto* f_med = font_med_ ? font_med_ : ImGui::GetFont();
     auto* f_small = font_small_ ? font_small_ : ImGui::GetFont();
+    draw_shot_error(*dl, f_small, data, static_cast<float>(width), scale);
+    draw_angle_aids(*dl, data, {width * .5f, height * .5f}, scale);
 
     // Minimap enemy dots.
     if (has_map_) {
