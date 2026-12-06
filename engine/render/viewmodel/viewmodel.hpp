@@ -23,6 +23,9 @@ struct ViewmodelInput {
     float moving{};
     float ads{};
     float fire_seconds{-1};
+    float fire_burst_span{}; // Time between the first and latest shot in the burst.
+    float fire_interval_seconds{};
+    unsigned fire_burst_index{};
     float reload_seconds{-1};
     float equip_seconds{-1};
     float inspect_seconds{-1};
@@ -45,6 +48,7 @@ struct ViewmodelInput {
     float run_speed{5.4f};
     bool zoomable{true};
     bool is_melee{};
+    bool native_graph_frame{}; // Live controller input is available if the model has a graph.
     std::int64_t fire_tick{-1};
     // Capture aid: advances the locomotion state before the first frame so a screenshot shows the
     // settled walk, run or jump pose instead of a transition at weight zero.

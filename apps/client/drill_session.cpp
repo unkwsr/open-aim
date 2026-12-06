@@ -632,6 +632,25 @@ av::MapCamera DrillSession::camera(double fov, double a) const
             float(view_.pitch * radians + cam_pitch), float(zoom_fov), shake.roll_rad};
 }
 
+void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
+                       const WeaponState& current, double alpha, const WeaponDefinition& weapon)
+{
+    const auto render_tick = current.tick - 1 + alpha;
+    const auto& shots = current.viewmodel_burst.last_tick > render_tick
+        ? previous.viewmodel_burst : current.viewmodel_burst;
+    if (shots.last_tick < 0) {
+        return;
+    }
+    view.fire_tick = shots.last_tick;
+    view.fire_seconds = static_cast<float>((render_tick - shots.last_tick) * tick_seconds);
+    view.fire_burst_span = static_cast<float>((shots.last_tick - shots.first_tick) * tick_seconds);
+    view.fire_burst_index = shots.index;
+    const double rate = current.zoomLevel > 0 ? weapon.zoomFireRate : weapon.fireRate;
+    view.fire_interval_seconds = shots.interval_ticks > 0
+        ? static_cast<float>(shots.interval_ticks * tick_seconds)
+        : rate > 0 ? static_cast<float>(1.0 / rate) : 0.f;
+}
+
 av::ViewmodelInput DrillSession::weapon_view() const
 {
     return weapon_view(alpha());
@@ -671,17 +690,8 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.run_speed = static_cast<float>(weapon().runSpeed);
     model.zoomable = !weapon().levels.empty();
     model.is_melee = weapon().id == "melee";
-    if (result().shots) {
-        if (gun.lastFireTick == gun.tick && interp < 1.0 && previous_weapon_.lastFireTick >= 0) {
-            model.fire_seconds = static_cast<float>(
-                (previous_weapon_.tick - previous_weapon_.lastFireTick + interp) * tick_seconds);
-            model.fire_tick = previous_weapon_.lastFireTick;
-        } else {
-            model.fire_seconds = static_cast<float>(
-                std::max(0.0, (gun.tick - gun.lastFireTick - 1 + interp) * tick_seconds));
-            model.fire_tick = gun.lastFireTick;
-        }
-    }
+    model.native_graph_frame = !model.is_melee;
+    set_viewmodel_fire(model, previous_weapon_, gun, interp, weapon());
     if (gun.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0,
             weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));

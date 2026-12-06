@@ -784,6 +784,9 @@ struct Viewmodel::Impl {
     float hip_y{};
     float ads_y{};
     int attach_bone{};
+    glm::vec3 movement_pivot{};
+    glm::vec3 punch_pivot{};
+    bool scale_fire_to_interval{};
     int muzzle_bone_{-1};
     glm::vec3 muzzle_local_offset_{0.f};
     std::optional<EvaluatedPose> prepared_;
@@ -906,8 +909,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         attachment = glm::rotate(attachment, glm::pi<float>(), {0.f, 0.f, 1.f});
     }
     muzzle_local_offset_ = compute_silencer_muzzle_offset(
-        manifest, payload, arms, gun, ik.wgo >= 0 ? ik.wgo : attach_bone,
-        muzzle_bone_, camera, attachment);
+        manifest, payload, arms, gun, attach_bone, muzzle_bone_, camera, attachment);
+    scale_fire_to_interval = manifest.value("scaleFireToInterval", false);
     for (const auto& [key, spec] : manifest.at("anims").items()) {
         if (spec.at("bones").empty()) {
             continue;
@@ -916,8 +919,15 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         clips.emplace(key, read_clip(spec, section(manifest, payload, key + ".anim"),
                                      skeleton == "arms" ? arms : gun));
     }
+    auto idle_arms = arms.bind;
+    if (const auto clip = clips.find("armsIdle"); clip != clips.end()) {
+        clip->second.sample(0, false, idle_arms);
+    }
+    const auto idle_world = arms.world(idle_arms);
+    punch_pivot = glm::vec3(idle_world[attach_bone][3]);
+    movement_pivot = ik.wgo >= 0 ? glm::vec3(idle_world[ik.wgo][3]) : punch_pivot;
     if (const auto clip = clips.find("armsAds"); clip != clips.end()) {
-        auto pose = arms.bind;
+        auto pose = idle_arms;
         clip->second.sample(0, false, pose);
         ads_x = -(camera * arms.world(pose)[attach_bone])[3].x;
     }
@@ -1117,10 +1127,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     sample("gunIdle", input.seconds, true, g);
     const Pose idle_gun = g;
     const auto ads = std::clamp(input.ads, 0.f, 1.f);
-    if (ads > 0) {
-        auto alt = a;
-        sample("armsAds", 0, false, alt);
-        blend_pose(a, alt, ads);
+    Pose ads_pose;
+    if (ads > 0 && clips.contains("armsAds")) {
+        ads_pose = a;
+        sample("armsAds", 0, false, ads_pose);
     }
     const auto equipping = [&](const auto& clip) {
         return clip && input.equip_seconds * clip->rate < clip->tracks.duration;
@@ -1132,6 +1142,18 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         };
         return seconds >= 0 && (active(arms_key) || active(gun_key));
     };
+    const bool is_melee = input.is_melee || (!input.native_graph_frame && !graph && !locomotion);
+    const bool shot_since_equip = input.fire_seconds >= 0 && input.fire_seconds <= input.equip_seconds;
+    const bool equip = input.equip_seconds >= 0 && !shot_since_equip &&
+        (equipping(arm_equip) || equipping(gun_equip));
+    const bool reload = input.reload_seconds >= 0 &&
+        ((clips.contains("armsReload") && clips.contains("gunReload")) ||
+         playing("armsReload", "gunReload", input.reload_seconds));
+    const bool inspect = input.inspect_seconds >= 0 && clips.contains("armsInspect");
+    // DXHU7cEs.js:40,133-141 @91eb5be (bb, __aimFrame and __aimGunParent).
+    const bool native_frame = input.native_graph_frame && graph && ik.wgo >= 0 &&
+        !is_melee && !equip && !reload && !inspect;
+    if (native_frame && !ads_pose.empty()) blend_pose(a, ads_pose, ads);
     const float dt = (last_seconds >= 0.f && input.seconds >= last_seconds)
         ? std::min(0.1f, input.seconds - last_seconds) : 0.f;
     last_seconds = input.seconds;
@@ -1149,7 +1171,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                                                input.recoil_yaw, input.firing_error,
                                                input.fire_tick, input.left_handed,
                                                tuning.kick_distance);
-    const bool is_melee = input.is_melee || (!graph && !locomotion);
+    const float fallback_envelope = fallback_fire_envelope(input.fire_seconds, input.fire_burst_span,
+        input.fire_burst_index > 0 ? input.fire_interval_seconds : 0.f);
     if (is_melee) {
         melee_airborne.update(dt, input.grounded, input.vertical_speed);
     } else {
@@ -1175,23 +1198,25 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         return input.fire_seconds >= 0 && clip != clips.end() &&
             input.fire_seconds < clip->second.duration;
     }();
-    if (input.equip_seconds >= 0 && (equipping(arm_equip) || equipping(gun_equip))) {
+    const auto fire_time = [&](const char* key) {
+        const auto clip = clips.find(key);
+        return scale_fire_to_interval && input.fire_interval_seconds > 0.f && clip != clips.end()
+            ? input.fire_seconds * clip->second.duration / input.fire_interval_seconds
+            : input.fire_seconds;
+    };
+    if (reload) {
+        sample("armsReload", input.reload_seconds, false, a);
+        sample("gunReload", input.reload_seconds, false, g);
+    } else if (equip) {
         if (arm_equip) {
             apply_equip(a, *arm_equip, input.equip_seconds);
         }
         if (gun_equip) {
             apply_equip(g, *gun_equip, input.equip_seconds);
         }
-    } else if (playing("armsReload", "gunReload", input.reload_seconds)) {
-        sample("armsReload", input.reload_seconds, false, a);
-        sample("gunReload", input.reload_seconds, false, g);
-        // Upstream keeps the locomotion set on top of the reload (DXHU7cEs.js bm).
-        if (locomotion) {
-            apply_layers(*locomotion);
-        }
-    } else if (input.inspect_seconds >= 0 && clips.contains("armsInspect")) {
+    } else if (inspect) {
         sample("armsInspect", input.inspect_seconds, false, a);
-    } else if (graph && graph->has_fire() && (animated || input.fire_seconds >= 0)) {
+    } else if (native_frame && graph->has_fire() && (animated || input.fire_seconds >= 0)) {
         // The graph's fire montage is additive and blends out, so bob and aim sway keep running
         // through a spray instead of switching off for every shot.
         if (input.fire_seconds >= 0) {
@@ -1203,17 +1228,12 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             sample("gunFire", input.fire_seconds, false, g);
         }
     } else if (playing("armsFire", "gunFire", input.fire_seconds)) {
-        sample("armsFire", input.fire_seconds, false, a);
-        sample("gunFire", input.fire_seconds, false, g);
-        if (locomotion) {
-            apply_layers(*locomotion);
-        }
+        sample("armsFire", fire_time("armsFire"), false, a);
+        sample("gunFire", fire_time("gunFire"), false, g);
     } else if (animated) {
-        if (graph) {
+        if (native_frame) {
             apply_layers(*graph);
-        } else if (locomotion) {
-            apply_layers(*locomotion);
-        } else if (moving > 0) {
+        } else if (!locomotion && moving > 0) {
             // port: app/site/next/js/DXHU7cEs.js:17 (fe, additive walk) @f74986c
             const auto walk = clips.find("armsWalk");
             if (walk != clips.end()) {
@@ -1230,6 +1250,14 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
     }
 
+    // DXHU7cEs.js:148,158 @91eb5be (bm, _t, bN). Reload and equip retain the loco layer.
+    if (!native_frame && locomotion && !is_melee && !inspect) {
+        locomotion->apply(a, arms, input.seconds, moving, 0.f, {}, &graph_state,
+                          1.f - .6f * fallback_envelope);
+    }
+    const float slot_ads = equip || reload || (!native_frame && ads_pose.empty()) ? 0.f : ads;
+    if (!native_frame && slot_ads > 0) blend_pose(a, ads_pose, slot_ads);
+
     if (effects) {
         // Equip, reload and fire clips carry every gun bone, which would freeze the orb and the
         // turbine. Those bones keep the looping idle motion, like the game's additive idle layer.
@@ -1239,11 +1267,20 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             }
         }
     }
-    if (!is_melee) {
+    glm::mat4 rig_motion{1};
+    if (native_frame) {
         const auto lean = procedural_lean(input.forward_speed, input.right_speed,
                                           input.left_handed, input.zoomable);
         const auto lower = procedural_lower(speed_mps, input.run_speed, input.zoomable, ads);
         apply_wgo_procedural(a, arms, ik, lean, lower, recoil, ads);
+    } else if (!is_melee) {
+        const auto lean = locomotion ? procedural_lean(input.forward_speed, input.right_speed,
+            input.left_handed, input.zoomable) : ProceduralOffset{};
+        // Ft and qt use the upstream movement table's unscaled run speed (DXHU7cEs.js:22 @91eb5be).
+        const auto lower = locomotion ? procedural_lower(speed_mps, 6.75f, input.zoomable,
+            0.f) : ProceduralOffset{};
+        rig_motion = fallback_rig_motion(movement_pivot, punch_pivot, lean, lower, 1.f - ads,
+                                         fallback_envelope, input.fire_burst_index);
     }
     EvaluatedPose pose;
     pose.aw = arms.world(a);
@@ -1258,14 +1295,14 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1},
-        {ads_x * ads, glm::mix(hip_y, ads_y, ads), 0});
+        {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads), 0});
     const auto melee_xform = is_melee
         ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
           glm::rotate(glm::mat4{1}, melee_airborne.pitch(), {1.f, 0.f, 0.f})
         : glm::mat4{1};
     pose.mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
-        melee_xform * offset * camera;
-    const int gun_bone = ik.wgo >= 0 ? ik.wgo : attach_bone;
+        melee_xform * offset * camera * rig_motion;
+    const int gun_bone = native_frame ? ik.wgo : attach_bone;
     pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
     pose.ads = ads;
     if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
