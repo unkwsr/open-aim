@@ -156,6 +156,39 @@ json behavior_json(const Behavior& behavior)
         if (!replay.smokes.empty()) {
             object["smokes"] = replay.smokes;
         }
+        if (replay.live) {
+            object["live"] = *replay.live;
+        }
+        if (replay.tx) {
+            object["tx"] = *replay.tx;
+        }
+        if (replay.tz) {
+            object["tz"] = *replay.tz;
+        }
+        if (replay.side) {
+            object["side"] = *replay.side;
+        }
+        if (replay.depth) {
+            object["depth"] = *replay.depth;
+        }
+        if (replay.lag) {
+            object["lag"] = *replay.lag;
+        }
+        if (replay.reach) {
+            object["reach"] = *replay.reach;
+        }
+        if (replay.maxSpeed) {
+            object["maxSpeed"] = *replay.maxSpeed;
+        }
+        if (!replay.solids.empty()) {
+            object["solids"] = replay.solids;
+        }
+        if (!replay.bounds.empty()) {
+            object["bounds"] = replay.bounds;
+        }
+        if (replay.gridKey) {
+            object["gridKey"] = *replay.gridKey;
+        }
         return merge_extras(std::move(object), replay.extras);
     }
     case BehaviorKind::path: {
@@ -339,6 +372,12 @@ json actor_json(const SceneActor& actor)
     if (actor.hitSlow) {
         object["hitSlow"] = *actor.hitSlow;
     }
+    if (actor.leaveAfter) {
+        object["leaveAfter"] = *actor.leaveAfter;
+    }
+    if (actor.dotBody) {
+        object["dotBody"] = *actor.dotBody;
+    }
     if (actor.studioCrouch) {
         object["studioCrouch"] = json{{"duration", range_json(actor.studioCrouch->duration)},
             {"interval", range_json(actor.studioCrouch->interval)},
@@ -399,6 +438,12 @@ json rules_json(const SceneRules& rules)
     }
     if (rules.healOnKill) {
         object["healOnKill"] = *rules.healOnKill;
+    }
+    if (rules.shieldOnKill) {
+        object["shieldOnKill"] = *rules.shieldOnKill;
+    }
+    if (rules.shieldAmount) {
+        object["shieldAmount"] = *rules.shieldAmount;
     }
     if (rules.limitedAmmo) {
         object["limitedAmmo"] = *rules.limitedAmmo;

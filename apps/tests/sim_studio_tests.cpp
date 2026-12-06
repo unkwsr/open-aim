@@ -809,3 +809,142 @@ TEST_CASE("Scene shuffle matches upstream for a fixed drill code")
         CHECK(*doc.actors[i].body.weapon == weapons[i]);
     }
 }
+
+TEST_CASE("Creator S11a compiles and round trips Mirror, leaveAfter, HP, Dot and shield refill")
+{
+    StudioDrill drill = av::sim::new_drill("range");
+    drill["start"] = {{"x", 0}, {"y", 0}, {"z", 8}, {"facing", 0}};
+    drill["round"]["heal"] = false;
+    drill["round"]["shield"] = true;
+    drill["round"]["shieldAmt"] = 25;
+
+    auto mirror = av::sim::new_bot("mirror", point(2, 0, -6));
+    CHECK(av::sim::item_name(drill, mirror) == "Mirror 0");
+    CHECK(mirror.at("mirrorSide") == "same");
+    CHECK(mirror.at("mirrorDepth") == "toward");
+    CHECK(mirror.at("mirrorDelay") == 0);
+    CHECK(mirror.at("mirrorReach") == 1);
+    mirror["mirrorSide"] = "flip";
+    mirror["mirrorDepth"] = "away";
+    mirror["mirrorDelay"] = 0.25;
+    mirror["mirrorReach"] = 1.5;
+    mirror["hp"] = 1000;
+    mirror["leaveAfter"] = 2;
+
+    auto dot = av::sim::new_dot(point(-2, 0, -6));
+    CHECK(dot.at("dotHp") == 150);
+    dot["dotColor"] = "#00FFAA";
+    dot["leaveAfter"] = 45; // clamped to 30 at compile
+
+    auto box = av::sim::new_block("box", point(1, 0, -6));
+    box["w"] = 1.0;
+    box["d"] = 2.0;
+    box["h"] = 2.0;
+
+    drill["items"].push_back(mirror);
+    drill["items"].push_back(dot);
+    drill["items"].push_back(box);
+
+    av::sim::normalize(drill);
+    CHECK(av::sim::item_name(drill, drill["items"][0]) == "Mirror 1");
+
+    const auto compiled = av::sim::compile(drill);
+    CHECK_FALSE(compiled.doc.rules.healOnKill.value_or(false));
+    CHECK(compiled.doc.rules.shieldOnKill == true);
+    CHECK(compiled.doc.rules.shieldAmount == doctest::Approx(25.0));
+
+    REQUIRE(compiled.doc.actors.size() == 2);
+    const auto& mirrorActor = compiled.doc.actors[0];
+    CHECK(mirrorActor.health == doctest::Approx(1000.0));
+    CHECK(mirrorActor.leaveAfter == doctest::Approx(2.0));
+
+    const av::sim::ReplayBehavior* replay = nullptr;
+    for (const auto& behavior : mirrorActor.behaviors) {
+        if (const auto* r = behavior.as<av::sim::ReplayBehavior>()) {
+            replay = r;
+        }
+    }
+    REQUIRE(replay != nullptr);
+    CHECK(replay->live.value_or(0) == 1);
+    CHECK(replay->tx == doctest::Approx(-0.141));
+    CHECK(replay->tz == doctest::Approx(0.99));
+    CHECK(replay->side == -1);
+    CHECK(replay->depth == 1);
+    CHECK(replay->lag == doctest::Approx(0.25));
+    CHECK(replay->reach == doctest::Approx(1.5));
+    CHECK(replay->maxSpeed == doctest::Approx(14.0));
+    CHECK(replay->solids.size() == 6);
+    CHECK(replay->bounds.size() == 4);
+    REQUIRE(replay->gridKey.has_value());
+    CHECK(replay->gridKey->starts_with("range:"));
+
+    const auto& dotActor = compiled.doc.actors[1];
+    CHECK(dotActor.dotBody.value_or(false));
+    CHECK(dotActor.color == "#00ffaa");
+    CHECK(dotActor.health == doctest::Approx(150.0));
+    CHECK(dotActor.leaveAfter == doctest::Approx(30.0));
+
+    // SceneDoc JSON round trip preserves every new S11a field.
+    const auto docJson = av::sim::to_json(compiled.doc);
+    const auto reparsed = av::sim::parse_scene_doc(docJson, "s11a-roundtrip");
+    CHECK(reparsed.rules.shieldOnKill == true);
+    CHECK(reparsed.rules.shieldAmount == doctest::Approx(25.0));
+    REQUIRE(reparsed.actors.size() == 2);
+    CHECK(reparsed.actors[0].leaveAfter == doctest::Approx(2.0));
+    CHECK(reparsed.actors[1].dotBody == true);
+    const av::sim::ReplayBehavior* parsedReplay = nullptr;
+    for (const auto& behavior : reparsed.actors[0].behaviors) {
+        if (const auto* r = behavior.as<av::sim::ReplayBehavior>()) {
+            parsedReplay = r;
+        }
+    }
+    REQUIRE(parsedReplay != nullptr);
+    CHECK(parsedReplay->live == 1);
+    CHECK(parsedReplay->side == -1);
+    CHECK(parsedReplay->depth == 1);
+    CHECK(parsedReplay->lag == doctest::Approx(0.25));
+    CHECK(parsedReplay->reach == doctest::Approx(1.5));
+    CHECK(parsedReplay->maxSpeed == doctest::Approx(14.0));
+    CHECK(parsedReplay->solids == replay->solids);
+    CHECK(parsedReplay->bounds == replay->bounds);
+    CHECK(parsedReplay->gridKey == replay->gridKey);
+
+    // Creator import round trip recovers Mirror and shield settings.
+    const auto reimported = av::sim::import_drill(
+        av::sim::parse_drill(av::sim::export_scenario(drill), "s11a-roundtrip.json"));
+    CHECK(reimported.at("round").at("shield") == true);
+    CHECK(reimported.at("round").at("shieldAmt") == doctest::Approx(25.0));
+    std::vector<nlohmann::json> bots;
+    for (const auto& item : reimported.at("items")) {
+        if (item.value("kind", "") == "bot") {
+            bots.push_back(item);
+        }
+    }
+    REQUIRE(bots.size() == 2);
+    const auto& importedMirror = bots.at(0);
+    CHECK(importedMirror.at("move") == "mirror");
+    CHECK(importedMirror.at("mirrorSide") == "flip");
+    CHECK(importedMirror.at("mirrorDepth") == "away");
+    CHECK(importedMirror.at("mirrorDelay") == doctest::Approx(0.25));
+    CHECK(importedMirror.at("mirrorReach") == doctest::Approx(1.5));
+    CHECK(importedMirror.at("hp") == 1000);
+    CHECK(importedMirror.at("leaveAfter") == doctest::Approx(2.0));
+    CHECK(bots.at(1).at("dotHp") == 150);
+
+    // Existing dot without dotHp compiles to 1 HP; legacy heal without shield enables shieldOnKill.
+    StudioDrill legacy = av::sim::new_drill("range");
+    legacy["round"]["heal"] = true;
+    auto oldDot = av::sim::new_dot(point(0, 0, -4));
+    oldDot.erase("dotHp");
+    legacy["items"].push_back(oldDot);
+    const auto legacyCompiled = av::sim::compile(legacy);
+    CHECK(legacyCompiled.doc.rules.shieldOnKill == true);
+    CHECK(legacyCompiled.doc.actors[0].health == doctest::Approx(1.0));
+    CHECK(legacyCompiled.doc.actors[0].dotBody.value_or(false));
+
+    // Explicit shield = false with heal = true keeps shieldOnKill = false.
+    legacy["round"]["shield"] = false;
+    const auto noShieldCompiled = av::sim::compile(legacy);
+    CHECK(noShieldCompiled.doc.rules.healOnKill == true);
+    CHECK(noShieldCompiled.doc.rules.shieldOnKill == false);
+}

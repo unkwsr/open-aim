@@ -1,4 +1,5 @@
 #include "drill_runtime.hpp"
+#include "weapon_model.hpp"
 
 #include <av/sim/drill_shuffle.hpp>
 
@@ -149,6 +150,7 @@ struct DrillRound::State {
     // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
     MoveDodgeState moveDodgeState;
     MoveDodgeRules moveDodgeRules;
+    MirrorHistory mirrorHistory;
 
     State(DrillFile file, const std::filesystem::path& drillRules,
           const DrillBodies& bodyRules, const MovementRules& movementRules,
@@ -445,12 +447,50 @@ struct DrillRound::State {
         }
         result.killLog.push_back({bot.view.id, killMisses, reactionTicks});
         lastKill = tick;
-        if (drill.doc.rules.healOnKill.value_or(false)) {
-            const auto amount = drill.doc.rules.extras.value("healAmount", tuning.health);
-            health = std::min(tuning.health, health + amount);
-            if (amount >= tuning.health) {
+    }
+
+    // port: app/site/next/js/BiMsX6Xn.js T5 and CnrSARj_.js __aimKRFlush @91eb5be
+    void apply_kill_refill()
+    {
+        const auto& scene = drill.doc.rules;
+        const bool healOnKill = scene.healOnKill.value_or(false);
+        const double ha = scene.extras.value("healAmount", 0.0);
+        const bool part = ha > 0.0 && ha < tuning.health;
+        const bool hp = healOnKill;
+        const bool sh = scene.shieldOnKill.has_value()
+            ? *scene.shieldOnKill
+            : (hp && !part);
+        if (hp) {
+            health = part ? std::min(tuning.health, std::max(0.0, health) + ha)
+                          : tuning.health;
+        }
+        if (sh && armorMax > 0) {
+            const double sa = scene.shieldAmount.value_or(0.0);
+            if (sa > 0.0 && sa < armorMax) {
+                armor = std::min(armorMax, std::max(0.0, armor) + sa);
+            } else {
                 armor = armorMax;
+                if (armorReserve > 0) {
+                    armorPool = armorReserve;
+                }
             }
+        }
+    }
+
+    void flush_kill_refills(int count)
+    {
+        if (count <= 0) {
+            return;
+        }
+        const auto& scene = drill.doc.rules;
+        if (!scene.healOnKill.value_or(false) && !scene.shieldOnKill.value_or(false)) {
+            return;
+        }
+        if (scene.playerDeath == "endRound" && health <= 0) {
+            return;
+        }
+        for (int i = 0; i < count; ++i) {
+            apply_kill_refill();
         }
     }
 
@@ -470,11 +510,22 @@ struct DrillRound::State {
                 const auto bot = std::ranges::find_if(actors, [&](const Bot& item) {
                     return item.view.id == *hit.actor;
                 });
-                hits.push_back({*hit.actor, *hit.zone, hit.damage});
+                double dealt = hit.damage;
+                if (bot != actors.end() && bot->actor->dotBody.value_or(false)) {
+                    if (shot.buckyAlternate && &pellet == &resolved.pellets.front()
+                        && pellet.first && &hit == &*pellet.first && weapon->model) {
+                        dealt = weapon->model->altDamage[static_cast<std::size_t>(HitZone::body)]
+                            * hit.wallMultiplier;
+                    } else {
+                        dealt = weapon_damage(*weapon, HitZone::body, hit.distance)
+                            * hit.wallMultiplier;
+                    }
+                }
+                hits.push_back({*hit.actor, *hit.zone, dealt});
                 if (bot == actors.end() || !bot->view.alive || invincible) {
                     return;
                 }
-                bot->view.health -= hit.damage;
+                bot->view.health -= dealt;
                 if (bot->view.health <= 0) {
                     killed(*bot);
                     refill_weapon_on_kill(gun, *weapon, shot);
@@ -819,8 +870,9 @@ struct DrillRound::State {
             }
         }
         const auto eye = movement.interpolate(player, player, 1).eye;
+        mirrorHistory.write(player, tick);
         Frame frame{tick, tick * tick_seconds, eye, tuning, collision,
-                    projectiles, botGround, weapons, {}, botSmokes, propSmokes};
+                    projectiles, botGround, weapons, {}, botSmokes, propSmokes, &mirrorHistory};
 
         spawns.clear();
         enemyShots.clear();
@@ -832,6 +884,13 @@ struct DrillRound::State {
         frame.actors = actors;
         for (auto& bot : actors) {
             update_bot(bot, frame);
+            if (bot.view.alive && bot.actor->leaveAfter && *bot.actor->leaveAfter > 0.0
+                && (frame.tick - static_cast<std::int64_t>(bot.view.bornTick)) * tick_seconds
+                    >= *bot.actor->leaveAfter - 1e-9) {
+                bot.view.alive = bot.view.visible = false;
+                bot.expiredTick = frame.tick;
+                bot.leaveAt = -1;
+            }
             expired += bot.expiredTick == tick;
         }
         resolve_flashes(frame, eye, projectiles);
@@ -902,6 +961,7 @@ struct DrillRound::State {
             ability.blades = gun.magazine;
         }
         apply_enemy_shots(eye);
+        flush_kill_refills(static_cast<int>(result.kills - killsBefore));
 
         views.clear();
         for (const auto& bot : actors) {

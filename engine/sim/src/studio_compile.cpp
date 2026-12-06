@@ -1,6 +1,7 @@
 #include "studio_internal.hpp"
 
 #include <array>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <set>
@@ -23,6 +24,145 @@ namespace {
 
 constexpr double track_stride = 6.0;
 constexpr double record_seconds = 30.0;
+constexpr double mirror_max_speed = 14.0;
+constexpr double track_hz = 30.0;
+
+struct MapSolidsEntry {
+    const char* id;
+    std::initializer_list<double> solids;
+    std::array<double, 4> bounds;
+};
+
+// Port: app/studio/map-solids.js MAP_SOLIDS @91eb5be (aimrush1, aimrush2, fastreflex).
+const MapSolidsEntry* find_map_solids(std::string_view place)
+{
+    static const MapSolidsEntry entries[] = {
+        {"aimrush1",
+         {-11.776, 0.609, 1.029, 9.957, 1, 0, -9.55, -12.598, 1.219, 1.219, 1, 0, 9.55, -12.598,
+          1.219, 1.219, 1, 0, -2.083, -6.206, 1.39, 1.387, 0.259, 0.966, 2.081, -6.206, 1.387,
+          1.39, 0.966, 0.259, 11.774, 0.61, 1.029, 9.957, 1, 0, -1.498, -2.059, 1.072, 1.064,
+          0.966, 0.259, 1.493, -2.059, 1.064, 1.072, 0.259, 0.966, -1.499, 3.222, 1.064, 1.072,
+          0.259, 0.966, 1.492, 3.222, 1.072, 1.064, 0.966, 0.259, -2.083, 7.417, 1.387, 1.39,
+          0.966, 0.259, 2.081, 7.417, 1.39, 1.387, 0.259, 0.966, -9.55, 13.411, 1.219, 1.219, 1, 0,
+          0, 15.635, 5.893, 1.029, 1, 0, 9.55, 13.411, 1.219, 1.219, 1, 0},
+         {-15.6, 13, -16.1, 16.9}},
+        {"aimrush2",
+         {-9.804, -12.722, 1.168, 1.05, 1, 0, -9.753, 13.297, 1.219, 1.219, 1, 0, 9.382, -12.752,
+          1.157, 1.055, 1, 0, -2.285, -7.836, 1.372, 1.372, 0.259, 0.966, 1.879, -7.836, 1.372,
+          1.372, 0.966, 0.259, -2.437, 9.353, 1.527, 0.95, 1, 0, 1.932, 9.353, 1.527, 0.95, 1, 0,
+          9.348, 13.297, 1.219, 1.219, 1, 0, 9.285, -12.418, 0.866, 0.509, 1, 0, -9.709, -12.418,
+          0.866, 0.509, 1, 0},
+         {-15.8, 12.8, -16.2, 16.8}},
+        {"fastreflex",
+         {-16.053, -18.085, 0.813, 0.813, 1, 0, -16.662, 0, 0.406, 5.69, 1, 0, -13.818, 2.032,
+          0.813, 0.813, 1, 0, -19.507, 19.304, 0.813, 0.813, 1, 0, -11.582, -7.925, 0.813, 0.813,
+          1, 0, -10.627, -3.282, 0.813, 0.813, 1, 0, -11.379, 9.957, 0.813, 0.813, 1, 0, -2.235,
+          -12.802, 0.813, 0.813, 1, 0, -4.064, 11.176, 0.813, 0.813, 1, 0, 0, -16.662, 5.69, 0.406,
+          1, 0, 0, 16.662, 5.69, 0.406, 1, 0, 0.229, 7.772, 0.813, 0.813, 1, 0, 1.651, -8.738,
+          0.813, 0.813, 1, 0, 8.941, -8.941, 0.813, 0.813, 1, 0, 12.574, -4.674, 0.813, 0.813, 1,
+          0, 6.909, -0.203, 0.813, 0.813, 1, 0, 6.681, 10.77, 0.813, 0.813, 1, 0, 2.438, 13.411,
+          0.813, 0.813, 1, 0, 15.24, -14.224, 0.813, 0.813, 1, 0, 14.63, 13.208, 0.813, 0.813, 1,
+          0, 16.662, 0, 0.406, 5.69, 1, 0, 20.186, 20.899, 0.813, 0.813, 1, 0},
+         {-26.74, 26.74, -26.74, 26.74}},
+    };
+    for (const auto& entry : entries) {
+        if (entry.id == place) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+std::string js_base36(std::uint32_t value)
+{
+    if (value == 0) {
+        return "0";
+    }
+    constexpr char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    std::string out;
+    while (value != 0) {
+        out.insert(out.begin(), digits[value % 36]);
+        value /= 36;
+    }
+    return out;
+}
+
+struct ArenaRect {
+    double x0, x1, z0, z1;
+};
+
+ArenaRect arena_rect(const json& drill);
+
+// Port: app/studio/drill.js mirrorSolids @91eb5be.
+json mirror_solids(const json& drill, double y = 0.0)
+{
+    json solids = json::array();
+    for (const auto& it : drill["items"]) {
+        const auto kind = text(it, "kind");
+        double w = 0.0;
+        double d = 0.0;
+        double bottom = 0.0;
+        double top = 0.0;
+        if (kind == "wall") {
+            w = number(it, "length", 0.0);
+            d = it.contains("depth") && it["depth"].is_number()
+                ? clamp(it["depth"].get<double>(), 0.05, 1000.0)
+                : 0.3;
+            bottom = number_in(it, "y", 0.0);
+            top = bottom + number(it, "height", 0.0);
+        } else if (kind == "block") {
+            const auto shape = text(it, "shape");
+            if (shape != "box" && shape != "pillar" && shape != "window" && shape != "door"
+                && shape != "ramp" && shape != "stairs") {
+                continue;
+            }
+            w = number(it, "w", 0.0);
+            d = shape == "pillar" ? w : number(it, "d", 0.0);
+            bottom = number_in(it, "y", 0.0) + number_in(it, "lift", 0.0);
+            top = bottom + number(it, "h", 0.0);
+        } else {
+            continue;
+        }
+        if (!(w > 0.0 && d > 0.0) || bottom > y + 1.4 || top < y + 0.35) {
+            continue;
+        }
+        const double a = rad(number_in(it, "turn", 0.0));
+        solids.push_back(r2(number(it, "x", 0.0)));
+        solids.push_back(r2(number(it, "z", 0.0)));
+        solids.push_back(r2(w / 2.0));
+        solids.push_back(r2(d / 2.0));
+        solids.push_back(r2(std::cos(a)));
+        solids.push_back(r2(-std::sin(a)));
+    }
+    const auto place = text(drill, "place", "range");
+    const auto* map = find_map_solids(place);
+    if (map) {
+        for (const double v : map->solids) {
+            solids.push_back(v);
+        }
+    }
+    json out = json::object();
+    if (!solids.empty()) {
+        out["solids"] = solids;
+    }
+    if (place == "range") {
+        const auto r = arena_rect(drill);
+        out["bounds"] = json::array({r.x0, r.x1, r.z0, r.z1});
+    } else if (map) {
+        out["bounds"] = json::array({map->bounds[0], map->bounds[1], map->bounds[2],
+            map->bounds[3]});
+    }
+    const json key_input = json::array({place, out.contains("solids") ? out["solids"] : json::array(),
+        out.contains("bounds") ? out["bounds"] : json::array()});
+    const std::string key_json = key_input.dump();
+    std::int32_t hash = 0;
+    for (const unsigned char ch : key_json) {
+        hash = static_cast<std::int32_t>(
+            (static_cast<std::int64_t>(hash) * 31 + static_cast<std::int64_t>(ch)) & 0xffffffff);
+    }
+    out["gridKey"] = place + ":" + js_base36(static_cast<std::uint32_t>(hash));
+    return out;
+}
 
 json surface_for(const json& drill, const json* item, bool floor);
 double string_scale(const json& drill, const json* item, std::string_view key);
@@ -33,10 +173,6 @@ bool zone_spawner(const json& bot);
 
 constexpr double arena_min = 2.0;
 constexpr double arena_reach = 200.0;
-
-struct ArenaRect {
-    double x0, x1, z0, z1;
-};
 
 double arena_size(const json& drill)
 {
@@ -600,7 +736,7 @@ json humanoid_body(const json& bot)
         body["look"] = look;
     }
     if (flag(bot, "crouch", false) && !flag(bot, "crouchRandom", false)
-        && text(bot, "move") != "copycat") {
+        && text(bot, "move") != "copycat" && text(bot, "move") != "mirror") {
         body["motion"] = "crouch";
     }
     if (!text(bot, "weapon").empty()) {
@@ -627,21 +763,25 @@ json bot_template(const json& source, const json& drill, const std::string& id,
     const bool back = flag(bot, "back", true) && !clear;
     const double speed = bot_speed(bot);
     json behaviors = json::array();
+    const bool live = text(bot, "move") == "mirror";
     json run;
     if (text(bot, "move") == "copycat") {
         const auto frames = copycat_frames(bot, start);
         if (!frames.empty()) {
             run = frames;
         }
+    } else if (live) {
+        run = json::array({r2(number(bot, "x", 0.0)), r2(number_in(bot, "y", 0.0)),
+            r2(number(bot, "z", 0.0)), 0, 0, 0});
     }
     json run_smokes;
-    if (!run.is_null()) {
+    if (!run.is_null() && !live) {
         const auto smokes = copycat_smokes(bot, start);
         if (!smokes.empty()) {
             run_smokes = smokes;
         }
     }
-    if (flag(bot, "jump", false) && text(bot, "move") != "copycat") {
+    if (flag(bot, "jump", false) && text(bot, "move") != "copycat" && !live) {
         const auto bounded = [](double value, double fallback, double low, double high) {
             return clamp(std::isfinite(value) ? value : fallback, low, high);
         };
@@ -659,7 +799,33 @@ json bot_template(const json& source, const json& drill, const std::string& id,
         behaviors.push_back(settings);
     }
     const bool mine = text(bot, "fireWhen", "mine") != "sees";
-    if (!run.is_null()) {
+    if (live) {
+        const double dx = start.x - number(bot, "x", 0.0);
+        const double dz = start.z - number(bot, "z", 0.0);
+        const double len = std::hypot(dx, dz) > 0.0 ? std::hypot(dx, dz) : 1.0;
+        const Vec2 toward{dx / len, dz / len};
+        json replay{{"kind", "replay"},
+            {"live", 1},
+            {"hz", track_hz},
+            {"frames", run},
+            {"playback", "once"},
+            {"speed", 1},
+            {"randomStart", false},
+            {"fireWhen", "sees"},
+            {"hold", "move"},
+            {"tx", r2(toward.x)},
+            {"tz", r2(toward.z)},
+            {"side", text(bot, "mirrorSide", "same") == "flip" ? -1 : 1},
+            {"depth", text(bot, "mirrorDepth", "toward") == "away" ? 1 : -1},
+            {"lag", r2(clamp(number_in(bot, "mirrorDelay", 0.0), 0.0, 1.0))},
+            {"reach", r2(clamp(number_in(bot, "mirrorReach", 1.0), 0.5, 2.0))},
+            {"maxSpeed", mirror_max_speed}};
+        const auto solids = mirror_solids(drill, number_in(bot, "y", 0.0));
+        for (const auto& [key, value] : solids.items()) {
+            replay[key] = value;
+        }
+        behaviors.push_back(replay);
+    } else if (!run.is_null()) {
         json replay{{"kind", "replay"},
             {"hz", number(bot.contains("track") ? bot["track"] : json::object(), "hz", 30.0)},
             {"frames", run},
@@ -750,7 +916,7 @@ json bot_template(const json& source, const json& drill, const std::string& id,
             const double spread = after > 0 ? 0.3 : 0.0;
             const auto move = text(bot, "move");
             const bool re_spawn = move == "strafe" || move == "peek" || move == "copycat"
-                || zone_spawner(bot);
+                || live || zone_spawner(bot);
             behaviors.push_back(json{{"kind", "respawn"},
                 {"delay", json::array({r2(after), r2(after + spread)})},
                 {"mode", re_spawn ? "reSpawner" : "inPlace"}});
@@ -759,18 +925,41 @@ json bot_template(const json& source, const json& drill, const std::string& id,
                 {"delay", json::array({0.4, 0.9})}, {"mode", "never"}});
         }
     }
+    const double raw_hp = number_in(bot, "hp", 150.0);
+    const long hp = raw_hp > 0.0 ? std::min(1000L, static_cast<long>(js_round(raw_hp))) : 150L;
     json actor{{"id", id}, {"name", name}, {"body", humanoid_body(bot)},
-        {"color", "#ff4655"}, {"behaviors", behaviors},
-        {"health", number_in(bot, "hp", 150) > 0 ? number_in(bot, "hp", 150) : 150}};
+        {"color", "#ff4655"}, {"behaviors", behaviors}, {"health", hp}};
+    if (bot.contains("leaveAfter") && bot["leaveAfter"].is_number()
+        && std::isfinite(bot["leaveAfter"].get<double>())
+        && bot["leaveAfter"].get<double>() > 0.0) {
+        actor["leaveAfter"] = r2(std::min(30.0, bot["leaveAfter"].get<double>()));
+    }
     if (flag(bot, "hitSlow", false)) {
         actor["hitSlow"] = true;
     }
     if (is_dot(bot)) {
         const double radius = dot_radius(bot);
+        std::string color = target_color(drill);
+        if (bot.contains("dotColor") && bot["dotColor"].is_string()) {
+            const auto custom = text(bot, "dotColor");
+            if (custom.size() == 7 && custom.front() == '#'
+                && std::all_of(custom.begin() + 1, custom.end(),
+                    [](unsigned char ch) { return std::isxdigit(ch) != 0; })) {
+                color = to_lower(custom);
+            }
+        }
+        const double raw_dot_hp = bot.contains("dotHp") && bot["dotHp"].is_number()
+                && std::isfinite(bot["dotHp"].get<double>())
+            ? bot["dotHp"].get<double>()
+            : 1.0;
+        const long dot_hp = raw_dot_hp > 1.0
+            ? std::min(1000L, static_cast<long>(js_round(raw_dot_hp)))
+            : 1L;
         actor["body"] = json{{"shape", "sphere"}, {"headSize", radius}, {"radius", radius}};
-        actor["color"] = target_color(drill);
+        actor["color"] = color;
         actor["studioTargetContrast"] = true;
-        actor["health"] = 1;
+        actor["health"] = dot_hp;
+        actor["dotBody"] = true;
         actor["__dotLift"] = r2(dot_height_value(bot));
         return actor;
     }
@@ -1354,7 +1543,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
             if (move == "still") {
                 route["point"] = true;
             }
-            if (move == "copycat") {
+            if (move == "copycat" || move == "mirror") {
                 for (const auto& behavior : actor["behaviors"]) {
                     if (text(behavior, "kind") == "replay") {
                         route["at"] = point_json(behavior["frames"][0], behavior["frames"][1],
@@ -1615,11 +1804,23 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
     if (flag(round, "die", false)) {
         doc["rules"]["playerDeath"] = "endRound";
     }
-    if (flag(round, "heal", false)) {
+    const bool heal = flag(round, "heal", false);
+    if (heal) {
         doc["rules"]["healOnKill"] = true;
-        const long hp = static_cast<long>(js_round(number(round, "healHp", 0.0)));
+        const long hp = static_cast<long>(js_round(number_in(round, "healHp", 0.0)));
         if (hp > 0 && hp < 100) {
             doc["rules"]["healAmount"] = hp;
+        }
+    }
+    const bool has_shield = round.contains("shield") && round["shield"].is_boolean();
+    const bool shield = has_shield ? round["shield"].get<bool>() : heal;
+    if (shield || heal) {
+        doc["rules"]["shieldOnKill"] = shield;
+    }
+    if (shield) {
+        const long sa = static_cast<long>(js_round(number_in(round, "shieldAmt", 0.0)));
+        if (sa > 0 && sa < 50) {
+            doc["rules"]["shieldAmount"] = sa;
         }
     }
     if (flag(round, "ammo", false)) {
@@ -1876,7 +2077,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 && flag(item["flash"], "on", false);
             const bool turn_taker = one_by_one && !(item.contains("trigger") && item["trigger"].is_object())
                 && !(text(bot, "move") == "patrol" && !flash_on)
-                && text(bot, "move") != "copycat";
+                && text(bot, "move") != "copycat" && text(bot, "move") != "mirror";
             if (!turn_taker && uses_own_dispatcher(item)) {
                 auto result = random_spot_dispatcher(item, n, drill, start, nullptr, random,
                     floor_at);
@@ -2023,7 +2224,8 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 routes.push_back(route);
                 ++turn_bots;
             } else {
-                const bool has_run = !first.is_null() && text(bot, "move") == "copycat";
+                const bool has_run = !first.is_null()
+                    && (text(bot, "move") == "copycat" || text(bot, "move") == "mirror");
                 const double delay = r2(std::max(0.05, number_in(item, "delay", 0.0)));
                 json spawner{{"id", "spawner-" + std::to_string(n)},
                     {"name", item_name(drill, item)}, {"kind", "area"},

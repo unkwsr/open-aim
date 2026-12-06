@@ -290,6 +290,34 @@ struct RouteState {
     double pendingFlash = -1;
 };
 
+struct MirrorHistory {
+    static constexpr std::size_t capacity = 1024;
+    struct Sample {
+        std::int64_t tick = -1;
+        double x = 0, y = 0, z = 0;
+        double crouch = 0;
+        bool air = false;
+        double groundY = 0;
+    };
+    std::array<Sample, capacity> samples{};
+
+    // port: app/site/next/js/BiMsX6Xn.js aimMirrorWrite @91eb5be
+    void write(const PlayerState& player, std::int64_t tick)
+    {
+        const std::size_t idx = static_cast<std::size_t>(tick) & (capacity - 1);
+        const bool grounded = player.grounded;
+        double gy = player.position.y;
+        if (!grounded) {
+            const std::size_t prev = static_cast<std::size_t>(tick - 1) & (capacity - 1);
+            if (samples[prev].tick == tick - 1) {
+                gy = std::min(player.position.y, samples[prev].groundY);
+            }
+        }
+        samples[idx] = {tick, player.position.x, player.position.y, player.position.z,
+                        player.crouchAmount, !grounded, gy};
+    }
+};
+
 struct Bot {
     DrillBot view;
     const SceneActor* actor = nullptr;
@@ -316,6 +344,11 @@ struct Bot {
     double replayClock = 0;
     std::uint64_t replayBorn = 0;
     bool replayFire = true, replayAir = false;
+    std::int64_t mirrorAt = -1;
+    double mirrorAx = 0, mirrorAz = 0;
+    double mirrorOx = 0, mirrorOz = 0;
+    bool mirrorHasOrigin = false;
+    double mirrorVy = 0;
     struct Smoke {
         Vec3 position{};
         std::int64_t tick = -1;
@@ -375,6 +408,7 @@ struct Frame {
     std::span<const Bot> actors;
     bool botSmokes;
     std::span<const PropSmoke> props;
+    const MirrorHistory* mirror = nullptr;
 };
 
 void initialize(Bot& bot, const Frame& frame);

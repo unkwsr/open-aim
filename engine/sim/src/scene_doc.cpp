@@ -824,9 +824,53 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
                 fail(drill, path + ".smokes", "expected four numbers per smoke");
             }
         }
+        if (const auto* live = optional_member(object, "live")) {
+            const auto value = require_integer(*live, drill, path + ".live");
+            if (value < 0) {
+                fail(drill, path + ".live", "must be at least 0");
+            }
+            replay.live = static_cast<int>(value);
+        }
+        if (const auto* tx = optional_member(object, "tx")) {
+            replay.tx = require_number(*tx, drill, path + ".tx");
+        }
+        if (const auto* tz = optional_member(object, "tz")) {
+            replay.tz = require_number(*tz, drill, path + ".tz");
+        }
+        if (const auto* side = optional_member(object, "side")) {
+            replay.side = require_number(*side, drill, path + ".side");
+        }
+        if (const auto* depth = optional_member(object, "depth")) {
+            replay.depth = require_number(*depth, drill, path + ".depth");
+        }
+        if (const auto* lag = optional_member(object, "lag")) {
+            replay.lag = require_number(*lag, drill, path + ".lag");
+        }
+        if (const auto* reach = optional_member(object, "reach")) {
+            replay.reach = require_number(*reach, drill, path + ".reach");
+        }
+        if (const auto* maxSpeed = optional_member(object, "maxSpeed")) {
+            replay.maxSpeed = require_number(*maxSpeed, drill, path + ".maxSpeed");
+        }
+        if (const auto* solids = optional_member(object, "solids")) {
+            replay.solids = parse_number_array(*solids, drill, path + ".solids");
+            if (replay.solids.size() % 6 != 0) {
+                fail(drill, path + ".solids", "expected six numbers per solid");
+            }
+        }
+        if (const auto* bounds = optional_member(object, "bounds")) {
+            replay.bounds = parse_number_array(*bounds, drill, path + ".bounds");
+            if (replay.bounds.size() != 4) {
+                fail(drill, path + ".bounds", "expected four numbers for bounds");
+            }
+        }
+        if (const auto* gridKey = optional_member(object, "gridKey")) {
+            replay.gridKey = require_string(*gridKey, drill, path + ".gridKey");
+        }
         replay.extras = extras_of(object,
             {"kind", "hz", "playback", "hold", "fireWhen", "randomStart", "speed", "delay",
-                "frames", "smokes"});
+                "frames", "smokes", "live", "tx", "tz", "side", "depth", "lag", "reach",
+                "maxSpeed", "solids", "bounds", "gridKey"});
         behavior.data = std::move(replay);
         break;
     }
@@ -901,6 +945,15 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
     if (const auto* hitSlow = optional_member(object, "hitSlow")) {
         actor.hitSlow = require_bool(*hitSlow, drill, path + ".hitSlow");
     }
+    if (const auto* leaveAfter = optional_member(object, "leaveAfter")) {
+        actor.leaveAfter = require_number(*leaveAfter, drill, path + ".leaveAfter");
+        if (*actor.leaveAfter < 0.0) {
+            fail(drill, path + ".leaveAfter", "must be at least 0");
+        }
+    }
+    if (const auto* dotBody = optional_member(object, "dotBody")) {
+        actor.dotBody = require_bool(*dotBody, drill, path + ".dotBody");
+    }
     if (const auto* studioCrouch = optional_member(object, "studioCrouch")) {
         actor.studioCrouch = parse_studio_crouch(*studioCrouch, drill, path + ".studioCrouch");
     }
@@ -916,8 +969,8 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
         return behaviors;
     }();
     actor.extras = extras_of(
-        object, {"id", "name", "body", "color", "health", "armor", "hitSlow", "studioCrouch",
-                 "behaviors"});
+        object, {"id", "name", "body", "color", "health", "armor", "hitSlow", "leaveAfter",
+                 "dotBody", "studioCrouch", "behaviors"});
     return actor;
 }
 
@@ -961,6 +1014,15 @@ SceneRules parse_rules(const json& value, std::string_view drill)
     if (const auto* healOnKill = optional_member(object, "healOnKill")) {
         rules.healOnKill = require_bool(*healOnKill, drill, path + ".healOnKill");
     }
+    if (const auto* shieldOnKill = optional_member(object, "shieldOnKill")) {
+        rules.shieldOnKill = require_bool(*shieldOnKill, drill, path + ".shieldOnKill");
+    }
+    if (const auto* shieldAmount = optional_member(object, "shieldAmount")) {
+        rules.shieldAmount = require_number(*shieldAmount, drill, path + ".shieldAmount");
+        if (*rules.shieldAmount < 0.0) {
+            fail(drill, path + ".shieldAmount", "must be at least 0");
+        }
+    }
     if (const auto* limitedAmmo = optional_member(object, "limitedAmmo")) {
         rules.limitedAmmo = require_bool(*limitedAmmo, drill, path + ".limitedAmmo");
     }
@@ -984,7 +1046,8 @@ SceneRules parse_rules(const json& value, std::string_view drill)
     }
     rules.extras = extras_of(object,
         {"duration", "scoring", "weapon", "playerMovable", "fireMode", "playerDeath",
-            "spawnerPick", "healOnKill", "limitedAmmo", "moment", "agent", "abilities"});
+            "spawnerPick", "healOnKill", "shieldOnKill", "shieldAmount", "limitedAmmo",
+            "moment", "agent", "abilities"});
     return rules;
 }
 

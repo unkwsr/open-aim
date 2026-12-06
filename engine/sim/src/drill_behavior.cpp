@@ -437,8 +437,162 @@ void place_replay(Bot& bot, const ReplayBehavior& replay)
     bot.replayAir = flag(5);
 }
 
+// port: app/site/next/js/BiMsX6Xn.js aimMirrorInit/aimMirrorCollide/aimMirrorUpdate @91eb5be
+void restart_mirror(Bot& bot, const ReplayBehavior& replay)
+{
+    bot.replayClock = 0;
+    bot.replayPrevious = 0;
+    bot.replayBorn = bot.view.bornTick;
+    bot.replayAir = false;
+    bot.replayFire = true;
+    bot.mirrorAt = -1;
+    bot.mirrorAx = 0;
+    bot.mirrorAz = 0;
+    bot.mirrorOx = 0;
+    bot.mirrorOz = 0;
+    bot.mirrorHasOrigin = false;
+    bot.mirrorVy = 0;
+    if (replay.frames.size() >= 3) {
+        bot.view.position = {replay.frames[0], replay.frames[1], replay.frames[2]};
+    }
+    bot.crouchBorn = bot.view.bornTick;
+    bot.view.crouch = 0;
+    bot.crouchLow = false;
+    bot.crouchNext = never;
+    bot.crouchEnd = never;
+}
+
+void mirror_collide(const ReplayBehavior& replay, double x, double z, double& outX, double& outZ)
+{
+    constexpr double radius = 0.4;
+    const auto& b = replay.solids;
+    if (!b.empty()) {
+        for (int pass = 0; pass < 3; ++pass) {
+            bool moved = false;
+            for (std::size_t q = 0; q + 5 < b.size(); q += 6) {
+                const double c = b[q + 4];
+                const double sn = b[q + 5];
+                const double dx = x - b[q];
+                const double dz = z - b[q + 1];
+                const double lx = dx * c + dz * sn;
+                const double lz = -dx * sn + dz * c;
+                const double hx = b[q + 2];
+                const double hz = b[q + 3];
+                const double ex = lx - std::max(-hx, std::min(hx, lx));
+                const double ez = lz - std::max(-hz, std::min(hz, lz));
+                const double d = std::hypot(ex, ez);
+                if (d >= radius) {
+                    continue;
+                }
+                double nx = 0;
+                double nz = 0;
+                double push = 0;
+                if (d > 1e-6) {
+                    nx = ex / d;
+                    nz = ez / d;
+                    push = radius - d;
+                } else {
+                    const double fx = hx - std::abs(lx);
+                    const double fz = hz - std::abs(lz);
+                    if (fx < fz) {
+                        nx = lx < 0 ? -1.0 : 1.0;
+                        nz = 0.0;
+                        push = fx + radius;
+                    } else {
+                        nx = 0.0;
+                        nz = lz < 0 ? -1.0 : 1.0;
+                        push = fz + radius;
+                    }
+                }
+                x += (nx * c - nz * sn) * push;
+                z += (nx * sn + nz * c) * push;
+                moved = true;
+            }
+            if (!moved) {
+                break;
+            }
+        }
+    }
+    if (replay.bounds.size() == 4) {
+        x = std::max(replay.bounds[0] + radius, std::min(replay.bounds[1] - radius, x));
+        z = std::max(replay.bounds[2] + radius, std::min(replay.bounds[3] - radius, z));
+    }
+    outX = x;
+    outZ = z;
+}
+
+void update_mirror(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
+{
+    if (!frame.mirror) {
+        return;
+    }
+    const std::int64_t tick = frame.tick;
+    const auto& cur = frame.mirror->samples[static_cast<std::size_t>(tick) & (MirrorHistory::capacity - 1)];
+    if (cur.tick != tick) {
+        return;
+    }
+    if (bot.mirrorAt < 0) {
+        bot.mirrorAt = tick;
+        bot.mirrorAx = cur.x;
+        bot.mirrorAz = cur.z;
+        bot.mirrorOx = bot.view.position.x;
+        bot.mirrorOz = bot.view.position.z;
+        bot.mirrorHasOrigin = true;
+    }
+    const std::int64_t lag = std::clamp<std::int64_t>(
+        std::llround(replay.lag.value_or(0.0) / tick_seconds), 0,
+        static_cast<std::int64_t>(MirrorHistory::capacity - 2));
+    std::int64_t k = std::max(bot.mirrorAt, tick - lag);
+    const auto* sample = &frame.mirror->samples[static_cast<std::size_t>(k) & (MirrorHistory::capacity - 1)];
+    if (sample->tick != k) {
+        sample = &cur;
+    }
+    const double ox = bot.mirrorHasOrigin ? bot.mirrorOx
+        : (replay.frames.size() >= 1 ? replay.frames[0] : bot.view.position.x);
+    const double oy = replay.frames.size() >= 2 ? replay.frames[1] : bot.view.position.y;
+    const double oz = bot.mirrorHasOrigin ? bot.mirrorOz
+        : (replay.frames.size() >= 3 ? replay.frames[2] : bot.view.position.z);
+    const double tx = replay.tx.value_or(0.0);
+    const double tz = replay.tz.value_or(1.0);
+    const double sx = -tz;
+    const double sz = tx;
+    const double dx = sample->x - bot.mirrorAx;
+    const double dz = sample->z - bot.mirrorAz;
+    const double dS = (dx * sx + dz * sz) * replay.side.value_or(1.0);
+    const double dT = (dx * tx + dz * tz) * replay.depth.value_or(-1.0);
+    const double reach = replay.reach.value_or(1.0);
+    const double gx = ox + (sx * dS + tx * dT) * reach;
+    const double gz = oz + (sz * dS + tz * dT) * reach;
+    double mx = gx - bot.view.position.x;
+    double mz = gz - bot.view.position.z;
+    const double len = std::hypot(mx, mz);
+    const double step = replay.maxSpeed.value_or(14.0) * tick_seconds * bot.speedScale;
+    if (len > step && len > 0.0) {
+        mx *= step / len;
+        mz *= step / len;
+    }
+    double outX = 0;
+    double outZ = 0;
+    mirror_collide(replay, bot.view.position.x + mx, bot.view.position.z + mz, outX, outZ);
+    const double upHeight = std::max(0.0, sample->y - sample->groundY);
+    const double y = oy + upHeight;
+    bot.mirrorVy = (y - bot.view.position.y) / tick_seconds;
+    bot.view.position = {outX, y, outZ};
+    bot.replayAir = sample->air && upHeight > 0.02;
+    const double c = std::clamp(sample->crouch, 0.0, 1.0);
+    bot.crouchBorn = bot.view.bornTick;
+    bot.view.crouch = c;
+    bot.crouchLow = c > 0.5;
+    bot.crouchNext = never;
+    bot.crouchEnd = never;
+}
+
 void restart_replay(Bot& bot, const ReplayBehavior& replay)
 {
+    if (replay.live == 1) {
+        restart_mirror(bot, replay);
+        return;
+    }
     const double length = replay_length(replay);
     const double start = replay.randomStart && length > 0 ? bot.rng.range({0, length}) : 0;
     bot.replayClock = start - std::max(0.0, replay.delay.value_or(0));
@@ -619,6 +773,10 @@ void update_bot(Bot& bot, const Frame& frame)
         } else if (const auto* replay = behavior.as<ReplayBehavior>(); replay && bot.view.alive) {
             if (bot.replayBorn != bot.view.bornTick) {
                 restart_replay(bot, *replay);
+            }
+            if (replay->live == 1) {
+                update_mirror(bot, *replay, frame);
+                continue;
             }
             place_replay(bot, *replay);
             replay_smokes(bot, *replay, frame);
