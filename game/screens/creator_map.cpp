@@ -3,6 +3,8 @@
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
+#include "av/sim/collision.hpp"
 
 #include <algorithm>
 #include <array>
@@ -154,6 +156,32 @@ fs::path creator_folder()
         return fs::temp_directory_path() / "AimVal" / "creator";
     }
     return fs::path(appdata) / "AimVal" / "creator";
+}
+
+nlohmann::json export_creator_scenario(const av::FileLayers& layers, const av::sim::StudioDrill& drill)
+{
+    av::sim::StudioLevels levels;
+    const auto items = drill.find("items");
+    if (av::sim::walk_applies(drill) && items != drill.end() && items->is_array()
+        && std::ranges::any_of(*items, [](const auto& item) {
+            return item.is_object() && item.value("kind", std::string{}) == "bot"
+                && item.value("move", std::string{}) == "hunter";
+        })) {
+        const auto map = drill.value("place", std::string{});
+        if (map.size() <= 64 && map.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")
+                == map.npos) {
+            const auto collision = layers.resolve(fs::path("aim-maps") / (map + ".collision.json"));
+            if (collision) {
+                try {
+                    levels = av::sim::CollisionWorld::load_studio_levels(*collision);
+                } catch (const std::exception& error) {
+                    av::log(av::LogLevel::warning, std::string("Creator collision: ") + error.what());
+                }
+            }
+        }
+    }
+    // Port: app/studio/studio.js:323-344, 909-915 @91eb5be. An unavailable map has no levels.
+    return av::sim::export_scenario(drill, 1, {}, levels);
 }
 
 CreatorMap load_creator_map(const fs::path& data, std::string_view map_id)

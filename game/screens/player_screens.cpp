@@ -1066,6 +1066,12 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         document_->AddEventListener("keydown", this);
         document_->AddEventListener("change", this);
         document_->AddEventListener("blur", this, true);
+        creator_hunter_dragging_ = false;
+        if (screen == Screen::creator) {
+            document_->AddEventListener("dragstart", this);
+            document_->AddEventListener("drag", this);
+            document_->AddEventListener("dragend", this);
+        }
         if (screen == Screen::duel_lobby) {
             if (auto* name = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"))) {
                 name->SetValue(menus_.duel_name);
@@ -1106,7 +1112,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             escape = false;
         }
     }
-    if (std::exchange(update_, false)) {
+    if (!creator_hunter_dragging_ && std::exchange(update_, false)) {
         update_content();
     }
     if (screen == Screen::drills && std::exchange(update_duel_panel_, false)) update_duel_panel();
@@ -1165,12 +1171,20 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     }
     auto* target = renderer.target();
     renderer.context()->OMSetRenderTargets(1, &target, nullptr);
+    if (screen == Screen::creator) {
+        position_creator_hunter_line();
+    }
     ui_.render(int(renderer.width()), int(renderer.height()));
     return std::exchange(action_, MenuAction::none);
 }
 
 void PlayerScreens::ProcessEvent(Rml::Event& event)
 {
+    if (event.GetId() == Rml::EventId::Dragstart || event.GetId() == Rml::EventId::Drag
+        || event.GetId() == Rml::EventId::Dragend) {
+        handle_creator_hunter_drag(event);
+        return;
+    }
     if (event.GetId() == Rml::EventId::Keydown) {
         handle_keydown(event);
         return;

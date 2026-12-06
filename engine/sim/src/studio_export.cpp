@@ -268,7 +268,8 @@ std::string slug(std::string value)
 
 } // namespace
 
-nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t seed)
+nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t seed,
+                                   const StudioFloor& floor_at, const StudioLevels* levels)
 {
     // Port: tools/export-studio-drills.mjs @f74986c.
     StudioDrill drill = source;
@@ -289,7 +290,7 @@ nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t see
         }
     }
     std::string type;
-    json doc = compile_doc_json(drill, seed, type);
+    json doc = compile_doc_json(drill, seed, type, floor_at, levels);
     // Game check equivalent: the same parser the client uses must accept it.
     (void)parse_scene_doc(doc, std::string("creator-export"));
 
@@ -1639,6 +1640,13 @@ StudioDrill import_drill_impl(const DrillFile& file)
 nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed)
 {
     return studio_detail::export_scenario_impl(drill, seed);
+}
+
+nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed,
+                               const StudioFloor& floor_at, const StudioLevels& levels)
+{
+    return studio_detail::export_scenario_impl(drill, seed, floor_at,
+                                                levels.at ? &levels : nullptr);
 }
 
 std::string export_file_name(const StudioDrill& drill)
