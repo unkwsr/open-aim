@@ -362,15 +362,36 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
     }
     const Rig rig(content / "rig.pack");
     const auto duels = av::read_json(fs::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/duels.json");
+    std::vector<std::string> all_duel_weapons;
     for (const auto& tier : duels.at("loadouts")) {
         for (const auto& w : tier.at("weapons")) {
             const auto id = w.get<std::string>();
+            all_duel_weapons.push_back(id);
             INFO("Duel weapon ", id);
             CHECK(available.contains(id));
             CHECK(resolve_weapon_pack(available, id, id) == id);
-            CHECK_FALSE(rig.weapon(content / ("weapon-" + id + ".pack")).empty());
+            const auto meshes = rig.weapon(content / ("weapon-" + id + ".pack"));
+            CHECK_FALSE(meshes.empty());
+            if (id == "warden" || id == "bandit") {
+                for (const auto& mesh : meshes) {
+                    CHECK_FALSE(mesh.vertices.empty());
+                    CHECK_FALSE(mesh.indices.empty());
+                    REQUIRE_FALSE(mesh.albedo.mips.empty());
+                    CHECK(mesh.albedo.mips.front().width > 1);
+                }
+            }
         }
     }
+    const auto pos = [&](std::string_view id) {
+        return std::find(all_duel_weapons.begin(), all_duel_weapons.end(), id);
+    };
+    REQUIRE(pos("bandit") != all_duel_weapons.end());
+    REQUIRE(pos("warden") != all_duel_weapons.end());
+    CHECK(pos("ghost") < pos("bandit"));
+    CHECK(pos("bandit") < pos("sheriff"));
+    CHECK(pos("guardian") < pos("warden"));
+    CHECK(pos("warden") < pos("phantom"));
+    CHECK(pos("phantom") < pos("vandal"));
     CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue", "vandal") ==
           (available.contains("prelude-chaos-vandal-blue") ? "prelude-chaos-vandal-blue" : "vandal"));
     CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue") ==

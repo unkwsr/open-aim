@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "av/sim/drill_round.hpp"
+#include "drill_hunter.hpp"
 
 #include <cmath>
 #include <optional>
@@ -349,6 +350,9 @@ struct Bot {
     double mirrorOx = 0, mirrorOz = 0;
     bool mirrorHasOrigin = false;
     double mirrorVy = 0;
+    bool hunt = false;
+    HunterBotState hunter;
+    HunterH2State hunter2;
     struct Smoke {
         Vec3 position{};
         std::int64_t tick = -1;
@@ -409,6 +413,8 @@ struct Frame {
     bool botSmokes;
     std::span<const PropSmoke> props;
     const MirrorHistory* mirror = nullptr;
+    double playerYaw = 0.0;
+    HunterSharedState* hunter = nullptr;
 };
 
 void initialize(Bot& bot, const Frame& frame);
@@ -416,6 +422,7 @@ void update_bot(Bot& bot, const Frame& frame);
 void update_facing(Bot& bot, const Frame& frame);
 void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& frame);
 bool smoke_blocks(Vec3 from, Vec3 to, const Frame& frame);
+bool sight_clear(const Frame& frame, Vec3 origin);
 std::vector<PropSmoke> make_prop_smokes(const SceneDoc& doc, const nlohmann::json& rules);
 double tag_scale(const Bot& bot, const Settings& settings);
 std::optional<double> ground(const Frame& frame, Vec3 position, double up, double down);

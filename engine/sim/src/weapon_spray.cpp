@@ -233,8 +233,8 @@ ViewAngles spray_recoil(const SprayState& state)
             weapon_interpolation(state.pitch) * state.pitchScale.value * radians};
 }
 
-// port: app/site/next/js/BiMsX6Xn.js (beautified 6144-6169) @f74986c
-ViewAngles camera_recoil(const SprayState& state, const FireModel& model)
+// port: app/site/next/js/BiMsX6Xn.js:48 (l5) @91eb5be
+ViewAngles camera_recoil(const SprayState& state, const FireModel& model, bool ads)
 {
     const auto recoil = spray_recoil(state);
     double pitch = 0;
@@ -253,8 +253,10 @@ ViewAngles camera_recoil(const SprayState& state, const FireModel& model)
             * std::max(std::min(std::abs(y), model.yawMaxPop), model.yawMinPop)
             * sample_weapon_curve(model.yawPop, t);
     }
-    return {recoil.yaw * model.yawFollow + yaw * radians,
-            recoil.pitch * model.pitchFollow + pitch * radians};
+    const double yawFollow = ads && model.adsYawFollow ? *model.adsYawFollow : model.yawFollow;
+    const double pitchFollow = ads && model.adsPitchFollow ? *model.adsPitchFollow : model.pitchFollow;
+    return {recoil.yaw * yawFollow + yaw * radians,
+            recoil.pitch * pitchFollow + pitch * radians};
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 8300-8316) @f74986c

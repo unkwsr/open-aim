@@ -930,6 +930,7 @@ TEST_CASE("Creator S11a compiles and round trips Mirror, leaveAfter, HP, Dot and
     CHECK(importedMirror.at("hp") == 1000);
     CHECK(importedMirror.at("leaveAfter") == doctest::Approx(2.0));
     CHECK(bots.at(1).at("dotHp") == 150);
+    CHECK(bots.at(1).at("dotColor") == "#00ffaa");
 
     // Existing dot without dotHp compiles to 1 HP; legacy heal without shield enables shieldOnKill.
     StudioDrill legacy = av::sim::new_drill("range");
@@ -1032,4 +1033,176 @@ TEST_CASE("Boxyard Creator drill compiles and round trips arena fields")
     const auto recompiled = av::sim::compile(imported);
     CHECK(av::sim::to_json(recompiled.doc).at("blocks") ==
           av::sim::to_json(parsed.doc).at("blocks"));
+}
+
+TEST_CASE("Creator Hunter v1 and v2 round trip, toHunter2 and walk grid")
+{
+    auto freshHunter = av::sim::new_bot("hunter", point(5, 0, -10));
+    CHECK(freshHunter.at("shoots") == "gold");
+    CHECK(freshHunter.at("hunterV") == 2);
+    CHECK(av::sim::is_hunter2(freshHunter));
+
+    StudioDrill drill = av::sim::new_drill("range");
+    drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+
+    // Hunter v1 (wide peek once with jigglePeek, crouch pose, custom stopAt and line)
+    auto v1Peek = av::sim::new_bot("hunter", point(6, 0, -12));
+    v1Peek["hunterV"] = 1;
+    v1Peek["hunterFight"] = "peek";
+    v1Peek["hunterJiggle2"] = "jiggle";
+    v1Peek["hunterPose"] = "crouch";
+    v1Peek["hunterLine"] = {{"a", {{"x", -4.0}, {"z", 2.0}}}, {"b", {{"x", 4.0}, {"z", 2.0}}}};
+    v1Peek["hunterStop"] = {{"x", 2.5}, {"z", -3.5}};
+    CHECK_FALSE(av::sim::is_hunter2(v1Peek));
+
+    // Hunter v1 (swing + A-D, custom holdRange and jiggle)
+    auto v1Ad = av::sim::new_bot("hunter", point(-6, 0, -12));
+    v1Ad["hunterV"] = 1;
+    v1Ad["hunterFight"] = true;
+    v1Ad["hunterHold"] = 14;
+    v1Ad["hunterJiggle"] = 1.25;
+    v1Ad["hunterPose"] = "jump";
+
+    // Hunter v1 (run in)
+    auto v1Rush = av::sim::new_bot("hunter", point(0, 0, -16));
+    v1Rush["hunterV"] = 1;
+    v1Rush["hunterFight"] = "rush";
+
+    // Hunter v2 with custom dots, vias, moves, after, fights, chaos
+    auto v2 = av::sim::new_bot("hunter", point(4, 0, -14));
+    v2["hunterDots"] = {{{"x", 1.5}, {"z", -2.0}}, {{"x", -1.5}, {"z", -3.0}}};
+    v2["hunterVias"] = {{{"x", 3.0}, {"z", -8.0}}};
+    v2["hunterMoves"] = {"wide", "jump"};
+    v2["hunterAfter"] = {"repeek", "push"};
+    v2["hunterFights"] = {"ad", "crouch"};
+    v2["hunterChaos"] = 35;
+
+    drill["items"].push_back(v1Peek);
+    drill["items"].push_back(v1Ad);
+    drill["items"].push_back(v1Rush);
+    drill["items"].push_back(v2);
+
+    const auto exported = av::sim::export_scenario(drill);
+    const auto reparsed = av::sim::parse_drill(exported, "s11b-hunter-roundtrip.json");
+    const auto docJson = av::sim::to_json(reparsed.doc);
+    const auto reparsed2 = av::sim::parse_scene_doc(docJson, "s11b-hunter-reparse");
+    REQUIRE(reparsed2.actors.size() == 4);
+
+    auto getReplay = [](const av::sim::SceneActor& actor) {
+        const av::sim::ReplayBehavior* out = nullptr;
+        for (const auto& b : actor.behaviors) {
+            if (const auto* r = b.as<av::sim::ReplayBehavior>()) {
+                out = r;
+            }
+        }
+        return out;
+    };
+
+    const auto* rPeek = getReplay(reparsed2.actors[0]);
+    REQUIRE(rPeek != nullptr);
+    CHECK(rPeek->live == 2);
+    CHECK_FALSE(rPeek->hv.has_value());
+    CHECK(rPeek->fight == 2);
+    CHECK(rPeek->jigglePeek == "jiggle");
+    CHECK(rPeek->pose == "crouch");
+    REQUIRE(rPeek->stopAt.has_value());
+    CHECK(rPeek->stopAt->x == doctest::Approx(2.5));
+    CHECK(rPeek->stopAt->z == doctest::Approx(-3.5));
+    REQUIRE(rPeek->peekA.has_value());
+    REQUIRE(rPeek->peekB.has_value());
+
+    const auto* rRush = getReplay(reparsed2.actors[2]);
+    REQUIRE(rRush != nullptr);
+    CHECK(rRush->fight == 3);
+    CHECK(rRush->leakRange == doctest::Approx(1.3));
+    CHECK(rRush->closeRange == doctest::Approx(0.9));
+
+    const auto* rV2 = getReplay(reparsed2.actors[3]);
+    REQUIRE(rV2 != nullptr);
+    CHECK(rV2->live == 2);
+    CHECK(rV2->hv == 2);
+    CHECK(rV2->dots.size() == 2);
+    CHECK(rV2->vias.size() == 1);
+    CHECK(rV2->moves == std::vector<std::string>{"wide", "jump"});
+    CHECK(rV2->after == std::vector<std::string>{"repeek", "push"});
+    CHECK(rV2->fights == std::vector<std::string>{"ad", "crouch"});
+    CHECK(rV2->chaos == doctest::Approx(0.35));
+
+    // Creator import recovers both v1 and v2 Hunters faithfully.
+    const auto imported = av::sim::import_drill(reparsed);
+    REQUIRE(imported.at("items").size() == 4);
+    const auto& impPeek = imported["items"][0];
+    CHECK(impPeek.at("move") == "hunter");
+    CHECK(impPeek.at("hunterV") == 1);
+    CHECK(impPeek.at("hunterFight") == "peek");
+    CHECK(impPeek.at("hunterJiggle2") == "jiggle");
+    CHECK(impPeek.at("hunterPose") == "crouch");
+    CHECK(impPeek.at("hunterStop").at("x") == doctest::Approx(2.5));
+    CHECK(impPeek.at("hunterLine").is_object());
+
+    const auto& impAd = imported["items"][1];
+    CHECK(impAd.at("hunterV") == 1);
+    CHECK(impAd.at("hunterFight") == true);
+    CHECK(impAd.at("hunterHold") == doctest::Approx(14.0));
+    CHECK(impAd.at("hunterJiggle") == doctest::Approx(1.25));
+    CHECK(impAd.at("hunterPose") == "jump");
+
+    const auto& impRush = imported["items"][2];
+    CHECK(impRush.at("hunterFight") == "rush");
+
+    const auto& impV2 = imported["items"][3];
+    CHECK(impV2.at("move") == "hunter");
+    CHECK(impV2.at("hunterV") == 2);
+    CHECK(impV2.at("hunterDots").size() == 2);
+    CHECK(impV2.at("hunterVias").size() == 1);
+    CHECK(impV2.at("hunterMoves") == nlohmann::json::array({"wide", "jump"}));
+    CHECK(impV2.at("hunterAfter") == nlohmann::json::array({"repeek", "push"}));
+    CHECK(impV2.at("hunterFights") == nlohmann::json::array({"ad", "crouch"}));
+    CHECK(impV2.at("hunterChaos") == 35);
+
+    // to_hunter2 preserves v1 stop spot and fight style.
+    StudioDrill switched = v1Peek;
+    av::sim::to_hunter2(switched);
+    CHECK(av::sim::is_hunter2(switched));
+    CHECK(switched.at("hunterDots").size() == 1);
+    CHECK(switched.at("hunterDots")[0].at("x") == doctest::Approx(2.5));
+    CHECK(switched.at("hunterMoves") == nlohmann::json::array({"jiggle"}));
+    CHECK(switched.at("hunterAfter") == nlohmann::json::array({"hold"}));
+    CHECK(switched.at("hunterFights") == nlohmann::json::array({"crouch"}));
+
+    // Walk grid compile + packWalk + unpackWalk + walkFloor on a two-level sloped map.
+    StudioDrill mapDrill = av::sim::new_drill("canyon");
+    mapDrill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 4.0}, {"facing", 0.0}};
+    auto mapHunter = av::sim::new_bot("hunter", point(0, 0, -4));
+    mapDrill["items"].push_back(mapHunter);
+    av::sim::StudioLevels levels;
+    levels.at = [](double x, double z) -> std::vector<double> {
+        // Sloped ramp from z = 4 (y = 0) down to z = -4 (y = -0.8), blocked outside |x| > 5 or |z| > 8.
+        if (std::abs(x) > 5.0 || std::abs(z) > 8.0) {
+            return {};
+        }
+        // Gap simulating a waist/chest wall segment around (0, 0).
+        if (std::abs(x) < 1.0 && std::abs(z) < 0.6) {
+            return {};
+        }
+        return {std::round((z - 4.0) * 0.1 * 100.0) / 100.0};
+    };
+    const auto grid = av::sim::hunter_map_grid(mapDrill, mapHunter, levels);
+    REQUIRE(grid.has_value());
+    CHECK(grid->cells > 20);
+    const auto packed = av::sim::pack_walk(*grid);
+    const auto unpacked = av::sim::unpack_walk(packed);
+    CHECK(unpacked.w == grid->w);
+    CHECK(unpacked.h == grid->h);
+    const auto floorStart = av::sim::walk_floor(unpacked, 0.0, 3.0);
+    REQUIRE(floorStart.has_value());
+    CHECK(*floorStart == doctest::Approx(-0.1).epsilon(0.05));
+    CHECK_FALSE(av::sim::walk_floor(unpacked, 0.0, 0.0).has_value());
+
+    const auto compiledWalk = av::sim::compile(mapDrill, 1, {}, levels);
+    const auto* rMap = getReplay(compiledWalk.doc.actors[0]);
+    REQUIRE(rMap != nullptr);
+    REQUIRE(rMap->walk.has_value());
+    REQUIRE(rMap->gridKey.has_value());
+    CHECK(rMap->gridKey->find(":w") != std::string::npos);
 }

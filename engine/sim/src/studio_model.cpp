@@ -55,6 +55,9 @@ std::string move_short(std::string_view move)
     if (move == "mirror") {
         return "Mirror";
     }
+    if (move == "hunter") {
+        return "Hunter";
+    }
     return "Bot";
 }
 
@@ -273,7 +276,21 @@ StudioDrill new_bot(std::string_view move, const ScenePoint& at)
         {"mirrorSide", "same"},
         {"mirrorDepth", "toward"},
         {"mirrorDelay", 0},
-        {"mirrorReach", 1}};
+        {"mirrorReach", 1},
+        {"hunterHold", 10},
+        {"hunterJiggle", 0},
+        {"hunterFight", "peek"},
+        {"hunterPeek", 5},
+        {"hunterLine", nullptr},
+        {"hunterPose", "stand"},
+        {"hunterJiggle2", "none"},
+        {"hunterStop", nullptr},
+        {"hunterDots", json::array()},
+        {"hunterVias", json::array()},
+        {"hunterMoves", json::array({"wide", "jiggle", "delay"})},
+        {"hunterAfter", json::array({"hold", "repeek"})},
+        {"hunterFights", json::array({"stand", "ad"})},
+        {"hunterChaos", 50}};
     if (move == "peek") {
         bot["route"] = json::array({json{{"x", at.x - 2}, {"y", at.y}, {"z", at.z}, {"wait", 0}},
             json{{"x", at.x}, {"y", at.y}, {"z", at.z}, {"wait", 1.2}}});
@@ -292,6 +309,10 @@ StudioDrill new_bot(std::string_view move, const ScenePoint& at)
     }
     if (move == "copycat") {
         bot["shoots"] = "gold";
+    }
+    if (move == "hunter") {
+        bot["shoots"] = "gold";
+        bot["hunterV"] = 2;
     }
     return bot;
 }
@@ -408,8 +429,11 @@ void normalize(StudioDrill& drill)
         "peekWidth", "peekFacing", "speedScale", "form", "dotSize", "dotHeight", "wall",
         "coverWait", "flash", "unpredictable", "hitSlow", "jump", "jumpHeight", "jumpMin",
         "jumpMax", "crouchRandom", "crouchStill", "crouchMin", "crouchMax", "crouchGapMin",
-        "crouchGapMax", "track", "playback", "replaySpeed", "mirror", "randomStart", "fireWhen",
-        "trigger", "mirrorSide", "mirrorDepth", "mirrorDelay", "mirrorReach"};
+        "crouchMax", "crouchGapMin", "crouchGapMax", "track", "playback", "replaySpeed", "mirror",
+        "randomStart", "fireWhen", "trigger", "mirrorSide", "mirrorDepth", "mirrorDelay",
+        "mirrorReach", "hunterHold", "hunterJiggle", "hunterFight", "hunterPeek", "hunterLine",
+        "hunterPose", "hunterJiggle2", "hunterStop", "hunterDots", "hunterVias", "hunterMoves",
+        "hunterAfter", "hunterFights", "hunterChaos"};
     for (auto& item : drill["items"]) {
         if (studio_detail::text(item, "kind") != "bot") {
             continue;
@@ -487,6 +511,72 @@ std::string item_name(const StudioDrill& drill, const StudioDrill& item)
 bool is_dot(const StudioDrill& bot)
 {
     return studio_detail::text(bot, "form") == "dot";
+}
+
+bool is_hunter2(const StudioDrill& bot)
+{
+    if (!bot.is_object() || studio_detail::text(bot, "move") != "hunter") {
+        return false;
+    }
+    const auto it = bot.find("hunterV");
+    return it != bot.end() && it->is_number() && it->get<int>() == 2;
+}
+
+void to_hunter2(StudioDrill& bot)
+{
+    if (!bot.is_object()) {
+        return;
+    }
+    const auto fit = bot.find("hunterFight");
+    const bool fight_bool = fit != bot.end() && fit->is_boolean() && fit->get<bool>();
+    const std::string fight_str = fit != bot.end() && fit->is_string()
+        ? fit->get<std::string>()
+        : std::string{};
+    const std::string jiggle2 = studio_detail::text(bot, "hunterJiggle2", "none");
+    const std::string pose = studio_detail::text(bot, "hunterPose", "stand");
+
+    json dots = json::array();
+    if (const auto stop_it = bot.find("hunterStop");
+        stop_it != bot.end() && stop_it->is_object()) {
+        const auto x_it = stop_it->find("x");
+        const auto z_it = stop_it->find("z");
+        if (x_it != stop_it->end() && x_it->is_number() && std::isfinite(x_it->get<double>())
+            && z_it != stop_it->end() && z_it->is_number() && std::isfinite(z_it->get<double>())) {
+            dots.push_back(json{{"x", x_it->get<double>()}, {"z", z_it->get<double>()}});
+        }
+    }
+
+    json moves = json::array({"hold"});
+    if (fight_str == "peek") {
+        if (jiggle2 == "jiggle") {
+            moves = json::array({"jiggle"});
+        } else if (jiggle2 == "random") {
+            moves = json::array({"wide", "jiggle"});
+        } else {
+            moves = json::array({"wide"});
+        }
+    }
+
+    json after = fight_str == "rush" ? json::array({"push"}) : json::array({"hold"});
+
+    json fights = json::array({"stand"});
+    if (fight_bool) {
+        fights = json::array({"ad"});
+    } else if (pose == "crouch") {
+        fights = json::array({"crouch"});
+    } else if (pose == "jump") {
+        fights = json::array({"jump"});
+    } else if (pose == "random") {
+        fights = json::array({"crouch", "jump"});
+    }
+
+    bot["hunterV"] = 2;
+    bot["hunterDots"] = std::move(dots);
+    bot["hunterVias"] = json::array();
+    bot["hunterMoves"] = std::move(moves);
+    bot["hunterAfter"] = std::move(after);
+    bot["hunterFights"] = std::move(fights);
+    bot["hunterChaos"] = 50;
 }
 
 } // namespace av::sim
