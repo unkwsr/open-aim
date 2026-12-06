@@ -143,3 +143,22 @@ Acceptance: build passes, new tests pass, `render_agent_tests` passes with both 
 5. Tests for the data side (hours played math, tweak storage round trip, drill list per tab). Captures: lobby, map picker and Stats at 1920x1080 through the existing offscreen screen capture path (grep `--shot` and `screen` in `apps/client/main.cpp`), inspected by you before reporting.
 
 Acceptance: build passes, new tests pass, the three captures exist and show the screens, starting a drill from the lobby plays it.
+
+## S21: first person weapon placement
+
+Ryan reports the first person gun sits wrong, for example the Bandit hip capture draws too low (`aimval.exe --shot ascent 0 --viewmodel bandit --state idle`). Find out which weapons and states are affected and why, then fix it at the cause.
+
+1. Get ground truth from upstream at 91eb5be. Upstream renders the viewmodel in the browser (`app/site/aim-viewmodel/`, `app/site/aim-ads/graph-runtime.mjs`, the bundle code that places the viewmodel camera and parents the gun to the hand bone). Capture upstream frames for the same weapon, state, FOV and resolution with the existing headless browser setup under `tools/trace/` (record.mjs launches the upstream site), and AimVal frames through `--shot`. Compare side by side for at least Bandit, Classic, Sheriff, Ghost, Vandal, Phantom, Operator, Warden and the knife, idle, ADS and fire.
+2. Trace AimVal's chain: viewmodel camera FOV and projection, the per weapon offset and the hand or weapon socket the gun is parented to (`engine/render/viewmodel/`, fpgraph, the importer that writes `content/viewmodels/<id>.pack`), aspect handling. State the exact cause with a check that rules out the alternatives (for example dump the gun root world matrix in both and compare).
+3. Fix the cause, not per weapon nudges, unless upstream itself uses per weapon offsets. Add a regression test on the computed transform for the affected weapons.
+4. Captures before and after for every weapon above, upstream next to AimVal, inspected by you.
+
+Branch from `origin/sync/1.5.0` (Bandit and Warden only exist there). Say in the report whether the same bug shows on `main` for the 1.4.3 guns, so the lead can carry the fix to main.
+
+Acceptance: build passes, the regression test passes, `ctest --preset dev-fast` no worse than before, captures match upstream placement.
+
+## S14: older parity rows
+
+Six rows open since 1.4.3: melee inspect, bullet tracers, the shooting error graph, angle aids, video settings and Collection sights. For each, find the upstream behavior at 91eb5be (grep the bundle and `app/`, and `docs/parity/` for the existing row) and what AimVal has today. Port what is missing, one commit per row, each with a test on the logic side and a port comment citing the upstream file. UI follows upstream layout and labels with AimVal theme tokens and Ryan's UI rules (no em or en dash, no label above a title, no helper sentence under a title, no hardcoded colors); list dropped upstream elements. Update the parity ledger rows. If a row is much bigger than the others, finish the rest and report it as open with what it needs.
+
+Acceptance: build passes, new tests pass, `ctest --preset dev-fast` no worse than before, captures of each visible change through the offscreen path, inspected by you.
