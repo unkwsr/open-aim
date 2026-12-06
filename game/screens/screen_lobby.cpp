@@ -960,26 +960,19 @@ void PlayerScreens::update_lobby()
     auto* stats_el = document_->GetElementById("ml-stats");
     toggle_hidden(stats_el, !lobby_stats_open_);
     if (lobby_stats_open_) {
-        std::vector<av::sim::DrillHistory::RunSummary> runs;
+        // port: app/match-lobby.js runsOf and stats @91eb5be: every run oldest first, the chart
+        // shows the last 20 and Best is taken over all runs.
+        std::vector<av::sim::DrillHistory::RunSummary> all_runs;
         try {
             av::sim::DrillHistory history(menus_.settings_.profile_directory);
-            runs = history.drill_runs(entry.code, 20);
-            std::reverse(runs.begin(), runs.end()); // Oldest -> Latest left to right
+            all_runs = history.drill_runs(entry.code, 100000); // oldest to latest
         } catch (const std::exception&) {
         }
-        if (runs.empty() && Menus::lobby_capture_view() == "lobby-stats") {
-            const std::array<double, 8> scores{1340, 1480, 1610, 1520, 1740, 1810, 1765, 1920};
-            for (std::size_t i = 0; i < scores.size(); ++i) {
-                runs.push_back({
-                    static_cast<std::int64_t>(i + 1), entry.code, "gold", scores[i],
-                    38.0 - static_cast<double>(i),
-                    std::format("2026-12-0{}T12:00:00Z", i + 1)
-                });
-            }
-        }
+        const std::size_t shown_runs = std::min<std::size_t>(20, all_runs.size());
+        const std::vector<av::sim::DrillHistory::RunSummary> runs(
+            all_runs.end() - static_cast<std::ptrdiff_t>(shown_runs), all_runs.end());
         std::string stats_rml;
-        const std::size_t shown_runs = std::min<std::size_t>(20, runs.size());
-        const std::string sub = build_runs_summary_sub(shown_runs, runs.size(), played_s, &entry);
+        const std::string sub = build_runs_summary_sub(shown_runs, all_runs.size(), played_s, &entry);
         stats_rml += std::format(
             "<div class='ml-stats-head'>"
             "<div class='ml-stats-title-wrap'>"
@@ -992,8 +985,8 @@ void PlayerScreens::update_lobby()
 
         if (!runs.empty()) {
             const bool timed = entry.timeBased;
-            double best = timed ? runs.front().time : runs.front().score;
-            for (const auto& r : runs) {
+            double best = timed ? all_runs.front().time : all_runs.front().score;
+            for (const auto& r : all_runs) {
                 const double v = timed ? r.time : r.score;
                 best = timed ? std::min(best, v) : std::max(best, v);
             }
@@ -1028,8 +1021,6 @@ void PlayerScreens::update_lobby()
                     markup(date));
             }
             stats_rml += "</div>";
-        } else {
-            stats_rml += "<div class='ml-empty es-muted'>Complete a round to chart your runs here.</div>";
         }
         set_text(document_, "ml-stats-pan", stats_rml);
     }
