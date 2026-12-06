@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace av::sight {
 
@@ -323,6 +324,87 @@ struct Fold {
         return 0.f;
     }
     return std::min(1.f, std::max(0.f, seconds - open_at) / .25f);
+}
+
+// The device pack carries every file a routed sight needs beside the viewmodel packs, so a
+// release build shows the device without the upstream folder (content/sights/<id>.pack).
+struct DevicePack {
+    std::string id;
+    std::vector<std::string> files;
+};
+
+[[nodiscard]] inline std::string pack_id(const Route& route)
+{
+    auto name = route.manifest;
+    if (const auto slash = name.find_last_of('/'); slash != std::string::npos) {
+        name.erase(0, slash + 1);
+    }
+    return route.variant.empty() ? name : name + "-" + route.variant;
+}
+
+[[nodiscard]] inline std::vector<std::string> pack_files(const Route& route)
+{
+    std::vector<std::string> files;
+    if (route.manifest.empty()) {
+        return files;
+    }
+    files.push_back(route.manifest + ".json");
+    files.push_back(route.binary);
+    for (const auto* texture : {&route.body_texture, &route.normal_texture,
+                                &route.orm_texture, &route.emissive_texture,
+                                &route.reticle_texture}) {
+        if (!texture->empty()) {
+            files.push_back(*texture);
+        }
+    }
+    return files;
+}
+
+// Every device a skin can route to, in the order gaia-runtime.mjs loadSkinReflex checks them.
+// Duplicate packs (the shared red dot serves several guns) are kept once.
+[[nodiscard]] inline std::vector<DevicePack> device_packs()
+{
+    struct Skin {
+        std::string_view stem;
+        std::string_view skin;
+    };
+    constexpr Skin skins[] = {
+        {"ares", ""}, {"odin", ""}, {"spectre", ""}, {"stinger", ""}, {"bulldog", ""},
+        {"viewmodel", "gaia-vandal-orange"},
+        {"viewmodel", "gaia-vandal-white"},
+        {"viewmodel", "gaia-vandal-blue"},
+        {"viewmodel", "prime-vandal"},
+        {"viewmodel", "prime-vandal-orange"},
+        {"viewmodel", "prime-vandal-blue"},
+        {"viewmodel", "prime-vandal-yellow"},
+        {"viewmodel", "kuronami-vandal-standard"},
+        {"viewmodel", "kuronami-vandal-black-red"},
+        {"viewmodel", "primordium-vandal"},
+        {"viewmodel", "primordium-vandal-cobalt"},
+        {"viewmodel", "rogue-vandal"},
+        {"viewmodel", "rogue-vandal-white"},
+        {"viewmodel", "evori-vandal-pink"},
+        {"phantom", "oni-phantom"},
+        {"viewmodel", "champions-vandal"},
+        {"viewmodel", "champions-vandal-mvp"},
+    };
+    std::vector<DevicePack> packs;
+    for (const auto& entry : skins) {
+        const auto device_route = route(entry.stem, entry.skin, "", true);
+        if (device_route.device == Device::none) {
+            continue;
+        }
+        DevicePack pack{pack_id(device_route), pack_files(device_route)};
+        if (pack.id.empty() || pack.files.empty()) {
+            continue;
+        }
+        if (std::ranges::none_of(packs, [&](const DevicePack& known) {
+                return known.id == pack.id;
+            })) {
+            packs.push_back(std::move(pack));
+        }
+    }
+    return packs;
 }
 
 } // namespace av::sight

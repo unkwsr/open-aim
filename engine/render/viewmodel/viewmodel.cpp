@@ -24,8 +24,10 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -823,6 +825,9 @@ struct SightData {
     std::string socket_name;
     int socket{-1};
     unsigned vertices{};
+    glm::vec3 bind_min{};
+    glm::vec3 bind_max{};
+    glm::vec3 glow_center{};
     float montage_open{};
     float montage_close{};
     std::optional<SightTrack> open;
@@ -837,7 +842,7 @@ struct SightData {
     Mesh reticle;
 };
 
-ViewTexture sight_view(ID3D11Device* gpu, const FileLayers& layers, const std::string& name,
+ViewTexture sight_view(ID3D11Device* gpu, const assets::Pack* source, const std::string& name,
                        bool color)
 {
     if (name.empty()) {
@@ -847,15 +852,13 @@ ViewTexture sight_view(ID3D11Device* gpu, const FileLayers& layers, const std::s
         solid.mips.push_back({1, 1, {255, 255, 255, 255}});
         return upload(gpu, solid, color, false);
     }
-    const auto file = layers.resolve(name);
-    if (!file) {
-        throw std::runtime_error("Missing sight texture " + name);
+    if (source) {
+        const auto found = std::ranges::find(source->images, name, &assets::PackedImage::name);
+        if (found != source->images.end()) {
+            return upload(gpu, found->texture, color, false);
+        }
     }
-    const auto bytes = assets::read_asset_bytes(*file);
-    return upload(gpu, assets::decode_image(bytes, file->filename().string(),
-                                            color ? assets::ImageUsage::color
-                                                  : assets::ImageUsage::linear),
-                  color, false);
+    throw std::runtime_error("Missing packed sight texture " + name);
 }
 
 // Builds the device mesh from the manifest's own vertex layout (one bone per vertex, float
@@ -938,23 +941,26 @@ Mesh sight_reticle(ID3D11Device* gpu, const json& data, int lens, const Material
     return mesh;
 }
 
-// Loads a routed sight device from the shared layer stack (upstream, or a pack that carries it).
+// Loads a routed sight device from its packed device files (content/sights/<id>.pack).
 std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
-                                    const FileLayers& layers, av::sight::Route route)
-{    std::vector<std::byte> json_bytes;
+                                    const assets::Pack* sight_pack, av::sight::Route route)
+{
+    std::vector<std::byte> json_bytes;
     std::vector<std::byte> bin_bytes;
     const auto read = [&](const std::string& name, std::vector<std::byte>& out) {
-        const auto packed = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
-        if (packed != pack.blobs.end()) {
-            out = packed->bytes;
+        if (sight_pack) {
+            const auto packed = std::ranges::find(sight_pack->blobs, name, &assets::PackedBlob::name);
+            if (packed != sight_pack->blobs.end()) {
+                out = packed->bytes;
+                return true;
+            }
+        }
+        const auto local = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+        if (local != pack.blobs.end()) {
+            out = local->bytes;
             return true;
         }
-        const auto file = layers.resolve(name);
-        if (!file) {
-            return false;
-        }
-        out = assets::read_asset_bytes(*file);
-        return true;
+        return false;
     };
     if (!read(route.manifest + ".json", json_bytes) || !read(route.binary, bin_bytes)) {
         return std::nullopt;
@@ -970,6 +976,52 @@ std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
         throw std::runtime_error("Sight manifest has no socket bone");
     }
     sight.vertices = static_cast<unsigned>(device.at("vertices").get<std::size_t>());
+    {
+        const auto start = device.at("offsets").at("pos").get<std::size_t>();
+        const auto bytes = static_cast<std::size_t>(sight.vertices) * sizeof(glm::vec3);
+        if (start > bin_bytes.size() || bytes > bin_bytes.size() - start) {
+            throw std::runtime_error("Invalid sight position range");
+        }
+        sight.bind_min = glm::vec3{std::numeric_limits<float>::max()};
+        sight.bind_max = glm::vec3{std::numeric_limits<float>::lowest()};
+        std::vector<glm::vec3> positions(sight.vertices);
+        for (unsigned i = 0; i < sight.vertices; ++i) {
+            glm::vec3 p{};
+            std::memcpy(&p, bin_bytes.data() + start + static_cast<std::size_t>(i) * sizeof(glm::vec3),
+                        sizeof(glm::vec3));
+            positions[i] = p;
+            sight.bind_min = glm::min(sight.bind_min, p);
+            sight.bind_max = glm::max(sight.bind_max, p);
+        }
+        sight.glow_center = (sight.bind_min + sight.bind_max) * .5f;
+        const auto index_offset = device.at("offsets").at("idx").get<std::size_t>();
+        const auto index_count = device.at("indices").get<std::size_t>();
+        if (index_offset <= bin_bytes.size() && index_count <= bin_bytes.size() - index_offset &&
+            index_count % sizeof(std::uint16_t) == 0) {
+            std::vector<std::uint16_t> indices(index_count / sizeof(std::uint16_t));
+            std::memcpy(indices.data(), bin_bytes.data() + index_offset, index_count);
+            for (const auto& group : device.at("groups")) {
+                const auto role = group.value("role", group.value("material", std::string{"body"}));
+                if (role != "tritium" && role != "emissive") {
+                    continue;
+                }
+                const auto first = group.at("start").get<std::size_t>();
+                const auto count = group.at("count").get<std::size_t>();
+                glm::vec3 sum{};
+                std::size_t used = 0;
+                for (std::size_t k = first; k < first + count && k < indices.size(); ++k) {
+                    if (indices[k] < positions.size()) {
+                        sum += positions[indices[k]];
+                        ++used;
+                    }
+                }
+                if (used) {
+                    sight.glow_center = sum / static_cast<float>(used);
+                }
+                break;
+            }
+        }
+    }
     const auto montages = data.value("montages", json::object());
     sight.montage_open = montages.value("open", json::object()).value("duration", 0.f);
     sight.montage_close = montages.value("close", json::object()).value("duration", 0.f);
@@ -1005,14 +1057,14 @@ std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
     // Materials. The shared red dot embeds its body map in the device binary; skin rigs carry
     // per variant maps beside the manifest.
     sight.views.reserve(8);
-    const auto white = sight_view(gpu, layers, {}, false);
+    const auto white = sight_view(gpu, sight_pack, {}, false);
     sight.views.push_back(white);
     auto color_view = white;
     auto normal_view = white;
     auto orm_view = white;
     auto emissive_view = white;
     if (!sight.route.body_texture.empty()) {
-        color_view = sight_view(gpu, layers, sight.route.body_texture, true);
+        color_view = sight_view(gpu, sight_pack, sight.route.body_texture, true);
         sight.views.push_back(color_view);
     } else if (device.contains("texture")) {
         const auto& spec = device.at("texture");
@@ -1029,15 +1081,15 @@ std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
         color_view = sight.views.back();
     }
     if (!sight.route.orm_texture.empty()) {
-        orm_view = sight_view(gpu, layers, sight.route.orm_texture, false);
+        orm_view = sight_view(gpu, sight_pack, sight.route.orm_texture, false);
         sight.views.push_back(orm_view);
     }
     if (!sight.route.normal_texture.empty()) {
-        normal_view = sight_view(gpu, layers, sight.route.normal_texture, false);
+        normal_view = sight_view(gpu, sight_pack, sight.route.normal_texture, false);
         sight.views.push_back(normal_view);
     }
     if (!sight.route.emissive_texture.empty()) {
-        emissive_view = sight_view(gpu, layers, sight.route.emissive_texture, true);
+        emissive_view = sight_view(gpu, sight_pack, sight.route.emissive_texture, true);
         sight.views.push_back(emissive_view);
     }
     const auto bind_views = [&](Material& material, const ViewTexture& color,
@@ -1105,7 +1157,7 @@ std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
         sight.glow = sight_mesh(gpu, device, bin_bytes, glow_groups);
     }
     if (!sight.route.reticle_texture.empty() && data.contains("reticle")) {
-        ViewTexture reticle = sight_view(gpu, layers, sight.route.reticle_texture, true);
+        ViewTexture reticle = sight_view(gpu, sight_pack, sight.route.reticle_texture, true);
         sight.views.push_back(reticle);
         Material material = glow;
         material.emissive = {sight.reticle_color.x, sight.reticle_color.y,
@@ -1122,6 +1174,18 @@ std::optional<SightData> load_sight(ID3D11Device* gpu, const assets::Pack& pack,
         }
     }
     return sight;
+}
+
+// Dev aid: AIMVAL_SIGHT_DIAG=<path> records the loaded device, its bones and its projected
+// bounds so a missing sight in a capture can be diagnosed from numbers instead of pixels.
+void sight_diag(std::string_view line)
+{
+    const auto* path = std::getenv("AIMVAL_SIGHT_DIAG");
+    if (!path || !*path) {
+        return;
+    }
+    std::ofstream file(path, std::ios::app);
+    file << line << '\n';
 }
 
 const char* sight_device_name(av::sight::Device device)
@@ -1390,7 +1454,26 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             gun_spec.value("texture", std::string{}), graph.has_value());
         if (sight_route.device != av::sight::Device::none) {
             try {
-                sight = load_sight(gpu, pack, layers, sight_route);
+                // The device files live in their own pack beside the viewmodel packs
+                // (content/sights/<device>.pack), like the KAY/O arms pack.
+                const auto sight_pack_name = av::sight::pack_id(sight_route) + ".pack";
+                std::optional<assets::Pack> sight_pack;
+                for (const auto& candidate : {
+                         file.parent_path().parent_path() / "sights" / sight_pack_name,
+                         pack_root(root) / "sights" / sight_pack_name,
+                         root / "content" / "sights" / sight_pack_name,
+                         root / "content-src" / "packs" / "sights" / sight_pack_name,
+                         root / "content-src" / "sights" / sight_pack_name}) {
+                    std::error_code error;
+                    if (std::filesystem::is_regular_file(candidate, error)) {
+                        sight_pack = assets::read_pack(candidate);
+                        break;
+                    }
+                }
+                if (!sight_pack) {
+                    av::log(LogLevel::warning, "Sight pack missing: " + sight_pack_name);
+                }
+                sight = load_sight(gpu, pack, sight_pack ? &*sight_pack : nullptr, sight_route);
                 if (sight) {
                     sight->socket = gun.index(sight->socket_name);
                     if (sight->socket < 0) {
@@ -1402,6 +1485,28 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             } catch (const std::exception& exception) {
                 av::log(LogLevel::warning, std::string("Sight unavailable: ") + exception.what());
             }
+            std::ostringstream diag;
+            diag << "load id=" << id << " weapon=" << weapon << " skin=" << skin
+                 << " device=" << sight_device_name(sight_route.device)
+                 << " manifest=" << sight_route.manifest << " visible="
+                 << sight_route.mesh_visible;
+            if (sight) {
+                diag << " socket=" << sight->socket_name << " socket_index=" << sight->socket
+                     << " bones=" << sight->rig.bind.size() << " verts=" << sight->vertices
+                     << " bind_min=" << sight->bind_min.x << ',' << sight->bind_min.y << ','
+                     << sight->bind_min.z << " bind_max=" << sight->bind_max.x << ','
+                     << sight->bind_max.y << ',' << sight->bind_max.z
+                     << " body_groups=" << sight->body.groups.size()
+                     << " glow_groups=" << sight->glow.groups.size()
+                     << " open_pose=" << (sight->open_pose ? 1 : 0)
+                     << " tracks=" << (sight->open ? static_cast<int>(sight->open->bones.size()) : -1)
+                     << ',' << (sight->idle ? static_cast<int>(sight->idle->bones.size()) : -1)
+                     << ',' << (sight->close ? static_cast<int>(sight->close->bones.size()) : -1)
+                     << " montages=" << sight->montage_open << ',' << sight->montage_close;
+            } else {
+                diag << " sight=null";
+            }
+            sight_diag(diag.str());
         }
     }
     auto equip = animation_pack(pack, layers, stem + ".equip");
@@ -1955,9 +2060,60 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const glm::mat4 device_mount = gun_mount *
             gw[static_cast<std::size_t>(sight->socket)] *
             glm::translate(glm::mat4{1}, {0.f, 0.f, sight->route.mount_z});
+        const glm::mat4& device_world = device_mount;
+        if (std::getenv("AIMVAL_SIGHT_DIAG") && *std::getenv("AIMVAL_SIGHT_DIAG")) {
+            glm::vec3 ndc_min{std::numeric_limits<float>::max()};
+            glm::vec3 ndc_max{std::numeric_limits<float>::lowest()};
+            float min_w = std::numeric_limits<float>::max();
+            for (int corner = 0; corner < 8; ++corner) {
+                const glm::vec3 local{(corner & 1) ? sight->bind_max.x : sight->bind_min.x,
+                                      (corner & 2) ? sight->bind_max.y : sight->bind_min.y,
+                                      (corner & 4) ? sight->bind_max.z : sight->bind_min.z};
+                const auto clip = cb.projection * device_world * glm::vec4{local, 1.f};
+                min_w = std::min(min_w, clip.w);
+                const auto ndc = glm::vec3{clip} / (clip.w == 0.f ? 1.f : clip.w);
+                ndc_min = glm::min(ndc_min, ndc);
+                ndc_max = glm::max(ndc_max, ndc);
+            }
+            std::ostringstream diag;
+            diag << "draw device=" << sight_device_name(sight->route.device)
+                 << " open=" << pose.sight_open << " mount_z=" << sight->route.mount_z
+                 << " socket_world=" << (gun_mount * gw[static_cast<std::size_t>(sight->socket)])[3].x
+                 << ',' << (gun_mount * gw[static_cast<std::size_t>(sight->socket)])[3].y
+                 << ',' << (gun_mount * gw[static_cast<std::size_t>(sight->socket)])[3].z
+                 << " root_world=" << device_mount[3].x << ',' << device_mount[3].y << ','
+                 << device_mount[3].z << " ndc_min=" << ndc_min.x << ',' << ndc_min.y << ','
+                 << ndc_min.z << " ndc_max=" << ndc_max.x << ',' << ndc_max.y << ','
+                 << ndc_max.z << " min_w=" << min_w;
+            if (!pose.sw.empty()) {
+                const auto lens = sight->rig.index("Lens");
+                diag << " seconds=" << input.seconds << " bind0=" << pose.sw[0][3].x << ','
+                     << pose.sw[0][3].y << ',' << pose.sw[0][3].z;
+                if (lens >= 0) {
+                    diag << " lens=" << pose.sw[static_cast<std::size_t>(lens)][3].x << ','
+                         << pose.sw[static_cast<std::size_t>(lens)][3].y << ','
+                         << pose.sw[static_cast<std::size_t>(lens)][3].z;
+                    const auto clip = cb.projection * device_world *
+                        pose.sw[static_cast<std::size_t>(lens)][3];
+                    if (std::abs(clip.w) > 1e-6f) {
+                        diag << " lens_ndc=" << clip.x / clip.w << ',' << clip.y / clip.w
+                             << ',' << clip.z / clip.w;
+                    }
+                }
+                const auto wing = device_world * pose.sw[2] * sight->rig.inverse[2];
+                diag << " wing_x=" << wing[0][0] << ',' << wing[0][1] << ',' << wing[0][2];
+                const auto glow_clip = cb.projection * device_world *
+                    glm::vec4{sight->glow_center, 1.f};
+                if (std::abs(glow_clip.w) > 1e-6f) {
+                    diag << " glow_ndc=" << glow_clip.x / glow_clip.w << ','
+                         << glow_clip.y / glow_clip.w << ',' << glow_clip.z / glow_clip.w;
+                }
+            }
+            sight_diag(diag.str());
+        }
         const auto palette_count = std::min(pose.sw.size(), cb.palette.size());
         for (std::size_t i = 0; i < palette_count; ++i) {
-            cb.palette[i] = device_mount * pose.sw[i] * sight->rig.inverse[i];
+            cb.palette[i] = device_world * pose.sw[i] * sight->rig.inverse[i];
         }
         const auto bind_sight = [&](const Mesh& mesh) {
             const UINT stride = sizeof(Vertex);

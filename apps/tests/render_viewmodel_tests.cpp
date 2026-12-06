@@ -875,6 +875,32 @@ TEST_CASE("collection sights route by skin and gun like upstream")
           "aim-viewmodel/champions-2021-reflex");
     CHECK(route("viewmodel", "champions-vandal-mvp", "", true).binary == "aim-ads/reflex/reddot.bin");
 
+    // Every device has its own pack beside the viewmodels, named from its manifest and variant.
+    // port: app/site/aim-ads/reflex/gaia-runtime.mjs:13 (packed device files) @91eb5be
+    const auto packs = av::sight::device_packs();
+    const auto pack_id = [&](std::string_view id) {
+        return std::ranges::find(packs, id, &av::sight::DevicePack::id) != packs.end();
+    };
+    CHECK(pack_id("reddot"));
+    CHECK(pack_id("gaia-reflex-white"));
+    CHECK(pack_id("gaia-reflex-orange"));
+    CHECK(pack_id("gaia-reflex-blue"));
+    CHECK(pack_id("prime-reflex-standard"));
+    CHECK(pack_id("prime-reflex-yellow"));
+    CHECK(pack_id("kuronami-reflex-black-red"));
+    CHECK(pack_id("primordium-reflex-cobalt"));
+    CHECK(pack_id("rogue-reflex-white"));
+    CHECK(pack_id("evori-reflex-pink"));
+    CHECK(pack_id("oni-reflex"));
+    CHECK(pack_id("champions-2021-reflex"));
+    for (const auto& pack : packs) {
+        CHECK(!pack.id.empty());
+        CHECK(!pack.files.empty());
+        for (const auto& file : pack.files) {
+            CHECK(!file.empty());
+        }
+    }
+
     const auto kuronami = route("viewmodel", "kuronami-vandal-black-red", "", true);
     CHECK(kuronami.device == Device::kuronami);
     CHECK(kuronami.variant == "black-red");
@@ -955,17 +981,11 @@ TEST_CASE("collection sight device loads on the Reflex socket and opens with ADS
 {
     const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
     const auto packs = source / "content/viewmodels";
-    if (!std::filesystem::exists(packs / "ares.pack")) {
+    const auto sights = source / "content/sights";
+    if (!std::filesystem::exists(packs / "ares.pack") ||
+        !std::filesystem::exists(sights / "reddot.pack")) {
         return; // Shared content is optional in asset-free test checkouts.
     }
-    std::filesystem::path upstream = AV_UPSTREAM_DIR;
-    if (const auto* env = std::getenv("AIMVAL_UPSTREAM"); env && *env) {
-        upstream = env;
-    }
-    if (!std::filesystem::exists(upstream / "app/site/aim-ads/reflex/reddot.json")) {
-        return;
-    }
-    _putenv_s("AIMVAL_UPSTREAM", upstream.string().c_str());
 
     Microsoft::WRL::ComPtr<ID3D11Device> gpu;
     REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
@@ -1000,7 +1020,7 @@ TEST_CASE("collection sight device loads on the Reflex socket and opens with ADS
     }
     // A skin with its own rig loads that rig instead.
     if (std::filesystem::exists(packs / "gaia-vandal-white.pack") &&
-        std::filesystem::exists(upstream / "app/site/aim-viewmodel/gaia-reflex.json")) {
+        std::filesystem::exists(sights / "gaia-reflex-white.pack")) {
         av::Viewmodel gaia(gpu.Get(), packs / "gaia-vandal-white.pack", source,
                            "gaia-vandal-white");
         const auto device = gaia.sight_info();
@@ -1012,7 +1032,7 @@ TEST_CASE("collection sight device loads on the Reflex socket and opens with ADS
     }
     // Champions reuses the shared red dot geometry with its own manifest and maps.
     if (std::filesystem::exists(packs / "champions-vandal.pack") &&
-        std::filesystem::exists(upstream / "app/site/aim-viewmodel/champions-2021-reflex.json")) {
+        std::filesystem::exists(sights / "champions-2021-reflex.pack")) {
         av::Viewmodel champions(gpu.Get(), packs / "champions-vandal.pack", source,
                                 "champions-vandal");
         const auto device = champions.sight_info();
@@ -1021,4 +1041,35 @@ TEST_CASE("collection sight device loads on the Reflex socket and opens with ADS
         CHECK(device->vertices == 772);
         CHECK(device->visible);
     }
+}
+
+TEST_CASE("collection sight device resolves from its pack without the upstream folder")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto packs = source / "content/viewmodels";
+    const auto sights = source / "content/sights";
+    if (!std::filesystem::exists(packs / "gaia-vandal-white.pack") ||
+        !std::filesystem::exists(sights / "gaia-reflex-white.pack")) {
+        return;
+    }
+    // Only the packed device can answer here, the same as a release install with no upstream.
+    const auto empty = std::filesystem::temp_directory_path() / "aimval-sight-no-upstream";
+    std::error_code error;
+    std::filesystem::create_directories(empty, error);
+    const auto previous = std::getenv("AIMVAL_UPSTREAM");
+    const std::string saved = previous ? previous : "";
+    _putenv_s("AIMVAL_UPSTREAM", empty.string().c_str());
+
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    av::Viewmodel gaia(gpu.Get(), packs / "gaia-vandal-white.pack", source,
+                       "gaia-vandal-white");
+    const auto info = gaia.sight_info();
+    _putenv_s("AIMVAL_UPSTREAM", saved.c_str());
+    REQUIRE(info.has_value());
+    CHECK(info->device == "gaia");
+    CHECK(info->socket == "Reflex");
+    CHECK(info->vertices == 149);
+    CHECK(info->visible);
 }
