@@ -26,10 +26,10 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
 | S9 | Headshot effect setting and blood: S9a emitter simulation (done on sync), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | done on sync |
-| S10 | Warden and Bandit | done on sync; Duels wait on S20 |
+| S10 | Warden and Bandit | done on sync |
 | S11a | Creator Mirror bot, Leaves after, bot and dot HP 1 to 1000, shield refill | done on sync |
 | S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | done on sync; map walk grid wiring is S11c |
-| S11c | Hunter walk grid from map collision, Creator drag handles | started, GPT-6.1 Terra |
+| S11c | Hunter walk grid from map collision, Creator drag handles | Terra partial 6b808bb; GPT-6.2 Sol finishing |
 | S12 | Playlists | queued |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | started (PORT_SPECS_2026-12-06.md) |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | done on sync; vandal and phantom wait on S19 |
@@ -37,9 +37,9 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
 | S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | done on main (1.4.3 part); 1.5.0 strafe-miss-v1 still open |
 | S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | done on sync |
-| S20 | ADS camera follow, Warden and Bandit third person packs for Duels | Hydrogen hit quota, WIP d807dfe; GPT-6.1 Terra finishing |
+| S20 | ADS camera follow, Warden and Bandit third person packs for Duels | done on sync |
 | S14 | Older parity rows, split: S14a tracers, shooting error, angle aids (started, GPT-6.1 Terra); S14b video settings, melee inspect, Collection sights (queued) | first pass mapped only |
-| S21 | First person weapon placement (Bandit sits too low) | started, GPT-6.1 Terra (PORT_SPECS_2026-12-06.md) |
+| S21 | First person weapon placement (Bandit sits too low) | diagnosed (Terra); fix on GPT-6.2 Sol high |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
 
@@ -84,3 +84,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S10 (Gemini 4 Hydrogen on Agy Ryan): extractor prefers top level names when a name is ambiguous and is pinned to 91eb5be; weapon table regenerated. Warden (with ACOG scope overlay) and Bandit added to loadout, HUD and audio; captures inspected. Other table changes: Vandal and Phantom gain `adsFollowPitch` and `adsFollowYaw` 0.8 (not yet read by the camera), Tour de Force ADS transition 0.1 s. Duels leave both guns out until third person packs exist. Merged into sync/1.5.0 at 0a778bf. Follow ups are S20; S13 (Training lobby) started.
 - S11b (Gemini 4 Hydrogen on Agy Ryan): Creator Hunter v1 and v2 (scene doc, studio model, navigation, walk grid packing, fight and peek behaviors, dotColor import), Creator panel. Merged into sync/1.5.0 at 215c406 (test conflict kept both sides): 79 Creator and drill cases pass, fast suite has only the three known failures. Gap: no game call site passes map collision as `StudioLevels`, so map drill Hunters get no walk grid; Creator uses buttons instead of drag handles. Both are S11c.
 - S14 first pass (GPT-6.1 Terra high) mapped the six rows and stopped with no code; split into S14a and S14b. S20 Hydrogen stopped on quota with uncommitted work, committed as WIP d807dfe for a Terra worker. S21 (Terra xhigh): Bandit idle gun root matches upstream to 5 decimals; the first Bandit shot differs (AimVal adds a recoil offset upstream does not); other guns in progress.
+- S20 (Hydrogen WIP finished by GPT-6.1 Terra): camera recoil follow uses `adsFollowPitch` and `adsFollowYaw` while zoomed, else `followPitch` and `followYaw`, as upstream l5 (Vandal and Phantom have no zoomed fire table, so the hip table's 0.8 applies). Tour de Force ADS 0.1 s covered by a test. Warden and Bandit third person packs imported and in Duels (End: Warden, Phantom, Vandal, Operator; Early adds Bandit). Merged into sync/1.5.0 at b1801a4: 93 weapon, Duel and agent cases pass.
+- S21 diagnosis (Terra xhigh, 089b713 on port/s21, `docs/HANDOFF_S21.md`): idle placement matches upstream. In fire poses AimVal always parents the gun to WeaponGameOverride; upstream does that only with a native graph frame and otherwise uses the manifest MasterWeapon attachment, with procedural motion and burst punch on the shared rig. First Bandit shot root z -0.459 m vs upstream -0.498 m. Main has the same renderer code. Fix is on Sol. S14a and S11c moved from Terra to Sol after Terra returned no or partial code.
