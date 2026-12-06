@@ -505,3 +505,23 @@ TEST_CASE("Measured Wwise attenuation curves and directional gunfire follow the 
                              glm::vec3{0, 0, 1}).gain == doctest::Approx(1 - 10.f / 90));
     fs::remove_all(root);
 }
+
+TEST_CASE("Audio bank plays Warden and Bandit fire variants offline")
+{
+    if (!have_upstream()) {
+        return;
+    }
+    av::audio::Bank bank(test::root);
+    for (const auto* weapon : {"warden", "bandit"}) {
+        CAPTURE(weapon);
+        Mixer mixer;
+        REQUIRE_FALSE(mixer.playback_device_open());
+        mixer.volume(1);
+        for (int shot = 0; shot < 5; ++shot) {
+            REQUIRE(bank.play(mixer, av::audio::Cue::fire, weapon, "", 0));
+        }
+        std::array<float, 4096> samples{};
+        REQUIRE(mixer.render(samples));
+        CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .01f; }));
+    }
+}

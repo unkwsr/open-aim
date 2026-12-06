@@ -442,16 +442,40 @@ std::string PlayerScreens::creator_props_markup()
         goal == "clear" ? "es-red-wash" : "", order == "together" ? "es-red-wash" : "",
         order == "random" || order == "inOrder" ? "es-red-wash" : "",
         order == "waves" ? "es-red-wash" : "");
+    const auto weapon = round.value("weapon", std::string("vandal"));
+    // Upstream app/studio/drill.js:21-26 (WEAPONS) @ 91eb5be.
+    static constexpr std::pair<const char*, const char*> creator_weapons[]{
+        {"classic", "Classic"}, {"shorty", "Shorty"}, {"frenzy", "Frenzy"},
+        {"ghost", "Ghost"}, {"bandit", "Bandit"}, {"sheriff", "Sheriff"},
+        {"headhunter", "Headhunter"}, {"stinger", "Stinger"}, {"spectre", "Spectre"},
+        {"bucky", "Bucky"}, {"judge", "Judge"}, {"bulldog", "Bulldog"},
+        {"guardian", "Guardian"}, {"warden", "Warden"}, {"phantom", "Phantom"},
+        {"vandal", "Vandal"}, {"marshal", "Marshal"}, {"outlaw", "Outlaw"},
+        {"operator", "Operator"}, {"tourdeforce", "Tour de Force"}, {"ares", "Ares"},
+        {"odin", "Odin"},
+    };
+    std::string weapon_options;
+    bool known_weapon = false;
+    for (const auto& [id, label] : creator_weapons) {
+        const bool selected = weapon == id;
+        known_weapon |= selected;
+        weapon_options += std::format("<option value='{}'{}>{}</option>", id,
+            selected ? " selected='selected'" : "", label);
+    }
+    if (!known_weapon && !weapon.empty()) {
+        weapon_options += std::format("<option value='{}' selected='selected'>{}</option>",
+            PlayerScreens::markup(weapon), PlayerScreens::markup(weapon));
+    }
     markup += std::format(
         "<div class='creator-field'><label>Time (s)</label>"
         "<input class='text' type='text' field='creator:time' value='{}'/></div>"
         "<div class='creator-field'><label>Weapon</label>"
-        "<input class='text' type='text' field='creator:weapon' value='{}'/></div>"
+        "<select class='es-control' id='creator-weapon'>{}</select></div>"
         "<div class='creator-field'><label>Pause (s)</label>"
         "<input class='text' type='text' field='creator:gap' value='{}'/></div>"
         "<div class='creator-field'><label>At once</label>"
         "<input class='text' type='text' field='creator:atOnce' value='{}'/></div>",
-        number_text(round.value("time", 60.0)), PlayerScreens::markup(round.value("weapon", std::string("vandal"))),
+        number_text(round.value("time", 60.0)), weapon_options,
         number_text(round.value("gap", 1.0)), static_cast<int>(round.value("atOnce", 1.0)));
     const bool heal_on = round.value("heal", false);
     const bool shield_on = round.contains("shield") && round["shield"].is_boolean()

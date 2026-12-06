@@ -57,6 +57,15 @@ constexpr std::array headhunter_fire{
     "media/headhunter/fire-1.wav", "media/headhunter/fire-2.wav",
     "media/headhunter/fire-3.wav", "media/headhunter/fire-4.wav"
 };
+// Upstream app/site/media/{warden,bandit}/fire-*.wav and Dc2Dm9E6.js @ 91eb5be.
+constexpr std::array warden_fire{
+    "media/warden/fire-1.wav", "media/warden/fire-2.wav",
+    "media/warden/fire-3.wav", "media/warden/fire-4.wav", "media/warden/fire-5.wav"
+};
+constexpr std::array bandit_fire{
+    "media/bandit/fire-1.wav", "media/bandit/fire-2.wav",
+    "media/bandit/fire-3.wav", "media/bandit/fire-4.wav", "media/bandit/fire-5.wav"
+};
 // Upstream app/site/next/js/OkAdunfX.js:33 @ f74986c (Bl, Ap, Sp, Gl).
 constexpr std::array footsteps{
     "media/step-01.BOutsWVR.ogg", "media/step-02.BnEdArmS.ogg", "media/step-03.BPvFd04g.ogg",
@@ -509,6 +518,8 @@ std::vector<std::string> Bank::references() const
         if (!line.clip.empty() && resolve(line.clip)) refs.insert(line.clip);
     }
     refs.insert(headhunter_fire.begin(), headhunter_fire.end());
+    refs.insert(warden_fire.begin(), warden_fire.end());
+    refs.insert(bandit_fire.begin(), bandit_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
     std::vector<Skin> all(std::begin(skins), std::end(skins));
     for (const auto& skin : local_skins_) {
@@ -771,9 +782,18 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     // Upstream app/site/next/js/OkAdunfX.js:33 @ f74986c (playEnemyFire).
     const float gain = .5f * (cue == Cue::enemy ? .7f : 1);
     const float pitch = std::uniform_real_distribution(.97f, 1.03f)(random_);
+    const auto emit_variants = [&](const auto& variants, bool pitch_player) {
+        return cue == Cue::enemy ? emit({variants.front(), gain}, pitch) :
+            emit({variants[rotation_++ % variants.size()], .5f}, pitch_player ? pitch : 1.f);
+    };
     if (weapon == "headhunter") {
-        return cue == Cue::enemy ? emit({headhunter_fire.front(), gain}, pitch) :
-            emit({headhunter_fire[rotation_++ % headhunter_fire.size()], .5f});
+        return emit_variants(headhunter_fire, false);
+    }
+    if (weapon == "warden") {
+        return emit_variants(warden_fire, true);
+    }
+    if (weapon == "bandit") {
+        return emit_variants(bandit_fire, true);
     }
     for (std::string_view path : base_fire) {
         if (path.substr(6, path.find('.') - 6) == weapon && emit({std::string(path), gain}, pitch)) {

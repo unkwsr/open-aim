@@ -458,7 +458,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         view.pitch = pose.camera.pitch * degrees;
     }
     if (options.crosshair || map || viewmodel) {
-        crosshair.emplace(renderer.device(), av::executable_folder(), false);
+        crosshair.emplace(renderer.device(), av::executable_folder(),
+                          av::sniper_scope(options.viewmodel));
     }
 
     const auto marker = [&](Frame& frame, FrameStep step, LatencyMarker name) {
@@ -1861,6 +1862,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
         } else {
             frame.weapon = options.weapon_view;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
+            if (options.weapon_view.ads > 0 && av::sniper_scope(options.viewmodel)) {
+                frame.hud.ads = true;
+                frame.hud.scope = options.weapon_view.ads;
+                frame.hud.warden_scope = options.viewmodel == L"warden";
+            }
         }
         frame.weapon.left_handed = left_handed;
         if (presentation) {

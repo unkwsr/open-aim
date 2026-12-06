@@ -186,3 +186,108 @@ TEST_CASE("Weapon ADS and scope sensitivity scale raw counts at each zoom level"
     update_weapon_zoom(sniper, operatorWeapon, 2);
     CHECK(sniper.zoomLevel == 0);
 }
+
+TEST_CASE("Warden and Bandit match extracted upstream stats, damage, cadence, reload and ADS")
+{
+    const auto& warden = rules().weapon("warden");
+    CHECK(warden.canFire);
+    CHECK(warden.runSpeed == doctest::Approx(5.4));
+    CHECK(warden.magazineSize == 18);
+    CHECK(warden.reserveAmmo == 36);
+    CHECK(warden.reloadSeconds == doctest::Approx(2.5));
+    CHECK(warden.fireRate == doctest::Approx(7.0));
+    CHECK(warden.zoomFireRate == doctest::Approx(7.0));
+    CHECK(warden.penetration.stopping == doctest::Approx(1.5));
+    CHECK(warden.penetration.power == doctest::Approx(1.2));
+    CHECK(warden.equipReadySeconds == doctest::Approx(1.0));
+    CHECK(warden.zoomMoveRatio == doctest::Approx(0.76));
+    CHECK(warden.zoomInSeconds == doctest::Approx(0.1));
+    CHECK(warden.zoomOutSeconds == doctest::Approx(0.0));
+    CHECK_FALSE(warden.unscopeAfterShot);
+    REQUIRE(warden.levels.size() == 1);
+    CHECK(warden.levels[0].magnification == doctest::Approx(2.0));
+    CHECK(warden.levels[0].viewmodelFovDegrees == doctest::Approx(14.99));
+    CHECK(warden.levels[0].scoped);
+
+    for (const double distance : {5.0, 20.0, 40.0}) {
+        CHECK(weapon_damage(warden, HitZone::head, distance) == doctest::Approx(200.0));
+        CHECK(weapon_damage(warden, HitZone::body, distance) == doctest::Approx(50.0));
+        CHECK(weapon_damage(warden, HitZone::legs, distance) == doctest::Approx(42.5));
+    }
+
+    const auto& bandit = rules().weapon("bandit");
+    CHECK(bandit.canFire);
+    CHECK(bandit.runSpeed == doctest::Approx(5.7375));
+    CHECK(bandit.magazineSize == 8);
+    CHECK(bandit.reserveAmmo == 24);
+    CHECK(bandit.reloadSeconds == doctest::Approx(1.5));
+    CHECK(bandit.fireRate == doctest::Approx(5.1));
+    CHECK(bandit.penetration.stopping == doctest::Approx(1.0));
+    CHECK(bandit.penetration.power == doctest::Approx(1.0));
+    CHECK(bandit.equipReadySeconds == doctest::Approx(0.75));
+    CHECK(bandit.levels.empty());
+
+    CHECK(weapon_damage(bandit, HitZone::head, 5.0) == doctest::Approx(152.1));
+    CHECK(weapon_damage(bandit, HitZone::body, 5.0) == doctest::Approx(39.0));
+    CHECK(weapon_damage(bandit, HitZone::legs, 5.0) == doctest::Approx(33.15));
+    CHECK(weapon_damage(bandit, HitZone::head, 20.0) == doctest::Approx(128.7));
+    CHECK(weapon_damage(bandit, HitZone::body, 20.0) == doctest::Approx(39.0));
+    CHECK(weapon_damage(bandit, HitZone::legs, 20.0) == doctest::Approx(33.15));
+    CHECK(weapon_damage(bandit, HitZone::head, 40.0) == doctest::Approx(112.2));
+    CHECK(weapon_damage(bandit, HitZone::body, 40.0) == doctest::Approx(34.0));
+    CHECK(weapon_damage(bandit, HitZone::legs, 40.0) == doctest::Approx(28.9));
+
+    ShotRandom random(1);
+    PlayerState player;
+    WeaponInput input;
+    auto wardenState = equip_weapon(warden);
+    input.fire = true;
+    input.holdFire = true;
+    const auto wardenFirst = step_weapon(wardenState, warden, input, player, {}, random);
+    REQUIRE(wardenFirst);
+    CHECK(wardenFirst->spreadDegrees == doctest::Approx(0.15));
+    CHECK(wardenState.magazine == 17);
+    for (int i = 0; i < 17; ++i) {
+        CHECK_FALSE(step_weapon(wardenState, warden, input, player, {}, random));
+    }
+    REQUIRE(step_weapon(wardenState, warden, input, player, {}, random));
+    input.fire = false;
+    input.reload = true;
+    CHECK_FALSE(step_weapon(wardenState, warden, input, player, {}, random));
+    CHECK(wardenState.reloadEndTick - wardenState.tick == 319);
+    input.reload = false;
+    for (int i = 0; i < 319; ++i) {
+        CHECK_FALSE(step_weapon(wardenState, warden, input, player, {}, random));
+    }
+    CHECK(wardenState.magazine == 18);
+
+    auto wardenAds = equip_weapon(warden);
+    update_weapon_zoom(wardenAds, warden, 1);
+    CHECK(wardenAds.zoomLevel == 1);
+    CHECK(weapon_movement_ratio(wardenAds, warden) == doctest::Approx(0.76));
+    CHECK(weapon_sensitivity(wardenAds, warden, 1.2, 0.75) == doctest::Approx(0.75 / 2.0));
+    input.fire = true;
+    const auto wardenScopedShot = step_weapon(wardenAds, warden, input, player, {}, random);
+    REQUIRE(wardenScopedShot);
+    CHECK(wardenScopedShot->spreadDegrees == doctest::Approx(0.0425));
+    CHECK(wardenAds.zoomLevel == 1);
+
+    auto banditState = equip_weapon(bandit);
+    const auto banditFirst = step_weapon(banditState, bandit, input, player, {}, random);
+    REQUIRE(banditFirst);
+    CHECK(banditFirst->spreadDegrees == doctest::Approx(0.275));
+    CHECK(banditState.magazine == 7);
+    for (int i = 0; i < 24; ++i) {
+        CHECK_FALSE(step_weapon(banditState, bandit, input, player, {}, random));
+    }
+    REQUIRE(step_weapon(banditState, bandit, input, player, {}, random));
+    input.fire = false;
+    input.reload = true;
+    CHECK_FALSE(step_weapon(banditState, bandit, input, player, {}, random));
+    CHECK(banditState.reloadEndTick - banditState.tick == 191);
+    input.reload = false;
+    for (int i = 0; i < 191; ++i) {
+        CHECK_FALSE(step_weapon(banditState, bandit, input, player, {}, random));
+    }
+    CHECK(banditState.magazine == 8);
+}

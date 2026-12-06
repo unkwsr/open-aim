@@ -124,6 +124,8 @@ struct Constants {
     unsigned textured{};
     float spread_radius{};
     float scope_dot{};
+    unsigned scope_style{};
+    std::array<float, 3> scope_pad{};
 };
 
 }
@@ -205,7 +207,8 @@ std::vector<CrosshairRect> crosshair_rects(const json& profile, const CrosshairI
 
 bool sniper_scope(std::wstring_view id)
 {
-    return id == L"marshal" || id == L"outlaw" || id == L"operator" || id == L"rogue-operator";
+    return id == L"marshal" || id == L"outlaw" || id == L"operator" ||
+        id == L"rogue-operator" || id == L"warden";
 }
 
 struct Crosshair::Impl {
@@ -215,6 +218,7 @@ struct Crosshair::Impl {
     ComPtr<ID3D11BlendState> blend;
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11ShaderResourceView> housing;
+    ComPtr<ID3D11ShaderResourceView> warden_housing;
     ComPtr<ID3D11SamplerState> sampler;
 };
 
@@ -249,25 +253,38 @@ Crosshair::Crosshair(ID3D11Device* device, const std::filesystem::path& root, bo
     if (!scope_texture) {
         return;
     }
-    const auto file = FileLayers::from_content(root).resolve("media/sniper-scope/reference.jpg");
-    if (!file) {
+    const auto layers = FileLayers::from_content(root);
+    const auto upload_scope = [&](const char* relative, const char* label)
+        -> ComPtr<ID3D11ShaderResourceView> {
+        const auto file = layers.resolve(relative);
+        if (!file) {
+            return {};
+        }
+        const auto bytes = assets::read_asset_bytes(*file);
+        const auto decoded = assets::decode_image(
+            bytes, file->filename().string(), assets::ImageUsage::color);
+        const auto& mip = decoded.mips.front();
+        D3D11_TEXTURE2D_DESC texture{};
+        texture.Width = mip.width;
+        texture.Height = mip.height;
+        texture.ArraySize = texture.MipLevels = texture.SampleDesc.Count = 1;
+        texture.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        texture.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        texture.Usage = D3D11_USAGE_IMMUTABLE;
+        const D3D11_SUBRESOURCE_DATA data{mip.bytes.data(), mip.width * 4, 0};
+        ComPtr<ID3D11Texture2D> image;
+        require(device->CreateTexture2D(&texture, &data, &image),
+                (std::string("Upload ") + label).c_str());
+        ComPtr<ID3D11ShaderResourceView> view;
+        require(device->CreateShaderResourceView(image.Get(), nullptr, &view),
+                (std::string("Create ") + label + " view").c_str());
+        return view;
+    };
+    gpu.housing = upload_scope("media/sniper-scope/reference.jpg", "scope housing");
+    gpu.warden_housing = upload_scope("aim-ads/warden/overlay.png", "warden scope overlay");
+    if (!gpu.housing && !gpu.warden_housing) {
         return;
     }
-    const auto bytes = assets::read_asset_bytes(*file);
-    const auto decoded = assets::decode_image(bytes, "reference.jpg", assets::ImageUsage::color);
-    const auto& mip = decoded.mips.front();
-    D3D11_TEXTURE2D_DESC texture{};
-    texture.Width = mip.width;
-    texture.Height = mip.height;
-    texture.ArraySize = texture.MipLevels = texture.SampleDesc.Count = 1;
-    texture.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    texture.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    texture.Usage = D3D11_USAGE_IMMUTABLE;
-    const D3D11_SUBRESOURCE_DATA data{mip.bytes.data(), mip.width * 4, 0};
-    ComPtr<ID3D11Texture2D> image;
-    require(device->CreateTexture2D(&texture, &data, &image), "Upload scope housing");
-    require(device->CreateShaderResourceView(image.Get(), nullptr, &gpu.housing),
-            "Create scope housing view");
     D3D11_SAMPLER_DESC sampler{};
     sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -297,10 +314,12 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     auto& gpu = *impl_;
     Constants cb;
     cb.center = {static_cast<float>(width / 2), static_cast<float>(height / 2)};
+    const auto& scope_srv = input.warden_scope ? gpu.warden_housing : gpu.housing;
     cb.stretch = std::clamp(input.stretch, .25f, 4.f);
     cb.scope = scope;
     cb.count = static_cast<unsigned>(rects.size());
-    cb.textured = gpu.housing ? 1 : 0;
+    cb.textured = scope_srv ? 1 : 0;
+    cb.scope_style = input.warden_scope ? 1 : 0;
     cb.spread_radius = ring;
     if (scope > 0) {
         const auto sniper = profile.value("advancedOptions", false) ? profile : json::object();
@@ -332,7 +351,7 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     context->PSSetShader(gpu.ps.Get(), nullptr, 0);
     context->UpdateSubresource(gpu.constants.Get(), 0, nullptr, &cb, 0, 0);
     context->PSSetConstantBuffers(0, 1, gpu.constants.GetAddressOf());
-    context->PSSetShaderResources(0, 1, gpu.housing.GetAddressOf());
+    context->PSSetShaderResources(0, 1, scope_srv.GetAddressOf());
     context->PSSetSamplers(0, 1, gpu.sampler.GetAddressOf());
     context->Draw(3, 0);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);

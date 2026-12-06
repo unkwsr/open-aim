@@ -1182,6 +1182,11 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
             change_duel_panel_control(*target);
             return;
         }
+        if (screen_ == Screen::creator && target && target->GetId() == "creator-weapon") {
+            creator_["round"]["weapon"] =
+                static_cast<Rml::ElementFormControl*>(target)->GetValue();
+            return;
+        }
         if (screen_ == Screen::duel_lobby && target && target->GetTagName() == "select") {
             const auto& id = target->GetId();
             const auto value = static_cast<Rml::ElementFormControl*>(target)->GetValue();

@@ -375,13 +375,14 @@ void IngameHud::load_sprites()
             portraits_[i]);
     }
     (void)load_sprite("ui/hud/frames/weapon_ornament.png", weapon_ornament_);
-    static constexpr std::array<const char*, 19> weapon_ids{
-        "vandal", "phantom", "bulldog", "guardian", "classic", "shorty", "frenzy",
-        "ghost", "sheriff", "stinger", "spectre", "bucky", "judge", "marshal",
+    static constexpr std::array<const char*, 21> weapon_ids{
+        "vandal", "phantom", "bulldog", "guardian", "warden", "classic", "shorty", "frenzy",
+        "ghost", "bandit", "sheriff", "stinger", "spectre", "bucky", "judge", "marshal",
         "outlaw", "operator", "ares", "odin", "melee"};
     for (const char* wid : weapon_ids) {
         Sprite sp;
-        if (load_sprite(std::format("ui/hud/weapons/{}.png", wid), sp)) {
+        if (load_sprite(std::format("ui/hud/weapons/{}.png", wid), sp) ||
+            load_sprite(std::format("local/equipment-icons/{}.png", wid), sp)) {
             weapon_icons_.emplace(wid, std::move(sp));
         }
     }

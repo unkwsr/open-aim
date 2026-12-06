@@ -543,6 +543,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             av::Crosshair hud(output.device.Get(), root, scope);
             av::CrosshairInput input;
             input.scope = scope ? options.weapon_view.ads : 0;
+            input.warden_scope = scope && options.viewmodel == L"warden";
             input.ads = options.weapon_view.ads > 0;
             hud.draw(output.context.Get(), output.target.Get(), width, height, profile, input);
         }
