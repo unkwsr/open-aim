@@ -179,3 +179,30 @@ S11b merged into `sync/1.5.0` at 215c406 with the Hunter walk grid (`StudioLevel
 1. Build `StudioLevels` from the loaded map collision (multi level floor heights at x, z and the chest and knee wall test that upstream `app/studio/drill.js` uses) and pass it everywhere a Creator drill compiles for play or export (grep `compile(` and `export_scenario(` in `game/` and `apps/client/`). Match upstream for what happens when the map is not loaded.
 2. Creator canvas: upstream edits `hunterDots`, `hunterVias`, `hunterStop` and `hunterLine` by dragging handles on the 2D map. S11b used add, remove and reset buttons. Port the drag handles the way existing draggable Creator markers work.
 3. Test: a map drill Hunter compiled through the game path has `walk` and a `:w` grid key. Smoke a Creator Hunter drill on a real map.
+
+## S12: Playlists
+
+Upstream `app/playlist.js` (539 lines, playlist-v1 to v4, notes at the top) and `app/playlist.css` at 91eb5be. Playlists is a map in the S13 lobby: Change map > Playlists shows your playlists on the left (search), the picked playlist's drills on the right, and a bottom row with name, facts, Edit, Share code, Delete, Auto next, Shuffle and START PLAYLIST. Edit uses the same stage with rounds minus and plus, remove, drag to reorder and add drill; nobody starts with ready made lists. Between rounds the normal results screen stays with one bottom card (score, next drill, 5 s ring). At the end the Playlists map opens on that playlist with the run's results. Storage keys: `es-playlists-v1`, `es-playlist-runs-v1`, `es-playlist-sel-v1`, and the live run (sessionStorage upstream; keep it in memory or a profile file).
+
+AimVal seam: `LobbyPlaylistsHook` in `game/screens/player_screens.hpp` (disabled), the lobby in `game/screens/screen_lobby.cpp`, lobby data in `engine/sim/src/lobby_data.cpp`, drill history in `av::sim::DrillHistory`.
+
+1. Port the data side first (playlist model, save and load in the profile folder, share code encode and decode, best per drill via run history, round minutes estimate, auto next and shuffle order) with doctest tests.
+2. Port the lobby map, edit stage, between round card and end screen, enabling the hook. UI rules as in S13.
+3. Captures: `--menu-screen` for the Playlists map and the edit stage (add screen ids if missing), with a throwaway APPDATA holding two sample playlists created by the test fixture, never by code in the client.
+
+Acceptance: build passes, new tests pass, `ctest --preset dev-fast --timeout 600` no worse than sync, captures inspected.
+
+## S22: Creator round trip on 1.5.0
+
+`aimval_studio_roundtrip` fails on sync for 2 of 41 Creator scenarios. Find which two and why (run the test with `--output-on-failure`; they were linked to Fracture and the 1.5.0 Creator bots). Compare against upstream 91eb5be Creator save and load (`app/studio/`). Fix the port, not the expectation, unless upstream itself changed the scenario; then update the fixture and cite the upstream change. Acceptance: `ctest --preset dev -R studio --timeout 600` passes, plus `dev-fast` no worse.
+
+## S23: Sheriff and knife fire placement
+
+After S21 (see `docs/HANDOFF_S21.md` on sync), the first person fire sheet matches upstream for 7 of 9 guns; Sheriff and the knife still differ. The S21 sheets are in `C:/Users/Ryan/.t3/s21-captures/after/`. For Sheriff, find which step of the upstream `DXHU7cEs.js` fire path (burst punch, pistol specific recoil kick, native graph frame) AimVal handles differently, with numbers for the gun root at the first shot like S21 did for Bandit. For the knife, AimVal uses a synthetic fire clip: port upstream's melee attack clip selection instead (S14b melee inspect added montage loading in `engine/core/include/av/core/melee_motion.hpp`). Capture before and after with `--viewmodel <id> --state fire` and a throwaway APPDATA. Acceptance: Sheriff gun root within 1 mm of upstream at the first shot, knife plays the upstream attack clip, viewmodel tests pass.
+
+## S24: Kuronami pack error and parity notes
+
+1. `aimval.exe --shot ascent 0 --viewmodel kuronami-vandal-standard --state idle` fails with "Viewmodel clip bone outside rig" (`engine/render/viewmodel/rig.cpp:103`) on sync. Find which clip and bone, why the index is out of range (importer bone mapping or a clip from another rig), and fix the importer or loader. If the pack must be reimported, write it to a new file name and report it; never overwrite a shared pack in `content`. Capture Kuronami idle and ADS.
+2. `node tools/parity/check.mjs` fails on the S14a rows `tracers` and `shooting-error` (notes lack a test or artifact reference). Add the real test names and capture script (`tools/ui/capture-round-aids.ps1`) to those rows.
+
+Acceptance: Kuronami loads and its captures are inspected, `node tools/parity/check.mjs` passes, viewmodel tests pass.
