@@ -61,6 +61,22 @@ DrillFile load_client_drill(const fs::path& root, const Drill& drill)
     return local;
 }
 
+DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
+                               const DrillLaunchOptions& launch)
+{
+    auto loaded = load_client_drill(root, drill);
+    if (launch.aim_rush) {
+        apply_aim_rush_picks(loaded, *launch.aim_rush);
+    }
+    if (launch.tweaks) {
+        apply_drill_tweaks(loaded, *launch.tweaks);
+    }
+    if (!launch.start_weapon.empty() && loaded.doc.rules.weapon != "melee") {
+        loaded.doc.rules.weapon = launch.start_weapon;
+    }
+    return loaded;
+}
+
 ProjectileWorld projectile_world(const fs::path& collision, std::span<const Triangle> blocks)
 {
     if (!collision.empty()) {
@@ -122,13 +138,17 @@ DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
 }
 
 DrillLoadout::DrillLoadout(const WeaponRules& weapons, const DrillLoadoutRules& rules,
-                           const std::string& start)
+                           const std::string& start, const std::string& secondary_override,
+                           const std::string& primary_override)
     : weapons_(&weapons), rules_(rules)
 {
-    slots_[static_cast<int>(DrillWeaponSlot::secondary)].weapon = rules_.secondaryWeapon;
+    slots_[static_cast<int>(DrillWeaponSlot::secondary)].weapon =
+        secondary_override.empty() ? rules_.secondaryWeapon : secondary_override;
     slots_[static_cast<int>(DrillWeaponSlot::melee)].weapon = rules_.meleeWeapon;
     const int slot = rules_.slot_for(start);
-    if (slot != static_cast<int>(DrillWeaponSlot::primary)) {
+    if (!primary_override.empty()) {
+        slots_[static_cast<int>(DrillWeaponSlot::primary)].weapon = primary_override;
+    } else if (slot != static_cast<int>(DrillWeaponSlot::primary)) {
         // A sidearm start leaves the primary slot empty, as upstream fromDrill does.
         slots_[static_cast<int>(DrillWeaponSlot::primary)].weapon.clear();
     }
@@ -344,9 +364,10 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
 }
 
 DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
-                           std::string agent, std::string movement_ruleset)
+                           std::string agent, std::string movement_ruleset,
+                           DrillLaunchOptions launch)
     : rules_(root / "data/rulesets"),
-      drill_(load_client_drill(root, drill)),
+      drill_(prepare_client_drill(root, drill, launch)),
       bodies_(DrillBodies::load(rules_ / "upstream-drills.json")),
       movement_(MovementRules::load_ruleset(rules_, movement_ruleset)),
       weapons_(WeaponRules::load(rules_ / "upstream-weapons.json", rules_ / "upstream.json")),
@@ -360,11 +381,13 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
       ground_(drill_ground(collision_path_, blocks_, movement_.capsule().walkableNormal)),
       agent_(std::move(agent)),
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
-             collision_, projectiles_, {.rank = std::string(rank_ids.at(rank)),
-                                        .botGround = &ground_,
-                                        .agent = av::sim::agent_from_string(agent_)}),
+             collision_, projectiles_,
+             {.rank = (launch.rank_id && !launch.rank_id->empty())
+                          ? *launch.rank_id : std::string(rank_ids.at(rank)),
+              .botGround = &ground_,
+              .agent = av::sim::agent_from_string(agent_)}),
       loadout_(weapons_, DrillLoadoutRules::load(rules_ / "player-loadout.json"),
-               drill_.doc.rules.weapon),
+               drill_.doc.rules.weapon, launch.secondary_weapon, launch.primary_weapon),
       previous_time_(round_.result().time),
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
@@ -965,8 +988,26 @@ DrillResult save_drill_result(std::string_view id, const av::sim::DrillResult& r
         }
     }
     DrillHistory history(history_dir);
+    fs::path profile_dir = history_dir;
+    if (profile_dir.empty()) {
+        if (const auto* base = _wgetenv(L"APPDATA"); base && *base) {
+            profile_dir = fs::path(base) / "AimVal";
+        }
+    }
+    const auto hours_file = profile_dir.empty() ? fs::path{} : profile_dir / "hours-played.json";
+    HoursPlayed hours = hours_file.empty() ? HoursPlayed{} : load_or_seed_hours_played(hours_file, &history);
     if (result.complete) {
         history.append(id, result);
+        if (!hours_file.empty()) {
+            const auto recent = history.drill_runs(id, 1);
+            const auto run_id = recent.empty() ? std::int64_t{0} : recent.front().id;
+            std::string day;
+            if (!recent.empty() && recent.front().playedAt.size() >= 10) {
+                day = recent.front().playedAt.substr(0, 10);
+            }
+            add_round_hours(hours, id, result.time, day, result.complete, run_id);
+            save_hours_played(hours_file, hours);
+        }
     }
     for (std::size_t i = 0; i < rank_ids.size(); ++i) {
         if (const auto best = history.record(id, rank_ids[i])) {

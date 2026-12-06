@@ -18,6 +18,7 @@ struct WindowOptions {
     std::optional<unsigned> monitor{1};
     bool borderless{true};
     bool no_activate{};
+    bool hidden{};
 };
 
 class Window {

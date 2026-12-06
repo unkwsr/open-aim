@@ -366,8 +366,6 @@ void PlayerScreens::apply_translations()
         translate_id("nav-collection", "Collection");
         translate_id("nav-settings", "Settings");
         translate_id("nav-quit", "Quit");
-        translate_id("favorites", "Favorites");
-        translate_id("rank-label", "Enemy rank");
     } else if (screen_ == Screen::loading) {
         translate_id("loading-status", "Loading map and drill");
         translate_id("loading-phase", "Preparing");
@@ -407,113 +405,6 @@ void PlayerScreens::apply_translations()
         translate_id("ap-title", "Pick your agent");
         translate_id("ap-close", "Close");
         translate_id("ap-hint", "1 / 2 / 3 or click to pick, N or Esc to close");
-    }
-}
-
-void PlayerScreens::update_lobby()
-{
-    if (auto* logo = document_->GetElementById("brand-logo")) {
-        if (ui_.has_asset("local/aimval-logo.png")) {
-            logo->SetAttribute("src", "/local/aimval-logo.png");
-            logo->SetProperty("display", "inline-block");
-        } else {
-            logo->SetProperty("display", "none");
-        }
-    }
-
-    std::string maps;
-    for (size_t i = 0; i < menus_.maps_.size(); ++i) {
-        const auto image = cover(menus_.maps_[i]);
-        const bool selected = i == size_t(menus_.map_);
-        maps += std::format("<button action='map' index='{}' class='map-card es-control {} {}'>",
-                            i, image.empty() ? "is-text" : "",
-                            selected ? "is-on es-red-line es-red-wash" : "");
-        if (!image.empty()) {
-            maps += "<img src='" + markup(image) + "'/>";
-        }
-        maps += "<span class='map-label es-scrim es-text'>" +
-                t(menus_.map_names_[i]) + "</span></button>";
-    }
-    set_text(document_, "maps", maps);
-
-    std::string filters;
-    for (size_t i = 0; i < type_names.size(); ++i) {
-        filters += std::format("<button action='type' index='{}' class='es-control {}'>{}</button>",
-                               i, i == size_t(menus_.type_) ? "es-red-wash" : "", t(type_names[i]));
-    }
-    set_text(document_, "types", filters);
-    if (auto* fav = document_->GetElementById("favorites")) {
-        fav->SetClass("es-red-wash", menus_.only_favorites_);
-    }
-
-    const int rank = std::clamp(menus_.settings_.rank, 0, int(ranks.size()) - 1);
-    if (auto* pill = document_->GetElementById("rank")) {
-        for (const auto* cls : rank_classes) {
-            pill->SetClass(cls, false);
-        }
-        pill->SetClass(rank_classes[rank], true);
-        pill->SetInnerRML(t(ranks[rank]));
-    }
-
-    std::string cards;
-    int column = 0;
-    const auto& favorites = menus_.settings_.favorites;
-    for (size_t i = 0; i < menus_.drills_.size(); ++i) {
-        const auto& drill = menus_.drills_[i];
-        if (!matches(drill)) {
-            continue;
-        }
-        const bool saved = std::ranges::find(favorites, drill.id) != favorites.end();
-        const bool selected = i == menus_.selected_;
-        const auto image = cover(drill.map);
-        const auto map_label = t(menus_.map_name(drill.map));
-        const auto type_text = t(type_label(drill.type));
-        const auto weapon_text = t(title_case(drill.weapon));
-
-        if (column == 0) cards += "<div class='drill-row'>";
-        cards += std::format(
-            "<div class='drill es-panel {} {}'>"
-            "<div class='drill-art es-raised'>",
-            selected ? "es-red-line es-red-wash" : "es-line",
-            selected ? "is-selected" : "");
-        if (!image.empty()) {
-            cards += "<img src='" + markup(image) + "'/>";
-        } else {
-            cards += "<span class='drill-art-fallback es-muted'>" + map_label + "</span>";
-        }
-        cards += std::format(
-            "<span class='drill-type es-scrim es-soft'>{}</span>"
-            "<span class='drill-weapon es-scrim es-muted'>{}</span>"
-            "</div>"
-            "<div class='drill-body'>"
-            "<button action='select' index='{}' class='drill-name es-text'>{}</button>"
-            "<div class='drill-meta es-muted'><span>{}</span><span>{}</span></div>"
-            "<div class='drill-foot'>"
-            "<button action='play' index='{}' class='{}'>{}</button>"
-            "<button action='favorite' index='{}' class='es-control {}'>{}</button>"
-            "</div></div></div>",
-            type_text, weapon_text, i, markup(drill.name), map_label, weapon_text,
-            i, selected ? "es-primary" : "es-control", t("Play"),
-            i, saved ? "es-red-wash" : "", t(saved ? "Saved" : "Favorite"));
-        if (++column == drill_columns_) {
-            cards += "</div>";
-            column = 0;
-        }
-    }
-    if (column != 0) {
-        for (; column < drill_columns_; ++column) cards += "<div class='drill-space'></div>";
-        cards += "</div>";
-    }
-    set_text(document_, "drills",
-             cards.empty() ? std::format("<div class='empty-drills es-muted'>{}</div>",
-                                         t("No drills match these filters."))
-                           : cards);
-    if (auto* quick = document_->GetElementById("quick-start")) {
-        if (cards.empty()) {
-            quick->SetAttribute("disabled", true);
-        } else {
-            quick->RemoveAttribute("disabled");
-        }
     }
 }
 
@@ -1072,6 +963,9 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->AddEventListener("drag", this);
             document_->AddEventListener("dragend", this);
         }
+        if (screen == Screen::drills) {
+            document_->AddEventListener("mouseover", this);
+        }
         if (screen == Screen::duel_lobby) {
             if (auto* name = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"))) {
                 name->SetValue(menus_.duel_name);
@@ -1185,6 +1079,10 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
         handle_creator_hunter_drag(event);
         return;
     }
+    if (event.GetId() == Rml::EventId::Mouseover) {
+        handle_lobby_hover(event.GetTargetElement());
+        return;
+    }
     if (event.GetId() == Rml::EventId::Keydown) {
         handle_keydown(event);
         return;
@@ -1194,6 +1092,14 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
         auto* target = event.GetTargetElement();
         if (screen_ == Screen::drills && target && target->GetId().starts_with("panel-")) {
             change_duel_panel_control(*target);
+            return;
+        }
+        if (handle_lobby_input(target, linebreak)) {
+            if (linebreak && target && target->GetTagName() == "input") {
+                suppress_blur_commit_ = true;
+                target->Blur();
+                suppress_blur_commit_ = false;
+            }
             return;
         }
         if (screen_ == Screen::creator && target && target->GetId() == "creator-weapon") {
@@ -1245,6 +1151,9 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
                 }
             }
         }
+        if (handle_lobby_input(target, true)) {
+            return;
+        }
         handle_input_commit(target, creator_to_creator);
         return;
     }
@@ -1263,11 +1172,14 @@ void PlayerScreens::handle_keydown(Rml::Event& event)
     const auto key = static_cast<Rml::Input::KeyIdentifier>(
         event.GetParameter("key_identifier", 0));
     auto* target = event.GetTargetElement();
+    if (handle_lobby_keydown(event)) {
+        return;
+    }
     if (target && target->GetTagName() == "input") {
         if (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER) {
             if (screen_ == Screen::drills && target->GetId() == "panel-code") {
                 menus_.duel_lobby_action("join", menus_.duel_panel_code_);
-            } else {
+            } else if (!handle_lobby_input(target, true)) {
                 handle_input_commit(target, false);
             }
             event.StopPropagation();
@@ -1318,6 +1230,10 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 {
     const auto action = element->GetAttribute<Rml::String>("action", {});
     const int index = element->GetAttribute<int>("index", -1);
+    if (handle_lobby_action(action, element)) {
+        update_ = true;
+        return;
+    }
     if (action == "summary-leave" || action == "summary-rematch") {
         menus_.close_duel_summary(action == "summary-rematch");
         return;

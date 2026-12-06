@@ -508,6 +508,10 @@ struct DrillRound::State {
                 if (!hit.actor || !hit.zone) {
                     return;
                 }
+                // Ported from open-aim/app/site/next/js/index.uPZ7wDgX.js @ 91eb5be (rules.headshotOnly).
+                if (drill.doc.rules.extras.value("headshotOnly", false) && *hit.zone != HitZone::head) {
+                    return;
+                }
                 const auto bot = std::ranges::find_if(actors, [&](const Bot& item) {
                     return item.view.id == *hit.actor;
                 });

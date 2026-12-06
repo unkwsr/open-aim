@@ -1,10 +1,12 @@
 #pragma once
 
 #include "av/ui/rml_context.hpp"
+#include "av/sim/lobby_data.hpp"
 #include "av/sim/studio.hpp"
 #include "collection_catalog.hpp"
 #include "creator_map.hpp"
 #include "i18n.hpp"
+#include "lobby_art.hpp"
 #include "menus.hpp"
 #include "valorant_preview.hpp"
 
@@ -13,12 +15,19 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace Rml { class ElementDocument; }
 
 namespace aimval {
 
 bool has_imgui_preference(const std::filesystem::path& settings);
+
+// S12 (Playlists) seam: disabled until S12 merges into sync/1.5.0.
+struct LobbyPlaylistsHook {
+    bool enabled = false;
+    int count = 0;
+};
 
 class PlayerScreens final : private Rml::EventListener {
 public:
@@ -42,7 +51,13 @@ private:
     void handle_input_commit(Rml::Element* element, bool blur_only);
 
     void update_content();
+    void lobby_load_state();
     void update_lobby();
+    void sync_lobby_launch_config();
+    bool handle_lobby_action(const std::string& action, Rml::Element* element);
+    bool handle_lobby_input(Rml::Element* element, bool commit_or_enter);
+    bool handle_lobby_keydown(Rml::Event& event);
+    void handle_lobby_hover(Rml::Element* element);
     void initialize_duel_panel();
     void update_duel_panel();
     void change_duel_panel_control(Rml::Element&);
@@ -107,6 +122,29 @@ private:
     std::string error_;
     std::string room_status_;
     std::filesystem::path data_;
+
+    // S13 Training lobby state
+    LobbyPlaylistsHook lobby_playlists_;
+    av::sim::LobbyPicks lobby_picks_;
+    av::sim::HoursPlayed lobby_hours_;
+    av::sim::DrillTweaksMap lobby_tweaks_;
+    av::sim::AimRushMap lobby_aim_rush_;
+    av::sim::DrillLoadoutMap lobby_loadouts_;
+    av::sim::EnemyRankMap lobby_ranks_;
+    std::string lobby_menu_;        // "", "map", "sort", "gun"
+    std::string lobby_search_;
+    std::string lobby_hovered_map_;
+    bool lobby_full_map_{};
+    bool lobby_stats_open_{};
+    bool lobby_duels_open_{};
+    bool lobby_renaming_{};
+    bool lobby_state_loaded_{};
+    bool lobby_update_runs_cache_{true};
+    std::vector<av::sim::LobbyDrillEntry> lobby_entries_;
+    std::map<std::string, av::sim::LobbyDrillEntry> lobby_by_code_;
+    std::vector<av::sim::LobbyDrillGroup> lobby_groups_;
+    std::unordered_map<std::string, av::sim::DrillFile> lobby_scene_cache_;
+    std::vector<av::sim::DrillHistory::RunSummary> lobby_capture_runs_;
 
     I18nCatalog i18n_;
     CollectionCatalog catalog_;

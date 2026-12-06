@@ -456,4 +456,68 @@ std::optional<DrillResult> DrillHistory::record(std::string_view drillId,
     return result;
 }
 
+std::vector<DrillHistory::RunSummary> DrillHistory::drill_runs(std::string_view drillId,
+                                                               std::size_t limit) const
+{
+    Query query(db_, "SELECT id, drill, rank, score, time, COALESCE(played_at, '')"
+                     " FROM runs WHERE drill=?1 ORDER BY id DESC LIMIT ?2");
+    query.text(1, drillId);
+    query.integer(2, static_cast<std::int64_t>(limit));
+    std::vector<RunSummary> rows;
+    int code;
+    while ((code = sqlite3_step(query.statement)) == SQLITE_ROW) {
+        rows.push_back({sqlite3_column_int64(query.statement, 0),
+                        column_text(query.statement, 1),
+                        column_text(query.statement, 2),
+                        sqlite3_column_double(query.statement, 3),
+                        sqlite3_column_double(query.statement, 4),
+                        column_text(query.statement, 5)});
+    }
+    if (code != SQLITE_DONE) {
+        throw std::runtime_error(sqlite3_errmsg(db_));
+    }
+    std::ranges::reverse(rows);
+    return rows;
+}
+
+std::optional<DrillHistory::RunSummary> DrillHistory::best_run(std::string_view drillId) const
+{
+    Query query(db_, "SELECT id, drill, rank, score, time, COALESCE(played_at, '')"
+                     " FROM runs WHERE drill=?1 ORDER BY score DESC, time ASC, id ASC LIMIT 1");
+    query.text(1, drillId);
+    const int code = sqlite3_step(query.statement);
+    if (code == SQLITE_DONE) {
+        return std::nullopt;
+    }
+    if (code != SQLITE_ROW) {
+        throw std::runtime_error(sqlite3_errmsg(db_));
+    }
+    return RunSummary{sqlite3_column_int64(query.statement, 0),
+                      column_text(query.statement, 1),
+                      column_text(query.statement, 2),
+                      sqlite3_column_double(query.statement, 3),
+                      sqlite3_column_double(query.statement, 4),
+                      column_text(query.statement, 5)};
+}
+
+std::vector<DrillHistory::RunSummary> DrillHistory::all_runs() const
+{
+    Query query(db_, "SELECT id, drill, rank, score, time, COALESCE(played_at, '')"
+                     " FROM runs ORDER BY id ASC");
+    std::vector<RunSummary> rows;
+    int code;
+    while ((code = sqlite3_step(query.statement)) == SQLITE_ROW) {
+        rows.push_back({sqlite3_column_int64(query.statement, 0),
+                        column_text(query.statement, 1),
+                        column_text(query.statement, 2),
+                        sqlite3_column_double(query.statement, 3),
+                        sqlite3_column_double(query.statement, 4),
+                        column_text(query.statement, 5)});
+    }
+    if (code != SQLITE_DONE) {
+        throw std::runtime_error(sqlite3_errmsg(db_));
+    }
+    return rows;
+}
+
 } // namespace av::sim
