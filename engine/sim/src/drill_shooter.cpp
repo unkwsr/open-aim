@@ -36,6 +36,12 @@ bool can_see(const Frame& frame, Vec3 origin, Vec3 delta, double distance)
 
 }
 
+bool sight_clear(const Frame& frame, Vec3 origin)
+{
+    const auto delta = frame.eye - origin;
+    return can_see(frame, origin, delta, glm::length(delta));
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 46860-46950, 47007-47179) @f74986c
 void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& frame)
 {

@@ -1,3 +1,4 @@
+#include "drill_hunter.hpp"
 #include "drill_runtime.hpp"
 
 #include <algorithm>
@@ -462,65 +463,6 @@ void restart_mirror(Bot& bot, const ReplayBehavior& replay)
     bot.crouchEnd = never;
 }
 
-void mirror_collide(const ReplayBehavior& replay, double x, double z, double& outX, double& outZ)
-{
-    constexpr double radius = 0.4;
-    const auto& b = replay.solids;
-    if (!b.empty()) {
-        for (int pass = 0; pass < 3; ++pass) {
-            bool moved = false;
-            for (std::size_t q = 0; q + 5 < b.size(); q += 6) {
-                const double c = b[q + 4];
-                const double sn = b[q + 5];
-                const double dx = x - b[q];
-                const double dz = z - b[q + 1];
-                const double lx = dx * c + dz * sn;
-                const double lz = -dx * sn + dz * c;
-                const double hx = b[q + 2];
-                const double hz = b[q + 3];
-                const double ex = lx - std::max(-hx, std::min(hx, lx));
-                const double ez = lz - std::max(-hz, std::min(hz, lz));
-                const double d = std::hypot(ex, ez);
-                if (d >= radius) {
-                    continue;
-                }
-                double nx = 0;
-                double nz = 0;
-                double push = 0;
-                if (d > 1e-6) {
-                    nx = ex / d;
-                    nz = ez / d;
-                    push = radius - d;
-                } else {
-                    const double fx = hx - std::abs(lx);
-                    const double fz = hz - std::abs(lz);
-                    if (fx < fz) {
-                        nx = lx < 0 ? -1.0 : 1.0;
-                        nz = 0.0;
-                        push = fx + radius;
-                    } else {
-                        nx = 0.0;
-                        nz = lz < 0 ? -1.0 : 1.0;
-                        push = fz + radius;
-                    }
-                }
-                x += (nx * c - nz * sn) * push;
-                z += (nx * sn + nz * c) * push;
-                moved = true;
-            }
-            if (!moved) {
-                break;
-            }
-        }
-    }
-    if (replay.bounds.size() == 4) {
-        x = std::max(replay.bounds[0] + radius, std::min(replay.bounds[1] - radius, x));
-        z = std::max(replay.bounds[2] + radius, std::min(replay.bounds[3] - radius, z));
-    }
-    outX = x;
-    outZ = z;
-}
-
 void update_mirror(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
 {
     if (!frame.mirror) {
@@ -591,6 +533,10 @@ void restart_replay(Bot& bot, const ReplayBehavior& replay)
 {
     if (replay.live == 1) {
         restart_mirror(bot, replay);
+        return;
+    }
+    if (replay.live == 2) {
+        restart_hunter(bot, replay);
         return;
     }
     const double length = replay_length(replay);
@@ -778,6 +724,10 @@ void update_bot(Bot& bot, const Frame& frame)
                 update_mirror(bot, *replay, frame);
                 continue;
             }
+            if (replay->live == 2) {
+                update_hunter(bot, *replay, frame);
+                continue;
+            }
             place_replay(bot, *replay);
             replay_smokes(bot, *replay, frame);
             bot.replayPrevious = bot.replayClock;
@@ -830,7 +780,7 @@ void update_facing(Bot& bot, const Frame& frame)
         return;
     }
     const bool engaged = bot.readyTick >= 0;
-    if (bot.moving && !engaged) {
+    if (bot.moving && !engaged && !bot.hunt) {
         bot.heldYaw = bot.heldYaw.value_or(bot.view.yaw);
     } else {
         bot.heldYaw.reset();
@@ -839,8 +789,8 @@ void update_facing(Bot& bot, const Frame& frame)
     const double diff = goal - bot.view.yaw;
     const double angle = std::atan2(std::sin(diff), std::cos(diff));
     const auto& s = frame.settings;
-    const double rate = engaged ? s.engagedTurnRate : s.idleTurnRate;
-    const double ease = engaged ? s.engagedTurnEase : s.idleTurnEase;
+    const double rate = bot.hunt ? 25.132741228718345 : (engaged ? s.engagedTurnRate : s.idleTurnRate);
+    const double ease = (engaged || bot.hunt) ? s.engagedTurnEase : s.idleTurnEase;
     const double cap = std::min(rate * tick_seconds,
                                 std::abs(angle) * (1 - std::exp(-ease * tick_seconds)));
     const auto position = bot.view.position + bot.view.offset;

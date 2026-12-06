@@ -65,7 +65,8 @@ std::string letter_for(const json& item)
         if (item.value("form", std::string()) == "dot") {
             return "D";
         }
-        return item.value("move", std::string()) == "mirror" ? "M" : "H";
+        const auto move = item.value("move", std::string());
+        return move == "mirror" ? "M" : move == "hunter" ? "Hu" : "H";
     }
     if (kind == "targets") {
         return "T";
@@ -382,6 +383,44 @@ std::string PlayerScreens::creator_view_markup()
                         at(point.value("x", 0.0), point.value("z", 0.0)));
                 }
             }
+            if (item.value("kind", std::string()) == "bot"
+                && item.value("move", std::string()) == "hunter"
+                && (selected || creator_detailed_)) {
+                if (av::sim::is_hunter2(item)) {
+                    if (item.contains("hunterDots") && item["hunterDots"].is_array()) {
+                        for (const auto& pt : item["hunterDots"]) {
+                            markup += std::format(
+                                "<div class='creator-dotpoint' style='{}'></div>",
+                                at(pt.value("x", 0.0), pt.value("z", 0.0)));
+                        }
+                    }
+                    if (item.contains("hunterVias") && item["hunterVias"].is_array()) {
+                        for (const auto& pt : item["hunterVias"]) {
+                            markup += std::format(
+                                "<div class='creator-triggerpoint' style='{}'></div>",
+                                at(pt.value("x", 0.0), pt.value("z", 0.0)));
+                        }
+                    }
+                } else {
+                    if (item.contains("hunterStop") && item["hunterStop"].is_object()) {
+                        const auto& st = item["hunterStop"];
+                        markup += std::format(
+                            "<div class='creator-dotpoint' style='{}'></div>",
+                            at(st.value("x", 0.0), st.value("z", 0.0)));
+                    }
+                    if (item.contains("hunterLine") && item["hunterLine"].is_object()) {
+                        const auto& line = item["hunterLine"];
+                        if (line.contains("a") && line.contains("b")) {
+                            markup += std::format(
+                                "<div class='creator-triggerpoint' style='{}'></div>",
+                                at(line["a"].value("x", 0.0), line["a"].value("z", 0.0)));
+                            markup += std::format(
+                                "<div class='creator-triggerpoint' style='{}'></div>",
+                                at(line["b"].value("x", 0.0), line["b"].value("z", 0.0)));
+                        }
+                    }
+                }
+            }
             if (creator_detailed_ && item.contains("trigger") && item["trigger"].is_object()) {
                 const auto& trigger = item["trigger"];
                 if (trigger.contains("a") && trigger.contains("b")) {
@@ -569,6 +608,140 @@ std::string PlayerScreens::creator_props_markup()
                     away ? "" : "es-red-wash", away ? "es-red-wash" : "");
                 markup += field("Delay", "mirrorDelay", item.value("mirrorDelay", 0.0));
                 markup += field("Distance", "mirrorReach", item.value("mirrorReach", 1.0));
+            } else if (item.value("move", std::string()) == "hunter") {
+                if (av::sim::is_hunter2(item)) {
+                    const auto contains_val = [&](const char* k, std::string_view v) {
+                        if (!item.contains(k) || !item[k].is_array()) {
+                            return false;
+                        }
+                        for (const auto& entry : item[k]) {
+                            if (entry.is_string() && entry.get<std::string>() == v) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+                    const std::size_t dot_count = item.contains("hunterDots")
+                            && item["hunterDots"].is_array()
+                        ? item["hunterDots"].size()
+                        : 0;
+                    const std::size_t via_count = item.contains("hunterVias")
+                            && item["hunterVias"].is_array()
+                        ? item["hunterVias"].size()
+                        : 0;
+                    markup += "<div class='creator-field'><label>Peek spots</label></div>"
+                              "<div class='creator-prop-actions'>";
+                    if (dot_count < 4) {
+                        markup += "<button action='creator-hunter2-add-dot' class='es-control'>Add a spot</button>";
+                    }
+                    if (dot_count > 0) {
+                        markup += "<button action='creator-hunter2-rem-dot' class='es-control'>Remove last</button>";
+                    }
+                    markup += "</div><div class='creator-field'><label>Ways in</label></div>"
+                              "<div class='creator-prop-actions'>";
+                    if (via_count < 3) {
+                        markup += "<button action='creator-hunter2-add-via' class='es-control'>Add a way in</button>";
+                    }
+                    if (via_count > 0) {
+                        markup += "<button action='creator-hunter2-rem-via' class='es-control'>Remove last</button>";
+                    }
+                    markup += "</div>";
+                    auto multi_row = [&](const char* label, const char* key,
+                                         std::initializer_list<std::pair<const char*, const char*>> opts) {
+                        markup += std::format("<div class='creator-field'><label>{}</label></div>"
+                                              "<div class='creator-prop-actions'>",
+                            label);
+                        for (const auto& [val, text] : opts) {
+                            markup += std::format(
+                                "<button action='creator-hunter2-toggle' field='{}' val='{}' "
+                                "class='es-control {}'>{}</button>",
+                                key, val, contains_val(key, val) ? "es-red-wash" : "", text);
+                        }
+                        markup += "</div>";
+                    };
+                    multi_row("Peek moves", "hunterMoves",
+                        {{"wide", "Wide swing"}, {"jiggle", "Jiggle first"}, {"delay", "Waits first"},
+                            {"crouch", "Crouch peek"}, {"jump", "Jump peek"}, {"hold", "Just holds"}});
+                    multi_row("After it peeks", "hunterAfter",
+                        {{"hold", "Holds the angle"}, {"repeek", "Falls back, re-peeks"},
+                            {"push", "Pushes you"}});
+                    multi_row("While it shoots", "hunterFights",
+                        {{"stand", "Stand"}, {"ad", "A-D"}, {"crouch", "Crouch"}, {"jump", "Jump"}});
+                    markup += field("Randomness", "hunterChaos", item.value("hunterChaos", 50.0));
+                } else {
+                    markup += "<div class='creator-prop-actions'>"
+                              "<button action='creator-hunter-to-v2' class='es-control es-red-wash'>"
+                              "Switch to the new Hunter</button></div>";
+                    const auto fit = item.find("hunterFight");
+                    const bool fight_false = fit != item.end() && fit->is_boolean()
+                        && !fit->get<bool>();
+                    const std::string fight_str = fit != item.end() && fit->is_string()
+                        ? fit->get<std::string>()
+                        : std::string{};
+                    const std::string fight_mode = fight_str == "peek" ? "peek"
+                        : fight_str == "rush"                        ? "rush"
+                        : fight_false                                ? "still"
+                                                                     : "ad";
+                    markup += "<div class='creator-field'><label>When it gets to you</label></div>"
+                              "<div class='creator-prop-actions'>";
+                    for (const auto& [val, label] :
+                        std::initializer_list<std::pair<const char*, const char*>>{
+                            {"peek", "Wide peek once"}, {"ad", "Swing + A-D"},
+                            {"still", "Stand still"}, {"rush", "Run in"}}) {
+                        markup += std::format(
+                            "<button action='creator-hunter-fight' mode='{}' class='es-control {}'>{}</button>",
+                            val, fight_mode == val ? "es-red-wash" : "", label);
+                    }
+                    markup += "</div>";
+                    if (fight_mode == "peek") {
+                        const auto j2 = item.value("hunterJiggle2", std::string("none"));
+                        markup += "<div class='creator-field'><label>Before the wide peek</label></div>"
+                                  "<div class='creator-prop-actions'>";
+                        for (const auto& [val, label] :
+                            std::initializer_list<std::pair<const char*, const char*>>{
+                                {"none", "Wide only"}, {"jiggle", "Jiggle first"}, {"random", "Random"}}) {
+                            markup += std::format(
+                                "<button action='creator-hunter-jiggle2' val='{}' class='es-control {}'>{}</button>",
+                                val, j2 == val ? "es-red-wash" : "", label);
+                        }
+                        markup += "</div>";
+                    }
+                    if (fight_mode != "rush") {
+                        const bool has_stop = item.contains("hunterStop") && item["hunterStop"].is_object();
+                        markup += std::format(
+                            "<div class='creator-field'><label>Where it stops</label></div>"
+                            "<div class='creator-prop-actions'>"
+                            "<button action='creator-hunter-stop-mode' val='sees' class='es-control {}'>When it sees you</button>"
+                            "<button action='creator-hunter-stop-mode' val='spot' class='es-control {}'>At a spot I pick</button>"
+                            "</div>",
+                            has_stop ? "" : "es-red-wash", has_stop ? "es-red-wash" : "");
+                        const auto pose = item.value("hunterPose", std::string("stand"));
+                        markup += "<div class='creator-field'><label>While it fights</label></div>"
+                                  "<div class='creator-prop-actions'>";
+                        for (const auto& [val, label] :
+                            std::initializer_list<std::pair<const char*, const char*>>{
+                                {"stand", "Stand"}, {"crouch", "Crouch"}, {"jump", "Jump"},
+                                {"random", "Random"}}) {
+                            markup += std::format(
+                                "<button action='creator-hunter-pose' val='{}' class='es-control {}'>{}</button>",
+                                val, pose == val ? "es-red-wash" : "", label);
+                        }
+                        markup += "</div>";
+                        if (fight_mode == "peek" && !has_stop) {
+                            markup += field("Peek line", "hunterPeek", item.value("hunterPeek", 5.0));
+                            markup += "<div class='creator-prop-actions'>"
+                                      "<button action='creator-hunter-reset-line' class='es-control'>Reset line</button>"
+                                      "</div>";
+                        } else if (fight_mode != "peek") {
+                            markup += field(fight_mode == "ad" ? "Fights when it sees you within"
+                                                               : "Stops when it sees you within",
+                                "hunterHold", item.value("hunterHold", 10.0));
+                            if (fight_mode == "ad" || fight_mode == "still") {
+                                markup += field("Jiggle m", "hunterJiggle", item.value("hunterJiggle", 0.0));
+                            }
+                        }
+                    }
+                }
             } else {
                 markup += field("Wait", "wait", item.value("wait", 1.2));
                 markup += field("Width", "width", item.value("width", 3.0));
@@ -652,7 +825,7 @@ void PlayerScreens::update_creator()
     for (const auto& [action, label] : std::vector<std::pair<const char*, const char*>>{
              {"holder", "Holder"}, {"strafe", "Strafer"}, {"peek", "Peeker"},
              {"cross", "Runner"}, {"patrol", "Rusher"}, {"copycat", "Copycat"},
-             {"mirror", "Mirror"}}) {
+             {"mirror", "Mirror"}, {"hunter", "Hunter"}}) {
         adds += std::format("<button action='creator-add-bot' move='{}' class='es-control'>{}</button>",
             action, label);
     }
@@ -779,6 +952,14 @@ bool PlayerScreens::handle_creator_field(const std::string& field, const std::st
         item[key] = std::clamp(value, 0.0, 1.0);
     } else if (key == "mirrorReach") {
         item[key] = std::clamp(value, 0.5, 2.0);
+    } else if (key == "hunterHold") {
+        item[key] = std::clamp(std::round(value), 3.0, 60.0);
+    } else if (key == "hunterJiggle") {
+        item[key] = std::clamp(value, 0.0, 2.0);
+    } else if (key == "hunterPeek") {
+        item[key] = std::clamp(value, 1.0, 30.0);
+    } else if (key == "hunterChaos") {
+        item[key] = std::clamp(std::round(value), 0.0, 100.0);
     } else {
         item[key] = value;
     }
@@ -921,6 +1102,151 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
             && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
             const auto depth = element->GetAttribute<Rml::String>("depth", "toward");
             creator_["items"][creator_selected_]["mirrorDepth"] = depth == "away" ? "away" : "toward";
+        }
+    } else if (action == "creator-hunter-to-v2") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            av::sim::to_hunter2(creator_["items"][creator_selected_]);
+        }
+    } else if (action == "creator-hunter-fight") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto mode = element->GetAttribute<Rml::String>("mode", "peek");
+            auto& bot = creator_["items"][creator_selected_];
+            if (mode == "peek" || mode == "rush") {
+                bot["hunterFight"] = std::string(mode);
+            } else if (mode == "still") {
+                bot["hunterFight"] = false;
+            } else {
+                bot["hunterFight"] = true;
+            }
+        }
+    } else if (action == "creator-hunter-jiggle2") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto val = element->GetAttribute<Rml::String>("val", "none");
+            creator_["items"][creator_selected_]["hunterJiggle2"] =
+                (val == "jiggle" || val == "random") ? std::string(val) : std::string("none");
+        }
+    } else if (action == "creator-hunter-stop-mode") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            const auto val = element->GetAttribute<Rml::String>("val", "sees");
+            if (val == "spot") {
+                const double sx = creator_["start"].value("x", 0.0);
+                const double sz = creator_["start"].value("z", 0.0);
+                const double mx = std::round(((bot.value("x", 0.0) + sx) * 0.5) * 10.0) / 10.0;
+                const double mz = std::round(((bot.value("z", 0.0) + sz) * 0.5) * 10.0) / 10.0;
+                bot["hunterStop"] = json{{"x", mx}, {"z", mz}};
+            } else {
+                bot["hunterStop"] = nullptr;
+            }
+        }
+    } else if (action == "creator-hunter-pose") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            const auto val = element->GetAttribute<Rml::String>("val", "stand");
+            creator_["items"][creator_selected_]["hunterPose"] =
+                (val == "crouch" || val == "jump" || val == "random") ? std::string(val)
+                                                                      : std::string("stand");
+        }
+    } else if (action == "creator-hunter-reset-line") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            bot["hunterLine"] = nullptr;
+            bot["hunterPeek"] = 5;
+        }
+    } else if (action == "creator-hunter2-add-dot") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            if (!bot.contains("hunterDots") || !bot["hunterDots"].is_array()) {
+                bot["hunterDots"] = json::array();
+            }
+            auto& dots = bot["hunterDots"];
+            if (dots.size() < 4) {
+                const double sx = creator_["start"].value("x", 0.0);
+                const double sz = creator_["start"].value("z", 0.0);
+                const double bx = bot.value("x", 0.0);
+                const double bz = bot.value("z", 0.0);
+                const int k = static_cast<int>(dots.size());
+                const double x = std::round(((bx + sx) * 0.5 + (k % 2 ? 2 : -2) * k) * 10.0) / 10.0;
+                const double z = std::round(((bz + sz) * 0.5) * 10.0) / 10.0;
+                dots.push_back(json{{"x", x}, {"z", z}});
+            }
+        }
+    } else if (action == "creator-hunter2-rem-dot") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            if (bot.contains("hunterDots") && bot["hunterDots"].is_array()
+                && !bot["hunterDots"].empty()) {
+                bot["hunterDots"].erase(bot["hunterDots"].end() - 1);
+            }
+        }
+    } else if (action == "creator-hunter2-add-via") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            if (!bot.contains("hunterVias") || !bot["hunterVias"].is_array()) {
+                bot["hunterVias"] = json::array();
+            }
+            auto& vias = bot["hunterVias"];
+            if (vias.size() < 3) {
+                double tox = creator_["start"].value("x", 0.0);
+                double toz = creator_["start"].value("z", 0.0);
+                if (bot.contains("hunterDots") && bot["hunterDots"].is_array()
+                    && !bot["hunterDots"].empty()) {
+                    tox = bot["hunterDots"][0].value("x", tox);
+                    toz = bot["hunterDots"][0].value("z", toz);
+                }
+                const double bx = bot.value("x", 0.0);
+                const double bz = bot.value("z", 0.0);
+                const double L = std::hypot(tox - bx, toz - bz) > 1e-6
+                    ? std::hypot(tox - bx, toz - bz)
+                    : 1.0;
+                const double side = (vias.size() % 2) != 0 ? 1.0 : -1.0;
+                const double x =
+                    std::round((((bx + tox) * 0.5) + (-(toz - bz) / L) * 3.0 * side) * 10.0) / 10.0;
+                const double z =
+                    std::round((((bz + toz) * 0.5) + ((tox - bx) / L) * 3.0 * side) * 10.0) / 10.0;
+                vias.push_back(json{{"x", x}, {"z", z}});
+            }
+        }
+    } else if (action == "creator-hunter2-rem-via") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            if (bot.contains("hunterVias") && bot["hunterVias"].is_array()
+                && !bot["hunterVias"].empty()) {
+                bot["hunterVias"].erase(bot["hunterVias"].end() - 1);
+            }
+        }
+    } else if (action == "creator-hunter2-toggle") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& bot = creator_["items"][creator_selected_];
+            const std::string field_key = element->GetAttribute<Rml::String>("field", "");
+            const std::string val = element->GetAttribute<Rml::String>("val", "");
+            if ((field_key == "hunterMoves" || field_key == "hunterAfter"
+                    || field_key == "hunterFights")
+                && !val.empty()) {
+                if (!bot.contains(field_key) || !bot[field_key].is_array()) {
+                    bot[field_key] = json::array();
+                }
+                auto& arr = bot[field_key];
+                auto it = std::find_if(arr.begin(), arr.end(),
+                    [&](const json& e) { return e.is_string() && e.get<std::string>() == val; });
+                if (it != arr.end()) {
+                    if (arr.size() > 1) {
+                        arr.erase(it);
+                    }
+                } else {
+                    arr.push_back(val);
+                }
+            }
         }
     } else if (action == "creator-wave-add") {
         creator_ensure_wave();

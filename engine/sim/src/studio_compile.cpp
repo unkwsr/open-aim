@@ -1,11 +1,14 @@
 #include "studio_internal.hpp"
 
 #include <array>
+#include <cmath>
 #include <initializer_list>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // The Creator's compiler. Ported function by function from app/studio/drill.js
@@ -161,6 +164,335 @@ json mirror_solids(const json& drill, double y = 0.0)
             (static_cast<std::int64_t>(hash) * 31 + static_cast<std::int64_t>(ch)) & 0xffffffff);
     }
     out["gridKey"] = place + ":" + js_base36(static_cast<std::uint32_t>(hash));
+    return out;
+}
+
+struct CompileContext {
+    const StudioLevels* levels = nullptr;
+    std::map<std::string, std::optional<HunterWalkGrid>> walk_memo;
+};
+
+constexpr double hunter_hold_min = 3.0;
+constexpr double hunter_hold_max = 60.0;
+constexpr double hunter_jiggle_min = 0.0;
+constexpr double hunter_jiggle_max = 2.0;
+constexpr double hunter_peek_min = 1.0;
+constexpr double hunter_peek_max = 30.0;
+constexpr double hunter_jump_height = 1.15;
+constexpr double hunter_step_up = 0.45;
+constexpr double hunter_drop = 2.5;
+constexpr double hunter_bot_radius = 0.3;
+constexpr double walk_c = 0.5;
+constexpr double walk_margin = 15.0;
+constexpr int walk_cap = 160000;
+constexpr double walk_q = 0.02;
+constexpr double walk_climb = 0.6;
+constexpr std::size_t h2_max_dots = 4;
+constexpr std::size_t h2_max_vias = 3;
+
+double wall_depth_of(const json& item)
+{
+    return item.contains("depth") && item["depth"].is_number()
+        ? clamp(item["depth"].get<double>(), 0.05, 1000.0)
+        : 0.3;
+}
+
+bool solid_at_floor(const json& drill, double x, double y, double z)
+{
+    if (!drill.contains("items") || !drill["items"].is_array()) {
+        return false;
+    }
+    for (const auto& s : drill["items"]) {
+        const auto kind = text(s, "kind");
+        const auto shape = text(s, "shape");
+        if (kind != "wall"
+            && !(kind == "block"
+                 && (shape == "box" || shape == "pillar" || shape == "window"))) {
+            continue;
+        }
+        const double a = rad(number_in(s, "turn", 0.0));
+        const double c = std::cos(a);
+        const double sn = std::sin(a);
+        const double dx = x - number(s, "x", 0.0);
+        const double dz = z - number(s, "z", 0.0);
+        const double lx = dx * c - dz * sn;
+        const double lz = dx * sn + dz * c;
+        const bool wall = kind == "wall";
+        const double w = wall ? number(s, "length", 0.0) : number(s, "w", 0.0);
+        const double d = wall ? wall_depth_of(s) : number(s, "d", 0.0);
+        const double h = wall ? number(s, "height", 0.0) : number(s, "h", 0.0);
+        const double bottom = number_in(s, "y", 0.0) + (wall ? 0.0 : number_in(s, "lift", 0.0));
+        const double r = hunter_bot_radius;
+        const bool inside = !wall && shape == "pillar"
+            ? std::hypot(lx, lz) < w / 2.0 + r
+            : std::abs(lx) < w / 2.0 + r && std::abs(lz) < d / 2.0 + r;
+        if (inside && y < bottom + h - 0.3 && y + 1.6 > bottom) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<Vec2> h2_points(const json& bot, std::string_view key, std::size_t max_count)
+{
+    std::vector<Vec2> out;
+    const auto it = bot.find(std::string(key));
+    if (it == bot.end() || !it->is_array()) {
+        return out;
+    }
+    for (const auto& entry : *it) {
+        if (out.size() >= max_count) {
+            break;
+        }
+        if (entry.is_object() && entry.contains("x") && entry["x"].is_number()
+            && std::isfinite(entry["x"].get<double>()) && entry.contains("z")
+            && entry["z"].is_number() && std::isfinite(entry["z"].get<double>())) {
+            out.push_back({entry["x"].get<double>(), entry["z"].get<double>()});
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> h2_list(const json& bot, std::string_view key,
+    std::initializer_list<const char*> allowed, const char* fallback)
+{
+    std::vector<std::string> out;
+    const auto it = bot.find(std::string(key));
+    if (it != bot.end() && it->is_array()) {
+        for (const auto& entry : *it) {
+            if (!entry.is_string()) {
+                continue;
+            }
+            const auto value = entry.get<std::string>();
+            const bool valid = std::any_of(allowed.begin(), allowed.end(),
+                [&](const char* cand) { return value == cand; });
+            if (valid) {
+                out.push_back(value);
+            }
+        }
+    }
+    if (out.empty()) {
+        out.emplace_back(fallback);
+    }
+    return out;
+}
+
+struct Hunter2Parts {
+    std::vector<Vec2> dots;
+    std::vector<Vec2> vias;
+    std::vector<std::string> moves;
+    std::vector<std::string> after;
+    std::vector<std::string> fights;
+    double chaos = 0.5;
+};
+
+Hunter2Parts hunter2_parts(const json& bot)
+{
+    Hunter2Parts parts;
+    parts.dots = h2_points(bot, "hunterDots", h2_max_dots);
+    parts.vias = h2_points(bot, "hunterVias", h2_max_vias);
+    parts.moves = h2_list(
+        bot, "hunterMoves", {"wide", "jiggle", "delay", "crouch", "jump", "hold"}, "wide");
+    parts.after = h2_list(bot, "hunterAfter", {"hold", "repeek", "push"}, "hold");
+    parts.fights = h2_list(bot, "hunterFights", {"stand", "ad", "crouch", "jump"}, "stand");
+    parts.chaos = clamp(number_in(bot, "hunterChaos", 50.0), 0.0, 100.0) / 100.0;
+    return parts;
+}
+
+std::optional<Vec2> hunter_stop_of(const json& bot)
+{
+    if (!bot.is_object() || text(bot, "move") != "hunter" || is_hunter2(bot)
+        || text(bot, "hunterFight") == "rush") {
+        return std::nullopt;
+    }
+    const auto it = bot.find("hunterStop");
+    if (it == bot.end() || !it->is_object()) {
+        return std::nullopt;
+    }
+    if (it->contains("x") && (*it)["x"].is_number() && std::isfinite((*it)["x"].get<double>())
+        && it->contains("z") && (*it)["z"].is_number()
+        && std::isfinite((*it)["z"].get<double>())) {
+        return Vec2{(*it)["x"].get<double>(), (*it)["z"].get<double>()};
+    }
+    return std::nullopt;
+}
+
+struct PeekSegment {
+    Vec2 a;
+    Vec2 b;
+};
+
+PeekSegment hunter_peek_seg(const json& bot, const json& drill)
+{
+    const auto finite_pt = [](const json& p) {
+        return p.is_object() && p.contains("x") && p["x"].is_number()
+            && std::isfinite(p["x"].get<double>()) && p.contains("z") && p["z"].is_number()
+            && std::isfinite(p["z"].get<double>());
+    };
+    if (bot.contains("hunterLine") && bot["hunterLine"].is_object()) {
+        const auto& line = bot["hunterLine"];
+        if (line.contains("a") && line.contains("b") && finite_pt(line["a"])
+            && finite_pt(line["b"])) {
+            const Vec2 a{line["a"]["x"].get<double>(), line["a"]["z"].get<double>()};
+            const Vec2 b{line["b"]["x"].get<double>(), line["b"]["z"].get<double>()};
+            if (std::hypot(b.x - a.x, b.z - a.z) > 0.3) {
+                return {a, b};
+            }
+        }
+    }
+    const auto& st = drill["start"];
+    const double f = rad(number(st, "facing", 0.0));
+    const double dx = -std::sin(f);
+    const double dz = -std::cos(f);
+    const double d = clamp(number_in(bot, "hunterPeek", 5.0), hunter_peek_min, hunter_peek_max);
+    const double cx = number(st, "x", 0.0) + dx * d;
+    const double cz = number(st, "z", 0.0) + dz * d;
+    constexpr double half = 6.0;
+    return {{round2(cx + dz * half), round2(cz - dx * half)},
+        {round2(cx - dz * half), round2(cz + dx * half)}};
+}
+
+json hunter_peek_line(const json& bot, const ScenePoint& start, const json& drill)
+{
+    const auto seg = hunter_peek_seg(bot, drill);
+    const double lx = seg.b.x - seg.a.x;
+    const double lz = seg.b.z - seg.a.z;
+    const double len = std::hypot(lx, lz) > 0.0 ? std::hypot(lx, lz) : 1.0;
+    double nx = -lz / len;
+    double nz = lx / len;
+    if (((seg.a.x + seg.b.x) / 2.0) * nx + ((seg.a.z + seg.b.z) / 2.0) * nz
+            - (start.x * nx + start.z * nz)
+        < 0.0) {
+        nx = -nx;
+        nz = -nz;
+    }
+    const double d = std::max(0.5, (seg.a.x - start.x) * nx + (seg.a.z - start.z) * nz);
+    const auto r4 = [](double value) { return js_round(value * 1e4) / 1e4; };
+    return json{{"fight", 2}, {"peekFrom", point2_json(start.x, start.z)},
+        {"peekDir", json{{"x", r4(nx)}, {"z", r4(nz)}}}, {"peekDist", r2(d)},
+        {"peekA", point2_json(seg.a.x, seg.a.z)}, {"peekB", point2_json(seg.b.x, seg.b.z)}};
+}
+
+std::string b64_encode(const std::vector<std::uint8_t>& bytes)
+{
+    static constexpr char table[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((bytes.size() + 2) / 3) * 4);
+    for (std::size_t i = 0; i < bytes.size(); i += 3) {
+        const std::uint32_t b0 = bytes[i];
+        const std::uint32_t b1 = i + 1 < bytes.size() ? bytes[i + 1] : 0;
+        const std::uint32_t b2 = i + 2 < bytes.size() ? bytes[i + 2] : 0;
+        const std::uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push_back(table[(triple >> 18) & 0x3F]);
+        out.push_back(table[(triple >> 12) & 0x3F]);
+        out.push_back(i + 1 < bytes.size() ? table[(triple >> 6) & 0x3F] : '=');
+        out.push_back(i + 2 < bytes.size() ? table[triple & 0x3F] : '=');
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> b64_decode(std::string_view input)
+{
+    auto decode_char = [](unsigned char ch) -> int {
+        if (ch >= 'A' && ch <= 'Z') {
+            return ch - 'A';
+        }
+        if (ch >= 'a' && ch <= 'z') {
+            return ch - 'a' + 26;
+        }
+        if (ch >= '0' && ch <= '9') {
+            return ch - '0' + 52;
+        }
+        if (ch == '+') {
+            return 62;
+        }
+        if (ch == '/') {
+            return 63;
+        }
+        return -1;
+    };
+    std::vector<std::uint8_t> out;
+    out.reserve((input.size() / 4) * 3);
+    std::uint32_t val = 0;
+    int bits = -8;
+    for (const unsigned char ch : input) {
+        if (ch == '=') {
+            break;
+        }
+        const int d = decode_char(ch);
+        if (d < 0) {
+            continue;
+        }
+        val = (val << 6) | static_cast<std::uint32_t>(d);
+        bits += 6;
+        if (bits >= 0) {
+            out.push_back(static_cast<std::uint8_t>((val >> bits) & 0xFF));
+            bits -= 8;
+        }
+    }
+    return out;
+}
+
+void push_varint(std::uint64_t value, std::vector<std::uint8_t>& to)
+{
+    while (value > 127) {
+        to.push_back(static_cast<std::uint8_t>((value & 127ULL) | 128ULL));
+        value >>= 7;
+    }
+    to.push_back(static_cast<std::uint8_t>(value));
+}
+
+std::uint64_t read_varint(const std::vector<std::uint8_t>& bytes, std::size_t& pos)
+{
+    std::uint64_t value = 0;
+    std::uint64_t mult = 1;
+    while (pos < bytes.size()) {
+        const std::uint8_t b = bytes[pos++];
+        value += static_cast<std::uint64_t>(b & 127U) * mult;
+        if ((b & 128U) == 0) {
+            break;
+        }
+        mult *= 128ULL;
+    }
+    return value;
+}
+
+std::int32_t js_hash32(std::string_view text)
+{
+    std::int32_t hash = 0;
+    for (const unsigned char ch : text) {
+        hash = static_cast<std::int32_t>(
+            (static_cast<std::int64_t>(hash) * 31 + static_cast<std::int64_t>(ch)) & 0xffffffff);
+    }
+    return hash;
+}
+
+json hunter_solids(const json& drill, const json& bot, CompileContext& ctx)
+{
+    json out = mirror_solids(drill, number_in(bot, "y", 0.0));
+    if (!ctx.levels || !walk_applies(drill)) {
+        return out;
+    }
+    const auto bot_id = text(bot, "id");
+    auto memo_it = ctx.walk_memo.find(bot_id);
+    if (memo_it == ctx.walk_memo.end()) {
+        std::optional<HunterWalkGrid> packed;
+        if (const auto grid = hunter_map_grid(drill, bot, *ctx.levels)) {
+            packed = pack_walk(*grid);
+        }
+        memo_it = ctx.walk_memo.emplace(bot_id, std::move(packed)).first;
+    }
+    if (!memo_it->second) {
+        return out;
+    }
+    const auto& w = *memo_it->second;
+    out["walk"] = json{{"x0", w.x0}, {"z0", w.z0}, {"c", w.c}, {"w", w.w}, {"h", w.h},
+        {"base", w.base}, {"q", w.q}, {"runs", w.runs}, {"ys", w.ys}};
+    const std::string key_str = w.runs + w.ys + json(w.x0).dump() + "," + json(w.z0).dump()
+        + "," + std::to_string(w.w) + "," + std::to_string(w.h) + "," + json(w.base).dump();
+    out["gridKey"] = text(out, "gridKey") + ":w"
+        + js_base36(static_cast<std::uint32_t>(js_hash32(key_str)));
     return out;
 }
 
@@ -768,7 +1100,8 @@ json humanoid_body(const json& bot)
         body["look"] = look;
     }
     if (flag(bot, "crouch", false) && !flag(bot, "crouchRandom", false)
-        && text(bot, "move") != "copycat" && text(bot, "move") != "mirror") {
+        && text(bot, "move") != "copycat" && text(bot, "move") != "mirror"
+        && text(bot, "move") != "hunter") {
         body["motion"] = "crouch";
     }
     if (!text(bot, "weapon").empty()) {
@@ -783,7 +1116,8 @@ std::string target_color(const json& drill)
 }
 
 json bot_template(const json& source, const json& drill, const std::string& id,
-    const std::string& name, const ScenePoint& start, bool once, Stream& random)
+    const std::string& name, const ScenePoint& start, bool once, Stream& random,
+    CompileContext& ctx)
 {
     json bot = source;
     if (text(bot, "move") == "peek"
@@ -795,7 +1129,8 @@ json bot_template(const json& source, const json& drill, const std::string& id,
     const bool back = flag(bot, "back", true) && !clear;
     const double speed = bot_speed(bot);
     json behaviors = json::array();
-    const bool live = text(bot, "move") == "mirror";
+    const auto bot_move = text(bot, "move");
+    const bool live = bot_move == "mirror" || bot_move == "hunter";
     json run;
     if (text(bot, "move") == "copycat") {
         const auto frames = copycat_frames(bot, start);
@@ -831,7 +1166,72 @@ json bot_template(const json& source, const json& drill, const std::string& id,
         behaviors.push_back(settings);
     }
     const bool mine = text(bot, "fireWhen", "mine") != "sees";
-    if (live) {
+    if (live && is_hunter2(bot)) {
+        const auto p2 = hunter2_parts(bot);
+        auto pts2_json = [](const std::vector<Vec2>& pts) {
+            json arr = json::array();
+            for (const auto& pt : pts) {
+                arr.push_back(point2_json(pt.x, pt.z));
+            }
+            return arr;
+        };
+        json replay{{"kind", "replay"}, {"live", 2}, {"hv", 2}, {"hid", text(bot, "id")},
+            {"hz", track_hz}, {"frames", run}, {"playback", "once"}, {"speed", 1},
+            {"randomStart", false}, {"fireWhen", "sees"}, {"hold", "stop"},
+            {"runSpeed", bot_speed(bot)}, {"holdRange", 40}, {"closeRange", 2.5},
+            {"dots", pts2_json(p2.dots)}, {"vias", pts2_json(p2.vias)}, {"moves", p2.moves},
+            {"after", p2.after}, {"fights", p2.fights}, {"chaos", r2(p2.chaos)},
+            {"jumpHeight", hunter_jump_height}};
+        const auto solids = hunter_solids(drill, bot, ctx);
+        for (const auto& [key, value] : solids.items()) {
+            replay[key] = value;
+        }
+        behaviors.push_back(replay);
+    } else if (live && bot_move == "hunter") {
+        const auto fight_it = bot.find("hunterFight");
+        const bool fight_false = fight_it != bot.end() && fight_it->is_boolean()
+            && !fight_it->get<bool>();
+        const std::string fight_str = fight_it != bot.end() && fight_it->is_string()
+            ? fight_it->get<std::string>()
+            : std::string{};
+        const double jiggle = fight_false
+            ? 0.0
+            : r2(clamp(number_in(bot, "hunterJiggle", 0.0), hunter_jiggle_min, hunter_jiggle_max));
+        json replay{{"kind", "replay"}, {"live", 2}, {"hz", track_hz}, {"frames", run},
+            {"playback", "once"}, {"speed", 1}, {"randomStart", false}, {"fireWhen", "sees"},
+            {"hold", "stop"}, {"runSpeed", bot_speed(bot)},
+            {"holdRange", r2(clamp(number_in(bot, "hunterHold", 10.0), hunter_hold_min,
+                              hunter_hold_max))},
+            {"jiggle", jiggle}, {"closeRange", fight_str == "rush" ? 0.9 : 2.5}};
+        if (fight_str == "rush") {
+            replay["fight"] = 3;
+            replay["leakRange"] = 1.3;
+        } else if (fight_str == "peek") {
+            const auto peek = hunter_peek_line(bot, start, drill);
+            for (const auto& [key, value] : peek.items()) {
+                replay[key] = value;
+            }
+            const auto j2 = text(bot, "hunterJiggle2");
+            if (j2 == "jiggle" || j2 == "random") {
+                replay["jigglePeek"] = j2;
+            }
+        } else if (!fight_false) {
+            replay["fight"] = 1;
+        }
+        const auto pose = text(bot, "hunterPose");
+        if (fight_str != "rush" && (pose == "crouch" || pose == "jump" || pose == "random")) {
+            replay["pose"] = pose;
+            replay["jumpHeight"] = hunter_jump_height;
+        }
+        if (const auto stop = hunter_stop_of(bot)) {
+            replay["stopAt"] = point2_json(stop->x, stop->z);
+        }
+        const auto solids = hunter_solids(drill, bot, ctx);
+        for (const auto& [key, value] : solids.items()) {
+            replay[key] = value;
+        }
+        behaviors.push_back(replay);
+    } else if (live) {
         const double dx = start.x - number(bot, "x", 0.0);
         const double dz = start.z - number(bot, "z", 0.0);
         const double len = std::hypot(dx, dz) > 0.0 ? std::hypot(dx, dz) : 1.0;
@@ -936,7 +1336,7 @@ json bot_template(const json& source, const json& drill, const std::string& id,
         }
     }
     json shooter = is_dot(bot) ? json(nullptr) : shooter_for(text(bot, "shoots"));
-    if (!shooter.is_null() && !run.is_null() && mine) {
+    if (!shooter.is_null() && !run.is_null() && mine && bot_move != "hunter") {
         shooter["engage"] = "move";
     }
     if (!shooter.is_null()) {
@@ -1517,7 +1917,8 @@ json with_floors(const json& bot, const StudioFloor& floor_at)
 }
 
 json random_spot_dispatcher(const json& source, long n, const json& drill,
-    const ScenePoint& start, const json* trade, Stream& random, const StudioFloor& floor_at)
+    const ScenePoint& start, const json* trade, Stream& random, const StudioFloor& floor_at,
+    CompileContext& ctx)
 {
     const bool clear = text(drill["round"], "goal") == "clear";
     json item = source;
@@ -1555,7 +1956,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
                 + (v > 0 ? "-spot" + std::to_string(v + 1) : "");
             ++v;
             const auto actor = bot_template(bot, drill, id, item_name(drill, source), start,
-                true, random);
+                true, random, ctx);
             actors.push_back(actor);
             json route{{"templateId", id}, {"streak", json::array({1, 1})}};
             if (modes.size() > 1) {
@@ -1575,7 +1976,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
             if (move == "still") {
                 route["point"] = true;
             }
-            if (move == "copycat" || move == "mirror") {
+            if (move == "copycat" || move == "mirror" || move == "hunter") {
                 for (const auto& behavior : actor["behaviors"]) {
                     if (text(behavior, "kind") == "replay") {
                         route["at"] = point_json(behavior["frames"][0], behavior["frames"][1],
@@ -1632,7 +2033,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
 }
 
 json wave_dispatcher(const json& item, long n, const json& drill, const ScenePoint& start,
-    const json* trade, Stream& random, const StudioFloor& floor_at)
+    const json* trade, Stream& random, const StudioFloor& floor_at, CompileContext& ctx)
 {
     json copy = item;
     copy["back"] = false;
@@ -1640,7 +2041,7 @@ json wave_dispatcher(const json& item, long n, const json& drill, const ScenePoi
     copy["tradeOf"] = nullptr;
     copy["randomWait"] = 0;
     copy["waveOnce"] = true;
-    auto result = random_spot_dispatcher(copy, n, drill, start, nullptr, random, floor_at);
+    auto result = random_spot_dispatcher(copy, n, drill, start, nullptr, random, floor_at, ctx);
     auto& dispatcher = result["dispatcher"];
     for (const auto* key : {"total", "killDelay", "firstDelay", "trigger", "spawnDelay",
              "afterKill", "afterKillFirst"}) {
@@ -1774,8 +2175,10 @@ void lift_dots(json& doc)
 
 // Exposed through studio_detail: the raw doc and lobby category.
 json compile_doc(const json& source, std::uint64_t seed, std::string& type,
-    const StudioFloor& floor_at)
+    const StudioFloor& floor_at, const StudioLevels* levels)
 {
+    CompileContext ctx;
+    ctx.levels = levels;
     json drill = source;
     if (!drill.contains("items") || !drill["items"].is_array()) {
         drill["items"] = json::array();
@@ -2022,7 +2425,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                         {"tradeD", "dispatcher-" + std::to_string(tk->second)}};
                 }
                 auto result = wave_dispatcher(item, n, drill, start,
-                    trade.is_null() ? nullptr : &trade, random, floor_at);
+                    trade.is_null() ? nullptr : &trade, random, floor_at, ctx);
                 own_dispatchers.push_back(result["dispatcher"]);
                 for (const auto& actor : result["actors"]) {
                     extra_actors.push_back(actor);
@@ -2035,7 +2438,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 tb["back"] = false;
                 tb["trigger"] = nullptr;
                 const auto tpl = bot_template(tb, drill, id, item_name(drill, item), start, true,
-                    random);
+                    random, ctx);
                 doc["actors"].push_back(tpl);
                 json t_first = tb.contains("route") ? tb["route"][0]
                                                     : json{{"x", number(tb, "x", 0.0)},
@@ -2074,7 +2477,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                         }
                     }
                     auto result = random_spot_dispatcher(item, n, drill, start, &trade, random,
-                        floor_at);
+                        floor_at, ctx);
                     own_dispatchers.push_back(result["dispatcher"]);
                     for (const auto& actor : result["actors"]) {
                         extra_actors.push_back(actor);
@@ -2109,10 +2512,11 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 && flag(item["flash"], "on", false);
             const bool turn_taker = one_by_one && !(item.contains("trigger") && item["trigger"].is_object())
                 && !(text(bot, "move") == "patrol" && !flash_on)
-                && text(bot, "move") != "copycat" && text(bot, "move") != "mirror";
+                && text(bot, "move") != "copycat" && text(bot, "move") != "mirror"
+                && text(bot, "move") != "hunter";
             if (!turn_taker && uses_own_dispatcher(item)) {
                 auto result = random_spot_dispatcher(item, n, drill, start, nullptr, random,
-                    floor_at);
+                    floor_at, ctx);
                 own_dispatchers.push_back(result["dispatcher"]);
                 for (const auto& actor : result["actors"]) {
                     extra_actors.push_back(actor);
@@ -2181,7 +2585,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                     sb = with_floors(sb, floor_at);
                     const std::string tid = v ? id + "-spot" + std::to_string(v + 1) : id;
                     doc["actors"].push_back(bot_template(sb, drill, tid, item_name(drill, item),
-                        start, true, random));
+                        start, true, random, ctx));
                     const bool fixed_v = fixed_yaw(sb).has_value();
                     json route{{"templateId", tid}, {"streak", json::array({1, 1})}};
                     if (modes.size() > 1) {
@@ -2217,7 +2621,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 continue;
             }
             const auto tpl = bot_template(bot, drill, id, item_name(drill, item), start,
-                turn_taker, random);
+                turn_taker, random, ctx);
             doc["actors"].push_back(tpl);
             json first;
             for (const auto& behavior : tpl["behaviors"]) {
@@ -2257,7 +2661,8 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 ++turn_bots;
             } else {
                 const bool has_run = !first.is_null()
-                    && (text(bot, "move") == "copycat" || text(bot, "move") == "mirror");
+                    && (text(bot, "move") == "copycat" || text(bot, "move") == "mirror"
+                        || text(bot, "move") == "hunter");
                 const double delay = r2(std::max(0.05, number_in(item, "delay", 0.0)));
                 json spawner{{"id", "spawner-" + std::to_string(n)},
                     {"name", item_name(drill, item)}, {"kind", "area"},
@@ -2431,12 +2836,368 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
 } // namespace
 
 json compile_doc_json(const StudioDrill& drill, std::uint64_t seed, std::string& type,
-    const StudioFloor& floor_at)
+    const StudioFloor& floor_at, const StudioLevels* levels)
 {
-    return compile_doc(drill, seed, type, floor_at);
+    return compile_doc(drill, seed, type, floor_at, levels);
 }
 
 } // namespace studio_detail
+
+bool walk_applies(const StudioDrill& drill)
+{
+    if (!drill.is_object()) {
+        return false;
+    }
+    const auto place = studio_detail::text(drill, "place", "");
+    return !place.empty() && place != "range" && !studio_detail::find_map_solids(place);
+}
+
+std::optional<DecodedWalkGrid> hunter_map_grid(
+    const StudioDrill& drill, const StudioDrill& bot, const StudioLevels& levels)
+{
+    if (!levels.at || !walk_applies(drill) || !drill.contains("start")
+        || !drill["start"].is_object()) {
+        return std::nullopt;
+    }
+    using namespace studio_detail;
+    const json* own = &bot;
+    const auto bot_id = text(bot, "id");
+    if (drill.contains("items") && drill["items"].is_array()) {
+        for (const auto& item : drill["items"]) {
+            if (text(item, "id") == bot_id) {
+                own = &item;
+                break;
+            }
+        }
+    }
+    struct SeedPt {
+        double x = 0.0;
+        double y = 0.0;
+        double z = 0.0;
+    };
+    auto valid_pt = [](const json& p) {
+        return p.is_object() && p.contains("x") && p["x"].is_number()
+            && std::isfinite(p["x"].get<double>()) && p.contains("z") && p["z"].is_number()
+            && std::isfinite(p["z"].get<double>());
+    };
+    std::vector<SeedPt> box_pts;
+    auto push_pt = [&](const json& p) {
+        if (valid_pt(p)) {
+            box_pts.push_back({p["x"].get<double>(), number_in(p, "y", 0.0), p["z"].get<double>()});
+        }
+    };
+    push_pt(drill["start"]);
+    push_pt(*own);
+    if (own->contains("spots") && (*own)["spots"].is_array()) {
+        for (const auto& sp : (*own)["spots"]) {
+            push_pt(sp);
+        }
+    }
+    std::vector<SeedPt> flood_seeds = box_pts;
+    if (is_hunter2(*own)) {
+        for (const auto& pt : h2_points(*own, "hunterDots", h2_max_dots)) {
+            box_pts.push_back({pt.x, 0.0, pt.z});
+        }
+        for (const auto& pt : h2_points(*own, "hunterVias", h2_max_vias)) {
+            box_pts.push_back({pt.x, 0.0, pt.z});
+        }
+    }
+    if (box_pts.empty()) {
+        return std::nullopt;
+    }
+    double min_x = box_pts[0].x, max_x = box_pts[0].x;
+    double min_z = box_pts[0].z, max_z = box_pts[0].z;
+    for (const auto& pt : box_pts) {
+        min_x = std::min(min_x, pt.x);
+        max_x = std::max(max_x, pt.x);
+        min_z = std::min(min_z, pt.z);
+        max_z = std::max(max_z, pt.z);
+    }
+
+    double x0 = 0.0, z0 = 0.0;
+    int w = 0, h = 0;
+    bool found_box = false;
+    for (const double m : {walk_margin, 10.0, 5.0}) {
+        const double bx0 = std::floor((min_x - m) / walk_c) * walk_c;
+        const double bx1 = std::ceil((max_x + m) / walk_c) * walk_c;
+        const double bz0 = std::floor((min_z - m) / walk_c) * walk_c;
+        const double bz1 = std::ceil((max_z + m) / walk_c) * walk_c;
+        const int bw = static_cast<int>(js_round((bx1 - bx0) / walk_c));
+        const int bh = static_cast<int>(js_round((bz1 - bz0) / walk_c));
+        if (bw > 0 && bh > 0 && static_cast<std::int64_t>(bw) * bh <= walk_cap) {
+            x0 = bx0;
+            z0 = bz0;
+            w = bw;
+            h = bh;
+            found_box = true;
+            break;
+        }
+    }
+    if (!found_box) {
+        return std::nullopt;
+    }
+
+    const int n = w * h;
+    std::unordered_map<std::int64_t, std::vector<double>> level_cache;
+    auto lv = [&](double x, double z) -> const std::vector<double>& {
+        const std::int64_t ix = static_cast<std::int64_t>(js_round(x * 4.0));
+        const std::int64_t iz = static_cast<std::int64_t>(js_round(z * 4.0));
+        const std::int64_t key = ix * 1048576LL + iz;
+        auto it = level_cache.find(key);
+        if (it == level_cache.end()) {
+            it = level_cache.emplace(key, levels.at(static_cast<double>(ix) / 4.0,
+                                         static_cast<double>(iz) / 4.0))
+                     .first;
+        }
+        return it->second;
+    };
+    auto pick = [](const std::vector<double>& list, double y, double up, double down)
+        -> std::optional<double> {
+        std::optional<double> best;
+        for (const double l : list) {
+            if (l <= y + up && l >= y - down
+                && (!best || std::abs(l - y) < std::abs(*best - y))) {
+                best = l;
+            }
+        }
+        return best;
+    };
+    auto cx = [&](int k) { return x0 + ((k % w) + 0.5) * walk_c; };
+    auto cz = [&](int k) { return z0 + ((k / w) + 0.5) * walk_c; };
+    constexpr double wall_gap = 0.2;
+    auto free_cell = [&](int k, double y) -> bool {
+        const double x = cx(k);
+        const double z = cz(k);
+        static constexpr double mid_offsets[4][2] = {
+            {0.25, 0.0}, {-0.25, 0.0}, {0.0, 0.25}, {0.0, -0.25}};
+        for (const auto& off : mid_offsets) {
+            if (!pick(lv(x + off[0], z + off[1]), y, hunter_step_up, hunter_step_up)) {
+                return false;
+            }
+        }
+        if (levels.wall) {
+            static constexpr double dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (const auto& dir : dirs) {
+                if (levels.wall(x, y + 1.0, z, x + dir[0] * wall_gap, y + 1.0,
+                        z + dir[1] * wall_gap)) {
+                    return false;
+                }
+            }
+        }
+        return !solid_at_floor(drill, x, y, z);
+    };
+    auto crosses = [&](int c, double y, int k, double l) -> bool {
+        if (!levels.wall) {
+            return false;
+        }
+        const double ax = cx(c), az = cz(c), bx = cx(k), bz = cz(k);
+        return levels.wall(ax, y + 0.6, az, bx, l + 0.6, bz)
+            || levels.wall(ax, y + 1.3, az, bx, l + 1.3, bz);
+    };
+
+    const double nan_val = std::numeric_limits<double>::quiet_NaN();
+    std::vector<double> hgt(static_cast<std::size_t>(n), nan_val);
+    std::vector<int> queue(static_cast<std::size_t>(n), 0);
+    std::size_t tail = 0;
+    for (const auto& p : flood_seeds) {
+        const int gx = static_cast<int>(std::floor((p.x - x0) / walk_c));
+        const int gz = static_cast<int>(std::floor((p.z - z0) / walk_c));
+        if (gx < 1 || gz < 1 || gx >= w - 1 || gz >= h - 1) {
+            continue;
+        }
+        const int k = gz * w + gx;
+        if (!std::isnan(hgt[static_cast<std::size_t>(k)])) {
+            continue;
+        }
+        const auto& list = lv(cx(k), cz(k));
+        std::optional<double> y;
+        for (const double l : list) {
+            if (!y || std::abs(l - p.y) < std::abs(*y - p.y)) {
+                y = l;
+            }
+        }
+        hgt[static_cast<std::size_t>(k)] = (!y || std::abs(*y - p.y) > 1.5) ? p.y : *y;
+        queue[tail++] = k;
+    }
+
+    std::size_t head = 0;
+    static constexpr int card[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    while (head < tail) {
+        const int c = queue[head++];
+        const int gx = c % w;
+        const int gz = c / w;
+        const double y = hgt[static_cast<std::size_t>(c)];
+        for (const auto& dir : card) {
+            const int nx = gx + dir[0];
+            const int nz = gz + dir[1];
+            if (nx < 1 || nz < 1 || nx >= w - 1 || nz >= h - 1) {
+                continue;
+            }
+            const int k = nz * w + nx;
+            if (!std::isnan(hgt[static_cast<std::size_t>(k)])) {
+                continue;
+            }
+            const auto m = pick(
+                lv(cx(c) + dir[0] * walk_c / 2.0, cz(c) + dir[1] * walk_c / 2.0),
+                y, hunter_step_up, hunter_drop);
+            if (!m) {
+                continue;
+            }
+            const auto l = pick(lv(cx(k), cz(k)), *m, hunter_step_up, hunter_drop);
+            if (!l || !free_cell(k, *l) || crosses(c, y, k, *l)) {
+                continue;
+            }
+            hgt[static_cast<std::size_t>(k)] = *l;
+            queue[tail++] = k;
+        }
+    }
+
+    std::vector<std::uint8_t> block(static_cast<std::size_t>(n), 0);
+    for (int k = 0; k < n; ++k) {
+        block[static_cast<std::size_t>(k)] = std::isnan(hgt[static_cast<std::size_t>(k)]) ? 1 : 0;
+    }
+    return DecodedWalkGrid{x0, z0, walk_c, w, h, std::move(block), std::move(hgt), tail};
+}
+
+HunterWalkGrid pack_walk(const DecodedWalkGrid& g)
+{
+    using namespace studio_detail;
+    double base = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < g.block.size(); ++k) {
+        if (!g.block[k]) {
+            base = std::min(base, g.hgt[k]);
+        }
+    }
+    if (!std::isfinite(base)) {
+        base = 0.0;
+    }
+    base = round2(base);
+
+    std::vector<std::uint8_t> runs;
+    std::uint64_t len = 0;
+    int cur = 1;
+    for (std::size_t k = 0; k < g.block.size(); ++k) {
+        const int b = g.block[k] ? 1 : 0;
+        if (b == cur) {
+            ++len;
+        } else {
+            push_varint(len, runs);
+            cur = b;
+            len = 1;
+        }
+    }
+    push_varint(len, runs);
+
+    std::vector<std::uint8_t> out;
+    std::int64_t prev = 0;
+    std::uint64_t zeros = 0;
+    auto flush = [&]() {
+        if (zeros > 0) {
+            push_varint(0, out);
+            push_varint(zeros - 1, out);
+            zeros = 0;
+        }
+    };
+    for (std::size_t k = 0; k < g.block.size(); ++k) {
+        if (g.block[k]) {
+            continue;
+        }
+        const std::int64_t q = static_cast<std::int64_t>(js_round((g.hgt[k] - base) / walk_q));
+        const std::int64_t d = q - prev;
+        prev = q;
+        if (d == 0) {
+            ++zeros;
+            continue;
+        }
+        flush();
+        const std::uint64_t zz = d < 0 ? static_cast<std::uint64_t>(-2 * d - 1)
+                                       : static_cast<std::uint64_t>(2 * d);
+        push_varint(zz, out);
+    }
+    flush();
+
+    return HunterWalkGrid{
+        g.x0, g.z0, g.c, g.w, g.h, base, walk_q, b64_encode(runs), b64_encode(out)};
+}
+
+DecodedWalkGrid unpack_walk(const HunterWalkGrid& p)
+{
+    using namespace studio_detail;
+    const auto rs = b64_decode(p.runs);
+    const auto ys = b64_decode(p.ys);
+    const std::size_t n = p.w > 0 && p.h > 0
+        ? static_cast<std::size_t>(p.w) * static_cast<std::size_t>(p.h)
+        : 0;
+    std::vector<std::uint8_t> block(n, 0);
+    std::vector<double> hgt(n, std::numeric_limits<double>::quiet_NaN());
+
+    std::size_t r = 0;
+    std::size_t k = 0;
+    for (int on = 1; r < rs.size() && k < n; on ^= 1) {
+        const std::uint64_t v = read_varint(rs, r);
+        const std::size_t end = static_cast<std::size_t>(
+            std::min<std::uint64_t>(n, static_cast<std::uint64_t>(k) + v));
+        if (on) {
+            std::fill(block.begin() + static_cast<std::ptrdiff_t>(k),
+                block.begin() + static_cast<std::ptrdiff_t>(end), std::uint8_t{1});
+        }
+        k = end;
+    }
+
+    std::size_t i = 0;
+    std::int64_t q = 0;
+    std::uint64_t run = 0;
+    std::size_t cells = 0;
+    for (std::size_t idx = 0; idx < n; ++idx) {
+        if (block[idx]) {
+            continue;
+        }
+        if (run > 0) {
+            --run;
+        } else {
+            const std::uint64_t v = read_varint(ys, i);
+            if (v == 0) {
+                run = read_varint(ys, i);
+            } else {
+                q += (v & 1ULL) ? -static_cast<std::int64_t>((v + 1ULL) / 2ULL)
+                                : static_cast<std::int64_t>(v / 2ULL);
+            }
+        }
+        hgt[idx] = p.base + static_cast<double>(q) * p.q;
+        ++cells;
+    }
+    return DecodedWalkGrid{p.x0, p.z0, p.c, p.w, p.h, std::move(block), std::move(hgt), cells};
+}
+
+std::optional<double> walk_floor(const DecodedWalkGrid& g, double x, double z)
+{
+    if (g.w <= 0 || g.h <= 0 || g.c <= 0.0
+        || g.hgt.size() != static_cast<std::size_t>(g.w) * static_cast<std::size_t>(g.h)) {
+        return std::nullopt;
+    }
+    const double C = g.c;
+    const double fx = (x - g.x0) / C - 0.5;
+    const double fz = (z - g.z0) / C - 0.5;
+    auto cl = [](int v, int hi) { return std::max(0, std::min(hi, v)); };
+    const int own = cl(static_cast<int>(std::floor((z - g.z0) / C)), g.h - 1) * g.w
+        + cl(static_cast<int>(std::floor((x - g.x0) / C)), g.w - 1);
+    const double y0 = g.hgt[static_cast<std::size_t>(own)];
+    if (std::isnan(y0)) {
+        return std::nullopt;
+    }
+    const int ix = static_cast<int>(std::floor(fx));
+    const int iz = static_cast<int>(std::floor(fz));
+    const double tx = fx - ix;
+    const double tz = fz - iz;
+    auto at = [&](int a, int b) {
+        const std::size_t idx = static_cast<std::size_t>(cl(b, g.h - 1) * g.w + cl(a, g.w - 1));
+        const double y = g.hgt[idx];
+        return std::isnan(y) || std::abs(y - y0) > studio_detail::walk_climb ? y0 : y;
+    };
+    const double a = at(ix, iz) + (at(ix + 1, iz) - at(ix, iz)) * tx;
+    const double b = at(ix, iz + 1) + (at(ix + 1, iz + 1) - at(ix, iz + 1)) * tx;
+    return a + (b - a) * tz;
+}
 
 StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed)
 {
@@ -2446,10 +3207,18 @@ StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed)
 StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed,
     const StudioFloor& floor_at)
 {
+    return compile(drill, seed, floor_at, StudioLevels{});
+}
+
+StudioCompiled compile(const StudioDrill& drill, std::uint64_t seed,
+    const StudioFloor& floor_at, const StudioLevels& levels)
+{
     // Port: app/studio/drill.js compile @f74986c, with the seeded stream noted
     // in studio.hpp.
     std::string type;
-    studio_detail::json raw = studio_detail::compile_doc_json(drill, seed, type, floor_at);
+    const StudioLevels* levels_ptr = levels.at ? &levels : nullptr;
+    studio_detail::json raw = studio_detail::compile_doc_json(
+        drill, seed, type, floor_at, levels_ptr);
     // Targets use sway/decay behaviors the shipped corpus does not have yet; keep
     // them in the raw doc but parse the common part here.
     try {
