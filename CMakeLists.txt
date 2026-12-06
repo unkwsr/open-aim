@@ -57,6 +57,7 @@ target_sources(av_sim PRIVATE
     engine/sim/src/drill_history.cpp
     engine/sim/src/drill_hunter.cpp
     engine/sim/src/lobby_data.cpp
+    engine/sim/src/playlist.cpp
     engine/sim/src/drill_rank.cpp
     engine/sim/src/drill_round.cpp
     engine/sim/src/drill_shuffle.cpp

@@ -10,6 +10,7 @@ add_executable(aimval_tests
     sim_weapon_benchmark.cpp
     sim_scene_doc_tests.cpp
     sim_lobby_tests.cpp
+    sim_playlist_tests.cpp
     sim_studio_tests.cpp
     sim_drill_tests.cpp
     sim_drill_move_dodge_tests.cpp

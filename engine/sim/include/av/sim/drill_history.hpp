@@ -68,6 +68,7 @@ public:
         double score{};
         double time{};
         std::string playedAt;
+        std::string endReason;
     };
     [[nodiscard]] std::vector<RunSummary> drill_runs(std::string_view drillId,
                                                      std::size_t limit = 20) const;
