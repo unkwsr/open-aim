@@ -1140,6 +1140,7 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
         if (!target || target->GetTagName() != "input") {
             return;
         }
+        if (target->GetId() == "playlist-import") return;
         for (auto* el = ui_.context().GetHoverElement(); el; el = el->GetParentNode()) {
             if (el->GetAttribute<Rml::String>("action", {}) == "num-cancel") {
                 return;

@@ -75,8 +75,9 @@ void PlayerScreens::update_playlists()
     }
     std::string stage = "<div class='playlist-list'>";
     if (playlist_picking_) {
-        stage += "<button action='pl-pick-done' class='es-control'>Done</button>"
-                 "<input id='playlist-import' class='es-input' placeholder='Paste playlist code and press Enter'/>";
+        stage += "<button action='pl-pick-done' class='es-control'>Done</button>";
+        if (current->items.empty())
+            stage += "<input id='playlist-import' class='es-input' placeholder='Paste playlist code and press Enter'/>";
         if (playlist_pick_map_.empty()) {
             std::map<std::string, int> maps;
             for (const auto& g : lobby_groups_) {

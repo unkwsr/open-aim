@@ -12,9 +12,9 @@ ctest --test-dir build\dev -R '^aimval_playlist_fixture$' --output-on-failure --
 if ($LASTEXITCODE -ne 0) { throw 'Playlist fixture failed' }
 $env:APPDATA = (Resolve-Path 'build\tmp\aimval-tests-Debug\playlist-capture').Path
 New-Item -ItemType Directory -Force 'build\validation\s12' | Out-Null
-node tools\game-guard.mjs
-if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked capture' }
 foreach ($view in @('playlists', 'playlist-edit')) {
+    node C:/Users/Ryan/Documents/ai-brain/tools/game-guard.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked capture' }
     $p = Start-Process -FilePath (Resolve-Path 'build\dev\apps\client\aimval.exe') -ArgumentList @('--menu-screen', $view, '--menu-size', '1920x1080', '--rml-ui', '--out', "build\validation\s12\$view.png") -WindowStyle Hidden -PassThru
     if (!$p.WaitForExit(600000)) { Stop-Process -Id $p.Id; throw "Capture timed out: $view" }
     if ($p.ExitCode -ne 0) { throw "Capture failed: $view" }

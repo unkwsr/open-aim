@@ -581,7 +581,7 @@ bool PlayerScreens::handle_playlist_input(Rml::Element* element, bool commit)
         const auto* input = dynamic_cast<Rml::ElementFormControl*>(element);
         const auto current = std::ranges::find(playlists_, playlist_selected_, &av::sim::Playlist::id);
         const auto decoded = input ? av::sim::decode_playlist_share_code(input->GetValue()) : std::nullopt;
-        if (current != playlists_.end() && decoded && !decoded->items.empty()) {
+        if (current != playlists_.end() && current->items.empty() && decoded && !decoded->items.empty()) {
             current->items = decoded->items;
             if (current->name.starts_with("Playlist ")) current->name = decoded->name;
             av::sim::save_playlists(lobby_data_dir(menus_) / "es-playlists-v1.json", playlists_);
