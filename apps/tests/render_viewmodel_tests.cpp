@@ -17,6 +17,96 @@
 #include <fstream>
 #include <numbers>
 
+TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto packs = source / "content/viewmodels";
+    const auto scratch = std::filesystem::path(AV_TEST_SCRATCH);
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    struct Reference {
+        const char* id;
+        std::array<float, 3> idle;
+        std::array<float, 3> first_shot;
+        std::array<float, 3> second_shot;
+    };
+    // DXHU7cEs.js @91eb5be, camera-relative Root at idle and 1/30 s after shots 0.1 s apart.
+    const Reference references[] = {
+        {"bandit", {.18127f, -.18021f, -.53343f}, {.18149f, -.18670f, -.49811f},
+            {.18145f, -.18674f, -.49775f}},
+        {"ghost", {.18127f, -.18021f, -.53343f}, {.18107f, -.18036f, -.51698f},
+            {.18103f, -.18040f, -.51663f}},
+        {"default-vandal", {.14167f, -.18044f, -.25247f}, {.14080f, -.18104f, -.25056f},
+            {.14080f, -.18113f, -.25020f}},
+    };
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    for (const auto& reference : references) {
+        CAPTURE(std::string(reference.id));
+        const auto filename = std::string(reference.id) + ".pack";
+        if (!std::filesystem::exists(packs / filename)) {
+            continue; // Stock viewmodel packs are optional in asset-free test checkouts.
+        }
+        if (!gpu) {
+            REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+                0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+        }
+        auto pack = av::assets::read_pack(packs / filename);
+        const auto it = std::ranges::find(pack.blobs,
+            "aim-viewmodel/" + std::string(reference.id) + ".json", &av::assets::PackedBlob::name);
+        REQUIRE(it != pack.blobs.end());
+        auto manifest = nlohmann::json::parse(it->bytes.begin(), it->bytes.end());
+        // Read the root through the public muzzle query without changing the pose or skinning.
+        for (auto& name : manifest["gun"]["skeleton"]["names"]) {
+            if (name == "Muzzle" || name == "MuzzlePoint") name = "TestMuzzle";
+            if (name == "Root") name = "Muzzle";
+        }
+        manifest.erase("silencer");
+        const auto json_bytes = manifest.dump();
+        it->bytes.resize(json_bytes.size());
+        std::memcpy(it->bytes.data(), json_bytes.data(), json_bytes.size());
+        std::filesystem::create_directories(scratch);
+        const auto path = scratch / ("s21-" + suffix + "-" + filename);
+        av::assets::write_pack(path, pack);
+        av::Viewmodel model(gpu.Get(), path, source, reference.id);
+        std::filesystem::remove(path);
+        const auto check = [&](const av::ViewmodelInput& input, const std::array<float, 3>& expected) {
+            model.prepare(input);
+            const auto position = model.muzzle_view_position();
+            REQUIRE(position.has_value());
+            for (std::size_t axis = 0; axis < expected.size(); ++axis) {
+                CAPTURE(axis);
+                CAPTURE((*position)[axis]);
+                CHECK(std::abs((*position)[axis] - expected[axis]) < .00002f);
+            }
+        };
+        check({}, reference.idle);
+        av::ViewmodelInput shot;
+        shot.seconds = shot.fire_seconds = 1.f / 30.f;
+        check(shot, reference.first_shot);
+        shot.seconds += .1f;
+        shot.fire_burst_span = shot.fire_interval_seconds = .1f;
+        shot.fire_burst_index = 1;
+        check(shot, reference.second_shot);
+        if (std::string_view(reference.id) == "bandit") {
+            av::ViewmodelInput movement;
+            movement.forward_speed = 4.f;
+            movement.right_speed = 3.f;
+            movement.moving = 1.f;
+            movement.zoomable = false;
+            movement.warmup_seconds = .6f;
+            check(movement, {.17704f, -.18736f, -.51039f});
+        }
+        if (std::string_view(reference.id) == "default-vandal" &&
+            std::filesystem::exists(std::filesystem::path(AV_UPSTREAM_DIR) /
+                "app/site/aim-ads/viewmodel.fpgraph.f955f486d1.json")) {
+            av::ViewmodelInput native_shot;
+            native_shot.native_graph_frame = true;
+            native_shot.seconds = native_shot.fire_seconds = 1.f / 30.f;
+            // Preserve AimVal's pre-S21 native graph fire pose, which mounts to WeaponGameOverride.
+            check(native_shot, {.13961f, -.19470f, -.19609f});
+        }
+    }
+}
+
 TEST_CASE("fpgraph matches upstream bone transforms")
 {
     const auto* fixture = std::getenv("AIMVAL_FPGRAPH_FIXTURE");

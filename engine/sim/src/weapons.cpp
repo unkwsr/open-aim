@@ -297,6 +297,16 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         }
         if (state.reloadEndTick == 0 && (!finiteAmmo || state.magazine > 0)) {
             result = make_shot(state, model, input, player.view, eye, cadence * tick_seconds, random);
+            // DXHU7cEs.js:114 and OkAdunfX.js:948 @91eb5be group the last 25 shot events.
+            auto& shots = state.viewmodel_burst;
+            const auto gap = state.tick - shots.last_tick;
+            if (shots.last_tick >= 0 && gap * tick_seconds <= .25) {
+                shots.interval_ticks = gap;
+                shots.index = std::min(shots.index + 1, 24u);
+                shots.last_tick = state.tick;
+            } else {
+                shots = {state.tick, state.tick, 0, 0};
+            }
             if (finiteAmmo) {
                 state.magazine -= (model.knifeBurst || model.classicBurst) && input.alternate
                     ? static_cast<int>(result->pelletCount) : 1;

@@ -29,6 +29,10 @@ struct DrillSkin {
 [[nodiscard]] DrillSkin select_drill_skin(const std::filesystem::path& root,
     const std::wstring& weapon, const std::wstring& selected);
 
+void set_viewmodel_fire(av::ViewmodelInput& view, const av::sim::WeaponState& previous,
+                       const av::sim::WeaponState& current, double alpha,
+                       const av::sim::WeaponDefinition& weapon);
+
 enum class DrillWeaponSlot : int { primary = 0, secondary = 1, melee = 2 };
 
 // port: app/site/local/weapon-loadout.mjs (weaponSlot) @f74986c
