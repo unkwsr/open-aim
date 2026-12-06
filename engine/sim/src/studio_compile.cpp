@@ -2029,6 +2029,19 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
                     }
                 }
             }
+            if (move == "patrol") {
+                for (const auto& behavior : actor["behaviors"]) {
+                    if (text(behavior, "kind") == "path"
+                        && behavior.contains("waypoints") && behavior["waypoints"].is_array()
+                        && !behavior["waypoints"].empty()) {
+                        const auto& w0 = behavior["waypoints"][0];
+                        route["at"] = point_json(number(w0, "x", 0.0), number(w0, "y", 0.0),
+                            number(w0, "z", 0.0));
+                        route["point"] = true;
+                        break;
+                    }
+                }
+            }
             routes.push_back(route);
         }
     }
