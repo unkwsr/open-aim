@@ -37,7 +37,8 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | done on main (1.4.3 part); 1.5.0 strafe-miss-v1 still open |
 | S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | done on sync |
 | S20 | ADS camera follow, Warden and Bandit third person packs for Duels | started (PORT_SPECS_2026-12-06.md) |
-| S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
+| S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | started, GPT-6.1 Terra (PORT_SPECS_2026-12-06.md) |
+| S21 | First person weapon placement (Bandit sits too low) | started, GPT-6.1 Terra (PORT_SPECS_2026-12-06.md) |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
 
