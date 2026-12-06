@@ -431,10 +431,16 @@ void place_replay(Bot& bot, const ReplayBehavior& replay)
     const auto flag = [&](std::size_t channel) {
         return replay.frames[first * 6 + channel] == 1 || replay.frames[next * 6 + channel] == 1;
     };
+    const bool back = replay.playback == "pingpong" && length > 0
+        && std::fmod(std::max(0.0, bot.replayClock), 2 * length) > length;
     bot.view.position = {value(0), value(1), value(2)};
     bot.view.crouch = std::clamp(value(3), 0.0, 1.0);
     bot.replayFire = replay.fireWhen != "mine" || flag(4);
     bot.replayAir = flag(5);
+    bot.replayVy = next > first
+        ? (replay.frames[next * 6 + 1] - replay.frames[first * 6 + 1]) * replay.hz
+            * (back ? -1.0 : 1.0)
+        : 0.0;
 }
 
 void restart_replay(Bot& bot, const ReplayBehavior& replay)
@@ -628,6 +634,75 @@ void update_bot(Bot& bot, const Frame& frame)
             }
         }
     }
+    const bool airborne = bot.path.airborne || bot.cross.airborne || bot.replayAir || bot.jumpStart >= 0;
+    if (bot.airBorn != bot.view.bornTick) {
+        bot.airBorn = bot.view.bornTick;
+        bot.view.airPhase = 0;
+        bot.view.airTime = 0;
+    }
+    if (!bot.view.alive) {
+        bot.view.airPhase = 0;
+        bot.view.airTime = 0;
+    } else if (airborne) {
+        if (bot.view.airPhase == 1 || bot.view.airPhase == 2) {
+            bot.view.airTime += tick_seconds;
+            if (bot.view.airPhase == 1 && (bot.view.airTime >= 2.5
+                || (bot.view.airTime >= 0.4 && bot.replayAir && bot.replayVy < -1.0))) {
+                bot.view.airPhase = 2;
+                bot.view.airTime = 0;
+            }
+        } else {
+            const bool rising = bot.jumpStart >= 0
+                || (bot.path.airborne && bot.path.vertical > 0.5)
+                || (bot.cross.airborne && bot.cross.vertical > 0.5)
+                || (bot.replayAir && bot.replayVy > 0.5);
+            bot.view.airPhase = rising ? 1 : 2;
+            bot.view.airTime = 0;
+        }
+    } else if (bot.view.airPhase == 1 || bot.view.airPhase == 2) {
+        bot.view.airPhase = 3;
+        bot.view.airTime = 0;
+    } else if (bot.view.airPhase == 3) {
+        bot.view.airTime += tick_seconds;
+        if (bot.view.airTime >= (bot.moving ? 0.3 : 0.66)) {
+            bot.view.airPhase = 0;
+            bot.view.airTime = 0;
+        }
+    }
+
+    const Vec3 walkPos = bot.view.position + bot.view.offset;
+    if (bot.walkBorn != bot.view.bornTick) {
+        bot.walkBorn = bot.view.bornTick;
+        bot.walkLastX = walkPos.x;
+        bot.walkLastZ = walkPos.z;
+        bot.view.walkVelocity = {};
+        bot.view.hasWalkVelocity = false;
+        bot.view.walkTime = static_cast<double>(bot.view.id) * 0.37;
+        bot.walkRate = 1.0;
+    } else {
+        const double k = std::min(1.0, tick_seconds * 14.0);
+        const double vx = (walkPos.x - bot.walkLastX) / tick_seconds;
+        const double vz = (walkPos.z - bot.walkLastZ) / tick_seconds;
+        const double sp = std::hypot(vx, vz);
+        const bool isReplay = std::ranges::any_of(bot.actor->behaviors, [](const auto& b) {
+            return b.template as<ReplayBehavior>() != nullptr;
+        });
+        const double lim = isReplay ? 40.0 : 20.0;
+        if (sp < lim) {
+            bot.view.walkVelocity.x += (vx - bot.view.walkVelocity.x) * k;
+            bot.view.walkVelocity.z += (vz - bot.view.walkVelocity.z) * k;
+        } else {
+            bot.view.walkVelocity = {};
+        }
+        bot.view.hasWalkVelocity = true;
+        const double nat = bot.view.crouch >= 1.0 ? 1.62 : bot.view.poseRunning ? 5.4 : 2.97;
+        const double want = bot.moving ? std::clamp(sp / nat, 0.1, 1.5) : 1.0;
+        bot.walkRate += (want - bot.walkRate) * std::min(1.0, tick_seconds * 60.0);
+        bot.view.walkTime += tick_seconds * bot.walkRate;
+        bot.walkLastX = walkPos.x;
+        bot.walkLastZ = walkPos.z;
+    }
+
     if (bot.snap && bot.view.alive) {
         auto probe = bot.view.position + bot.view.offset;
         probe.y = bot.view.position.y;
@@ -637,7 +712,9 @@ void update_bot(Bot& bot, const Frame& frame)
         }
     }
     const auto moved = bot.view.position + bot.view.offset - old;
+    const bool wasMoving = bot.moving;
     bot.moving = std::hypot(moved.x, moved.z) > frame.settings.movingThreshold * tick_seconds;
+    bot.view.poseMoving = bot.moving;
     if (bot.tagType >= 0 && !bot.path.airborne && !bot.cross.airborne
         && !bot.replayAir && bot.jumpStart < 0) {
         bot.tagTime += tick_seconds;
@@ -647,8 +724,37 @@ void update_bot(Bot& bot, const Frame& frame)
     }
     const auto& body = bot.actor->body;
     bot.view.armed = bot.magazine >= 0;
-    bot.view.airborne = bot.path.airborne || bot.cross.airborne || bot.replayAir || bot.jumpStart >= 0;
+    bot.view.airborne = airborne;
     bot.view.reloading = bot.reloadTick >= 0;
+    if (body.shape == BodyShape::humanoid) {
+        const double runThreshold = (bot.view.poseRunning ? 3.8 : 4.4) * tick_seconds;
+        bot.view.poseRunning = std::hypot(moved.x, moved.z) >= runThreshold;
+    } else {
+        bot.view.poseRunning = false;
+    }
+    if (body.shape == BodyShape::humanoid && bot.moving) {
+        const double len = std::hypot(moved.x, moved.z);
+        if (len > 0.0) {
+            const double sn = std::sin(bot.view.yaw);
+            const double cs = std::cos(bot.view.yaw);
+            const double fwd = (moved.x * sn + moved.z * cs) / len;
+            const double right = (moved.z * sn - moved.x * cs) / len;
+            const auto comp = [&](std::string_view d) {
+                return d == "forward" ? fwd : d == "back" ? -fwd : d == "right" ? right : -right;
+            };
+            if (!wasMoving || comp(bot.view.moveDir) <= 0.573576436351046) {
+                std::string_view best = "forward";
+                for (std::string_view cand : {"right", "left", "back"}) {
+                    if (comp(cand) > comp(best)) {
+                        best = cand;
+                    }
+                }
+                bot.view.moveDir = best;
+            }
+        }
+    } else {
+        bot.view.moveDir = "forward";
+    }
     if (bot.view.armed) {
         const auto run = frame.weapons.weapon(body.weapon.value_or("vandal")).runSpeed;
         const auto walk = .6 * run;
@@ -658,7 +764,7 @@ void update_bot(Bot& bot, const Frame& frame)
     }
 }
 
-// port: app/site/next/js/CnrSARj_.js (beautified 3300-3343) @f74986c
+// port: app/site/next/js/CnrSARj_.js (1005-1022, 3300-3343) @91eb5be
 void update_facing(Bot& bot, const Frame& frame)
 {
     if (!bot.face) {
@@ -688,12 +794,33 @@ void update_facing(Bot& bot, const Frame& frame)
     const auto position = bot.view.position + bot.view.offset;
     const auto moved = position - bot.lastFacingPosition.value_or(position);
     bot.lastFacingPosition = position;
-    if (std::abs(angle) < s.turnEpsilon || !bot.view.visible
-        || std::hypot(moved.x, moved.z) > s.turnJump) {
+    const bool jumped = std::hypot(moved.x, moved.z) > s.turnJump;
+    if (std::abs(angle) < s.turnEpsilon || !bot.view.visible || jumped) {
         bot.view.yaw = goal;
     } else {
         const double turn = bot.view.yaw + std::copysign(cap, angle);
         bot.view.yaw = std::atan2(std::sin(turn), std::cos(turn));
+    }
+
+    constexpr double pitchMax = 1.0471975511965976; // pi / 3
+    const double dx = frame.eye.x - position.x;
+    const double dz = frame.eye.z - position.z;
+    const double dy = frame.eye.y - (position.y + (1.85 - 0.43 * bot.view.crouch) * bot.view.scale);
+    const double pitchGoal = std::clamp(std::atan2(dy, std::hypot(dx, dz)), -pitchMax, pitchMax);
+    const bool holdPitch = bot.moving && !engaged;
+    const bool snapPitch = !bot.view.visible || jumped;
+    if (!bot.hasPitch || snapPitch) {
+        bot.view.pitch = pitchGoal;
+        bot.hasPitch = true;
+    } else if (!holdPitch) {
+        const double pitchDiff = pitchGoal - bot.view.pitch;
+        if (std::abs(pitchDiff) < s.turnEpsilon) {
+            bot.view.pitch = pitchGoal;
+        } else {
+            const double pitchCap = std::min(rate * tick_seconds,
+                std::abs(pitchDiff) * (1 - std::exp(-ease * tick_seconds)));
+            bot.view.pitch += std::copysign(pitchCap, pitchDiff);
+        }
     }
 }
 

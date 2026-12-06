@@ -301,9 +301,13 @@ struct Bot {
     bool facing = false;
     bool moving = false;
     bool combatHold = false;
+    bool hasPitch = false;
     double homeYaw = 0;
     std::optional<double> heldYaw;
     std::optional<Vec3> lastFacingPosition;
+    std::uint64_t airBorn = 0;
+    std::uint64_t walkBorn = 0;
+    double walkLastX = 0, walkLastZ = 0, walkRate = 1.0;
     double leaveAt = -1;
     std::int64_t killedTick = -1, expiredTick = -1;
     double respawnAt = -1, crossAt = -1;
@@ -316,6 +320,7 @@ struct Bot {
     double replayClock = 0;
     std::uint64_t replayBorn = 0;
     bool replayFire = true, replayAir = false;
+    double replayVy = 0;
     struct Smoke {
         Vec3 position{};
         std::int64_t tick = -1;

@@ -903,8 +903,7 @@ av::InputSample DrillSession::scripted_input(const PlayerSettings& player,
             continue;
         }
         DrillBodies::Shapes buffer;
-        const auto shapes = bodies_.place(*bot.body,
-            {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+        const auto shapes = bodies_.place(*bot.body, av::sim::bot_pose(bot), buffer);
         for (const auto& shape : shapes) {
             if (shape.zone != HitZone::head) {
                 continue;
