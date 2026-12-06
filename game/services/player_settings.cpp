@@ -123,6 +123,41 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
             }
         }
         value.agent_shadows = std::clamp(value.agent_shadows, 0, 1);
+        std::string lamps;
+        read(*video, "map_lamps", lamps);
+        if (lamps == "few") {
+            value.few_map_lamps = true;
+        } else if (lamps == "all") {
+            value.few_map_lamps = false;
+        }
+        std::string textures;
+        read(*video, "map_textures", textures);
+        if (textures == "flat") {
+            value.flat_map_textures = true;
+        } else if (textures == "normal") {
+            value.flat_map_textures = false;
+        }
+        read(*video, "map_culling", value.map_culling);
+        read(*video, "bot_ragdoll", value.bot_ragdoll);
+        read(*video, "sun_shadows", value.sun_shadows);
+    }
+    // An old Potato save becomes the separate choices once, as upstream
+    // video-settings.js:40-43 migrates aim-potato-v1.
+    bool potato = false;
+    read(doc, "potato", potato);
+    if (!potato) {
+        read(doc, "potatoMode", potato);
+    }
+    if (!potato) {
+        if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
+            read(*video, "potato", potato);
+        }
+    }
+    if (potato) {
+        const auto split = video_split_from_potato(video_split_settings(value));
+        value.few_map_lamps = split.few_map_lamps;
+        value.map_culling = split.map_culling;
+        value.sun_shadows = split.sun_shadows;
     }
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
@@ -160,6 +195,11 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"viewmodel", {{"kayo_arms", value.kayo_arms}}},
         {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
                    {"map_vfx", value.map_vfx}, {"map_vfx_density", value.map_vfx_density},
+                   {"map_lamps", value.few_map_lamps ? "few" : "all"},
+                   {"map_textures", value.flat_map_textures ? "flat" : "normal"},
+                   {"map_culling", value.map_culling},
+                   {"bot_ragdoll", value.bot_ragdoll},
+                   {"sun_shadows", value.sun_shadows},
                    {"agent_shadows", shadow_mode < agent_shadow_names.size()
                        ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},

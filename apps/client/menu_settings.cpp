@@ -151,6 +151,21 @@ void Menus::settings_page(double fov, bool reflex_available)
             ImGui::SetNextItemWidth(260);
             changed |= ImGui::Combo("Anti-Aliasing", &settings_.anti_aliasing,
                                     "None\0FXAA\0MSAA 2x\0MSAA 4x\0");
+            int lamps = settings_.few_map_lamps ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Map lamps", &lamps, "All\0" "2 nearest\0")) {
+                settings_.few_map_lamps = lamps == 1;
+                changed = true;
+            }
+            int textures = settings_.flat_map_textures ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Map textures", &textures, "Normal\0Flat\0")) {
+                settings_.flat_map_textures = textures == 1;
+                changed = true;
+            }
+            changed |= ImGui::Checkbox("Sun shadows", &settings_.sun_shadows);
+            changed |= ImGui::Checkbox("Map culling", &settings_.map_culling);
+            changed |= ImGui::Checkbox("Bot ragdoll", &settings_.bot_ragdoll);
             constexpr std::array filtering_values{1, 2, 4, 8, 16};
             int filtering = int(std::find(filtering_values.begin(), filtering_values.end(),
                                           settings_.anisotropic_filtering) - filtering_values.begin());

@@ -47,6 +47,12 @@ struct MapVideo {
     bool map_vfx{true};
     float map_vfx_density{1};
     bool cache_far_shadow{true};
+    // openVaim 1.5.0 potato split: map lamps (all or 2 nearest, no spots),
+    // flat map textures (1x1 mip) and map culling (baked PVS).
+    unsigned point_lamps{10};
+    unsigned spot_lamps{4};
+    bool flat_textures{false};
+    bool map_culling{true};
     // Capture override for the effect clock. A negative value uses real time.
     float vfx_seconds{-1};
 };

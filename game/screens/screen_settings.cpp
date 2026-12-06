@@ -561,6 +561,15 @@ void PlayerScreens::update_settings()
         };
         video_choices("Anti-Aliasing", "vid-aa", menus_.settings_.anti_aliasing,
                       std::array{"None", "FXAA", "MSAA 2x", "MSAA 4x"}, std::array{0, 1, 2, 3});
+        // openVaim 1.5.0 potato-split-v1 (app/video-settings.js:24-43, 123-145).
+        video_choices("Map lamps", "vid-lamps", menus_.settings_.few_map_lamps ? 1 : 0,
+                      std::array{"All", "2 nearest"}, std::array{0, 1});
+        video_choices("Map textures", "vid-map-textures",
+                      menus_.settings_.flat_map_textures ? 1 : 0,
+                      std::array{"Normal", "Flat"}, std::array{0, 1});
+        body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows);
+        body += toggle_row("vid-map-culling", "", "Map culling", menus_.settings_.map_culling);
+        body += toggle_row("vid-bot-ragdoll", "", "Bot ragdoll", menus_.settings_.bot_ragdoll);
         video_choices("Anisotropic Filtering", "vid-af", menus_.settings_.anisotropic_filtering,
                       std::array{"Off", "2x", "4x", "8x", "16x"}, std::array{1, 2, 4, 8, 16});
         body += toggle_row("vid-shadow-cascades", "", "Cascaded sun shadows",
@@ -969,6 +978,31 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-aa" && index >= 0 && index <= 3) {
         s.anti_aliasing = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-lamps" && (index == 0 || index == 1)) {
+        s.few_map_lamps = index == 1;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-map-textures" && (index == 0 || index == 1)) {
+        s.flat_map_textures = index == 1;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-sun-shadows") {
+        s.sun_shadows = !s.sun_shadows;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-map-culling") {
+        s.map_culling = !s.map_culling;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-bot-ragdoll") {
+        s.bot_ragdoll = !s.bot_ragdoll;
         menus_.save();
         return true;
     }

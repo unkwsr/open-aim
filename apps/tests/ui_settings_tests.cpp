@@ -256,6 +256,91 @@ TEST_CASE("Video shadow settings round-trip and retain defaults for invalid valu
     CHECK(av::read_json(path).at("video").at("agent_shadows") == "blob");
 }
 
+TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "video-split-settings/settings.json";
+    fs::create_directories(path.parent_path());
+    CHECK(map_lamps_key == "aim-map-lamps-v1");
+    CHECK(map_textures_key == "aim-map-textures-v1");
+    CHECK(map_culling_key == "aim-map-culling-v1");
+    CHECK(bot_ragdoll_key == "aim-bot-ragdoll-v1");
+    CHECK(potato_key == "aim-potato-v1");
+
+    std::ofstream(path) << "{}";
+    const auto defaults = load_player_settings(path, {});
+    CHECK_FALSE(defaults.few_map_lamps);
+    CHECK_FALSE(defaults.flat_map_textures);
+    CHECK(defaults.map_culling);
+    CHECK(defaults.bot_ragdoll);
+    CHECK(defaults.sun_shadows);
+    const auto normal = video_split_effect(video_split_settings(defaults));
+    CHECK(normal.point_lamps == 10);
+    CHECK(normal.spot_lamps == 4);
+    CHECK(normal.map_culling);
+    CHECK_FALSE(normal.flat_textures);
+    CHECK(normal.bot_ragdoll);
+    CHECK(normal.sun_shadows);
+
+    for (const bool value : {false, true}) {
+        PlayerSettings settings;
+        settings.few_map_lamps = value;
+        settings.flat_map_textures = value;
+        settings.map_culling = value;
+        settings.bot_ragdoll = value;
+        settings.sun_shadows = value;
+        save_player_settings(path, settings);
+        const auto loaded = load_player_settings(path, {});
+        CHECK(loaded.few_map_lamps == value);
+        CHECK(loaded.flat_map_textures == value);
+        CHECK(loaded.map_culling == value);
+        CHECK(loaded.bot_ragdoll == value);
+        CHECK(loaded.sun_shadows == value);
+    }
+    PlayerSettings saved;
+    saved.few_map_lamps = true;
+    saved.flat_map_textures = true;
+    save_player_settings(path, saved);
+    const auto doc = av::read_json(path);
+    CHECK(doc.at("video").at("map_lamps") == "few");
+    CHECK(doc.at("video").at("map_textures") == "flat");
+
+    VideoSplitSettings few;
+    few.few_map_lamps = true;
+    const auto few_effect = video_split_effect(few);
+    CHECK(few_effect.point_lamps == 2);
+    CHECK(few_effect.spot_lamps == 0);
+    VideoSplitSettings off;
+    off.flat_map_textures = true;
+    off.map_culling = false;
+    off.bot_ragdoll = false;
+    off.sun_shadows = false;
+    const auto off_effect = video_split_effect(off);
+    CHECK(off_effect.flat_textures);
+    CHECK_FALSE(off_effect.map_culling);
+    CHECK_FALSE(off_effect.bot_ragdoll);
+    CHECK_FALSE(off_effect.sun_shadows);
+
+    for (const auto& potato : {R"({"potato":true})",
+                               R"({"potatoMode":true})",
+                               R"({"video":{"potato":true}})"}) {
+        std::ofstream(path) << potato;
+        const auto migrated = load_player_settings(path, {});
+        CHECK(migrated.few_map_lamps);
+        CHECK(migrated.map_culling);
+        CHECK_FALSE(migrated.sun_shadows);
+        CHECK(migrated.bot_ragdoll);
+        CHECK_FALSE(migrated.flat_map_textures);
+    }
+    std::ofstream(path) <<
+        R"({"video":{"map_lamps":"bogus","map_textures":3,"map_culling":"off","bot_ragdoll":0,"sun_shadows":1}})";
+    const auto invalid = load_player_settings(path, {});
+    CHECK_FALSE(invalid.few_map_lamps);
+    CHECK_FALSE(invalid.flat_map_textures);
+    CHECK(invalid.map_culling);
+    CHECK(invalid.bot_ragdoll);
+    CHECK(invalid.sun_shadows);
+}
+
 TEST_CASE("KAY/O arms Video setting round-trips")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "kayo-arms-settings/settings.json";
