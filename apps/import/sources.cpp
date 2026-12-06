@@ -2,6 +2,7 @@
 
 #include "av/assets/map_visual.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -413,6 +414,16 @@ Inputs Sources::viewmodel(const std::string& id) const
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
             append(inputs, require(dir + name));
+        }
+    }
+    // port: app/site/next/js/DXHU7cEs.js:5 (Nt, melee motion pack) @91eb5be
+    // The montage manifest is a separate file from the viewmodel manifest. Pack it beside the
+    // viewmodel so the renderer can play the skin specific inspect without the upstream folder.
+    if (const auto stem = av::melee::motion_stem(id); !stem.empty()) {
+        for (const auto* extension : {".json", ".bin"}) {
+            if (auto source = resolve(dir + stem + extension)) {
+                append(inputs, std::move(*source));
+            }
         }
     }
 

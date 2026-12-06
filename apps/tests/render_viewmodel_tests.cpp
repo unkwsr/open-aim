@@ -1,10 +1,12 @@
 #include "viewmodel/fpgraph.hpp"
 #include "viewmodel/procedural.hpp"
+#include "viewmodel/rig.hpp"
 #include "viewmodel/viewmodel.hpp"
 #include "../client/drill_session.hpp"
 
 #include "av/assets/pack.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 
 #include <d3d11.h>
 #include <doctest/doctest.h>
@@ -13,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <numbers>
@@ -722,4 +725,102 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
 
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
+}
+
+TEST_CASE("melee motion manifest follows upstream skin mapping")
+{
+    using av::melee::motion_stem;
+    CHECK(motion_stem("knife") == "melee.knife.b996f03cc9");
+    CHECK(motion_stem("xenohunter-knife") == "xenohunter-knife.motions");
+    CHECK(motion_stem("kuronami") == "kuronami.motions");
+    CHECK(motion_stem("kuronami-vandal-white") == "kuronami.motions");
+    CHECK(motion_stem("vct-2026-sigil-green") == "vct-2026-sigil.motions");
+    CHECK(motion_stem("champions-2021-karambit") == "champions-2021-karambit.motions");
+    CHECK(motion_stem("champions-2024-blade") == "champions-2024-blade.motions");
+    CHECK(motion_stem("blackmarket-butterfly") == "blackmarket-butterfly.motions");
+    CHECK(motion_stem("prime-axe-crowbar") == "prime-axe.motions");
+    CHECK(motion_stem("silkleaf-fan") == "silkleaf-fan.motions");
+    CHECK(motion_stem("damascus-karambit").empty());
+    CHECK(motion_stem("vandal").empty());
+}
+
+TEST_CASE("melee montage pick prefers inspect, then heavy, then the attack combo")
+{
+    using av::melee::Montage;
+    using av::melee::select_montage;
+    CHECK(select_montage(true, true) == Montage::inspect);
+    CHECK(select_montage(true, false) == Montage::inspect);
+    CHECK(select_montage(false, true) == Montage::heavy);
+    CHECK(select_montage(false, false) == Montage::attack);
+}
+
+TEST_CASE("melee inspect weights follow the base knife blend seconds")
+{
+    using av::melee::montage_time;
+    using av::melee::montage_weight;
+    constexpr float duration = 3.21667f;
+    constexpr float blend_in = .2f;
+    constexpr float blend_out = .2f;
+    CHECK(montage_weight(-.01f, duration, blend_in, blend_out, false) == 0.f);
+    CHECK(montage_weight(.1f, duration, blend_in, blend_out, false) == doctest::Approx(.5f));
+    CHECK(montage_weight(1.5f, duration, blend_in, blend_out, false) == doctest::Approx(1.f));
+    CHECK(montage_weight(duration - .1f, duration, blend_in, blend_out, false) ==
+          doctest::Approx(.5f));
+    CHECK(montage_weight(duration, duration, blend_in, blend_out, false) == 0.f);
+    // Kuronami loops after its loop start and keeps full weight.
+    CHECK(montage_weight(2.f, 1.23f, .08f, .12f, true) == doctest::Approx(1.f));
+    CHECK(montage_time(1.5f, 1.23f, .28f, true) == doctest::Approx(.55f));
+    CHECK(montage_time(1.f, 1.23f, .28f, true) == doctest::Approx(1.f));
+}
+
+TEST_CASE("melee inspect stays live until a later shot, reload, equip or ADS")
+{
+    using av::melee::inspect_running;
+    constexpr float duration = 3.21667f;
+    CHECK(inspect_running(1.f, duration, -1.f, -1.f, -1.f, 0.f));
+    CHECK_FALSE(inspect_running(-1.f, duration, -1.f, -1.f, -1.f, 0.f));
+    CHECK_FALSE(inspect_running(duration, duration, -1.f, -1.f, -1.f, 0.f));
+    // A shot at inspect start or later cancels; an older shot does not.
+    CHECK_FALSE(inspect_running(1.f, duration, .5f, -1.f, -1.f, 0.f));
+    CHECK(inspect_running(1.f, duration, 1.5f, -1.f, -1.f, 0.f));
+    CHECK_FALSE(inspect_running(1.f, duration, -1.f, .5f, -1.f, 0.f));
+    CHECK_FALSE(inspect_running(1.f, duration, -1.f, -1.f, .5f, 0.f));
+    CHECK_FALSE(inspect_running(1.f, duration, -1.f, -1.f, -1.f, .1f));
+    // The looping skin has no end time until another input cancels it.
+    CHECK(inspect_running(4.f, 1.23f, -1.f, -1.f, -1.f, 0.f, true));
+}
+
+TEST_CASE("melee montage decode applies 16 bit scales and hold bones")
+{
+    using nlohmann::json;
+    av::vm::Rig rig;
+    rig.names = {"A", "B"};
+    rig.parents = {-1, -1};
+    rig.bind = {av::vm::Bone{}, av::vm::Bone{}};
+    const std::vector<std::int16_t> anim{
+        100, 0, 0, 0, 0, 0, 32767,
+        300, 0, 0, 0, 0, 0, 32767,
+    };
+    const std::vector<float> hold{1, 2, 3, 0, 0, 0, 1};
+    std::vector<std::byte> bytes((anim.size() + hold.size()) * sizeof(float));
+    std::memcpy(bytes.data(), anim.data(), anim.size() * sizeof(std::int16_t));
+    std::memcpy(bytes.data() + anim.size() * sizeof(std::int16_t), hold.data(),
+                hold.size() * sizeof(float));
+    const json manifest{
+        {"tScale", 100}, {"qScale", 32767},
+        {"offsets", {{"inspect.anim", {0, anim.size() * sizeof(std::int16_t)}},
+                     {"inspect.hold", {anim.size() * sizeof(std::int16_t),
+                                       hold.size() * sizeof(float)}}}},
+    };
+    const json spec{
+        {"frames", 2}, {"duration", 1.0}, {"bones", json::array({"A"})},
+        {"hold", json::array({"B"})},
+    };
+    const auto clip = av::vm::read_montage_clip(manifest, bytes, "inspect", spec, rig);
+    av::vm::Pose pose = rig.bind;
+    clip.sample(.5f, false, pose);
+    CHECK(pose[0].position.x == doctest::Approx(2.f));
+    CHECK(pose[1].position == glm::vec3{1, 2, 3});
+    CHECK(pose[1].rotation.w == doctest::Approx(1.f));
+    CHECK(pose[0].rotation.w == doctest::Approx(1.f));
 }

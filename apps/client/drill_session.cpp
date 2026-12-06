@@ -418,6 +418,7 @@ void DrillSession::resume()
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
+    inspect_start_ = -1;
     intent_.zoom = 0;
     aim_spring_.reset();
     land_shake_.reset();
@@ -441,6 +442,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         });
     };
     bool ads_down = false;
+    bool inspect_down = false;
     for (const auto& edge : sample.edges) {
         if (edge.key >= held_.size()) {
             continue;
@@ -449,6 +451,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         held_.set(edge.key, edge.down);
         if (edge.down) {
             click_ |= bound("fire", edge.key);
+            inspect_down |= fresh_down && bound("inspect", edge.key);
             jump_ |= bound("jump", edge.key);
             reload_ |= bound("reload", edge.key);
             alternate_ |= bound("ads", edge.key);
@@ -485,6 +488,18 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     };
     const auto& gun = round_.weapon_state();
     const auto& definition = weapon();
+    // port: app/site/next/js/OkAdunfX.js:5 (inspect press while the knife is held) @91eb5be
+    // Inspect starts only on the melee slot once the draw is ready; a swing, reload, slot
+    // change or ADS cancels it.
+    const bool melee_held = active_slot() == static_cast<int>(DrillWeaponSlot::melee) &&
+        definition.id == "melee";
+    if (inspect_down && melee_held && equip_seconds() >= weapon_ready_seconds() &&
+        !pressed("ads")) {
+        inspect_start_ = result().time;
+    }
+    if (click_ || reload_ || pending_slot_.has_value() || !melee_held || pressed("ads")) {
+        inspect_start_ = -1;
+    }
     // port: openVaim 1.5.0 (crouchToggle) the toggle setting flips on each rising edge;
     // with it off the crouch key simply follows the held state.
     if (player.crouch_toggle) {
@@ -760,6 +775,10 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     if (gun.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0,
             weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
+    }
+    // port: app/site/next/js/DXHU7cEs.js:5 (br, melee event age) @91eb5be
+    if (inspect_start_ >= 0) {
+        model.inspect_seconds = static_cast<float>(std::max(0.0, seconds - inspect_start_));
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(

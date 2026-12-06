@@ -710,8 +710,10 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         held_.reset();
         jump_ = click_ = reload_ = alternate_ = false;
         crouch_last_pressed_ = crouch_toggled_ = false;
+        inspect_start_ = -1;
     }
     const auto& current_duel = client_.latest().duel;
+    bool inspect_down = false;
     for (const auto& edge : sample.edges) {
         if (!active || edge.key >= held_.size()) continue;
         const bool fresh_down = edge.down && !held_[edge.key];
@@ -720,6 +722,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             jump_ |= bound("jump", edge.key);
             click_ |= bound("fire", edge.key);
             reload_ |= bound("reload", edge.key);
+            inspect_down |= fresh_down && bound("inspect", edge.key);
             if (fresh_down && bound("ads", edge.key)) {
                 alternate_ = true;
                 if (player.ads_toggle && !loadout_.weapon().levels.empty()) {
@@ -766,6 +769,14 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             return key && key < held_.size() && held_[key];
         });
     };
+    // port: app/site/next/js/OkAdunfX.js:5 (inspect press while the knife is held) @91eb5be
+    const bool melee_held = active_slot() == 2 && loadout_.weapon().id == "melee";
+    if (inspect_down && melee_held && !desired_slot_ && !alternate_) {
+        inspect_start_ = gun_.tick * av::sim::tick_seconds;
+    }
+    if (click_ || reload_ || alternate_ || desired_slot_ || !melee_held) {
+        inspect_start_ = -1;
+    }
     client_.set_remote_buffer_ticks(static_cast<av::net::Tick>(
         network_buffering_ticks(player.network_buffering)));
     std::array<char, av::net::maxDatagram> buffer;
@@ -1210,6 +1221,10 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     if (gun_.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0, definition.reloadSeconds -
             (gun_.reloadEndTick - (gun_.tick - 1 + interp)) * av::sim::tick_seconds));
+    }
+    // port: app/site/next/js/DXHU7cEs.js:5 (br, melee event age) @91eb5be
+    if (inspect_start_ >= 0) {
+        model.inspect_seconds = static_cast<float>(std::max(0.0, cur_sec - inspect_start_));
     }
     if (capture_fire_seconds_ >= 0.f || capture_reload_seconds_ >= 0.f) {
         model.equip_seconds = -1.f;

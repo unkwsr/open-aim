@@ -300,6 +300,8 @@ private:
     DrillLoadout loadout_;
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};
+    // Melee inspect event start; -1 when nothing is being inspected.
+    double inspect_start_{-1};
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
