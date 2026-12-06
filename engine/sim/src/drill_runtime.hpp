@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "av/sim/drill_round.hpp"
+#include "drill_hunter.hpp"
 
 #include <cmath>
 #include <optional>
@@ -349,6 +350,9 @@ struct Bot {
     double mirrorOx = 0, mirrorOz = 0;
     bool mirrorHasOrigin = false;
     double mirrorVy = 0;
+    bool hunt = false;
+    HunterBotState hunter;
+    HunterH2State hunter2;
     struct Smoke {
         Vec3 position{};
         std::int64_t tick = -1;
@@ -409,6 +413,8 @@ struct Frame {
     bool botSmokes;
     std::span<const PropSmoke> props;
     const MirrorHistory* mirror = nullptr;
+    double playerYaw = 0.0;
+    HunterSharedState* hunter = nullptr;
 };
 
 void initialize(Bot& bot, const Frame& frame);

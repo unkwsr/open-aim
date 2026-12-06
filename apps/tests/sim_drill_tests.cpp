@@ -1,5 +1,7 @@
 #include "av/core/json.hpp"
 #include "av/sim/drill_history.hpp"
+#include "av/sim/studio.hpp"
+#include "drill_runtime.hpp"
 #include "sim_drill_fixture.hpp"
 
 #include <algorithm>
@@ -1043,4 +1045,84 @@ TEST_CASE("Shield and heal kill refills follow refill-split-v1 rules")
         CHECK(hp1 <= hp0 + 0.01);
         CHECK(sh1 == doctest::Approx(50.0));
     }
+}
+
+TEST_CASE("Hunter navigation grid, BFS field, walk height and pathfinder match upstream rules")
+{
+    using namespace av::sim::drill_detail;
+
+    ReplayBehavior replay;
+    replay.gridKey = "test:nav1";
+    replay.bounds = {-10.0, 10.0, -10.0, 10.0};
+    // Center wall at (0, 0) spanning x in [-3, 3], z in [-0.5, 0.5]
+    replay.solids = {0.0, 0.0, 3.0, 0.5, 1.0, 0.0};
+
+    HunterSharedState shared;
+    auto& grid = aim_rush_grid(shared, replay);
+    CHECK(grid.w == 40);
+    CHECK(grid.h == 40);
+    CHECK(grid.block[static_cast<std::size_t>(aim_rush_cell(grid, 0.0, 0.0))] == 1);
+    CHECK(grid.block[static_cast<std::size_t>(aim_rush_cell(grid, 0.0, 0.85))] == 1);
+    CHECK(grid.block[static_cast<std::size_t>(aim_rush_cell(grid, 5.0, 0.0))] == 0);
+    CHECK_FALSE(aim_rush_clear(grid, 0.0, -3.0, 0.0, 3.0));
+    CHECK(aim_rush_clear(grid, 5.0, -3.0, 5.0, 3.0));
+
+    const auto& field = aim_rush_field(grid, 0.0, 4.0, 0, "");
+    const double startDist = field[static_cast<std::size_t>(aim_rush_cell(grid, 0.0, -4.0))];
+    CHECK(std::isfinite(startDist));
+    // Going straight through z = 0 is blocked; path must detour around |x| > 3.45.
+    CHECK(startDist > 16.0);
+
+    HunterH2State h2;
+    const double d = aim_h2_path(grid, h2, 0, 0.0, 4.0, {0.0, 0.0, -4.0}, "h2:0,400");
+    CHECK(d == doctest::Approx(startDist));
+    CHECK(std::abs(h2.wx) > 0.5); // steers toward corner around box
+    CHECK_FALSE(aim_h2_stuck(h2, d, 0, tick_seconds));
+    CHECK(aim_h2_stuck(h2, d, 130, tick_seconds)); // > 1.0s without progress
+
+    // Walk grid step-up <= 0.6 and drop <= 2.5 validation
+    DecodedWalkGrid raw;
+    raw.x0 = -5.0;
+    raw.z0 = -5.0;
+    raw.c = 0.5;
+    raw.w = 20;
+    raw.h = 20;
+    raw.block.assign(400, 0);
+    raw.hgt.assign(400, 0.0);
+    for (int gz = 0; gz < 20; ++gz) {
+        for (int gx = 0; gx < 20; ++gx) {
+            const int idx = gz * 20 + gx;
+            if (gx == 10 && gz < 12) {
+                raw.hgt[static_cast<std::size_t>(idx)] = 0.7; // ledge > 0.6 m climb from 0
+            } else if (gx > 12) {
+                raw.hgt[static_cast<std::size_t>(idx)] = 0.5; // 0.5 m step-up <= 0.6 m
+            }
+        }
+    }
+    ReplayBehavior walkReplay;
+    walkReplay.gridKey = "test:walk1";
+    walkReplay.walk = pack_walk(raw);
+    auto& wgrid = aim_rush_grid(shared, walkReplay);
+    CHECK(wgrid.hasWalk);
+    const int fromCell = aim_rush_cell(wgrid, -0.25, -2.0); // gx = 9, y = 0.0
+    const int highCell = aim_rush_cell(wgrid, 0.25, -2.0);  // gx = 10, y = 0.7
+    const int lowCell = aim_rush_cell(wgrid, 1.75, -2.0);   // gx = 13, y = 0.5
+    CHECK_FALSE(aim_rush_step(wgrid, fromCell, highCell));
+    CHECK(aim_rush_step(wgrid, highCell, fromCell)); // drop 0.7 <= 2.5
+    CHECK(aim_rush_step(wgrid, fromCell, lowCell));  // climb 0.5 <= 0.6
+    HunterBotState wst;
+    const double fy = aim_rush_walk_y(wgrid, 1.75, -2.0, wst, tick_seconds, 0.0);
+    CHECK(fy == doctest::Approx(0.5).epsilon(0.05));
+    double ox = 0.25;
+    double oz = -2.0;
+    aim_rush_walk_move(wgrid, {-0.25, 0.0, -2.0}, ox, oz);
+    CHECK(ox == doctest::Approx(-0.25)); // blocked from stepping up 0.7m
+
+    Bot b;
+    SceneActor act;
+    act.id = "actor-2";
+    b.actor = &act;
+    CHECK(aim_rush_lane(b) == -1);
+    act.id = "actor-3";
+    CHECK(aim_rush_lane(b) == 1);
 }
