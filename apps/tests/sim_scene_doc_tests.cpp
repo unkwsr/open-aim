@@ -394,7 +394,12 @@ TEST_CASE("The map id list is the fifteen upstream maps")
     std::sort(expectedSorted.begin(), expectedSorted.end());
     CHECK(sorted == expectedSorted);
     CHECK(av::sim::is_upstream_map("infinity"));
+    CHECK_FALSE(av::sim::is_upstream_map("boxyard"));
     CHECK_FALSE(av::sim::is_upstream_map(""));
+    const auto maps_json = av::read_json(
+        std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/maps.json").at("maps");
+    CHECK_FALSE(maps_json.contains("boxyard"));
+    CHECK(maps_json.size() == 15);
 }
 
 TEST_CASE("All 119 upstream drills load")

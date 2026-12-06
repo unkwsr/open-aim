@@ -809,3 +809,88 @@ TEST_CASE("Scene shuffle matches upstream for a fixed drill code")
         CHECK(*doc.actors[i].body.weapon == weapons[i]);
     }
 }
+
+TEST_CASE("Boxyard drill loads with 19 solid crates and 5 starts")
+{
+    const auto scenario =
+        std::filesystem::path(AV_UPSTREAM_DIR) / "scenarios" / "aim-rush-boxyard.json";
+    if (!std::filesystem::exists(scenario)) {
+        MESSAGE("skipping: upstream scenario missing");
+        return;
+    }
+    const auto drill = av::sim::load_drill(scenario);
+    CHECK_FALSE(drill.item.mapId.has_value());
+    CHECK_FALSE(drill.doc.environment.map.has_value());
+    CHECK(drill.doc.environment.studioArenaSize == doctest::Approx(40.0));
+    CHECK(drill.doc.playerSpawns.size() == 4);
+    REQUIRE(drill.doc.blocks.size() == 24);
+
+    int crates = 0;
+    for (const auto& block : drill.doc.blocks) {
+        CHECK(block.collidable);
+        CHECK(block.stops_bullets());
+        if (block.id.starts_with("block-")) {
+            ++crates;
+            CHECK(block.surfaceStyle == "crates");
+        }
+    }
+    CHECK(crates == 19);
+    CHECK(drill.doc.blocks.front().surfaceStyle == "crates-floor");
+    CHECK(drill.doc.blocks.at(1).surfaceStyle == "crates-wall");
+
+    const auto movement_tris = av::sim::drill_blocks(drill.doc, false);
+    const auto bullet_tris = av::sim::drill_blocks(drill.doc, true);
+    CHECK(movement_tris.size() == 24 * 12);
+    CHECK(bullet_tris.size() == 24 * 12);
+}
+
+TEST_CASE("Boxyard Creator drill compiles and round trips arena fields")
+{
+    auto boxyard = av::sim::boxyard_drill();
+    CHECK(boxyard.at("place") == "range");
+    CHECK(boxyard.at("arena").at("x0") == -18);
+    CHECK(boxyard.at("arena").at("x1") == 18);
+    CHECK(boxyard.at("arena").at("z0") == -20);
+    CHECK(boxyard.at("arena").at("z1") == 20);
+    CHECK(boxyard.at("arenaWallHeight") == 4);
+    CHECK(boxyard.at("arenaTheme") == "light");
+    CHECK(boxyard.at("floorSurface") == "crates");
+    CHECK(boxyard.at("wallSurface") == "crates");
+    CHECK(boxyard.at("floorTileScale") == doctest::Approx(2.4));
+    CHECK(boxyard.at("items").size() == 19);
+    CHECK(boxyard.at("start").at("spots").size() == 4);
+
+    const auto compiled_empty = av::sim::compile(boxyard);
+    REQUIRE(compiled_empty.doc.blocks.size() == 24);
+    CHECK(compiled_empty.doc.blocks.at(0).surfaceStyle == "crates-floor");
+    CHECK(compiled_empty.doc.blocks.at(1).surfaceStyle == "crates-wall");
+    CHECK(compiled_empty.doc.blocks.at(5).surfaceStyle == "crates");
+    CHECK(compiled_empty.doc.blocks.at(5).color == "#b96508");
+
+    boxyard["items"].push_back(av::sim::new_bot("still", {0.0, 0.0, 0.0}));
+    const auto exported = av::sim::export_scenario(boxyard);
+    const auto parsed = av::sim::parse_drill(exported, "creator-boxyard.json");
+    REQUIRE(parsed.doc.blocks.size() == 24);
+    CHECK(parsed.doc.environment.studioArenaSize == doctest::Approx(40.0));
+    CHECK(parsed.doc.playerSpawns.size() == 4);
+    CHECK(parsed.doc.blocks.at(0).surfaceStyle == "crates-floor");
+    CHECK(parsed.doc.blocks.at(1).surfaceStyle == "crates-wall");
+    CHECK(parsed.doc.blocks.at(5).surfaceStyle == "crates");
+    CHECK(parsed.doc.blocks.at(5).color == "#b96508");
+
+    const auto imported = av::sim::import_drill(parsed);
+    CHECK(imported.at("arena").at("x0") == -18);
+    CHECK(imported.at("arena").at("x1") == 18);
+    CHECK(imported.at("arena").at("z0") == -20);
+    CHECK(imported.at("arena").at("z1") == 20);
+    CHECK(imported.at("arenaWallHeight") == 4);
+    CHECK(imported.at("arenaTheme") == "light");
+    CHECK(imported.at("floorSurface") == "crates");
+    CHECK(imported.at("wallSurface") == "crates");
+    CHECK(imported.at("floorTileScale") == doctest::Approx(2.4));
+    CHECK(imported.at("items").size() == 20);
+
+    const auto recompiled = av::sim::compile(imported);
+    CHECK(av::sim::to_json(recompiled.doc).at("blocks") ==
+          av::sim::to_json(parsed.doc).at("blocks"));
+}

@@ -35,9 +35,10 @@ namespace av::sim {
 //   items: [ bot | wall | block | targets | smoke ] }
 using StudioDrill = nlohmann::json;
 
-// Constructors ported from app/studio/drill.js @f74986c. `at` is a world point.
+// Constructors ported from app/studio/drill.js @f74986c and boxyards.js @91eb5be.
 [[nodiscard]] std::string studio_new_id(std::string_view prefix);
 [[nodiscard]] StudioDrill new_drill(std::string_view place = "range");
+[[nodiscard]] StudioDrill boxyard_drill();
 [[nodiscard]] StudioDrill new_bot(std::string_view move, const ScenePoint& at);
 [[nodiscard]] StudioDrill new_dot(const ScenePoint& at);
 [[nodiscard]] StudioDrill new_wall(const ScenePoint& at);

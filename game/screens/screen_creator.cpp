@@ -335,10 +335,20 @@ std::string PlayerScreens::creator_view_markup()
     if (!creator_map_.image) {
         // The arena floor and its wall line. The view is padded around it.
         const auto bounds = creator_world_bounds();
-        const double half = (bounds[1] - bounds[0]) / 2.24;
+        double x0 = -(bounds[1] - bounds[0]) / 2.24;
+        double x1 = -x0;
+        double z0 = x0;
+        double z1 = -x0;
+        if (drill.contains("arena") && drill["arena"].is_object()) {
+            const auto& arena = drill["arena"];
+            x0 = arena.value("x0", x0);
+            x1 = arena.value("x1", x1);
+            z0 = arena.value("z0", z0);
+            z1 = arena.value("z1", z1);
+        }
         double left = 0, top = 0, right = 0, bottom = 0;
-        creator_project(-half, -half, left, top);
-        creator_project(half, half, right, bottom);
+        creator_project(x0, z0, left, top);
+        creator_project(x1, z1, right, bottom);
         markup += std::format(
             "<div class='creator-arena' style='left: {:.4f}%; top: {:.4f}%; "
             "width: {:.4f}%; height: {:.4f}%'></div>",
@@ -540,13 +550,20 @@ void PlayerScreens::update_creator()
     }
     std::string maps;
     const auto place_now = creator_.value("place", std::string("range"));
+    const bool boxyard_on =
+        place_now == "range" && creator_.value("floorSurface", std::string()) == "crates";
     maps += std::format("<button action='creator-place' map-id='range' class='es-control {}'>Range</button>",
-        place_now == "range" ? "es-red-wash" : "");
+        place_now == "range" && !boxyard_on ? "es-red-wash" : "");
     for (const auto map_id : av::sim::upstream_map_ids()) {
         maps += std::format(
             "<button action='creator-place' map-id='{}' class='es-control {}'>{}</button>",
             map_id, place_now == map_id ? "es-red-wash" : "",
             PlayerScreens::markup(menus_.map_name(std::string(map_id))));
+        if (map_id == "aimrush2") {
+            maps += std::format(
+                "<button action='creator-place' map-id='boxyard' class='es-control {}'>Boxyard</button>",
+                boxyard_on ? "es-red-wash" : "");
+        }
     }
     set_text(document_, "creator-maps", maps);
 
@@ -698,7 +715,13 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
             }
         }
     } else if (action == "creator-place") {
-        creator_["place"] = element->GetAttribute<Rml::String>("map-id", "range");
+        const auto picked = element->GetAttribute<Rml::String>("map-id", "range");
+        if (picked == "boxyard") {
+            creator_ = av::sim::boxyard_drill();
+            creator_selected_ = creator_["items"].empty() ? -1 : 0;
+        } else {
+            creator_["place"] = picked;
+        }
         creator_place_loaded_.clear();
         creator_status_.clear();
     } else if (action == "creator-add-bot") {

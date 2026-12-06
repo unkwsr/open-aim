@@ -69,6 +69,8 @@ pub enum TextureFormat {
     Bc7 = 1,
     Bc5 = 2,
     Bc4 = 3,
+    Bc1 = 4,
+    Bc3 = 5,
 }
 
 impl TextureFormat {
@@ -78,6 +80,8 @@ impl TextureFormat {
             1 => Ok(Self::Bc7),
             2 => Ok(Self::Bc5),
             3 => Ok(Self::Bc4),
+            4 => Ok(Self::Bc1),
+            5 => Ok(Self::Bc3),
             _ => Err(PackError::TruncatedOrUnreadable),
         }
     }
