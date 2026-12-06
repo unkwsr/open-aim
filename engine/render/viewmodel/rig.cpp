@@ -91,6 +91,12 @@ Clip read_clip(const json& spec, std::span<const std::byte> data, const Rig& rig
     clip.count = spec.at("frames").get<std::size_t>();
     clip.duration = spec.value("sampleDuration", spec.at("duration").get<float>());
     clip.stride = spec.value("format", "") == "trs32" ? 10 : 7;
+    clip.loop_start = spec.value("loopStart", -1.f);
+    if (spec.contains("timeMap")) {
+        for (const auto& point : spec.at("timeMap")) {
+            clip.time_map.push_back({point.at(0).get<float>(), point.at(1).get<float>()});
+        }
+    }
     for (const auto& bone : spec.at("bones")) {
         const auto i = bone.is_string() ? rig.index(bone.get<std::string>()) : bone.get<int>();
         if (i < -1 || i >= static_cast<int>(rig.bind.size())) {
@@ -106,27 +112,124 @@ Clip read_clip(const json& spec, std::span<const std::byte> data, const Rig& rig
     return clip;
 }
 
+// port: app/site/next/js/DXHU7cEs.js:5 (tn, __aimTrsClip) @91eb5be
+Clip read_montage_clip(const json& manifest, std::span<const std::byte> bytes,
+                       const std::string& key, const json& spec, const Rig& rig)
+{
+    if (spec.value("format", "") == "trs32") {
+        return read_clip(spec, section(manifest, bytes, key + ".anim"), rig);
+    }
+    Clip clip;
+    clip.int16 = true;
+    clip.count = spec.at("frames").get<std::size_t>();
+    clip.duration = spec.at("duration").get<float>();
+    for (const auto& bone : spec.at("bones")) {
+        const auto i = bone.is_string() ? rig.index(bone.get<std::string>()) : bone.get<int>();
+        if (i < -1 || i >= static_cast<int>(rig.bind.size())) {
+            throw std::runtime_error("Viewmodel montage bone outside rig");
+        }
+        clip.bones.push_back(i);
+    }
+    const auto t_scale = manifest.value("tScale", 0.f);
+    const auto q_scale = manifest.value("qScale", 0.f);
+    if (!(t_scale > 0.f) || !(q_scale > 0.f)) {
+        throw std::runtime_error("Invalid montage scale");
+    }
+    clip.t_scale = 1.f / t_scale;
+    clip.q_scale = 1.f / q_scale;
+    const auto frame_size = clip.bones.size() * 7;
+    if (!frame_size || !clip.count || !bytes.size()) {
+        throw std::runtime_error("Invalid viewmodel montage");
+    }
+    auto anim = section(manifest, bytes, key + ".anim");
+    if (clip.count > anim.size() / sizeof(std::int16_t) / frame_size) {
+        throw std::runtime_error("Truncated viewmodel montage");
+    }
+    clip.shorts = take<std::int16_t>(anim, clip.count * frame_size);
+    if (spec.contains("hold") && !spec.at("hold").empty()) {
+        for (const auto& bone : spec.at("hold")) {
+            const auto i = bone.is_string() ? rig.index(bone.get<std::string>()) : bone.get<int>();
+            if (i < -1 || i >= static_cast<int>(rig.bind.size())) {
+                throw std::runtime_error("Viewmodel montage hold bone outside rig");
+            }
+            clip.hold_bones.push_back(i);
+        }
+        auto hold = section(manifest, bytes, key + ".hold");
+        clip.hold_values = take<float>(hold, clip.hold_bones.size() * 7);
+    }
+    return clip;
+}
+
+float map_time(float time, const std::vector<std::array<float, 2>>& map)
+{
+    if (map.empty() || time <= map.front()[0]) {
+        return map.empty() ? time : map.front()[1];
+    }
+    for (std::size_t i = 1; i < map.size(); ++i) {
+        if (time <= map[i][0]) {
+            const auto& a = map[i - 1];
+            const auto& b = map[i];
+            const auto span = b[0] - a[0];
+            return span > 0 ? a[1] + (b[1] - a[1]) * (time - a[0]) / span : b[1];
+        }
+    }
+    return map.back()[1];
+}
+
 void Clip::sample(float time, bool loop, Pose& pose) const
 {
+    if (loop_start >= 0 && duration > loop_start && time > duration) {
+        time = loop_start + std::fmod(time - loop_start, duration - loop_start);
+    }
+    time = map_time(time, time_map);
     const auto [a, b, alpha] = frames(time, duration, count, loop);
+    for (std::size_t i = 0; i < hold_bones.size(); ++i) {
+        if (hold_bones[i] < 0) {
+            continue;
+        }
+        const auto* x = hold_values.data() + i * 7;
+        auto& out = pose[static_cast<std::size_t>(hold_bones[i])];
+        out.position = glm::vec3{x[0], x[1], x[2]};
+        const glm::quat hold{x[6], x[3], x[4], x[5]};
+        out.rotation = glm::dot(hold, hold) > 0 ? glm::normalize(hold) : glm::quat{1, 0, 0, 0};
+    }
     for (std::size_t i = 0; i < bones.size(); ++i) {
         if (bones[i] < 0) {
             continue;
         }
+        auto& out = pose[static_cast<std::size_t>(bones[i])];
+        if (int16) {
+            const auto* x = shorts.data() + (a * bones.size() + i) * 7;
+            const auto* y = shorts.data() + (b * bones.size() + i) * 7;
+            const auto sample = [&](std::size_t k) {
+                return (static_cast<float>(x[k]) +
+                        (static_cast<float>(y[k]) - static_cast<float>(x[k])) * alpha) * t_scale;
+            };
+            out.position = {sample(0), sample(1), sample(2)};
+            float dot = 0;
+            for (std::size_t k = 3; k < 7; ++k) {
+                dot += static_cast<float>(x[k]) * static_cast<float>(y[k]);
+            }
+            const float sign = dot < 0 ? -1.f : 1.f;
+            glm::quat q{
+                (static_cast<float>(x[6]) + (sign * y[6] - x[6]) * alpha) * q_scale,
+                (static_cast<float>(x[3]) + (sign * y[3] - x[3]) * alpha) * q_scale,
+                (static_cast<float>(x[4]) + (sign * y[4] - x[4]) * alpha) * q_scale,
+                (static_cast<float>(x[5]) + (sign * y[5] - x[5]) * alpha) * q_scale};
+            out.rotation = glm::dot(q, q) > 0 ? glm::normalize(q) : glm::quat{1, 0, 0, 0};
+            continue;
+        }
         const auto* x = values.data() + (a * bones.size() + i) * stride;
         const auto* y = values.data() + (b * bones.size() + i) * stride;
-        auto& out = pose[bones[i]];
         out.position = glm::mix(glm::vec3{x[0], x[1], x[2]}, glm::vec3{y[0], y[1], y[2]}, alpha);
         const glm::quat q0{x[6], x[3], x[4], x[5]};
         const glm::quat q1{y[6], y[3], y[4], y[5]};
         if (stride == 10) {
             out.rotation = glm::slerp(glm::normalize(q0), glm::normalize(q1), alpha);
+            out.scale = glm::mix(glm::vec3{x[7], x[8], x[9]}, glm::vec3{y[7], y[8], y[9]}, alpha);
         } else {
             const auto q = q0 * (1 - alpha) + q1 * (glm::dot(q0, q1) < 0 ? -alpha : alpha);
             out.rotation = glm::dot(q, q) > 0 ? glm::normalize(q) : glm::quat{1, 0, 0, 0};
-        }
-        if (stride == 10) {
-            out.scale = glm::mix(glm::vec3{x[7], x[8], x[9]}, glm::vec3{y[7], y[8], y[9]}, alpha);
         }
     }
 }

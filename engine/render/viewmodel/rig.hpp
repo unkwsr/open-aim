@@ -4,7 +4,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <span>
 #include <stdexcept>
@@ -59,9 +61,19 @@ std::vector<T> take(std::span<const std::byte>& bytes, std::size_t count)
 struct Clip {
     std::vector<int> bones;
     std::vector<float> values;
+    // Montage clips exported by the knife pipeline store 16 bit samples and a separate
+    // constant pose for bones that never move.
+    std::vector<std::int16_t> shorts;
+    std::vector<int> hold_bones;
+    std::vector<float> hold_values;
+    float t_scale{1};
+    float q_scale{1};
     float duration{};
+    float loop_start{-1};
+    std::vector<std::array<float, 2>> time_map;
     std::size_t count{};
     std::size_t stride{7};
+    bool int16{};
 
     void sample(float time, bool loop, Pose& pose) const;
 };
@@ -69,6 +81,10 @@ struct Clip {
 [[nodiscard]] Rig read_rig(const nlohmann::json& spec);
 [[nodiscard]] Clip read_clip(const nlohmann::json& spec, std::span<const std::byte> data,
                              const Rig& rig);
+// port: app/site/next/js/DXHU7cEs.js:5 (tn) @91eb5be
+[[nodiscard]] Clip read_montage_clip(const nlohmann::json& manifest,
+    std::span<const std::byte> bytes, const std::string& key, const nlohmann::json& spec,
+    const Rig& rig);
 // Maps each bone in `target` by name onto `source` (-1 for extra hardware bones).
 [[nodiscard]] std::vector<int> map_arm_bones(const Rig& target, const Rig& source);
 // Transfers rotations and preserves translation tracks for matching bind offsets.

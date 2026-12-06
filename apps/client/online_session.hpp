@@ -223,6 +223,8 @@ private:
     std::optional<SlotRequest> desired_slot_;
     int desired_zoom_{};
     std::uint32_t swaps_{};
+    // Melee inspect event start in tick seconds; -1 when nothing is being inspected.
+    double inspect_start_{-1};
     bool jump_{}, click_{}, reload_{}, alternate_{}, walk_held_{}, crouch_held_{};
     bool crouch_last_pressed_{}, crouch_toggled_{};
     bool kayo_arms_{true};

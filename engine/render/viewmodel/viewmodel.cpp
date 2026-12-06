@@ -10,6 +10,7 @@
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
+#include "av/core/melee_motion.hpp"
 #include "av/render/d3d11_renderer.hpp"
 
 #include <d3dcompiler.h>
@@ -752,6 +753,16 @@ struct Viewmodel::Impl {
         ViewTextures textures;
     };
 
+    // port: app/site/next/js/DXHU7cEs.js:5 (bo, melee montage pack) @91eb5be
+    struct MeleeInspect {
+        Clip arms;
+        std::optional<Clip> gun;
+        float duration{};
+        float blend_in{};
+        float blend_out{};
+        bool looping{};
+    };
+
     Impl(ID3D11Device* device, const std::filesystem::path& file,
          const std::filesystem::path& root, std::string_view id);
     void prepare(const ViewmodelInput& input);
@@ -801,6 +812,7 @@ struct Viewmodel::Impl {
     std::unordered_map<std::string, Clip> clips;
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
+    std::optional<MeleeInspect> melee_inspect;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -970,6 +982,29 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         if (equip->manifest.contains("gun")) {
             gun_equip = read_packed_clip(equip->manifest, equip->bytes, "gun",
                                          equip->manifest.at("gun"), gun, false);
+        }
+    }
+    // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, skin specific melee inspect) @91eb5be
+    if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
+        if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
+            const auto& montages = source->manifest.value("montages", json::object());
+            if (const auto inspect = montages.find("inspect"); inspect != montages.end()) {
+                const auto& spec = *inspect;
+                MeleeInspect loaded;
+                loaded.duration = spec.value("duration", spec.value("length", 0.f));
+                loaded.blend_in = spec.value("blendIn", 0.f);
+                loaded.blend_out = spec.value("blendOut", 0.f);
+                loaded.looping = spec.contains("loopStart");
+                loaded.arms = read_montage_clip(source->manifest, source->bytes, "inspect",
+                                                spec, arms);
+                if (spec.contains("gun")) {
+                    loaded.gun = read_montage_clip(source->manifest, source->bytes,
+                                                   "inspect.gun", spec.at("gun"), gun);
+                }
+                if (loaded.duration > 0.f) {
+                    melee_inspect = std::move(loaded);
+                }
+            }
         }
     }
 
@@ -1149,7 +1184,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool reload = input.reload_seconds >= 0 &&
         ((clips.contains("armsReload") && clips.contains("gunReload")) ||
          playing("armsReload", "gunReload", input.reload_seconds));
-    const bool inspect = input.inspect_seconds >= 0 && clips.contains("armsInspect");
+    // port: app/site/next/js/DXHU7cEs.js:5 (br, inspecting condition) @91eb5be
+    const bool melee_inspecting = melee_inspect &&
+        av::melee::inspect_running(input.inspect_seconds, melee_inspect->duration,
+            input.fire_seconds, input.reload_seconds, input.equip_seconds, input.ads,
+            melee_inspect->looping);
+    const bool inspect =
+        (melee_inspecting) || (input.inspect_seconds >= 0 && clips.contains("armsInspect"));
     // DXHU7cEs.js:40,133-141 @91eb5be (bb, __aimFrame and __aimGunParent).
     const bool native_frame = input.native_graph_frame && graph && ik.wgo >= 0 &&
         !is_melee && !equip && !reload && !inspect;
@@ -1213,6 +1254,20 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
         if (gun_equip) {
             apply_equip(g, *gun_equip, input.equip_seconds);
+        }
+    } else if (melee_inspecting) {
+        const auto weight = av::melee::montage_weight(input.inspect_seconds,
+            melee_inspect->duration, melee_inspect->blend_in, melee_inspect->blend_out,
+            melee_inspect->looping);
+        if (weight > 0.f) {
+            auto arms_target = a;
+            melee_inspect->arms.sample(input.inspect_seconds, false, arms_target);
+            blend_pose(a, arms_target, weight);
+            if (melee_inspect->gun) {
+                auto gun_target = g;
+                melee_inspect->gun->sample(input.inspect_seconds, false, gun_target);
+                blend_pose(g, gun_target, weight);
+            }
         }
     } else if (inspect) {
         sample("armsInspect", input.inspect_seconds, false, a);
