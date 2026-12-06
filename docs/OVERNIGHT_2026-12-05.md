@@ -26,14 +26,15 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S7 | Unlimited and Custom FPS cap applied at startup | not applicable |
 | S8 | creator-scene-shuffle parity row | done |
 | S9 | Headshot effect setting and blood: S9a emitter simulation (done on sync), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | done on sync |
-| S10 | Warden and Bandit | queued |
-| S11 | Creator bots Hunter, Mirror, Dot; bot and dot HP 1 to 1000, Leaves after, shield refill | queued |
+| S10 | Warden and Bandit | started (PORT_SPECS_2026-12-06.md) |
+| S11a | Creator Mirror bot, Leaves after, bot and dot HP 1 to 1000, shield refill | started (PORT_SPECS_2026-12-06.md) |
+| S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | queued |
 | S12 | Playlists | queued |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | queued |
-| S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | queued |
+| S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | started (PORT_SPECS_2026-12-06.md) |
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
 | S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | done on main (1.4.3 part); 1.5.0 strafe-miss-v1 still open |
-| S17 | Boxyard arena pack and Fracture 2D Basis KTX2 | queued |
+| S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | started (PORT_SPECS_2026-12-06.md) |
 | S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | queued |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
