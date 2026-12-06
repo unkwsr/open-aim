@@ -28,7 +28,8 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S9 | Headshot effect setting and blood: S9a emitter simulation (done on sync), S9b D3D11 batch, Flash or Blood setting, body and leg blood on agent bots only | done on sync |
 | S10 | Warden and Bandit | done on sync; Duels wait on S20 |
 | S11a | Creator Mirror bot, Leaves after, bot and dot HP 1 to 1000, shield refill | done on sync |
-| S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | started (PORT_SPECS_2026-12-06.md) |
+| S11b | Creator Hunter bot (rush-bot-v1, hunter-v2) | done on sync; map walk grid wiring is S11c |
+| S11c | Hunter walk grid from map collision, Creator drag handles | started, GPT-6.1 Terra |
 | S12 | Playlists | queued |
 | S13 | VALORANT Training one-screen lobby with tabs, per-drill weapon and tweaks | started (PORT_SPECS_2026-12-06.md) |
 | S18 | Re-record `traces/shot-vandal` and `shot-phantom` from 1.5.0 (spray yaw is mirrored); needs the recorder patches updated for 1.5.0. Also `traces/drill-shooter` (1.5.0 cut the scenario reaction from 0.9 to 1.1 s to 0.6 to 0.75 s) | done on sync; vandal and phantom wait on S19 |
@@ -36,8 +37,8 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S15 | 1.5.0 drills: `item.docBytes` missing in 9 new drills, "All 119 upstream drills load" must pass on `sync/1.5.0` | done on sync |
 | S16 | Port move-dodge (`__aimMoveDodge`, rules moveDodge, adadMiss) with 1.5.0 strafe-miss-v1; never ported and missing from the parity ledger | done on main (1.4.3 part); 1.5.0 strafe-miss-v1 still open |
 | S17 | Boxyard arena drill and Fracture native BC1 and BC3 KTX2 | done on sync |
-| S20 | ADS camera follow, Warden and Bandit third person packs for Duels | started (PORT_SPECS_2026-12-06.md) |
-| S14 | Older parity rows: melee inspect, tracers, shooting-error graph, angle aids, video settings, collection sights | started, GPT-6.1 Terra (PORT_SPECS_2026-12-06.md) |
+| S20 | ADS camera follow, Warden and Bandit third person packs for Duels | Hydrogen hit quota, WIP d807dfe; GPT-6.1 Terra finishing |
+| S14 | Older parity rows, split: S14a tracers, shooting error, angle aids (started, GPT-6.1 Terra); S14b video settings, melee inspect, Collection sights (queued) | first pass mapped only |
 | S21 | First person weapon placement (Bandit sits too low) | started, GPT-6.1 Terra (PORT_SPECS_2026-12-06.md) |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
@@ -81,3 +82,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S11a (Gemini 4 Hydrogen on Agy Ryan): Mirror bot (live copy with side, depth, delay, reach, 14 m/s cap and box collision), Leaves after, bot and dot HP to 1000 with dot body damage, shield and heal refill flushed after enemy shots as upstream T5 and __aimKRFlush, Creator panel fields. Lead review against upstream aimMirrorUpdate and leave-after-v1: one fix, Leaves after now runs after flash resolution as upstream. Merged into sync/1.5.0 at 3619af5: drill, studio upstream, ability and seven movement traces pass; studio roundtrip fails only the two Fracture scenarios it failed before. The worker smoke run played the drill (11 hits, 2 kills) but rendered 0 frames because the second monitor was occluded; a 300 frame smoke is still owed. S11b (Hunter) started on Agy Ryan.
 - S17 (Gemini 4 Hydrogen on Agy Bambooz): native KTX2 BC1, BC3 and BC7 unpacked (vkFormat 133, 134, 137, 138, 145, 146) with sRGB variants through the pack and D3D11 paths; canyon (Fracture) pack builds and the offscreen shot is textured. Boxyard left `data/maps.json` and is now an arena drill and Creator place. Merge conflict in `sim_studio_tests.cpp` resolved keeping both sides. Merged into sync/1.5.0 at dabca72; map PVS passes. 300 frame smoke still owed (display occluded).
 - S10 (Gemini 4 Hydrogen on Agy Ryan): extractor prefers top level names when a name is ambiguous and is pinned to 91eb5be; weapon table regenerated. Warden (with ACOG scope overlay) and Bandit added to loadout, HUD and audio; captures inspected. Other table changes: Vandal and Phantom gain `adsFollowPitch` and `adsFollowYaw` 0.8 (not yet read by the camera), Tour de Force ADS transition 0.1 s. Duels leave both guns out until third person packs exist. Merged into sync/1.5.0 at 0a778bf. Follow ups are S20; S13 (Training lobby) started.
+- S11b (Gemini 4 Hydrogen on Agy Ryan): Creator Hunter v1 and v2 (scene doc, studio model, navigation, walk grid packing, fight and peek behaviors, dotColor import), Creator panel. Merged into sync/1.5.0 at 215c406 (test conflict kept both sides): 79 Creator and drill cases pass, fast suite has only the three known failures. Gap: no game call site passes map collision as `StudioLevels`, so map drill Hunters get no walk grid; Creator uses buttons instead of drag handles. Both are S11c.
+- S14 first pass (GPT-6.1 Terra high) mapped the six rows and stopped with no code; split into S14a and S14b. S20 Hydrogen stopped on quota with uncommitted work, committed as WIP d807dfe for a Terra worker. S21 (Terra xhigh): Bandit idle gun root matches upstream to 5 decimals; the first Bandit shot differs (AimVal adds a recoil offset upstream does not); other guns in progress.
