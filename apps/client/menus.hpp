@@ -3,6 +3,7 @@
 #include "player_settings.hpp"
 #include "ui_preferences.hpp"
 #include "av/sim/drill_history.hpp"
+#include "av/sim/lobby_data.hpp"
 #include "combat_report.hpp"
 #include "match_overlay.hpp"
 
@@ -50,6 +51,22 @@ struct RoomRequest {
 
 struct Drill {
     std::string id, name, map, type, weapon, file;
+    std::int64_t play_count{};
+    std::int64_t sort_order{};
+    std::string description;
+    bool buy_menu{true};
+    double duration{};
+    bool track_no_fire{false};
+    bool is_creator{false};
+};
+
+struct DrillLaunchConfig {
+    std::string start_weapon;
+    std::string secondary_weapon;
+    std::string primary_weapon;
+    std::string rank_id;
+    std::optional<av::sim::DrillTweaks> tweaks;
+    std::optional<av::sim::AimRushPick> aim_rush;
 };
 
 inline constexpr std::array<std::string_view, 9> rank_ids{
@@ -77,6 +94,8 @@ public:
                                      std::optional<std::array<int, 2>> capture_size);
     static void configure_combat_report_fixture(bool enabled);
     static void configure_duel_summary_fixture(bool enabled);
+    static void configure_lobby_capture(std::string view);
+    static std::string_view lobby_capture_view();
     Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
           PlayerSettings, Screen initial, int initial_tab, bool use_rml,
           std::optional<std::string> movement_ruleset = {});
@@ -108,6 +127,7 @@ public:
     void refresh_creator_drills();
     bool message(unsigned, std::uintptr_t, std::intptr_t);
     const Drill& selected() const { return drills_.at(selected_); }
+    const DrillLaunchConfig& drill_launch_config() const { return launch_config_; }
     const PlayerSettings& settings() const { return settings_; }
     // The launch flag applies to this session only; it is never saved.
     [[nodiscard]] std::string movement_ruleset() const
@@ -220,7 +240,9 @@ private:
     std::string match_map_selection_{"random"};
     std::vector<OverlayMessage> match_messages_;
     std::optional<av::sim::DuelSessionSummary> duel_summary_;
+    DrillLaunchConfig launch_config_;
     std::unique_ptr<PlayerScreens> player_screens_;
+    bool lobby_selection_dirty_{};
     bool use_rml_{};
 };
 

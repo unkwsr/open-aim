@@ -65,8 +65,14 @@ public:
         if (size && size < MAX_PATH) {
             fonts_ = std::filesystem::path(windows) / "Fonts";
         }
+        if (const auto* cache = _wgetenv(L"AIMVAL_LOBBY_CACHE"); cache && *cache) {
+            lobby_cache_ = cache;
+        }
         if (const auto* appdata = _wgetenv(L"APPDATA"); appdata && *appdata) {
             creator_ = std::filesystem::path(appdata) / "AimVal" / "creator";
+            if (lobby_cache_.empty()) {
+                lobby_cache_ = std::filesystem::path(appdata) / "AimVal" / "lobby-cache";
+            }
         }
     }
 
@@ -84,6 +90,13 @@ public:
         // folder, not in the read-only data layers.
         if (key.string().starts_with("creator/") && !creator_.empty()) {
             const auto path = creator_ / key.string().substr(8);
+            std::error_code error;
+            if (std::filesystem::is_regular_file(path, error)) {
+                return path;
+            }
+        }
+        if (key.string().starts_with("lobby-cache/") && !lobby_cache_.empty()) {
+            const auto path = lobby_cache_ / key.string().substr(12);
             std::error_code error;
             if (std::filesystem::is_regular_file(path, error)) {
                 return path;
@@ -143,6 +156,7 @@ private:
     std::vector<FileLayers> content_;
     std::filesystem::path fonts_;
     std::filesystem::path creator_;
+    std::filesystem::path lobby_cache_;
 };
 
 Rml::Input::KeyIdentifier key_id(std::uintptr_t key)
