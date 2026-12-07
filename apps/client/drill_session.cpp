@@ -461,7 +461,7 @@ void DrillSession::resume()
     held_.reset();
     click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
     ads_held_ = false;
-    zoom2_latched_ = false;
+    zoom2_held_ = false;
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
@@ -569,27 +569,31 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     if (player.ads_toggle) {
         ads_held_ = false;
         if (ads_down && !definition.levels.empty()) {
-            zoom2_latched_ = false;
             const int levels = static_cast<int>(definition.levels.size());
             const int current = intent_.zoom.value_or(gun.zoomLevel);
-            intent_.zoom = scope_click_zoom(current, levels, player.scope_zoom_key_only && zoom2_bound);
+            intent_.zoom = scope_click_zoom(current, levels, player.scope_zoom_key_only && zoom2_bound,
+                                            result().time, scope_opened_at_);
         }
         if (zoom2_down && !definition.levels.empty()) {
             intent_.zoom = scope_second_zoom(intent_.zoom.value_or(gun.zoomLevel),
-                                             static_cast<int>(definition.levels.size()), zoom2_latched_);
+                                             static_cast<int>(definition.levels.size()), true);
         }
     } else {
         const bool ads = pressed("ads");
-        if (ads_down) zoom2_latched_ = false;
+        const bool zoom2 = zoom2_bound && pressed("adsZoom2");
+        if (ads_down) {
+            intent_.zoom = definition.levels.empty() ? 0 : 1;
+            scope_opened_at_ = result().time;
+        }
         if (zoom2_down && !definition.levels.empty()) {
             const int current = intent_.zoom.value_or(gun.zoomLevel);
             intent_.zoom = scope_second_zoom(current, static_cast<int>(definition.levels.size()),
-                                             zoom2_latched_, ads);
+                                             false);
         }
-        if (!zoom2_down && ads != ads_held_) {
-            intent_.zoom = zoom2_latched_ ? std::min(2, static_cast<int>(definition.levels.size())) : ads ? 1 : 0;
-        }
+        if (ads_held_ && !ads) intent_.zoom = zoom2 ? std::min(2, static_cast<int>(definition.levels.size())) : 0;
+        if (zoom2_held_ && !zoom2) intent_.zoom = ads && intent_.zoom.value_or(gun.zoomLevel) > 0 ? 1 : 0;
         ads_held_ = ads;
+        zoom2_held_ = zoom2;
     }
     auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
     if (intent_.zoom) {

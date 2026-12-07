@@ -24,21 +24,19 @@ TEST_CASE("Scope zoom click and key cycles")
     for (const auto* id : {"marshal", "outlaw", "operator"}) {
         const int levels = static_cast<int>(rules().weapon(id).levels.size());
         REQUIRE(levels > 0);
-        CHECK(scope_click_zoom(0, levels, false) == 1);
-        CHECK(scope_click_zoom(1, levels, false) == (levels > 1 ? 2 : 0));
-        CHECK(scope_click_zoom(0, levels, true) == 1);
-        CHECK(scope_click_zoom(1, levels, true) == 0);
-        bool latched = false;
-        CHECK(scope_second_zoom(0, levels, latched) == std::min(2, levels));
-        CHECK(scope_second_zoom(std::min(2, levels), levels, latched) == 0);
-        if (levels == 1) {
-            CHECK(scope_second_zoom(1, levels, latched) == 1);
-            CHECK(scope_second_zoom(1, levels, latched) == 0);
-        }
+        double opened = -1e9;
+        CHECK(scope_click_zoom(0, levels, false, 1., opened) == 1);
+        CHECK(scope_click_zoom(1, levels, false, 1.1, opened) == (levels > 1 ? 1 : 0));
+        CHECK(scope_click_zoom(1, levels, false, 1.21, opened) == (levels > 1 ? 2 : 0));
+        CHECK(scope_click_zoom(0, levels, true, 2., opened) == 1);
+        CHECK(scope_click_zoom(1, levels, true, 2.01, opened) == 0);
+        CHECK(scope_second_zoom(0, levels, true) == std::min(2, levels));
+        CHECK(scope_second_zoom(std::min(2, levels), levels, true) == 0);
+        CHECK(scope_second_zoom(std::min(2, levels), levels, false) == std::min(2, levels));
     }
-    CHECK(scope_click_zoom(0, 0, true) == 0);
-    bool latched = false;
-    CHECK(scope_second_zoom(0, 0, latched) == 0);
+    double opened = -1e9;
+    CHECK(scope_click_zoom(0, 0, true, 0., opened) == 0);
+    CHECK(scope_second_zoom(0, 0, true) == 0);
 }
 
 TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")

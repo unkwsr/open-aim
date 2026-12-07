@@ -420,6 +420,9 @@ TEST_CASE("Scope 2x binding and unbound fallback in drill input")
     press(2);
     CHECK(session.round().weapon_state().zoomLevel == 1);
     press(2);
+    CHECK(session.round().weapon_state().zoomLevel == 1);
+    session.advance(.21, nullptr);
+    press(2);
     CHECK(session.round().weapon_state().zoomLevel == 2);
     press(2);
     CHECK(session.round().weapon_state().zoomLevel == 0);
@@ -434,8 +437,22 @@ TEST_CASE("Scope 2x binding and unbound fallback in drill input")
     CHECK(session.round().weapon_state().zoomLevel == 0);
     player.ads_toggle = false;
     press(86);
+    CHECK(session.round().weapon_state().zoomLevel == 0);
+    av::InputSample down, up;
+    down.edges.push_back({2, true, 0});
+    session.apply_input(down, player, settings);
+    session.advance(tick_seconds, nullptr);
+    down.edges = {{86, true, 0}};
+    session.apply_input(down, player, settings);
+    session.advance(tick_seconds, nullptr);
     CHECK(session.round().weapon_state().zoomLevel == 2);
-    press(86);
+    up.edges.push_back({86, false, 0});
+    session.apply_input(up, player, settings);
+    session.advance(tick_seconds, nullptr);
+    CHECK(session.round().weapon_state().zoomLevel == 1);
+    up.edges = {{2, false, 0}};
+    session.apply_input(up, player, settings);
+    session.advance(tick_seconds, nullptr);
     CHECK(session.round().weapon_state().zoomLevel == 0);
 }
 
