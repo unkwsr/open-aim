@@ -19,6 +19,7 @@
 <p align="center">
   <a href="https://github.com/unkwsr/open-aim/releases/latest"><img src="https://img.shields.io/github/v/release/unkwsr/open-aim?label=version&color=e8333a" alt="Latest version"></a>
   <a href="https://discord.gg/W2RWG392Rm"><img src="https://img.shields.io/badge/Discord-chat%20with%20us-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://ko-fi.com/openvaim"><img src="https://img.shields.io/badge/Ko--fi-support%20us-FF5E5B?logo=ko-fi&logoColor=white" alt="Ko-fi"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-44cc11" alt="MIT license"></a>
   <a href="https://github.com/unkwsr/open-aim/releases"><img src="https://img.shields.io/github/downloads/unkwsr/open-aim/total?label=downloads&color=44cc11" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4" alt="Windows 10 and 11">
@@ -38,6 +39,7 @@
 
 <p align="center">
   <a href="https://discord.gg/W2RWG392Rm"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://ko-fi.com/openvaim"><img src="https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
   <a href="https://github.com/unkwsr/open-aim"><img src="https://img.shields.io/github/stars/unkwsr/open-aim?style=for-the-badge&logo=github&label=GitHub&color=24292f" alt="GitHub stars"></a>
 </p>
 
@@ -187,6 +189,8 @@ npm start
 
 openVaim은 발로란트 커뮤니티를 위해 만든 무료 비영리 프로젝트입니다. 목표는 하나, 에임이 어려운
 플레이어들도 자기 속도에 맞춰 실력을 키우면서 발로란트를 더 재밌게 즐길 수 있게 하는 것.
+
+돕고 싶다면 <a href="https://ko-fi.com/openvaim">Ko-fi</a>에서 후원할 수 있고, 후원금은 워크숍 서버와 개발에 쓰입니다.
 
 openVaim은 Riot Games와 관련이 없으며, Riot Games의 승인이나 후원을 받지 않았습니다. VALORANT와 관련 이름, 맵, 아트는 모두 Riot Games 소유입니다.
 
