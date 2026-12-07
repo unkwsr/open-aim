@@ -259,6 +259,56 @@ TEST_CASE("Drill rounds end early when no spawner can produce another target")
     CHECK(round.result().killLog.size() == 1);
 }
 
+TEST_CASE("Wave groups start advance and clear while non-wave bots spawn")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5);
+    auto free = sphere_actor("free");
+    RespawnBehavior never;
+    never.mode = "never";
+    free.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(free);
+    file.doc.spawners.push_back(fixed_spawner("free-spawner", free, {3, 1, -8}));
+    for (const auto* id : {"first", "second"}) {
+        auto actor = sphere_actor(id);
+        actor.leaveAfter = 0.1;
+        file.doc.actors.push_back(actor);
+    }
+    using nlohmann::json;
+    file.doc.extras["dispatchers"] = json::array({
+        {{"id", "d1"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "first"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}},
+        {{"id", "d2"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "second"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}}
+    });
+    file.doc.extras["waves"] = {{"order", "sequence"}, {"first", 0.2}, {"gap", {0.1, 0.1}},
+        {"count", 2}, {"endRound", true}, {"plans", json::array({
+            {{"bots", json::array({{{"d", "d1"}, {"at", 0}}})}},
+            {{"bots", json::array({{{"d", "d2"}, {"at", 0}}})}}
+        })}};
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool sawFree = false, sawFirst = false, sawSecond = false;
+    double firstTime = 0, secondTime = 0;
+    while (!round.result().complete && round.tick() < 640) {
+        round.step({});
+        for (const auto& spawn : round.spawns()) {
+            if (spawn.templateId == "free") sawFree = true;
+            if (spawn.templateId == "first") { sawFirst = true; firstTime = round.result().time; }
+            if (spawn.templateId == "second") { sawSecond = true; secondTime = round.result().time; }
+        }
+        if (round.result().time < 0.2) CHECK_FALSE(sawFirst);
+        if (sawSecond) CHECK(sawFirst);
+    }
+    CHECK(sawFree);
+    CHECK(sawFirst);
+    CHECK(sawSecond);
+    CHECK(secondTime >= firstTime + 0.2);
+    CHECK(round.result().complete);
+    CHECK(round.result().endReason == "cleared");
+}
+
 TEST_CASE("Drill rounds pick one player start from the seed")
 {
     const test::DrillResources resources;
