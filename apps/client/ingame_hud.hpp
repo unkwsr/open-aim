@@ -28,6 +28,7 @@ struct MinimapMarker {
     float x{};
     float z{};
     bool enemy{true};
+    int order{}; // 1-based kill order from RouteSession; 0 when unset.
 };
 
 struct MinimapPulse {
@@ -121,6 +122,7 @@ struct IngameHudData {
     bool dead{};
     ShotGraphMode shot_graph_mode{};
     ShotErrorGraph shot_errors;
+    BotOrderHud bot_order;
     unsigned order_total{}, order_done{};
     std::optional<HeightTick> height_tick;
     std::optional<std::array<float, 2>> guide_ndc;

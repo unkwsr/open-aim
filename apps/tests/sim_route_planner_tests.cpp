@@ -24,6 +24,69 @@ void add_floor(std::vector<Triangle>& tris, float x0, float x1, float z0, float 
     add_quad(tris, {x0, y, z0}, {x0, y, z1}, {x1, y, z1}, {x1, y, z0});
 }
 
+struct ShippedMapFixture {
+    CollisionWorld collision;
+    ProjectileWorld projectiles;
+};
+
+const ShippedMapFixture* shared_shipped_map(std::string_view mapName, bool withArt)
+{
+    static const test::DrillResources res;
+    (void)res;
+    static std::unordered_map<std::string, std::optional<ShippedMapFixture>> fixtures;
+    const std::string key = std::string(mapName) + (withArt ? "|art" : "|pawn");
+    auto it = fixtures.find(key);
+    if (it != fixtures.end()) {
+        return it->second ? &*it->second : nullptr;
+    }
+    const auto path = test::upstream() / "app/site/aim-maps" / (std::string(mapName) + ".collision.json");
+    if (!std::filesystem::is_regular_file(path)) {
+        fixtures.emplace(key, std::nullopt);
+        return nullptr;
+    }
+    ShippedMapFixture fix{
+        withArt ? CollisionWorld::load_map(path) : CollisionWorld::load(path),
+        ProjectileWorld::load_map(path),
+    };
+    auto [inserted, _] = fixtures.emplace(key, std::move(fix));
+    return &*inserted->second;
+}
+
+struct ShippedDrillFixture {
+    DrillFile drill;
+    const ShippedMapFixture* map = nullptr;
+    std::optional<RoutePlanner> planner;
+};
+
+ShippedDrillFixture* shared_shipped_drill(const char* scenario, bool withArt = false)
+{
+    static const test::DrillResources res;
+    static std::unordered_map<std::string, std::unique_ptr<ShippedDrillFixture>> cache;
+    const std::string key = std::string(scenario) + (withArt ? "|art" : "|pawn");
+    if (auto it = cache.find(key); it != cache.end()) {
+        return it->second.get();
+    }
+    const auto drillPath = test::upstream() / scenario;
+    if (!std::filesystem::is_regular_file(drillPath)) {
+        return nullptr;
+    }
+    auto drill = load_drill(drillPath);
+    if (!drill.doc.environment.map) {
+        return nullptr;
+    }
+    const auto* map = shared_shipped_map(*drill.doc.environment.map, withArt);
+    if (!map) {
+        return nullptr;
+    }
+    auto planner = RoutePlanner::create(
+        drill.doc, map->collision, map->projectiles, res.bodies, res.movement, res.weapons);
+    auto fix = std::make_unique<ShippedDrillFixture>(
+        ShippedDrillFixture{std::move(drill), map, std::move(planner)});
+    auto* ptr = fix.get();
+    cache.emplace(key, std::move(fix));
+    return ptr;
+}
+
 } // namespace
 
 TEST_CASE("Route grid builds multi-level floors, rejects low ceilings, and connects rope links")
@@ -82,10 +145,9 @@ TEST_CASE("Route grid builds multi-level floors, rejects low ceilings, and conne
 
 TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
 {
-    const auto ascentPath = test::upstream() / "app/site/aim-maps/ascent.collision.json";
-    const auto splitPath = test::upstream() / "app/site/aim-maps/bonsai.collision.json";
-    if (!std::filesystem::is_regular_file(ascentPath)
-        || !std::filesystem::is_regular_file(splitPath)) {
+    const auto* splitMap = shared_shipped_map("bonsai", false);
+    const auto* ascentMap = shared_shipped_map("ascent", true);
+    if (!splitMap || !ascentMap) {
         MESSAGE("Skipping shipped map route grid test without upstream collision data");
         return;
     }
@@ -111,9 +173,7 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
         return b;
     };
 
-    const auto t0 = std::chrono::steady_clock::now();
-    const auto splitWorld = CollisionWorld::load(splitPath);
-    const auto t1 = std::chrono::steady_clock::now();
+    const auto& splitWorld = splitMap->collision;
     CHECK(!splitWorld.ropes().empty());
     const auto splitDrill = load_drill(test::upstream() / "scenarios/split-mid-to-b-heaven-pre-aim-easy.json");
     RouteGridOptions splitOpts;
@@ -122,6 +182,7 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
     const Vec3 splitSpawn{splitDrill.doc.playerSpawn.position.x,
                           splitDrill.doc.playerSpawn.position.y,
                           splitDrill.doc.playerSpawn.position.z};
+    const auto t1 = std::chrono::steady_clock::now();
     const auto splitGrid = build_route_grid(splitWorld, splitSpawn, splitOpts);
     const auto t2 = std::chrono::steady_clock::now();
     REQUIRE(splitGrid.has_value());
@@ -129,7 +190,7 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
     CHECK_FALSE(splitGrid->truncated);
 
     // Ascent A retake covers A Heaven over A Hell (overlapping walkable layers).
-    const auto ascentWorld = CollisionWorld::load_map(ascentPath);
+    const auto& ascentWorld = ascentMap->collision;
     const auto t3 = std::chrono::steady_clock::now();
     const auto ascentDrill = load_drill(test::upstream() / "scenarios/ascent-a-retake-pre-aim-easy.json");
     RouteGridOptions ascentOpts;
@@ -158,8 +219,8 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
     const auto ms = [](auto a, auto b) {
         return std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count();
     };
-    MESSAGE("split load_map=", ms(t0, t1), "ms grid=", ms(t1, t2), "ms nodes=", splitGrid->count(),
-            " | ascent load_map=", ms(t3, t4), "ms nodes=", ascentGrid->count(),
+    MESSAGE("split grid=", ms(t1, t2), "ms nodes=", splitGrid->count(),
+            " | ascent grid=", ms(t3, t4), "ms nodes=", ascentGrid->count(),
             " multiLevelCols=", multiLevelColumns);
     CHECK(multiLevelColumns > 0);
 }
@@ -258,31 +319,25 @@ TEST_CASE("Route planner visibility sampling checks head, shoulders, strafe lane
 
 TEST_CASE("Route planner visibility sampling works on shipped Ascent drill")
 {
-    const auto ascentPath = test::upstream() / "app/site/aim-maps/ascent.collision.json";
-    if (!std::filesystem::is_regular_file(ascentPath)) {
+    auto* fix = shared_shipped_drill("scenarios/ascent-a-main-attack-pre-aim-easy.json", true);
+    if (!fix) {
         MESSAGE("Skipping shipped drill visibility test without upstream data");
         return;
     }
-    const auto drill = load_drill(test::upstream() / "scenarios/ascent-a-main-attack-pre-aim-easy.json");
-    const auto collision = CollisionWorld::load(ascentPath);
-    const auto projectiles = ProjectileWorld::load_map(ascentPath);
-    const test::DrillResources res;
+    REQUIRE(fix->planner.has_value());
+    auto& planner = *fix->planner;
+    REQUIRE(planner.targets().size() >= 10);
 
-    auto planner = RoutePlanner::create(
-        drill.doc, collision, projectiles, res.bodies, res.movement, res.weapons);
-    REQUIRE(planner.has_value());
-    REQUIRE(planner->targets().size() >= 10);
-
-    const int startNode = planner->grid().start;
+    const int startNode = planner.grid().start;
     int reachable = 0;
-    for (int i = 0; i < static_cast<int>(planner->targets().size()); ++i) {
-        const auto& field = planner->target_field(i);
+    for (int i = 0; i < static_cast<int>(planner.targets().size()); ++i) {
+        const auto& field = planner.target_field(i);
         if (std::isfinite(field.dist[startNode])) {
             ++reachable;
         }
     }
-    CHECK(reachable == static_cast<int>(planner->targets().size()));
-    CHECK(planner->stats().sightRays > 0);
+    CHECK(reachable == static_cast<int>(planner.targets().size()));
+    CHECK(planner.stats().sightRays > 0);
 }
 
 TEST_CASE("Route planner beam search orders targets and reports aim delta")
@@ -356,30 +411,20 @@ TEST_CASE("Route planner beam search orders targets and reports aim delta")
 
 TEST_CASE("Route planner beam search plans two shipped drills completely")
 {
-    const auto ascentPath = test::upstream() / "app/site/aim-maps/ascent.collision.json";
-    const auto splitPath = test::upstream() / "app/site/aim-maps/bonsai.collision.json";
-    if (!std::filesystem::is_regular_file(ascentPath)
-        || !std::filesystem::is_regular_file(splitPath)) {
-        MESSAGE("Skipping shipped drill beam search test without upstream data");
-        return;
-    }
-
-    const test::DrillResources res;
-    for (const char* scenario : {
-             "scenarios/ascent-a-main-attack-pre-aim-easy.json",
-             "scenarios/split-mid-to-b-heaven-pre-aim-easy.json"}) {
-        const auto drill = load_drill(test::upstream() / scenario);
-        const auto mapPath = test::map_path(*drill.doc.environment.map);
-        const auto collision = CollisionWorld::load(mapPath);
-        const auto projectiles = ProjectileWorld::load_map(mapPath);
-
-        const auto picked = select_route_spawners(drill.doc);
-        auto planner = RoutePlanner::create(
-            drill.doc, collision, projectiles, res.bodies, res.movement, res.weapons);
-        REQUIRE(planner.has_value());
-
-        const auto plan = planner->plan(picked);
-        REQUIRE(plan.steps.size() == planner->targets().size());
+    const std::array<std::pair<const char*, bool>, 2> drills{{
+        {"scenarios/ascent-a-main-attack-pre-aim-easy.json", true},
+        {"scenarios/split-mid-to-b-heaven-pre-aim-easy.json", false},
+    }};
+    for (const auto& [scenario, withArt] : drills) {
+        auto* fix = shared_shipped_drill(scenario, withArt);
+        if (!fix) {
+            MESSAGE("Skipping shipped drill beam search test without upstream data");
+            return;
+        }
+        REQUIRE(fix->planner.has_value());
+        const auto picked = select_route_spawners(fix->drill.doc);
+        const auto plan = fix->planner->plan(picked);
+        REQUIRE(plan.steps.size() == fix->planner->targets().size());
         CHECK(plan.numbers.size() == plan.steps.size());
         CHECK(plan.seconds > 0.0);
         CHECK(!plan.route.empty());
@@ -488,6 +533,9 @@ TEST_CASE("Route session advances on in-order kill and replans on out-of-order k
         }
     }
     auto oooOut = oooSession.update(1.0, playerPos, eye, aimDir, oooActors, projectiles);
+    CHECK(oooSession.job_pending());
+    oooSession.advance();
+    oooOut = oooSession.update(1.0, playerPos, eye, aimDir, oooActors, projectiles);
     CHECK(oooSession.replan_count() == 1);
     CHECK(oooOut.left == 2);
     CHECK(oooOut.nextOrder == 2);
@@ -502,4 +550,147 @@ TEST_CASE("Route session advances on in-order kill and replans on out-of-order k
     }
     (void)oooSession.update(1.2, playerPos, eye, aimDir, oooActors, projectiles);
     CHECK(oooSession.replan_count() == 1);
+
+    // If a remaining bot is killed while a replan job is still in flight, the stale replan
+    // result is discarded (matching Vy._ in OkAdunfX.js:841).
+    (void)oooSession.update(2.0, playerPos, eye, aimDir, oooActors, projectiles);
+    CHECK(oooSession.job_pending());
+    for (auto& a : oooActors) {
+        if (a.spawnerId == firstId) {
+            a.alive = false;
+        }
+    }
+    (void)oooSession.update(2.1, playerPos, eye, aimDir, oooActors, projectiles);
+    oooSession.advance();
+    CHECK(oooSession.replan_count() == 1);
+}
+
+TEST_CASE("Route planner cache reuses planner on matching key and invalidates on changes")
+{
+    std::vector<Triangle> pawnTris;
+    add_floor(pawnTris, -6.f, 6.f, -8.f, 4.f, 0.f);
+    std::vector<ProjectileTriangle> projTris;
+    for (const auto& t : pawnTris) {
+        projTris.push_back({t, ShotSurface::concrete, false});
+    }
+    const CollisionWorld collision(pawnTris);
+    const ProjectileWorld projectiles(projTris);
+    const test::DrillResources res;
+
+    SceneDoc doc;
+    doc.environment.map = "ascent";
+    doc.meta.seed = 101;
+    doc.rules.weapon = "vandal";
+    doc.playerSpawn.position = {0.0, 0.0, 2.0};
+    SceneActor actor;
+    actor.id = "bot";
+    actor.body.shape = BodyShape::humanoid;
+    doc.actors.push_back(actor);
+    doc.spawners = {{"sp-1", SpawnerKind::fixed, "bot", {0.0, 0.0, -4.0}, {}}};
+
+    auto p1 = cached_route_planner(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-a");
+    REQUIRE(p1 != nullptr);
+    CHECK_FALSE(p1->grid_ready());
+
+    // Seed changes do not invalidate Ny(doc), matching OkAdunfX.js:841.
+    SceneDoc replayDoc = doc;
+    replayDoc.meta.seed = 999;
+    auto p2 = cached_route_planner(
+        replayDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-a");
+    CHECK(p2 == p1);
+
+    // Terrain change misses cache.
+    auto p3 = cached_route_planner(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p3 != nullptr);
+    CHECK(p3 != p1);
+
+    // Weapon / spawner / spawn / blocks changes miss cache.
+    SceneDoc modDoc = doc;
+    modDoc.rules.weapon = "phantom";
+    auto p4 = cached_route_planner(
+        modDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p4 != nullptr);
+    CHECK(p4 != p3);
+
+    SceneDoc spawnDoc = modDoc;
+    spawnDoc.playerSpawn.position.x += 1.0;
+    auto p5 = cached_route_planner(
+        spawnDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p5 != nullptr);
+    CHECK(p5 != p4);
+
+    SceneDoc spawnerDoc = spawnDoc;
+    spawnerDoc.spawners[0].position.z -= 1.0;
+    auto p6 = cached_route_planner(
+        spawnerDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p6 != nullptr);
+    CHECK(p6 != p5);
+
+    SceneDoc blockDoc = spawnerDoc;
+    SceneBlock block;
+    block.shape = BlockShape::box;
+    block.position = {0.0, 0.5, -2.0};
+    block.size = {1.0, 1.0, 1.0};
+    blockDoc.blocks.push_back(block);
+    auto p7 = cached_route_planner(
+        blockDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p7 != nullptr);
+    CHECK(p7 != p6);
+}
+
+TEST_CASE("Route session 3 ms budget slice returns promptly and leaves ready false on shipped map")
+{
+    auto* fix = shared_shipped_drill("scenarios/ascent-a-main-attack-pre-aim-easy.json", true);
+    if (!fix) {
+        MESSAGE("Skipping shipped time-slice test without upstream data");
+        return;
+    }
+    const test::DrillResources res;
+    auto deferred = RoutePlanner::create(
+        fix->drill.doc, fix->map->collision, fix->map->projectiles,
+        res.bodies, res.movement, res.weapons, 384, /*eagerGrid=*/false);
+    REQUIRE(deferred.has_value());
+    CHECK_FALSE(deferred->grid_ready());
+
+    RouteSession session(std::move(*deferred), select_route_spawners(fix->drill.doc));
+    CHECK_FALSE(session.ready());
+
+    const auto t0 = std::chrono::steady_clock::now();
+    session.advance(3.0);
+    const auto elapsedMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    MESSAGE("One 3 ms advance() slice took ", elapsedMs, " ms");
+    CHECK(elapsedMs < 50.0);
+    CHECK_FALSE(session.ready());
+    CHECK(session.job_pending());
+
+    std::vector<RouteBotSnapshot> emptyActors;
+    const auto unreadyOut = session.update(
+        0.0,
+        {fix->drill.doc.playerSpawn.position.x,
+         fix->drill.doc.playerSpawn.position.y,
+         fix->drill.doc.playerSpawn.position.z},
+        {fix->drill.doc.playerSpawn.position.x,
+         fix->drill.doc.playerSpawn.position.y + 1.75,
+         fix->drill.doc.playerSpawn.position.z},
+        {0.0, 0.0, -1.0}, emptyActors, fix->map->projectiles);
+    CHECK_FALSE(unreadyOut.ready);
+    CHECK(unreadyOut.total == 0);
+    CHECK(unreadyOut.left == 0);
+    CHECK(unreadyOut.nextOrder == 0);
+    CHECK_FALSE(unreadyOut.nextActorId.has_value());
+    CHECK_FALSE(unreadyOut.aim.has_value());
+
+    while (!session.ready()) {
+        session.advance(8.0);
+    }
+    REQUIRE(session.current_plan() != nullptr);
+    REQUIRE(fix->planner.has_value());
+    const auto refPlan = fix->planner->plan(select_route_spawners(fix->drill.doc));
+    CHECK(session.current_plan()->steps.size() == refPlan.steps.size());
+    for (std::size_t i = 0; i < refPlan.steps.size(); ++i) {
+        CHECK(session.current_plan()->steps[i].spawnerId == refPlan.steps[i].spawnerId);
+    }
 }
