@@ -265,6 +265,16 @@ public:
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
     void advance_angle_aids(const PlayerSettings&, bool running = false);
     void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);
+    [[nodiscard]] const AngleAidSettings& angle_aids() const noexcept { return angle_aids_; }
+    // port: app/site/next/js/OkAdunfX.js:948 (next-bot-xray-v1) @91eb5be
+    [[nodiscard]] std::optional<std::uint32_t> next_bot_xray_id(
+        const BotOrderHud& order) const noexcept
+    {
+        if (!angle_aids_.next_bot_xray || result().complete || result().playerDied) {
+            return std::nullopt;
+        }
+        return order.next_id;
+    }
     [[nodiscard]] av::sim::RouteSession* route_session() noexcept
     {
         return route_session_ ? &*route_session_ : nullptr;

@@ -761,6 +761,19 @@ void PlayerScreens::update_settings()
         video_choices("Shooting error graph", "vid-shot-graph", int(menus_.settings_.shot_graph),
                       std::array{"Off", "Graph", "Graph + numbers"}, std::array{0, 1, 2});
         body += "<h2 class='st-section-title st-section-gap'>" + t("Pre-aim aids") + "</h2>";
+        body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
+                t("Preset") + "</span><div class='st-seg'>";
+        constexpr std::array<std::pair<const char*, const char*>, 4> aid_presets{
+            {{"off", "Off"}, {"easy", "Easy mode"}, {"hard", "Hard mode"}, {"all", "All on"}}};
+        for (const auto& [key, label] : aid_presets) {
+            const auto preset = angle_aids_preset(key);
+            const bool active = menus_.settings_.easy_angle_aids == preset.easy &&
+                                menus_.settings_.angle_aids == preset.other;
+            body += std::format(
+                "<button action='aid-preset' field='{}' class='es-control {}'>{}</button>",
+                key, active ? "es-red-wash" : "", t(label));
+        }
+        body += "</div></div>";
         body += "<div class='st-tracer-grid'>";
         for (const bool easy : {true, false}) {
             const auto& aids = easy ? menus_.settings_.easy_angle_aids : menus_.settings_.angle_aids;
@@ -769,6 +782,7 @@ void PlayerScreens::update_settings()
                 t(easy ? "Easy drills" : "Other drills") + "</h3>";
             body += toggle_row("aid-order", group, "Kill order", aids.kill_order);
             body += toggle_row("aid-height", group, "Crosshair guide line", aids.height_tick);
+            body += toggle_row("aid-xray", group, "Next bot through walls", aids.next_bot_xray);
             body += toggle_row("aid-walls", group, "Head-height wall lines", aids.wall_lines);
             body += "</div>";
         }
@@ -902,10 +916,19 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     const std::string field = element->GetAttribute<Rml::String>("field", {});
     auto& s = menus_.settings_;
 
-    if (action == "aid-order" || action == "aid-height" || action == "aid-walls") {
+    if (action == "aid-preset") {
+        const auto preset = angle_aids_preset(field);
+        s.easy_angle_aids = preset.easy;
+        s.angle_aids = preset.other;
+        menus_.save();
+        return true;
+    }
+    if (action == "aid-order" || action == "aid-height" || action == "aid-xray" || action == "aid-walls") {
         auto& aids = field == "easy" ? s.easy_angle_aids : s.angle_aids;
-        auto& value = action == "aid-order" ? aids.kill_order
-                    : action == "aid-height" ? aids.height_tick : aids.wall_lines;
+        auto& value = action == "aid-order"  ? aids.kill_order
+                    : action == "aid-height" ? aids.height_tick
+                    : action == "aid-xray"   ? aids.next_bot_xray
+                                             : aids.wall_lines;
         value = !value;
         menus_.save();
         return true;

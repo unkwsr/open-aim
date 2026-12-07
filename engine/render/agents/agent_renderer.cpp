@@ -280,6 +280,7 @@ struct Renderer::Data {
     ComPtr<ID3D11VertexShader> vs;
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11PixelShader> face_ps;
+    ComPtr<ID3D11PixelShader> xray_ps;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11SamplerState> gun_sampler;
@@ -289,6 +290,7 @@ struct Renderer::Data {
     ComPtr<ID3D11RasterizerState> face_raster;
     ComPtr<ID3D11RasterizerState> local_face_raster;
     ComPtr<ID3D11DepthStencilState> face_depth;
+    ComPtr<ID3D11DepthStencilState> xray_depth;
     ComPtr<ID3D11BlendState> face_blend;
     ComPtr<ID3D11Buffer> scene_cb, actor_cb;
     // Stock face projected onto the helmet visor (data/render/agents/kayo-face.json).
@@ -304,6 +306,13 @@ struct Renderer::Data {
     std::set<std::string, std::less<>> looks;
     std::set<std::string, std::less<>> weapons;
     std::unordered_map<unsigned, Animation> animations;
+    struct PreparedXray {
+        std::size_t index{};
+        const Model* model{};
+        ActorConstants actor{};
+        std::array<glm::mat4, max_bones> joints{};
+    };
+    std::vector<PreparedXray> xray_cache;
     ActorConstants actor{};
 };
 
@@ -323,12 +332,15 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     const auto vertex = compile("vs", "vs_5_0");
     const auto pixel = compile("ps", "ps_5_0");
     const auto face_pixel = compile("ps_face", "ps_5_0");
+    const auto xray_pixel = compile("ps_xray", "ps_5_0");
     require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
                                    nullptr, &vs), "Create agent vertex shader");
     require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
                                   nullptr, &ps), "Create agent pixel shader");
     require(gpu->CreatePixelShader(face_pixel->GetBufferPointer(), face_pixel->GetBufferSize(),
                                   nullptr, &face_ps), "Create agent face pixel shader");
+    require(gpu->CreatePixelShader(xray_pixel->GetBufferPointer(), xray_pixel->GetBufferSize(),
+                                  nullptr, &xray_ps), "Create agent xray pixel shader");
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
@@ -367,6 +379,11 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     depth_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     depth_desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
     require(gpu->CreateDepthStencilState(&depth_desc, &face_depth), "Create agent face depth");
+    D3D11_DEPTH_STENCIL_DESC xray_depth_desc{};
+    xray_depth_desc.DepthEnable = FALSE;
+    xray_depth_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    xray_depth_desc.DepthFunc = D3D11_COMPARISON_ALWAYS;
+    require(gpu->CreateDepthStencilState(&xray_depth_desc, &xray_depth), "Create agent xray depth");
     D3D11_BLEND_DESC blend_desc{};
     blend_desc.RenderTarget[0].BlendEnable = TRUE;
     blend_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
@@ -605,49 +622,107 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     ID3D11Buffer* constants[]{d.scene_cb.Get(), d.actor_cb.Get()};
     context->VSSetConstantBuffers(0, 2, constants);
     context->PSSetConstantBuffers(0, 2, constants);
-    for (const auto& bot : instances) {
-        auto [entry, created] = d.animations.try_emplace(bot.id);
-        auto& animation = entry->second;
-        if (created) {
-            animation.gait.at = -1;
-        }
+    const auto prepare_actor = [&](const Instance& bot, Animation& animation, const Model*& out_model,
+                                   ActorConstants& out_actor,
+                                   std::array<glm::mat4, max_bones>& out_joints) -> bool {
         auto clip = advance(animation, bot, seconds, d.rig,
                             resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon));
         // port: app/site/next/js/CnrSARj_.js (beautified 6388-6389, 6722-6744) @f74986c
         const BoundingSphere bounds{{bot.position.x, bot.position.y + bot.scale, bot.position.z},
                                     2 * bot.scale};
         if (!frustum.Intersects(bounds)) {
-            continue;
+            return false;
         }
         const auto& pose = animate(animation, bot, std::move(clip), d.rig, seconds);
         const auto& model = d.model(context, bot.look);
-        d.actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
-        std::array<glm::mat4, max_bones> joints{};
-        d.rig.matrices(pose, joints);
+        out_model = &model;
+        out_actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
+        out_joints = {};
+        d.rig.matrices(pose, out_joints);
         if (bot.aim_pitch_enabled) {
-            d.rig.apply_pitch(joints, bot.pitch);
+            d.rig.apply_pitch(out_joints, bot.pitch);
         }
-        d.rig.align_head(d.actor.model, joints, bot.head);
+        d.rig.align_head(out_actor.model, out_joints, bot.head);
         for (unsigned i = 0; i < model.inverse_bind.size(); ++i) {
-            d.actor.bones[i] = joints[i] * model.inverse_bind[i];
+            out_actor.bones[i] = out_joints[i] * model.inverse_bind[i];
         }
-        d.actor.options = {bot.outline ? 1.f : 0.f, 0, float(bot.outline_color), 0};
-        d.actor.outline_rgb = {0, 0, 0, 0};
+        out_actor.options = {bot.outline ? 1.f : 0.f, 0, float(bot.outline_color), 0};
+        out_actor.outline_rgb = {0, 0, 0, 0};
         if (!bot.upstream_highlight && d.tints) {
             if (const auto* hl = d.tints->find_highlight(static_cast<int>(bot.outline_color))) {
                 const auto [rgb, gain, hdr] = hl->outline(d.yellow_outline_hdr);
-                d.actor.outline_rgb = {rgb[0], rgb[1], rgb[2], hdr ? 1.f : 0.f};
-                d.actor.options.w = gain;
+                out_actor.outline_rgb = {rgb[0], rgb[1], rgb[2], hdr ? 1.f : 0.f};
+                out_actor.options.w = gain;
             }
         }
-        d.actor.team_tint = {0, 0, 0, 0};
-        d.actor.contact = {bot.position.y, std::max(.01f, bot.scale),
-                           bot.grounded ? contact : 0.f, model.mask ? 1.f : 0.f};
+        out_actor.team_tint = {0, 0, 0, 0};
+        out_actor.contact = {bot.position.y, std::max(.01f, bot.scale),
+                             bot.grounded ? contact : 0.f, model.mask ? 1.f : 0.f};
         if (bot.tint_enabled && bot.team_tint >= 0 && d.tints) {
             if (const auto* team = d.tints->find_team(bot.team_tint)) {
-                d.actor.team_tint = {team->tint_3p[0], team->tint_3p[1], team->tint_3p[2], 1.f};
+                out_actor.team_tint = {team->tint_3p[0], team->tint_3p[1], team->tint_3p[2], 1.f};
             }
         }
+        return true;
+    };
+
+    // port: app/site/next/js/CnrSARj_.js:260 (next-bot-xray-v1) @91eb5be
+    // Draw the x-ray twin before any opaque real bots so visible parts of any bot cover the glow.
+    d.xray_cache.clear();
+    if (std::ranges::any_of(instances, &Instance::xray)) {
+        context->OMSetDepthStencilState(d.xray_depth.Get(), 0);
+        context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+        context->PSSetShader(d.xray_ps.Get(), nullptr, 0);
+        context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
+        for (std::size_t i = 0; i < instances.size(); ++i) {
+            const auto& bot = instances[i];
+            if (!bot.xray) {
+                continue;
+            }
+            auto [entry, created] = d.animations.try_emplace(bot.id);
+            auto& animation = entry->second;
+            if (created) {
+                animation.gait.at = -1;
+            }
+            Data::PreparedXray cached;
+            cached.index = i;
+            if (!prepare_actor(bot, animation, cached.model, cached.actor, cached.joints)) {
+                continue;
+            }
+            d.actor = cached.actor;
+            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
+            draw_model(context, *cached.model);
+            d.xray_cache.push_back(std::move(cached));
+        }
+        context->OMSetDepthStencilState(nullptr, 0);
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        context->PSSetShader(d.ps.Get(), nullptr, 0);
+    }
+
+    for (std::size_t i = 0; i < instances.size(); ++i) {
+        const auto& bot = instances[i];
+        const Model* model_ptr = nullptr;
+        std::array<glm::mat4, max_bones> joints{};
+        if (bot.xray) {
+            const auto it = std::ranges::find(d.xray_cache, i, &Data::PreparedXray::index);
+            if (it == d.xray_cache.end()) {
+                continue;
+            }
+            model_ptr = it->model;
+            d.actor = it->actor;
+            joints = it->joints;
+        } else {
+            auto [entry, created] = d.animations.try_emplace(bot.id);
+            auto& anim = entry->second;
+            if (created) {
+                anim.gait.at = -1;
+            }
+            if (!prepare_actor(bot, anim, model_ptr, d.actor, joints)) {
+                continue;
+            }
+        }
+        auto& animation = d.animations.at(bot.id);
+        const auto& model = *model_ptr;
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);

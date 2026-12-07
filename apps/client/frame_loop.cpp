@@ -1672,6 +1672,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
+            const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
@@ -1688,7 +1689,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                              : std::string_view{},
                             bot.body->weaponPose == "ads"};
                         agent.outline_color =
-                            static_cast<unsigned>(menus->settings().enemy_highlight);
+                            static_cast<unsigned>(player_settings().enemy_highlight);
+                        agent.xray = xray_id && bot.id == *xray_id;
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
                         continue;
