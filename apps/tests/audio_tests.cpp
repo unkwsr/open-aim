@@ -51,7 +51,7 @@ TEST_CASE("Ability audio catalog contains the upstream clips")
 {
     const auto references = av::audio::ability_references();
     const std::set<std::string> unique(references.begin(), references.end());
-    CHECK(references.size() == 36);
+    CHECK(references.size() == 63);
     CHECK(unique.size() == references.size());
     const av::audio::Bank bank(test::root);
     const auto all = bank.references();
@@ -130,6 +130,46 @@ TEST_CASE("Ability audio follows Jett and Neon simulation events once")
     view.sliding = false;
     tick(15);
     if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Neon foley follows movement transitions and step clock")
+{
+    aimval::DrillAudio audio(test::root, false);
+    AbilityState state;
+    state.enabled = state.highGear = true;
+    state.agent = AgentId::neon;
+    AbilityView view;
+    PlayerState player;
+    player.grounded = true;
+    player.velocity.x = 5.4;
+    const auto count = [&](std::string_view group) {
+        unsigned total = 0;
+        const auto prefix = std::string("aim-audio/neon/") + std::string(group) + "-";
+        for (const auto& [path, n] : audio.ability_requested)
+            if (path.starts_with(prefix)) total += n;
+        return total;
+    };
+    for (unsigned tick = 1; tick <= 37; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 0);
+    audio.neon_foley(state, view, player, 38);
+    audio.neon_foley(state, view, player, 38);
+    CHECK(count("run") == 1);
+    view.sprinting = true;
+    for (unsigned tick = 39; tick <= 75; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("sprint") == 1);
+    player.grounded = false;
+    audio.neon_foley(state, view, player, 76);
+    CHECK(count("jump") == 1);
+    CHECK(count("air") == 1);
+    player.grounded = true;
+    audio.neon_foley(state, view, player, 77);
+    CHECK(count("land") == 1);
+    view.sliding = true;
+    for (unsigned tick = 78; tick <= 160; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("sprint") == 1);
+    state.highGear = false;
+    audio.neon_foley(state, view, player, 161);
+    CHECK(count("jump") == 1);
 }
 
 TEST_CASE("Ability audio follows live drill ticks")

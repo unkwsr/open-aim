@@ -12,6 +12,8 @@ public:
     void ability_step(const av::sim::AbilityState&, const av::sim::AbilityView&,
                       std::span<const av::sim::AbilityEvent>, std::uint64_t tick,
                       bool shot, bool alternate, unsigned pellets);
+    void neon_foley(const av::sim::AbilityState&, const av::sim::AbilityView&,
+                    const av::sim::PlayerState&, std::uint64_t tick);
     void step(const av::sim::PlayerState&, const av::sim::MovementPose&,
               const av::sim::WeaponDefinition&, const av::sim::WeaponState&,
               std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0,
@@ -43,6 +45,8 @@ public:
     std::uint64_t equip_cues{};
 
 private:
+    void play_ability(unsigned group, float gain, unsigned variant = 0,
+                      av::audio::VoiceGroup voice = av::audio::VoiceGroup::general, bool loop = false);
     void emit(av::audio::Cue, std::string_view weapon, unsigned stage = 1);
     void play(av::audio::Cue, std::string_view weapon, std::string_view skin, unsigned stage,
               std::optional<glm::vec3> source = {}, av::audio::SpatialMix mix = {});
@@ -71,6 +75,9 @@ private:
     bool first_blade_equip_ = true, ability_sprinting_ = false, ability_sliding_ = false;
     int previous_tailwind_ = 0;
     unsigned ability_variant_ = 0;
+    std::uint64_t foley_tick_ = UINT64_MAX;
+    double neon_step_time_{};
+    bool neon_airborne_{};
 };
 
 }

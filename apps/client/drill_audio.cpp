@@ -150,10 +150,23 @@ void DrillAudio::reset_equip() noexcept
     mixer.stop(av::audio::VoiceGroup::remote_action);
     mixer.stop(av::audio::VoiceGroup::ability_loop);
     mixer.stop(av::audio::VoiceGroup::ability_slide);
+    mixer.stop(av::audio::VoiceGroup::ability_air);
+    foley_tick_ = UINT64_MAX;
+    neon_step_time_ = 0;
     ability_tick_ = UINT64_MAX;
     first_blade_equip_ = true;
     ability_sprinting_ = ability_sliding_ = false;
     previous_tailwind_ = 0;
+}
+
+void DrillAudio::play_ability(unsigned group, float gain, unsigned variant,
+                              av::audio::VoiceGroup voice, bool loop)
+{
+    const auto path = av::audio::ability_clip(av::audio::ability_cues[group], variant);
+    ++ability_requested[path];
+    if (const auto resolved = bank_.resolve(path)) {
+        if (mixer.play(*resolved, gain, 1, {}, voice, 0, loop)) ++ability_played[path];
+    }
 }
 
 // Upstream jett.mjs:59-72 and neon.mjs:63-76 @ 91eb5be.
@@ -166,14 +179,6 @@ void DrillAudio::ability_step(const av::sim::AbilityState& state, const av::sim:
     if (ability_tick_ == tick) return;
     if (ability_tick_ != UINT64_MAX && tick < ability_tick_) reset_equip();
     ability_tick_ = tick;
-    const auto play_ability = [&](unsigned group, float gain, unsigned variant = 0,
-                                  VoiceGroup voice = VoiceGroup::general, bool loop = false) {
-        const auto path = av::audio::ability_clip(av::audio::ability_cues[group], variant);
-        ++ability_requested[path];
-        if (const auto resolved = bank_.resolve(path)) {
-            if (mixer.play(*resolved, gain, 1, {}, voice, 0, loop)) ++ability_played[path];
-        }
-    };
     if (state.enabled && state.agent == AgentId::jett) {
         for (const auto& event : events) {
             if (event.type == AbilityEventType::accepted && event.slot == AbilitySlot::e)
@@ -218,6 +223,44 @@ void DrillAudio::ability_step(const av::sim::AbilityState& state, const av::sim:
         mixer.stop(VoiceGroup::ability_slide);
         ability_sprinting_ = ability_sliding_ = false;
     }
+}
+
+// Upstream aim-audio/neon.mjs:10-14,73-84 @ 91eb5be.
+void DrillAudio::neon_foley(const av::sim::AbilityState& state, const av::sim::AbilityView& view,
+                            const av::sim::PlayerState& player, std::uint64_t tick)
+{
+    using av::audio::VoiceGroup;
+    if (!state.enabled || state.agent != av::sim::AgentId::neon || !state.highGear) {
+        if (foley_tick_ != UINT64_MAX) mixer.fade(VoiceGroup::ability_air, 100);
+        foley_tick_ = UINT64_MAX;
+        neon_step_time_ = 0;
+        return;
+    }
+    if (tick == foley_tick_) return;
+    const bool first = foley_tick_ == UINT64_MAX || tick < foley_tick_;
+    const double dt = (first ? 1 : tick - foley_tick_) * av::sim::tick_seconds;
+    const bool airborne = !player.grounded;
+    if (!first && airborne != neon_airborne_) {
+        if (airborne && !view.sliding) {
+            play_ability(15, .24f, ability_variant_++);
+            play_ability(19, .26f, ability_variant_++, VoiceGroup::ability_air);
+        } else if (!airborne) {
+            play_ability(16, .3f, ability_variant_++);
+            mixer.fade(VoiceGroup::ability_air, 100);
+        }
+    }
+    const auto speed = std::hypot(player.velocity.x, player.velocity.z);
+    if (!airborne && !view.sliding && player.crouchAmount <= .5 && speed >= .6 * 5.4) {
+        neon_step_time_ += dt;
+        if (neon_step_time_ >= .29) {
+            neon_step_time_ -= .29;
+            play_ability(view.sprinting ? 18 : 17, view.sprinting ? .2f : .16f, ability_variant_++);
+        }
+    } else {
+        neon_step_time_ = std::max(0.0, neon_step_time_ - dt);
+    }
+    foley_tick_ = tick;
+    neon_airborne_ = airborne;
 }
 
 void DrillAudio::listen(const av::sim::MovementPose& pose)
@@ -303,6 +346,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     const auto& weapon = round.weapon();
     ability_step(round.ability_state(), round.abilities(), round.ability_events(), round.tick(),
                  result.shots > shots_, alternate, static_cast<unsigned>(round.pellets().size()));
+    neon_foley(round.ability_state(), round.abilities(), round.player(), round.tick());
     step(round.player(), round.pose(), weapon, round.weapon_state(),
          result.shots, alternate, round.equip_count(), false, round.ability_state().bladestormActive);
     const auto bot_for = [&](auto id) {
