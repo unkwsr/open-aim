@@ -103,6 +103,11 @@ export async function createRoom({
             error.code = 'MAP_BUSY';
             throw error;
         }
+        if (id.errorCode === 3) {
+            const error = new Error('The match server is missing its rules files. Tell the host.');
+            error.code = 'RULESETS_MISSING';
+            throw error;
+        }
         const error = new Error('Room capacity reached or map unavailable');
         error.code = 'ROOM_LIMIT';
         throw error;

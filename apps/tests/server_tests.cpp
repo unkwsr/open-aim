@@ -2,6 +2,8 @@
 
 #include "../server/map_cache.hpp"
 #include "../server/status.hpp"
+#include "av/core/rng.hpp"
+#include "av/net/rooms.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -149,6 +151,53 @@ TEST_CASE("Duel scene cache omits If-None-Match and restores deleted cache.json"
     CHECK(restored->revision == 1);
     CHECK(sentEtags.back().empty());
     CHECK(fs::exists(cacheFile));
+
+    fs::remove_all(dir, ignored);
+}
+
+TEST_CASE("Room creation with empty rulesets folder returns RoomError::rulesetMissing")
+{
+    namespace fs = std::filesystem;
+    const auto dir = fs::path(AV_TEST_SCRATCH) / "empty-rulesets";
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+    fs::create_directories(dir);
+
+    const auto secret = av::net::random_secret();
+    av::net::Rooms rooms(4, secret, [&](std::string_view, std::string_view)
+                                        -> std::unique_ptr<av::net::RoomSimulation> {
+        const auto rules = std::make_shared<av::net::DuelRules>(dir);
+        return nullptr;
+    });
+
+    constexpr av::net::UdpEndpoint lobby{11, 7001};
+    std::string reply;
+    const av::net::SendPacket send = [&](av::net::UdpEndpoint, std::string_view bytes) {
+        reply = bytes;
+    };
+    const auto nonce = av::net::random_tag();
+    rooms.admin(lobby, av::net::hello(av::net::Kind::adminHello, nonce), 0, send);
+    av::net::Reader r(reply);
+    REQUIRE(av::net::read_kind(r) == av::net::Kind::adminChallenge);
+    const auto proof = av::net::read_challenge(r);
+    REQUIRE(proof.has_value());
+
+    const auto request = av::net::create_room_request(*proof, secret, "ascent", "pvp");
+    rooms.admin(lobby, request, 1, send);
+    r = av::net::Reader(reply);
+    REQUIRE(av::net::read_kind(r) == av::net::Kind::roomError);
+    av::net::Tag replyNonce{};
+    std::uint8_t errorCode = 0;
+    av::net::Tag signature{};
+    REQUIRE(r.get(replyNonce));
+    REQUIRE(r.get(errorCode));
+    REQUIRE(r.get(signature));
+    REQUIRE(r.rest.empty());
+    CHECK(replyNonce == nonce);
+    CHECK(errorCode == static_cast<std::uint8_t>(av::net::RoomError::rulesetMissing));
+    CHECK(av::net::same_tag(
+        signature, av::net::mac(secret, std::string_view(reply).substr(0, reply.size() - 16))));
+    CHECK(rooms.room_count() == 0);
 
     fs::remove_all(dir, ignored);
 }
