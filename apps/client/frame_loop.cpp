@@ -453,7 +453,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto data = root / "data";
         const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
         map = std::make_unique<av::StaticMap>(renderer.device(), map_pack(root, options.map),
-                                              map_sky(root, options.map));
+                                              map_sky(root));
         loaded_map.clear();
         for (const wchar_t ch : options.map) loaded_map.push_back(static_cast<char>(ch));
         free_camera.emplace(data, binds, pose.camera);
@@ -1240,7 +1240,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     map_preload_name = hinted_map;
                     map_preload = std::async(std::launch::async, [&, map_id] {
                         return std::make_unique<av::StaticMap>(renderer.device(),
-                            map_pack(root, map_id), map_sky(root, map_id));
+                            map_pack(root, map_id), map_sky(root));
                     });
                 }
                 connecting = std::async(std::launch::async, connect_room, root, menus->room_request,
@@ -1282,7 +1282,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             }
                             if (!map || loaded_map != connection.map) {
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
+                                    map_pack(root, map_id), map_sky(root));
                                 loaded_map = connection.map;
                             }
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
@@ -1393,7 +1393,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 const auto pose = map_poses(root / "data", map_id,
                                                             settings.fov_16_9).front();
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
+                                    map_pack(root, map_id), map_sky(root));
                                 loaded_map.clear();
                                 for (const wchar_t ch : map_id) loaded_map.push_back(static_cast<char>(ch));
                                 map_environment = pose.environment;
@@ -1782,7 +1782,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             terrain = load_online_terrain(root, staged_online_name);
                             staged_online_pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
                             staged_online_map = std::make_unique<av::StaticMap>(renderer.device(),
-                                map_pack(root, map_id), map_sky(root, map_id));
+                                map_pack(root, map_id), map_sky(root));
                         }, [&] {
                             const auto update = av::monotonic_ns();
                             online->step({}, menus->settings(), settings,
