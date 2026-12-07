@@ -208,6 +208,18 @@ void Mixer::stop(VoiceGroup group)
     }
 }
 
+void Mixer::fade(VoiceGroup group, unsigned milliseconds)
+{
+    if (!state_->ready) return;
+    for (auto& voice : state_->voices) {
+        if (voice.serial && voice.group == group) {
+            ma_sound_set_fade_in_milliseconds(&voice.sound, -1, 0, milliseconds);
+            ma_sound_set_stop_time_in_milliseconds(&voice.sound,
+                ma_engine_get_time_in_milliseconds(&state_->engine) + milliseconds + 20);
+        }
+    }
+}
+
 bool Mixer::render(std::span<float> samples)
 {
     if (!state_->ready || playback_device_open() || samples.size() % channels) {

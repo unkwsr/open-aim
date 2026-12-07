@@ -1,4 +1,5 @@
 #include "drill_audio.hpp"
+#include "av/audio/ability_cues.hpp"
 #include "av/core/log.hpp"
 
 #include <algorithm>
@@ -147,6 +148,76 @@ void DrillAudio::reset_equip() noexcept
     reload_ = 0;
     mixer.stop(av::audio::VoiceGroup::action);
     mixer.stop(av::audio::VoiceGroup::remote_action);
+    mixer.stop(av::audio::VoiceGroup::ability_loop);
+    mixer.stop(av::audio::VoiceGroup::ability_slide);
+    ability_tick_ = UINT64_MAX;
+    first_blade_equip_ = true;
+    ability_sprinting_ = ability_sliding_ = false;
+    previous_tailwind_ = 0;
+}
+
+// Upstream jett.mjs:59-72 and neon.mjs:63-76 @ 91eb5be.
+void DrillAudio::ability_step(const av::sim::AbilityState& state, const av::sim::AbilityView& view,
+                              std::span<const av::sim::AbilityEvent> events, std::uint64_t tick,
+                              bool shot, bool alternate, unsigned pellets)
+{
+    using namespace av::sim;
+    using av::audio::VoiceGroup;
+    if (ability_tick_ == tick) return;
+    if (ability_tick_ != UINT64_MAX && tick < ability_tick_) reset_equip();
+    ability_tick_ = tick;
+    const auto play_ability = [&](unsigned group, float gain, unsigned variant = 0,
+                                  VoiceGroup voice = VoiceGroup::general, bool loop = false) {
+        const auto path = av::audio::ability_clip(av::audio::ability_cues[group], variant);
+        ++ability_requested[path];
+        if (const auto resolved = bank_.resolve(path)) {
+            if (mixer.play(*resolved, gain, 1, {}, voice, 0, loop)) ++ability_played[path];
+        }
+    };
+    if (state.enabled && state.agent == AgentId::jett) {
+        for (const auto& event : events) {
+            if (event.type == AbilityEventType::accepted && event.slot == AbilitySlot::e)
+                play_ability(0, .4f);
+            if (event.type == AbilityEventType::start && event.reason == "dash")
+                play_ability(1, .4f);
+            if (event.type == AbilityEventType::accepted && event.slot == AbilitySlot::q)
+                play_ability(2, .4f);
+            if (event.type == AbilityEventType::swap && event.slot == AbilitySlot::x && event.reason == "equip") {
+                play_ability(first_blade_equip_ ? 3 : 4, .4f);
+                first_blade_equip_ = false;
+            }
+        }
+        if (state.bladestormActive && previous_tailwind_ == 3 && state.tailwindPhase != 3)
+            play_ability(5, .4f);
+        if (state.bladestormActive && shot) {
+            play_ability(6, alternate ? .22f : .4f);
+            if (alternate) {
+                play_ability(7, .25f, std::clamp(pellets, 1u, 5u) - 1);
+                play_ability(8, .22f);
+            }
+        }
+        previous_tailwind_ = state.tailwindPhase;
+    } else if (state.enabled && state.agent == AgentId::neon) {
+        for (const auto& event : events)
+            if (event.type == AbilityEventType::start && event.reason == "high-gear")
+                play_ability(9, .38f);
+        if (view.sprinting && !ability_sprinting_) {
+            play_ability(10, .16f, 0, VoiceGroup::ability_loop, true);
+            play_ability(10, .07f, 1, VoiceGroup::ability_loop, true);
+        } else if (!view.sprinting && ability_sprinting_) mixer.fade(VoiceGroup::ability_loop, 250);
+        if (view.sliding && !ability_sliding_) {
+            play_ability(11, .3f, ability_variant_, VoiceGroup::ability_slide);
+            play_ability(12, .26f, ability_variant_, VoiceGroup::ability_slide);
+            play_ability(13, .24f, ability_variant_, VoiceGroup::ability_slide);
+            play_ability(14, .14f, ability_variant_++, VoiceGroup::ability_slide);
+        } else if (!view.sliding && ability_sliding_) mixer.fade(VoiceGroup::ability_slide, 200);
+        ability_sprinting_ = view.sprinting;
+        ability_sliding_ = view.sliding;
+    } else if (ability_sprinting_ || ability_sliding_) {
+        mixer.stop(VoiceGroup::ability_loop);
+        mixer.stop(VoiceGroup::ability_slide);
+        ability_sprinting_ = ability_sliding_ = false;
+    }
 }
 
 void DrillAudio::listen(const av::sim::MovementPose& pose)
@@ -162,14 +233,14 @@ void DrillAudio::listen(const av::sim::MovementPose& pose)
 void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::MovementPose& pose,
                       const av::sim::WeaponDefinition& definition,
                       const av::sim::WeaponState& gun, std::uint64_t shots, bool alternate,
-                      std::uint32_t swaps, bool silent_movement)
+                      std::uint32_t swaps, bool silent_movement, bool ability_weapon)
 {
     using av::audio::Cue;
     listen(pose);
     const auto& weapon = definition.id;
     const bool first_equip = !std::exchange(equipped_, true);
     const bool swapped = swaps != equip_count_;
-    if (first_equip || swapped) emit(Cue::equip, weapon);
+    if ((first_equip || swapped) && !ability_weapon) emit(Cue::equip, weapon);
     if (first_equip) {
         airborne_ = !player.grounded;
         airborne_height_ = pose.feet.y;
@@ -217,7 +288,7 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
     }
     reload_ = reload;
     while (shots_ < shots) {
-        emit(alternate ? Cue::alternate : Cue::fire, weapon);
+        if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon);
         ++shots_;
     }
 }
@@ -230,8 +301,10 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     using av::sim::HitZone;
     const auto& result = round.result();
     const auto& weapon = round.weapon();
+    ability_step(round.ability_state(), round.abilities(), round.ability_events(), round.tick(),
+                 result.shots > shots_, alternate, static_cast<unsigned>(round.pellets().size()));
     step(round.player(), round.pose(), weapon, round.weapon_state(),
-         result.shots, alternate, round.equip_count());
+         result.shots, alternate, round.equip_count(), false, round.ability_state().bladestormActive);
     const auto bot_for = [&](auto id) {
         return std::ranges::find(round.bots(), id, &av::sim::DrillBot::id);
     };
