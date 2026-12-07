@@ -294,3 +294,39 @@ Acceptance: sim tests for wave start, advance, clear and the waveOnce rusher, a 
 Jett's ability1 (Cloudburst) is only an enum today. Port it 1:1: the ability rules in `app/site/local/jett-kit.mjs` (`cloudburst` in `jettRules`, throw, curve, flight ball and smoke zones), the smoke rendering through AimVal's existing smoke path (Creator smokes already render), and the audio in `app/site/aim-audio/jett.mjs:15,65,74-77` (equip-smoke, smoke-throw, smoke-flight loop, smoke-form, smoke-loop at rate 128). Smokes block bot sight and shots as other smokes do.
 
 Acceptance: sim tests for the throw, curve, zone lifetime and sight blocking, audio tests for each cue, `jett` and `sounds` parity rows updated; dev-fast passes. Lead takes captures.
+
+## S41: Route grid head lines
+
+Angle aids still draw head-height wall lines from AimVal's own pass. Upstream builds them from the route planner grid as a resumable job: `app/site/next/js/OkAdunfX.js:841` (`As` cache with `headLines` and `lineJob`, `R(g)` starts `_y(grid, t)` and runs `lineJob.next()` inside the frame budget, merged wall segments in `headLines`). Port `_y` and the job onto S30's `RouteSession` and its per-frame budget, and draw the merged lines through the existing wall line renderer.
+
+Acceptance: tests that the job resumes across budgets and gives the same merged lines as one full run, and that lines come from the planner grid; a Debug timing of the job on two maps; `angle-aids` parity row updated; dev-fast passes. Lead takes captures.
+
+## S42: Performance counter
+
+Upstream 1.5.0 has a Performance counter row (`app/video-settings.js:84`: Off, On for a small FPS in the top-left corner, On + details for frame time, 1% low and worst frame) driven by `app/site/local/performance-meter.mjs` (11 KB, read all of it for the windows, percentiles and layout). Port the setting, its key and default, and the in-round counter onto AimVal's HUD.
+
+Acceptance: tests for the FPS, frame time, 1% low and worst frame math against fixed frame time series, and for the setting persistence; `video-settings` parity row updated; dev-fast passes. Lead takes captures.
+
+## S43: 3D render scale
+
+Upstream 1.5.0 has a 3D render scale choice (`app/site/next/js/Dc2Dm9E6.js:2`: `renderScale` with its options, the `renderSize` helper, the hint "Lower means more FPS but a blurrier image" and the "Render N%" sub label; `app/frame-log.js` logs it). Port the setting with upstream's values and default, render the 3D scene at the scaled size and upscale it to the back buffer before the HUD and menus, so 2D stays sharp.
+
+Acceptance: tests for the scaled size math, setting persistence and that the HUD pass uses full size; `video-settings` parity row updated; dev-fast passes. Lead takes captures.
+
+## S44: Interface mode and Compatibility preset
+
+Upstream 1.5.0 `app/video-settings.js:8-48` has Interface (Enhanced or Performance), a Compatibility preset that sets the weak PC choices (same resolution, sun shadows off, anti-aliasing off, 2 nearest map lamps and no spot lamps, map culling on, Interface Performance) and restores the previous choices when another preset is picked, and notes which choices need a restart. Port Interface mode and the Compatibility preset onto AimVal's Video settings, keeping AimVal's anti-aliasing choices.
+
+Acceptance: tests that the preset sets and restores the listed choices, Interface persistence, and the restart flags; `video-settings` parity row updated; dev-fast passes. Lead takes captures.
+
+## S45: Creator Detailed view and minimap aspect
+
+The Creator's Detailed view is a route and trigger overlay, and its minimap is stretched to the stage (`creator-core` parity row). Upstream draws the real map with textures and baked lighting in `app/studio/detailed-map.js` (`loadDetailedMap`), with character models from `app/studio/agent-models.js`, and keeps the minimap at the map's aspect (`app/studio/studio.js`, `app/studio/view3d.js`). Port both onto the RmlUi Creator using AimVal's existing map renderer and agent packs.
+
+Acceptance: tests that the Detailed view loads the map pack and agent models, and that the minimap keeps the map aspect at several stage sizes; `creator-core` parity row updated; dev-fast passes. Lead takes captures.
+
+## S46: Sky background
+
+AimVal has a Skybox toggle. Upstream 1.5.0 `app/site/local/sky-background.mjs` (key `aim-sky-background-v1`, display only panorama; map lights, reflections and fog keep their own settings) with the Sky row in `app/video-settings.js:101`. Port the key, choices, default and the display only behavior 1:1, migrating the existing Skybox value once.
+
+Acceptance: tests for the migration, persistence and that lighting inputs do not change with the choice; `video-settings` parity row updated; dev-fast passes. Lead takes captures.
