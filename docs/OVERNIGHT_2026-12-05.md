@@ -52,6 +52,11 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S32 | Route test time back under 300 s, one planner advance per frame | merged into sync (2637a77) |
 | S33 | Naru Kami kunai form switch | merged into sync (4835df7) |
 | S35 | Naru Kami water blade effects and sounds | merged into sync (f0c637d) |
+| S36 | Remaining melee sound sets | DeepSeek V4 Pro high running |
+| S37 | Scope reclick guard and Smooth aim | DeepSeek V4 Pro high running |
+| S38 | Next bot x-ray | Hydrogen running (Agy Bambooz) |
+| S39 | Drill waves | Terra high running (Codex Ryan) |
+| S40 | Jett Cloudburst | Terra high running (Codex Sysco) |
 | S34 | Duel ability state wire, research note only | note on sync (b708b04, docs/S34_DUEL_ABILITY_WIRE.md); AV13 change waits on Ryan |
 | S31 | Playlists layout 1:1 on port/s12 (rows, plural labels, between rounds card and ring) | done; S12 with S28 and S31 merged into sync (7eca679) |
 
