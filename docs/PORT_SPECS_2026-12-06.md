@@ -206,3 +206,27 @@ After S21 (see `docs/HANDOFF_S21.md` on sync), the first person fire sheet match
 2. `node tools/parity/check.mjs` fails on the S14a rows `tracers` and `shooting-error` (notes lack a test or artifact reference). Add the real test names and capture script (`tools/ui/capture-round-aids.ps1`) to those rows.
 
 Acceptance: Kuronami loads and its captures are inspected, `node tools/parity/check.mjs` passes, viewmodel tests pass.
+
+## S25: Knife combo and heavy attacks
+
+S23 made knife fire play the upstream `attack1` montage from the melee motion manifest. Upstream picks the clip per event: `app/site/next/js/DXHU7cEs.js:188` at 91eb5be, `event.inspect ? 'Inspect' : event.heavy ? 'Heavy' : (event.combo % 2 ? 'Attack2' : 'Attack1')`, and plays it while the elapsed time is below the clip duration. Find where upstream sets `combo` and `heavy` on the melee event (primary swing chain, alt fire heavy), port that into the sim melee event and `ViewmodelInput`, load `attack2` and `heavy` montages next to `attack1` in `engine/render/viewmodel/viewmodel.cpp`, and select them the same way. Skins with their own `*.motions.json` (`blackmarket-butterfly`, `champions-2021-karambit`, `champions-2024-blade` and others) must use their own clips.
+
+Acceptance: render_viewmodel tests cover combo parity and heavy selection with root numbers against upstream for the base knife; captures `--viewmodel knife --state fire` for attack1, attack2 and heavy (add a state or flag if missing) inspected; dev-fast no worse than sync.
+
+## S26: Scope 2x key only mode
+
+Upstream `app/scope-zoom-setting.js` (54 lines) at 91eb5be adds Settings > General > Mouse "2x zoom (toggle scope)" under Scope mode: `click` (default) cycles 1x, 2x, off on scope click; `key` makes scope click toggle only 1x and off, and 2x comes only from the Scope 2x zoom key (`adsZoom2` keybind). The row shows only in toggle scope mode and falls back to `click` while `adsZoom2` is unbound. AimVal has no `adsZoom2` binding or setting (parity row `scopes`). Port the binding (keybinds screen and persistence), the setting row, and the sim scope cycle for Marshal, Outlaw and Operator.
+
+Acceptance: sim_weapons tests for both modes and the unbound fallback, ui_settings_tests persistence, a `--menu-screen` capture of the settings row, parity row `scopes` updated with the test names, dev-fast no worse.
+
+## S27: Jett and Neon ability sounds
+
+Upstream `app/site/aim-audio/jett.mjs` and `neon.mjs` (87 lines each) with the wav files in `app/site/aim-audio/jett/` and `neon/` at 91eb5be. AimVal plays weapon cues in `drill_audio.cpp` but no ability sounds (parity row `sounds`). Port the cue table and trigger points (Tailwind equip and dash, Updraft, Blade Storm equip, throws and last knife, High Gear equip, sprint loop and slide) onto the existing ability state in `engine/sim/abilities.cpp`, importing the wav files into the ignored content layer the same way weapon audio is imported (new files only; never overwrite an existing file in `content`). Chamber has no upstream audio module; leave it and say so.
+
+Acceptance: audio_tests cover the cue catalog and that each ability event plays its cue once at the upstream time; the parity row `sounds` lists what is done and what remains; dev-fast no worse.
+
+## S28: Playlist countdown arc
+
+On `port/s12` (not yet merged): the between round card shows the 5 s countdown as a round button with seconds, but upstream `app/playlist.js` and `app/playlist.css` at 91eb5be draw a progress arc around it. Port the arc (RmlUi decorator or a drawn ring) with the same timing and colors, and nothing else on the screen. Work on `port/s12` directly (`git switch port/s12`, no new branch). Captures need the brain game guard clear; if it reports a game, commit the capture command in `docs/S12_CAPTURE.md` instead.
+
+Acceptance: build passes, playlist tests pass, a unit test for the arc progress value over time, capture or capture command.
