@@ -25,10 +25,10 @@ constexpr std::array<const char*, 7> settings_tabs{
     "Sensitivity", "Crosshair", "Keybinds", "Video", "Audio", "Language", "Import"
 };
 
-constexpr std::array<std::pair<const char*, const char*>, 27> keybind_actions{{
+constexpr std::array<std::pair<const char*, const char*>, 28> keybind_actions{{
     {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
     {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
-    {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+    {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
     {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
     {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
     {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
@@ -206,6 +206,15 @@ void PlayerScreens::update_settings()
             t("ADS mode"),
             menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Toggle"),
             !menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Hold"));
+        if (menus_.settings_.ads_toggle) {
+            body += std::format(
+                "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>{}</span>"
+                "<div class='st-seg'><button action='sens-scope-zoom' index='0' class='es-control {}'>{}</button>"
+                "<button action='sens-scope-zoom' index='1' class='es-control {}'>{}</button></div></div>",
+                t("2x zoom (toggle scope)"),
+                !menus_.settings_.scope_zoom_key_only ? "es-red-wash" : "", t("Second click"),
+                menus_.settings_.scope_zoom_key_only ? "es-red-wash" : "", t("2x key only"));
+        }
         body += num_row("dpi", "Mouse DPI",
                         std::format("{}", menus_.settings_.dpi),
                         std::format("{}", menus_.settings_.dpi), -100, 100);
@@ -579,6 +588,7 @@ void PlayerScreens::update_settings()
         body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows);
         body += toggle_row("vid-map-culling", "", "Map culling", menus_.settings_.map_culling);
         body += toggle_row("vid-bot-ragdoll", "", "Bot ragdoll", menus_.settings_.bot_ragdoll);
+        body += toggle_row("vid-smooth-aim", "", "Smooth aim", menus_.settings_.smooth_aim);
         video_choices("Anisotropic Filtering", "vid-af", menus_.settings_.anisotropic_filtering,
                       std::array{"Off", "2x", "4x", "8x", "16x"}, std::array{1, 2, 4, 8, 16});
         body += toggle_row("vid-shadow-cascades", "", "Cascaded sun shadows",
@@ -752,6 +762,19 @@ void PlayerScreens::update_settings()
         video_choices("Shooting error graph", "vid-shot-graph", int(menus_.settings_.shot_graph),
                       std::array{"Off", "Graph", "Graph + numbers"}, std::array{0, 1, 2});
         body += "<h2 class='st-section-title st-section-gap'>" + t("Pre-aim aids") + "</h2>";
+        body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
+                t("Preset") + "</span><div class='st-seg'>";
+        constexpr std::array<std::pair<const char*, const char*>, 4> aid_presets{
+            {{"off", "Off"}, {"easy", "Easy mode"}, {"hard", "Hard mode"}, {"all", "All on"}}};
+        for (const auto& [key, label] : aid_presets) {
+            const auto preset = angle_aids_preset(key);
+            const bool active = menus_.settings_.easy_angle_aids == preset.easy &&
+                                menus_.settings_.angle_aids == preset.other;
+            body += std::format(
+                "<button action='aid-preset' field='{}' class='es-control {}'>{}</button>",
+                key, active ? "es-red-wash" : "", t(label));
+        }
+        body += "</div></div>";
         body += "<div class='st-tracer-grid'>";
         for (const bool easy : {true, false}) {
             const auto& aids = easy ? menus_.settings_.easy_angle_aids : menus_.settings_.angle_aids;
@@ -760,6 +783,7 @@ void PlayerScreens::update_settings()
                 t(easy ? "Easy drills" : "Other drills") + "</h3>";
             body += toggle_row("aid-order", group, "Kill order", aids.kill_order);
             body += toggle_row("aid-height", group, "Crosshair guide line", aids.height_tick);
+            body += toggle_row("aid-xray", group, "Next bot through walls", aids.next_bot_xray);
             body += toggle_row("aid-walls", group, "Head-height wall lines", aids.wall_lines);
             body += "</div>";
         }
@@ -893,10 +917,19 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     const std::string field = element->GetAttribute<Rml::String>("field", {});
     auto& s = menus_.settings_;
 
-    if (action == "aid-order" || action == "aid-height" || action == "aid-walls") {
+    if (action == "aid-preset") {
+        const auto preset = angle_aids_preset(field);
+        s.easy_angle_aids = preset.easy;
+        s.angle_aids = preset.other;
+        menus_.save();
+        return true;
+    }
+    if (action == "aid-order" || action == "aid-height" || action == "aid-xray" || action == "aid-walls") {
         auto& aids = field == "easy" ? s.easy_angle_aids : s.angle_aids;
-        auto& value = action == "aid-order" ? aids.kill_order
-                    : action == "aid-height" ? aids.height_tick : aids.wall_lines;
+        auto& value = action == "aid-order"  ? aids.kill_order
+                    : action == "aid-height" ? aids.height_tick
+                    : action == "aid-xray"   ? aids.next_bot_xray
+                                             : aids.wall_lines;
         value = !value;
         menus_.save();
         return true;
@@ -1004,6 +1037,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "sens-ads-mode" && (index == 0 || index == 1)) {
         s.ads_toggle = (index == 1);
+        menus_.save();
+        return true;
+    }
+    if (action == "sens-scope-zoom" && (index == 0 || index == 1)) {
+        s.scope_zoom_key_only = (index == 1);
         menus_.save();
         return true;
     }
@@ -1134,6 +1172,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-bot-ragdoll") {
         s.bot_ragdoll = !s.bot_ragdoll;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-smooth-aim") {
+        s.smooth_aim = !s.smooth_aim;
         menus_.save();
         return true;
     }

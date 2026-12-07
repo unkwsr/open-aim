@@ -9,10 +9,20 @@ class DrillAudio {
 public:
     DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
     void step(const av::sim::DrillRound& round, bool alternate);
+    void ability_step(const av::sim::AbilityState&, const av::sim::AbilityView&,
+                      std::span<const av::sim::AbilityEvent>, std::uint64_t tick,
+                      bool shot, bool alternate, unsigned pellets);
+    void neon_foley(const av::sim::AbilityState&, const av::sim::AbilityView&,
+                    const av::sim::PlayerState&, std::uint64_t tick);
+    void remote_ability_step(std::uint64_t actor_id, const av::sim::AbilityState&,
+                             const av::sim::AbilityView&, std::span<const av::sim::AbilityEvent>,
+                             std::uint64_t tick, const av::sim::PlayerState&,
+                             bool shot, bool alternate, unsigned pellets, bool occluded = false);
     void step(const av::sim::PlayerState&, const av::sim::MovementPose&,
               const av::sim::WeaponDefinition&, const av::sim::WeaponState&,
               std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0,
-              bool silent_movement = false);
+              bool silent_movement = false, bool ability_weapon = false,
+              bool suppress_land = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
     void set_announcer_volume(float volume);
@@ -34,10 +44,39 @@ public:
     // Cue requests also count when the sound bank has no clip.
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> requested{};
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> remote_requested{};
+    std::map<std::string, unsigned, std::less<>> ability_requested;
+    std::map<std::string, unsigned, std::less<>> ability_played;
+    std::map<std::string, unsigned, std::less<>> remote_ability_requested;
+    std::map<std::string, unsigned, std::less<>> remote_ability_played;
+    std::map<std::string, unsigned, std::less<>> melee_requested;
+    std::map<std::string, unsigned, std::less<>> melee_played;
     // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
     std::uint64_t equip_cues{};
 
 private:
+    struct AbilityTracker {
+        std::uint64_t ability_tick = UINT64_MAX;
+        std::uint64_t foley_tick = UINT64_MAX;
+        bool first_blade_equip = true, sprinting = false, sliding = false;
+        int previous_tailwind = 0;
+        double neon_step_time = 0;
+        bool neon_airborne = false;
+    };
+    struct AbilitySpatial {
+        glm::vec3 source;
+        bool occluded;
+    };
+    void play_ability(unsigned group, float gain, unsigned variant = 0,
+                      av::audio::VoiceGroup voice = av::audio::VoiceGroup::general, bool loop = false,
+                      const AbilitySpatial* spatial = nullptr,
+                      av::audio::Cue spatial_cue = av::audio::Cue::step);
+    void step_abilities(AbilityTracker& tracker, const av::sim::AbilityState&,
+                        const av::sim::AbilityView&, std::span<const av::sim::AbilityEvent>,
+                        std::uint64_t tick, bool shot, bool alternate, unsigned pellets,
+                        const AbilitySpatial* spatial);
+    void step_neon_foley(AbilityTracker& tracker, const av::sim::AbilityState&,
+                         const av::sim::AbilityView&, const av::sim::PlayerState&,
+                         std::uint64_t tick, const AbilitySpatial* spatial);
     void emit(av::audio::Cue, std::string_view weapon, unsigned stage = 1);
     void play(av::audio::Cue, std::string_view weapon, std::string_view skin, unsigned stage,
               std::optional<glm::vec3> source = {}, av::audio::SpatialMix mix = {});
@@ -53,6 +92,7 @@ private:
     std::map<std::uint32_t, ActorFoley> actor_foley_;
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
+    std::int64_t melee_tick_{-1};
     bool equipped_{};
     std::uint32_t equip_count_{};
     bool airborne_{};
@@ -62,6 +102,9 @@ private:
     float effects_volume_{1};
     float announcer_volume_{1};
     bool trace_enabled_{};
+    AbilityTracker local_ability_{};
+    std::map<std::uint64_t, AbilityTracker> remote_abilities_;
+    std::array<unsigned, 20> ability_variants_{};
 };
 
 }

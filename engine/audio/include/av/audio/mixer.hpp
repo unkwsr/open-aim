@@ -8,7 +8,9 @@
 
 namespace av::audio {
 
-enum class VoiceGroup { general, feedback, kill, action, ambience, remote_action, announcer };
+enum class VoiceGroup { general, feedback, kill, action, ambience, remote_action, announcer,
+                        ability_loop, ability_slide, ability_air,
+                        remote_ability_loop, remote_ability_slide, remote_ability_air };
 
 class Mixer {
 public:
@@ -26,6 +28,7 @@ public:
               unsigned delay_ms = 0, bool looping = false);
     void stop();
     void stop(VoiceGroup group);
+    void fade(VoiceGroup group, unsigned milliseconds);
     bool render(std::span<float> samples);
     [[nodiscard]] bool playback_device_open() const;
 

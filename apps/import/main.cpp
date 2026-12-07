@@ -165,6 +165,7 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
     auto references = bank.references();
     references.push_back("aim-audio/arcane/manifest.json");
     references.push_back("aim-audio/primordium-vandal/timelines.json");
+    references.push_back("media/melee-naru-kami/actions.json");
     unsigned copied = 0;
     for (const auto& reference : references) {
         checkpoint();
@@ -180,6 +181,10 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
         }
         const auto destination = packs / "audio" / relative;
         fs::create_directories(destination.parent_path());
+        if ((reference.starts_with("aim-audio/jett/") ||
+             reference.starts_with("aim-audio/neon/")) && fs::exists(destination)) {
+            continue;
+        }
         if (*source == destination) {
             continue;
         }
@@ -188,7 +193,10 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
             assets::read_asset_bytes(*source) == assets::read_asset_bytes(destination)) {
             continue;
         }
-        if (fs::copy_file(*source, destination, fs::copy_options::overwrite_existing)) {
+        const bool ability = reference.starts_with("aim-audio/jett/") ||
+                             reference.starts_with("aim-audio/neon/");
+        if (fs::copy_file(*source, destination, ability ? fs::copy_options::skip_existing
+                                                       : fs::copy_options::overwrite_existing)) {
             ++copied;
         }
     }

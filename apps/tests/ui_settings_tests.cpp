@@ -33,6 +33,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     const auto path = fs::path(AV_TEST_SCRATCH) / "menu-settings/settings.json";
     PlayerSettings settings;
     CHECK(settings.ads_toggle);
+    CHECK_FALSE(settings.scope_zoom_key_only);
+    CHECK_FALSE(scope_zoom_key_bound(settings));
     CHECK_FALSE(settings.crouch_toggle);
     settings.sensitivity = .32;
     settings.ads = .9;
@@ -46,6 +48,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.borderless = false;
     settings.threaded = false;
     settings.ads_toggle = false;
+    settings.scope_zoom_key_only = true;
     settings.crouch_toggle = true;
     settings.volume = 0;
     settings.announcer_volume = .35f;
@@ -58,10 +61,10 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.enemy_highlight = 2;
     settings.favorites = {"drill-one"};
     settings.crosshair["centerDot"] = true;
-    settings.binds = {{"jump", {70, 0}}};
+    settings.binds = {{"jump", {70, 0}}, {"adsZoom2", {0, 86}}};
     save_player_settings(path, settings);
     PlayerSettings defaults;
-    defaults.binds = {{"jump", {32}}, {"exit", {27}}};
+    defaults.binds = {{"jump", {32}}, {"adsZoom2", {0, 0}}, {"exit", {27}}};
     const auto loaded = load_player_settings(path, defaults);
     CHECK(loaded.sensitivity == .32);
     CHECK(loaded.ads == .9);
@@ -75,6 +78,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.borderless);
     CHECK_FALSE(loaded.threaded);
     CHECK_FALSE(loaded.ads_toggle);
+    CHECK(loaded.scope_zoom_key_only);
+    CHECK(scope_zoom_key_bound(loaded));
     CHECK(loaded.crouch_toggle);
     CHECK(loaded.volume == 0);
     CHECK(loaded.announcer_volume == doctest::Approx(.35f));
@@ -341,6 +346,28 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
     CHECK(invalid.sun_shadows);
 }
 
+TEST_CASE("Smooth aim setting defaults off and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "smooth-aim/settings.json";
+    fs::create_directories(path.parent_path());
+    CHECK(smooth_aim_key == "aim-smooth-aim-v1");
+
+    std::ofstream(path) << "{}";
+    CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
+
+    PlayerSettings settings;
+    settings.smooth_aim = true;
+    save_player_settings(path, settings);
+    CHECK(load_player_settings(path, {}).smooth_aim);
+    CHECK(av::read_json(path).at("video").at("smooth_aim") == true);
+
+    std::ofstream(path) << R"({"video":{"smooth_aim":false}})";
+    CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
+
+    std::ofstream(path) << R"({"video":{"smooth_aim":"bogus"}})";
+    CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
+}
+
 TEST_CASE("S14a video settings round-trip with legacy defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-s14a/settings.json";
@@ -504,4 +531,57 @@ TEST_CASE("Match overlay closes on Escape and only Leave exits")
     CHECK_FALSE(overlay.open);
     CHECK_FALSE(overlay.visible());
     CHECK_FALSE(overlay.settings);
+}
+
+TEST_CASE("S38 nextBotXray defaults, presets, and persistence")
+{
+    const PlayerSettings defaults;
+    CHECK(defaults.easy_angle_aids.kill_order);
+    CHECK(defaults.easy_angle_aids.height_tick);
+    CHECK(defaults.easy_angle_aids.wall_lines);
+    CHECK_FALSE(defaults.easy_angle_aids.next_bot_xray);
+    CHECK_FALSE(defaults.angle_aids.any());
+    CHECK_FALSE(defaults.angle_aids.next_bot_xray);
+
+    const auto off = angle_aids_preset("off");
+    CHECK_FALSE(off.easy.any());
+    CHECK_FALSE(off.other.any());
+    CHECK_FALSE(off.easy.next_bot_xray);
+    CHECK_FALSE(off.other.next_bot_xray);
+
+    const auto easy = angle_aids_preset("easy");
+    CHECK(easy.easy == defaults.easy_angle_aids);
+    CHECK(easy.other == defaults.angle_aids);
+    CHECK_FALSE(easy.easy.next_bot_xray);
+    CHECK_FALSE(easy.other.next_bot_xray);
+
+    const auto hard = angle_aids_preset("hard");
+    CHECK_FALSE(hard.easy.any());
+    CHECK_FALSE(hard.easy.next_bot_xray);
+    CHECK(hard.other.kill_order);
+    CHECK(hard.other.height_tick);
+    CHECK(hard.other.wall_lines);
+    CHECK(hard.other.next_bot_xray);
+
+    const auto all = angle_aids_preset("all");
+    CHECK(all.easy.kill_order);
+    CHECK(all.easy.height_tick);
+    CHECK(all.easy.wall_lines);
+    CHECK(all.easy.next_bot_xray);
+    CHECK(all.other == all.easy);
+
+    const auto path = fs::path(AV_TEST_SCRATCH) / "s38-xray-settings/settings.json";
+    PlayerSettings custom;
+    custom.easy_angle_aids = all.easy;
+    custom.angle_aids.next_bot_xray = true;
+    save_player_settings(path, custom);
+    const auto reloaded = load_player_settings(path, {});
+    CHECK(reloaded.easy_angle_aids.next_bot_xray);
+    CHECK(reloaded.angle_aids.next_bot_xray);
+    CHECK(reloaded.angle_aids.any());
+
+    std::ofstream(path) << R"({"angleAids":{"easy":{"killOrder":true,"aimLine":true,"headLines":true},"other":{}}})";
+    const auto legacy = load_player_settings(path, {});
+    CHECK_FALSE(legacy.easy_angle_aids.next_bot_xray);
+    CHECK_FALSE(legacy.angle_aids.next_bot_xray);
 }

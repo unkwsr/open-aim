@@ -17,6 +17,7 @@
 .es-muted      { color: #9aa1ae; }
 .es-dim        { color: #6b7280; }
 .es-red        { color: #ff4655; }
+.es-playlist-track { color: #1c2027; }
 .es-red-bg     { background-color: #ff4655; }
 .es-red-line   { border-color: #ff4655; }
 .es-red-left   { border-left-width: 3px; border-left-color: #ff4655; }

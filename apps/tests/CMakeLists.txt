@@ -10,10 +10,12 @@ add_executable(aimval_tests
     sim_weapon_benchmark.cpp
     sim_scene_doc_tests.cpp
     sim_lobby_tests.cpp
+    sim_playlist_tests.cpp
     sim_studio_tests.cpp
     sim_drill_tests.cpp
     sim_drill_move_dodge_tests.cpp
     sim_drill_trace.cpp
+    sim_route_planner_tests.cpp
     sim_abilities.cpp
     sim_ability_trace.cpp
     net_moves.cpp
@@ -83,6 +85,8 @@ target_compile_definitions(aimval_tests PRIVATE
     AV_UPSTREAM_DIR="${PROJECT_SOURCE_DIR}/.upstream/open-aim"
 )
 add_test(NAME aimval_tests COMMAND aimval_tests)
+add_test(NAME aimval_playlist_fixture COMMAND aimval_tests "--test-case=Playlist capture fixture")
+set_tests_properties(aimval_tests aimval_playlist_fixture PROPERTIES RESOURCE_LOCK playlist_fixture)
 if(NOT AIMVAL_HEADLESS)
     add_test(NAME aimval_valorant_file_share
         COMMAND aimval_tests --test-case=VALORANT*settings*file*sharing*)

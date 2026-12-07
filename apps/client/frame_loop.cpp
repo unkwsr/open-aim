@@ -1522,6 +1522,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     menus->error(error.what());
                 }
             }
+            if (drill && !drill->result().complete && !drill->result().playerDied &&
+                action != MenuAction::finish && action != MenuAction::leave) {
+                drill->advance_angle_aids(menus->settings(), false);
+            }
             continue;
         }
         Frame frame{id};
@@ -1542,6 +1546,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         frame.trace.record(FrameStep::drain);
+        input.set_smooth_aim(player_settings().smooth_aim);
         const auto& raw = input.drain(options.capture && !match_overlay);
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
@@ -1693,6 +1698,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
+            if (!drill->result().complete && !drill->result().playerDied) {
+                drill->advance_angle_aids(player_settings(), true);
+            }
             drill->apply_angle_aids(presentation->hud, frame.map_camera,
                                     float(renderer.width()) / float(renderer.height()));
             frame.head_wall_lines = drill->head_wall_lines();
@@ -1705,6 +1713,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
+            const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
@@ -1721,7 +1730,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                              : std::string_view{},
                             bot.body->weaponPose == "ads"};
                         agent.outline_color =
-                            static_cast<unsigned>(menus->settings().enemy_highlight);
+                            static_cast<unsigned>(player_settings().enemy_highlight);
+                        agent.xray = xray_id && bot.id == *xray_id;
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
                         continue;

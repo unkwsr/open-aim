@@ -1,4 +1,5 @@
 #include "../client/drill_audio.hpp"
+#include "av/audio/ability_cues.hpp"
 #include "sim_drill_fixture.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -44,6 +45,356 @@ struct AssetsOverride {
     }
 };
 
+}
+
+TEST_CASE("Ability audio catalog contains the upstream clips")
+{
+    const auto references = av::audio::ability_references();
+    const std::set<std::string> unique(references.begin(), references.end());
+    CHECK(references.size() == 63);
+    CHECK(unique.size() == references.size());
+    const av::audio::Bank bank(test::root);
+    const auto all = bank.references();
+    for (const auto& reference : references) {
+        CAPTURE(reference);
+        CHECK(std::ranges::find(all, reference) != all.end());
+        if (have_upstream()) {
+            const auto path = bank.resolve(reference);
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+    }
+}
+
+TEST_CASE("Ability audio follows Jett and Neon simulation events once")
+{
+    aimval::DrillAudio audio(test::root, false);
+    AbilityState state;
+    AbilityView view;
+    state.enabled = true;
+    state.agent = AgentId::jett;
+    std::vector<AbilityEvent> events;
+    auto tick = [&](std::uint64_t t, bool shot = false, bool alternate = false, unsigned pellets = 1) {
+        audio.ability_step(state, view, events, t, shot, alternate, pellets);
+        audio.ability_step(state, view, events, t, shot, alternate, pellets);
+        events.clear();
+    };
+    const auto count = [&](std::string_view path) {
+        const auto it = audio.ability_requested.find(std::string("aim-audio/") + std::string(path) + ".wav");
+        return it == audio.ability_requested.end() ? 0u : it->second;
+    };
+    events.push_back({AbilityEventType::accepted, AbilitySlot::e});
+    tick(1);
+    events.push_back({AbilityEventType::accepted, AbilitySlot::q});
+    tick(2);
+    state.bladestormActive = true;
+    events.push_back({AbilityEventType::swap, AbilitySlot::x, 0, "equip"});
+    tick(3);
+    state.tailwindPhase = 3;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "dash"});
+    tick(4);
+    state.tailwindPhase = 0;
+    tick(5);
+    tick(6, true);
+    tick(7, true, true, 3);
+    events.push_back({AbilityEventType::swap, AbilitySlot::x, 0, "equip"});
+    tick(8);
+    CHECK(count("jett/prime") == 1);
+    CHECK(count("jett/updraft") == 1);
+    CHECK(count("jett/equip") == 1);
+    CHECK(count("jett/equip-weapon") == 1);
+    CHECK(count("jett/dash") == 1);
+    CHECK(count("jett/equip-dash") == 1);
+    CHECK(count("jett/throw") == 2);
+    CHECK(count("jett/burst-3") == 1);
+    CHECK(count("jett/burst-last") == 1);
+    state.agent = AgentId::neon;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "high-gear"});
+    tick(9);
+    tick(10);
+    CHECK(count("neon/equip") == 1);
+    CHECK(count("neon/bar-1") == 0);
+    view.sprinting = true;
+    tick(11);
+    tick(12);
+    CHECK(count("neon/bar-1") == 1);
+    CHECK(count("neon/bar-2") == 1);
+    view.sprinting = false;
+    view.sliding = true;
+    tick(13);
+    tick(14);
+    CHECK(count("neon/slide-1") == 1);
+    CHECK(count("neon/slide-whoosh-1") == 1);
+    CHECK(count("neon/slide-concrete-1") == 1);
+    CHECK(count("neon/slide-skid-1") == 1);
+    view.sliding = false;
+    tick(15);
+    if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Neon foley follows movement transitions and step clock")
+{
+    aimval::DrillAudio audio(test::root, false);
+    AbilityState state;
+    state.enabled = state.highGear = true;
+    state.agent = AgentId::neon;
+    AbilityView view;
+    PlayerState player;
+    player.grounded = true;
+    player.velocity.x = 5.4;
+    const auto count = [&](std::string_view group) {
+        unsigned total = 0;
+        const auto prefix = std::string("aim-audio/neon/") + std::string(group) + "-";
+        for (const auto& [path, n] : audio.ability_requested)
+            if (path.starts_with(prefix)) total += n;
+        return total;
+    };
+    for (unsigned tick = 1; tick <= 37; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 0);
+    audio.neon_foley(state, view, player, 38);
+    audio.neon_foley(state, view, player, 38);
+    CHECK(count("run") == 1);
+    // Below 0.6 * 5.4 (3.24 m/s) or crouched decays the step clock without firing.
+    player.velocity.x = 3.2;
+    for (unsigned tick = 39; tick <= 80; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 1);
+    player.velocity.x = 5.4;
+    player.crouchAmount = 1.0;
+    for (unsigned tick = 81; tick <= 125; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 1);
+    player.crouchAmount = 0.0;
+    view.sprinting = true;
+    for (unsigned tick = 126; tick <= 163; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("sprint") == 1);
+    player.grounded = false;
+    audio.neon_foley(state, view, player, 164);
+    CHECK(count("jump") == 1);
+    CHECK(count("air") == 1);
+    player.grounded = true;
+    audio.neon_foley(state, view, player, 165);
+    CHECK(count("land") == 1);
+    view.sliding = true;
+    for (unsigned tick = 166; tick <= 240; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("sprint") == 1);
+    state.highGear = false;
+    audio.neon_foley(state, view, player, 241);
+    CHECK(count("jump") == 1);
+    if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Remote ability audio plays spatialized Jett and Neon cues and foley independently")
+{
+    aimval::DrillAudio audio(test::root, false);
+    MovementPose listener;
+    listener.eye = {0, 1.6, 0};
+    listener.view = {0, 0};
+    audio.listen(listener);
+
+    AbilityState local_state;
+    local_state.enabled = local_state.highGear = true;
+    local_state.agent = AgentId::neon;
+    AbilityView local_view;
+    local_view.sprinting = true;
+    PlayerState local_player;
+    local_player.grounded = true;
+    local_player.velocity.x = 5.4;
+
+    AbilityState remote_state;
+    remote_state.enabled = true;
+    remote_state.agent = AgentId::jett;
+    AbilityView remote_view;
+    PlayerState remote_player;
+    remote_player.position = {4, 0, -6};
+    remote_player.grounded = true;
+    remote_player.velocity.x = 5.4;
+
+    const auto count_remote = [&](std::string_view prefix) {
+        unsigned total = 0;
+        for (const auto& [path, n] : audio.remote_ability_requested)
+            if (path.starts_with(std::string("aim-audio/") + std::string(prefix))) total += n;
+        return total;
+    };
+    const auto played_remote = [&](std::string_view prefix) {
+        unsigned total = 0;
+        for (const auto& [path, n] : audio.remote_ability_played)
+            if (path.starts_with(std::string("aim-audio/") + std::string(prefix))) total += n;
+        return total;
+    };
+
+    std::vector<AbilityEvent> events;
+    events.push_back({AbilityEventType::accepted, AbilitySlot::e});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 1, remote_player, false, false, 1);
+    audio.remote_ability_step(2, remote_state, remote_view, events, 1, remote_player, false, false, 1);
+    events.clear();
+    remote_state.tailwindPhase = 3;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "dash"});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 2, remote_player, false, false, 1);
+    events.clear();
+    remote_state.bladestormActive = true;
+    events.push_back({AbilityEventType::swap, AbilitySlot::x, 0, "equip"});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 3, remote_player, false, false, 1);
+    events.clear();
+    audio.remote_ability_step(2, remote_state, remote_view, events, 4, remote_player, true, true, 4);
+    CHECK(count_remote("jett/prime") == 1);
+    CHECK(count_remote("jett/dash") == 1);
+    CHECK(count_remote("jett/equip") == 1);
+    CHECK(count_remote("jett/throw") == 1);
+    CHECK(count_remote("jett/burst-4") == 1);
+    CHECK(count_remote("jett/burst-last") == 1);
+
+    // Switch remote actor to Neon High Gear while local Neon runs its own independent clock.
+    remote_state = {};
+    remote_state.enabled = remote_state.highGear = true;
+    remote_state.agent = AgentId::neon;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "high-gear"});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 5, remote_player, false, false, 1);
+    events.clear();
+    audio.ability_step(local_state, local_view, events, 5, false, false, 1);
+    audio.neon_foley(local_state, local_view, local_player, 5);
+
+    remote_view.sprinting = true;
+    for (unsigned tick = 6; tick <= 43; ++tick) {
+        audio.remote_ability_step(2, remote_state, remote_view, events, tick, remote_player,
+                                  false, false, 1);
+    }
+    remote_player.grounded = false;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 44, remote_player, false, false, 1);
+    remote_player.grounded = true;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 45, remote_player, false, false, 1);
+    remote_view.sprinting = false;
+    remote_view.sliding = true;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 46, remote_player, false, false, 1);
+    CHECK(count_remote("neon/equip") == 1);
+    CHECK(count_remote("neon/bar-1") == 1);
+    CHECK(count_remote("neon/bar-2") == 1);
+    CHECK(count_remote("neon/sprint-") == 1);
+    CHECK(count_remote("neon/jump-") == 1);
+    CHECK(count_remote("neon/air-") == 1);
+    CHECK(count_remote("neon/land-") == 1);
+    CHECK(count_remote("neon/slide-") >= 4);
+    if (have_upstream()) {
+        CHECK(played_remote("neon/sprint-") == 1);
+        CHECK(played_remote("neon/jump-") == 1);
+        CHECK(played_remote("neon/land-") == 1);
+    }
+
+    // Beyond the 52.5 m movement range, remote cues are requested but muted before mixer playback.
+    const auto played_before = played_remote("neon/jump-");
+    remote_view.sliding = false;
+    remote_player.position = {0, 0, -60};
+    remote_player.grounded = false;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 47, remote_player, false, false, 1);
+    CHECK(count_remote("neon/jump-") == 2);
+    CHECK(played_remote("neon/jump-") == played_before);
+}
+
+TEST_CASE("Ability audio follows live drill ticks")
+{
+    DrillFile file;
+    file.doc.rules.duration = 4;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -.5, 0};
+    floor.size = {80, 1, 80};
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    const test::DrillResources resources;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.agent = AgentId::neon});
+    aimval::DrillAudio audio(test::root, false);
+    for (unsigned t = 1; t <= 110; ++t) {
+        DrillInput input;
+        input.ability3 = t == 1;
+        input.movement.forward = t >= 2;
+        input.alternate = t == 100;
+        round.step(input);
+        audio.step(round, input.alternate);
+        const auto get = [&](const char* name) {
+            const auto it = audio.ability_requested.find(std::string("aim-audio/neon/") + name + ".wav");
+            return it == audio.ability_requested.end() ? 0u : it->second;
+        };
+        CHECK(get("equip") == 1);
+        CHECK(get("bar-1") == (t >= 78 ? 1 : 0));
+        CHECK(get("bar-2") == (t >= 78 ? 1 : 0));
+        CHECK(get("slide-1") == (t >= 100 ? 1 : 0));
+        CHECK(get("slide-whoosh-1") == (t >= 100 ? 1 : 0));
+        CHECK(get("slide-concrete-1") == (t >= 100 ? 1 : 0));
+        CHECK(get("slide-skid-1") == (t >= 100 ? 1 : 0));
+    }
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::step)] == 0);
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::land)] == 0);
+    unsigned neon_steps = 0;
+    for (const auto& [path, n] : audio.ability_requested) {
+        if (path.starts_with("aim-audio/neon/run-") || path.starts_with("aim-audio/neon/sprint-"))
+            neon_steps += n;
+    }
+    CHECK(neon_steps > 0);
+    if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Jett audio follows live drill events and shots")
+{
+    DrillFile file;
+    file.doc.rules.duration = 4;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -.5, 0};
+    floor.size = {80, 1, 80};
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    const test::DrillResources resources;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.agent = AgentId::jett});
+    aimval::DrillAudio audio(test::root, false);
+    for (unsigned t = 1; t <= 340; ++t) {
+        DrillInput input;
+        input.ultimate = t == 1;
+        input.ability3 = t == 1 || t == 130;
+        input.ability2 = t == 320;
+        input.fire = t >= 170 && t < 200;
+        input.alternate = t == 250;
+        const auto before = audio.ability_requested;
+        const auto old_shots = round.result().shots;
+        round.step(input);
+        audio.step(round, input.alternate);
+        const auto changed = [&](const char* name) {
+            const auto path = std::string("aim-audio/jett/") + name + ".wav";
+            const auto get = [&](const auto& counts) {
+                const auto it = counts.find(path);
+                return it == counts.end() ? 0u : it->second;
+            };
+            return get(audio.ability_requested) - get(before);
+        };
+        const auto event = [&](AbilityEventType type, AbilitySlot slot, std::string_view reason = {}) {
+            return std::ranges::any_of(round.ability_events(), [&](const auto& item) {
+                return item.type == type && item.slot == slot && item.reason == reason;
+            });
+        };
+        CHECK(changed("prime") == event(AbilityEventType::accepted, AbilitySlot::e));
+        CHECK(changed("dash") == event(AbilityEventType::start, AbilitySlot::e, "dash"));
+        CHECK(changed("updraft") == event(AbilityEventType::accepted, AbilitySlot::q));
+        CHECK(changed("equip") == event(AbilityEventType::swap, AbilitySlot::x, "equip"));
+        CHECK(changed("throw") == (round.result().shots > old_shots));
+        CHECK(changed("burst-last") == (round.result().shots > old_shots && input.alternate));
+    }
+    CHECK(audio.ability_requested["aim-audio/jett/prime.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/dash.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/updraft.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/equip.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/equip-dash.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/burst-last.wav"] == 1);
 }
 
 TEST_CASE("Audio bank references decode fully without a playback device")
@@ -528,5 +879,129 @@ TEST_CASE("Audio bank plays Warden and Bandit fire variants offline")
         std::array<float, 4096> samples{};
         REQUIRE(mixer.render(samples));
         CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .01f; }));
+    }
+}
+
+TEST_CASE("Naru Kami melee audio selects melee-naru-kami pack and kunai variants by event form")
+{
+    using av::audio::Bank;
+    using av::melee::NaruForm;
+
+    for (const char* skin : {"naru-kami", "naru-kami-purple", "naru-kami-white", "naru-kami-black"}) {
+        CHECK(Bank::melee_pack(skin) == "melee-naru-kami");
+    }
+    CHECK(Bank::melee_pack("default") == "melee-tactical");
+    CHECK(Bank::melee_pack("kuronami") == "melee-kuronami");
+    CHECK(Bank::melee_pack("vct-2026-sigil-green") == "melee-vct-2026");
+
+    // Katana form vs Kunai form vs Transform picks per app/fan-audio.js:56-60.
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, true, false, 0, NaruForm::katana, 4) ==
+          "inspect");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, true, false, 0, NaruForm::kunai, 4) ==
+          "kunaiInspect");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, true, 0, NaruForm::katana, 4) ==
+          "heavy");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, true, 0, NaruForm::kunai, 4) ==
+          "kunaiHeavy");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 3, NaruForm::katana, 4) ==
+          "attack4");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 0, NaruForm::kunai, 4) ==
+          "kunaiAttack1");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 2, NaruForm::kunai, 4) ==
+          "kunaiAttack3");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 3, NaruForm::kunai, 4) ==
+          "kunaiAttack1");
+    CHECK(Bank::melee_action_name("melee-naru-kami", true, true, false, 0, NaruForm::kunai, 4) ==
+          "toKunai");
+    CHECK(Bank::melee_action_name("melee-naru-kami", true, true, false, 0, NaruForm::katana, 4) ==
+          "toKatana");
+
+    const Bank bank(test::root);
+    const auto have_naru_audio = bank.resolve("media/melee-naru-kami/equip.wav").has_value();
+
+    aimval::DrillAudio audio(test::root, false);
+    audio.preload("melee", "naru-kami-white");
+    audio.mixer.volume(1);
+
+    WeaponDefinition melee_def;
+    melee_def.id = "melee";
+    melee_def.canFire = false;
+    melee_def.runSpeed = 6.75;
+    PlayerState player;
+    player.grounded = true;
+    MovementPose pose;
+    pose.eye = {0, 1.6, 0};
+    WeaponState state;
+
+    // Equip plays media/melee-naru-kami/equip.wav.
+    state.tick = 1;
+    audio.step(player, pose, melee_def, state, 0, false, 1);
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::equip)] == 1);
+    if (have_naru_audio) {
+        CHECK(audio.played[static_cast<unsigned>(av::audio::Cue::equip)] == 1);
+    }
+
+    auto step_melee = [&](std::int64_t tick, bool transform, bool inspect, bool heavy,
+                          unsigned combo, NaruForm form, NaruForm from = NaruForm::katana) {
+        state.tick = tick;
+        state.melee.tick = tick;
+        state.melee.transform = transform;
+        state.melee.inspect = inspect;
+        state.melee.heavy = heavy;
+        state.melee.combo = combo;
+        state.melee.form = form;
+        state.melee.from = from;
+        audio.step(player, pose, melee_def, state, 0, false, 1);
+        // Stepping the same tick again must not retrigger.
+        audio.step(player, pose, melee_def, state, 0, false, 1);
+    };
+
+    step_melee(10, false, true, false, 0, NaruForm::katana);
+    step_melee(20, false, false, false, 0, NaruForm::katana);
+    step_melee(30, false, false, false, 3, NaruForm::katana);
+    step_melee(40, false, false, true, 0, NaruForm::katana);
+    step_melee(50, true, true, false, 0, NaruForm::kunai, NaruForm::katana);
+    step_melee(60, false, true, false, 0, NaruForm::kunai);
+    step_melee(70, false, false, false, 0, NaruForm::kunai);
+    step_melee(80, false, false, false, 2, NaruForm::kunai);
+    step_melee(90, false, false, true, 0, NaruForm::kunai);
+    step_melee(100, true, true, false, 0, NaruForm::katana, NaruForm::kunai);
+
+    // Stale event (>= 0.15 s old) is suppressed.
+    state.tick = 200;
+    state.melee.tick = 170;
+    state.melee.transform = false;
+    state.melee.inspect = true;
+    state.melee.form = NaruForm::kunai;
+    audio.step(player, pose, melee_def, state, 0, false, 1);
+
+    const std::array expected_clips{
+        "media/melee-naru-kami/inspect.wav",
+        "media/melee-naru-kami/attack1.wav",
+        "media/melee-naru-kami/attack4.wav",
+        "media/melee-naru-kami/heavy.wav",
+        "media/melee-naru-kami/toKunai.wav",
+        "media/melee-naru-kami/kunaiInspect.wav",
+        "media/melee-naru-kami/kunaiAttack1.wav",
+        "media/melee-naru-kami/kunaiAttack3.wav",
+        "media/melee-naru-kami/kunaiHeavy.wav",
+        "media/melee-naru-kami/toKatana.wav",
+    };
+    for (const char* clip : expected_clips) {
+        CAPTURE(clip);
+        CHECK(audio.melee_requested[clip] == 1);
+    }
+    CHECK(audio.melee_requested.size() == expected_clips.size());
+
+    if (have_naru_audio) {
+        CHECK(audio.melee_played == audio.melee_requested);
+        for (const char* clip : expected_clips) {
+            const auto path = bank.resolve(clip);
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+        std::vector<float> samples(av::audio::Mixer::sample_rate * av::audio::Mixer::channels / 2);
+        REQUIRE(audio.mixer.render(samples));
+        CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .005f; }));
     }
 }

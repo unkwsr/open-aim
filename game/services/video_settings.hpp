@@ -13,6 +13,9 @@ inline constexpr std::string_view map_textures_key{"aim-map-textures-v1"};
 inline constexpr std::string_view map_culling_key{"aim-map-culling-v1"};
 inline constexpr std::string_view bot_ragdoll_key{"aim-bot-ragdoll-v1"};
 inline constexpr std::string_view potato_key{"aim-potato-v1"};
+// openVaim 1.5.0 smooth-aim-setting-v1 (app/video-settings.js:114-122). Off by
+// default; threaded-game-bridge.mjs applies it also mid-round.
+inline constexpr std::string_view smooth_aim_key{"aim-smooth-aim-v1"};
 
 struct VideoSplitSettings {
     // aim-map-lamps-v1, all (default) | few. Few means 2 point lamps and no spots.

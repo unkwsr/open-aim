@@ -214,7 +214,8 @@ Options parse(int argc, wchar_t** argv)
             menu_screen_name = std::wstring(value);
             if (value == L"drills" || value == L"lobby") {
                 result.menu_capture = Screen::drills;
-            } else if (value == L"lobby-picker" || value == L"lobby-stats") {
+            } else if (value == L"lobby-picker" || value == L"lobby-stats" ||
+                       value == L"playlists" || value == L"playlist-edit") {
                 result.menu_capture = Screen::drills;
                 result.rml_ui = true;
             } else if (value == L"settings" || value == L"sens" || value == L"sensitivity" ||
@@ -241,6 +242,9 @@ Options parse(int argc, wchar_t** argv)
                 result.rml_ui = true;
             } else if (value == L"results") {
                 result.menu_capture = Screen::results;
+            } else if (value == L"playlist-result") {
+                result.menu_capture = Screen::results;
+                result.rml_ui = true;
             } else if (value == L"loading") {
                 result.menu_capture = Screen::loading;
                 result.rml_ui = true;
@@ -354,7 +358,13 @@ Options parse(int argc, wchar_t** argv)
             *result.viewmodel_state != L"fire" && *result.viewmodel_state != L"reload") {
             throw std::runtime_error("Solo Duel --state must be idle, fire or reload");
         }
-        if (*result.viewmodel_state == L"fire") {
+        if (*result.viewmodel_state == L"fire" || *result.viewmodel_state == L"fire2" ||
+            *result.viewmodel_state == L"heavy") {
+            result.weapon_view.melee_combo = *result.viewmodel_state == L"fire2" ? 1 : 0;
+            result.weapon_view.melee_heavy = *result.viewmodel_state == L"heavy";
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = 1.f / 30.f;
+            }
             result.weapon_view.fire_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : 1.f / 30;
         } else if (*result.viewmodel_state == L"walk") {
@@ -386,10 +396,45 @@ Options parse(int argc, wchar_t** argv)
         } else if (*result.viewmodel_state == L"inspect") {
             result.weapon_view.inspect_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : 1.5f;
+        } else if (*result.viewmodel_state == L"kunai") {
+            result.weapon_view.melee_kunai = true;
+        } else if (*result.viewmodel_state == L"kunai-fire") {
+            result.weapon_view.melee_kunai = true;
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = 1.f / 30.f;
+            }
+            result.weapon_view.fire_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : 1.f / 30.f;
+        } else if (*result.viewmodel_state == L"kunai-heavy") {
+            result.weapon_view.melee_kunai = true;
+            result.weapon_view.melee_heavy = true;
+            if (!view_seconds_set) {
+                result.weapon_view.seconds = 1.f / 30.f;
+            }
+            result.weapon_view.fire_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : 1.f / 30.f;
+        } else if (*result.viewmodel_state == L"kunai-inspect") {
+            result.weapon_view.melee_kunai = true;
+            result.weapon_view.inspect_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : .5f;
+        } else if (*result.viewmodel_state == L"to-kunai") {
+            result.weapon_view.melee_transform = true;
+            result.weapon_view.melee_from_kunai = false;
+            result.weapon_view.melee_kunai = true;
+            result.weapon_view.inspect_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : 1.5f;
+        } else if (*result.viewmodel_state == L"to-katana") {
+            result.weapon_view.melee_transform = true;
+            result.weapon_view.melee_from_kunai = true;
+            result.weapon_view.melee_kunai = false;
+            result.weapon_view.inspect_seconds = view_seconds_set
+                ? static_cast<float>(result.weapon_view.seconds) : 1.0f;
         } else if (*result.viewmodel_state == L"ads") {
             result.weapon_view.ads = 1;
         } else if (*result.viewmodel_state != L"idle") {
-            throw std::runtime_error("--state must be idle, walk, run, jump, fire, reload, equip, inspect or ads");
+            throw std::runtime_error(
+                "--state must be idle, walk, run, jump, fire, fire2, heavy, reload, equip, "
+                "inspect, kunai, kunai-fire, kunai-heavy, kunai-inspect, to-kunai, to-katana or ads");
         }
     }
     if (!result.viewmodel.empty() && (result.map_mode == MapMode::bench ||
@@ -496,7 +541,9 @@ Options parse(int argc, wchar_t** argv)
     Menus::configure_duel_panel(result.online.lobby,
         result.menu_capture == Screen::drills && !result.online.lobby.empty(), menu_size);
     Menus::configure_lobby_capture(
-        (menu_screen_name == L"lobby-picker" || menu_screen_name == L"lobby-stats")
+        (menu_screen_name == L"lobby-picker" || menu_screen_name == L"lobby-stats" ||
+         menu_screen_name == L"playlists" || menu_screen_name == L"playlist-edit" ||
+         menu_screen_name == L"playlist-result")
             ? std::string(menu_screen_name.begin(), menu_screen_name.end())
             : std::string{});
     Menus::configure_combat_report_fixture(result.menu_capture == Screen::combat_report);

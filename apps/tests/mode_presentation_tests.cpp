@@ -25,6 +25,26 @@
 #include <set>
 #include <thread>
 
+TEST_CASE("Wave HUD shows current group and countdown")
+{
+    av::sim::DrillWaves waves;
+    waves.wave = 2; waves.waves = 3; waves.group = 2; waves.groups = 2;
+    waves.play = 1; waves.plays = 2; waves.next = 0.5; waves.first = false;
+    auto text = aimval::wave_hud_text(waves);
+    CHECK(text.label == "Next group in 0.5 s");
+    CHECK(text.value == "2/2");
+    CHECK(text.sub == "Wave 2/3");
+    waves.phase = av::sim::DrillWaves::Phase::live;
+    text = aimval::wave_hud_text(waves);
+    CHECK(text.label == "Wave");
+    CHECK(text.value == "2/3");
+    CHECK(text.sub == "Group 2/2   Play 1/2");
+    waves.phase = av::sim::DrillWaves::Phase::done;
+    text = aimval::wave_hud_text(waves);
+    CHECK(text.label == "All waves");
+    CHECK(text.value == "Cleared");
+}
+
 namespace {
 
 using namespace aimval;
@@ -66,7 +86,8 @@ struct SnapshotFeed {
     std::uint64_t id = 1, sequence = 1, events_sent = 0;
     std::array<char, av::net::maxDatagram> buffer{};
 
-    explicit SnapshotFeed(std::string mode = "duels", std::string_view weapon = "vandal")
+    explicit SnapshotFeed(std::string mode = "duels", std::string_view weapon = "vandal",
+                          std::shared_ptr<av::net::MovementMap> terrain = {})
     {
         using namespace av::net;
         server.bind(0, true);
@@ -74,7 +95,8 @@ struct SnapshotFeed {
         const auto address = UdpSocket::resolve("127.0.0.1", server.port());
         session = std::make_unique<OnlineSession>(
             RoomConnection{"TEST23", "ascent", std::move(mode), std::string(weapon), token,
-                           address, std::make_shared<MovementMap>()}, root);
+                           address, terrain ? std::move(terrain) : std::make_shared<MovementMap>()},
+            root);
         player.binds = av::read_json(root / "data/input/default-binds.json");
         settings.yaw_per_count = .01;
         settings.pitch_limit = 89;
@@ -114,24 +136,28 @@ struct SnapshotFeed {
         return {};
     }
 
-    void step(double elapsed = 0)
+    void step(double elapsed = 0, DrillAudio* audio = nullptr)
     {
-        session->step({}, player, settings, elapsed, {}, true);
+        session->step({}, player, settings, elapsed, {}, true, audio);
     }
 
     av::net::RoomEvent event(av::net::EventPayload payload, av::net::Tick tick,
                              std::uint32_t generation)
     {
-        return {++events_sent, tick, 0, generation, std::move(payload)};
+        const bool transient = std::holds_alternative<av::net::ShotEvent>(payload) ||
+            std::holds_alternative<av::net::FoleyEvent>(payload);
+        return {++events_sent, tick, transient ? tick + av::net::effectLifetime : 0, generation,
+                std::move(payload)};
     }
 
-    void send(av::net::Snapshot snapshot, std::vector<av::net::RoomEvent> events = {})
+    void send(av::net::Snapshot snapshot, std::vector<av::net::RoomEvent> events = {},
+              DrillAudio* audio = nullptr)
     {
         using namespace av::net;
         const auto through = events.empty() ? events_sent : events.front().id - 1;
         const auto payload = encode_snapshot(snapshot, 0, {}, through, events);
         REQUIRE(server.send(peer, seal(Kind::snapshot, {id, ++sequence, 0}, payload, key)));
-        step(0);
+        step(0, audio);
         REQUIRE(session->client().latest().tick == snapshot.tick);
     }
 
@@ -1056,6 +1082,171 @@ TEST_CASE("D9 both Duel clients route positioned audio over loopback")
     CHECK(local(audio_first, Cue::kill) == 1);
     CHECK(local(audio_first, Cue::win) == 1);
     CHECK(local(audio_second, Cue::loss) == 1);
+}
+
+TEST_CASE("OnlineSession plays local and remote ability cues and foley from replicated state")
+{
+    using namespace av::net;
+    const std::array floor{
+        Triangle{{{-20, 0, -20}, {20, 0, 20}, {20, 0, -20}}},
+        Triangle{{{-20, 0, -20}, {-20, 0, 20}, {20, 0, 20}}}};
+    auto terrain = std::make_shared<MovementMap>(
+        MovementMap{CollisionWorld(floor), {}, ProjectileWorld{}});
+    SnapshotFeed feed("duels", "vandal", std::move(terrain));
+    DrillAudio audio(feed.root, false);
+    auto snap = feed.duel(1, DuelPhase::fight, false);
+    snap.players[0].movement.position = {0, 0, 0};
+    snap.players[0].movement.grounded = true;
+    snap.players[1].movement.position = {0, 0, -6};
+    snap.players[1].movement.grounded = true;
+    feed.send(snap, {}, &audio);
+
+    const auto total_req = [&](std::string_view prefix) {
+        unsigned total = 0;
+        for (const auto& [path, n] : audio.ability_requested)
+            if (path.starts_with(std::string("aim-audio/") + std::string(prefix))) total += n;
+        return total;
+    };
+    const auto remote_req = [&](std::string_view prefix) {
+        unsigned total = 0;
+        for (const auto& [path, n] : audio.remote_ability_requested)
+            if (path.starts_with(std::string("aim-audio/") + std::string(prefix))) total += n;
+        return total;
+    };
+    const auto local_req = [&](std::string_view prefix) {
+        return total_req(prefix) - remote_req(prefix);
+    };
+
+    // Local seat (0): Jett Tailwind prime/dash, Updraft, Blade Storm equip/throw/burst.
+    OnlineSession::ReplicatedAbilityState local_jett;
+    local_jett.state.enabled = true;
+    local_jett.state.agent = AgentId::jett;
+    local_jett.events = {
+        {AbilityEventType::accepted, AbilitySlot::e},
+        {AbilityEventType::start, AbilitySlot::e, 0, "dash"},
+        {AbilityEventType::accepted, AbilitySlot::q},
+        {AbilityEventType::swap, AbilitySlot::x, 0, "equip"},
+    };
+    local_jett.state.bladestormActive = true;
+    local_jett.shot = true;
+    local_jett.alternate = true;
+    local_jett.pellets = 3;
+    feed.session->set_replicated_ability(0, local_jett);
+    feed.step(tick_seconds, &audio);
+    CHECK(local_req("jett/prime") == 1);
+    CHECK(local_req("jett/dash") == 1);
+    CHECK(local_req("jett/updraft") == 1);
+    CHECK(local_req("jett/equip") == 1);
+    CHECK(local_req("jett/throw") == 1);
+    CHECK(local_req("jett/burst-3") == 1);
+    CHECK(local_req("jett/burst-last") == 1);
+
+    // Local seat (0): Neon High Gear equip, sprint bar loop, slide and step clock foley.
+    OnlineSession::ReplicatedAbilityState local_neon;
+    local_neon.state.enabled = local_neon.state.highGear = true;
+    local_neon.state.agent = AgentId::neon;
+    local_neon.events = {{AbilityEventType::start, AbilitySlot::e, 0, "high-gear"}};
+    local_neon.view.sprinting = true;
+    feed.session->set_replicated_ability(0, local_neon);
+    const auto forward_key = feed.player.binds.at("moveForward").at(0).get<unsigned>();
+    av::InputSample move;
+    move.edges.push_back({forward_key, true, 0});
+    feed.session->step(move, feed.player, feed.settings, tick_seconds, {}, true, &audio);
+    const auto base_step_cues = audio.requested[unsigned(Cue::step)] -
+        audio.remote_requested[unsigned(Cue::step)];
+    for (int i = 0; i < 70; ++i) feed.step(tick_seconds, &audio);
+    CHECK(local_req("neon/equip") == 1);
+    CHECK(local_req("neon/bar-1") == 1);
+    CHECK(local_req("neon/bar-2") == 1);
+    CHECK(local_req("neon/sprint-") >= 1);
+    CHECK(audio.requested[unsigned(Cue::step)] - audio.remote_requested[unsigned(Cue::step)] ==
+          base_step_cues);
+    local_neon.events.clear();
+    local_neon.view.sprinting = false;
+    local_neon.view.sliding = true;
+    feed.session->set_replicated_ability(0, local_neon);
+    feed.step(tick_seconds, &audio);
+    CHECK(local_req("neon/slide-") >= 4);
+
+    // Remote seat (1): Jett + Neon ability cues and movement foley from replicated snapshots.
+    OnlineSession::ReplicatedAbilityState remote_jett;
+    remote_jett.state.enabled = true;
+    remote_jett.state.agent = AgentId::jett;
+    remote_jett.events = {
+        {AbilityEventType::accepted, AbilitySlot::e},
+        {AbilityEventType::start, AbilitySlot::e, 0, "dash"},
+        {AbilityEventType::accepted, AbilitySlot::q},
+        {AbilityEventType::swap, AbilitySlot::x, 0, "equip"},
+    };
+    remote_jett.state.bladestormActive = true;
+    remote_jett.shot = true;
+    feed.session->set_replicated_ability(1, remote_jett);
+    snap.tick = 2;
+    feed.send(snap, {}, &audio);
+    CHECK(remote_req("jett/prime") == 1);
+    CHECK(remote_req("jett/dash") == 1);
+    CHECK(remote_req("jett/updraft") == 1);
+    CHECK(remote_req("jett/equip") == 1);
+    CHECK(remote_req("jett/throw") == 1);
+
+    OnlineSession::ReplicatedAbilityState remote_neon;
+    remote_neon.state.enabled = remote_neon.state.highGear = true;
+    remote_neon.state.agent = AgentId::neon;
+    remote_neon.events = {{AbilityEventType::start, AbilitySlot::e, 0, "high-gear"}};
+    feed.session->set_replicated_ability(1, remote_neon);
+    snap.players[1].movement.velocity = {5.4, 0, 0};
+    snap.tick = 3;
+    feed.send(snap, {}, &audio);
+    for (int i = 0; i < 40; ++i) {
+        ++snap.tick;
+        feed.send(snap, {}, &audio);
+    }
+    // Ordinary footstep FoleyEvent is suppressed while Neon High Gear foley owns footsteps.
+    ++snap.tick;
+    feed.send(snap, {feed.event(FoleyEvent{1, FoleyCue::footstep, {0, 0, -6}}, snap.tick,
+                                snap.generation)}, &audio);
+    CHECK(audio.remote_requested[unsigned(Cue::step)] == 0);
+    // Reload FoleyEvent still passes through.
+    ++snap.tick;
+    feed.send(snap, {feed.event(FoleyEvent{1, FoleyCue::reload, {0, 0, -6}}, snap.tick,
+                                snap.generation)}, &audio);
+    CHECK(audio.remote_requested[unsigned(Cue::reload)] == 1);
+
+    remote_neon.events.clear();
+    remote_neon.view.sprinting = true;
+    feed.session->set_replicated_ability(1, remote_neon);
+    for (int i = 0; i < 40; ++i) {
+        ++snap.tick;
+        feed.send(snap, {}, &audio);
+    }
+    snap.players[1].movement.grounded = false;
+    ++snap.tick;
+    feed.send(snap, {}, &audio);
+    snap.players[1].movement.grounded = true;
+    ++snap.tick;
+    feed.send(snap, {}, &audio);
+    remote_neon.view.sprinting = false;
+    remote_neon.view.sliding = true;
+    feed.session->set_replicated_ability(1, remote_neon);
+    ++snap.tick;
+    feed.send(snap, {}, &audio);
+    CHECK(remote_req("neon/equip") == 1);
+    CHECK(remote_req("neon/bar-1") == 1);
+    CHECK(remote_req("neon/bar-2") == 1);
+    CHECK(remote_req("neon/run-") >= 1);
+    CHECK(remote_req("neon/sprint-") >= 1);
+    CHECK(remote_req("neon/jump-") == 1);
+    CHECK(remote_req("neon/air-") == 1);
+    CHECK(remote_req("neon/land-") == 1);
+    CHECK(remote_req("neon/slide-") >= 4);
+
+    // Dead remote player emits no new ability cues.
+    const auto before_death = remote_req("neon/jump-");
+    snap.players[1].weapon.health = 0;
+    snap.players[1].movement.grounded = false;
+    ++snap.tick;
+    feed.send(snap, {}, &audio);
+    CHECK(remote_req("neon/jump-") == before_death);
 }
 
 TEST_CASE("D9 Duel announcer maps official lines and stays silent where no line fits")

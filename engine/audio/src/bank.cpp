@@ -1,4 +1,5 @@
 #include "av/audio/bank.hpp"
+#include "av/audio/ability_cues.hpp"
 #include "av/core/json.hpp"
 
 #include <algorithm>
@@ -75,6 +76,25 @@ constexpr std::array footsteps{
 constexpr auto landing = "media/land-01.Bwh2_heJ.ogg";
 // Upstream app/site/aim-audio/grid-targets.mjs:1-27 @ f74986c.
 constexpr auto grid_hit = "aim-audio/grid-targets/01-saya-spawn.ogg";
+
+// port: app/fan-audio.js:14-18,22,55-60 @91eb5be
+constexpr float melee_ext_gain = .8f;
+constexpr std::array naru_kami_audio_files{
+    "media/melee-naru-kami/equip.wav",
+    "media/melee-naru-kami/inspect.wav",
+    "media/melee-naru-kami/heavy.wav",
+    "media/melee-naru-kami/attack1.wav",
+    "media/melee-naru-kami/attack2.wav",
+    "media/melee-naru-kami/attack3.wav",
+    "media/melee-naru-kami/attack4.wav",
+    "media/melee-naru-kami/toKunai.wav",
+    "media/melee-naru-kami/toKatana.wav",
+    "media/melee-naru-kami/kunaiInspect.wav",
+    "media/melee-naru-kami/kunaiAttack1.wav",
+    "media/melee-naru-kami/kunaiAttack2.wav",
+    "media/melee-naru-kami/kunaiAttack3.wav",
+    "media/melee-naru-kami/kunaiHeavy.wav",
+};
 
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
              std::string_view skin_id)
@@ -510,6 +530,7 @@ std::optional<std::filesystem::path> Bank::resolve(const std::string& path) cons
 std::vector<std::string> Bank::references() const
 {
     std::set<std::string> refs(base_fire.begin(), base_fire.end());
+    for (const auto& path : ability_references()) refs.insert(path);
     refs.insert({vandal_fallback, guardian_reload, headhunter_equip, landing, grid_hit});
     for (const auto& clip : extra_clips_) {
         if (!clip.path.empty()) refs.insert(clip.path);
@@ -521,6 +542,7 @@ std::vector<std::string> Bank::references() const
     refs.insert(warden_fire.begin(), warden_fire.end());
     refs.insert(bandit_fire.begin(), bandit_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
+    refs.insert(naru_kami_audio_files.begin(), naru_kami_audio_files.end());
     std::vector<Skin> all(std::begin(skins), std::end(skins));
     for (const auto& skin : local_skins_) {
         all.push_back({skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
@@ -586,8 +608,118 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
             (void)play(mixer, cue, weapon, skin, static_cast<unsigned>(i + 1), {}, {}, true, true);
         }
     }
+    if (weapon == "melee" || weapon == "knife") {
+        if (const auto pack = melee_pack(skin); pack == "melee-naru-kami") {
+            for (const std::string_view file : naru_kami_audio_files) {
+                if (file.ends_with(".wav")) {
+                    if (const auto path = resolve(std::string(file))) {
+                        (void)mixer.preload(*path);
+                    }
+                }
+            }
+        }
+    }
     rotation_ = rotation;
     random_ = random;
+}
+
+std::string Bank::melee_pack(std::string_view skin)
+{
+    // port: app/fan-audio.js:19-30 @91eb5be
+    if (skin.empty() || skin == "default" || skin == "melee") {
+        return "melee-tactical";
+    }
+    if (skin == "prime-axe" || skin == "soulstrife" || skin == "kuronami") {
+        return "melee-" + std::string(skin);
+    }
+    if (av::melee::is_naru_kami(skin)) {
+        return "melee-naru-kami";
+    }
+    if (skin.starts_with("prime-kunai")) {
+        return "melee-prime-kunai";
+    }
+    if (skin == "xenohunter-knife") {
+        return "melee-xenohunter";
+    }
+    if (skin == "champions-2024-blade") {
+        return "melee-champions-2024";
+    }
+    if (skin == "damascus-karambit" || skin == "champions-2021-karambit-mvp") {
+        return "melee-champions-2021";
+    }
+    if (skin.starts_with("vct-2025-karambit-")) {
+        return "melee-vct-2025";
+    }
+    if (skin.starts_with("vct-2026-sigil-")) {
+        return "melee-vct-2026";
+    }
+    return {};
+}
+
+unsigned Bank::melee_attack_count(std::string_view pack) const
+{
+    if (pack.empty()) {
+        return 0;
+    }
+    unsigned count = 0;
+    while (count < 16) {
+        const auto path = "media/" + std::string(pack) + "/attack" + std::to_string(count + 1) + ".wav";
+        if (!resolve(path)) {
+            break;
+        }
+        ++count;
+    }
+    return count;
+}
+
+std::string Bank::melee_action_name(std::string_view pack, bool transform, bool inspect,
+                                    bool heavy, unsigned combo, av::melee::NaruForm form,
+                                    unsigned attack_count)
+{
+    // port: app/fan-audio.js:56-60 @91eb5be
+    const bool kunai = pack == "melee-naru-kami" && form == av::melee::NaruForm::kunai;
+    if (transform) {
+        return form == av::melee::NaruForm::kunai ? "toKunai" : "toKatana";
+    }
+    if (inspect) {
+        return kunai ? "kunaiInspect" : "inspect";
+    }
+    if (heavy) {
+        return kunai ? "kunaiHeavy" : "heavy";
+    }
+    if (kunai) {
+        return "kunaiAttack" + std::to_string(combo % 3 + 1);
+    }
+    const unsigned n = std::max(1u, attack_count);
+    return "attack" + std::to_string(combo % n + 1);
+}
+
+bool Bank::play_melee(Mixer& mixer, std::string_view skin, bool transform, bool inspect,
+                      bool heavy, unsigned combo, av::melee::NaruForm form,
+                      bool preload, std::string* selected_clip)
+{
+    const auto pack = melee_pack(skin);
+    if (pack.empty()) {
+        return false;
+    }
+    const auto action = melee_action_name(
+        pack, transform, inspect, heavy, combo, form, melee_attack_count(pack));
+    const auto relative = "media/" + pack + "/" + action + ".wav";
+    if (selected_clip) {
+        *selected_clip = relative;
+    }
+    const auto [entry, inserted] = resolved_.try_emplace(relative);
+    if (inserted) {
+        entry->second = resolve(relative);
+    }
+    if (!entry->second) {
+        return false;
+    }
+    if (preload) {
+        return mixer.preload(*entry->second);
+    }
+    mixer.stop(VoiceGroup::action);
+    return mixer.play(*entry->second, melee_ext_gain, 1.f, {}, VoiceGroup::action);
 }
 
 SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool occluded,
@@ -739,6 +871,12 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         // A registry skin that ships action sounds plays them before the built in weapon cases.
         if (local && !local->equip.empty()) {
             if (emit(local->equip[rotation_++ % local->equip.size()])) {
+                return true;
+            }
+        }
+        if (weapon == "melee" || weapon == "knife") {
+            if (const auto pack = melee_pack(skin); !pack.empty() &&
+                emit({"media/" + pack + "/equip.wav", melee_ext_gain})) {
                 return true;
             }
         }

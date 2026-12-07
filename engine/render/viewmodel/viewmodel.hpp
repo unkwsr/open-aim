@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/render/static_map.hpp"
+#include "naru_kami_fx.hpp"
 
 #include <array>
 #include <cstdint>
@@ -23,6 +24,11 @@ struct ViewmodelInput {
     float moving{};
     float ads{};
     float fire_seconds{-1};
+    unsigned melee_combo{};
+    bool melee_heavy{};
+    bool melee_kunai{};
+    bool melee_transform{};
+    bool melee_from_kunai{};
     float fire_burst_span{}; // Time between the first and latest shot in the burst.
     float fire_interval_seconds{};
     unsigned fire_burst_index{};
@@ -70,6 +76,7 @@ public:
 
     void prepare(const ViewmodelInput& input);
     [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;
+    [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
 

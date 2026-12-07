@@ -22,7 +22,7 @@ IDs match [parity.json](parity/parity.json). M and F milestones refer to that in
 | `bot-cross` Crossing targets | Shared | Shared | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
 | `bot-strafe` Strafing targets | Shared | Shared | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
 | `bot-replay` Scripted Copycat actors | Shared | Shared | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
-| `bot-creator-kinds` Holder, peeker, runner, rusher, Dot, triggers and wave controller | Missing (M7.3, waves) | Missing (M7.3, waves) | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
+| `bot-creator-kinds` Holder, peeker, runner, rusher, Dot, triggers and wave controller | Shared | Shared | N/A (no drill targets) | N/A (no drill targets) | N/A (no drill targets) |
 | `bot-visibility` Actor occlusion | Shared | Shared | Shared | Shared | Shared |
 | `bot-models` Third-person models and enemy outlines | Shared | Shared | Shared | Shared | Shared |
 | `map-render` Map rendering | Shared | Shared | Shared | Shared | Shared |

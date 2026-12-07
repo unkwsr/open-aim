@@ -4,8 +4,12 @@
 
 #include <glm/gtc/quaternion.hpp>
 #include <limits>
+#include <nlohmann/json_fwd.hpp>
 
 namespace av::sim {
+
+struct TerrainArt;
+struct DrillMapWorlds;
 
 enum class ShotSurface : std::uint8_t {
     ignored, free, glass, dirt, wood, concrete, metal, impenetrable,
@@ -14,6 +18,7 @@ enum class ShotSurface : std::uint8_t {
 struct ProjectileTriangle {
     Triangle vertices;
     ShotSurface surface;
+    bool isVolume = false;
 };
 
 struct SurfaceCrossing {
@@ -33,8 +38,16 @@ public:
     [[nodiscard]] std::size_t triangle_count() const { return triangles_.size(); }
     [[nodiscard]] std::vector<SurfaceCrossing> crossings(Vec3 origin, Vec3 direction,
                                                         double limit) const;
+    // Fast sight-line check matching upstream Fs(...) (OkAdunfX.js:39 at 91eb5be),
+    // skipping projectile volume triangles (sightSkip).
+    [[nodiscard]] bool sight_clear(Vec3 from, Vec3 to, double margin = 0.03) const;
 
 private:
+    friend DrillMapWorlds load_drill_map_worlds(
+        const std::filesystem::path&, std::span<const Triangle>,
+        std::span<const Triangle>, double);
+    static ProjectileWorld load_map(const std::filesystem::path& path, const nlohmann::json& map,
+                                    std::span<const Triangle> blocks, const TerrainArt* art);
     struct Node {
         Vec3 low, high;
         std::uint32_t first, last, right;

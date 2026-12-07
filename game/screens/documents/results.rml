@@ -27,5 +27,6 @@
             <button id="btn-leave" action="leave" class="es-control">Drills</button>
         </div>
     </div>
+    <div id="playlist-result" class="hidden"></div>
 </body>
 </rml>

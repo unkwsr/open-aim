@@ -3,12 +3,32 @@
 #include "av/sim/collision.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 #include <glm/geometric.hpp>
 
 namespace aimval {
+
+struct BotOrderAimHud {
+    bool shown{};
+    float x{};
+    float y{};
+    double delta_m{};
+    double dist_h{};
+};
+
+struct BotOrderHud {
+    bool ready{};
+    bool numbers_on{};
+    int total{};
+    int left{};
+    int next{};
+    std::optional<std::uint32_t> next_id;
+    BotOrderAimHud aim{};
+};
 
 struct HeightTick {
     float offset;
