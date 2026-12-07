@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "av/sim/collision.hpp"
+#include "av/sim/hitscan.hpp"
 
 #include <cmath>
 #include <numbers>
@@ -63,4 +64,26 @@ TEST_CASE("Capsule takes a step only when the lifted route advances")
     CHECK_FALSE(step.hitWall);
     CHECK(step.center.x == doctest::Approx(-0.22));
     CHECK(step.center.y > 1.1);
+}
+
+TEST_CASE("ProjectileWorld raycast_solid returns closest non-volume hit within limit")
+{
+    std::vector<ProjectileTriangle> tris;
+    // Volume triangle (sightSkip) at z = -1.
+    tris.push_back({Triangle{{glm::vec3{-2.f, 0.f, -1.f}, glm::vec3{2.f, 0.f, -1.f}, glm::vec3{0.f, 3.f, -1.f}}},
+                    ShotSurface::free, true});
+    // Far solid wall at z = -5.
+    tris.push_back({Triangle{{glm::vec3{-2.f, 0.f, -5.f}, glm::vec3{2.f, 0.f, -5.f}, glm::vec3{0.f, 3.f, -5.f}}},
+                    ShotSurface::concrete, false});
+    // Near solid wall at z = -3.
+    tris.push_back({Triangle{{glm::vec3{-2.f, 0.f, -3.f}, glm::vec3{2.f, 0.f, -3.f}, glm::vec3{0.f, 3.f, -3.f}}},
+                    ShotSurface::concrete, false});
+
+    const ProjectileWorld world(tris);
+    const auto hit = world.raycast_solid({0.0, 1.0, 0.0}, {0.0, 0.0, -1.0}, 10.0);
+    REQUIRE(hit.has_value());
+    CHECK(hit->distance == doctest::Approx(3.0));
+    CHECK(std::abs(hit->normal.z) == doctest::Approx(1.0));
+
+    CHECK_FALSE(world.raycast_solid({0.0, 1.0, 0.0}, {0.0, 0.0, -1.0}, 2.5).has_value());
 }

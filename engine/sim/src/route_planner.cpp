@@ -8,6 +8,7 @@
 #include <limits>
 #include <mutex>
 #include <numbers>
+#include <numeric>
 #include <queue>
 #include <unordered_map>
 
@@ -73,6 +74,84 @@ constexpr double kReplanCooldown = 0.5;       // Hy
 constexpr int kGridYieldInterval = 32;        // Hv in Vv(...)
 constexpr int kBeamYieldInterval = 64;        // fy in hy(...)
 constexpr auto kMinJobSlice = std::chrono::microseconds(250); // py = 0.25 ms in job.run()
+
+// Head-height wall line constants from Ey / _y (OkAdunfX.js:841) at 91eb5be.
+constexpr std::array<std::array<int, 2>, 4> kHeadLineDirs{{
+    {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+}}; // sa
+constexpr double kHeadWallOffset = 0.06;         // Ci
+constexpr double kHeadWallRayMax = 1.35;         // my
+constexpr double kHeadWallRayMin = 0.15;         // vy
+constexpr double kHeadWallMaxNy = 0.35;          // yy
+constexpr double kHeadWallMinFace = 0.3;         // gy
+const double kHeadWallCos8 = std::cos(8.0 * std::numbers::pi / 180.0); // Fi
+constexpr double kHeadWallPlaneTol = 0.05;       // Ii
+constexpr double kHeadWallClusterSpan = 2.0;     // Pr / Wo / xy
+constexpr double kHeadWallMaxDy = 0.25;          // zi
+constexpr double kHeadWallDirectGap = 0.75;      // wy
+constexpr double kHeadWallBridgeStep = 0.4;      // Li
+constexpr double kHeadWallDedupU = 0.12;         // by
+constexpr double kHeadWallDedupY = 0.05;         // ky
+constexpr double kHeadWallProbeStandoff = 0.25;  // Jn
+constexpr double kHeadWallExtendMax = 0.9;       // $a
+constexpr double kHeadWallExtendStep = 0.1;      // Pi
+constexpr int kHeadWallExtendRefineSteps = 4;    // My
+constexpr double kHeadWallExtendClearance = 0.05;// Di
+constexpr double kHeadWallMinSegLen = 0.02;      // Ay
+constexpr int kHeadLineNodeYieldInterval = 64;   // Sy
+constexpr int kHeadLineCompYieldInterval = 16;   // Ty
+
+struct WallSample {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+    double nx = 0.0;
+    double nz = 0.0;
+};
+
+// Port: app/site/next/js/OkAdunfX.js:841 (Ey(e, t)) at 91eb5be.
+int neighbor_dir_mask(const RouteGrid& grid, int node)
+{
+    int mask = 0;
+    for (int s = grid.edgeStart[node]; s < grid.edgeStart[node + 1]; ++s) {
+        const int to = grid.edgeTo[s];
+        const double dx = grid.x[to] - grid.x[node];
+        const double dz = grid.z[to] - grid.z[node];
+        for (int u = 0; u < 4; ++u) {
+            const double cx = static_cast<double>(kHeadLineDirs[u][0]) * kCellSize;
+            const double cz = static_cast<double>(kHeadLineDirs[u][1]) * kCellSize;
+            if (std::abs(dx - cx) < 0.01 && std::abs(dz - cz) < 0.01) {
+                mask |= (1 << u);
+            }
+        }
+    }
+    return mask;
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (_y.o) at 91eb5be.
+std::optional<WallSample> sample_wall(
+    const ProjectileWorld& projectiles,
+    double ox, double oy, double oz, double dx, double dz, double maxDist)
+{
+    const auto hit = projectiles.raycast_solid({ox, oy, oz}, {dx, 0.0, dz}, maxDist);
+    if (!hit) {
+        return std::nullopt;
+    }
+    const double nLen = std::hypot(hit->normal.x, hit->normal.y, hit->normal.z);
+    const double nScale = nLen > 0.0 ? nLen : 1.0;
+    if (std::abs(hit->normal.y / nScale) > kHeadWallMaxNy) {
+        return std::nullopt;
+    }
+    const double hLen = std::hypot(hit->normal.x, hit->normal.z);
+    const double hScale = hLen > 0.0 ? hLen : 1.0;
+    double wx = hit->normal.x / hScale;
+    double wz = hit->normal.z / hScale;
+    if (wx * dx + wz * dz > 0.0) {
+        wx = -wx;
+        wz = -wz;
+    }
+    return WallSample{ox + dx * hit->distance, oy, oz + dz * hit->distance, wx, wz};
+}
 
 bool timed_out(RouteJob::Clock::time_point deadline)
 {
@@ -1351,15 +1430,402 @@ std::optional<RoutePlan> RouteJob::take_plan()
     return std::move(impl_->result);
 }
 
+// Port: app/site/next/js/OkAdunfX.js:841 (_y(e, t)) at 91eb5be.
+struct HeadLineJobImpl {
+    using Clock = HeadLineJob::Clock;
+    enum class Phase { sample_nodes, cluster, segments, done };
+
+    const RouteGrid* grid = nullptr;
+    const ProjectileWorld* projectiles = nullptr;
+    double headHeight = 1.5;
+
+    Phase phase = Phase::sample_nodes;
+    int nodeIndex = 0;
+    std::vector<WallSample> samples;
+    std::vector<double> sampleFloors;
+    std::vector<std::vector<int>> components;
+    std::size_t compIndex = 0;
+    bool resumedCompYield = false;
+    std::vector<HeadWallLine> lines;
+
+    std::optional<WallSample> probe_wall(
+        double x, double y, double z, double avgNx, double avgNz, double planeOffset) const
+    {
+        const auto hit = sample_wall(
+            *projectiles,
+            x + avgNx * kHeadWallProbeStandoff, y, z + avgNz * kHeadWallProbeStandoff,
+            -avgNx, -avgNz, kHeadWallProbeStandoff + 0.15);
+        if (!hit || hit->nx * avgNx + hit->nz * avgNz < kHeadWallCos8) {
+            return std::nullopt;
+        }
+        if (std::abs(hit->nx * hit->x + hit->nz * hit->z - planeOffset) > kHeadWallPlaneTol) {
+            return std::nullopt;
+        }
+        return hit;
+    }
+
+    bool can_bridge(
+        const WallSample& a, const WallSample& b,
+        double avgNx, double avgNz, double planeOffset) const
+    {
+        const double dist = std::hypot(b.x - a.x, b.z - a.z);
+        if (dist < 1e-9) {
+            return true;
+        }
+        const double dirX = (b.x - a.x) / dist;
+        const double dirZ = (b.z - a.z) / dist;
+        if (projectiles->raycast_solid(
+                {a.x + avgNx * kHeadWallProbeStandoff, a.y, a.z + avgNz * kHeadWallProbeStandoff},
+                {dirX, 0.0, dirZ}, dist)) {
+            return false;
+        }
+        for (double w = kHeadWallBridgeStep; w < dist; w += kHeadWallBridgeStep) {
+            const double frac = w / dist;
+            const double y = a.y + (b.y - a.y) * frac;
+            if (!probe_wall(a.x + dirX * w, y, a.z + dirZ * w, avgNx, avgNz, planeOffset)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    WallSample extend_end(
+        const WallSample& s, double dirX, double dirZ,
+        double avgNx, double avgNz, double planeOffset) const
+    {
+        const auto blocker = projectiles->raycast_solid(
+            {s.x + avgNx * kHeadWallProbeStandoff, s.y, s.z + avgNz * kHeadWallProbeStandoff},
+            {dirX, 0.0, dirZ}, kHeadWallExtendMax + kHeadWallExtendClearance);
+        const double maxReach = std::min(
+            kHeadWallExtendMax,
+            blocker ? blocker->distance - kHeadWallExtendClearance : kHeadWallExtendMax);
+        double goodDist = 0.0;
+        WallSample best = s;
+        double badDist = -1.0;
+        for (double u = std::min(kHeadWallExtendStep, maxReach); u > 0.0;
+             u = u >= maxReach ? 0.0 : std::min(maxReach, u + kHeadWallExtendStep)) {
+            const auto probed = probe_wall(
+                s.x + dirX * u, s.y, s.z + dirZ * u, avgNx, avgNz, planeOffset);
+            if (!probed) {
+                badDist = u;
+                break;
+            }
+            goodDist = u;
+            best = *probed;
+        }
+        if (badDist > 0.0) {
+            double lo = goodDist;
+            double hi = badDist;
+            for (int iter = 0; iter < kHeadWallExtendRefineSteps; ++iter) {
+                const double mid = (lo + hi) * 0.5;
+                if (const auto probed = probe_wall(
+                        s.x + dirX * mid, s.y, s.z + dirZ * mid, avgNx, avgNz, planeOffset)) {
+                    lo = mid;
+                    best = *probed;
+                } else {
+                    hi = mid;
+                }
+            }
+        }
+        return best;
+    }
+
+    void emit_segment(
+        const WallSample& p0, const WallSample& p1, double floor0, double floor1,
+        double avgNx, double avgNz)
+    {
+        if (std::hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) < kHeadWallMinSegLen) {
+            return;
+        }
+        const double ox = avgNx * kHeadWallOffset;
+        const double oz = avgNz * kHeadWallOffset;
+        lines.push_back({
+            {p0.x + ox, p0.y, p0.z + oz},
+            {p1.x + ox, p1.y, p1.z + oz},
+            floor0,
+            floor1,
+        });
+    }
+
+    void process_component(const std::vector<int>& comp)
+    {
+        double sumNx = 0.0;
+        double sumNz = 0.0;
+        double sumPlane = 0.0;
+        for (const int idx : comp) {
+            sumNx += samples[idx].nx;
+            sumNz += samples[idx].nz;
+        }
+        const double normLen = std::hypot(sumNx, sumNz);
+        const double normScale = normLen > 0.0 ? normLen : 1.0;
+        const double avgNx = sumNx / normScale;
+        const double avgNz = sumNz / normScale;
+        const double tangX = -avgNz;
+        const double tangZ = avgNx;
+        for (const int idx : comp) {
+            sumPlane += avgNx * samples[idx].x + avgNz * samples[idx].z;
+        }
+        const double planeOffset = sumPlane / static_cast<double>(comp.size());
+        auto projTangent = [&](int idx) {
+            return tangX * samples[idx].x + tangZ * samples[idx].z;
+        };
+
+        std::vector<int> sorted = comp;
+        std::stable_sort(sorted.begin(), sorted.end(), [&](int a, int b) {
+            const double wa = projTangent(a);
+            const double wb = projTangent(b);
+            if (wa != wb) {
+                return wa < wb;
+            }
+            return samples[a].y < samples[b].y;
+        });
+
+        std::vector<int> dedup;
+        dedup.reserve(sorted.size());
+        for (const int idx : sorted) {
+            if (!dedup.empty()) {
+                const int prev = dedup.back();
+                if (projTangent(idx) - projTangent(prev) < kHeadWallDedupU
+                    && std::abs(samples[idx].y - samples[prev].y) < kHeadWallDedupY) {
+                    continue;
+                }
+            }
+            dedup.push_back(idx);
+        }
+
+        std::vector<std::vector<int>> spans;
+        std::vector<int> curSpan;
+        for (const int idx : dedup) {
+            if (!curSpan.empty()) {
+                const int prev = curSpan.back();
+                const double du = projTangent(idx) - projTangent(prev);
+                const bool canJoin = std::abs(samples[idx].y - samples[prev].y) <= kHeadWallMaxDy
+                    && (du <= kHeadWallDirectGap
+                        || (du <= kHeadWallClusterSpan
+                            && can_bridge(samples[prev], samples[idx], avgNx, avgNz, planeOffset)));
+                if (!canJoin) {
+                    spans.push_back(std::move(curSpan));
+                    curSpan.clear();
+                }
+            }
+            curSpan.push_back(idx);
+        }
+        if (!curSpan.empty()) {
+            spans.push_back(std::move(curSpan));
+        }
+
+        for (const auto& span : spans) {
+            const int firstIdx = span.front();
+            const int lastIdx = span.back();
+            const WallSample startExt = extend_end(
+                samples[firstIdx], -tangX, -tangZ, avgNx, avgNz, planeOffset);
+            const WallSample endExt = extend_end(
+                samples[lastIdx], tangX, tangZ, avgNx, avgNz, planeOffset);
+            emit_segment(
+                startExt, samples[firstIdx], sampleFloors[firstIdx], sampleFloors[firstIdx],
+                avgNx, avgNz);
+            for (std::size_t v = 1; v < span.size(); ++v) {
+                const int aIdx = span[v - 1];
+                const int bIdx = span[v];
+                emit_segment(
+                    samples[aIdx], samples[bIdx], sampleFloors[aIdx], sampleFloors[bIdx],
+                    avgNx, avgNz);
+            }
+            emit_segment(
+                samples[lastIdx], endExt, sampleFloors[lastIdx], sampleFloors[lastIdx],
+                avgNx, avgNz);
+        }
+    }
+
+    // Executes until the next upstream yield point (or completion). Returns true when done.
+    bool step_once()
+    {
+        switch (phase) {
+        case Phase::sample_nodes: {
+            while (nodeIndex < grid->count()) {
+                const int n = nodeIndex++;
+                const int mask = neighbor_dir_mask(*grid, n);
+                if (mask != 15) {
+                    const double floorY = grid->y[n];
+                    const double rayY = floorY + headHeight;
+                    const double gx = grid->x[n];
+                    const double gz = grid->z[n];
+                    for (int dir = 0; dir < 4; ++dir) {
+                        if ((mask & (1 << dir)) != 0) {
+                            continue;
+                        }
+                        const double dx = static_cast<double>(kHeadLineDirs[dir][0]);
+                        const double dz = static_cast<double>(kHeadLineDirs[dir][1]);
+                        const auto s = sample_wall(
+                            *projectiles, gx, rayY, gz, dx, dz, kHeadWallRayMax);
+                        if (!s || std::hypot(s->x - gx, s->z - gz) < kHeadWallRayMin
+                            || -(s->nx * dx + s->nz * dz) < kHeadWallMinFace) {
+                            continue;
+                        }
+                        samples.push_back(*s);
+                        sampleFloors.push_back(floorY);
+                    }
+                }
+                if (nodeIndex < grid->count() && (nodeIndex % kHeadLineNodeYieldInterval) == 0) {
+                    return false;
+                }
+            }
+            phase = Phase::cluster;
+            return false;
+        }
+        case Phase::cluster: {
+            const int nSamples = static_cast<int>(samples.size());
+            std::vector<int> parent(static_cast<std::size_t>(nSamples));
+            std::iota(parent.begin(), parent.end(), 0);
+            auto findRoot = [&](int x) {
+                while (parent[x] != x) {
+                    parent[x] = parent[parent[x]];
+                    x = parent[x];
+                }
+                return x;
+            };
+            auto cellKey = [](int cx, int cz) -> std::uint64_t {
+                return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(cx)) << 32)
+                    | static_cast<std::uint64_t>(static_cast<std::uint32_t>(cz));
+            };
+            std::unordered_map<std::uint64_t, std::vector<int>> cells;
+            cells.reserve(static_cast<std::size_t>(nSamples));
+            for (int i = 0; i < nSamples; ++i) {
+                const int cx = static_cast<int>(std::floor(samples[i].x / kHeadWallClusterSpan));
+                const int cz = static_cast<int>(std::floor(samples[i].z / kHeadWallClusterSpan));
+                cells[cellKey(cx, cz)].push_back(i);
+            }
+            auto sameWall = [&](const WallSample& a, const WallSample& b) -> bool {
+                if (a.nx * b.nx + a.nz * b.nz < kHeadWallCos8
+                    || std::abs(a.y - b.y) > kHeadWallMaxDy) {
+                    return false;
+                }
+                const double rx = b.x - a.x;
+                const double rz = b.z - a.z;
+                if (std::abs(a.nx * rx + a.nz * rz) > kHeadWallPlaneTol) {
+                    return false;
+                }
+                return std::abs(-a.nz * rx + a.nx * rz) <= kHeadWallClusterSpan;
+            };
+            for (int i = 0; i < nSamples; ++i) {
+                const WallSample& s = samples[i];
+                const int cx = static_cast<int>(std::floor(s.x / kHeadWallClusterSpan));
+                const int cz = static_cast<int>(std::floor(s.z / kHeadWallClusterSpan));
+                for (int ix = cx - 1; ix <= cx + 1; ++ix) {
+                    for (int iz = cz - 1; iz <= cz + 1; ++iz) {
+                        const auto it = cells.find(cellKey(ix, iz));
+                        if (it == cells.end()) {
+                            continue;
+                        }
+                        for (const int j : it->second) {
+                            if (j <= i || !sameWall(s, samples[j])) {
+                                continue;
+                            }
+                            const int ri = findRoot(i);
+                            const int rj = findRoot(j);
+                            if (ri != rj) {
+                                parent[std::max(ri, rj)] = std::min(ri, rj);
+                            }
+                        }
+                    }
+                }
+            }
+            std::vector<int> rootToComp(static_cast<std::size_t>(nSamples), -1);
+            components.clear();
+            for (int i = 0; i < nSamples; ++i) {
+                const int r = findRoot(i);
+                if (rootToComp[r] < 0) {
+                    rootToComp[r] = static_cast<int>(components.size());
+                    components.emplace_back();
+                }
+                components[rootToComp[r]].push_back(i);
+            }
+            compIndex = 0;
+            resumedCompYield = false;
+            phase = Phase::segments;
+            return false;
+        }
+        case Phase::segments: {
+            while (compIndex < components.size()) {
+                if (compIndex > 0 && ((compIndex + 1) % kHeadLineCompYieldInterval) == 0
+                    && !resumedCompYield) {
+                    resumedCompYield = true;
+                    return false;
+                }
+                resumedCompYield = false;
+                process_component(components[compIndex]);
+                ++compIndex;
+            }
+            phase = Phase::done;
+            return true;
+        }
+        case Phase::done:
+            return true;
+        }
+        return true;
+    }
+
+    bool run(Clock::time_point deadline)
+    {
+        if (phase == Phase::done) {
+            return true;
+        }
+        if (!grid || !projectiles) {
+            phase = Phase::done;
+            return true;
+        }
+        do {
+            if (step_once()) {
+                return true;
+            }
+        } while (deadline == Clock::time_point::max() || Clock::now() < deadline);
+        return false;
+    }
+};
+
+HeadLineJob::HeadLineJob(std::unique_ptr<HeadLineJobImpl> impl) : impl_(std::move(impl)) {}
+HeadLineJob::~HeadLineJob() = default;
+HeadLineJob::HeadLineJob(HeadLineJob&&) noexcept = default;
+HeadLineJob& HeadLineJob::operator=(HeadLineJob&&) noexcept = default;
+
+bool HeadLineJob::run(Clock::time_point deadline)
+{
+    return impl_->run(deadline);
+}
+
+bool HeadLineJob::done() const noexcept
+{
+    return impl_ && impl_->phase == HeadLineJobImpl::Phase::done;
+}
+
+std::vector<HeadWallLine> HeadLineJob::take_lines()
+{
+    return std::move(impl_->lines);
+}
+
+std::vector<HeadWallLine> build_route_head_lines(
+    const RouteGrid& grid, const ProjectileWorld& projectiles, double headHeight)
+{
+    auto impl = std::make_unique<HeadLineJobImpl>();
+    impl->grid = &grid;
+    impl->projectiles = &projectiles;
+    impl->headHeight = headHeight;
+    HeadLineJob job(std::move(impl));
+    job.run(HeadLineJob::Clock::time_point::max());
+    return job.take_lines();
+}
+
 RoutePlanner::RoutePlanner(
     const ProjectileWorld& projectiles, RouteGrid grid,
-    std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth)
+    std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight,
+    double headHeight, int beamWidth)
     : projectiles_(&projectiles),
       grid_(std::move(grid)),
       gridBuilt_(true),
       targets_(std::move(targets)),
       startPos_(startPos),
       eyeHeight_(eyeHeight),
+      headHeight_(headHeight),
       beamWidth_(std::max(1, beamWidth)),
       seenCache_(static_cast<std::size_t>(grid_.count()), 0),
       testedCache_(static_cast<std::size_t>(grid_.count()), 0),
@@ -1373,13 +1839,15 @@ RoutePlanner::RoutePlanner(
 
 RoutePlanner::RoutePlanner(
     const ProjectileWorld& projectiles, std::unique_ptr<RouteGridBuilder> gridBuilder,
-    std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth)
+    std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight,
+    double headHeight, int beamWidth)
     : projectiles_(&projectiles),
       gridBuilder_(std::move(gridBuilder)),
       gridBuilt_(false),
       targets_(std::move(targets)),
       startPos_(startPos),
       eyeHeight_(eyeHeight),
+      headHeight_(headHeight),
       beamWidth_(std::max(1, beamWidth)),
       fields_(targets_.size())
 {
@@ -1403,14 +1871,21 @@ RoutePlanner::RoutePlanner(const RoutePlanner& other)
       spawnerIds_(other.spawnerIds_),
       startPos_(other.startPos_),
       eyeHeight_(other.eyeHeight_),
+      headHeight_(other.headHeight_),
       beamWidth_(other.beamWidth_),
       seenCache_(other.seenCache_),
       testedCache_(other.testedCache_),
       fields_(other.fields_),
+      headLines_(other.headLines_),
+      lineJob_(other.lineJob_ ? std::make_unique<HeadLineJobImpl>(*other.lineJob_) : nullptr),
       seenNodes_(other.seenNodes_),
       sightRays_(other.sightRays_),
       regionScans_(other.regionScans_)
 {
+    if (lineJob_) {
+        lineJob_->grid = &grid_;
+        lineJob_->projectiles = projectiles_;
+    }
 }
 
 RoutePlanner& RoutePlanner::operator=(const RoutePlanner& other)
@@ -1427,10 +1902,17 @@ RoutePlanner& RoutePlanner::operator=(const RoutePlanner& other)
     spawnerIds_ = other.spawnerIds_;
     startPos_ = other.startPos_;
     eyeHeight_ = other.eyeHeight_;
+    headHeight_ = other.headHeight_;
     beamWidth_ = other.beamWidth_;
     seenCache_ = other.seenCache_;
     testedCache_ = other.testedCache_;
     fields_ = other.fields_;
+    headLines_ = other.headLines_;
+    lineJob_ = other.lineJob_ ? std::make_unique<HeadLineJobImpl>(*other.lineJob_) : nullptr;
+    if (lineJob_) {
+        lineJob_->grid = &grid_;
+        lineJob_->projectiles = projectiles_;
+    }
     seenNodes_ = other.seenNodes_;
     sightRays_ = other.sightRays_;
     regionScans_ = other.regionScans_;
@@ -1442,6 +1924,9 @@ void RoutePlanner::rebind(const CollisionWorld& collision, const ProjectileWorld
     projectiles_ = &projectiles;
     if (gridBuilder_) {
         gridBuilder_->collision = &collision;
+    }
+    if (lineJob_) {
+        lineJob_->projectiles = &projectiles;
     }
 }
 
@@ -1537,6 +2022,14 @@ std::optional<RoutePlanner> RoutePlanner::create(
 
     const auto& moveDoc = movement.document();
     const double eyeHeight = moveDoc.at("eye").at("stand").get<double>();
+    // Xn in OkAdunfX.js:841 at 91eb5be: standing vandal humanoid head height.
+    ActorBody refBody;
+    refBody.shape = BodyShape::humanoid;
+    refBody.headSize = 1.0;
+    refBody.weapon = "vandal";
+    const auto refPlaced = bodies.place(refBody, {}, shapeBuffer);
+    const auto refHead = std::ranges::find(refPlaced, HitZone::head, &HitShape::zone);
+    const double headHeight = refHead != refPlaced.end() ? refHead->center.y : 1.5;
     const auto& jumpDoc = moveDoc.at("jump");
     const double jumpHeight = jumpDoc.at("height").get<double>();
     const double halfJump = jumpDoc.at("duration").get<double>() / 2.0;
@@ -1556,7 +2049,8 @@ std::optional<RoutePlanner> RoutePlanner::create(
     if (!eagerGrid) {
         auto builder = std::make_unique<RouteGridBuilder>(collision, startPos, std::move(opts));
         return RoutePlanner(
-            projectiles, std::move(builder), std::move(targets), startPos, eyeHeight, beamWidth);
+            projectiles, std::move(builder), std::move(targets), startPos,
+            eyeHeight, headHeight, beamWidth);
     }
 
     auto grid = build_route_grid(collision, startPos, opts);
@@ -1565,7 +2059,8 @@ std::optional<RoutePlanner> RoutePlanner::create(
     }
 
     RoutePlanner planner(
-        projectiles, std::move(*grid), std::move(targets), startPos, eyeHeight, beamWidth);
+        projectiles, std::move(*grid), std::move(targets), startPos,
+        eyeHeight, headHeight, beamWidth);
     planner.assign_target_roots();
     return planner;
 }
@@ -1710,6 +2205,41 @@ RoutePlan RoutePlanner::plan(
     return job.take_plan().value_or(RoutePlan{});
 }
 
+HeadLineJob RoutePlanner::create_head_line_job() const
+{
+    auto impl = std::make_unique<HeadLineJobImpl>();
+    impl->grid = gridBuilt_ ? &grid_ : nullptr;
+    impl->projectiles = projectiles_;
+    impl->headHeight = headHeight_;
+    return HeadLineJob(std::move(impl));
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (Vy.R(g) + As.headLines / As.lineJob) at 91eb5be.
+bool RoutePlanner::advance_head_lines(RouteJob::Clock::time_point deadline)
+{
+    if (headLines_) {
+        return true;
+    }
+    if (!gridBuilt_ || !projectiles_) {
+        return false;
+    }
+    if (!lineJob_) {
+        lineJob_ = std::make_unique<HeadLineJobImpl>();
+        lineJob_->grid = &grid_;
+        lineJob_->projectiles = projectiles_;
+        lineJob_->headHeight = headHeight_;
+    } else {
+        lineJob_->grid = &grid_;
+        lineJob_->projectiles = projectiles_;
+    }
+    if (!lineJob_->run(deadline)) {
+        return false;
+    }
+    headLines_ = std::make_shared<const std::vector<HeadWallLine>>(std::move(lineJob_->lines));
+    lineJob_.reset();
+    return true;
+}
+
 // Port: app/site/next/js/OkAdunfX.js:841 (Ny(e)) at 91eb5be.
 std::string route_planner_cache_key(const SceneDoc& doc, std::string_view terrainKey)
 {
@@ -1809,10 +2339,14 @@ void RouteSession::advance()
     advance(std::numeric_limits<double>::infinity());
 }
 
-// Port: app/site/next/js/OkAdunfX.js:841 (Vy.advance(budget)) at 91eb5be.
+// Port: app/site/next/js/OkAdunfX.js:841 (Vy.advance(g) + R(g)) at 91eb5be.
 void RouteSession::advance(double budget_ms)
 {
-    if (!planner_ || !job_) {
+    if (!planner_) {
+        return;
+    }
+    const bool hasWork = job_.has_value() || (plan_.has_value() && !planner_->head_lines_ready());
+    if (!hasWork) {
         return;
     }
     ++advanceCount_;
@@ -1827,12 +2361,22 @@ void RouteSession::advance(double budget_ms)
         ? RouteJob::Clock::now() + std::chrono::duration_cast<RouteJob::Clock::duration>(
             std::chrono::duration<double, std::milli>(std::max(0.0, budget_ms)))
         : RouteJob::Clock::time_point::max();
-    if (!job_->run(deadline)) {
-        return;
+    if (plan_ && !planner_->head_lines_ready()) {
+        if (!planner_->advance_head_lines(deadline)) {
+            return;
+        }
     }
-    auto finished = job_->take_plan();
-    job_.reset();
-    finish_job(std::move(finished));
+    if (job_) {
+        if (!job_->run(deadline)) {
+            return;
+        }
+        auto finished = job_->take_plan();
+        job_.reset();
+        finish_job(std::move(finished));
+    }
+    if (plan_ && !planner_->head_lines_ready()) {
+        (void)planner_->advance_head_lines(deadline);
+    }
 }
 
 int RouteSession::number_of(std::string_view spawnerId) const

@@ -688,3 +688,200 @@ TEST_CASE("Route session 3 ms budget slice returns promptly and leaves ready fal
         CHECK(session.current_plan()->steps[i].spawnerId == refPlan.steps[i].spawnerId);
     }
 }
+
+TEST_CASE("Route grid head lines merge walls, respect sightSkip, and resume identically across budgets")
+{
+    std::vector<Triangle> pawnTris;
+    std::vector<ProjectileTriangle> projTris;
+    auto addWall = [&](float x0, float x1, float z0, float z1, float y0, float y1, bool volume = false) {
+        std::vector<Triangle> box;
+        add_quad(box, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0});
+        add_quad(box, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1});
+        add_quad(box, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0});
+        add_quad(box, {x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1});
+        for (const auto& t : box) {
+            if (!volume) {
+                pawnTris.push_back(t);
+            }
+            projTris.push_back({t, volume ? ShotSurface::free : ShotSurface::concrete, volume});
+        }
+    };
+
+    // Large enough floor (> 400 grid nodes) so Sy = 64 yields multiple times.
+    add_floor(pawnTris, -6.f, 6.f, -5.f, 5.f, 0.f);
+    for (const auto& t : pawnTris) {
+        projTris.push_back({t, ShotSurface::concrete, false});
+    }
+    // Solid wall at z = -4.0 facing +Z across [-5.5, 5.5].
+    addWall(-5.5f, 5.5f, -4.2f, -4.0f, 0.f, 3.f, false);
+    // sightSkip volume in front of the wall must be ignored.
+    addWall(-6.f, 6.f, -2.05f, -1.95f, 0.f, 3.f, true);
+    // Off-grid wall outside the planner grid must produce zero lines.
+    addWall(18.f, 19.f, -4.f, 4.f, 0.f, 3.f, false);
+
+    const CollisionWorld collision(pawnTris);
+    const ProjectileWorld projectiles(projTris);
+    const test::DrillResources res;
+
+    SceneDoc doc;
+    doc.environment.map = "synthetic-s41";
+    doc.rules.weapon = "vandal";
+    doc.playerSpawn.position = {0.0, 0.0, 2.0};
+    SceneActor actor;
+    actor.id = "bot";
+    actor.body.shape = BodyShape::humanoid;
+    actor.body.weapon = "vandal";
+    doc.actors.push_back(actor);
+    doc.spawners = {{"sp-1", SpawnerKind::fixed, "bot", {0.0, 0.0, 0.0}, {}}};
+
+    auto eager = RoutePlanner::create(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons, 384, true);
+    REQUIRE(eager.has_value());
+    REQUIRE(eager->grid().count() > 200);
+
+    const auto fullLines = build_route_head_lines(
+        eager->grid(), projectiles, eager->head_height());
+    REQUIRE(!fullLines.empty());
+
+    bool hasFrontWall = false;
+    double frontSpan = 0.0;
+    for (const auto& line : fullLines) {
+        CHECK(line.start.y == doctest::Approx(eager->head_height()).epsilon(1e-4));
+        CHECK(line.end.y == doctest::Approx(eager->head_height()).epsilon(1e-4));
+        CHECK(line.floorStart == doctest::Approx(0.0));
+        CHECK(line.floorEnd == doctest::Approx(0.0));
+        // Off-grid wall at x=18 and sightSkip volume at z=-2 must produce no segments.
+        CHECK(line.start.x < 7.0);
+        CHECK(line.end.x < 7.0);
+        if (std::abs(line.start.z - (-3.94)) < 0.02 && std::abs(line.end.z - (-3.94)) < 0.02) {
+            hasFrontWall = true;
+            frontSpan += std::abs(line.end.x - line.start.x);
+        }
+    }
+    CHECK(hasFrontWall);
+    CHECK(frontSpan > 8.0);
+
+    // Resumable HeadLineJob with immediate deadlines yields multiple times and matches full run.
+    auto job = eager->create_head_line_job();
+    int slices = 0;
+    while (!job.done()) {
+        (void)job.run(HeadLineJob::Clock::now());
+        ++slices;
+    }
+    CHECK(slices >= 3);
+    const auto slicedLines = job.take_lines();
+    REQUIRE(slicedLines.size() == fullLines.size());
+    for (std::size_t i = 0; i < fullLines.size(); ++i) {
+        CHECK(slicedLines[i].start.x == doctest::Approx(fullLines[i].start.x));
+        CHECK(slicedLines[i].start.y == doctest::Approx(fullLines[i].start.y));
+        CHECK(slicedLines[i].start.z == doctest::Approx(fullLines[i].start.z));
+        CHECK(slicedLines[i].end.x == doctest::Approx(fullLines[i].end.x));
+        CHECK(slicedLines[i].end.y == doctest::Approx(fullLines[i].end.y));
+        CHECK(slicedLines[i].end.z == doctest::Approx(fullLines[i].end.z));
+        CHECK(slicedLines[i].floorStart == doctest::Approx(fullLines[i].floorStart));
+        CHECK(slicedLines[i].floorEnd == doctest::Approx(fullLines[i].floorEnd));
+    }
+
+    // RouteSession over cached_route_planner builds headLines incrementally and caches on planner.
+    auto cached1 = cached_route_planner(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons, "s41-synth");
+    REQUIRE(cached1 != nullptr);
+    RouteSession session1(cached1, std::nullopt, &collision, &projectiles);
+    CHECK_FALSE(session1.head_lines_ready());
+    CHECK(session1.head_lines() == nullptr);
+    int sessionSlices = 0;
+    while (!session1.ready() || !session1.head_lines_ready()) {
+        session1.advance(0.01);
+        ++sessionSlices;
+        REQUIRE(sessionSlices < 5000);
+    }
+    CHECK(sessionSlices >= 3);
+    REQUIRE(session1.head_lines() != nullptr);
+    const auto& sessionLines = *session1.head_lines();
+    REQUIRE(sessionLines.size() == fullLines.size());
+    for (std::size_t i = 0; i < fullLines.size(); ++i) {
+        CHECK(sessionLines[i].start.x == doctest::Approx(fullLines[i].start.x));
+        CHECK(sessionLines[i].start.y == doctest::Approx(fullLines[i].start.y));
+        CHECK(sessionLines[i].start.z == doctest::Approx(fullLines[i].start.z));
+        CHECK(sessionLines[i].end.x == doctest::Approx(fullLines[i].end.x));
+        CHECK(sessionLines[i].end.y == doctest::Approx(fullLines[i].end.y));
+        CHECK(sessionLines[i].end.z == doctest::Approx(fullLines[i].end.z));
+    }
+
+    // Second RouteSession on matching cache reuses headLines without rebuilding.
+    auto cached2 = cached_route_planner(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons, "s41-synth");
+    CHECK(cached2 == cached1);
+    RouteSession session2(cached2, std::nullopt, &collision, &projectiles);
+    CHECK(session2.head_lines_ready());
+    CHECK(session2.head_lines() == session1.head_lines());
+}
+
+TEST_CASE("Route grid head lines timing and budget equivalence on two shipped maps")
+{
+    const std::array<const char*, 2> scenarios{{
+        "scenarios/ascent-a-main-attack-pre-aim-easy.json",
+        "scenarios/split-a-main-attack-pre-aim-easy.json",
+    }};
+    for (const char* scenario : scenarios) {
+        auto* fix = shared_shipped_drill(scenario, false);
+        if (!fix) {
+            MESSAGE("Skipping shipped head lines timing test without upstream data for ", scenario);
+            return;
+        }
+        REQUIRE(fix->planner.has_value());
+
+        const auto fullStart = std::chrono::steady_clock::now();
+        const auto fullLines = build_route_head_lines(
+            fix->planner->grid(), fix->map->projectile_world(), fix->planner->head_height());
+        const double fullMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - fullStart).count();
+
+        auto job = fix->planner->create_head_line_job();
+        int slices = 0;
+        const auto slicedStart = std::chrono::steady_clock::now();
+        while (!job.done()) {
+            (void)job.run(HeadLineJob::Clock::now() + std::chrono::milliseconds(3));
+            ++slices;
+        }
+        const double slicedMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - slicedStart).count();
+        const auto slicedLines = job.take_lines();
+
+        MESSAGE("headLines ", std::string(scenario),
+                " map=", fix->drill.doc.environment.map.value_or(""),
+                " nodes=", fix->planner->grid().count(),
+                " segments=", fullLines.size(),
+                " fullMs=", fullMs,
+                " slicedMs=", slicedMs,
+                " slices=", slices);
+
+        CHECK(!fullLines.empty());
+        REQUIRE(slicedLines.size() == fullLines.size());
+        std::size_t matched = 0;
+        for (std::size_t i = 0; i < fullLines.size(); ++i) {
+            const bool same =
+                slicedLines[i].start.x == doctest::Approx(fullLines[i].start.x)
+                && slicedLines[i].start.y == doctest::Approx(fullLines[i].start.y)
+                && slicedLines[i].start.z == doctest::Approx(fullLines[i].start.z)
+                && slicedLines[i].end.x == doctest::Approx(fullLines[i].end.x)
+                && slicedLines[i].end.y == doctest::Approx(fullLines[i].end.y)
+                && slicedLines[i].end.z == doctest::Approx(fullLines[i].end.z)
+                && slicedLines[i].floorStart == doctest::Approx(fullLines[i].floorStart)
+                && slicedLines[i].floorEnd == doctest::Approx(fullLines[i].floorEnd);
+            if (!same) {
+                CHECK(slicedLines[i].start.x == doctest::Approx(fullLines[i].start.x));
+                CHECK(slicedLines[i].start.y == doctest::Approx(fullLines[i].start.y));
+                CHECK(slicedLines[i].start.z == doctest::Approx(fullLines[i].start.z));
+                CHECK(slicedLines[i].end.x == doctest::Approx(fullLines[i].end.x));
+                CHECK(slicedLines[i].end.y == doctest::Approx(fullLines[i].end.y));
+                CHECK(slicedLines[i].end.z == doctest::Approx(fullLines[i].end.z));
+                CHECK(slicedLines[i].floorStart == doctest::Approx(fullLines[i].floorStart));
+                CHECK(slicedLines[i].floorEnd == doctest::Approx(fullLines[i].floorEnd));
+                break;
+            }
+            ++matched;
+        }
+        CHECK(matched == fullLines.size());
+    }
+}
