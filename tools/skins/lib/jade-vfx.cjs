@@ -38,23 +38,6 @@ function greenRamp(source) {
   return { width, height: 1, rgba };
 }
 
-function ribbon(points) {
-  const mesh = emptyMesh();
-  points.forEach((p, i) => {
-    const from = points[Math.max(0, i - 1)];
-    const to = points[Math.min(i + 1, points.length - 1)];
-    const tangent = to.map((v, k) => v - from[k]);
-    for (const side of [0, 1]) {
-      mesh.position.push(cm(p));
-      mesh.normal.push(tangent);
-      mesh.uv.push([side, i / (points.length - 1)]);
-    }
-    const at = i * 2;
-    if (i > 0) mesh.indices.push(at - 2, at - 1, at + 1, at - 2, at + 1, at);
-  });
-  return mesh;
-}
-
 function motes(points, count, seed) {
   const mesh = emptyMesh();
   mesh.hasUv1 = true;
@@ -94,7 +77,7 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
     edge: 'Champs24_Melee_EdgeShape_TFX.png', topo: 'Champs24_TopoGrayB_TFX.png',
     jelly: 'Champs2024_Melee_JellyMaskGrad_TFX.png', shine: 'T_Motorbike_Melee_Shine_D_2.png',
     grad: '00_Grad2x2_Grayscale.png', lead: 'Lead_Gradient.png',
-    beam: 'AlphaGrad_CenterBeam.png', glow: 'Glow.png'
+    glow: 'Glow.png'
   };
   const textures = {};
   const fxFile = name => path.join(work, 'fx_textures', name);
@@ -109,7 +92,6 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
     return name;
   };
   const jellyLut = lut('green-ramp');
-  const laserLut = lut('laser-ramp', 'LUT_Champions2024_TEX.png');
   const highlightLut = lut('highlight-ramp', 'LUT_EdgeTest_TEX.png');
   const edge = (u, start, end) => ({
     additive: true, fadeWithLife: false, color: energy(20),
@@ -151,16 +133,12 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
   const toWeapon = p => inverse.map(row => dot(row, p.map((v, i) => v - origin[i])) / determinant);
   // Billboard extents and camera lift are authored in the scaled weapon frame.
   const extent = n => tidy(n * scale);
-  const meshes = { laser: { mesh: ribbon(points) },
-    motes: { mesh: motes(points.map(toWeapon), 40, 7) } };
-  const rootMatrix = affine(point([0, 0, 0]), direction);
+  // Ryan hid the laser line through the blade (2026-12-07); the centre line still seeds the motes.
+  const meshes = { motes: { mesh: motes(points.map(toWeapon), 40, 7) } };
   const idle = { bone: 'Root', on: ['idle'] };
   const gem = point(jade.anchors.gemCentre);
   const gemHead = point(jade.floats.find(f => f.bone === 'Float_2').head);
   const effects = {
-    laser: { ...idle, type: 'mesh', mesh: 'laser', matrix: rootMatrix, ribbon: [extent(1.25), extent(1.2)],
-      color: { lut: laserLut, rampFloor: false, rampAlongMesh: true },
-      layers: [mask('beam', { clamp: true })] },
     'tip-glow': { ...idle, ...glow(extent(4), energy(10.5)),
       location: ue(point(jade.anchors.tipGlowBladeRoot)).map(tidy) },
     'gem-halo': { ...idle, ...glow(extent(10), [0.15, 0.45, 1]), bone: 'Float_2',
@@ -196,11 +174,12 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
     effects[row.name] = { type: 'mesh', bone, ...(arms ? { arms } : {}), mesh, matrix,
       ...timing, ...materials[row.material] };
   }
-  assert.equal(Object.keys(effects).length, 4 + jade.swipes.length);
+  assert.equal(Object.keys(effects).length, 3 + jade.swipes.length);
+  // Pulse gains are half the Blender values: Ryan found the idle and inspect glow too bright.
   effects['jade-emission'] = {
-    type: 'material', group: 'M_Jade', base: 0.3, idleGain: 2.5, inspectGain: 4, smoothInspect: true
+    type: 'material', group: 'M_Jade', base: 0.3, idleGain: 1.25, inspectGain: 2, smoothInspect: true
   };
-  effects['gem-emission'] = { type: 'material', group: 'M_Ball', base: 2, idleGain: 3, inspectGain: 4 };
+  effects['gem-emission'] = { type: 'material', group: 'M_Ball', base: 2, idleGain: 1.5, inspectGain: 2 };
   effects['gold-emission'] = { type: 'material', group: 'M_Gold', base: 1.4 };
   const { peakAtFractionOfInspectClip, rampFraction } = jade.glow.inspect;
   const descriptor = { skin: id, idleBones: jade.floats.map(f => f.bone),

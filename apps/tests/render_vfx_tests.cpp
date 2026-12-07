@@ -223,13 +223,14 @@ TEST_CASE("vfx Jade body and gem use different inspect curves and share the idle
     const float ramp = jade.material_motion.inspect_triangle(0.54375f + 0.1875f * 0.75f);
     CHECK(body.group == "M_Jade");
     CHECK(gem.group == "M_Ball");
-    CHECK(body.strength(0, peak) == doctest::Approx(4.3));
+    CHECK(body.strength(0, peak) == doctest::Approx(2.3));
     CHECK(body.strength(0, early) == doctest::Approx(0.3));
-    CHECK(body.strength(0, ramp) == doctest::Approx(0.925));
-    CHECK(gem.strength(0, ramp) == doctest::Approx(3));
-    CHECK(gem.strength(0, peak) == doctest::Approx(6));
-    CHECK(body.strength(0.8f, 0) == doctest::Approx(2.3));
-    CHECK(gem.strength(0.8f, 0) == doctest::Approx(4.4));
+    CHECK(body.strength(0, ramp) == doctest::Approx(0.6125));
+    CHECK(gem.strength(0, ramp) == doctest::Approx(2.5));
+    CHECK(gem.strength(0, peak) == doctest::Approx(4));
+    CHECK(body.strength(0.8f, 0) == doctest::Approx(1.3));
+    CHECK(gem.strength(0.8f, 0) == doctest::Approx(3.2));
+    CHECK(std::ranges::find(jade.effects, "laser", &av::vfx::Effect::name) == jade.effects.end());
     CHECK(gold.strength(1, 1) == doctest::Approx(1.4));
 }
 

@@ -16,7 +16,6 @@
   "levels": {
     "base": [],
     "vfx": [
-      "laser",
       "tip-glow",
       "gem-halo",
       "motes",
@@ -46,32 +45,6 @@
     ]
   },
   "effects": {
-    "laser": {
-      "bone": "Root",
-      "on": [
-        "idle"
-      ],
-      "type": "mesh",
-      "mesh": "laser",
-      "matrix": [
-        [0, 1, 0, -0.000001],
-        [0, 0, 1, 0.000018],
-        [1, 0, 0, -0.000001],
-        [0, 0, 0, 1]
-      ],
-      "ribbon": [2.555187, 2.45298],
-      "color": {
-        "lut": "champions-2024-jade-sword-laser-ramp.png",
-        "rampFloor": false,
-        "rampAlongMesh": true
-      },
-      "layers": [
-        {
-          "texture": "champions-2024-jade-sword-beam-orm.png",
-          "clamp": true
-        }
-      ]
-    },
     "tip-glow": {
       "bone": "Root",
       "on": [
@@ -869,16 +842,16 @@
       "type": "material",
       "group": "M_Jade",
       "base": 0.3,
-      "idleGain": 2.5,
-      "inspectGain": 4,
+      "idleGain": 1.25,
+      "inspectGain": 2,
       "smoothInspect": true
     },
     "gem-emission": {
       "type": "material",
       "group": "M_Ball",
       "base": 2,
-      "idleGain": 3,
-      "inspectGain": 4
+      "idleGain": 1.5,
+      "inspectGain": 2
     },
     "gold-emission": {
       "type": "material",
