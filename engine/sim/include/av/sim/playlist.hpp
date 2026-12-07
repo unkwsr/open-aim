@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/sim/drill_history.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <random>
@@ -9,6 +10,11 @@
 #include <vector>
 
 namespace av::sim {
+
+[[nodiscard]] inline double playlist_countdown_progress(double remaining_seconds)
+{
+    return std::clamp(remaining_seconds / 5.0, 0.0, 1.0);
+}
 
 struct PlaylistItem {
     std::string code;

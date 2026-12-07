@@ -6,6 +6,11 @@
 
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementInstancer.h>
+#include <RmlUi/Core/Factory.h>
+#include <RmlUi/Core/Geometry.h>
+#include <RmlUi/Core/RenderManager.h>
+#include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Input.h>
 #include <RmlUi/Core/Core.h>
@@ -20,6 +25,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <numbers>
 #include <ranges>
 #include <random>
 #include <set>
@@ -33,6 +39,36 @@ namespace aimval {
 namespace {
 
 namespace fs = std::filesystem;
+
+class PlaylistArc : public Rml::Element {
+public:
+    explicit PlaylistArc(const Rml::String& tag) : Element(tag) {}
+
+    void OnRender() override
+    {
+        const float progress = std::clamp(GetAttribute<float>("progress", 1.0f), 0.0f, 1.0f);
+        if (progress == 0.0f) return;
+        const float size = std::min(GetClientWidth(), GetClientHeight());
+        const float outer = size * 31.0f / 64.0f;
+        const float inner = size * 27.0f / 64.0f;
+        const auto color = GetComputedValues().color().ToPremultiplied();
+        const int segments = std::max(1, static_cast<int>(std::ceil(96.0f * progress)));
+        Rml::Mesh mesh;
+        for (int i = 0; i <= segments; ++i) {
+            const float fraction = 1.0f - progress + progress * i / segments;
+            const float angle = 2.0f * std::numbers::pi_v<float> * fraction - std::numbers::pi_v<float> / 2.0f;
+            const float x = std::cos(angle), y = std::sin(angle);
+            mesh.vertices.push_back({{size / 2 + x * outer, size / 2 + y * outer}, color, {}});
+            mesh.vertices.push_back({{size / 2 + x * inner, size / 2 + y * inner}, color, {}});
+            if (i < segments) {
+                const int n = i * 2;
+                mesh.indices.insert(mesh.indices.end(), {n, n + 1, n + 2, n + 2, n + 1, n + 3});
+            }
+        }
+        auto geometry = GetRenderManager()->MakeGeometry(std::move(mesh));
+        geometry.Render(GetAbsoluteOffset());
+    }
+};
 
 std::string html_escape(std::string_view text)
 {
@@ -546,6 +582,8 @@ void PlayerScreens::update_playlist_results()
 {
     if (!playlist_running_ || screen_ != Screen::results) return;
     if (!playlist_recorded_) {
+        static Rml::ElementInstancerGeneric<PlaylistArc> arc_instancer;
+        Rml::Factory::RegisterElementInstancer("playlistarc", &arc_instancer);
         const auto& result = menus_.result_;
         const auto it = lobby_by_code_.find(playlist_queue_[playlist_index_].code);
         const bool timed = it != lobby_by_code_.end() && it->second.timeBased;
@@ -555,8 +593,10 @@ void PlayerScreens::update_playlist_results()
         playlist_recorded_ = true;
         playlist_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     }
-    const auto remaining = std::max(0, static_cast<int>(std::ceil(
-        std::chrono::duration<double>(playlist_deadline_ - std::chrono::steady_clock::now()).count())));
+    const double seconds = Menus::lobby_capture_view() == "playlist-result" ? 2.5 :
+        std::chrono::duration<double>(playlist_deadline_ - std::chrono::steady_clock::now()).count();
+    const auto remaining = std::max(0, static_cast<int>(std::ceil(seconds)));
+    const double progress = playlist_auto_ ? av::sim::playlist_countdown_progress(seconds) : 1.0;
     const auto& current = playlist_queue_[playlist_index_];
     const bool again = playlist_round_ + 1 < current.rounds;
     const bool done = !again && playlist_index_ + 1 >= playlist_queue_.size();
@@ -566,10 +606,12 @@ void PlayerScreens::update_playlist_results()
     const auto score = playlist_scores_[playlist_index_].back();
     set_text(document_, "playlist-result", std::format(
         "<div class='playlist-result es-raised es-line'><span>Score: {}</span><span>Next: {}</span>"
-        "<button action='pl-next' class='playlist-ring es-primary'>{}</button>"
+        "<div class='playlist-ring-wrap'><button action='pl-next' class='playlist-ring es-primary'>{}</button>"
+        "<playlistarc class='playlist-arc es-playlist-track'></playlistarc>"
+        "<playlistarc class='playlist-arc es-red' progress='{:.6f}'></playlistarc></div>"
         "<button action='pl-stop' class='es-control'>Stop playlist</button></div>",
         score ? std::format("{:.2f}", *score) : std::string("-"), markup(label),
-        playlist_auto_ ? std::to_string(remaining) : "Go now"));
+        playlist_auto_ ? std::to_string(remaining) : "Go now", progress));
     document_->GetElementById("playlist-result")->SetClass("hidden", false);
     if (playlist_auto_ && remaining == 0) advance_playlist();
 }

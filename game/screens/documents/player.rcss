@@ -495,3 +495,5 @@ button:disabled { opacity: 0.45; cursor: default; }
 #playlist-result.hidden { display: none; }
 .playlist-result { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; margin-top: 16px; }
 .playlist-ring { width: 56px; height: 56px; border-radius: 28px; }
+.playlist-ring-wrap { width: 58px; height: 58px; position: relative; }
+.playlist-arc { position: absolute; left: 0; top: 0; width: 58px; height: 58px; pointer-events: none; }

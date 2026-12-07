@@ -22,3 +22,13 @@ foreach ($view in @('playlists', 'playlist-edit')) {
 ```
 
 Inspect both images. The fixture creates two playlists in the throwaway APPDATA directory.
+
+For the between round card at half progress, after the setup above:
+
+```powershell
+node C:/Users/Ryan/Documents/ai-brain/tools/game-guard.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Game guard blocked capture' }
+$p = Start-Process -FilePath (Resolve-Path 'build\dev\apps\client\aimval.exe') -ArgumentList @('--menu-screen', 'playlist-result', '--menu-size', '1920x1080', '--rml-ui', '--out', 'build\validation\s12\playlist-result.png') -WindowStyle Hidden -PassThru
+if (!$p.WaitForExit(600000)) { Stop-Process -Id $p.Id; throw 'Capture timed out' }
+if ($p.ExitCode -ne 0) { throw 'Capture failed' }
+```

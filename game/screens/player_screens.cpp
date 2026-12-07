@@ -948,6 +948,15 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->Close();
         }
         screen_ = screen;
+        if (screen == Screen::results && Menus::lobby_capture_view() == "playlist-result") {
+            playlist_running_ = true;
+            playlist_auto_ = true;
+            playlist_recorded_ = false;
+            playlist_queue_ = {{"capture-drill", 2}};
+            playlist_scores_ = {{}};
+            playlist_index_ = 0;
+            playlist_round_ = 0;
+        }
         document_ = context.LoadDocument(document_name(screen));
         if (!document_) {
             throw std::runtime_error("Could not load AimVal's RmlUi screen");

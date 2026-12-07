@@ -2,6 +2,16 @@
 
 #include "av/sim/playlist.hpp"
 
+TEST_CASE("Playlist countdown arc progress")
+{
+    CHECK(av::sim::playlist_countdown_progress(6.0) == 1.0);
+    CHECK(av::sim::playlist_countdown_progress(5.0) == 1.0);
+    CHECK(av::sim::playlist_countdown_progress(2.5) == 0.5);
+    CHECK(av::sim::playlist_countdown_progress(1.0) == 0.2);
+    CHECK(av::sim::playlist_countdown_progress(0.0) == 0.0);
+    CHECK(av::sim::playlist_countdown_progress(-1.0) == 0.0);
+}
+
 #include <filesystem>
 #include <fstream>
 #include <random>
