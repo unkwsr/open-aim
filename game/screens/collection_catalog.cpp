@@ -114,6 +114,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
              SkinItem{"kuronami", "Kuronami no Yaiba", "", "", ""},
              SkinItem{"xenohunter-knife", "Xenohunter Knife", "", "", ""},
              SkinItem{"champions-2024-blade", "Champions 2024 Blade", "", "", ""},
+             SkinItem{"champions-2024-jade-sword", "Champions 2024 Jade Sword", "", "", ""},
              SkinItem{"half-life-crowbar", "Half Life Crowbar", "", "", ""},
              SkinItem{"damascus-karambit", "Champions 2021 Karambit", "champions-2021-karambit", "Normal", ""},
              SkinItem{"champions-2021-karambit-mvp", "Champions 2021 Karambit", "champions-2021-karambit", "MVP", ""},

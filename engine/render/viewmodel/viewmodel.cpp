@@ -1216,6 +1216,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
     } else if (inspect) {
         sample("armsInspect", input.inspect_seconds, false, a);
+        sample("gunInspect", input.inspect_seconds, false, g);
     } else if (native_frame && graph->has_fire() && (animated || input.fire_seconds >= 0)) {
         // The graph's fire montage is additive and blends out, so bob and aim sway keep running
         // through a spray instead of switching off for every shot.
