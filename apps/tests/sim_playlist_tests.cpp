@@ -31,6 +31,10 @@ TEST_CASE("Playlist storage, share codes and queue")
     const auto file = dir / "es-playlists-v1.json";
     av::sim::save_playlists(file, {playlist});
     CHECK(av::sim::load_playlists(file) == std::vector{playlist});
+    av::sim::save_playlists(file, {playlist, playlist});
+    CHECK(av::sim::load_playlists(file).size() == 2);
+    av::sim::save_playlists(file, {playlist});
+    CHECK(av::sim::load_playlists(file) == std::vector{playlist});
     const auto shared = av::sim::decode_playlist_share_code(av::sim::playlist_share_code(playlist));
     REQUIRE(shared.has_value());
     CHECK(shared->name == playlist.name);

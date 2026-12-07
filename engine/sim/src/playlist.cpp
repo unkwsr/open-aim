@@ -8,11 +8,6 @@
 #include <fstream>
 #include <stdexcept>
 
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#endif
-
 namespace av::sim {
 namespace {
 using nlohmann::json;
@@ -128,13 +123,8 @@ void save_playlists(const std::filesystem::path& file, const std::vector<Playlis
         out.close();
         if (!out) throw std::runtime_error("Cannot write playlists");
     }
-#ifdef _WIN32
-    if (!MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        throw std::runtime_error("Cannot replace playlists");
-    }
-#else
+    // std::filesystem::rename replaces an existing file, which keeps engine/sim free of platform headers.
     std::filesystem::rename(temp, file);
-#endif
 }
 
 std::string playlist_share_code(const Playlist& playlist)
