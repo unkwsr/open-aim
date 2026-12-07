@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -17,26 +19,104 @@ class Latency;
 
 namespace aimval {
 
-// Average elapsed time, rather than instantaneous FPS, over a quarter second.
-class FpsCounter {
+// port: app/site/aim-ui/frame-metrics.mjs:1-34 @91eb5be. Render completion
+// intervals only, a ring of 32768 samples, FPS and mean frame time over the
+// last second, worst frame and 1% low over the last five. Pauses and hidden
+// windows leave no samples, so the windows empty out instead of borrowing the
+// display's refresh callbacks.
+struct FrameMetricsSnapshot {
+    double fps{};
+    double frame_ms{};
+    double one_percent_low{};
+    double p99_ms{};
+    double worst_ms{};
+    unsigned frames{};
+    bool ready{};     // half a second and 250 ms of samples
+    bool low_ready{}; // five seconds and 4.5 s of samples
+};
+
+class FrameMetrics {
 public:
-    int update(double frame_ms)
+    explicit FrameMetrics(unsigned capacity = 32768)
+        : times_(capacity, 0.0), intervals_(capacity, 0.0)
     {
-        if (!std::isfinite(frame_ms) || frame_ms <= 0) return value_;
-        elapsed_ms_ += frame_ms;
-        ++frames_;
-        if (elapsed_ms_ >= 250) {
-            value_ = static_cast<int>(std::lround(frames_ * 1000.0 / elapsed_ms_));
-            elapsed_ms_ = 0;
-            frames_ = 0;
+    }
+
+    void reset()
+    {
+        cursor_ = 0;
+        size_ = 0;
+        last_.reset();
+        start_.reset();
+    }
+
+    void frame(double at_ms)
+    {
+        if (!std::isfinite(at_ms)) return;
+        if (!last_) {
+            start_ = last_ = at_ms;
+            return;
         }
-        return value_;
+        if (at_ms <= *last_) return;
+        times_[cursor_] = at_ms;
+        intervals_[cursor_] = at_ms - *last_;
+        last_ = at_ms;
+        cursor_ = (cursor_ + 1) % static_cast<unsigned>(times_.size());
+        size_ = std::min(size_ + 1, static_cast<unsigned>(times_.size()));
+    }
+
+    [[nodiscard]] std::optional<FrameMetricsSnapshot> snapshot(double at_ms) const
+    {
+        if (!std::isfinite(at_ms) || !last_ || size_ == 0) return std::nullopt;
+        const auto capacity = static_cast<unsigned>(times_.size());
+        std::vector<double> long_frames;
+        long_frames.reserve(size_);
+        double total = 0.0;
+        double worst = 0.0;
+        unsigned recent = 0;
+        for (unsigned i = 0; i < size_; ++i) {
+            const auto j = (cursor_ + capacity - 1 - i) % capacity;
+            const double t = times_[j];
+            const double dt = intervals_[j];
+            if (t <= at_ms - 5000.0) break;
+            long_frames.push_back(dt);
+            worst = std::max(worst, dt);
+            if (t > at_ms - 1000.0) {
+                ++recent;
+                total += dt;
+            }
+        }
+        // Do not silently substitute monitor callbacks when game frames stop.
+        if (recent == 0) return std::nullopt;
+        std::sort(long_frames.begin(), long_frames.end(), std::greater<double>{});
+        const auto count = std::max<unsigned>(
+            1, static_cast<unsigned>(std::ceil(long_frames.size() * 0.01)));
+        double slow_sum = 0.0;
+        for (unsigned i = 0; i < count; ++i) slow_sum += long_frames[i];
+        const double slow_mean = slow_sum / count;
+        double retained = 0.0;
+        for (const double dt : long_frames) retained += dt;
+        const auto p99_index = std::max<unsigned>(
+            0, static_cast<unsigned>(std::ceil(long_frames.size() * 0.01)) - 1);
+        FrameMetricsSnapshot out;
+        out.fps = recent * 1000.0 / total;
+        out.frame_ms = total / recent;
+        out.one_percent_low = slow_mean > 0.0 ? 1000.0 / slow_mean : 0.0;
+        out.p99_ms = long_frames[p99_index];
+        out.worst_ms = worst;
+        out.frames = static_cast<unsigned>(long_frames.size());
+        out.ready = at_ms - *start_ >= 500.0 && total >= 250.0;
+        out.low_ready = at_ms - *start_ >= 5000.0 && retained >= 4500.0;
+        return out;
     }
 
 private:
-    double elapsed_ms_{};
-    unsigned frames_{};
-    int value_{};
+    std::vector<double> times_;
+    std::vector<double> intervals_;
+    unsigned cursor_{};
+    unsigned size_{};
+    std::optional<double> last_;
+    std::optional<double> start_;
 };
 
 struct OverlayNetworkStats {
@@ -64,7 +144,7 @@ struct OverlayRowLayout {
 // Computes top-row stat boxes left-to-right and an optional right-aligned room box.
 [[nodiscard]] inline OverlayRowLayout overlay_row_layout(
     std::array<float, 3> widths, bool show_rtt, bool show_loss,
-    float room_width, float screen_w, float scale) noexcept
+    float room_width, float screen_w, float scale, bool show_fps = true) noexcept
 {
     OverlayRowLayout out;
     const float height = 32.f * scale;
@@ -76,7 +156,7 @@ struct OverlayRowLayout {
         left = box.x1 + gap;
         return box;
     };
-    out.fps = place(widths[0]);
+    if (show_fps) out.fps = place(widths[0]);
     if (show_rtt) out.rtt = place(widths[1]);
     if (show_loss) out.loss = place(widths[2]);
     if (room_width > 0.f) {
@@ -95,12 +175,18 @@ public:
 
     void draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
               double frame_ms, std::int64_t dx, std::int64_t dy,
-              const OverlayNetworkStats& network, std::optional<float> damage_angle = {});
+              const OverlayNetworkStats& network, std::optional<float> damage_angle = {},
+              int frame_meter = 1, bool minimap = false);
 
 private:
     ImGuiContext* context_{};
     ImFont* fps_font_{};
-    FpsCounter fps_;
+    FrameMetrics metrics_;
+    // openVaim 1.5.0 Performance counter modes: 0 off, 1 on, 2 on plus details
+    // (app/frame-meter.js:26-51 at 91eb5be).
+    int frame_meter_mode_{1};
+    double metrics_clock_ms_{};
+    bool minimap_{};
     std::vector<float> history_;
     unsigned next_{};
     unsigned count_{};

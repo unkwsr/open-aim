@@ -617,8 +617,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
+        // S42 performance counter: player choice, shown only while a round runs.
+        const int frame_meter = menus ? menus->settings().performance_counter : 1;
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
-                     frame.network_stats, frame.damage_angle);
+                     frame.network_stats, frame.damage_angle, frame_meter,
+                     frame.ingame_hud.active);
         if (match_overlay_visible) {
             menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
         }

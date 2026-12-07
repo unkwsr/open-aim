@@ -368,6 +368,36 @@ TEST_CASE("Smooth aim setting defaults off and persists")
     CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
 }
 
+TEST_CASE("Performance counter keeps upstream modes and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "performance-counter/settings.json";
+    fs::create_directories(path.parent_path());
+    CHECK(performance_counter_key == "aim-frame-meter-v2");
+    CHECK(performance_counter_mode_key == "aim-frame-meter-mode");
+
+    // app/frame-meter.js:26-31 @91eb5be: with nothing saved, the counter is on
+    // in its compact mode.
+    std::ofstream(path) << "{}";
+    CHECK(load_player_settings(path, {}).performance_counter == 1);
+
+    PlayerSettings settings;
+    settings.performance_counter = 2;
+    save_player_settings(path, settings);
+    CHECK(av::read_json(path).at("video").at("performance_counter") == "details");
+    CHECK(load_player_settings(path, {}).performance_counter == 2);
+
+    for (const auto& [saved, mode] : std::array<std::pair<const char*, int>, 3>{
+             std::pair{"off", 0}, std::pair{"on", 1}, std::pair{"details", 2}}) {
+        std::ofstream(path) << R"({"video":{"performance_counter":")" << saved << R"("}})";
+        CHECK(load_player_settings(path, {}).performance_counter == mode);
+    }
+
+    std::ofstream(path) << R"({"video":{"performance_counter":"bogus"}})";
+    CHECK(load_player_settings(path, {}).performance_counter == 1);
+    std::ofstream(path) << R"({"video":{"performance_counter":2}})";
+    CHECK(load_player_settings(path, {}).performance_counter == 1);
+}
+
 TEST_CASE("S14a video settings round-trip with legacy defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-s14a/settings.json";

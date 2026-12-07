@@ -14,6 +14,8 @@ namespace aimval {
 enum class HeadshotEffect { flash, blood };
 enum class ShotGraphMode { off, graph, numbers };
 inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers"};
+// openVaim 1.5.0 Performance counter modes (app/frame-meter.js:29-32 @91eb5be).
+inline constexpr std::array performance_counter_names{"off", "on", "details"};
 
 struct AngleAidSettings {
     bool kill_order{}, height_tick{}, wall_lines{}, next_bot_xray{};
@@ -85,6 +87,9 @@ struct PlayerSettings {
     bool sun_shadows{true};
     // openVaim 1.5.0 Smooth aim (aim-smooth-aim-v1). Off by default.
     bool smooth_aim{false};
+    // openVaim 1.5.0 Performance counter (aim-frame-meter-v2 and
+    // aim-frame-meter-mode): 0 off, 1 on, 2 on plus details. On by default.
+    int performance_counter{1};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};
