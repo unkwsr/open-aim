@@ -43,7 +43,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S22 | Creator round trip, 2 of 41 scenarios fail on sync | done on sync; dev-fast 23 of 23 |
 | S23 | Sheriff and knife fire placement | done on sync; combo and heavy knife attacks not wired |
 | S24 | Kuronami pack error, tracers and shooting-error parity notes | done on sync |
-| S25 | Knife combo and heavy attacks | port/s25 ec95060; per skin combo count running on Terra; root numbers and captures wait for the game guard |
+| S25 | Knife combo and heavy attacks | done on sync; attack2 and heavy root numbers against upstream and captures wait for the game guard; Naru kunai form switch not wired |
 | S26 | Scope 2x key only mode | done on sync; settings row capture waits for the game guard |
 | S27 | Jett and Neon ability sounds | queued for 21:49 (Ryan account) |
 | S28 | Playlist countdown arc on port/s12 | queued for 21:49 (Ryan account) |
@@ -109,3 +109,4 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S12 (GPT-6.1 Terra on Sysco, continuing the WIP): port/s12 merges sync and builds; playlist tests pass (24 assertions) and dev-fast passes 22 of 22 run (installer tests skipped). Ported upstream app/playlist.js 27 to 78, 123 to 200, 220 to 301 and 326 to 501. Captures were blocked by the brain game guard (Ryan in a game), so the branch stays unmerged until the lead runs docs/S12_CAPTURE.md and inspects the Playlists map and edit stage. The between round countdown progress arc is not implemented.
 - S26 (GPT-6.1 Terra, two passes): the 2x zoom key setting, keybind and scope input for local and online rounds. The lead's review sent back a latch and an ADS fallback that upstream lacks and the missing 200 ms second click guard; the fix pass ports `A = toggle && A === z ? 0 : z` and the guard on the sim clock (tools/patch-scope-zoom2.cjs:35). Merged into sync at 62541cd; dev-fast 21 of 21 with the two installer tests left out (they launch an aimval.exe fixture while Ryan is in a game).
 - S25 (GPT-6.1 Terra): ec95060 carries combo and heavy melee events but hardcodes three swings. A finish pass stopped on the game guard with no edits; a code only pass is porting the per skin swing count (OkAdunfX.js:948, seven for Xenohunter) and montage indexing.
+- S25 (GPT-6.1 Terra, code only pass): per skin swing counts from OkAdunfX.js:948 (3 default, 4 for the listed karambits, fan, Prime Kunai and Naru katana, 5 for VCT 2026 Sigil, 7 for Xenohunter), the 0.5 s light and 1 s heavy intervals with the 0.25 s combo window, and montage indexing by combo from DXHU7cEs.js:5. Merged into sync at d0c5112 (sim_weapons test conflict with S26: kept both). dev-fast 21 of 21 without the installer tests.
