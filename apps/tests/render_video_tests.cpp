@@ -98,6 +98,29 @@ assets::Pack map_fixture(std::string_view id)
 }
 }
 
+TEST_CASE("Sky background leaves map lighting inputs unchanged")
+{
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "sky-lighting.pack";
+    std::filesystem::create_directories(path.parent_path());
+    assets::write_pack(path, map_fixture("sky-lighting"));
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    av::StaticMap map(device.Get(), path);
+    av::MapVideo video;
+    video.skybox = false;
+    const auto original = map.viewmodel_lighting({}, {}, video);
+    video.skybox = true;
+    const auto autumn = map.viewmodel_lighting({}, {}, video);
+    CHECK(original.sun_color == autumn.sun_color);
+    CHECK(original.sky_color == autumn.sky_color);
+    CHECK(original.sun_direction == autumn.sun_direction);
+    CHECK(original.local_count == autumn.local_count);
+    CHECK_NOTHROW(av::StaticMap(device.Get(), path,
+                                path.parent_path() / "missing-sky.jpg"));
+}
+
 TEST_CASE("Map VFX cards fade against scene depth and switch off at either sample count")
 {
     auto pack = map_fixture("visual-fixture");

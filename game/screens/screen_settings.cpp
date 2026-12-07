@@ -743,8 +743,9 @@ void PlayerScreens::update_settings()
                            menus_.settings_.kayo_arms);
         body += toggle_row("vid-valorant-lighting", "", "Valorant lighting",
                            menus_.settings_.valorant_lighting);
-        body += toggle_row("vid-skybox", "", "Skybox",
-                           menus_.settings_.skybox);
+        // port: app/video-settings.js:101-105 @91eb5be.
+        video_choices("Sky background", "vid-skybox", menus_.settings_.skybox ? 1 : 0,
+                      std::array{"Original", "Autumn Field"}, std::array{0, 1});
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
                             t("Display and pipeline changes require restart."));
         body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
@@ -1220,8 +1221,8 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
-    if (action == "vid-skybox") {
-        s.skybox = !s.skybox;
+    if (action == "vid-skybox" && (index == 0 || index == 1)) {
+        s.skybox = index == 1;
         menus_.save();
         return true;
     }

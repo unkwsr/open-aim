@@ -174,7 +174,12 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         value.headshot_effect = parse_headshot_effect(it->get_ref<const std::string&>());
     }
     read(doc, "valorant_lighting", value.valorant_lighting);
-    read(doc, "skybox", value.skybox);
+    // port: app/video-settings.js:101-105 @91eb5be; retain old Skybox choices once.
+    if (const auto it = doc.find(sky_background_key); it != doc.end()) {
+        if (it->is_string()) value.skybox = it->get_ref<const std::string&>() != "original";
+    } else {
+        read(doc, "skybox", value.skybox);
+    }
     if (const auto viewmodel = doc.find("viewmodel");
         viewmodel != doc.end() && viewmodel->is_object()) {
         read(*viewmodel, "kayo_arms", value.kayo_arms);
@@ -270,7 +275,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},
-        {"skybox", value.skybox},
+        {std::string(sky_background_key), value.skybox ? "autumn" : "original"},
         {"viewmodel", {{"kayo_arms", value.kayo_arms}}},
         {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
                    {"map_vfx", value.map_vfx}, {"map_vfx_density", value.map_vfx_density},

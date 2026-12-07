@@ -12,6 +12,28 @@
 namespace fs = std::filesystem;
 using namespace aimval;
 
+TEST_CASE("Sky background migrates once and persists upstream choices")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "sky-background/settings.json";
+    fs::create_directories(path.parent_path());
+    std::ofstream(path) << "{}";
+    CHECK(load_player_settings(path, {}).skybox);
+    for (bool old : {false, true}) {
+        std::ofstream(path) << (old ? R"({"skybox":true})" : R"({"skybox":false})");
+        auto settings = load_player_settings(path, {});
+        CHECK(settings.skybox == old);
+        save_player_settings(path, settings);
+        const auto doc = av::read_json(path);
+        CHECK_FALSE(doc.contains("skybox"));
+        CHECK(doc.at("aim-sky-background-v1") == (old ? "autumn" : "original"));
+        CHECK(load_player_settings(path, {}).skybox == old);
+    }
+    std::ofstream(path) << R"({"skybox":false,"aim-sky-background-v1":"autumn"})";
+    CHECK(load_player_settings(path, {}).skybox);
+    std::ofstream(path) << R"({"skybox":true,"aim-sky-background-v1":"original"})";
+    CHECK_FALSE(load_player_settings(path, {}).skybox);
+}
+
 TEST_CASE("Headshot effect setting defaults parses and persists")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "headshot-effect/settings.json";

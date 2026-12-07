@@ -184,7 +184,11 @@ void Menus::settings_page(double fov, bool reflex_available)
                 changed = true;
             }
             changed |= ImGui::Checkbox("Valorant lighting", &settings_.valorant_lighting);
-            changed |= ImGui::Checkbox("Skybox", &settings_.skybox);
+            int sky = settings_.skybox ? 1 : 0;
+            if (ImGui::Combo("Sky background", &sky, "Original\0Autumn Field\0")) {
+                settings_.skybox = sky == 1;
+                changed = true;
+            }
             changed |= ImGui::Checkbox("KAY/O arms in Duels", &settings_.kayo_arms);
             int headshot_fx = settings_.headshot_effect == HeadshotEffect::blood ? 1 : 0;
             ImGui::SetNextItemWidth(260);
