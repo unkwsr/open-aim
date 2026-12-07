@@ -48,6 +48,8 @@ public:
     std::map<std::string, unsigned, std::less<>> ability_played;
     std::map<std::string, unsigned, std::less<>> remote_ability_requested;
     std::map<std::string, unsigned, std::less<>> remote_ability_played;
+    std::map<std::string, unsigned, std::less<>> melee_requested;
+    std::map<std::string, unsigned, std::less<>> melee_played;
     // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
     std::uint64_t equip_cues{};
 
@@ -90,6 +92,7 @@ private:
     std::map<std::uint32_t, ActorFoley> actor_foley_;
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
+    std::int64_t melee_tick_{-1};
     bool equipped_{};
     std::uint32_t equip_count_{};
     bool airborne_{};

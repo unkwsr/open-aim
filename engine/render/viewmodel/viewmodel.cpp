@@ -744,6 +744,7 @@ struct Viewmodel::Impl {
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
+        bool visual_kunai{};
     };
 
     struct KayoArms {
@@ -833,6 +834,7 @@ struct Viewmodel::Impl {
     std::vector<MeleeMontage> melee_attacks;
     std::optional<MeleeMontage> melee_heavy;
     std::optional<NaruKami> naru;
+    std::unique_ptr<NaruKamiFx> naru_fx;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -1032,6 +1034,31 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             loaded.kunai_idle = read_clip(spec.at("kunaiIdle"),
                 section(manifest, payload, "kunaiIdle.anim"), arms);
             naru = std::move(loaded);
+            // port: app/site/aim-viewmodel/naru-kami.mjs:39 @91eb5be
+            if (const auto fx_stem = spec.value("fx", std::string{}); !fx_stem.empty()) {
+                const auto skin_id = manifest.contains("skin") && manifest["skin"].is_object()
+                    ? manifest["skin"].value("id", std::string{id})
+                    : std::string{id};
+                const auto has_inline = std::ranges::any_of(pack.blobs, [&](const auto& b) {
+                    return b.name == "aim-viewmodel/" + fx_stem + ".json";
+                });
+                if (has_inline) {
+                    naru_fx = std::make_unique<NaruKamiFx>(gpu, pack, fx_stem, skin_id);
+                } else {
+                    const std::array<std::filesystem::path, 2> candidates{
+                        file.parent_path() / (fx_stem + ".pack"),
+                        pack_root(root) / "viewmodels" / (fx_stem + ".pack"),
+                    };
+                    std::error_code ec;
+                    for (const auto& candidate : candidates) {
+                        if (!candidate.empty() && std::filesystem::is_regular_file(candidate, ec)) {
+                            const auto fx_pack = assets::read_pack(candidate);
+                            naru_fx = std::make_unique<NaruKamiFx>(gpu, fx_pack, fx_stem, skin_id);
+                            break;
+                        }
+                    }
+                }
+            }
         }
     }
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
@@ -1487,6 +1514,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const int gun_bone = native_frame ? ik.wgo : attach_bone;
     pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
     pose.ads = ads;
+    pose.visual_kunai = visual_kunai;
     if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
         const auto p = glm::vec3(pose.gun_mount *
             pose.gw[static_cast<std::size_t>(muzzle_bone_)] *
@@ -1615,6 +1643,32 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->DrawIndexed(group.count, group.first, 0);
         }
     }
+    if (naru_fx) {
+        const bool use_kayo_arms = kayo_arms && input.kayo_arms_enabled &&
+            input.team_tint >= 0 && !kaw.empty();
+        const auto& arms_rig_ref = use_kayo_arms ? kayo_arms->rig : arms;
+        const auto& arms_world_ref = use_kayo_arms ? kaw : aw;
+        const NaruKamiFrame fx_frame{
+            cb.projection,
+            mount,
+            gun_mount,
+            gun.names,
+            gw,
+            arms_rig_ref.names,
+            arms_world_ref,
+            input.seconds,
+            input.equip_seconds,
+            input.inspect_seconds,
+            input.fire_seconds,
+            input.fire_tick,
+            pose.visual_kunai,
+            input.melee_kunai,
+            input.melee_transform,
+            input.melee_from_kunai,
+            true,
+        };
+        naru_fx->draw(context, target, fx_frame);
+    }
     if (effects) {
         effects->begin_hdr(context, target, depth.Get());
         context->PSSetShader(emissive_ps.Get(), nullptr, 0);
@@ -1709,6 +1763,11 @@ void Viewmodel::prepare(const ViewmodelInput& input)
 std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
 {
     return impl_->muzzle_view_pos_;
+}
+
+const NaruKamiSnapshot* Viewmodel::naru_fx_snapshot() const
+{
+    return impl_->naru_fx ? &impl_->naru_fx->last_snapshot() : nullptr;
 }
 
 void Viewmodel::prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height)

@@ -881,3 +881,127 @@ TEST_CASE("Audio bank plays Warden and Bandit fire variants offline")
         CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .01f; }));
     }
 }
+
+TEST_CASE("Naru Kami melee audio selects melee-naru-kami pack and kunai variants by event form")
+{
+    using av::audio::Bank;
+    using av::melee::NaruForm;
+
+    for (const char* skin : {"naru-kami", "naru-kami-purple", "naru-kami-white", "naru-kami-black"}) {
+        CHECK(Bank::melee_pack(skin) == "melee-naru-kami");
+    }
+    CHECK(Bank::melee_pack("default") == "melee-tactical");
+    CHECK(Bank::melee_pack("kuronami") == "melee-kuronami");
+    CHECK(Bank::melee_pack("vct-2026-sigil-green") == "melee-vct-2026");
+
+    // Katana form vs Kunai form vs Transform picks per app/fan-audio.js:56-60.
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, true, false, 0, NaruForm::katana, 4) ==
+          "inspect");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, true, false, 0, NaruForm::kunai, 4) ==
+          "kunaiInspect");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, true, 0, NaruForm::katana, 4) ==
+          "heavy");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, true, 0, NaruForm::kunai, 4) ==
+          "kunaiHeavy");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 3, NaruForm::katana, 4) ==
+          "attack4");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 0, NaruForm::kunai, 4) ==
+          "kunaiAttack1");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 2, NaruForm::kunai, 4) ==
+          "kunaiAttack3");
+    CHECK(Bank::melee_action_name("melee-naru-kami", false, false, false, 3, NaruForm::kunai, 4) ==
+          "kunaiAttack1");
+    CHECK(Bank::melee_action_name("melee-naru-kami", true, true, false, 0, NaruForm::kunai, 4) ==
+          "toKunai");
+    CHECK(Bank::melee_action_name("melee-naru-kami", true, true, false, 0, NaruForm::katana, 4) ==
+          "toKatana");
+
+    const Bank bank(test::root);
+    const auto have_naru_audio = bank.resolve("media/melee-naru-kami/equip.wav").has_value();
+
+    aimval::DrillAudio audio(test::root, false);
+    audio.preload("melee", "naru-kami-white");
+    audio.mixer.volume(1);
+
+    WeaponDefinition melee_def;
+    melee_def.id = "melee";
+    melee_def.canFire = false;
+    melee_def.runSpeed = 6.75;
+    PlayerState player;
+    player.grounded = true;
+    MovementPose pose;
+    pose.eye = {0, 1.6, 0};
+    WeaponState state;
+
+    // Equip plays media/melee-naru-kami/equip.wav.
+    state.tick = 1;
+    audio.step(player, pose, melee_def, state, 0, false, 1);
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::equip)] == 1);
+    if (have_naru_audio) {
+        CHECK(audio.played[static_cast<unsigned>(av::audio::Cue::equip)] == 1);
+    }
+
+    auto step_melee = [&](std::int64_t tick, bool transform, bool inspect, bool heavy,
+                          unsigned combo, NaruForm form, NaruForm from = NaruForm::katana) {
+        state.tick = tick;
+        state.melee.tick = tick;
+        state.melee.transform = transform;
+        state.melee.inspect = inspect;
+        state.melee.heavy = heavy;
+        state.melee.combo = combo;
+        state.melee.form = form;
+        state.melee.from = from;
+        audio.step(player, pose, melee_def, state, 0, false, 1);
+        // Stepping the same tick again must not retrigger.
+        audio.step(player, pose, melee_def, state, 0, false, 1);
+    };
+
+    step_melee(10, false, true, false, 0, NaruForm::katana);
+    step_melee(20, false, false, false, 0, NaruForm::katana);
+    step_melee(30, false, false, false, 3, NaruForm::katana);
+    step_melee(40, false, false, true, 0, NaruForm::katana);
+    step_melee(50, true, true, false, 0, NaruForm::kunai, NaruForm::katana);
+    step_melee(60, false, true, false, 0, NaruForm::kunai);
+    step_melee(70, false, false, false, 0, NaruForm::kunai);
+    step_melee(80, false, false, false, 2, NaruForm::kunai);
+    step_melee(90, false, false, true, 0, NaruForm::kunai);
+    step_melee(100, true, true, false, 0, NaruForm::katana, NaruForm::kunai);
+
+    // Stale event (>= 0.15 s old) is suppressed.
+    state.tick = 200;
+    state.melee.tick = 170;
+    state.melee.transform = false;
+    state.melee.inspect = true;
+    state.melee.form = NaruForm::kunai;
+    audio.step(player, pose, melee_def, state, 0, false, 1);
+
+    const std::array expected_clips{
+        "media/melee-naru-kami/inspect.wav",
+        "media/melee-naru-kami/attack1.wav",
+        "media/melee-naru-kami/attack4.wav",
+        "media/melee-naru-kami/heavy.wav",
+        "media/melee-naru-kami/toKunai.wav",
+        "media/melee-naru-kami/kunaiInspect.wav",
+        "media/melee-naru-kami/kunaiAttack1.wav",
+        "media/melee-naru-kami/kunaiAttack3.wav",
+        "media/melee-naru-kami/kunaiHeavy.wav",
+        "media/melee-naru-kami/toKatana.wav",
+    };
+    for (const char* clip : expected_clips) {
+        CAPTURE(clip);
+        CHECK(audio.melee_requested[clip] == 1);
+    }
+    CHECK(audio.melee_requested.size() == expected_clips.size());
+
+    if (have_naru_audio) {
+        CHECK(audio.melee_played == audio.melee_requested);
+        for (const char* clip : expected_clips) {
+            const auto path = bank.resolve(clip);
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+        std::vector<float> samples(av::audio::Mixer::sample_rate * av::audio::Mixer::channels / 2);
+        REQUIRE(audio.mixer.render(samples));
+        CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .005f; }));
+    }
+}

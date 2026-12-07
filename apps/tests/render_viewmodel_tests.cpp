@@ -1164,3 +1164,183 @@ TEST_CASE("Naru Kami viewmodel swaps Kunai_J and Katana_J visibility at swap tim
     in.inspect_seconds = 0.55f;
     CHECK(sample_sides(in) == std::pair{true, false});
 }
+
+TEST_CASE("Naru Kami FX timeline and renderer follow form, equip, inspect, attack and transform")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto vm_path = source / "content/viewmodels/naru-kami.pack";
+    const auto fx_path = source / "content/viewmodels/naru-kami-fx.pack";
+    if (!std::filesystem::exists(vm_path) || !std::filesystem::exists(fx_path)) {
+        MESSAGE("naru-kami and naru-kami-fx packs are required for Naru Kami FX test");
+        return;
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, &context)));
+
+    D3D11_TEXTURE2D_DESC rt_desc{};
+    rt_desc.Width = 128;
+    rt_desc.Height = 72;
+    rt_desc.MipLevels = 1;
+    rt_desc.ArraySize = 1;
+    rt_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    rt_desc.SampleDesc.Count = 1;
+    rt_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> rt;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&rt_desc, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(gpu->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+    rt_desc.BindFlags = 0;
+    rt_desc.Usage = D3D11_USAGE_STAGING;
+    rt_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&rt_desc, nullptr, &staging)));
+
+    av::Viewmodel model(gpu.Get(), vm_path, source, "naru-kami");
+    REQUIRE(model.naru_fx_snapshot() != nullptr);
+
+    const auto draw_and_hash = [&](const av::ViewmodelInput& in) {
+        const float clear[4]{0, 0, 0, 1};
+        context->ClearRenderTargetView(rtv.Get(), clear);
+        model.draw(context.Get(), rtv.Get(), 128, 72, in);
+        context->CopyResource(staging.Get(), rt.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::uint64_t sum = 0;
+        for (unsigned y = 0; y < 72; ++y) {
+            const auto* row = static_cast<const std::uint8_t*>(mapped.pData) + y * mapped.RowPitch;
+            for (unsigned x = 0; x < 128 * 4; ++x) {
+                sum += row[x];
+            }
+        }
+        context->Unmap(staging.Get(), 0);
+        return sum;
+    };
+
+    const auto has_part = [](const av::NaruKamiSnapshot& snap, std::string_view set,
+                             std::string_view sys) {
+        return std::ranges::any_of(snap.parts, [&](const av::NaruKamiPartState& p) {
+            return p.set == set && p.system == sys;
+        });
+    };
+
+    // Equip reveal: before 0.44 s water blade is hidden; after 0.7 s it is fully revealed.
+    av::ViewmodelInput equip_early;
+    equip_early.is_melee = true;
+    equip_early.seconds = 0.2f;
+    equip_early.equip_seconds = 0.2f;
+    (void)draw_and_hash(equip_early);
+    const auto* snap = model.naru_fx_snapshot();
+    REQUIRE(snap);
+    CHECK(snap->water_reveal == doctest::Approx(0.f));
+    CHECK(snap->active_idle_set == "katanaIdle");
+    CHECK_FALSE(has_part(*snap, "katanaIdle", "Melee_Ninja2_Aggressive_Idle"));
+    CHECK(has_part(*snap, "katanaIdle", "Melee_Ninja2_Kunai_Idle2"));
+
+    av::ViewmodelInput katana_idle;
+    katana_idle.is_melee = true;
+    katana_idle.seconds = 2.0f;
+    katana_idle.equip_seconds = 1.0f;
+    const auto idle_sum = draw_and_hash(katana_idle);
+    CHECK(idle_sum > 0);
+    CHECK(snap->water_reveal == doctest::Approx(1.f));
+    CHECK(snap->active_idle_set == "katanaIdle");
+    CHECK(snap->active_inspect_set.empty());
+    CHECK(has_part(*snap, "katanaIdle", "Melee_Ninja2_Aggressive_Idle"));
+    const auto water_count = std::ranges::count_if(snap->parts, [](const av::NaruKamiPartState& p) {
+        return p.water;
+    });
+    CHECK(water_count == 1);
+
+    // Katana inspect plays the katana set.
+    av::ViewmodelInput katana_inspect = katana_idle;
+    katana_inspect.equip_seconds = -1.f;
+    katana_inspect.inspect_seconds = 0.35f;
+    const auto inspect_sum = draw_and_hash(katana_inspect);
+    CHECK(inspect_sum != idle_sum);
+    CHECK(snap->active_inspect_set == "katana");
+    CHECK(has_part(*snap, "katana", "Melee_Ninja2_Aggressive_Inspect_01"));
+    CHECK(has_part(*snap, "katana", "Melee_Ninja2_Aggressive_Inspect_05"));
+
+    // Katana -> Kunai transform keeps katana set (from), switches idle set at 1.22 s.
+    av::ViewmodelInput to_kunai = katana_idle;
+    to_kunai.equip_seconds = -1.f;
+    to_kunai.melee_transform = true;
+    to_kunai.melee_from_kunai = false;
+    to_kunai.melee_kunai = true;
+    to_kunai.inspect_seconds = 0.35f;
+    (void)draw_and_hash(to_kunai);
+    CHECK(snap->active_idle_set == "katanaIdle");
+    CHECK(snap->active_inspect_set == "katana");
+
+    to_kunai.inspect_seconds = 1.30f;
+    (void)draw_and_hash(to_kunai);
+    CHECK(snap->active_idle_set == "kunaiIdle");
+    CHECK(snap->active_inspect_set == "katana");
+
+    // Kunai inspect plays kunaiIdle and kunai inspect set.
+    av::ViewmodelInput kunai_inspect;
+    kunai_inspect.is_melee = true;
+    kunai_inspect.melee_kunai = true;
+    kunai_inspect.seconds = 3.0f;
+    kunai_inspect.inspect_seconds = 0.30f;
+    (void)draw_and_hash(kunai_inspect);
+    CHECK(snap->active_idle_set == "kunaiIdle");
+    CHECK(snap->active_inspect_set == "kunai");
+    CHECK(has_part(*snap, "kunaiIdle", "Melee_Ninja2_Kunai_Idle"));
+    CHECK(has_part(*snap, "kunai", "Melee_Ninja2_Assassin_Inspect_01"));
+
+    // Kunai -> Katana transform keeps kunai set (from), switches idle set at 0.55 s.
+    av::ViewmodelInput to_katana;
+    to_katana.is_melee = true;
+    to_katana.melee_transform = true;
+    to_katana.melee_from_kunai = true;
+    to_katana.melee_kunai = false;
+    to_katana.seconds = 4.0f;
+    to_katana.inspect_seconds = 0.30f;
+    (void)draw_and_hash(to_katana);
+    CHECK(snap->active_idle_set == "kunaiIdle");
+    CHECK(snap->active_inspect_set == "kunai");
+
+    to_katana.inspect_seconds = 0.60f;
+    (void)draw_and_hash(to_katana);
+    CHECK(snap->active_idle_set == "katanaIdle");
+    CHECK(snap->active_inspect_set == "kunai");
+
+    // Katana attack builds swipe trail across consecutive frames (< 0.8 s), stopped in kunai form.
+    av::ViewmodelInput katana_atk;
+    katana_atk.is_melee = true;
+    katana_atk.fire_tick = 42;
+    katana_atk.seconds = 5.00f;
+    katana_atk.fire_seconds = 0.05f;
+    (void)draw_and_hash(katana_atk);
+    CHECK_FALSE(snap->sweep_active);
+    CHECK(snap->sweep_samples == 1);
+
+    katana_atk.seconds = 5.02f;
+    katana_atk.fire_seconds = 0.07f;
+    (void)draw_and_hash(katana_atk);
+    CHECK(snap->sweep_active);
+    CHECK(snap->sweep_samples == 2);
+
+    av::ViewmodelInput kunai_atk = katana_atk;
+    kunai_atk.melee_kunai = true;
+    kunai_atk.seconds = 5.04f;
+    kunai_atk.fire_seconds = 0.09f;
+    (void)draw_and_hash(kunai_atk);
+    CHECK_FALSE(snap->sweep_active);
+
+    for (const char* variant : {"naru-kami-purple", "naru-kami-white", "naru-kami-black"}) {
+        const auto variant_path = source / "content/viewmodels" / (std::string(variant) + ".pack");
+        if (std::filesystem::exists(variant_path)) {
+            av::Viewmodel v(gpu.Get(), variant_path, source, variant);
+            REQUIRE(v.naru_fx_snapshot() != nullptr);
+            const float clear[4]{0, 0, 0, 1};
+            context->ClearRenderTargetView(rtv.Get(), clear);
+            v.draw(context.Get(), rtv.Get(), 128, 72, katana_inspect);
+            CHECK(v.naru_fx_snapshot()->active_inspect_set == "katana");
+        }
+    }
+}

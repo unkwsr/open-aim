@@ -146,6 +146,7 @@ void DrillAudio::reset_equip() noexcept
     equipped_ = false;
     step_time_ = 0;
     reload_ = 0;
+    melee_tick_ = -1;
     mixer.stop(av::audio::VoiceGroup::action);
     mixer.stop(av::audio::VoiceGroup::remote_action);
     mixer.stop(av::audio::VoiceGroup::ability_loop);
@@ -403,6 +404,35 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         mixer.stop(av::audio::VoiceGroup::action);
     }
     reload_ = reload;
+    if (first_equip || swapped) {
+        melee_tick_ = -1;
+    }
+    if ((weapon == "melee" || weapon == "knife") && !ability_weapon) {
+        if (gun.melee.tick < 0 || gun.melee.tick < melee_tick_) {
+            melee_tick_ = -1;
+        }
+        if (gun.melee.tick >= 0 && gun.melee.tick <= gun.tick && gun.melee.tick > melee_tick_) {
+            melee_tick_ = gun.melee.tick;
+            const double elapsed =
+                static_cast<double>(gun.tick - gun.melee.tick) * av::sim::tick_seconds;
+            // port: app/fan-audio.js:54-60 @91eb5be
+            if (elapsed < .15) {
+                const auto it = skins_.find(weapon);
+                const std::string_view skin = it != skins_.end()
+                    ? std::string_view{it->second} : std::string_view{skin_};
+                std::string clip;
+                const bool started = bank_.play_melee(
+                    mixer, skin, gun.melee.transform, gun.melee.inspect,
+                    gun.melee.heavy, gun.melee.combo, gun.melee.form, false, &clip);
+                if (!clip.empty()) {
+                    ++melee_requested[clip];
+                    if (started) {
+                        ++melee_played[clip];
+                    }
+                }
+            }
+        }
+    }
     while (shots_ < shots) {
         if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon);
         ++shots_;
