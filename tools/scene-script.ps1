@@ -79,7 +79,7 @@ $start.UseShellExecute = $false
 $start.WorkingDirectory = Split-Path -Parent $exe
 $start.EnvironmentVariables['APPDATA'] = $tmpAppData
 $start.EnvironmentVariables['AIMVAL_PACK_ROOT'] = Join-Path $root 'assets-local/content'
-$start.EnvironmentVariables['AIMVAL_UPSTREAM'] = Join-Path $root '.upstream/open-aim'
+$start.EnvironmentVariables['AIMVAL_UPSTREAM'] = 'C:/Users/hate/Desktop/aimtrainer-test/original'
 $start.EnvironmentVariables['AIMVAL_ASSETS'] = Join-Path $root 'assets-local'
 
 $process = [Diagnostics.Process]::Start($start)
