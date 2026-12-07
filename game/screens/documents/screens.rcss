@@ -146,6 +146,27 @@ input.text {
     min-width: 130px;
     flex-shrink: 0;
 }
+.st-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 130px;
+    flex-shrink: 1;
+}
+.st-row-sub {
+    font-size: 11px;
+}
+.st-restart-tag {
+    font-size: 11px;
+    font-weight: bold;
+}
+.st-restart-banner {
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border-width: 1px;
+    font-size: 12px;
+    font-weight: bold;
+}
 .st-ctrl {
     display: flex;
     align-items: center;

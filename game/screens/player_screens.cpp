@@ -770,6 +770,10 @@ void PlayerScreens::update_duel_panel()
 
 void PlayerScreens::update_content()
 {
+    if (document_) {
+        document_->SetClass("es-ui-performance",
+                            menus_.settings_.interface_mode == InterfaceMode::performance);
+    }
     if (i18n_.code() != menus_.ui_prefs_.language) {
         i18n_ = I18nCatalog::load(data_, menus_.ui_prefs_.language);
     }
@@ -1000,6 +1004,8 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             }
         }
         document_->Show();
+        document_->SetClass("es-ui-performance",
+                            menus_.settings_.interface_mode == InterfaceMode::performance);
         if (screen == Screen::agent_picker) {
             agent_focus_ = 0;
             for (size_t i = 0; i < catalog_.agents.size(); ++i) {

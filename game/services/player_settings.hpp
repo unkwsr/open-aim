@@ -85,6 +85,11 @@ struct PlayerSettings {
     bool sun_shadows{true};
     // openVaim 1.5.0 Smooth aim (aim-smooth-aim-v1). Off by default.
     bool smooth_aim{false};
+    // openVaim 1.5.0 Interface mode (es-ui-mode) and Compatibility preset
+    // (port: app/interface-mode.js, app/video-settings.js:8-48 @ 91eb5be).
+    InterfaceMode interface_mode{InterfaceMode::enhanced};
+    GraphicsPreset graphics_preset{GraphicsPreset::balanced};
+    std::optional<CompatPrevious> compat_prev;
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};
@@ -126,6 +131,94 @@ struct PlayerSettings {
 {
     return {settings.few_map_lamps, settings.flat_map_textures, settings.map_culling,
             settings.bot_ragdoll, settings.sun_shadows};
+}
+
+// port: app/video-settings.js:8-48 and app/site/next/js/BiMsX6Xn.js:19 @ 91eb5be
+[[nodiscard]] inline constexpr bool matches_compat_choices(const PlayerSettings& settings) noexcept
+{
+    return !settings.sun_shadows && settings.anti_aliasing == 0 && settings.few_map_lamps &&
+           settings.map_culling && settings.interface_mode == InterfaceMode::performance;
+}
+
+[[nodiscard]] inline constexpr GraphicsPreset effective_graphics_preset(
+    const PlayerSettings& settings) noexcept
+{
+    switch (settings.graphics_preset) {
+    case GraphicsPreset::compat:
+        return matches_compat_choices(settings) ? GraphicsPreset::compat : GraphicsPreset::custom;
+    case GraphicsPreset::performance:
+        return !settings.sun_shadows ? GraphicsPreset::performance : GraphicsPreset::custom;
+    case GraphicsPreset::balanced:
+        return settings.sun_shadows ? GraphicsPreset::balanced : GraphicsPreset::custom;
+    case GraphicsPreset::quality:
+        return settings.sun_shadows ? GraphicsPreset::quality : GraphicsPreset::custom;
+    case GraphicsPreset::custom:
+        return GraphicsPreset::custom;
+    }
+    return GraphicsPreset::custom;
+}
+
+inline void apply_graphics_preset(PlayerSettings& settings, GraphicsPreset preset) noexcept
+{
+    if (preset == GraphicsPreset::compat) {
+        if (!settings.compat_prev) {
+            settings.compat_prev = CompatPrevious{
+                settings.map_culling,
+                settings.interface_mode,
+                settings.anti_aliasing,
+                settings.few_map_lamps,
+            };
+        }
+        settings.sun_shadows = false;
+        settings.anti_aliasing = 0;
+        settings.few_map_lamps = true;
+        settings.map_culling = true;
+        settings.interface_mode = InterfaceMode::performance;
+        settings.graphics_preset = GraphicsPreset::compat;
+        return;
+    }
+    if (preset == GraphicsPreset::performance || preset == GraphicsPreset::balanced ||
+        preset == GraphicsPreset::quality) {
+        settings.sun_shadows = (preset != GraphicsPreset::performance);
+        if (settings.compat_prev) {
+            const auto prev = *settings.compat_prev;
+            settings.compat_prev.reset();
+            if (settings.map_culling) {
+                settings.map_culling = prev.map_culling;
+            }
+            if (settings.interface_mode == InterfaceMode::performance) {
+                settings.interface_mode = prev.interface_mode;
+            }
+            if (settings.anti_aliasing == 0) {
+                settings.anti_aliasing = prev.anti_aliasing;
+            }
+            if (settings.few_map_lamps) {
+                settings.few_map_lamps = prev.few_map_lamps;
+            }
+        }
+        settings.graphics_preset = preset;
+    }
+}
+
+[[nodiscard]] inline bool video_restart_pending(
+    const PlayerSettings& startup, const PlayerSettings& current) noexcept
+{
+    return (video_choice_requires_restart(VideoChoice::display_mode) &&
+            startup.borderless != current.borderless) ||
+           (video_choice_requires_restart(VideoChoice::monitor) &&
+            startup.monitor != current.monitor) ||
+           (video_choice_requires_restart(VideoChoice::pipeline) &&
+            startup.threaded != current.threaded) ||
+           (video_choice_requires_restart(VideoChoice::fps_cap) &&
+            startup.cap != current.cap) ||
+           (video_choice_requires_restart(VideoChoice::reflex) &&
+            startup.reflex != current.reflex) ||
+           (video_choice_requires_restart(VideoChoice::anti_aliasing) &&
+            startup.anti_aliasing != current.anti_aliasing) ||
+           (video_choice_requires_restart(VideoChoice::map_lamps) &&
+            startup.few_map_lamps != current.few_map_lamps) ||
+           (video_choice_requires_restart(VideoChoice::sun_shadows) &&
+            startup.sun_shadows != current.sun_shadows);
 }
 
 inline constexpr int network_buffering_ticks(int mode)

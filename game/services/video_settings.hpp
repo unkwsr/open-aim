@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <optional>
 #include <string_view>
 
 namespace aimval {
@@ -18,6 +20,113 @@ inline constexpr std::string_view potato_key{"aim-potato-v1"};
 inline constexpr std::string_view smooth_aim_key{"aim-smooth-aim-v1"};
 // port: app/video-settings.js:101-105 and app/site/local/sky-background.mjs:1-15 @91eb5be.
 inline constexpr std::string_view sky_background_key{"aim-sky-background-v1"};
+// port: app/interface-mode.js:11 and app/video-settings.js:13 @ 91eb5be
+inline constexpr std::string_view interface_mode_key{"es-ui-mode"};
+// port: app/video-settings.js:27 @ 91eb5be
+inline constexpr std::string_view compat_prev_key{"aim-compat-prev-v1"};
+
+// port: app/interface-mode.js:12-19,25-33 @ 91eb5be
+enum class InterfaceMode { enhanced, performance };
+
+[[nodiscard]] inline constexpr InterfaceMode parse_interface_mode(std::string_view value) noexcept
+{
+    return value == "performance" ? InterfaceMode::performance : InterfaceMode::enhanced;
+}
+
+[[nodiscard]] inline constexpr const char* interface_mode_name(InterfaceMode mode) noexcept
+{
+    return mode == InterfaceMode::performance ? "performance" : "enhanced";
+}
+
+// port: app/site/next/js/BiMsX6Xn.js:19 (p_, RO) and
+// app/video-settings.js:29-48 @ 91eb5be
+enum class GraphicsPreset { compat, performance, balanced, quality, custom };
+
+[[nodiscard]] inline constexpr std::optional<GraphicsPreset> parse_graphics_preset(
+    std::string_view value) noexcept
+{
+    if (value == "compat") return GraphicsPreset::compat;
+    if (value == "performance") return GraphicsPreset::performance;
+    if (value == "balanced") return GraphicsPreset::balanced;
+    if (value == "quality") return GraphicsPreset::quality;
+    if (value == "custom") return GraphicsPreset::custom;
+    return std::nullopt;
+}
+
+[[nodiscard]] inline constexpr const char* graphics_preset_name(GraphicsPreset preset) noexcept
+{
+    switch (preset) {
+    case GraphicsPreset::compat: return "compat";
+    case GraphicsPreset::performance: return "performance";
+    case GraphicsPreset::balanced: return "balanced";
+    case GraphicsPreset::quality: return "quality";
+    case GraphicsPreset::custom: return "custom";
+    }
+    return "balanced";
+}
+
+// Snapshot saved by Compatibility before overriding weak-PC options so switching
+// back to Performance, Balanced or Quality restores untouched fields
+// (port: app/video-settings.js:31-36 @ 91eb5be).
+struct CompatPrevious {
+    bool map_culling{true};
+    InterfaceMode interface_mode{InterfaceMode::enhanced};
+    int anti_aliasing{0};
+    bool few_map_lamps{false};
+    [[nodiscard]] bool operator==(const CompatPrevious&) const = default;
+};
+
+// Restart metadata for Video choices, matching upstream's notes on which choices
+// apply only after a restart (app/video-settings.js:9, app/site/local/potato.mjs:10):
+// sun shadows, map lamps and anti-aliasing are baked at renderer creation upstream,
+// and display mode, monitor, pipeline, FPS cap and Reflex are read at startup here.
+enum class VideoChoice {
+    graphics_preset,
+    interface_mode,
+    display_mode,
+    monitor,
+    pipeline,
+    fps_cap,
+    reflex,
+    anti_aliasing,
+    map_lamps,
+    map_textures,
+    sun_shadows,
+    map_culling,
+    bot_ragdoll,
+    smooth_aim,
+};
+
+struct VideoChoiceMeta {
+    VideoChoice id;
+    std::string_view label;
+    bool requires_restart;
+};
+
+inline constexpr std::array<VideoChoiceMeta, 14> video_choice_meta{{
+    {VideoChoice::graphics_preset, "Graphics preset", false},
+    {VideoChoice::interface_mode, "Interface", false},
+    {VideoChoice::display_mode, "Display mode", true},
+    {VideoChoice::monitor, "Monitor", true},
+    {VideoChoice::pipeline, "Pipeline", true},
+    {VideoChoice::fps_cap, "FPS cap", true},
+    {VideoChoice::reflex, "NVIDIA Reflex", true},
+    {VideoChoice::anti_aliasing, "Anti-Aliasing", true},
+    {VideoChoice::map_lamps, "Map lamps", true},
+    {VideoChoice::map_textures, "Map textures", false},
+    {VideoChoice::sun_shadows, "Sun shadows", true},
+    {VideoChoice::map_culling, "Map culling", false},
+    {VideoChoice::bot_ragdoll, "Bot ragdoll", false},
+    {VideoChoice::smooth_aim, "Smooth aim", false},
+}};
+
+[[nodiscard]] inline constexpr bool video_choice_requires_restart(VideoChoice id) noexcept
+{
+    for (const auto& entry : video_choice_meta) {
+        if (entry.id == id) return entry.requires_restart;
+    }
+    return false;
+}
 
 struct VideoSplitSettings {
     // aim-map-lamps-v1, all (default) | few. Few means 2 point lamps and no spots.
