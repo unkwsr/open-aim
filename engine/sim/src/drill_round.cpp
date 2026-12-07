@@ -1097,6 +1097,7 @@ const DrillBlind& DrillRound::blind() const { return state_->blind; }
 const FlashRules& DrillRound::flash_rules() const { return state_->tuning.flash; }
 const AbilityView& DrillRound::abilities() const { return state_->abilityView; }
 const AbilityState& DrillRound::ability_state() const { return state_->ability; }
+const CloudburstRules& DrillRound::cloudburst_rules() const { return state_->abilityRules.jett.cloudburst; }
 std::span<const AbilityEvent> DrillRound::ability_events() const
 {
     return state_->abilityEvents;

@@ -275,6 +275,7 @@ public:
     [[nodiscard]] const FlashRules& flash_rules() const;
     [[nodiscard]] const AbilityView& abilities() const;
     [[nodiscard]] const AbilityState& ability_state() const;
+    [[nodiscard]] const CloudburstRules& cloudburst_rules() const;
     [[nodiscard]] std::span<const AbilityEvent> ability_events() const;
 
 private:
