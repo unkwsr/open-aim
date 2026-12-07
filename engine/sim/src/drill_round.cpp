@@ -593,7 +593,8 @@ struct DrillRound::State {
                 if (w.config.value("hp", false)) {
                     const double amount = w.config.value("hpAmount", 0.0);
                     if (amount > 0 && amount < 100) health = std::min(tuning.health, std::max(0.0, health) + amount);
-                    else { health = tuning.health; armor = armorMax; armorPool = armorReserve; }
+                    // port: app/site/next/js/BiMsX6Xn.js T5 @91eb5be, non-kill heal
+                    else { health = tuning.health; armor = armorMax; }
                 }
                 if (w.config.value("ammo", false) && drill.doc.rules.limitedAmmo.value_or(false)) {
                     gun.magazine = weapon->magazineSize;
