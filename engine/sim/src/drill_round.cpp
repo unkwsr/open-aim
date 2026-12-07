@@ -97,6 +97,23 @@ struct HeldShot {
     DrillEnemyShot shot;
 };
 
+// port: app/site/next/js/CnrSARj_.js:12-14 @91eb5be
+struct WaveState {
+    json config, plans = json::array();
+    Random rng;
+    int index = -1, started = 0;
+    bool live = false, over = false;
+    double nextAt = 0, startAt = 0;
+    std::vector<int> bag;
+    struct Entry {
+        std::string id;
+        double at = 0;
+        int left = 1;
+        bool armed = false, pending = true, came = false;
+    };
+    std::vector<Entry> entries;
+};
+
 struct DrillRound::State {
     const DrillBodies& bodies;
     const MovementRules& movement;
@@ -123,6 +140,7 @@ struct DrillRound::State {
     DrillResult result;
     std::vector<Spawner> spawners;
     std::vector<Dispatcher> dispatchers;
+    std::optional<WaveState> waves;
     std::vector<Bot> actors;
     std::vector<DrillBot> views;
     std::vector<DrillSpawn> spawns;
@@ -196,6 +214,18 @@ struct DrillRound::State {
         const Random round{seed(options)};
         spawners = make_spawners(drill.doc, round);
         dispatchers = make_dispatchers(drill.doc, round);
+        if (const auto it = drill.doc.extras.find("waves"); it != drill.doc.extras.end()
+            && it->is_object() && it->contains("plans") && (*it)["plans"].is_array()) {
+            waves.emplace();
+            waves->config = *it;
+            waves->rng = round.fork(57005);
+            waves->nextAt = std::max(0.0, it->value("first", 0.0));
+            for (const auto& plan : (*it)["plans"]) {
+                if (plan.is_object() && plan.contains("bots") && plan["bots"].is_array()
+                    && !plan["bots"].empty()) waves->plans.push_back(plan);
+            }
+            waves->over = waves->plans.empty();
+        }
         result.targetsTotal = targets_total(drill.doc, dispatchers);
         propSmokes = make_prop_smokes(drill.doc, rules);
         botSmokes = !propSmokes.empty()
@@ -503,6 +533,110 @@ struct DrillRound::State {
         for (int i = 0; i < count; ++i) {
             apply_kill_refill();
         }
+    }
+
+    // port: app/site/next/js/CnrSARj_.js:12-14 @91eb5be
+    void step_waves(const Frame& frame)
+    {
+        if (!waves || waves->over) return;
+        auto& w = *waves;
+        const auto size = static_cast<int>(w.plans.size());
+        const auto order = w.config.value("order", std::string{});
+        if (!w.live) {
+            if (frame.elapsed < w.nextAt) return;
+            int pick = 0;
+            if (size > 1 && order == "sequence") {
+                pick = (w.index + 1) % size;
+            } else if (size > 1 && order == "weighted") {
+                double total = 0;
+                for (const auto& plan : w.plans) total += std::max(0.0, plan.value("weight", 0.0));
+                if (total <= 0) pick = static_cast<int>(w.rng.index(size));
+                else {
+                    double value = w.rng.next() * total;
+                    pick = size - 1;
+                    for (int i = 0; i < size; ++i) {
+                        value -= std::max(0.0, w.plans[i].value("weight", 0.0));
+                        if (value < 0) { pick = i; break; }
+                    }
+                }
+            } else if (size > 1) {
+                if (w.bag.empty()) {
+                    for (int i = 0; i < size; ++i) w.bag.push_back(i);
+                    for (int i = size - 1; i > 0; --i)
+                        std::swap(w.bag[i], w.bag[w.rng.index(i + 1)]);
+                    if (w.bag.front() == w.index)
+                        std::swap(w.bag.front(), w.bag[1 + w.rng.index(size - 1)]);
+                }
+                pick = w.bag.front();
+                w.bag.erase(w.bag.begin());
+            }
+            w.index = pick;
+            ++w.started;
+            w.live = true;
+            w.startAt = frame.elapsed;
+            w.entries.clear();
+            const auto& plan = w.plans[pick];
+            for (const auto& row : plan["bots"]) {
+                if (!row.is_object() || !row.contains("d") || !row["d"].is_string()) continue;
+                const auto id = row["d"].get<std::string>();
+                w.entries.push_back({id, std::max(0.0, row.value("at", 0.0)),
+                    std::max(1, row.value("n", 1))});
+                const auto d = std::ranges::find(dispatchers, id, &Dispatcher::id);
+                if (d != dispatchers.end() && !d->gate.afterKill.empty()) {
+                    d->gate.killSeen = frame.tick;
+                    d->gate.initialized = true;
+                    d->gate.killWait = row.value("free", false) || row.value("first", false)
+                        ? std::optional(frame.elapsed) : std::nullopt;
+                }
+            }
+            if (w.started > 1 && plan.value("refill", true)) {
+                if (w.config.value("hp", false)) {
+                    const double amount = w.config.value("hpAmount", 0.0);
+                    if (amount > 0 && amount < 100) health = std::min(tuning.health, std::max(0.0, health) + amount);
+                    // port: app/site/next/js/BiMsX6Xn.js T5 @91eb5be, non-kill heal
+                    else { health = tuning.health; armor = armorMax; }
+                }
+                if (w.config.value("ammo", false) && drill.doc.rules.limitedAmmo.value_or(false)) {
+                    gun.magazine = weapon->magazineSize;
+                    gun.reloadEndTick = 0;
+                }
+            }
+        }
+        for (auto& entry : w.entries) {
+            if (entry.pending && frame.elapsed >= w.startAt + entry.at) {
+                entry.pending = false;
+                entry.armed = true;
+            }
+        }
+        const auto belongs = [&](const Bot& bot) {
+            return std::ranges::any_of(w.entries, [&](const auto& e) { return e.id == bot.view.spawnerId; });
+        };
+        const double limit = w.config.value("limit", 0.0);
+        const bool timeout = limit > 0 && frame.elapsed >= w.startAt + limit;
+        if (timeout) {
+            for (auto& bot : actors) if (bot.view.alive && belongs(bot)) {
+                bot.view.alive = bot.view.visible = false;
+                bot.expiredTick = frame.tick;
+                bot.leaveAt = -1;
+            }
+        }
+        const bool pending = std::ranges::any_of(w.entries, [](const auto& e) { return e.pending || e.armed; });
+        const bool alive = std::ranges::any_of(actors, [&](const auto& bot) { return bot.view.alive && belongs(bot); });
+        if (!timeout && (pending || alive)) return;
+        w.live = false;
+        const int count = std::max(0, w.config.value("count", 0));
+        if (count && w.started >= count) { w.over = true; return; }
+        double lo = 0, hi = 0;
+        const auto& next = w.plans[(w.index + 1) % size];
+        if (order == "sequence" && next.contains("gap") && next["gap"].is_number()) {
+            lo = hi = next["gap"].get<double>();
+        } else if (w.config.contains("gap") && w.config["gap"].is_array() && w.config["gap"].size() >= 2) {
+            lo = w.config["gap"][0].get<double>(); hi = w.config["gap"][1].get<double>();
+        } else if (w.config.contains("gap") && w.config["gap"].is_number()) {
+            lo = hi = w.config["gap"].get<double>();
+        }
+        lo = std::max(0.0, lo); hi = std::max(lo, hi);
+        w.nextAt = frame.elapsed + (hi > lo ? w.rng.range({lo, hi}) : lo);
     }
 
     // port: app/site/next/js/CnrSARj_.js (beautified 2653-2678) @f74986c
@@ -896,7 +1030,64 @@ struct DrillRound::State {
         flashes.clear();
         flashThrows.clear();
         resolved.pellets.clear();
-        spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame);
+        step_waves(frame);
+        std::vector<std::string> armedWaves;
+        if (waves && waves->live && !waves->over) {
+            auto& entries = waves->entries;
+            const auto alive = [&](std::string_view id) {
+                return std::ranges::any_of(actors, [&](const Bot& b) {
+                    return b.view.alive && b.view.spawnerId == id;
+                });
+            };
+            for (auto& e : entries) {
+                if (!e.armed) continue;
+                const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
+                if (d == dispatchers.end() || d->gate.afterKill.empty() || d->tradeDispatcher.empty()
+                    || d->gate.killWait) continue;
+                const auto target = std::ranges::find(entries, d->tradeDispatcher, &WaveState::Entry::id);
+                if (target == entries.end() || target->armed || target->pending || alive(target->id)
+                    || alive(e.id)) continue;
+                const bool unseenKill = std::ranges::any_of(actors, [&](const Bot& b) {
+                    return b.killedTick > d->gate.killSeen && std::ranges::find(
+                        d->gate.afterKill, b.view.templateId) != d->gate.afterKill.end();
+                });
+                if (!unseenKill) e.armed = false;
+            }
+            const bool pending = std::ranges::any_of(entries, [](const auto& e) { return e.pending; });
+            const bool anyAlive = std::ranges::any_of(entries, [&](const auto& e) { return alive(e.id); });
+            if (!pending && !anyAlive) {
+                Dispatcher* first = nullptr;
+                Dispatcher* fresh = nullptr;
+                bool stuck = true;
+                for (const auto& e : entries) {
+                    if (!e.armed) continue;
+                    const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
+                    if (d == dispatchers.end() || d->gate.afterKill.empty() || d->gate.killWait
+                        || std::ranges::any_of(actors, [&](const Bot& b) {
+                            return std::ranges::find(d->gate.afterKill, b.view.templateId)
+                                != d->gate.afterKill.end() && (b.view.alive || b.killedTick > d->gate.killSeen);
+                        })) { stuck = false; break; }
+                    if (!first) first = &*d;
+                    if (!fresh && !e.came) fresh = &*d;
+                }
+                if (stuck && (fresh || first)) (fresh ? fresh : first)->gate.killWait = frame.elapsed;
+            }
+            for (const auto& e : entries) if (e.armed) armedWaves.push_back(e.id);
+        }
+        std::vector<int> emitted;
+        emitted.reserve(dispatchers.size());
+        for (const auto& d : dispatchers) emitted.push_back(d.emitted);
+        spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame, armedWaves);
+        if (waves && waves->live) {
+            for (std::size_t i = 0; i < dispatchers.size(); ++i) {
+                if (!dispatchers[i].wave || dispatchers[i].emitted == emitted[i]) continue;
+                const auto e = std::ranges::find(waves->entries, dispatchers[i].id, &WaveState::Entry::id);
+                if (e != waves->entries.end()) {
+                    e->came = true;
+                    if (--e->left <= 0) e->armed = false;
+                }
+            }
+        }
         frame.actors = actors;
         for (auto& bot : actors) {
             update_bot(bot, frame);
@@ -998,7 +1189,15 @@ struct DrillRound::State {
         result.time = frame.elapsed;
         result.expired = expired;
         result.healthLeft = health;
-        const bool cleared = targets_exhausted(actors, spawners, dispatchers);
+        const bool waveAlive = waves && std::ranges::any_of(actors, [&](const Bot& b) {
+            return b.view.alive && std::ranges::any_of(dispatchers, [&](const Dispatcher& d) {
+                return d.wave && d.id == b.view.spawnerId;
+            });
+        });
+        const bool cleared = waves
+            ? (waves->over && !waveAlive && (waves->config.value("endRound", false)
+                || targets_exhausted(actors, spawners, dispatchers, true)))
+            : targets_exhausted(actors, spawners, dispatchers);
         result.complete |= frame.elapsed >= scene.duration || cleared;
         if (result.complete) {
             result.endReason = cleared ? "cleared" : result.playerDied ? "died" : "time";
@@ -1044,6 +1243,24 @@ MovementPose DrillRound::pose() const
     return state_->movement.interpolate(state_->player, state_->player, 1);
 }
 const DrillResult& DrillRound::result() const { return state_->result; }
+std::optional<DrillWaves> DrillRound::wave_state() const
+{
+    if (!state_->waves || state_->waves->plans.empty()) return std::nullopt;
+    const auto& w = *state_->waves;
+    const auto size = static_cast<int>(w.plans.size());
+    const bool nextSequence = !w.live && !w.over && w.config.value("order", std::string{}) == "sequence";
+    const int index = nextSequence ? (w.index + 1) % size : std::max(0, w.index);
+    const auto& p = w.plans[index];
+    DrillWaves result;
+    result.phase = w.over ? DrillWaves::Phase::done : w.live ? DrillWaves::Phase::live : DrillWaves::Phase::gap;
+    result.next = w.live || w.over ? 0 : std::max(0.0, std::round((w.nextAt - state_->result.time) * 10) / 10);
+    result.wave = p.value("w", 1); result.waves = w.config.value("total", 1);
+    result.group = p.value("g", 1); result.groups = p.value("gs", 1);
+    result.play = p.value("pl", 1); result.plays = p.value("pls", 1);
+    result.round = std::max(0, w.started - 1) / size + 1;
+    result.first = w.started == 0;
+    return result;
+}
 std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
 std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }
 std::span<const DrillEnemyShot> DrillRound::enemy_shots() const { return state_->enemyShots; }

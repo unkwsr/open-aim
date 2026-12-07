@@ -1294,6 +1294,7 @@ SessionPresentation DrillSession::presentation() const
     }
     const double dur = df.doc.rules.duration;
     h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
+    h.waves = r.wave_state();
     h.left_score = static_cast<int>(r.result().kills);
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)

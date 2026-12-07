@@ -21,6 +21,28 @@
 #include <stdexcept>
 
 namespace aimval {
+
+// port: app/site/local/wave-hud.mjs:30-44 @91eb5be
+WaveHudText wave_hud_text(const av::sim::DrillWaves& w)
+{
+    using Phase = av::sim::DrillWaves::Phase;
+    if (w.phase == Phase::done) return {"All waves", "Cleared", {}};
+    const auto wave = std::format("{}/{}", w.wave, w.waves);
+    if (w.phase == Phase::gap) {
+        const auto suffix = w.next > 0 ? std::format(" in {:.1f} s", w.next) : std::string{};
+        if (w.group > 1) return {"Next group" + suffix,
+            std::format("{}/{}", w.group, w.groups), "Wave " + wave};
+        return {std::string(w.first ? "First wave" : "Next wave") + suffix, wave,
+            w.plays > 1 ? std::format("Play {}/{}", w.play, w.plays) : std::string{}};
+    }
+    std::string sub;
+    const auto add = [&](std::string text) { if (!sub.empty()) sub += "   "; sub += text; };
+    if (w.groups > 1) add(std::format("Group {}/{}", w.group, w.groups));
+    if (w.plays > 1) add(std::format("Play {}/{}", w.play, w.plays));
+    if (w.round > 1) add(std::format("Round {}", w.round));
+    return {"Wave", wave, sub};
+}
+
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -1018,6 +1040,22 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     const auto timer_str = std::format("{}:{:02d}", total_sec / 60, total_sec % 60);
     draw_centered_text(dl, f_med, 28.f * scale, {cx, top_center_y}, IM_COL32(250, 251, 252, 250),
                        timer_str.c_str());
+
+    if (data.waves) {
+        const auto text = wave_hud_text(*data.waves);
+        const bool done = data.waves->phase == av::sim::DrillWaves::Phase::done;
+        const bool gap = data.waves->phase == av::sim::DrillWaves::Phase::gap;
+        const float top = 100.f * scale, half = 70.f * scale;
+        dl->AddRectFilled({cx - half, top}, {cx + half, top + 65.f * scale}, IM_COL32(9, 11, 15, 209));
+        dl->AddRectFilled({cx - half, top}, {cx + half, top + 3.f * scale},
+            done ? IM_COL32(93, 252, 176, 255) : gap ? IM_COL32(255, 255, 255, 128) : IM_COL32(255, 70, 85, 255));
+        draw_centered_text(dl, f_small, 12.f * scale, {cx, top + 17.f * scale},
+                           gap ? IM_COL32(255, 255, 255, 255) : IM_COL32(152, 161, 169, 255), text.label.c_str());
+        draw_centered_text(dl, f_med, 26.f * scale, {cx, top + 43.f * scale},
+                           done ? IM_COL32(93, 252, 176, 255) : IM_COL32(255, 255, 255, gap ? 179 : 255), text.value.c_str());
+        if (!text.sub.empty()) draw_centered_text(dl, f_small, 11.f * scale,
+            {cx, top + 76.f * scale}, IM_COL32(214, 217, 223, 255), text.sub.c_str());
+    }
 
     if (data.show_scores) {
         const auto left_str = std::format("{}", data.left_score);

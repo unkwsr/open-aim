@@ -374,6 +374,8 @@ std::vector<Dispatcher> make_dispatchers(const SceneDoc& doc, Random random)
         state.total = node.value("total", std::numeric_limits<int>::max());
         state.face = node.value("faceTarget", false);
         state.repeat = node.value("repeat", false);
+        state.wave = node.value("wave", false);
+        state.tradeDispatcher = node.value("tradeD", std::string{});
         if (node.contains("killDelay")) {
             state.killDelay = range(node.at("killDelay"));
         }
@@ -484,7 +486,7 @@ std::optional<std::uint64_t> targets_total(const SceneDoc& doc,
 // port: app/site/next/js/CnrSARj_.js (beautified 2812-2846), BiMsX6Xn.js (beautified
 // 47651-47655, 47826-47840) @f74986c
 bool targets_exhausted(const std::vector<Bot>& bots, const std::vector<Spawner>& spawners,
-                       const std::vector<Dispatcher>& dispatchers)
+                       const std::vector<Dispatcher>& dispatchers, bool skipWaves)
 {
     if (spawners.empty() && dispatchers.empty()) {
         return false;
@@ -511,6 +513,9 @@ bool targets_exhausted(const std::vector<Bot>& bots, const std::vector<Spawner>&
         }
     }
     for (const auto& dispatcher : dispatchers) {
+        if (skipWaves && dispatcher.wave) {
+            continue;
+        }
         if (trade_pending(dispatcher.gate, bots)) {
             return false;
         }
@@ -527,7 +532,8 @@ bool targets_exhausted(const std::vector<Bot>& bots, const std::vector<Spawner>&
 // port: app/site/next/js/CnrSARj_.js (beautified 3298-3459) @f74986c
 void spawn_bots(std::vector<Bot>& bots, std::vector<Spawner>& spawners,
                 std::vector<Dispatcher>& dispatchers, std::uint32_t& lastId,
-                std::vector<DrillSpawn>& events, const Frame& frame)
+                std::vector<DrillSpawn>& events, const Frame& frame,
+                const std::vector<std::string>& armedWaves)
 {
     for (auto& bot : bots) {
         update_facing(bot, frame);
@@ -536,6 +542,9 @@ void spawn_bots(std::vector<Bot>& bots, std::vector<Spawner>& spawners,
         step_spawner(spawner, bots, lastId, events, frame);
     }
     for (auto& dispatcher : dispatchers) {
+        if (dispatcher.wave && std::ranges::find(armedWaves, dispatcher.id) == armedWaves.end()) {
+            continue;
+        }
         step_dispatcher(dispatcher, bots, lastId, events, frame);
     }
 }
