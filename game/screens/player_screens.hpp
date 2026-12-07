@@ -23,6 +23,9 @@ namespace Rml { class ElementDocument; }
 
 namespace aimval {
 
+class CreatorDetailed;
+void register_creator_detail_element();
+
 bool has_imgui_preference(const std::filesystem::path& settings);
 
 // S12 (Playlists) seam: disabled until S12 merges into sync/1.5.0.
@@ -111,6 +114,8 @@ private:
     void creator_unproject(double left, double top, double& x, double& z) const;
     bool creator_pointer(Rml::Event& event, double& x, double& z) const;
     void layout_creator_map();
+    void draw_creator_detailed(const av::D3D11Renderer& renderer);
+    bool handle_creator_detailed_event(Rml::Event& event);
     void position_creator_hunter_line();
     [[nodiscard]] double creator_x() const;
     [[nodiscard]] double creator_z() const;
@@ -220,6 +225,12 @@ private:
     bool creator_loaded_{};
     bool creator_export_ok_{};
     bool creator_detailed_{};
+    std::shared_ptr<CreatorDetailed> creator_detail_scene_;
+    std::string creator_detail_place_;
+    std::array<double, 3> creator_orbit_target_{};
+    double creator_orbit_yaw_{}, creator_orbit_pitch_{0.6981317008}, creator_orbit_distance_{26};
+    double creator_drag_x_{}, creator_drag_y_{};
+    int creator_camera_drag_{-1};
     std::string creator_place_loaded_;
     int creator_selected_{-1};
     bool creator_hunter_dragging_{};

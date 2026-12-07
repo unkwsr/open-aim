@@ -34,6 +34,8 @@ struct CreatorMap {
 
 [[nodiscard]] std::filesystem::path creator_folder();
 [[nodiscard]] CreatorMap load_creator_map(const std::filesystem::path& data, std::string_view map_id);
+[[nodiscard]] std::filesystem::path creator_map_pack(const std::filesystem::path& data,
+    std::string_view map_id);
 [[nodiscard]] std::string creator_map_image(const std::filesystem::path& data, std::string_view map_id);
 [[nodiscard]] std::array<double, 4> creator_map_fit(double stage_width, double stage_height,
     double world_width, double world_depth);

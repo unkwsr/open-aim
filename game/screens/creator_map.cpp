@@ -163,6 +163,11 @@ bool write_map_png(const fs::path& path, const av::assets::Texture& texture)
 
 } // namespace
 
+std::filesystem::path creator_map_pack(const std::filesystem::path& data, std::string_view map_id)
+{
+    return creator_pack(data, map_id);
+}
+
 fs::path creator_folder()
 {
     const auto appdata = _wgetenv(L"APPDATA");
