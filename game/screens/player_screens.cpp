@@ -295,6 +295,7 @@ PlayerScreens::PlayerScreens(Menus& menus, const av::D3D11Renderer& renderer)
       i18n_(I18nCatalog::load(data_, menus.ui_prefs_.language)),
       catalog_(CollectionCatalog::load(data_))
 {
+    register_creator_detail_element();
 }
 
 void PlayerScreens::reload_locale()
@@ -944,6 +945,9 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     }
     auto& context = ui_.context();
     if (!document_ || screen != screen_) {
+        creator_fly_keys_ = 0;
+        creator_fly_last_ = {};
+        creator_camera_drag_ = -1;
         if (document_) {
             document_->Close();
         }
@@ -979,6 +983,11 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->AddEventListener("dragstart", this);
             document_->AddEventListener("drag", this);
             document_->AddEventListener("dragend", this);
+            document_->AddEventListener("mousedown", this);
+            document_->AddEventListener("mouseup", this);
+            document_->AddEventListener("mousemove", this);
+            document_->AddEventListener("mousescroll", this);
+            document_->AddEventListener("keyup", this);
         }
         if (screen == Screen::drills) {
             document_->AddEventListener("mouseover", this);
@@ -1087,7 +1096,10 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     auto* target = renderer.target();
     renderer.context()->OMSetRenderTargets(1, &target, nullptr);
     if (screen == Screen::creator) {
+        layout_creator_map();
         position_creator_hunter_line();
+        draw_creator_detailed(renderer);
+        renderer.context()->OMSetRenderTargets(1, &target, nullptr);
     }
     ui_.render(int(renderer.width()), int(renderer.height()));
     return std::exchange(action_, MenuAction::none);
@@ -1095,6 +1107,10 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
 
 void PlayerScreens::ProcessEvent(Rml::Event& event)
 {
+    if (screen_ == Screen::creator && handle_creator_detailed_event(event)) return;
+    if (event.GetId() == Rml::EventId::Keyup) return;
+    if (event.GetId() == Rml::EventId::Mousedown || event.GetId() == Rml::EventId::Mouseup ||
+        event.GetId() == Rml::EventId::Mousemove || event.GetId() == Rml::EventId::Mousescroll) return;
     if (event.GetId() == Rml::EventId::Dragstart || event.GetId() == Rml::EventId::Drag
         || event.GetId() == Rml::EventId::Dragend) {
         if (screen_ == Screen::drills) { handle_playlist_drag(event); return; }
@@ -1481,6 +1497,7 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 
 bool PlayerScreens::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
+    if (msg == WM_KILLFOCUS) creator_fly_keys_ = 0;
     if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay)) {
         return false;
     }

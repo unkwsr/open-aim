@@ -23,6 +23,9 @@ namespace Rml { class ElementDocument; }
 
 namespace aimval {
 
+class CreatorDetailed;
+void register_creator_detail_element();
+
 bool has_imgui_preference(const std::filesystem::path& settings);
 
 // S12 (Playlists) seam: disabled until S12 merges into sync/1.5.0.
@@ -102,6 +105,7 @@ private:
     void creator_import();
     void creator_import_run();
     void creator_add_bot(std::string_view move);
+    void creator_remember_top();
     void creator_ensure_wave();
     [[nodiscard]] std::string creator_view_markup();
     [[nodiscard]] std::string creator_items_markup();
@@ -110,6 +114,9 @@ private:
     void creator_project(double x, double z, double& left, double& top) const;
     void creator_unproject(double left, double top, double& x, double& z) const;
     bool creator_pointer(Rml::Event& event, double& x, double& z) const;
+    void layout_creator_map();
+    void draw_creator_detailed(const av::D3D11Renderer& renderer);
+    bool handle_creator_detailed_event(Rml::Event& event);
     void position_creator_hunter_line();
     [[nodiscard]] double creator_x() const;
     [[nodiscard]] double creator_z() const;
@@ -219,12 +226,23 @@ private:
     bool creator_loaded_{};
     bool creator_export_ok_{};
     bool creator_detailed_{};
+    std::shared_ptr<CreatorDetailed> creator_detail_scene_;
+    av::sim::StudioLevels creator_detail_levels_;
+    std::string creator_detail_place_;
+    std::array<double, 3> creator_orbit_target_{};
+    double creator_orbit_yaw_{}, creator_orbit_pitch_{0.6981317008}, creator_orbit_distance_{26};
+    double creator_drag_x_{}, creator_drag_y_{};
+    double creator_camera_travel_{};
+    int creator_camera_drag_{-1};
+    unsigned creator_fly_keys_{};
+    std::chrono::steady_clock::time_point creator_fly_last_{};
     std::string creator_place_loaded_;
     int creator_selected_{-1};
     bool creator_hunter_dragging_{};
     av::sim::ScenePoint2 creator_hunter_drag_from_{};
     std::array<av::sim::ScenePoint, 2> creator_hunter_drag_line_{};
-    double creator_cursor_x_{0.0};
+    double creator_cursor_x_{0.0}, creator_cursor_y_{0.0};
+    bool creator_cursor_top_{};
     double creator_cursor_z_{-2.0};
     CreatorMap duel_map_;
     nlohmann::json duel_drafts_, duel_approved_;
