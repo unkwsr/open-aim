@@ -346,6 +346,28 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
     CHECK(invalid.sun_shadows);
 }
 
+TEST_CASE("Smooth aim setting defaults off and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "smooth-aim/settings.json";
+    fs::create_directories(path.parent_path());
+    CHECK(smooth_aim_key == "aim-smooth-aim-v1");
+
+    std::ofstream(path) << "{}";
+    CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
+
+    PlayerSettings settings;
+    settings.smooth_aim = true;
+    save_player_settings(path, settings);
+    CHECK(load_player_settings(path, {}).smooth_aim);
+    CHECK(av::read_json(path).at("video").at("smooth_aim") == true);
+
+    std::ofstream(path) << R"({"video":{"smooth_aim":false}})";
+    CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
+
+    std::ofstream(path) << R"({"video":{"smooth_aim":"bogus"}})";
+    CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
+}
+
 TEST_CASE("S14a video settings round-trip with legacy defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-s14a/settings.json";

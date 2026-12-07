@@ -174,6 +174,7 @@ void Menus::settings_page(double fov, bool reflex_available)
             changed |= ImGui::Checkbox("Sun shadows", &settings_.sun_shadows);
             changed |= ImGui::Checkbox("Map culling", &settings_.map_culling);
             changed |= ImGui::Checkbox("Bot ragdoll", &settings_.bot_ragdoll);
+            changed |= ImGui::Checkbox("Smooth aim", &settings_.smooth_aim);
             constexpr std::array filtering_values{1, 2, 4, 8, 16};
             int filtering = int(std::find(filtering_values.begin(), filtering_values.end(),
                                           settings_.anisotropic_filtering) - filtering_values.begin());

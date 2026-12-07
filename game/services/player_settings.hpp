@@ -61,6 +61,8 @@ struct PlayerSettings {
     bool map_culling{true};
     bool bot_ragdoll{true};
     bool sun_shadows{true};
+    // openVaim 1.5.0 Smooth aim (aim-smooth-aim-v1). Off by default.
+    bool smooth_aim{false};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};
