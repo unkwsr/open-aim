@@ -86,6 +86,49 @@ constexpr char burst_shader[] = R"(
     float4 ps(Vertex vertex) : SV_TARGET { return atlas.Sample(spriteSampler, vertex.uv); }
 )";
 
+// port: app/site/local/jett-smoke.mjs:2-39 @91eb5be
+constexpr char cloud_shader[] = R"(
+    cbuffer Cloud : register(b0) {
+        row_major float4x4 camera;
+        float4 center_radius;
+        float4 eye_time;
+        float4 params;
+    };
+    Texture2D puff : register(t0);
+    Texture2D wind : register(t1);
+    SamplerState wrapSampler : register(s0);
+    struct Vertex { float3 p : POSITION; float2 uv : TEXCOORD0; };
+    struct Pixel { float4 position : SV_POSITION; float3 local : TEXCOORD0; float3 world : TEXCOORD1; };
+    Pixel vs(Vertex v) {
+        Pixel o;
+        float samplePuff = puff.SampleLevel(wrapSampler, v.uv * float2(3, 2) + float2(eye_time.w * .025, 0), 0).r;
+        float deformation = params.y > .5 ? 1 : .985 + .03 * samplePuff;
+        o.local = v.p;
+        o.world = center_radius.xyz + v.p * center_radius.w * deformation;
+        o.position = mul(float4(o.world, 1), camera);
+        return o;
+    }
+    float4 ps(Pixel i, bool front : SV_IsFrontFace) : SV_TARGET {
+        if (params.y > .5) return float4(1, 1, 1, 1);
+        float3 p = normalize(i.local);
+        float2 uv = float2(atan2(p.z, p.x) / 6.2831853 + .5, asin(clamp(p.y, -1, 1)) / 3.1415927 + .5);
+        float2 flow = float2(eye_time.w * .075, eye_time.w * -.018);
+        float a = puff.Sample(wrapSampler, uv * float2(3, 2) + flow * .4).r;
+        float b = puff.Sample(wrapSampler, uv * float2(5, 3) - flow * .3 + float2(.37, .21)).r;
+        float c = wind.Sample(wrapSampler, uv * float2(2, 1.4) + flow + float2(a * .09, b * .04)).r;
+        float d = wind.Sample(wrapSampler, uv * float2(3, 2) - flow * .65 + float2(.2, .6)).r;
+        float fresnel = pow(1 - abs(dot(p, normalize(eye_time.xyz - i.world))), 2);
+        float density = saturate(.35 + a * .5 + b * .3);
+        float3 color = lerp(float3(.51, .68, .75), float3(.77, .87, .89), density);
+        float wisps = smoothstep(.28, .72, c) * .19 + smoothstep(.42, .8, d) * .07;
+        color = lerp(color, float3(.91, .97, .98), wisps + fresnel * .24);
+        color *= .91 + .09 * max(p.y, 0);
+        if (!front) color = lerp(float3(.45, .60, .65), color, .35);
+        color += params.x * fresnel * .035;
+        return float4(color, 1);
+    }
+)";
+
 // Upstream app/site/next/js/OkAdunfX.js:4162-4165 (valHeadshotRenderer batched VS/FS).
 constexpr char emitter_shader[] = R"(
     cbuffer EmitterCamera : register(b0) { row_major float4x4 view_projection; };
@@ -338,6 +381,44 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     raster.DepthClipEnable = TRUE;
     raster.MultisampleEnable = TRUE;
     require(device->CreateRasterizerState(&raster, &raster_), "Create drill rasterizer");
+    const auto cloud_vs = compile("vs", "vs_5_0", cloud_shader, sizeof(cloud_shader) - 1, "Cloudburst");
+    const auto cloud_ps = compile("ps", "ps_5_0", cloud_shader, sizeof(cloud_shader) - 1, "Cloudburst");
+    require(device->CreateVertexShader(cloud_vs->GetBufferPointer(), cloud_vs->GetBufferSize(),
+                                       nullptr, &cloud_vs_), "Create Cloudburst vertex shader");
+    require(device->CreatePixelShader(cloud_ps->GetBufferPointer(), cloud_ps->GetBufferSize(),
+                                      nullptr, &cloud_ps_), "Create Cloudburst pixel shader");
+    const D3D11_INPUT_ELEMENT_DESC cloud_layout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    require(device->CreateInputLayout(cloud_layout, static_cast<UINT>(std::size(cloud_layout)),
+        cloud_vs->GetBufferPointer(), cloud_vs->GetBufferSize(), &cloud_layout_), "Create Cloudburst layout");
+    std::vector<SpriteVertex> sphere;
+    const auto point = [](int x, int y) {
+        const double u = double(x) / 48, v = double(y) / 32;
+        const double phi = u * 2 * std::numbers::pi, theta = v * std::numbers::pi;
+        return SpriteVertex{{float(-std::cos(phi) * std::sin(theta)), float(std::cos(theta)),
+                             float(std::sin(phi) * std::sin(theta))}, {float(u), float(v)}};
+    };
+    for (int y = 0; y < 32; ++y) for (int x = 0; x < 48; ++x) {
+        sphere.insert(sphere.end(), {point(x, y), point(x + 1, y), point(x + 1, y + 1),
+                                     point(x, y), point(x + 1, y + 1), point(x, y + 1)});
+    }
+    cloud_vertex_count_ = static_cast<unsigned>(sphere.size());
+    const D3D11_BUFFER_DESC cloud_buffer{static_cast<UINT>(sphere.size() * sizeof(SpriteVertex)),
+                                        D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+    const D3D11_SUBRESOURCE_DATA cloud_data{sphere.data(), 0, 0};
+    require(device->CreateBuffer(&cloud_buffer, &cloud_data, &cloud_vertices_), "Create Cloudburst sphere");
+    const D3D11_BUFFER_DESC cloud_constant_desc{112, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER};
+    require(device->CreateBuffer(&cloud_constant_desc, nullptr, &cloud_constants_), "Create Cloudburst constants");
+    D3D11_SAMPLER_DESC cloud_sampler{};
+    cloud_sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    cloud_sampler.AddressU = cloud_sampler.AddressV = cloud_sampler.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    cloud_sampler.MaxLOD = D3D11_FLOAT32_MAX;
+    require(device->CreateSamplerState(&cloud_sampler, &cloud_sampler_), "Create Cloudburst sampler");
+    const auto cloud_root = av::pack_root(root) / "effects/local/jett-smoke";
+    cloud_textures_[0] = load_emitter_texture(device, cloud_root / "puff.png");
+    cloud_textures_[1] = load_emitter_texture(device, cloud_root / "wind.png");
     D3D11_BLEND_DESC blend{};
     blend.RenderTarget[0] = {TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA,
         D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
@@ -595,7 +676,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      bool ssao, bool map_shadows_bound,
                      std::span<const DrillBloodImpact> blood_impacts,
                      std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
-                     double player_floor)
+                     double player_floor, std::span<const CloudburstVisual> clouds)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
@@ -675,6 +756,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     }
     agents_.draw(context, target, depth, width, height, camera, environment, mapped, seconds,
                  agents, anisotropy, &ground_shadows_, map_shadows_bound);
+    draw_clouds(context, target, depth, width, height, camera, clouds);
 
     mesh_.clear();
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
@@ -833,6 +915,25 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(center, rim, rimAlpha);
         }
     };
+    // port: app/site/next/js/CnrSARj_.js:26 (iF, hf flight trail) @91eb5be
+    const auto ball = std::ranges::find_if(clouds, &CloudburstVisual::ball);
+    if (ball == clouds.end()) {
+        cloud_trail_.clear();
+    } else {
+        if (cloud_trail_.empty() || glm::length(cloud_trail_.front() - ball->position) >= .12) {
+            if (!cloud_trail_.empty() && glm::length(cloud_trail_.front() - ball->position) > 3)
+                cloud_trail_.clear();
+            cloud_trail_.insert(cloud_trail_.begin(), ball->position);
+            if (cloud_trail_.size() > 16) cloud_trail_.pop_back();
+        }
+        billboard(ball->position, .45, Vec3{1, 1, 1}, .9f, Vec3{.56, .74, .87}, .35f);
+        for (std::size_t i = 1; i < cloud_trail_.size(); ++i) {
+            const float opacity = .5f * (1.f - float(i - 1) / 16.f);
+            const double size = .275 * (1.0 - double(i - 1) / 20.0);
+            billboard(cloud_trail_[i], size, Vec3{1, 1, 1}, opacity,
+                      Vec3{.56, .74, .87}, opacity * .35f);
+        }
+    }
     for (const auto& burst : active_bursts) {
         if (burst.headshot) continue;
         const auto age = seconds - burst.seconds;
@@ -869,6 +970,48 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     }
     draw_bursts(context, target, depth, width, height, camera, seconds, active_bursts);
     draw_blood_emitters(context, target, depth, width, height, camera);
+}
+
+void DrillDraw::draw_clouds(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                            ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                            const av::MapCamera& camera, std::span<const CloudburstVisual> clouds)
+{
+    if (clouds.empty() || !cloud_textures_[0] || !cloud_textures_[1]) return;
+    struct Constants {
+        XMFLOAT4X4 camera;
+        std::array<float, 4> center_radius, eye_time, params;
+    } constants{};
+    constants.camera = camera_view_projection(camera, width, height);
+    constexpr UINT stride = sizeof(SpriteVertex), offset = 0;
+    context->OMSetRenderTargets(1, &target, depth);
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(nullptr, 0);
+    context->RSSetState(raster_.Get());
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->IASetVertexBuffers(0, 1, cloud_vertices_.GetAddressOf(), &stride, &offset);
+    context->IASetInputLayout(cloud_layout_.Get());
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(cloud_vs_.Get(), nullptr, 0);
+    context->PSSetShader(cloud_ps_.Get(), nullptr, 0);
+    context->VSSetConstantBuffers(0, 1, cloud_constants_.GetAddressOf());
+    context->PSSetConstantBuffers(0, 1, cloud_constants_.GetAddressOf());
+    ID3D11ShaderResourceView* textures[]{cloud_textures_[0].Get(), cloud_textures_[1].Get()};
+    context->VSSetShaderResources(0, 2, textures);
+    context->PSSetShaderResources(0, 2, textures);
+    context->VSSetSamplers(0, 1, cloud_sampler_.GetAddressOf());
+    context->PSSetSamplers(0, 1, cloud_sampler_.GetAddressOf());
+    for (const auto& cloud : clouds) {
+        constants.center_radius = {float(cloud.position.x), float(cloud.position.y),
+                                   float(cloud.position.z), float(cloud.radius)};
+        constants.eye_time = {camera.eye[0], camera.eye[1], camera.eye[2], float(cloud.age)};
+        constants.params = {float(cloud.telegraph), cloud.ball ? 1.f : 0.f, 0, 0};
+        context->UpdateSubresource(cloud_constants_.Get(), 0, nullptr, &constants, 0, 0);
+        context->Draw(cloud_vertex_count_, 0);
+    }
+    ID3D11ShaderResourceView* none[2]{};
+    context->VSSetShaderResources(0, 2, none);
+    context->PSSetShaderResources(0, 2, none);
 }
 
 std::size_t DrillDraw::blood_live_count() const

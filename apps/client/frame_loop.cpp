@@ -32,6 +32,7 @@
 #include <fstream>
 #include <functional>
 #include <future>
+#include <glm/geometric.hpp>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -71,6 +72,7 @@ struct Frame {
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
     std::vector<av::sim::DrillFlashThrow> flash_throws;
+    std::vector<CloudburstVisual> clouds;
     av::sim::DrillBlind blind;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::vector<DrillHitBurst> bursts;
@@ -557,7 +559,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.blood_impacts, frame.effects_epoch,
                              frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
                                                    : std::span<const HeadWallLine>{},
-                             frame.player_floor);
+                             frame.player_floor, frame.clouds);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -1674,6 +1676,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
             const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
+            const auto& cloud = drill->round().ability_state().cloudburst;
+            const auto& cloud_rules = drill->round().cloudburst_rules();
+            const auto cloud_tick = static_cast<std::int64_t>(drill->round().tick());
+            if (cloud.phase == 2) {
+                const double age = (cloud_tick - cloud.since + alpha) * av::sim::tick_seconds;
+                const auto f = av::map_forward(frame.map_camera.yaw, frame.map_camera.pitch);
+                const av::sim::Vec3 forward{f[0], f[1], f[2]};
+                const auto right = glm::normalize(glm::cross(forward, av::sim::Vec3{0, 1, 0}));
+                const auto up = glm::cross(right, forward);
+                const auto offset = (right * -.28 + up * -.22) * std::max(0.0, 1 - age / .2);
+                frame.clouds.push_back({cloud.position + cloud.velocity * (alpha * av::sim::tick_seconds)
+                                        + offset, .12, age, 0, true});
+            }
+            for (const auto& zone : cloud.zones) {
+                const auto age = cloud_tick - zone.bornTick;
+                if (zone.bornTick < 0) continue;
+                const auto scale = av::sim::cloudburst_scale(cloud_rules, age);
+                if (scale <= .002) continue;
+                const double seconds = age * av::sim::tick_seconds;
+                const double tele = (age - (cloud_rules.lifeTicks - cloud_rules.telegraphTicks))
+                    * av::sim::tick_seconds;
+                frame.clouds.push_back({zone.position, cloud_rules.radius * scale, seconds,
+                                        tele > 0 ? .5 + .5 * std::sin(tele * 26) : 0, false});
+            }
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;

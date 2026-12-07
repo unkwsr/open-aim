@@ -494,6 +494,56 @@ TEST_CASE("Smoke props hide a shooter from the player")
     CHECK(count_shots(true) == 0);
 }
 
+TEST_CASE("Cloudburst blocks a shooter sight line")
+{
+    const test::DrillResources resources;
+    const auto count_shots = [&](bool cast) {
+        auto file = base_drill(4);
+        file.doc.rules.playerMovable = true;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.1, 0.1};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("only", actor, {0, 0, -10});
+        node.faceTarget = true;
+        file.doc.spawners.push_back(node);
+        SceneBlock shelf;
+        shelf.id = "shelf";
+        shelf.position = {0, 2.1, -3};
+        shelf.size = {10, .2, .1};
+        shelf.color = "#888888";
+        shelf.bulletCollidable = true;
+        file.doc.blocks.push_back(shelf);
+        SceneBlock floor;
+        floor.id = "floor";
+        floor.position = {0, -.5, 0};
+        floor.size = {40, 1, 40};
+        floor.color = "#888888";
+        floor.collidable = true;
+        floor.bulletCollidable = true;
+        file.doc.blocks.push_back(floor);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        std::size_t shots = 0;
+        while (!round.result().complete && round.tick() < 300) {
+            DrillInput input;
+            input.ability1 = cast && round.tick() == 0;
+            round.step(input);
+            if (round.tick() > 128 && round.tick() < 280) shots += round.enemy_shots().size();
+        }
+        if (cast) CHECK(round.ability_state().cloudburst.zones[0].bornTick >= 0);
+        return shots;
+    };
+    CHECK(count_shots(false) > 0);
+    CHECK(count_shots(true) == 0);
+}
+
 TEST_CASE("Lethal grace holds a killing shot for 0.15 seconds")
 {
     // openVaim 1.5.0 lethal-grace-v1: a shot that would kill waits 19 ticks at 128 Hz.

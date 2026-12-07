@@ -51,7 +51,7 @@ TEST_CASE("Ability audio catalog contains the upstream clips")
 {
     const auto references = av::audio::ability_references();
     const std::set<std::string> unique(references.begin(), references.end());
-    CHECK(references.size() == 63);
+    CHECK(references.size() == 68);
     CHECK(unique.size() == references.size());
     const av::audio::Bank bank(test::root);
     const auto all = bank.references();
@@ -130,6 +130,33 @@ TEST_CASE("Ability audio follows Jett and Neon simulation events once")
     view.sliding = false;
     tick(15);
     if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Cloudburst audio follows cast, flight, zone and equip")
+{
+    aimval::DrillAudio audio(test::root, false);
+    AbilityState state;
+    state.enabled = true;
+    state.agent = AgentId::jett;
+    state.bladestormActive = true;
+    AbilityView view;
+    std::vector<AbilityEvent> events{{AbilityEventType::accepted, AbilitySlot::c}};
+    state.cloudburst.phase = 1;
+    state.cloudburst.blockUntil = 4;
+    audio.ability_step(state, view, events, 1, false, false, 0);
+    events.clear();
+    state.cloudburst.phase = 2;
+    state.cloudburst.since = 2;
+    audio.ability_step(state, view, events, 2, false, false, 0);
+    audio.ability_step(state, view, events, 2, false, false, 0);
+    state.cloudburst.phase = 0;
+    state.cloudburst.zones[0].bornTick = 3;
+    audio.ability_step(state, view, events, 3, false, false, 0);
+    audio.ability_step(state, view, events, 4, false, false, 0);
+    for (const auto* name : {"smoke-throw", "smoke-flight", "smoke-form", "smoke-loop", "equip-smoke"}) {
+        CHECK(audio.ability_requested[std::string("aim-audio/jett/") + name + ".wav"] == 1);
+    }
+    CHECK(audio.remote_ability_requested.empty());
 }
 
 TEST_CASE("Neon foley follows movement transitions and step clock")

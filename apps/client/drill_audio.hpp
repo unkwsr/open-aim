@@ -61,15 +61,20 @@ private:
         int previous_tailwind = 0;
         double neon_step_time = 0;
         bool neon_airborne = false;
+        int cloud_phase = 0;
+        std::int64_t cloud_block = 0;
+        std::array<std::int64_t, 3> cloud_zones{-1, -1, -1};
     };
     struct AbilitySpatial {
         glm::vec3 source;
         bool occluded;
+        bool cloudLocal = false;
     };
     void play_ability(unsigned group, float gain, unsigned variant = 0,
                       av::audio::VoiceGroup voice = av::audio::VoiceGroup::general, bool loop = false,
                       const AbilitySpatial* spatial = nullptr,
-                      av::audio::Cue spatial_cue = av::audio::Cue::step);
+                      av::audio::Cue spatial_cue = av::audio::Cue::step,
+                      double offset_seconds = 0);
     void step_abilities(AbilityTracker& tracker, const av::sim::AbilityState&,
                         const av::sim::AbilityView&, std::span<const av::sim::AbilityEvent>,
                         std::uint64_t tick, bool shot, bool alternate, unsigned pellets,
@@ -104,7 +109,7 @@ private:
     bool trace_enabled_{};
     AbilityTracker local_ability_{};
     std::map<std::uint64_t, AbilityTracker> remote_abilities_;
-    std::array<unsigned, 20> ability_variants_{};
+    std::array<unsigned, 25> ability_variants_{};
 };
 
 }

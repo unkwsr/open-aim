@@ -697,6 +697,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.fire = pressed("fire");
     intent_.inspectHeld = pressed("inspect");
     intent_.glide = pressed("jump");
+    intent_.ability1Held = pressed("ability1");
 }
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
