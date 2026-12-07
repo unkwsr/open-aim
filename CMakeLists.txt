@@ -171,6 +171,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/viewmodel/rig.cpp
         engine/render/viewmodel/fpgraph.cpp
         engine/render/viewmodel/procedural.cpp
+        engine/render/viewmodel/naru_kami_fx.cpp
         engine/render/viewmodel/viewmodel.cpp
         engine/render/vfx/descriptor.cpp
         engine/render/vfx/system.cpp

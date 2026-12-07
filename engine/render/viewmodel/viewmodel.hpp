@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/render/static_map.hpp"
+#include "naru_kami_fx.hpp"
 
 #include <array>
 #include <cstdint>
@@ -75,6 +76,7 @@ public:
 
     void prepare(const ViewmodelInput& input);
     [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;
+    [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
 
