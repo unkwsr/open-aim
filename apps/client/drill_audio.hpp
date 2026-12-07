@@ -9,10 +9,13 @@ class DrillAudio {
 public:
     DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
     void step(const av::sim::DrillRound& round, bool alternate);
+    void ability_step(const av::sim::AbilityState&, const av::sim::AbilityView&,
+                      std::span<const av::sim::AbilityEvent>, std::uint64_t tick,
+                      bool shot, bool alternate, unsigned pellets);
     void step(const av::sim::PlayerState&, const av::sim::MovementPose&,
               const av::sim::WeaponDefinition&, const av::sim::WeaponState&,
               std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0,
-              bool silent_movement = false);
+              bool silent_movement = false, bool ability_weapon = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
     void set_announcer_volume(float volume);
@@ -34,6 +37,8 @@ public:
     // Cue requests also count when the sound bank has no clip.
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> requested{};
     std::array<unsigned, static_cast<unsigned>(av::audio::Cue::count)> remote_requested{};
+    std::map<std::string, unsigned, std::less<>> ability_requested;
+    std::map<std::string, unsigned, std::less<>> ability_played;
     // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
     std::uint64_t equip_cues{};
 
@@ -62,6 +67,10 @@ private:
     float effects_volume_{1};
     float announcer_volume_{1};
     bool trace_enabled_{};
+    std::uint64_t ability_tick_ = UINT64_MAX;
+    bool first_blade_equip_ = true, ability_sprinting_ = false, ability_sliding_ = false;
+    int previous_tailwind_ = 0;
+    unsigned ability_variant_ = 0;
 };
 
 }

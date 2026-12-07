@@ -1,4 +1,5 @@
 #include "../client/drill_audio.hpp"
+#include "av/audio/ability_cues.hpp"
 #include "sim_drill_fixture.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -44,6 +45,191 @@ struct AssetsOverride {
     }
 };
 
+}
+
+TEST_CASE("Ability audio catalog contains the upstream clips")
+{
+    const auto references = av::audio::ability_references();
+    const std::set<std::string> unique(references.begin(), references.end());
+    CHECK(references.size() == 36);
+    CHECK(unique.size() == references.size());
+    const av::audio::Bank bank(test::root);
+    const auto all = bank.references();
+    for (const auto& reference : references) {
+        CAPTURE(reference);
+        CHECK(std::ranges::find(all, reference) != all.end());
+        if (have_upstream()) {
+            const auto path = bank.resolve(reference);
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+    }
+}
+
+TEST_CASE("Ability audio follows Jett and Neon simulation events once")
+{
+    aimval::DrillAudio audio(test::root, false);
+    AbilityState state;
+    AbilityView view;
+    state.enabled = true;
+    state.agent = AgentId::jett;
+    std::vector<AbilityEvent> events;
+    auto tick = [&](std::uint64_t t, bool shot = false, bool alternate = false, unsigned pellets = 1) {
+        audio.ability_step(state, view, events, t, shot, alternate, pellets);
+        audio.ability_step(state, view, events, t, shot, alternate, pellets);
+        events.clear();
+    };
+    const auto count = [&](std::string_view path) {
+        const auto it = audio.ability_requested.find(std::string("aim-audio/") + std::string(path) + ".wav");
+        return it == audio.ability_requested.end() ? 0u : it->second;
+    };
+    events.push_back({AbilityEventType::accepted, AbilitySlot::e});
+    tick(1);
+    events.push_back({AbilityEventType::accepted, AbilitySlot::q});
+    tick(2);
+    state.bladestormActive = true;
+    events.push_back({AbilityEventType::swap, AbilitySlot::x, 0, "equip"});
+    tick(3);
+    state.tailwindPhase = 3;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "dash"});
+    tick(4);
+    state.tailwindPhase = 0;
+    tick(5);
+    tick(6, true);
+    tick(7, true, true, 3);
+    events.push_back({AbilityEventType::swap, AbilitySlot::x, 0, "equip"});
+    tick(8);
+    CHECK(count("jett/prime") == 1);
+    CHECK(count("jett/updraft") == 1);
+    CHECK(count("jett/equip") == 1);
+    CHECK(count("jett/equip-weapon") == 1);
+    CHECK(count("jett/dash") == 1);
+    CHECK(count("jett/equip-dash") == 1);
+    CHECK(count("jett/throw") == 2);
+    CHECK(count("jett/burst-3") == 1);
+    CHECK(count("jett/burst-last") == 1);
+    state.agent = AgentId::neon;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "high-gear"});
+    tick(9);
+    tick(10);
+    CHECK(count("neon/equip") == 1);
+    CHECK(count("neon/bar-1") == 0);
+    view.sprinting = true;
+    tick(11);
+    tick(12);
+    CHECK(count("neon/bar-1") == 1);
+    CHECK(count("neon/bar-2") == 1);
+    view.sprinting = false;
+    view.sliding = true;
+    tick(13);
+    tick(14);
+    CHECK(count("neon/slide-1") == 1);
+    CHECK(count("neon/slide-whoosh-1") == 1);
+    CHECK(count("neon/slide-concrete-1") == 1);
+    CHECK(count("neon/slide-skid-1") == 1);
+    view.sliding = false;
+    tick(15);
+    if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Ability audio follows live drill ticks")
+{
+    DrillFile file;
+    file.doc.rules.duration = 4;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -.5, 0};
+    floor.size = {80, 1, 80};
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    const test::DrillResources resources;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.agent = AgentId::neon});
+    aimval::DrillAudio audio(test::root, false);
+    for (unsigned t = 1; t <= 110; ++t) {
+        DrillInput input;
+        input.ability3 = t == 1;
+        input.movement.forward = t >= 2;
+        input.alternate = t == 100;
+        round.step(input);
+        audio.step(round, input.alternate);
+        const auto get = [&](const char* name) {
+            const auto it = audio.ability_requested.find(std::string("aim-audio/neon/") + name + ".wav");
+            return it == audio.ability_requested.end() ? 0u : it->second;
+        };
+        CHECK(get("equip") == 1);
+        CHECK(get("bar-1") == (t >= 78 ? 1 : 0));
+        CHECK(get("bar-2") == (t >= 78 ? 1 : 0));
+        CHECK(get("slide-1") == (t >= 100 ? 1 : 0));
+        CHECK(get("slide-whoosh-1") == (t >= 100 ? 1 : 0));
+        CHECK(get("slide-concrete-1") == (t >= 100 ? 1 : 0));
+        CHECK(get("slide-skid-1") == (t >= 100 ? 1 : 0));
+    }
+}
+
+TEST_CASE("Jett audio follows live drill events and shots")
+{
+    DrillFile file;
+    file.doc.rules.duration = 4;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -.5, 0};
+    floor.size = {80, 1, 80};
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    const test::DrillResources resources;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.agent = AgentId::jett});
+    aimval::DrillAudio audio(test::root, false);
+    for (unsigned t = 1; t <= 340; ++t) {
+        DrillInput input;
+        input.ultimate = t == 1;
+        input.ability3 = t == 1 || t == 130;
+        input.ability2 = t == 320;
+        input.fire = t >= 170 && t < 200;
+        input.alternate = t == 250;
+        const auto before = audio.ability_requested;
+        const auto old_shots = round.result().shots;
+        round.step(input);
+        audio.step(round, input.alternate);
+        const auto changed = [&](const char* name) {
+            const auto path = std::string("aim-audio/jett/") + name + ".wav";
+            const auto get = [&](const auto& counts) {
+                const auto it = counts.find(path);
+                return it == counts.end() ? 0u : it->second;
+            };
+            return get(audio.ability_requested) - get(before);
+        };
+        const auto event = [&](AbilityEventType type, AbilitySlot slot, std::string_view reason = {}) {
+            return std::ranges::any_of(round.ability_events(), [&](const auto& item) {
+                return item.type == type && item.slot == slot && item.reason == reason;
+            });
+        };
+        CHECK(changed("prime") == event(AbilityEventType::accepted, AbilitySlot::e));
+        CHECK(changed("dash") == event(AbilityEventType::start, AbilitySlot::e, "dash"));
+        CHECK(changed("updraft") == event(AbilityEventType::accepted, AbilitySlot::q));
+        CHECK(changed("equip") == event(AbilityEventType::swap, AbilitySlot::x, "equip"));
+        CHECK(changed("throw") == (round.result().shots > old_shots));
+        CHECK(changed("burst-last") == (round.result().shots > old_shots && input.alternate));
+    }
+    CHECK(audio.ability_requested["aim-audio/jett/prime.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/dash.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/updraft.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/equip.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/equip-dash.wav"] == 1);
+    CHECK(audio.ability_requested["aim-audio/jett/burst-last.wav"] == 1);
 }
 
 TEST_CASE("Audio bank references decode fully without a playback device")

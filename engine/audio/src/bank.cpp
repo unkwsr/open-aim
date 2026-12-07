@@ -1,4 +1,5 @@
 #include "av/audio/bank.hpp"
+#include "av/audio/ability_cues.hpp"
 #include "av/core/json.hpp"
 
 #include <algorithm>
@@ -510,6 +511,7 @@ std::optional<std::filesystem::path> Bank::resolve(const std::string& path) cons
 std::vector<std::string> Bank::references() const
 {
     std::set<std::string> refs(base_fire.begin(), base_fire.end());
+    for (const auto& path : ability_references()) refs.insert(path);
     refs.insert({vandal_fallback, guardian_reload, headhunter_equip, landing, grid_hit});
     for (const auto& clip : extra_clips_) {
         if (!clip.path.empty()) refs.insert(clip.path);
