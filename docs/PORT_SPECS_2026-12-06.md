@@ -264,3 +264,33 @@ S29 added `OnlineSession::ReplicatedAbilityState` and remote ability cues, but t
 S33 ported the Naru Kami forms. Still open from upstream at 91eb5be: the water blade and inspect effects in `app/site/aim-viewmodel/naru-kami-fx.mjs` (17 KB, with `naru-kami-fx.json`, `naru-kami-fx.bin` and the `naru-fx-*.png` textures), and the `melee-naru-kami` sound set in `app/fan-audio.js` (line 22 picks it, line 56 picks the kunai variants from the event form). Port the effects onto the existing viewmodel effect path (the way other melee or skin effects are drawn today), driven by the form, inspect and transform events from S33, and the sounds onto the existing melee audio path with the kunai variants. Import assets as new files only through the importer.
 
 Acceptance: tests that the effect timeline and the sound pick follow form, inspect, attack and transform events; parity rows `collection` and `sounds` updated; `ctest --preset dev-fast -E installer --timeout 600` passes. Lead takes captures.
+
+## S36: Remaining melee sound sets
+
+S35 ported `Bank::melee_pack` and the Naru Kami set. Upstream at 91eb5be ships ten more sets in `app/site/media/melee-*/` (tactical, prime-axe, soulstrife, kuronami, prime-kunai, xenohunter, champions-2024, champions-2021, vct-2025, vct-2026), each with `actions.json` naming its clips (`app/fan-audio.js:14-33`). Import every set as new files through `aimval_import --audio` (add each `actions.json` to the importer references the way S35 did), and make `Bank` read the clip names from `actions.json` instead of a hard-coded list, so attack counts follow the file. Default melee keeps `melee-tactical`.
+
+Acceptance: a test per set that equip, inspect, heavy and every attackN resolve and the combo wraps at that set's count; `sounds` parity row updated; dev-fast passes.
+
+## S37: Scope reclick guard and Smooth aim
+
+Two small settings gaps. Scope: `app/site/next/js/OkAdunfX.js:540` ignores a second zoom click within 200 ms of opening level 1 when the weapon has more than one level (`__aimScopeOpenedAt`). Port that guard onto AimVal's zoom cycle for mouse and key. Smooth aim: `app/video-settings.js:116` adds the Smooth aim row and `app/site/local/threaded-game-bridge.mjs` applies `smoothAim`; port the setting key, default, Video settings row and its effect.
+
+Acceptance: tests for the 200 ms guard (inside and outside the window, single level weapons unaffected) and for Smooth aim persistence and effect; `scopes` and `video-settings` parity rows updated; dev-fast passes.
+
+## S38: Next bot x-ray
+
+Angle aids still miss `nextBotXray` (`app/site/next/js/OkAdunfX.js:841` default off, `:948` draws the next bot from `botOrder.current.nextId` through walls, `:950` adds it to the aid keys, the presets and the settings list). Port the setting, its preset values and the see-through silhouette of the next bot in kill order on top of S30's route planner order.
+
+Acceptance: tests that the x-ray target follows the planner's next bot and is off by default and in the presets that keep it off; `angle-aids` parity row updated; dev-fast passes. Lead takes captures.
+
+## S39: Drill waves
+
+Shipped drills with `round.order === "waves"` load but play as one group: SceneDoc keeps `waves` in extras and DrillRound never reads them (`bot-creator-kinds` parity row). Port the wave controller and the wave HUD: `app/site/next/js/CnrSARj_.js:12-47` (studio waves runtime), `app/site/local/wave-hud.mjs`, and the rules in `app/studio/drill.js:674-796` (bots in no wave are live from the start, trades need targets in the same wave, a rusher in a wave walks its route once and is gone at the end, `waveOnce`). The next wave starts when the current one is cleared, as upstream decides.
+
+Acceptance: sim tests for wave start, advance, clear and the waveOnce rusher, a test that every shipped waves drill runs all its waves, the HUD count, and `bot-creator-kinds` parity row updated; dev-fast passes. Lead takes captures.
+
+## S40: Jett Cloudburst
+
+Jett's ability1 (Cloudburst) is only an enum today. Port it 1:1: the ability rules in `app/site/local/jett-kit.mjs` (`cloudburst` in `jettRules`, throw, curve, flight ball and smoke zones), the smoke rendering through AimVal's existing smoke path (Creator smokes already render), and the audio in `app/site/aim-audio/jett.mjs:15,65,74-77` (equip-smoke, smoke-throw, smoke-flight loop, smoke-form, smoke-loop at rate 128). Smokes block bot sight and shots as other smokes do.
+
+Acceptance: sim tests for the throw, curve, zone lifetime and sight blocking, audio tests for each cue, `jett` and `sounds` parity rows updated; dev-fast passes. Lead takes captures.
