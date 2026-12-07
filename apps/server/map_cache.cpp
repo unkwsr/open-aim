@@ -223,8 +223,6 @@ std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base,
                 }
             }
         }
-    } catch (const net::RulesetMissing&) {
-        throw;
     } catch (const std::exception& error) {
         std::cerr << "Duel scene refresh failed for " << map << ": " << error.what() << '\n';
     }
@@ -310,9 +308,7 @@ MapCache::Loaded* MapCache::load(std::string_view map, bool staging)
         if (loading_.wait_for(0s) == std::future_status::ready) {
             try {
                 maps_.emplace(loadingName_, loading_.get());
-            } catch (const net::RulesetMissing&) {
-        throw;
-    } catch (const std::exception& error) {
+            } catch (const std::exception& error) {
                 std::cerr << "Map load failed for " << loadingName_ << ": " << error.what() << '\n';
                 if (map == loadingName_) return nullptr;
             }
@@ -391,9 +387,7 @@ void MapCache::poll_scenes()
             if (const auto found = maps_.find(refreshingName_); found != maps_.end()) {
                 found->second.lists->publish(std::move(next));
             }
-        } catch (const net::RulesetMissing&) {
-        throw;
-    } catch (const std::exception& error) {
+        } catch (const std::exception& error) {
             std::cerr << "Duel scene refresh failed: " << error.what() << '\n';
         }
     }
