@@ -3,6 +3,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 #include "crouch_toggle.hpp"
 
 #include <algorithm>
@@ -630,6 +631,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         auto input = intent_;
+        input.meleeSwingCount = av::melee::swing_count(tracer_skins_[2]);
         input.ability1 = std::exchange(ability_edge_[0], false);
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);

@@ -252,7 +252,8 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
                 melee.heavy = true;
             } else if (input.fire) {
                 melee.combo = melee.light_tick > melee.heavy_tick &&
-                    state.tick - melee.light_tick <= light + window ? (melee.combo + 1) % 3 : 0;
+                    state.tick - melee.light_tick <= light + window
+                    ? (melee.combo + 1) % std::max(1u, input.meleeSwingCount) : 0;
                 melee.tick = melee.light_tick = state.tick;
                 melee.heavy = false;
             }

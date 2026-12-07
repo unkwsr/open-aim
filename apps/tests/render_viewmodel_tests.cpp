@@ -109,6 +109,11 @@ TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
             shot.melee_combo = 2;
             model.prepare(shot);
             REQUIRE(model.muzzle_view_position());
+            CHECK(*model.muzzle_view_position() != *first);
+            CHECK(*model.muzzle_view_position() != *second);
+            shot.melee_combo = 3;
+            model.prepare(shot);
+            REQUIRE(model.muzzle_view_position());
             CHECK(*model.muzzle_view_position() == *first);
             shot.melee_heavy = true;
             model.prepare(shot);
@@ -135,6 +140,53 @@ TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
             check(native_shot, {.13961f, -.19470f, -.19609f});
         }
     }
+}
+
+TEST_CASE("Xenohunter melee selects each motion by combo")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto path = source / "content/viewmodels/xenohunter-knife.pack";
+    if (!std::filesystem::exists(path)) {
+        MESSAGE("Xenohunter pack is not available");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+        0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    auto pack = av::assets::read_pack(path);
+    const auto it = std::ranges::find(pack.blobs, "aim-viewmodel/xenohunter-knife.json",
+                                      &av::assets::PackedBlob::name);
+    REQUIRE(it != pack.blobs.end());
+    auto manifest = nlohmann::json::parse(it->bytes.begin(), it->bytes.end());
+    for (auto& name : manifest["gun"]["skeleton"]["names"]) {
+        if (name == "Muzzle" || name == "MuzzlePoint") name = "TestMuzzle";
+        if (name == "Root") name = "Muzzle";
+    }
+    const auto bytes = manifest.dump();
+    it->bytes.resize(bytes.size());
+    std::memcpy(it->bytes.data(), bytes.data(), bytes.size());
+    const auto scratch = std::filesystem::path(AV_TEST_SCRATCH);
+    std::filesystem::create_directories(scratch);
+    const auto temp = scratch / ("xenohunter-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".pack");
+    av::assets::write_pack(temp, pack);
+    av::Viewmodel model(gpu.Get(), temp, source, "xenohunter-knife");
+    std::filesystem::remove(temp);
+    av::ViewmodelInput input;
+    input.is_melee = true;
+    input.seconds = input.fire_seconds = .2f;
+    std::array<std::array<float, 3>, 7> positions;
+    for (unsigned i = 0; i < positions.size(); ++i) {
+        input.melee_combo = i;
+        model.prepare(input);
+        REQUIRE(model.muzzle_view_position());
+        positions[i] = *model.muzzle_view_position();
+        for (unsigned j = 0; j < i; ++j) CHECK(positions[i] != positions[j]);
+    }
+    input.melee_combo = 7;
+    model.prepare(input);
+    REQUIRE(model.muzzle_view_position());
+    CHECK(*model.muzzle_view_position() == positions[0]);
 }
 
 TEST_CASE("fpgraph matches upstream bone transforms")
@@ -772,18 +824,6 @@ TEST_CASE("melee motion manifest follows upstream skin mapping")
     CHECK(motion_stem("silkleaf-fan") == "silkleaf-fan.motions");
     CHECK(motion_stem("damascus-karambit").empty());
     CHECK(motion_stem("vandal").empty());
-}
-
-TEST_CASE("melee montage pick prefers inspect, then heavy, then the attack combo")
-{
-    using av::melee::Montage;
-    using av::melee::select_montage;
-    CHECK(select_montage(true, true) == Montage::inspect);
-    CHECK(select_montage(true, false) == Montage::inspect);
-    CHECK(select_montage(false, true) == Montage::heavy);
-    CHECK(select_montage(false, false, 0) == Montage::attack1);
-    CHECK(select_montage(false, false, 1) == Montage::attack2);
-    CHECK(select_montage(false, false, 2) == Montage::attack1);
 }
 
 TEST_CASE("melee inspect weights follow the base knife blend seconds")

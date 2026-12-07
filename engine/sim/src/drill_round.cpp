@@ -917,6 +917,7 @@ struct DrillRound::State {
         }
 
         WeaponInput fire;
+        fire.meleeSwingCount = input.meleeSwingCount;
         fire.fire = input.fire && !abilityStep.blockFire;
         fire.reload = input.reload;
         fire.alternate = input.alternate && !abilityStep.blockFire;

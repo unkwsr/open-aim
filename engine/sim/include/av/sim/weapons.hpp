@@ -150,6 +150,7 @@ struct WeaponState {
 };
 
 struct WeaponInput {
+    unsigned meleeSwingCount = 3;
     bool fire = false;
     bool reload = false;
     bool alternate = false; // Edge.

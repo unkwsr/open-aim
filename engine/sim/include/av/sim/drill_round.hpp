@@ -210,6 +210,7 @@ struct DrillResult {
 };
 
 struct DrillInput {
+    unsigned meleeSwingCount = 3;
     MovementInput movement;
     bool fire = false;
     bool reload = false;

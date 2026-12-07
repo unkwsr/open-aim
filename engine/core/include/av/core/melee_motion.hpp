@@ -21,6 +21,9 @@ namespace av::melee {
     if (id.starts_with("vct-2026-sigil-")) {
         return "vct-2026-sigil.motions";
     }
+    if (id.starts_with("vct-2025-karambit-")) return "vct-2025-karambit.motions";
+    if (id.starts_with("prime-kunai")) return "prime-kunai.motions";
+    if (id.starts_with("naru-kami")) return "naru-kami.motions";
     if (id == "champions-2021-karambit" || id == "champions-2021-karambit-mvp") {
         return "champions-2021-karambit.motions";
     }
@@ -48,15 +51,16 @@ namespace av::melee {
     return {};
 }
 
-enum class Montage { attack1, attack2, heavy, inspect };
-
-// port: app/site/next/js/DXHU7cEs.js:5 (bp, montage pick) @91eb5be
-[[nodiscard]] inline Montage select_montage(bool inspect, bool heavy, unsigned combo = 0) noexcept
+// port: OkAdunfX.js:948 and BiMsX6Xn.js:19 @91eb5be
+[[nodiscard]] inline unsigned swing_count(std::string_view id, bool naru_kunai = false) noexcept
 {
-    if (inspect) {
-        return Montage::inspect;
-    }
-    return heavy ? Montage::heavy : combo % 2 ? Montage::attack2 : Montage::attack1;
+    if (id == "xenohunter-knife") return 7;
+    if (id.starts_with("vct-2026-sigil-")) return 5;
+    if (id.starts_with("naru-kami")) return naru_kunai ? 3 : 4;
+    if (id.starts_with("vct-2025-karambit-") || id.starts_with("prime-kunai") ||
+        id == "silkleaf-fan" || id == "damascus-karambit" ||
+        id == "champions-2021-karambit-mvp") return 4;
+    return 3;
 }
 
 // Port: app/site/next/js/DXHU7cEs.js:5 (bq, montage weight) @91eb5be
