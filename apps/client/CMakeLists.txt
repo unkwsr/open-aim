@@ -26,6 +26,7 @@ target_sources(aimval PRIVATE
     ../../game/screens/screen_creator.cpp
     ../../game/screens/screen_duel_setups.cpp
     ../../game/screens/creator_map.cpp
+    ../../game/screens/creator_detailed.cpp
     ../../game/screens/i18n.cpp
     ../../game/screens/ui_preferences.cpp
     ../../game/screens/sens_tools.cpp

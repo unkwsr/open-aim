@@ -1,4 +1,5 @@
 #include "creator_map.hpp"
+#include "creator_detailed.hpp"
 #include "av/sim/collision.hpp"
 
 #include <doctest/doctest.h>
@@ -17,6 +18,31 @@
 #endif
 #include <Windows.h>
 #include <objbase.h>
+#include <d3d11.h>
+#include <wrl/client.h>
+
+TEST_CASE("Creator detailed view loads the map and agent packs" * doctest::timeout(120))
+{
+    namespace fs = std::filesystem;
+    const fs::path root = AV_TEST_SOURCE_ROOT;
+    const auto map = root / "content/maps/aimrush1.pack";
+    REQUIRE(fs::is_regular_file(map));
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    aimval::CreatorDetailed view(device.Get(), root, map, "aimrush1");
+    REQUIRE(view.agents_available());
+    av::MapCamera camera;
+    camera.eye = {0, 8, 8};
+    camera.pitch = -0.7f;
+    av::agents::Instance agent;
+    agent.look = "phoenix";
+    agent.motion = "stand";
+    agent.outline = false;
+    CHECK(view.render(context.Get(), 96, 64, camera, {&agent, 1}) != nullptr);
+    CHECK(view.render(context.Get(), 64, 96, camera, {&agent, 1}) != nullptr);
+}
 
 TEST_CASE("Creator minimap fits its world aspect at different stage sizes")
 {

@@ -72,7 +72,7 @@ if(NOT AIMVAL_HEADLESS)
     target_sources(aimval_tests PRIVATE playfix_tests.cpp ../client/drill_session.cpp
         ../client/impact_emitters.cpp impact_emitters_tests.cpp
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
-        creator_map_tests.cpp player_data_tests.cpp)
+        creator_map_tests.cpp ../../game/screens/creator_detailed.cpp player_data_tests.cpp)
     target_sources(aimval_tests PRIVATE mode_presentation_tests.cpp ../client/online_session.cpp
         ../client/ingame_hud.cpp death_camera_tests.cpp ../client/death_camera.cpp
         ../client/duel_announcer.cpp)
