@@ -707,14 +707,22 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             return slot == key;
         });
     };
+    const auto pressed = [&](const char* action) {
+        return std::ranges::any_of(player.binds.at(action), [&](const auto& slot) {
+            const auto key = slot.template get<unsigned>();
+            return key && key < held_.size() && held_[key];
+        });
+    };
     if (!active) {
         held_.reset();
+        if (!player.ads_toggle) desired_zoom_ = 0;
         jump_ = click_ = reload_ = alternate_ = false;
         crouch_last_pressed_ = crouch_toggled_ = false;
         inspect_start_ = -1;
     }
     const auto& current_duel = client_.latest().duel;
     bool inspect_down = false;
+    const bool zoom2_bound = scope_zoom_key_bound(player);
     for (const auto& edge : sample.edges) {
         if (!active || edge.key >= held_.size()) continue;
         const bool fresh_down = edge.down && !held_[edge.key];
@@ -728,8 +736,21 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                 alternate_ = true;
                 if (player.ads_toggle && !loadout_.weapon().levels.empty()) {
                     const auto count = static_cast<int>(loadout_.weapon().levels.size());
-                    desired_zoom_ = (desired_zoom_ + 1) % (count + 1);
+                    desired_zoom_ = av::sim::scope_click_zoom(desired_zoom_, count,
+                        player.scope_zoom_key_only && zoom2_bound, seconds(), scope_opened_at_);
+                } else if (!player.ads_toggle && !loadout_.weapon().levels.empty()) {
+                    desired_zoom_ = 1;
+                    scope_opened_at_ = seconds();
                 }
+            }
+            if (fresh_down && zoom2_bound && bound("adsZoom2", edge.key) && player.ads_toggle) {
+                desired_zoom_ = av::sim::scope_second_zoom(desired_zoom_,
+                    static_cast<int>(loadout_.weapon().levels.size()), true);
+            }
+            if (fresh_down && zoom2_bound && bound("adsZoom2", edge.key) && !player.ads_toggle &&
+                !loadout_.weapon().levels.empty()) {
+                desired_zoom_ = av::sim::scope_second_zoom(desired_zoom_,
+                    static_cast<int>(loadout_.weapon().levels.size()), false);
             }
             if (fresh_down) {
                 constexpr std::array actions{"equipPrimary", "equipSecondary", "equipMelee"};
@@ -762,14 +783,13 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                     client_.duel_control(DuelControl::skip);
                 }
             }
+        } else if (!player.ads_toggle) {
+            if (bound("ads", edge.key)) desired_zoom_ = zoom2_bound && pressed("adsZoom2")
+                ? std::min(2, static_cast<int>(loadout_.weapon().levels.size())) : 0;
+            if (zoom2_bound && bound("adsZoom2", edge.key))
+                desired_zoom_ = pressed("ads") && desired_zoom_ > 0 ? 1 : 0;
         }
     }
-    const auto pressed = [&](const char* action) {
-        return std::ranges::any_of(player.binds.at(action), [&](const auto& slot) {
-            const auto key = slot.template get<unsigned>();
-            return key && key < held_.size() && held_[key];
-        });
-    };
     // port: app/site/next/js/OkAdunfX.js:5 (inspect press while the knife is held) @91eb5be
     const bool melee_held = active_slot() == 2 && loadout_.weapon().id == "melee";
     if (inspect_down && melee_held && !desired_slot_ && !alternate_) {
@@ -902,7 +922,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             || (duel->phase == DuelPhase::result && duel->result.reason == DuelEnd::elimination));
         const bool combat = round_ && !local_dead
             && (!duel || duel->phase == DuelPhase::fight || post_kill);
-        const auto zoom = player.ads_toggle ? desired_zoom_ : (pressed("ads") ? 1 : 0);
+        const auto zoom = desired_zoom_;
         if (zoom > 0) input.buttons |= aimButton;
         if (zoom == 2) input.buttons |= secondZoomButton;
         if (desired_slot_) {

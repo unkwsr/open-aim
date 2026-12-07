@@ -710,7 +710,7 @@ void Menus::keybinds()
     constexpr std::pair<const char*, const char*> actions[]{
         {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
         {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
-        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
         {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
         {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
         {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
