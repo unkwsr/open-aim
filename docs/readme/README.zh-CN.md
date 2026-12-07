@@ -71,7 +71,7 @@ Windows 10/11，支持 WebGL 2 的显卡就行。更新只下载改动的文件�
 - 训练列表：热身流程排一次，用代码分享
 - 新地图：Fracture
 - Aim Rush、Air Tracking、Bot Tracking
-- Iso 大招单挑，Counter Raze Ult（在她落地前打死她）
+- Counter Raze Ult（在她落地前打死她）
 - 神秘花园幻影、Prime 苦无、Phaseguard 分裂者
 
 完整更新日志：[releases](https://github.com/unkwsr/open-aim/releases)。

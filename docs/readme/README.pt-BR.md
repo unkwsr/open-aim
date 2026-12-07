@@ -71,7 +71,7 @@ Windows 10/11 e qualquer placa de vídeo com WebGL 2. As atualizações só baix
 - Playlists: monte seu aquecimento uma vez e compartilhe com um código
 - Fracture
 - Aim Rush, Air Tracking, Bot Tracking
-- Duelo da ult da Iso e Counter Raze Ult (mate ela antes de cair)
+- Counter Raze Ult (mate ela antes de cair)
 - Mystbloom Phantom, Prime Kunai, Phaseguard Splitter
 
 Notas completas: [releases](https://github.com/unkwsr/open-aim/releases).

@@ -71,7 +71,7 @@ Windows 10/11, WebGL 2 되는 그래픽카드면 OK. 업데이트는 바뀐 파�
 - 플레이리스트: 몸풀기 루틴 한 번 짜두고 코드로 공유
 - 프랙처 추가
 - Aim Rush, Air Tracking, Bot Tracking
-- 아이소 궁 1:1, Counter Raze Ult (착지 전에 잡기)
+- Counter Raze Ult (착지 전에 잡기)
 - 미스트블룸 팬텀, 프라임 쿠나이, 페이즈가드 스플리터
 
 전체 패치 노트: [릴리스](https://github.com/unkwsr/open-aim/releases).

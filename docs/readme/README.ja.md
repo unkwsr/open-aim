@@ -71,7 +71,7 @@ Windows 10/11、WebGL 2対応のGPUならOK。アップデートは変わった�
 - プレイリスト：ウォームアップを一回組めばコードで共有
 - フラクチャー追加
 - Aim Rush、Air Tracking、Bot Tracking
-- アイソのウルト1v1、Counter Raze Ult（着地前に倒せ）
+- Counter Raze Ult（着地前に倒せ）
 - ミストブルーム ファントム、プライム クナイ、フェーズガード スプリッター
 
 パッチノート全文：[リリース](https://github.com/unkwsr/open-aim/releases)。
