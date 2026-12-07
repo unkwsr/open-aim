@@ -19,6 +19,29 @@ const WeaponRules& rules()
 
 }
 
+TEST_CASE("Melee skin records primary and alternate viewmodel attacks")
+{
+    const auto& melee = rules().weapon("melee");
+    auto state = equip_weapon(melee);
+    ShotRandom random(1);
+    PlayerState player;
+    WeaponInput input;
+    input.alternate = true;
+    state.equipReadyTick = 2;
+    CHECK_FALSE(step_weapon(state, melee, input, player, {}, random));
+    CHECK(state.viewmodel_burst.last_tick == -1);
+    CHECK_FALSE(step_weapon(state, melee, input, player, {}, random));
+    CHECK(state.viewmodel_burst.last_tick == 2);
+    CHECK(state.viewmodel_burst.heavy);
+    input.alternate = false;
+    input.fire = true;
+    CHECK_FALSE(step_weapon(state, melee, input, player, {}, random));
+    CHECK(state.viewmodel_burst.last_tick == 3);
+    CHECK_FALSE(state.viewmodel_burst.heavy);
+    CHECK_FALSE(step_weapon(state, melee, input, player, {}, random));
+    CHECK(state.viewmodel_burst.last_tick == 3);
+}
+
 TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
 {
     const auto& vandal = rules().weapon("vandal");

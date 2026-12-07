@@ -2,11 +2,13 @@
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <wrl/client.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
@@ -63,6 +65,9 @@ struct Constants {
     glm::vec4 bounds_span;
     glm::vec4 emission;
     glm::vec4 dissolve{0};
+    glm::vec4 style;
+    glm::vec4 mote_offset;
+    glm::vec4 ramp_control;
 };
 
 struct PostConstants {
@@ -258,7 +263,7 @@ bool timed_active(const Effect& effect, float seconds)
 float timed_life(const Effect& effect, float seconds)
 {
     const float local = seconds - effect.delay;
-    float life = 1.f - local / (std::max)(effect.lifetime, 1e-4f);
+    float life = effect.fade_with_life ? 1.f - local / (std::max)(effect.lifetime, 1e-4f) : 1.f;
     if (effect.fade_in.y > effect.fade_in.x) {
         life *= smooth_window(effect.fade_in.x, effect.fade_in.y, local);
     }
@@ -266,6 +271,34 @@ float timed_life(const Effect& effect, float seconds)
         life *= 1.f - smooth_window(effect.fade_out.x, effect.fade_out.y, local);
     }
     return std::clamp(life, 0.f, 1.f);
+}
+
+struct Playback {
+    bool active{true};
+    float life{1};
+    float age{};
+};
+
+Playback playback(const Effect& effect, const Frame& frame)
+{
+    if (effect.on_ads) return {frame.ads > 0, frame.ads, 1 - frame.ads};
+    if (effect.on_idle) return {};
+    float elapsed;
+    if (effect.on_fire || effect.on_heavy_fire) {
+        if ((effect.primary_only && frame.fire_heavy) ||
+            (!effect.on_fire && !frame.fire_heavy)) return {false};
+        elapsed = frame.fire_seconds;
+    } else if (effect.on_equip) {
+        elapsed = frame.equip_seconds;
+    } else if (effect.on_reload) {
+        elapsed = frame.reload_seconds;
+    } else if (effect.on_inspect) {
+        elapsed = frame.inspect_seconds;
+    } else {
+        return {};
+    }
+    return {timed_active(effect, elapsed), timed_life(effect, elapsed),
+            std::clamp((elapsed - effect.delay) / (std::max)(effect.lifetime, 1e-4f), 0.f, 1.f)};
 }
 
 
@@ -508,23 +541,9 @@ std::vector<Placement> System::placements(const Frame& frame) const
         Placement placement;
         placement.effect = effect.name;
         placement.bone = effect.bone;
-        placement.active = true;
-        if (effect.on_ads) {
-            placement.active = frame.ads > 0;
-            placement.life = frame.ads;
-        } else if (effect.on_fire && !effect.on_idle) {
-            placement.active = timed_active(effect, frame.fire_seconds);
-            placement.life = timed_life(effect, frame.fire_seconds);
-        } else if (effect.on_equip && !effect.on_idle) {
-            placement.active = timed_active(effect, frame.equip_seconds);
-            placement.life = timed_life(effect, frame.equip_seconds);
-        } else if (effect.on_reload && !effect.on_idle) {
-            placement.active = timed_active(effect, frame.reload_seconds);
-            placement.life = timed_life(effect, frame.reload_seconds);
-        } else if (effect.on_inspect && !effect.on_idle) {
-            placement.active = timed_active(effect, frame.inspect_seconds);
-            placement.life = timed_life(effect, frame.inspect_seconds);
-        }
+        const auto state = playback(effect, frame);
+        placement.active = state.active;
+        placement.life = state.life;
         const auto& bones = effect.arms && !frame.arms_bones.empty() ? frame.arms_bones : frame.bones;
         const auto& bone_world = effect.arms && !frame.arms_bone_world.empty() ? frame.arms_bone_world : frame.bone_world;
         const auto& mount = effect.arms && !frame.arms_bones.empty() ? frame.arms_mount : frame.mount;
@@ -584,33 +603,9 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
     context->PSSetSamplers(0, 2, samplers.data());
 
     for (const auto& effect : s.descriptor.effects) {
-        float life = 1;
-        if (effect.on_ads) {
-            if (frame.ads <= 0) {
-                continue;
-            }
-            life = frame.ads;
-        } else if (effect.on_fire && !effect.on_idle) {
-            if (!timed_active(effect, frame.fire_seconds)) {
-                continue;
-            }
-            life = timed_life(effect, frame.fire_seconds);
-        } else if (effect.on_equip && !effect.on_idle) {
-            if (!timed_active(effect, frame.equip_seconds)) {
-                continue;
-            }
-            life = timed_life(effect, frame.equip_seconds);
-        } else if (effect.on_reload && !effect.on_idle) {
-            if (!timed_active(effect, frame.reload_seconds)) {
-                continue;
-            }
-            life = timed_life(effect, frame.reload_seconds);
-        } else if (effect.on_inspect && !effect.on_idle) {
-            if (!timed_active(effect, frame.inspect_seconds)) {
-                continue;
-            }
-            life = timed_life(effect, frame.inspect_seconds);
-        }
+        const auto state = playback(effect, frame);
+        if (!state.active) continue;
+        const float life = state.life;
         const auto& bones = effect.arms && !frame.arms_bones.empty() ? frame.arms_bones : frame.bones;
         const auto& bone_world = effect.arms && !frame.arms_bone_world.empty() ? frame.arms_bone_world : frame.bone_world;
         const auto& mount = effect.arms && !frame.arms_bones.empty() ? frame.arms_mount : frame.mount;
@@ -626,14 +621,24 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         Constants cb{};
         cb.world = world;
         cb.projection = frame.projection;
-        cb.tint = {effect.color.rgb, effect.alpha * life};
+        const float pulse = effect.pulse.x > 0
+            ? effect.pulse.y + effect.pulse.z * std::sin(glm::two_pi<float>() * frame.seconds / effect.pulse.x)
+            : 1.f;
+        cb.tint = {effect.color.rgb * pulse, effect.alpha * life};
         const bool lut = !effect.color.lut.empty();
         const bool gradient = !effect.color.gradient.empty();
         cb.mode = {frame.seconds, static_cast<float>(effect.kind), static_cast<float>(effect.layers.size()),
                    lut ? 1.f : gradient ? 2.f : 0.f};
         cb.shape = {effect.fresnel.x, effect.fresnel.y, effect.gradient.x, effect.gradient.y};
         // Sprite and beam sizes are given in centimeters and the view space is in meters.
-        cb.extent = {effect.extent.x * .01f, effect.extent.y * .01f, effect.pivot, effect.jitter * .01f};
+        const float extent_scale = effect.scale_curve.empty() ? 1.f : curve_at(effect.scale_curve, state.age);
+        cb.extent = {effect.extent * (.01f * extent_scale), effect.pivot, effect.jitter * .01f};
+        cb.style = {effect.additive ? 1.f : 0.f, effect.ribbon * .01f, effect.mote_loop};
+        cb.mote_offset = {effect.mote_offset, 0};
+        cb.ramp_control = {static_cast<float>(effect.color.ramp_layer + 1),
+                           effect.color.ramp_along_mesh ? 1.f : 0.f,
+                           effect.color.ramp_age_scroll * state.age,
+                           effect.color.ramp_age_scroll != 0.f ? 1.f : 0.f};
         const auto axis = axis_vector(effect.axis);
         cb.axis = {axis, effect.axis.empty() ? 0.f : 1.f};
         cb.color_info = {effect.color.exponent, effect.color.gradient_scale,
@@ -647,9 +652,9 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         cb.dissolve.x = curve_at(effect.dissolve, age);
         for (std::size_t i = 0; i < effect.layers.size() && i < 3; ++i) {
             const auto& layer = effect.layers[i];
-            cb.layer_a[i] = {layer.scale, layer.offset};
+            cb.layer_a[i] = {layer.scale, layer.offset + layer.age_scroll * state.age};
             if (!layer.offset_curve.empty()) {
-                cb.layer_a[i].z += curve_at(layer.offset_curve, age);
+                cb.layer_a[i].z += curve_at(layer.offset_curve, effect.fade_with_life ? age : state.age);
             }
             cb.layer_b[i] = {layer.scroll, layer.rotate, layer.power};
             cb.layer_op[static_cast<int>(i)] = layer.multiply ? 1.f : 0.f;

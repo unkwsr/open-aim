@@ -63,21 +63,23 @@ function convert(file, channel) {
   return encodePng({ width: png.width, height: png.height, rgba });
 }
 
-function build({ out, ids, descriptor, textures = {}, meshes = {} }) {
+function build({ out, ids, textures = {}, meshes = {} }) {
   const dir = path.join(out, 'aim-viewmodel');
   fs.mkdirSync(dir, { recursive: true });
   const packedTextures = [];
   for (const [name, source] of Object.entries(textures)) {
-    assert(source.file && fs.existsSync(source.file), 'Missing effect texture ' + source.file);
-    fs.writeFileSync(path.join(dir, name), convert(source.file, source.channel || 'r'));
+    assert(source.pixels || (source.file && fs.existsSync(source.file)),
+      'Missing effect texture ' + source.file);
+    const bytes = source.pixels ? encodePng(source.pixels) : convert(source.file, source.channel || 'r');
+    fs.writeFileSync(path.join(dir, name), bytes);
     packedTextures.push(name);
   }
   const entries = [];
   const table = {};
   for (const [name, source] of Object.entries(meshes)) {
-    assert(source.file && fs.existsSync(source.file), 'Missing effect mesh ' + source.file);
-    const mesh = emptyMesh();
-    addGlb(mesh, readGlb(source.file), source.bones || ['Root'], () => 0);
+    assert(source.mesh || (source.file && fs.existsSync(source.file)), 'Missing effect mesh ' + source.file);
+    const mesh = source.mesh || emptyMesh();
+    if (!source.mesh) addGlb(mesh, readGlb(source.file), source.bones || ['Root'], () => 0);
     const packed = packStatic(mesh);
     table[name] = packed.meta;
     entries.push([name + '.mesh', packed.blob]);

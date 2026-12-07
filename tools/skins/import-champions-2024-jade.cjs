@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { addGlb, emptyMesh, pack, packMesh, readGlb } = require('./lib/glb.cjs');
 const { materialMaps } = require('./lib/jade-materials.cjs');
+const { buildJadeVfx } = require('./lib/jade-vfx.cjs');
 const { encodePng, readPng } = require('./lib/png.cjs');
 const { readPackBlobs, validateEquip, validatePair } = require('./lib/viewmodel-pack.cjs');
 
@@ -219,7 +220,11 @@ function build({ work, template, output }) {
   for (const suffix of ['.equip.json', '.equip.bin', '.motions.json', '.motions.bin']) {
     fs.writeFileSync(path.join(dir, id + suffix), get(suffix));
   }
-  return { jade, fit, root };
+  const inv = conjugate(root.q);
+  buildJadeVfx({ jade, work, output, id,
+    point: p => rotate(inv, sub(fit.point(cm(p)), root.t)),
+    direction: v => rotate(inv, fit.direction(v)),
+    descriptorPath: process.env.AIMVAL_JADE_DESCRIPTOR_OUT });
 }
 
 if (require.main === module) {

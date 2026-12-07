@@ -1,6 +1,20 @@
 {
   "skins": [
     {
+      "family": "champions-2024-jade-sword",
+      "weapon": "melee",
+      "name": "Champions 2024 Jade Sword",
+      "vfx": "data/skins/champions-2024-jade-sword.vfx.json",
+      "variants": [
+        {
+          "id": "champions-2024-jade-sword",
+          "label": "Standard",
+          "swatch": "#318b53",
+          "chroma": "standard"
+        }
+      ]
+    },
+    {
       "family": "prelude-chaos-vandal",
       "weapon": "vandal",
       "name": "Prelude to Chaos Vandal",

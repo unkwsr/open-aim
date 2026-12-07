@@ -178,6 +178,33 @@ TEST_CASE("vfx effect bones resolve the Muzzle to MuzzlePoint fallback")
     CHECK(av::vfx::find_effect_bone(both, "Root") == 1);
 }
 
+TEST_CASE("vfx Jade sword has independent light and heavy swipe timelines")
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto skin = av::vfx::find_skin(av::read_json(root / "data/skins/registry.json"),
+                                         "champions-2024-jade-sword");
+    REQUIRE(skin);
+    const auto jade = av::vfx::parse_descriptor(av::read_json(root / skin->vfx), skin->chroma);
+    CHECK(jade.idle_bones == std::vector<std::string>{"Float_1", "Float_2", "Float_3", "Float_4"});
+    const auto find = [&](std::string_view name) -> const av::vfx::Effect& {
+        const auto it = std::ranges::find(jade.effects, name, &av::vfx::Effect::name);
+        REQUIRE(it != jade.effects.end());
+        return *it;
+    };
+    const auto& attack = find("FX_Attack1_A2");
+    CHECK(attack.on_fire);
+    CHECK(attack.primary_only);
+    CHECK(attack.arms);
+    CHECK(attack.bone == "CameraSocket");
+    CHECK(attack.delay == doctest::Approx(0.15));
+    CHECK(av::vfx::local_matrix(attack)[3].z == doctest::Approx(-3));
+    const auto& alt = find("FX_Alt_A2");
+    CHECK(alt.on_heavy_fire);
+    CHECK_FALSE(alt.on_fire);
+    CHECK(alt.delay == doctest::Approx(1.05));
+    CHECK(find("motes").mote_loop == doctest::Approx(2));
+}
+
 TEST_CASE("vfx registry finds the Prelude to Chaos chromas")
 {    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/skins/registry.json";
     const auto registry = av::read_json(path);

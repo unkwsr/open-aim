@@ -26,6 +26,7 @@ struct ViewmodelInput {
     float fire_burst_span{}; // Time between the first and latest shot in the burst.
     float fire_interval_seconds{};
     unsigned fire_burst_index{};
+    bool fire_heavy{};
     float reload_seconds{-1};
     float equip_seconds{-1};
     float inspect_seconds{-1};

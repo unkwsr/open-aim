@@ -240,6 +240,14 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
 {
     ++state.tick;
     if (!weapon.canFire) {
+        // Melee swings are viewmodel events. This ruleset does not simulate melee damage.
+        if (weapon.id == "melee") {
+            const bool pressed = input.fire && !state.firedThisPress;
+            state.firedThisPress = input.fire && !input.blocked;
+            if (!input.blocked && state.tick >= state.equipReadyTick && (pressed || input.alternate)) {
+                state.viewmodel_burst = {state.tick, state.tick, 0, 0, input.alternate};
+            }
+        }
         return {};
     }
     const auto& model = *weapon.model;

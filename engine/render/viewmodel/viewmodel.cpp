@@ -1204,6 +1204,9 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             ? input.fire_seconds * clip->second.duration / input.fire_interval_seconds
             : input.fire_seconds;
     };
+    const bool alt_fire = is_melee && input.fire_heavy && clips.contains("armsFireAlt");
+    const char* arms_fire = alt_fire ? "armsFireAlt" : "armsFire";
+    const char* gun_fire = alt_fire ? "gunFireAlt" : "gunFire";
     if (reload) {
         sample("armsReload", input.reload_seconds, false, a);
         sample("gunReload", input.reload_seconds, false, g);
@@ -1228,9 +1231,9 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_firing) {
             sample("gunFire", input.fire_seconds, false, g);
         }
-    } else if (playing("armsFire", "gunFire", input.fire_seconds)) {
-        sample("armsFire", fire_time("armsFire"), false, a);
-        sample("gunFire", fire_time("gunFire"), false, g);
+    } else if (playing(arms_fire, gun_fire, input.fire_seconds)) {
+        sample(arms_fire, fire_time(arms_fire), false, a);
+        sample(gun_fire, fire_time(gun_fire), false, g);
     } else if (animated) {
         if (native_frame) {
             apply_layers(*graph);
@@ -1492,7 +1495,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const vfx::Frame effect_frame{cb.projection, gun_mount, gun.names, gun_bones,
                                       input.seconds, input.fire_seconds, input.equip_seconds,
                                       input.reload_seconds, input.inspect_seconds, ads,
-                                      mount, arms_rig_ref.names, arms_bones};
+                                      mount, arms_rig_ref.names, arms_bones, input.fire_heavy};
         // Dev aid: AIMVAL_VFX_DIAG=<path> prints the animated Muzzle frame next to every effect's
         // resolved center and long axis at the captured fire time, so a muzzle offset can be measured
         // instead of guessed.

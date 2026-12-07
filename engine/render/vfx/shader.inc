@@ -32,6 +32,9 @@ cbuffer Effect : register(b0) {
     float4 bounds_span;  // local AABB size xyz
     float4 emission;     // low color rgb, w enables layer 0 green emission detail
     float4 dissolve;     // x = Cascade Dissolve threshold
+    float4 style;        // additive, ribbon width and camera lift (meters), mote loop (seconds)
+    float4 mote_offset;  // sine, cosine and rise (local centimeters)
+    float4 ramp_control; // brightness layer (one-based), mesh V, age scroll, wrap brightness
 };
 Texture2D layer0 : register(t0);
 Texture2D layer1 : register(t1);
@@ -64,7 +67,22 @@ Pixel vs_main(Vertex v) {
     float3 view_p;
     float3 normal = float3(0, 0, 1);
     float2 uv = v.uv;
-    if (mode.y < .5) {
+    float particle_alpha = 1;
+    if (style.w > 0) {
+        float life = frac(mode.x / style.w + v.uv1.x);
+        float angle = 6.28318531 * (life + v.uv1.x);
+        float3 drift = mote_offset.xyz * float3(sin(angle), cos(angle), life);
+        view_p = mul(world, float4(v.p + drift, 1)).xyz;
+        view_p.xy += (v.uv - .5) * extent.xy;
+        particle_alpha = sin(3.14159265 * life) * (1 - life);
+    } else if (style.y > 0) {
+        view_p = mul(world, float4(v.p, 1)).xyz;
+        float3 eye = normalize(-view_p);
+        float3 tangent = normalize(mul((float3x3)world, v.n));
+        float3 across = cross(tangent, eye);
+        across *= rsqrt(max(dot(across, across), 1e-8));
+        view_p += across * (v.uv.x - .5) * style.y + eye * style.z;
+    } else if (mode.y < .5) {
         view_p = mul(world, float4(v.p, 1)).xyz;
         normal = normalize(mul((float3x3)world, v.n));
     } else {
@@ -110,7 +128,7 @@ Pixel vs_main(Vertex v) {
     o.uv = uv;
     o.uv1 = mode.y < .5 ? v.uv1 : uv;
     o.gen = (v.p - bounds_min.xyz) / max(bounds_span.xyz, 1e-5);
-    o.color = v.color;
+    o.color = v.color * float4(1, 1, 1, particle_alpha);
     return o;
 }
 
@@ -243,7 +261,7 @@ float4 ps_main(Pixel i) : SV_Target {
         a = saturate((fresnel + rad + fire) * vertex_a);
     } else {
         for (int k = 0; k < 3; ++k) {
-            if (k < count) {
+            if (k < count && k + 1 != (int)ramp_control.x) {
                 float2 luv = uv;
                 if (k == 0 && (wave_x.z != 0 || wave_y.z != 0)) {
                     float wx = wave_x.z != 0
@@ -285,12 +303,25 @@ float4 ps_main(Pixel i) : SV_Target {
     float outer_vc = (radial.x > 0 || turbine_a.w > .5) ? 1.0 : vertex_a;
     float outer_alpha = (turbine_a.w > .5 && turbine_c.w <= .5) ? 1.0 : tint.a;
     float raw_op = raw * outer_alpha * outer_vc;
+    if (style.w > 0) {
+        float radius = 2 * length(uv - .5);
+        float dot_mask = 1 - smoothstep(.18, .26, radius) + .35 * pow(saturate(1 - radius), 6);
+        raw_op *= dot_mask * i.color.a;
+    }
     float opacity = saturate(raw_op);
     float3 c = tint.rgb;
     if (mode.w > .5 && mode.w < 1.5) {
         // The LUT is sampled at the unpowered opacity and can be desaturated (VALORANT's Saturation
         // and Saturation Multiplier on DStone_v3_IdleRune_Godrays_MAT).
-        float3 ramp_color = ramp.Sample(clamped, float2(pow(opacity, color_info.x), .5)).rgb;
+        float brightness = opacity;
+        if (ramp_control.y > .5) brightness = uv.y;
+        if (ramp_control.x > .5) {
+            brightness = mask((int)ramp_control.x - 1, uv, ddx_uv, ddy_uv, false);
+            if (ramp_control.w > .5) {
+                brightness = frac(brightness + ramp_control.z);
+            }
+        }
+        float3 ramp_color = ramp.Sample(clamped, float2(pow(brightness, color_info.x), .5)).rgb;
         if (color_extra.z > .5) {
             // The ramp images keep a dark but nonzero left edge. Subtract it so the transparent
             // tail adds no color and the LUT floor is zero.
@@ -317,7 +348,7 @@ float4 ps_main(Pixel i) : SV_Target {
     }
     // BLEND_TranslucentGreyTransmittance: emissive * opacity + background * (1 - opacity). The
     // HDR layer keeps the premultiplied emission; ps_composite tone maps it after the bloom.
-    return float4(c * opacity, opacity);
+    return float4(c * opacity, style.x > .5 ? 0 : opacity);
 }
 
 )HLSL"

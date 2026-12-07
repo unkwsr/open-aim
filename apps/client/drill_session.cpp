@@ -645,6 +645,7 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
     view.fire_seconds = static_cast<float>((render_tick - shots.last_tick) * tick_seconds);
     view.fire_burst_span = static_cast<float>((shots.last_tick - shots.first_tick) * tick_seconds);
     view.fire_burst_index = shots.index;
+    view.fire_heavy = shots.heavy;
     const double rate = current.zoomLevel > 0 ? weapon.zoomFireRate : weapon.fireRate;
     view.fire_interval_seconds = shots.interval_ticks > 0
         ? static_cast<float>(shots.interval_ticks * tick_seconds)

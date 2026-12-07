@@ -69,6 +69,9 @@ ColorSpec color(const json& spec, std::string_view chroma)
     result.saturation = read(value, "saturation", 0.f);
     result.saturation_multiplier = read(value, "saturationMultiplier", 1.f);
     result.ramp_floor = read(value, "rampFloor", true);
+    result.ramp_layer = read(value, "rampLayer", -1);
+    result.ramp_along_mesh = read(value, "rampAlongMesh", false);
+    result.ramp_age_scroll = read(value, "rampAgeScroll", 0.f);
     return result;
 }
 
@@ -91,6 +94,7 @@ Layer layer(const json& spec)
     result.scale = vec2(spec, "scale", {1, 1});
     result.offset = vec2(spec, "offset", {0, 0});
     result.scroll = vec2(spec, "scroll", {0, 0});
+    result.age_scroll = vec2(spec, "ageScroll", {0, 0});
     result.offset_curve = curve(spec, "offsetCurve");
     result.rotate = read(spec, "rotate", 0.f);
     result.power = read(spec, "power", 1.f);
@@ -151,6 +155,9 @@ int find_effect_bone(std::span<const std::string> names, std::string_view bone)
     if (bone == "Muzzle") {
         return find("MuzzlePoint");
     }
+    if (bone == "CameraSocket") {
+        return find("Camera");
+    }
     if (bone == "L_Palm_VFX") {
         const int fold = find("L_Palm_Fold");
         return fold >= 0 ? fold : find("L_Hand");
@@ -190,7 +197,22 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         effect.location = vec3(spec, "location", {0, 0, 0});
         effect.rotation = vec3(spec, "rotation", {0, 0, 0});
         effect.size = vec3(spec, "size", {1, 1, 1});
+        if (spec.contains("matrix")) {
+            const auto rows = spec.at("matrix").get<std::array<std::array<float, 4>, 4>>();
+            glm::mat4 matrix{1};
+            for (int row = 0; row < 4; ++row) {
+                for (int col = 0; col < 4; ++col) matrix[col][row] = rows[row][col];
+            }
+            effect.matrix = matrix;
+        }
         effect.alpha = read(spec, "alpha", 1.f);
+        effect.additive = read(spec, "additive", false);
+        effect.fade_with_life = read(spec, "fadeWithLife", true);
+        effect.pulse = vec3(spec, "pulse", {0, 0, 0});
+        effect.ribbon = vec2(spec, "ribbon", {0, 0});
+        effect.mote_loop = read(spec, "moteLoop", 0.f);
+        effect.mote_offset = vec3(spec, "moteOffset", {0, 0, 0});
+        effect.scale_curve = curve(spec, "scaleCurve");
         effect.texture_emission = read(spec, "textureEmission", false);
         for (const auto& item : spec.value("layers", json::array())) {
             effect.layers.push_back(layer(item));
@@ -243,11 +265,13 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             const auto text = event.get<std::string>();
             effect.on_idle |= text == "idle";
             effect.on_fire |= text == "fire";
+            effect.on_heavy_fire |= text == "heavyFire";
             effect.on_ads |= text == "ads";
             effect.on_equip |= text == "equip";
             effect.on_reload |= text == "reload";
             effect.on_inspect |= text == "inspect";
         }
+        effect.primary_only = read(spec, "primaryOnly", false);
         effect.no_depth = read(spec, "noDepth", false);
         effect.arms = read(spec, "arms", false);
         effect.lifetime = read(spec, "lifetime", 0.f);
@@ -283,6 +307,7 @@ glm::quat unreal_rotator(float roll, float pitch, float yaw)
 
 glm::mat4 local_matrix(const Effect& effect)
 {
+    if (effect.matrix) return *effect.matrix;
     const glm::mat3 mirror{1, 0, 0, 0, -1, 0, 0, 0, 1};
     const auto rotation = glm::mat3_cast(unreal_rotator(effect.rotation.x, effect.rotation.y,
                                                          effect.rotation.z));

@@ -109,6 +109,7 @@ struct WeaponShotBurst {
     std::int64_t first_tick{-1};
     std::int64_t interval_ticks{};
     unsigned index{};
+    bool heavy{};
 };
 
 struct WeaponState {

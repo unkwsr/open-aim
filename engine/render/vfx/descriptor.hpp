@@ -40,6 +40,9 @@ struct ColorSpec {
     // Subtract the ramp's left-edge color so the transparent tail carries no color. Riot's godray
     // material samples the ramp directly, which is what `ramp_floor: false` asks for.
     bool ramp_floor{true};
+    int ramp_layer{-1}; // Independent brightness texture, excluded from opacity.
+    bool ramp_along_mesh{};
+    float ramp_age_scroll{};
 };
 
 // One alpha texture layer of an effect's material. UVs are scaled about the center (or from the
@@ -50,6 +53,7 @@ struct Layer {
     glm::vec2 scale{1};
     glm::vec2 offset{0};
     glm::vec2 scroll{0};
+    glm::vec2 age_scroll{0};
     float rotate{0};
     float power{1};
     float bias{0};
@@ -98,7 +102,15 @@ struct Effect {
     glm::vec3 location{0};
     glm::vec3 rotation{0};
     glm::vec3 size{1};
+    std::optional<glm::mat4> matrix; // Row major, in mirrored skeleton centimeters.
     float alpha{1};
+    bool additive{};
+    bool fade_with_life{true};
+    glm::vec3 pulse{0}; // Period in seconds, center, amplitude.
+    glm::vec2 ribbon{0}; // Width and camera lift in centimeters.
+    float mote_loop{}; // Seconds. Packed UV1.x carries phase.
+    glm::vec3 mote_offset{0}; // Sine, cosine, and rise in local centimeters.
+    std::vector<glm::vec2> scale_curve;
     bool texture_emission{}; // layer 0 green stores emission detail separately from red opacity
     std::vector<Layer> layers;
     DistortSpec distort;
@@ -124,6 +136,8 @@ struct Effect {
     ColorSpec color;
     bool on_idle{};
     bool on_fire{};
+    bool on_heavy_fire{};
+    bool primary_only{};
     bool on_ads{};
     bool on_equip{};
     bool on_reload{};
