@@ -130,10 +130,19 @@ struct WeaponShotBurst {
     unsigned index{};
 };
 
+struct MeleeEvent {
+    std::int64_t tick{-1};
+    std::int64_t light_tick{std::numeric_limits<std::int64_t>::lowest() / 2};
+    std::int64_t heavy_tick{std::numeric_limits<std::int64_t>::lowest() / 2};
+    unsigned combo{};
+    bool heavy{};
+};
+
 struct WeaponState {
     std::int64_t tick = 0;
     std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
     WeaponShotBurst viewmodel_burst;
+    MeleeEvent melee;
     std::int64_t reloadEndTick = 0;
     std::int64_t zoomUnlockTick = 0;
     std::int64_t equipReadyTick = 0; // Firing waits for this tick after an equip.
@@ -160,6 +169,7 @@ struct WeaponState {
 };
 
 struct WeaponInput {
+    unsigned meleeSwingCount = 3;
     bool fire = false;
     bool reload = false;
     bool alternate = false; // Edge.

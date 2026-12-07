@@ -3,6 +3,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 #include "crouch_toggle.hpp"
 
 #include <algorithm>
@@ -649,6 +650,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         auto input = intent_;
+        input.meleeSwingCount = av::melee::swing_count(tracer_skins_[2]);
         input.ability1 = std::exchange(ability_edge_[0], false);
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);
@@ -789,6 +791,16 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
                        const WeaponState& current, double alpha, const WeaponDefinition& weapon)
 {
     const auto render_tick = current.tick - 1 + alpha;
+    if (weapon.id == "melee") {
+        const auto& event = current.melee.tick > render_tick ? previous.melee : current.melee;
+        if (event.tick >= 0) {
+            view.fire_tick = event.tick;
+            view.fire_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+            view.melee_combo = event.combo;
+            view.melee_heavy = event.heavy;
+        }
+        return;
+    }
     const auto& shots = current.viewmodel_burst.last_tick > render_tick
         ? previous.viewmodel_burst : current.viewmodel_burst;
     if (shots.last_tick < 0) {

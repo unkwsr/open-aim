@@ -932,7 +932,8 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         }
         if (std::exchange(jump_, false)) input.buttons |= static_cast<std::uint32_t>(MoveButton::jump);
         if (std::exchange(reload_, false)) input.buttons |= reloadButton;
-        const bool alternate = std::exchange(alternate_, false) && combat && weapon() == "classic";
+        const bool alternate = std::exchange(alternate_, false) && combat &&
+            (weapon() == "classic" || weapon() == "melee");
         if (alternate) input.buttons |= alternateButton;
         const bool trigger = std::exchange(click_, false) || pressed("fire");
         const bool burst_view = combat && !trigger && !alternate && zoom > 0 &&
