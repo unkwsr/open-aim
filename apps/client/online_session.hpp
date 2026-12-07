@@ -224,6 +224,7 @@ private:
     };
     std::optional<SlotRequest> desired_slot_;
     int desired_zoom_{};
+    double scope_opened_at_{-1e9};
     std::uint32_t swaps_{};
     // Melee inspect event start in tick seconds; -1 when nothing is being inspected.
     double inspect_start_{-1};

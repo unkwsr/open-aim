@@ -3,6 +3,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 #include "crouch_toggle.hpp"
 
 #include <algorithm>
@@ -461,6 +462,7 @@ void DrillSession::resume()
     held_.reset();
     click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
     ads_held_ = false;
+    zoom2_held_ = false;
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
@@ -494,6 +496,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         });
     };
     bool ads_down = false;
+    bool zoom2_down = false;
+    const bool zoom2_bound = scope_zoom_key_bound(player);
     bool inspect_down = false;
     for (const auto& edge : sample.edges) {
         if (edge.key >= held_.size()) {
@@ -510,6 +514,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             if (fresh_down && bound("ads", edge.key)) {
                 ads_down = true;
             }
+            if (fresh_down && zoom2_bound && bound("adsZoom2", edge.key)) zoom2_down = true;
             // Ability edges latch for the next simulation tick. A render frame can
             // advance zero or several ticks, so a press must not be lost or repeated.
             if (fresh_down) {
@@ -567,14 +572,29 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         if (ads_down && !definition.levels.empty()) {
             const int levels = static_cast<int>(definition.levels.size());
             const int current = intent_.zoom.value_or(gun.zoomLevel);
-            intent_.zoom = (current + 1) % (levels + 1);
+            intent_.zoom = scope_click_zoom(current, levels, player.scope_zoom_key_only && zoom2_bound,
+                                            result().time, scope_opened_at_);
+        }
+        if (zoom2_down && !definition.levels.empty()) {
+            intent_.zoom = scope_second_zoom(intent_.zoom.value_or(gun.zoomLevel),
+                                             static_cast<int>(definition.levels.size()), true);
         }
     } else {
         const bool ads = pressed("ads");
-        if (ads != ads_held_) {
-            intent_.zoom = ads ? 1 : 0;
-            ads_held_ = ads;
+        const bool zoom2 = zoom2_bound && pressed("adsZoom2");
+        if (ads_down) {
+            intent_.zoom = definition.levels.empty() ? 0 : 1;
+            scope_opened_at_ = result().time;
         }
+        if (zoom2_down && !definition.levels.empty()) {
+            const int current = intent_.zoom.value_or(gun.zoomLevel);
+            intent_.zoom = scope_second_zoom(current, static_cast<int>(definition.levels.size()),
+                                             false);
+        }
+        if (ads_held_ && !ads) intent_.zoom = zoom2 ? std::min(2, static_cast<int>(definition.levels.size())) : 0;
+        if (zoom2_held_ && !zoom2) intent_.zoom = ads && intent_.zoom.value_or(gun.zoomLevel) > 0 ? 1 : 0;
+        ads_held_ = ads;
+        zoom2_held_ = zoom2;
     }
     auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
     if (intent_.zoom) {
@@ -630,6 +650,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         auto input = intent_;
+        input.meleeSwingCount = av::melee::swing_count(tracer_skins_[2]);
         input.ability1 = std::exchange(ability_edge_[0], false);
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);
@@ -770,6 +791,16 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
                        const WeaponState& current, double alpha, const WeaponDefinition& weapon)
 {
     const auto render_tick = current.tick - 1 + alpha;
+    if (weapon.id == "melee") {
+        const auto& event = current.melee.tick > render_tick ? previous.melee : current.melee;
+        if (event.tick >= 0) {
+            view.fire_tick = event.tick;
+            view.fire_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+            view.melee_combo = event.combo;
+            view.melee_heavy = event.heavy;
+        }
+        return;
+    }
     const auto& shots = current.viewmodel_burst.last_tick > render_tick
         ? previous.viewmodel_burst : current.viewmodel_burst;
     if (shots.last_tick < 0) {

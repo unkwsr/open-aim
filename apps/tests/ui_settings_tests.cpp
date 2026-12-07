@@ -33,6 +33,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     const auto path = fs::path(AV_TEST_SCRATCH) / "menu-settings/settings.json";
     PlayerSettings settings;
     CHECK(settings.ads_toggle);
+    CHECK_FALSE(settings.scope_zoom_key_only);
+    CHECK_FALSE(scope_zoom_key_bound(settings));
     CHECK_FALSE(settings.crouch_toggle);
     settings.sensitivity = .32;
     settings.ads = .9;
@@ -46,6 +48,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.borderless = false;
     settings.threaded = false;
     settings.ads_toggle = false;
+    settings.scope_zoom_key_only = true;
     settings.crouch_toggle = true;
     settings.volume = 0;
     settings.announcer_volume = .35f;
@@ -58,10 +61,10 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.enemy_highlight = 2;
     settings.favorites = {"drill-one"};
     settings.crosshair["centerDot"] = true;
-    settings.binds = {{"jump", {70, 0}}};
+    settings.binds = {{"jump", {70, 0}}, {"adsZoom2", {0, 86}}};
     save_player_settings(path, settings);
     PlayerSettings defaults;
-    defaults.binds = {{"jump", {32}}, {"exit", {27}}};
+    defaults.binds = {{"jump", {32}}, {"adsZoom2", {0, 0}}, {"exit", {27}}};
     const auto loaded = load_player_settings(path, defaults);
     CHECK(loaded.sensitivity == .32);
     CHECK(loaded.ads == .9);
@@ -75,6 +78,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.borderless);
     CHECK_FALSE(loaded.threaded);
     CHECK_FALSE(loaded.ads_toggle);
+    CHECK(loaded.scope_zoom_key_only);
+    CHECK(scope_zoom_key_bound(loaded));
     CHECK(loaded.crouch_toggle);
     CHECK(loaded.volume == 0);
     CHECK(loaded.announcer_volume == doctest::Approx(.35f));

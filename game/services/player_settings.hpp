@@ -4,6 +4,7 @@
 #include "tracer_settings.hpp"
 
 #include <filesystem>
+#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string_view>
@@ -63,6 +64,7 @@ struct PlayerSettings {
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};
+    bool scope_zoom_key_only{false};
     bool crouch_toggle{false};
     bool left_handed{false};
     bool killBanner{true};
@@ -86,6 +88,15 @@ struct PlayerSettings {
     nlohmann::json crosshair = nlohmann::json::object();
     nlohmann::json binds = nlohmann::json::object();
 };
+
+[[nodiscard]] inline bool scope_zoom_key_bound(const PlayerSettings& settings)
+{
+    const auto it = settings.binds.find("adsZoom2");
+    if (it == settings.binds.end() || !it->is_array()) return false;
+    return std::ranges::any_of(*it, [](const auto& key) {
+        return key.is_number_integer() && key.template get<int>() > 0;
+    });
+}
 
 [[nodiscard]] inline VideoSplitSettings video_split_settings(const PlayerSettings& settings)
 {

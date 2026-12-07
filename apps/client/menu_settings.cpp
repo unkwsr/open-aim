@@ -79,6 +79,14 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.ads_toggle = ads_mode == 0;
                 changed = true;
             }
+            if (settings_.ads_toggle) {
+                int scope_mode = settings_.scope_zoom_key_only ? 1 : 0;
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::Combo("2x zoom (toggle scope)", &scope_mode, "Second click\0" "2x key only\0")) {
+                    settings_.scope_zoom_key_only = scope_mode == 1;
+                    changed = true;
+                }
+            }
             changed |= slider("DPI note", settings_.dpi, 1, 100000, "%d");
             ImGui::Text("Horizontal FOV   %.1f° at 16:9", fov);
             if (split) {

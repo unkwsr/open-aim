@@ -240,6 +240,24 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
 {
     ++state.tick;
     if (!weapon.canFire) {
+        // port: OkAdunfX.js:948 and BiMsX6Xn.js:19 @91eb5be
+        auto& melee = state.melee;
+        constexpr auto light = tick_rate / 2;
+        constexpr auto heavy = tick_rate;
+        constexpr auto window = tick_rate / 4;
+        if (weapon.id == "melee" && !input.blocked && state.tick >= state.equipReadyTick &&
+            state.tick - melee.light_tick >= light && state.tick - melee.heavy_tick >= heavy) {
+            if (input.alternate) {
+                melee.tick = melee.heavy_tick = state.tick;
+                melee.heavy = true;
+            } else if (input.fire) {
+                melee.combo = melee.light_tick > melee.heavy_tick &&
+                    state.tick - melee.light_tick <= light + window
+                    ? (melee.combo + 1) % std::max(1u, input.meleeSwingCount) : 0;
+                melee.tick = melee.light_tick = state.tick;
+                melee.heavy = false;
+            }
+        }
         return {};
     }
     const auto& model = *weapon.model;

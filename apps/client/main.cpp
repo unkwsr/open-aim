@@ -332,7 +332,10 @@ Options parse(int argc, wchar_t** argv)
             *result.viewmodel_state != L"fire" && *result.viewmodel_state != L"reload") {
             throw std::runtime_error("Solo Duel --state must be idle, fire or reload");
         }
-        if (*result.viewmodel_state == L"fire") {
+        if (*result.viewmodel_state == L"fire" || *result.viewmodel_state == L"fire2" ||
+            *result.viewmodel_state == L"heavy") {
+            result.weapon_view.melee_combo = *result.viewmodel_state == L"fire2" ? 1 : 0;
+            result.weapon_view.melee_heavy = *result.viewmodel_state == L"heavy";
             if (!view_seconds_set) {
                 result.weapon_view.seconds = 1.f / 30.f;
             }
@@ -370,7 +373,7 @@ Options parse(int argc, wchar_t** argv)
         } else if (*result.viewmodel_state == L"ads") {
             result.weapon_view.ads = 1;
         } else if (*result.viewmodel_state != L"idle") {
-            throw std::runtime_error("--state must be idle, walk, run, jump, fire, reload, equip, inspect or ads");
+            throw std::runtime_error("--state must be idle, walk, run, jump, fire, fire2, heavy, reload, equip, inspect or ads");
         }
     }
     if (!result.viewmodel.empty() && (result.map_mode == MapMode::bench ||

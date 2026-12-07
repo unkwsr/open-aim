@@ -25,10 +25,10 @@ constexpr std::array<const char*, 7> settings_tabs{
     "Sensitivity", "Crosshair", "Keybinds", "Video", "Audio", "Language", "Import"
 };
 
-constexpr std::array<std::pair<const char*, const char*>, 27> keybind_actions{{
+constexpr std::array<std::pair<const char*, const char*>, 28> keybind_actions{{
     {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
     {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
-    {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+    {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
     {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
     {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
     {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
@@ -206,6 +206,15 @@ void PlayerScreens::update_settings()
             t("ADS mode"),
             menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Toggle"),
             !menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Hold"));
+        if (menus_.settings_.ads_toggle) {
+            body += std::format(
+                "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>{}</span>"
+                "<div class='st-seg'><button action='sens-scope-zoom' index='0' class='es-control {}'>{}</button>"
+                "<button action='sens-scope-zoom' index='1' class='es-control {}'>{}</button></div></div>",
+                t("2x zoom (toggle scope)"),
+                !menus_.settings_.scope_zoom_key_only ? "es-red-wash" : "", t("Second click"),
+                menus_.settings_.scope_zoom_key_only ? "es-red-wash" : "", t("2x key only"));
+        }
         body += num_row("dpi", "Mouse DPI",
                         std::format("{}", menus_.settings_.dpi),
                         std::format("{}", menus_.settings_.dpi), -100, 100);
@@ -1004,6 +1013,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "sens-ads-mode" && (index == 0 || index == 1)) {
         s.ads_toggle = (index == 1);
+        menus_.save();
+        return true;
+    }
+    if (action == "sens-scope-zoom" && (index == 0 || index == 1)) {
+        s.scope_zoom_key_only = (index == 1);
         menus_.save();
         return true;
     }

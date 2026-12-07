@@ -813,7 +813,8 @@ struct Viewmodel::Impl {
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
     std::optional<MeleeMontage> melee_inspect;
-    std::optional<MeleeMontage> melee_attack;
+    std::vector<MeleeMontage> melee_attacks;
+    std::optional<MeleeMontage> melee_heavy;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -1009,7 +1010,13 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 }
             };
             load_montage("inspect", melee_inspect);
-            load_montage("attack1", melee_attack);
+            for (unsigned i = 1; i <= 7; ++i) {
+                const auto name = "attack" + std::to_string(i);
+                std::optional<MeleeMontage> attack;
+                load_montage(name.c_str(), attack);
+                if (attack) melee_attacks.push_back(std::move(*attack));
+            }
+            load_montage("heavy", melee_heavy);
         }
     }
 
@@ -1260,9 +1267,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_equip) {
             apply_equip(g, *gun_equip, input.equip_seconds);
         }
-    } else if (melee_inspecting || (is_melee && melee_attack && input.fire_seconds >= 0.f &&
-                                   input.fire_seconds < melee_attack->duration)) {
-        const auto& montage = melee_inspecting ? *melee_inspect : *melee_attack;
+    } else if (const auto* selected = input.melee_heavy ?
+                   (melee_heavy ? &*melee_heavy : nullptr) :
+                   (melee_attacks.empty() ? nullptr :
+                       &melee_attacks[input.melee_combo % melee_attacks.size()]);
+               melee_inspecting || (is_melee && selected && input.fire_seconds >= 0.f &&
+                                    input.fire_seconds < selected->duration)) {
+        const auto& montage = melee_inspecting ? *melee_inspect : *selected;
         const float elapsed = melee_inspecting ? input.inspect_seconds : input.fire_seconds;
         const auto weight = av::melee::montage_weight(elapsed,
             montage.duration, montage.blend_in, montage.blend_out, montage.looping);

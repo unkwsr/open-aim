@@ -1,4 +1,5 @@
 #include "av/sim/hitscan.hpp"
+#include "av/core/melee_motion.hpp"
 
 #include <doctest/doctest.h>
 
@@ -17,6 +18,95 @@ const WeaponRules& rules()
     return result;
 }
 
+}
+
+TEST_CASE("Scope zoom click and key cycles")
+{
+    for (const auto* id : {"marshal", "outlaw", "operator"}) {
+        const int levels = static_cast<int>(rules().weapon(id).levels.size());
+        REQUIRE(levels > 0);
+        double opened = -1e9;
+        CHECK(scope_click_zoom(0, levels, false, 1., opened) == 1);
+        CHECK(scope_click_zoom(1, levels, false, 1.1, opened) == (levels > 1 ? 1 : 0));
+        CHECK(scope_click_zoom(1, levels, false, 1.21, opened) == (levels > 1 ? 2 : 0));
+        CHECK(scope_click_zoom(0, levels, true, 2., opened) == 1);
+        CHECK(scope_click_zoom(1, levels, true, 2.01, opened) == 0);
+        CHECK(scope_second_zoom(0, levels, true) == std::min(2, levels));
+        CHECK(scope_second_zoom(std::min(2, levels), levels, true) == 0);
+        CHECK(scope_second_zoom(std::min(2, levels), levels, false) == std::min(2, levels));
+    }
+    double opened = -1e9;
+    CHECK(scope_click_zoom(0, 0, true, 0., opened) == 0);
+    CHECK(scope_second_zoom(0, 0, true) == 0);
+}
+
+TEST_CASE("Melee events follow upstream light combo and heavy cadence")
+{
+    const auto& knife = rules().weapon("melee");
+    auto state = equip_weapon(knife);
+    ShotRandom random(1);
+    WeaponInput input;
+    input.fire = true;
+    const auto step = [&] { (void)step_weapon(state, knife, input, PlayerState{}, {}, random); };
+    step();
+    CHECK(state.melee.tick == 1);
+    CHECK(state.melee.combo == 0);
+    for (int i = 0; i < 63; ++i) step();
+    CHECK(state.melee.tick == 1);
+    step();
+    CHECK(state.melee.combo == 1);
+    for (int i = 0; i < 64; ++i) step();
+    CHECK(state.melee.combo == 2);
+    input.alternate = true;
+    for (int i = 0; i < 64; ++i) step();
+    CHECK(state.melee.heavy);
+    const auto heavy_tick = state.melee.tick;
+    input.alternate = false;
+    for (int i = 0; i < 127; ++i) step();
+    CHECK(state.melee.tick == heavy_tick);
+    step();
+    CHECK_FALSE(state.melee.heavy);
+    CHECK(state.melee.combo == 0);
+}
+
+TEST_CASE("Melee combo window and per skin swing counts")
+{
+    using av::melee::swing_count;
+    CHECK(swing_count("knife") == 3);
+    CHECK(swing_count("xenohunter-knife") == 7);
+    CHECK(swing_count("vct-2025-karambit-red") == 4);
+    CHECK(swing_count("vct-2026-sigil-red") == 5);
+    CHECK(swing_count("naru-kami") == 4);
+    CHECK(swing_count("naru-kami", true) == 3);
+    CHECK(swing_count("prime-kunai-v1") == 4);
+    CHECK(swing_count("silkleaf-fan") == 4);
+    CHECK(swing_count("damascus-karambit") == 4);
+    CHECK(swing_count("champions-2021-karambit-mvp") == 4);
+    CHECK(swing_count("champions-2021-karambit") == 3);
+    const auto& knife = rules().weapon("melee");
+    for (const auto count : {3u, 4u, 5u, 7u}) {
+        auto state = equip_weapon(knife);
+        ShotRandom random(1);
+        WeaponInput input;
+        input.fire = true;
+        input.meleeSwingCount = count;
+        const auto step = [&] { (void)step_weapon(state, knife, input, PlayerState{}, {}, random); };
+        step();
+        for (unsigned swing = 1; swing <= count; ++swing) {
+            for (int tick = 0; tick < 64; ++tick) step();
+            CHECK(state.melee.combo == swing % count);
+        }
+        input.fire = false;
+        for (int tick = 0; tick < 95; ++tick) step();
+        input.fire = true;
+        step();
+        CHECK(state.melee.combo == 1);
+        input.fire = false;
+        for (int tick = 0; tick < 96; ++tick) step();
+        input.fire = true;
+        step();
+        CHECK(state.melee.combo == 0);
+    }
 }
 
 TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
