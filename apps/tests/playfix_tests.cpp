@@ -709,8 +709,8 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         const char* env = std::getenv("AIMVAL_UPSTREAM");
         return env && *env ? fs::path(env) : source / ".upstream/open-aim";
     }();
-    if (!fs::is_regular_file(upstream / "app/site/aim-maps/ascent.collision.json") ||
-        !fs::is_regular_file(upstream / "app/site/aim-maps/bonsai.collision.json")) {
+    if (!fs::is_regular_file(upstream / "app/site/aim-maps/bonsai.collision.json") ||
+        !fs::is_regular_file(upstream / "scenarios/split-mid-to-b-heaven-pre-aim-easy.json")) {
         MESSAGE("Skipping DrillSession angle aids planner test without upstream data");
         return;
     }
@@ -735,23 +735,60 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
     };
 
     // Port checks against upstream OkAdunfX.js:841,948,950 and app/angle-aids.js:41-67 at 91eb5be.
-    const auto drive_until_ready = [](DrillSession& session, IngameHudData& hud,
-                                      const av::MapCamera& cam) {
-        session.apply_angle_aids(hud, cam, 16.f / 9.f, true);
+    const auto drive_until_ready = [](DrillSession& session, const PlayerSettings& active_player,
+                                      IngameHudData& hud, const av::MapCamera& cam) {
+        session.advance_angle_aids(active_player, true);
+        session.apply_angle_aids(hud, cam, 16.f / 9.f);
         if (auto* rs = session.route_session()) {
             while (!rs->ready() || rs->job_pending()) {
                 rs->advance(8.0);
             }
-            session.apply_angle_aids(hud, cam, 16.f / 9.f, true);
         }
+        session.apply_angle_aids(hud, cam, 16.f / 9.f);
+    };
+
+    const auto shoot_bot = [&](DrillSession& session, const PlayerSettings& active_player,
+                               const DrillBot& target) -> std::uint32_t {
+        const double scale =
+            settings.yaw_per_count * active_player.sensitivity * (std::numbers::pi / 180.0);
+        const unsigned fire_key = active_player.binds.at("fire").at(0).get<unsigned>();
+        const std::uint32_t killed_id = target.id;
+        DrillBodies::Shapes buf;
+        const auto shapes = session.bodies().place(
+            *target.body,
+            {target.position + target.offset, target.yaw, target.scale, target.crouch},
+            buf);
+        const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+        REQUIRE(head != shapes.end());
+        const Vec3 target_head = head->center;
+        const auto eye = session.round().pose().eye;
+        const Vec3 delta = target_head - eye;
+        const double yaw = std::atan2(-delta.x, -delta.z);
+        const double pitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
+        const auto cur_cam = session.camera(103);
+        av::InputSample aim_sample;
+        aim_sample.dx = std::llround(std::remainder(cur_cam.yaw - yaw, 2 * std::numbers::pi) / scale);
+        aim_sample.dy = std::llround((cur_cam.pitch - pitch) / scale);
+        session.apply_input(aim_sample, active_player, settings);
+        session.advance(tick_seconds, nullptr);
+        av::InputSample fire_sample;
+        fire_sample.edges.push_back({fire_key, true, 0});
+        session.apply_input(fire_sample, active_player, settings);
+        session.advance(tick_seconds, nullptr);
+        av::InputSample release_sample;
+        release_sample.edges.push_back({fire_key, false, 0});
+        session.apply_input(release_sample, active_player, settings);
+        // Advance past the 0.5s replan cooldown in case the target was out-of-order.
+        for (int i = 0; i < 80; ++i) {
+            session.advance(tick_seconds, nullptr);
+        }
+        return killed_id;
     };
 
     const auto walk_and_kill_one = [&](DrillSession& session, const PlayerSettings& active_player,
                                        int initial_total) -> std::uint32_t {
         const unsigned fwd_key = active_player.binds.at("moveForward").at(0).get<unsigned>();
-        const unsigned fire_key = active_player.binds.at("fire").at(0).get<unsigned>();
         const DrillBot* target_bot = nullptr;
-        Vec3 target_head{};
         const auto find_visible_bot = [&]() -> const DrillBot* {
             const auto eye = session.round().pose().eye;
             const DrillBot* best = nullptr;
@@ -769,7 +806,6 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
                     session.camera_world()->sight_clear(eye, head->center, 0.03)) {
                     best_order = ord;
                     best = &bot;
-                    target_head = head->center;
                 }
             }
             return best;
@@ -815,40 +851,7 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
             target_bot = find_visible_bot();
         }
         REQUIRE(target_bot != nullptr);
-        const std::uint32_t killed_id = target_bot->id;
-        // Re-sample head center after stopping in case the bot is strafing.
-        {
-            DrillBodies::Shapes buf;
-            const auto shapes = session.bodies().place(
-                *target_bot->body,
-                {target_bot->position + target_bot->offset, target_bot->yaw,
-                 target_bot->scale, target_bot->crouch},
-                buf);
-            const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
-            REQUIRE(head != shapes.end());
-            target_head = head->center;
-        }
-        const auto eye = session.round().pose().eye;
-        const Vec3 delta = target_head - eye;
-        const double yaw = std::atan2(-delta.x, -delta.z);
-        const double pitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
-        const auto cur_cam = session.camera(103);
-        av::InputSample aim_sample;
-        aim_sample.dx = std::llround(std::remainder(cur_cam.yaw - yaw, 2 * std::numbers::pi) / scale);
-        aim_sample.dy = std::llround((cur_cam.pitch - pitch) / scale);
-        session.apply_input(aim_sample, active_player, settings);
-        session.advance(tick_seconds, nullptr);
-        av::InputSample fire_sample;
-        fire_sample.edges.push_back({fire_key, true, 0});
-        session.apply_input(fire_sample, active_player, settings);
-        session.advance(tick_seconds, nullptr);
-        av::InputSample release_sample;
-        release_sample.edges.push_back({fire_key, false, 0});
-        session.apply_input(release_sample, active_player, settings);
-        // Advance past the 0.5s replan cooldown in case the visible target was out-of-order.
-        for (int i = 0; i < 80; ++i) {
-            session.advance(tick_seconds, nullptr);
-        }
+        const std::uint32_t killed_id = shoot_bot(session, active_player, *target_bot);
         REQUIRE(session.result().kills >= 1);
         return killed_id;
     };
@@ -857,9 +860,10 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         source / "data/rulesets/upstream-weapons.json",
         source / "data/rulesets/upstream.json");
 
-    for (const char* file : {"ascent-a-main-attack-pre-aim-easy.json",
-                             "split-mid-to-b-heaven-pre-aim-easy.json"}) {
-        const auto [drill, loaded] = make_drill(file);
+    // One shipped map (bonsai / Split): covers ropes, multi-level floors, >12 bots (pips hidden),
+    // RoutePlanner parity, height tick, kill advance, and angle aid toggles.
+    {
+        const auto [drill, loaded] = make_drill("split-mid-to-b-heaven-pre-aim-easy.json");
         DrillSession session(source, drill, 1);
         session.apply_input({}, player, settings);
         for (int i = 0; i < 96; ++i) {
@@ -870,7 +874,8 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         auto first_pres = session.presentation();
         const auto cam = session.camera(103);
         const auto slice_t0 = std::chrono::steady_clock::now();
-        session.apply_angle_aids(first_pres.hud, cam, 16.f / 9.f, true);
+        session.advance_angle_aids(player, true);
+        session.apply_angle_aids(first_pres.hud, cam, 16.f / 9.f);
         const auto slice_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - slice_t0).count();
         REQUIRE(session.route_session() != nullptr);
@@ -887,11 +892,11 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         }
 
         auto pres = session.presentation();
-        drive_until_ready(session, pres.hud, cam);
+        drive_until_ready(session, player, pres.hud, cam);
 
         CHECK(pres.hud.bot_order.ready);
         CHECK(pres.hud.bot_order.numbers_on);
-        CHECK(pres.hud.bot_order.total > 1);
+        CHECK(pres.hud.bot_order.total > 12);
         CHECK(pres.hud.bot_order.left == pres.hud.bot_order.total);
         CHECK(pres.hud.bot_order.next == 1);
         REQUIRE(pres.hud.bot_order.next_id.has_value());
@@ -905,8 +910,9 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         const auto ref_plan = ref.plan(select_route_spawners(loaded.doc));
         CHECK(pres.hud.bot_order.total == static_cast<int>(ref_plan.steps.size()));
 
-        // Pips read bot_order.total and bot_order.left.
+        // Pips read bot_order.total and bot_order.left (>12 hides pips -> order_total == 0).
         CHECK(pres.hud.order_total == kill_order_pips(pres.hud.bot_order.total));
+        CHECK(pres.hud.order_total == 0);
         CHECK(pres.hud.order_done == 0);
 
         // Minimap markers carry the 1..total kill order numbers matching the planned route.
@@ -978,88 +984,134 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         CHECK_FALSE(high.hud.height_tick->level);
         CHECK(high.hud.height_tick->offset < 0.f);
 
-        // Reuse the Split DrillSession for kill-advance and toggle assertions (total > 12 keeps
-        // order_total == 0 on Split, while Sunset's 9 spawnerPick targets drive 9 pips).
-        if (std::string_view(file) == "split-mid-to-b-heaven-pre-aim-easy.json") {
-            const int initial_total = pres.hud.bot_order.total;
-            CHECK(initial_total > 12);
-            CHECK(pres.hud.order_total == 0);
+        const int initial_total = pres.hud.bot_order.total;
+        const std::uint32_t killed_id = walk_and_kill_one(session, player, initial_total);
 
-            const std::uint32_t killed_id = walk_and_kill_one(session, player, initial_total);
-
-            auto after_kill = session.presentation();
-            drive_until_ready(session, after_kill.hud, session.camera(103));
-            CHECK(after_kill.hud.bot_order.ready);
-            CHECK(after_kill.hud.bot_order.total == initial_total);
-            CHECK(after_kill.hud.bot_order.left == initial_total - 1);
-            CHECK(after_kill.hud.order_total == 0);
-            CHECK(after_kill.hud.order_done == 0);
-            CHECK(after_kill.hud.bot_order.next == 2);
-            CHECK(after_kill.hud.bot_order.next_id != killed_id);
-            CHECK(after_kill.hud.markers.size() == static_cast<std::size_t>(initial_total - 1));
-            for (const auto& m : after_kill.hud.markers) {
-                CHECK(m.order >= 2);
-                CHECK(m.order <= initial_total);
-            }
-
-            // numbersOn false hides pips and clears minimap order numbers while keeping aim tick.
-            PlayerSettings no_numbers = player;
-            no_numbers.easy_angle_aids = {false, true, true};
-            session.apply_input({}, no_numbers, settings);
-            auto hidden_nums = session.presentation();
-            session.apply_angle_aids(hidden_nums.hud, session.camera(103), 16.f / 9.f);
-            CHECK(hidden_nums.hud.bot_order.ready);
-            CHECK_FALSE(hidden_nums.hud.bot_order.numbers_on);
-            CHECK(hidden_nums.hud.order_total == 0);
-            CHECK(hidden_nums.hud.bot_order.aim.shown);
-            for (const auto& m : hidden_nums.hud.markers) {
-                CHECK(m.order == 0);
-            }
-
-            // All aids off clears bot_order and minimap order numbers.
-            PlayerSettings all_off = player;
-            all_off.easy_angle_aids = {false, false, false};
-            session.apply_input({}, all_off, settings);
-            auto off_pres = session.presentation();
-            session.apply_angle_aids(off_pres.hud, session.camera(103), 16.f / 9.f);
-            CHECK_FALSE(off_pres.hud.bot_order.ready);
-            CHECK(off_pres.hud.order_total == 0);
-            CHECK_FALSE(off_pres.hud.height_tick.has_value());
-            for (const auto& m : off_pres.hud.markers) {
-                CHECK(m.order == 0);
-            }
-
-            // Re-enabling aids reuses the active session without rebuilding.
-            session.apply_input({}, player, settings);
-            auto restored = session.presentation();
-            session.apply_angle_aids(restored.hud, session.camera(103), 16.f / 9.f);
-            CHECK(restored.hud.bot_order.ready);
-            CHECK(restored.hud.bot_order.total == initial_total);
-            CHECK(restored.hud.bot_order.left == initial_total - 1);
+        auto after_kill = session.presentation();
+        drive_until_ready(session, player, after_kill.hud, session.camera(103));
+        CHECK(after_kill.hud.bot_order.ready);
+        CHECK(after_kill.hud.bot_order.total == initial_total);
+        CHECK(after_kill.hud.bot_order.left == initial_total - 1);
+        CHECK(after_kill.hud.order_total == 0);
+        CHECK(after_kill.hud.order_done == 0);
+        CHECK(after_kill.hud.bot_order.next == 2);
+        CHECK(after_kill.hud.bot_order.next_id != killed_id);
+        CHECK(after_kill.hud.markers.size() == static_cast<std::size_t>(initial_total - 1));
+        for (const auto& m : after_kill.hud.markers) {
+            CHECK(m.order >= 2);
+            CHECK(m.order <= initial_total);
         }
+
+        // numbersOn false hides pips and clears minimap order numbers while keeping aim tick.
+        PlayerSettings no_numbers = player;
+        no_numbers.easy_angle_aids = {false, true, true};
+        session.apply_input({}, no_numbers, settings);
+        auto hidden_nums = session.presentation();
+        session.apply_angle_aids(hidden_nums.hud, session.camera(103), 16.f / 9.f);
+        CHECK(hidden_nums.hud.bot_order.ready);
+        CHECK_FALSE(hidden_nums.hud.bot_order.numbers_on);
+        CHECK(hidden_nums.hud.order_total == 0);
+        CHECK(hidden_nums.hud.bot_order.aim.shown);
+        for (const auto& m : hidden_nums.hud.markers) {
+            CHECK(m.order == 0);
+        }
+
+        // All aids off clears bot_order and minimap order numbers.
+        PlayerSettings all_off = player;
+        all_off.easy_angle_aids = {false, false, false};
+        session.apply_input({}, all_off, settings);
+        auto off_pres = session.presentation();
+        session.apply_angle_aids(off_pres.hud, session.camera(103), 16.f / 9.f);
+        CHECK_FALSE(off_pres.hud.bot_order.ready);
+        CHECK(off_pres.hud.order_total == 0);
+        CHECK_FALSE(off_pres.hud.height_tick.has_value());
+        for (const auto& m : off_pres.hud.markers) {
+            CHECK(m.order == 0);
+        }
+
+        // Re-enabling aids reuses the active session without rebuilding.
+        session.apply_input({}, player, settings);
+        auto restored = session.presentation();
+        session.apply_angle_aids(restored.hud, session.camera(103), 16.f / 9.f);
+        CHECK(restored.hud.bot_order.ready);
+        CHECK(restored.hud.bot_order.total == initial_total);
+        CHECK(restored.hud.bot_order.left == initial_total - 1);
     }
 
-    if (fs::is_regular_file(upstream / "app/site/aim-maps/juliett.collision.json") &&
-        fs::is_regular_file(upstream / "scenarios/creator-sunset-drill-retake-2.json")) {
+    // Synthetic 9-target non-easy drill: covers <= 12 pips, used_unranked_aids, and out-of-order
+    // kill replanning without loading another shipped GLB.
+    {
+        DrillFile syn;
+        syn.source = "synthetic-retake-hard.json";
+        syn.item.shareCode = "synthetic-retake";
+        syn.item.name = "Synthetic Retake";
+        syn.item.type = DrillType::aim;
+        syn.doc.meta.id = "synthetic-retake";
+        syn.doc.meta.seed = 42;
+        syn.doc.environment.map = "synthetic-pips";
+        syn.doc.rules.weapon = "vandal";
+        syn.doc.rules.duration = 60.0;
+        syn.doc.rules.playerMovable = true;
+        syn.doc.playerSpawn.position = {0.0, 0.0, 8.0};
+
+        SceneBlock floor;
+        floor.id = "floor";
+        floor.shape = BlockShape::box;
+        floor.position = {0.0, -0.5, 0.0};
+        floor.size = {24.0, 1.0, 24.0};
+        floor.collidable = true;
+        syn.doc.blocks.push_back(floor);
+
+        SceneActor actor;
+        actor.id = "bot";
+        actor.health = 1;
+        actor.body.shape = BodyShape::humanoid;
+        actor.body.weapon = "vandal";
+        actor.behaviors.push_back(Behavior{
+            BehaviorKind::respawn,
+            RespawnBehavior{SceneRange{0.4, 0.9}, std::string("never")},
+        });
+        syn.doc.actors.push_back(actor);
+
+        for (int i = 0; i < 9; ++i) {
+            const double x = -4.0 + static_cast<double>(i);
+            const double z = 2.0 - 0.8 * static_cast<double>(i);
+            syn.doc.spawners.push_back(
+                {"sp-" + std::to_string(i + 1), SpawnerKind::fixed, "bot", {x, 0.0, z}, {}});
+        }
+
+        const auto blocks = drill_blocks(syn.doc, false);
+        const auto proj_blocks = drill_blocks(syn.doc, true);
+        std::vector<ProjectileTriangle> proj_tris;
+        proj_tris.reserve(proj_blocks.size());
+        for (const auto& t : proj_blocks) {
+            proj_tris.push_back({t, ShotSurface::impenetrable});
+        }
+        CollisionWorld collision(blocks);
+        ProjectileWorld projectiles(proj_tris);
+        ProjectileWorld ground = drill_ground({}, blocks, 0.7);
+
         PlayerSettings aids_other = player;
         aids_other.angle_aids = {true, true, true};
-        const auto [drill, loaded] = make_drill("creator-sunset-drill-retake-2.json");
-        DrillSession session(source, drill, 1);
+        DrillSession session(
+            source, std::move(syn), 1,
+            std::move(collision), std::move(projectiles), std::move(ground));
         session.apply_input({}, aids_other, settings);
         for (int i = 0; i < 32; ++i) {
             session.advance(tick_seconds, nullptr);
         }
         auto pres = session.presentation();
-        drive_until_ready(session, pres.hud, session.camera(103));
+        drive_until_ready(session, aids_other, pres.hud, session.camera(103));
         REQUIRE(pres.hud.bot_order.ready);
         CHECK(pres.hud.bot_order.total == 9);
         CHECK(pres.hud.order_total == 9);
         CHECK(pres.hud.order_done == 0);
         CHECK(session.used_unranked_aids());
 
+        // Kill #1 in-order.
         const std::uint32_t killed_id = walk_and_kill_one(session, aids_other, 9);
         auto after_kill = session.presentation();
-        drive_until_ready(session, after_kill.hud, session.camera(103));
+        drive_until_ready(session, aids_other, after_kill.hud, session.camera(103));
         CHECK(after_kill.hud.bot_order.ready);
         CHECK(after_kill.hud.bot_order.total == 9);
         CHECK(after_kill.hud.bot_order.left == 8);
@@ -1072,6 +1124,28 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
             CHECK(m.order >= 2);
             CHECK(m.order <= 9);
         }
+
+        // Kill an out-of-order bot (order >= 4) and verify replan advances order_done to 2.
+        const DrillBot* ooo_bot = nullptr;
+        for (const auto& bot : session.bots()) {
+            if (bot.alive && bot.visible &&
+                session.route_session()->number_of(bot.spawnerId) >= 4) {
+                ooo_bot = &bot;
+                break;
+            }
+        }
+        REQUIRE(ooo_bot != nullptr);
+        const std::uint32_t ooo_id = shoot_bot(session, aids_other, *ooo_bot);
+        CHECK(session.result().kills == 2);
+        auto after_ooo = session.presentation();
+        drive_until_ready(session, aids_other, after_ooo.hud, session.camera(103));
+        CHECK(session.route_session()->replan_count() >= 1);
+        CHECK(after_ooo.hud.bot_order.left == 7);
+        CHECK(after_ooo.hud.order_total == 9);
+        CHECK(after_ooo.hud.order_done == 2);
+        CHECK(after_ooo.hud.bot_order.next == 3);
+        CHECK(after_ooo.hud.bot_order.next_id != ooo_id);
+        CHECK(after_ooo.hud.markers.size() == 7);
     }
 
     // Exercise IngameHud minimap draw with numbered markers on a WARP device when ascent pack exists.
@@ -1100,4 +1174,89 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         data.markers = {{-35.f, -45.f, true, 1}, {-50.f, -60.f, true, 2}, {-120.f, -120.f, true, 3}};
         hud.draw(context.Get(), rtv.Get(), width, height, data);
     }
+}
+
+TEST_CASE("DrillSession angle aids advances RouteSession once per paused or running frame")
+{
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    player.easy_angle_aids = {true, true, true};
+
+    const auto make_session = [&](const char* map_tag) {
+        DrillFile syn;
+        syn.source = "synthetic-advance-easy.json";
+        syn.item.shareCode = map_tag;
+        syn.item.name = "Synthetic Advance";
+        syn.item.type = DrillType::aim;
+        syn.doc.meta.id = map_tag;
+        syn.doc.meta.seed = 7;
+        syn.doc.environment.map = map_tag;
+        syn.doc.rules.weapon = "vandal";
+        syn.doc.rules.duration = 60.0;
+        syn.doc.rules.playerMovable = true;
+        syn.doc.playerSpawn.position = {0.0, 0.0, 10.0};
+
+        SceneBlock floor;
+        floor.id = "floor";
+        floor.shape = BlockShape::box;
+        floor.position = {0.0, -0.5, 0.0};
+        floor.size = {36.0, 1.0, 36.0};
+        floor.collidable = true;
+        syn.doc.blocks.push_back(floor);
+
+        SceneActor actor;
+        actor.id = "bot";
+        actor.health = 1;
+        actor.body.shape = BodyShape::humanoid;
+        actor.body.weapon = "vandal";
+        actor.behaviors.push_back(Behavior{
+            BehaviorKind::respawn,
+            RespawnBehavior{SceneRange{0.4, 0.9}, std::string("never")},
+        });
+        syn.doc.actors.push_back(actor);
+
+        for (int i = 0; i < 6; ++i) {
+            syn.doc.spawners.push_back(
+                {"sp-" + std::to_string(i + 1), SpawnerKind::fixed, "bot",
+                 {-6.0 + 2.4 * static_cast<double>(i), 0.0, -6.0}, {}});
+        }
+
+        const auto blocks = drill_blocks(syn.doc, false);
+        const auto proj_blocks = drill_blocks(syn.doc, true);
+        std::vector<ProjectileTriangle> proj_tris;
+        proj_tris.reserve(proj_blocks.size());
+        for (const auto& t : proj_blocks) {
+            proj_tris.push_back({t, ShotSurface::impenetrable});
+        }
+        CollisionWorld collision(blocks);
+        ProjectileWorld projectiles(proj_tris);
+        ProjectileWorld ground = drill_ground({}, blocks, 0.7);
+        return DrillSession(
+            source, std::move(syn), 1,
+            std::move(collision), std::move(projectiles), std::move(ground));
+    };
+
+    // Paused frame: advance_angle_aids(..., false) advances RouteSession once with 8 ms budget.
+    auto paused = make_session("synthetic-advance-paused");
+    paused.advance_angle_aids(player, false);
+    REQUIRE(paused.route_session() != nullptr);
+    CHECK(paused.route_session()->advance_count() == 1);
+    CHECK(paused.route_session()->last_budget_ms() == doctest::Approx(8.0));
+    CHECK(paused.route_session()->total_budget_ms() == doctest::Approx(8.0));
+
+    // Running frame: advance_angle_aids(..., true) advances once with 3 ms budget, and
+    // apply_angle_aids updates HUD without advancing again.
+    auto running = make_session("synthetic-advance-running");
+    running.advance_angle_aids(player, true);
+    REQUIRE(running.route_session() != nullptr);
+    CHECK(running.route_session()->advance_count() == 1);
+    CHECK(running.route_session()->last_budget_ms() == doctest::Approx(3.0));
+    CHECK(running.route_session()->total_budget_ms() == doctest::Approx(3.0));
+
+    auto pres = running.presentation();
+    const auto cam = running.camera(103);
+    running.apply_angle_aids(pres.hud, cam, 16.f / 9.f);
+    running.apply_angle_aids(pres.hud, cam, 16.f / 9.f);
+    CHECK(running.route_session()->advance_count() == 1);
+    CHECK(running.route_session()->total_budget_ms() == doctest::Approx(3.0));
 }

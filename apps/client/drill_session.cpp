@@ -62,10 +62,8 @@ DrillFile load_client_drill(const fs::path& root, const Drill& drill)
     return local;
 }
 
-DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
-                               const DrillLaunchOptions& launch)
+DrillFile apply_client_launch(DrillFile loaded, const DrillLaunchOptions& launch)
 {
-    auto loaded = load_client_drill(root, drill);
     if (launch.aim_rush) {
         apply_aim_rush_picks(loaded, *launch.aim_rush);
     }
@@ -76,6 +74,12 @@ DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
         loaded.doc.rules.weapon = launch.start_weapon;
     }
     return loaded;
+}
+
+DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
+                               const DrillLaunchOptions& launch)
+{
+    return apply_client_launch(load_client_drill(root, drill), launch);
 }
 
 ProjectileWorld projectile_world(const fs::path& collision, std::span<const Triangle> blocks)
@@ -410,22 +414,104 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
     bursts_.push_back({point, index, seconds, headshot});
 }
 
+struct DrillSession::InitState {
+    fs::path rules;
+    DrillFile drill;
+    DrillBodies bodies;
+    MovementRules movement;
+    WeaponRules weapons;
+    fs::path collision_path;
+    std::vector<Triangle> blocks, projectile_blocks;
+    CollisionWorld collision;
+    ProjectileWorld projectiles, ground;
+};
+
+DrillSession::InitState DrillSession::make_client_init_state(
+    const fs::path& root, const Drill& drill, const std::string& movement_ruleset,
+    const DrillLaunchOptions& launch)
+{
+    auto rules = root / "data/rulesets";
+    auto loaded = prepare_client_drill(root, drill, launch);
+    if (loaded.item.shareCode != drill.id ||
+        loaded.doc.environment.map.value_or("") != drill.map) {
+        throw std::runtime_error("Scenario differs from the drill catalog");
+    }
+    auto bodies = DrillBodies::load(rules / "upstream-drills.json");
+    auto movement = MovementRules::load_ruleset(rules, movement_ruleset);
+    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json");
+    auto collision_path = loaded.doc.environment.map
+        ? map_collision_path(root, *loaded.doc.environment.map) : fs::path{};
+    auto blocks = drill_blocks(loaded.doc, false);
+    auto projectile_blocks = drill_blocks(loaded.doc, true);
+    if (collision_path.empty()) {
+        auto collision = CollisionWorld(blocks);
+        auto projectiles = projectile_world(collision_path, projectile_blocks);
+        auto ground = drill_ground(collision_path, blocks, movement.capsule().walkableNormal);
+        return {std::move(rules), std::move(loaded), std::move(bodies), std::move(movement),
+                std::move(weapons), std::move(collision_path), std::move(blocks),
+                std::move(projectile_blocks), std::move(collision), std::move(projectiles),
+                std::move(ground)};
+    }
+    auto worlds = load_drill_map_worlds(
+        collision_path, blocks, projectile_blocks, movement.capsule().walkableNormal);
+    return {std::move(rules), std::move(loaded), std::move(bodies), std::move(movement),
+            std::move(weapons), std::move(collision_path), std::move(blocks),
+            std::move(projectile_blocks), std::move(worlds.collision),
+            std::move(worlds.projectiles), std::move(worlds.ground)};
+}
+
+DrillSession::InitState DrillSession::make_synthetic_init_state(
+    const fs::path& root, DrillFile drill, CollisionWorld collision,
+    ProjectileWorld projectiles, ProjectileWorld ground,
+    const std::string& movement_ruleset, const DrillLaunchOptions& launch)
+{
+    auto rules = root / "data/rulesets";
+    auto loaded = apply_client_launch(std::move(drill), launch);
+    auto bodies = DrillBodies::load(rules / "upstream-drills.json");
+    auto movement = MovementRules::load_ruleset(rules, movement_ruleset);
+    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json");
+    auto collision_path = loaded.doc.environment.map
+        ? fs::path("synthetic:" + *loaded.doc.environment.map) : fs::path{};
+    auto blocks = drill_blocks(loaded.doc, false);
+    auto projectile_blocks = drill_blocks(loaded.doc, true);
+    return {std::move(rules), std::move(loaded), std::move(bodies), std::move(movement),
+            std::move(weapons), std::move(collision_path), std::move(blocks),
+            std::move(projectile_blocks), std::move(collision), std::move(projectiles),
+            std::move(ground)};
+}
+
 DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
                            std::string agent, std::string movement_ruleset,
                            DrillLaunchOptions launch)
-    : rules_(root / "data/rulesets"),
-      drill_(prepare_client_drill(root, drill, launch)),
-      bodies_(DrillBodies::load(rules_ / "upstream-drills.json")),
-      movement_(MovementRules::load_ruleset(rules_, movement_ruleset)),
-      weapons_(WeaponRules::load(rules_ / "upstream-weapons.json", rules_ / "upstream.json")),
-      collision_path_(drill_.doc.environment.map
-          ? map_collision_path(root, *drill_.doc.environment.map) : fs::path{}),
-      blocks_(drill_blocks(drill_.doc, false)),
-      projectile_blocks_(drill_blocks(drill_.doc, true)),
-      collision_(collision_path_.empty() ? CollisionWorld(blocks_)
-                                      : CollisionWorld::load_map(collision_path_, blocks_)),
-      projectiles_(projectile_world(collision_path_, projectile_blocks_)),
-      ground_(drill_ground(collision_path_, blocks_, movement_.capsule().walkableNormal)),
+    : DrillSession(make_client_init_state(root, drill, movement_ruleset, launch),
+                   root, rank, std::move(agent), launch)
+{
+}
+
+DrillSession::DrillSession(const fs::path& root, DrillFile drill, int rank,
+                           CollisionWorld collision, ProjectileWorld projectiles,
+                           ProjectileWorld ground, std::string agent,
+                           std::string movement_ruleset, DrillLaunchOptions launch)
+    : DrillSession(make_synthetic_init_state(
+                       root, std::move(drill), std::move(collision), std::move(projectiles),
+                       std::move(ground), movement_ruleset, launch),
+                   root, rank, std::move(agent), launch)
+{
+}
+
+DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
+                           std::string agent, const DrillLaunchOptions& launch)
+    : rules_(std::move(init.rules)),
+      drill_(std::move(init.drill)),
+      bodies_(std::move(init.bodies)),
+      movement_(std::move(init.movement)),
+      weapons_(std::move(init.weapons)),
+      collision_path_(std::move(init.collision_path)),
+      blocks_(std::move(init.blocks)),
+      projectile_blocks_(std::move(init.projectile_blocks)),
+      collision_(std::move(init.collision)),
+      projectiles_(std::move(init.projectiles)),
+      ground_(std::move(init.ground)),
       agent_(std::move(agent)),
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_,
@@ -439,9 +525,6 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
-    if (drill_.item.shareCode != drill.id || drill_.doc.environment.map.value_or("") != drill.map) {
-        throw std::runtime_error("Scenario differs from the drill catalog");
-    }
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
         if (const auto it = fx.find("headshot"); it != fx.end()) {
@@ -986,7 +1069,7 @@ void DrillSession::advance_angle_aids(const PlayerSettings& player, bool running
 }
 
 void DrillSession::apply_angle_aids(
-    IngameHudData& hud, const av::MapCamera& camera, float aspect, bool running)
+    IngameHudData& hud, const av::MapCamera& camera, float aspect)
 {
     auto reset_aids = [&] {
         hud.bot_order = {};
@@ -998,7 +1081,10 @@ void DrillSession::apply_angle_aids(
         write_minimap_markers(hud.markers, false);
     };
 
-    if (!advance_route_session(running)) {
+    const bool has_map = drill_.doc.environment.map.has_value() &&
+        !drill_.doc.environment.map->empty();
+    const bool bot_order_wanted = angle_aids_.any() && has_map;
+    if (result().complete || result().playerDied || !bot_order_wanted || !route_session_) {
         reset_aids();
         return;
     }

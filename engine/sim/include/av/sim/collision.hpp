@@ -10,12 +10,15 @@
 #include <vector>
 
 #include <glm/vec3.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace av::sim {
 
 using Vec3 = glm::dvec3;
 using Triangle = std::array<glm::vec3, 3>;
 struct StudioLevels;
+struct TerrainArt;
+struct DrillMapWorlds;
 
 struct MapRope {
     std::vector<Vec3> points;
@@ -65,8 +68,13 @@ public:
     [[nodiscard]] std::span<const Triangle> terrain_triangles() const { return terrain_.triangles; }
 
 private:
+    friend DrillMapWorlds load_drill_map_worlds(
+        const std::filesystem::path&, std::span<const Triangle>,
+        std::span<const Triangle>, double);
     static CollisionWorld load(const std::filesystem::path& file,
                                std::span<const Triangle> blocks, bool withArt);
+    static CollisionWorld load(const std::filesystem::path& file, const nlohmann::json& doc,
+                               std::span<const Triangle> blocks, const TerrainArt* art);
 
     struct Bounds {
         // The extrema come from stored float vertices. Comparisons promote them to double.

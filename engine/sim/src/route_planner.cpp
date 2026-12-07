@@ -1815,6 +1815,11 @@ void RouteSession::advance(double budget_ms)
     if (!planner_ || !job_) {
         return;
     }
+    ++advanceCount_;
+    lastBudgetMs_ = budget_ms;
+    if (std::isfinite(budget_ms)) {
+        totalBudgetMs_ += std::max(0.0, budget_ms);
+    }
     if (collision_ && projectiles_) {
         planner_->rebind(*collision_, *projectiles_);
     }

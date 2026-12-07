@@ -169,7 +169,7 @@ ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42340-42369),
 // CnrSARj_.js (beautified 553-577) @f74986c
 ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
-                                         std::span<const Triangle> blocks)
+                                          std::span<const Triangle> blocks)
 {
     const auto map = read_json(path);
     if (map.at("space") != "studio-m") {
@@ -183,19 +183,37 @@ ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
     const auto stem = path.parent_path() / filename.substr(0, filename.size() - suffix.size());
     auto artPath = stem;
     artPath += ".glb";
+    std::optional<TerrainArt> art;
+    if (std::filesystem::exists(artPath)) {
+        art = load_terrain_art(path, map);
+    }
+    return load_map(path, map, blocks, art ? &*art : nullptr);
+}
+
+ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path, const json& map,
+                                          std::span<const Triangle> blocks, const TerrainArt* art)
+{
+    if (map.at("space") != "studio-m") {
+        throw std::runtime_error("Unsupported projectile collision space in " + path.string());
+    }
+    constexpr std::string_view suffix = ".collision.json";
+    const auto filename = path.filename().string();
+    if (!filename.ends_with(suffix)) {
+        throw std::invalid_argument("Expected a .collision.json projectile sidecar");
+    }
+    const auto stem = path.parent_path() / filename.substr(0, filename.size() - suffix.size());
     auto surfacePath = stem;
     surfacePath += ".surfaces.json";
     std::vector<ProjectileTriangle> geometry;
     for (const auto& block : blocks) {
         geometry.push_back({block, ShotSurface::impenetrable});
     }
-    if (std::filesystem::exists(artPath)) {
-        const auto art = load_terrain_art(path, map);
-        geometry.reserve(geometry.size() + art.triangles.size());
-        for (std::size_t i = 0; i < art.triangles.size(); ++i) {
-            const auto surface = art.surfaces.empty() ? ShotSurface::concrete
-                : static_cast<ShotSurface>(art.surfaces[i]);
-            geometry.push_back({art.triangles[i], surface});
+    if (art) {
+        geometry.reserve(geometry.size() + art->triangles.size());
+        for (std::size_t i = 0; i < art->triangles.size(); ++i) {
+            const auto surface = art->surfaces.empty() ? ShotSurface::concrete
+                : static_cast<ShotSurface>(art->surfaces[i]);
+            geometry.push_back({art->triangles[i], surface});
         }
     } else {
         for (const auto& set : map.value("walkSets", std::vector<std::string>{"pawn", "greybox"})) {

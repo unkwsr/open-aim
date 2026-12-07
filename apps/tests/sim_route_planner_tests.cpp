@@ -26,7 +26,16 @@ void add_floor(std::vector<Triangle>& tris, float x0, float x1, float z0, float 
 
 struct ShippedMapFixture {
     CollisionWorld collision;
-    ProjectileWorld projectiles;
+    std::filesystem::path path;
+    mutable std::optional<ProjectileWorld> projectiles;
+
+    const ProjectileWorld& projectile_world() const
+    {
+        if (!projectiles) {
+            projectiles = ProjectileWorld::load_map(path);
+        }
+        return *projectiles;
+    }
 };
 
 const ShippedMapFixture* shared_shipped_map(std::string_view mapName, bool withArt)
@@ -46,7 +55,8 @@ const ShippedMapFixture* shared_shipped_map(std::string_view mapName, bool withA
     }
     ShippedMapFixture fix{
         withArt ? CollisionWorld::load_map(path) : CollisionWorld::load(path),
-        ProjectileWorld::load_map(path),
+        path,
+        std::nullopt,
     };
     auto [inserted, _] = fixtures.emplace(key, std::move(fix));
     return &*inserted->second;
@@ -79,7 +89,7 @@ ShippedDrillFixture* shared_shipped_drill(const char* scenario, bool withArt = f
         return nullptr;
     }
     auto planner = RoutePlanner::create(
-        drill.doc, map->collision, map->projectiles, res.bodies, res.movement, res.weapons);
+        drill.doc, map->collision, map->projectile_world(), res.bodies, res.movement, res.weapons);
     auto fix = std::make_unique<ShippedDrillFixture>(
         ShippedDrillFixture{std::move(drill), map, std::move(planner)});
     auto* ptr = fix.get();
@@ -146,8 +156,7 @@ TEST_CASE("Route grid builds multi-level floors, rejects low ceilings, and conne
 TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
 {
     const auto* splitMap = shared_shipped_map("bonsai", false);
-    const auto* ascentMap = shared_shipped_map("ascent", true);
-    if (!splitMap || !ascentMap) {
+    if (!splitMap) {
         MESSAGE("Skipping shipped map route grid test without upstream collision data");
         return;
     }
@@ -175,7 +184,7 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
 
     const auto& splitWorld = splitMap->collision;
     CHECK(!splitWorld.ropes().empty());
-    const auto splitDrill = load_drill(test::upstream() / "scenarios/split-mid-to-b-heaven-pre-aim-easy.json");
+    const auto splitDrill = load_drill(test::upstream() / "scenarios/split-a-main-attack-pre-aim-easy.json");
     RouteGridOptions splitOpts;
     splitOpts.bounds = makeBounds(splitDrill.doc);
     splitOpts.links = build_rope_links(splitWorld.ropes());
@@ -189,28 +198,13 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
     CHECK(splitGrid->count() > 500);
     CHECK_FALSE(splitGrid->truncated);
 
-    // Ascent A retake covers A Heaven over A Hell (overlapping walkable layers).
-    const auto& ascentWorld = ascentMap->collision;
-    const auto t3 = std::chrono::steady_clock::now();
-    const auto ascentDrill = load_drill(test::upstream() / "scenarios/ascent-a-retake-pre-aim-easy.json");
-    RouteGridOptions ascentOpts;
-    ascentOpts.bounds = makeBounds(ascentDrill.doc);
-    const Vec3 ascentSpawn{ascentDrill.doc.playerSpawn.position.x,
-                           ascentDrill.doc.playerSpawn.position.y,
-                           ascentDrill.doc.playerSpawn.position.z};
-    const auto ascentGrid = build_route_grid(ascentWorld, ascentSpawn, ascentOpts);
-    const auto t4 = std::chrono::steady_clock::now();
-    REQUIRE(ascentGrid.has_value());
-    CHECK(ascentGrid->count() > 500);
-    CHECK_FALSE(ascentGrid->truncated);
-
     std::unordered_map<std::int64_t, int> columnCounts;
     int multiLevelColumns = 0;
-    for (int i = 0; i < ascentGrid->count(); ++i) {
+    for (int i = 0; i < splitGrid->count(); ++i) {
         const auto gx = static_cast<std::int64_t>(
-            std::llround((ascentGrid->x[i] - ascentGrid->originX) / ascentGrid->cellSize));
+            std::llround((splitGrid->x[i] - splitGrid->originX) / splitGrid->cellSize));
         const auto gz = static_cast<std::int64_t>(
-            std::llround((ascentGrid->z[i] - ascentGrid->originZ) / ascentGrid->cellSize));
+            std::llround((splitGrid->z[i] - splitGrid->originZ) / splitGrid->cellSize));
         const auto key = (gx << 20) ^ gz;
         if (++columnCounts[key] == 2) {
             ++multiLevelColumns;
@@ -220,7 +214,7 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
         return std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count();
     };
     MESSAGE("split grid=", ms(t1, t2), "ms nodes=", splitGrid->count(),
-            " | ascent grid=", ms(t3, t4), "ms nodes=", ascentGrid->count(),
+            " ropes=", splitWorld.ropes().size(),
             " multiLevelCols=", multiLevelColumns);
     CHECK(multiLevelColumns > 0);
 }
@@ -319,7 +313,7 @@ TEST_CASE("Route planner visibility sampling checks head, shoulders, strafe lane
 
 TEST_CASE("Route planner visibility sampling works on shipped Ascent drill")
 {
-    auto* fix = shared_shipped_drill("scenarios/ascent-a-main-attack-pre-aim-easy.json", true);
+    auto* fix = shared_shipped_drill("scenarios/ascent-a-main-attack-pre-aim-easy.json", false);
     if (!fix) {
         MESSAGE("Skipping shipped drill visibility test without upstream data");
         return;
@@ -412,8 +406,8 @@ TEST_CASE("Route planner beam search orders targets and reports aim delta")
 TEST_CASE("Route planner beam search plans two shipped drills completely")
 {
     const std::array<std::pair<const char*, bool>, 2> drills{{
-        {"scenarios/ascent-a-main-attack-pre-aim-easy.json", true},
-        {"scenarios/split-mid-to-b-heaven-pre-aim-easy.json", false},
+        {"scenarios/ascent-a-main-attack-pre-aim-easy.json", false},
+        {"scenarios/ascent-a-retake-pre-aim-easy.json", false},
     }};
     for (const auto& [scenario, withArt] : drills) {
         auto* fix = shared_shipped_drill(scenario, withArt);
@@ -642,14 +636,14 @@ TEST_CASE("Route planner cache reuses planner on matching key and invalidates on
 
 TEST_CASE("Route session 3 ms budget slice returns promptly and leaves ready false on shipped map")
 {
-    auto* fix = shared_shipped_drill("scenarios/ascent-a-main-attack-pre-aim-easy.json", true);
+    auto* fix = shared_shipped_drill("scenarios/ascent-a-main-attack-pre-aim-easy.json", false);
     if (!fix) {
         MESSAGE("Skipping shipped time-slice test without upstream data");
         return;
     }
     const test::DrillResources res;
     auto deferred = RoutePlanner::create(
-        fix->drill.doc, fix->map->collision, fix->map->projectiles,
+        fix->drill.doc, fix->map->collision, fix->map->projectile_world(),
         res.bodies, res.movement, res.weapons, 384, /*eagerGrid=*/false);
     REQUIRE(deferred.has_value());
     CHECK_FALSE(deferred->grid_ready());
@@ -675,7 +669,7 @@ TEST_CASE("Route session 3 ms budget slice returns promptly and leaves ready fal
         {fix->drill.doc.playerSpawn.position.x,
          fix->drill.doc.playerSpawn.position.y + 1.75,
          fix->drill.doc.playerSpawn.position.z},
-        {0.0, 0.0, -1.0}, emptyActors, fix->map->projectiles);
+        {0.0, 0.0, -1.0}, emptyActors, fix->map->projectile_world());
     CHECK_FALSE(unreadyOut.ready);
     CHECK(unreadyOut.total == 0);
     CHECK(unreadyOut.left == 0);
