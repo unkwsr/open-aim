@@ -410,10 +410,24 @@ Inputs Sources::viewmodel(const std::string& id) const
     const std::string dir = "aim-viewmodel/";
     Inputs inputs;
     append(inputs, require(dir + id + ".json"));
-    append(inputs, require(dir + id + ".bin"));
+    // port: app/site/next/js/DXHU7cEs.js:22 (Naru Kami chromas share naru-kami.bin and .equip) @91eb5be
+    auto bin = resolve(dir + id + ".bin");
+    if (!bin && av::melee::is_naru_kami(id)) {
+        bin = resolve(dir + "naru-kami.bin");
+    }
+    append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
             append(inputs, require(dir + name));
+        }
+    }
+    if (av::melee::is_naru_kami(id) && id != "naru-kami") {
+        for (const auto* extension : {".equip.json", ".equip.bin"}) {
+            if (!resolve(dir + id + extension)) {
+                if (auto source = resolve(dir + "naru-kami" + extension)) {
+                    append(inputs, std::move(*source), dir + id + extension);
+                }
+            }
         }
     }
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt, melee motion pack) @91eb5be

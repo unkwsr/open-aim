@@ -984,6 +984,13 @@ TEST_CASE("Naru Kami viewmodel switches form mesh and montages per naru-kami.mjs
     const auto equipped_pos = model.muzzle_view_position();
     REQUIRE(equipped_pos);
     CHECK(*equipped_pos == *katana_idle_pos);
+
+    for (const char* variant : {"naru-kami-purple", "naru-kami-white", "naru-kami-black"}) {
+        const auto variant_path = source / "content/viewmodels" / (std::string(variant) + ".pack");
+        if (std::filesystem::exists(variant_path)) {
+            CHECK_NOTHROW(av::Viewmodel(gpu.Get(), variant_path, source, variant));
+        }
+    }
 }
 
 TEST_CASE("Naru Kami viewmodel swaps Kunai_J and Katana_J visibility at swap timing")
