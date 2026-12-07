@@ -9,6 +9,7 @@
 #include <RmlUi/Core/RenderInterface.h>
 #include <RmlUi/Core/Factory.h>
 #include <d3d11.h>
+#include <wrl/client.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -198,7 +199,7 @@ void PlayerScreens::draw_creator_detailed(const av::D3D11Renderer& renderer)
             av::agents::Instance agent;
             agent.id = unsigned(agents.size() + 1);
             agent.position = {item.value("x", 0.f), item.value("y", 0.f), item.value("z", 0.f)};
-            agent.yaw = item.value("facing", 0.f) * float(std::numbers::pi / 180);
+            agent.yaw = creator_agent_yaw(item, creator_.at("start"));
             agent.crouch = item.value("crouch", false) ? 1.f : 0.f;
             agent.look = looks.back(); agent.motion = "stand"; agent.outline = false;
             agents.push_back(agent);
@@ -230,6 +231,7 @@ bool PlayerScreens::handle_creator_detailed_event(Rml::Event& event)
         const int button = event.GetParameter("button", 0);
         creator_camera_drag_ = button == 0 ? 0 : 1;
         creator_drag_x_ = x; creator_drag_y_ = y;
+        creator_camera_travel_ = 0;
         return true;
     }
     if (id == Rml::EventId::Mouseup && creator_camera_drag_ >= 0) {
@@ -239,6 +241,7 @@ bool PlayerScreens::handle_creator_detailed_event(Rml::Event& event)
     if (id == Rml::EventId::Mousemove && creator_camera_drag_ >= 0) {
         const double dx = x - creator_drag_x_, dy = y - creator_drag_y_;
         creator_drag_x_ = x; creator_drag_y_ = y;
+        creator_camera_travel_ += std::abs(dx) + std::abs(dy);
         // port: app/studio/view3d.js:851-872 @91eb5be.
         if (creator_camera_drag_ == 0) {
             creator_orbit_yaw_ -= dx * .006;
@@ -255,6 +258,10 @@ bool PlayerScreens::handle_creator_detailed_event(Rml::Event& event)
     if (id == Rml::EventId::Mousescroll && inside) {
         const auto delta = event.GetParameter("wheel_delta_y", 0.f);
         creator_orbit_distance_ = std::clamp(creator_orbit_distance_ * std::exp(delta * .15), 3.0, 400.0);
+        return true;
+    }
+    if (id == Rml::EventId::Click && inside && creator_camera_travel_ >= 4) {
+        creator_camera_travel_ = 0;
         return true;
     }
     return false;
@@ -275,6 +282,7 @@ void PlayerScreens::creator_new()
     creator_ = av::sim::new_drill("range");
     creator_selected_ = -1;
     creator_cursor_x_ = 0;
+    creator_cursor_y_ = 0;
     creator_cursor_z_ = -2;
     creator_loaded_ = true;
     creator_place_loaded_.clear();
@@ -386,7 +394,7 @@ void PlayerScreens::creator_import_run()
 
 void PlayerScreens::creator_add_bot(std::string_view move)
 {
-    const av::sim::ScenePoint at{creator_cursor_x_, 0, creator_cursor_z_};
+    const av::sim::ScenePoint at{creator_cursor_x_, creator_cursor_y_, creator_cursor_z_};
     const auto bot = av::sim::new_bot(move, at);
     creator_["items"].push_back(bot);
     creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
@@ -1056,7 +1064,29 @@ bool PlayerScreens::creator_pointer(Rml::Event& event, double& x, double& z) con
 
 void PlayerScreens::handle_creator_map(Rml::Event& event)
 {
+    if (creator_detailed_ && creator_detail_scene_) {
+        auto* stage = document_->GetElementById("creator-map");
+        if (!stage || !stage->IsClassSet("is-detailed")) return;
+        const auto offset = stage->GetAbsoluteOffset();
+        const float x = event.GetParameter("mouse_x", 0.f) - offset.x;
+        const float y = event.GetParameter("mouse_y", 0.f) - offset.y;
+        if (x < 0 || y < 0) return;
+        Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+        // The rendering context is the immediate context belonging to this scene's device.
+        // Obtained from the active renderer through the texture's owning device.
+        auto* element = dynamic_cast<CreatorDetailElement*>(document_->GetElementById("creator-detail"));
+        if (!element || !element->texture) return;
+        Microsoft::WRL::ComPtr<ID3D11Device> device;
+        element->texture->GetDevice(&device);
+        device->GetImmediateContext(&context);
+        if (const auto point = creator_detail_scene_->pick(context.Get(), unsigned(x), unsigned(y))) {
+            creator_cursor_x_ = (*point)[0]; creator_cursor_y_ = (*point)[1]; creator_cursor_z_ = (*point)[2];
+            creator_status_.clear(); update_ = true;
+        }
+        return;
+    }
     if (creator_pointer(event, creator_cursor_x_, creator_cursor_z_)) {
+        creator_cursor_y_ = 0;
         update_ = true;
     }
 }
@@ -1272,25 +1302,25 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
     } else if (action == "creator-add-bot") {
         creator_add_bot(element->GetAttribute<Rml::String>("move", "still"));
     } else if (action == "creator-add-dot") {
-        const av::sim::ScenePoint at{creator_cursor_x_, 0, creator_cursor_z_};
+        const av::sim::ScenePoint at{creator_cursor_x_, creator_cursor_y_, creator_cursor_z_};
         creator_["items"].push_back(av::sim::new_dot(at));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
         creator_status_.clear();
     } else if (action == "creator-add-wall") {
-        creator_["items"].push_back(av::sim::new_wall({creator_cursor_x_, 0, creator_cursor_z_}));
+        creator_["items"].push_back(av::sim::new_wall({creator_cursor_x_, creator_cursor_y_, creator_cursor_z_}));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
     } else if (action == "creator-add-block") {
         creator_["items"].push_back(av::sim::new_block(
             element->GetAttribute<Rml::String>("shape", "box"),
-            {creator_cursor_x_, 0, creator_cursor_z_}));
+            {creator_cursor_x_, creator_cursor_y_, creator_cursor_z_}));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
     } else if (action == "creator-add-targets") {
         creator_["items"].push_back(
-            av::sim::new_targets({creator_cursor_x_, 0, creator_cursor_z_}));
+            av::sim::new_targets({creator_cursor_x_, creator_cursor_y_, creator_cursor_z_}));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
     } else if (action == "creator-add-smoke") {
         creator_["items"].push_back(
-            av::sim::new_smoke({creator_cursor_x_, 0, creator_cursor_z_}));
+            av::sim::new_smoke({creator_cursor_x_, creator_cursor_y_, creator_cursor_z_}));
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
     } else if (action == "creator-select") {
         creator_selected_ = element->GetAttribute<int>("index", -1);
@@ -1307,6 +1337,7 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
             const double old_x = item.value("x", 0.0);
             const double old_z = item.value("z", 0.0);
             item["x"] = creator_cursor_x_;
+            item["y"] = creator_cursor_y_;
             item["z"] = creator_cursor_z_;
             if (item.contains("route") && item["route"].is_array()) {
                 const double dx = creator_cursor_x_ - old_x;

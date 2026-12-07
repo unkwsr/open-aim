@@ -230,13 +230,14 @@ private:
     std::array<double, 3> creator_orbit_target_{};
     double creator_orbit_yaw_{}, creator_orbit_pitch_{0.6981317008}, creator_orbit_distance_{26};
     double creator_drag_x_{}, creator_drag_y_{};
+    double creator_camera_travel_{};
     int creator_camera_drag_{-1};
     std::string creator_place_loaded_;
     int creator_selected_{-1};
     bool creator_hunter_dragging_{};
     av::sim::ScenePoint2 creator_hunter_drag_from_{};
     std::array<av::sim::ScenePoint, 2> creator_hunter_drag_line_{};
-    double creator_cursor_x_{0.0};
+    double creator_cursor_x_{0.0}, creator_cursor_y_{0.0};
     double creator_cursor_z_{-2.0};
     CreatorMap duel_map_;
     nlohmann::json duel_drafts_, duel_approved_;

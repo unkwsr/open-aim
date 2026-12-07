@@ -1,12 +1,31 @@
 #include "creator_detailed.hpp"
 
 #include <d3d11.h>
+#include <DirectXMath.h>
 #include <wrl/client.h>
+#include <nlohmann/json.hpp>
 
+#include <cmath>
+#include <numbers>
 #include <stdexcept>
 
 namespace aimval {
 using Microsoft::WRL::ComPtr;
+
+float creator_agent_yaw(const nlohmann::json& item, const nlohmann::json& start)
+{
+    // port: app/studio/drill.js:1099-1102 and studio.js:1013-1028 @91eb5be.
+    const auto move = item.value("move", std::string());
+    const auto field = move == "peek" ? "peekFacing" :
+        (move == "still" || move == "strafe") ? "facing" : "";
+    if (*field && item.contains(field) && item[field].is_number()) {
+        const auto degrees = item[field].get<float>();
+        if (std::isfinite(degrees)) return degrees * std::numbers::pi_v<float> / 180.f;
+    }
+    const auto dx = start.value("x", 0.f) - item.value("x", 0.f);
+    const auto dz = start.value("z", 0.f) - item.value("z", 0.f);
+    return std::atan2(-dx, -dz);
+}
 
 struct CreatorDetailed::Data {
     Data(ID3D11Device* device, const std::filesystem::path& root,
@@ -22,6 +41,9 @@ struct CreatorDetailed::Data {
     ComPtr<ID3D11Texture2D> texture;
     ComPtr<ID3D11RenderTargetView> target;
     ComPtr<ID3D11ShaderResourceView> view;
+    ComPtr<ID3D11Texture2D> depth_readback;
+    av::MapCamera camera;
+    bool capture_depth{};
     unsigned width{}, height{};
 };
 
@@ -60,6 +82,7 @@ ID3D11ShaderResourceView* CreatorDetailed::render(ID3D11DeviceContext* context,
         d.view = std::move(view);
         d.width = width;
         d.height = height;
+        d.depth_readback.Reset();
     }
     av::MapEnvironment environment;
     environment.fog = false;
@@ -69,12 +92,68 @@ ID3D11ShaderResourceView* CreatorDetailed::render(ID3D11DeviceContext* context,
     // port: app/studio/view3d.js:134-202, 425-427 @91eb5be.
     const auto draw_agents = [&](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
                                  unsigned w, unsigned h) {
+        if (d.capture_depth) {
+            ComPtr<ID3D11Resource> resource;
+            ComPtr<ID3D11Texture2D> map_depth;
+            depth->GetResource(&resource);
+            if (FAILED(resource.As(&map_depth))) return;
+            if (!d.depth_readback) {
+                D3D11_TEXTURE2D_DESC desc{};
+                map_depth->GetDesc(&desc);
+                desc.Usage = D3D11_USAGE_STAGING;
+                desc.BindFlags = 0;
+                desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                desc.MiscFlags = 0;
+                (void)d.gpu->CreateTexture2D(&desc, nullptr, &d.depth_readback);
+            }
+            if (d.depth_readback) {
+                context->OMSetRenderTargets(0, nullptr, nullptr);
+                context->CopyResource(d.depth_readback.Get(), map_depth.Get());
+            }
+        }
         d.agents.draw(context, target, depth, w, h, camera, environment, true, 0,
             instances, video.anisotropy, nullptr, true);
     };
     (void)d.map.draw(context, d.target.Get(), width, height, camera, environment, video,
         false, -1, draw_agents);
+    d.camera = camera;
     return d.view.Get();
+}
+
+std::optional<std::array<float, 3>> CreatorDetailed::pick(ID3D11DeviceContext* context,
+    unsigned x, unsigned y)
+{
+    auto& d = *data_;
+    if (!d.width || !d.height || x >= d.width || y >= d.height) return std::nullopt;
+    d.capture_depth = true;
+    try {
+        (void)render(context, d.width, d.height, d.camera, {});
+    } catch (...) {
+        d.capture_depth = false;
+        throw;
+    }
+    d.capture_depth = false;
+    if (!d.depth_readback) return std::nullopt;
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context->Map(d.depth_readback.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return std::nullopt;
+    const auto* row = reinterpret_cast<const float*>(static_cast<const std::byte*>(mapped.pData) + y * mapped.RowPitch);
+    const float depth = row[x];
+    context->Unmap(d.depth_readback.Get(), 0);
+    if (!std::isfinite(depth) || depth < 0 || depth >= 1) return std::nullopt;
+
+    // port: app/studio/view3d.js:728-797 @91eb5be. Read the visible map before agents draw.
+    using namespace DirectX;
+    const auto forward = av::map_forward(d.camera.yaw, d.camera.pitch);
+    const auto view = XMMatrixLookToRH(XMVectorSet(d.camera.eye[0], d.camera.eye[1], d.camera.eye[2], 1),
+        XMVectorSet(forward[0], forward[1], forward[2], 0), XMVectorSet(0, 1, 0, 0));
+    const auto tan_y = std::tan(d.camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
+    const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
+        float(d.width) / d.height, .1f, 200.f);
+    const auto world = XMVector3Unproject(XMVectorSet(float(x) + .5f, float(y) + .5f, depth, 1),
+        0, 0, float(d.width), float(d.height), 0, 1, projection, view, XMMatrixIdentity());
+    XMFLOAT3 point;
+    XMStoreFloat3(&point, world);
+    return std::array<float, 3>{point.x, point.y, point.z};
 }
 
 }

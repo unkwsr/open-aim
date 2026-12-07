@@ -5,12 +5,16 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <nlohmann/json_fwd.hpp>
 
 struct ID3D11ShaderResourceView;
 
 namespace aimval {
+
+[[nodiscard]] float creator_agent_yaw(const nlohmann::json& item, const nlohmann::json& start);
 
 // The Creator's offscreen scene shares the game map and agent renderers.
 class CreatorDetailed {
@@ -21,6 +25,7 @@ public:
     [[nodiscard]] bool agents_available() const;
     [[nodiscard]] ID3D11ShaderResourceView* render(ID3D11DeviceContext*, unsigned width,
         unsigned height, const av::MapCamera&, std::span<const av::agents::Instance>);
+    [[nodiscard]] std::optional<std::array<float, 3>> pick(ID3D11DeviceContext*, unsigned x, unsigned y);
 
 private:
     struct Data;

@@ -26,7 +26,10 @@ TEST_CASE("Creator detailed view loads the map and agent packs" * doctest::timeo
     namespace fs = std::filesystem;
     const fs::path root = AV_TEST_SOURCE_ROOT;
     const auto map = root / "content/maps/aimrush1.pack";
-    REQUIRE(fs::is_regular_file(map));
+    if (!fs::is_regular_file(map) || !fs::is_regular_file(root / "content/agents/rig.pack")) {
+        MESSAGE("Creator detailed test requires map and agent packs");
+        return;
+    }
     Microsoft::WRL::ComPtr<ID3D11Device> device;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
     REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
@@ -41,7 +44,27 @@ TEST_CASE("Creator detailed view loads the map and agent packs" * doctest::timeo
     agent.motion = "stand";
     agent.outline = false;
     CHECK(view.render(context.Get(), 96, 64, camera, {&agent, 1}) != nullptr);
+    CHECK(view.pick(context.Get(), 96, 0) == std::nullopt);
+    const auto picked = view.pick(context.Get(), 48, 32);
+    REQUIRE(picked.has_value());
+    const auto forward = av::map_forward(camera.yaw, camera.pitch);
+    CHECK(((*picked)[1] - camera.eye[1]) / ((*picked)[2] - camera.eye[2]) ==
+        doctest::Approx(forward[1] / forward[2]).epsilon(.08));
     CHECK(view.render(context.Get(), 64, 96, camera, {&agent, 1}) != nullptr);
+}
+
+TEST_CASE("Creator detailed agents face the start unless their move has fixed facing")
+{
+    const auto bot = av::sim::new_bot("still", {0, 0, 0});
+    const nlohmann::json start{{"x", 1}, {"z", 0}};
+    CHECK(aimval::creator_agent_yaw(bot, start) == doctest::Approx(-1.5707963));
+    auto fixed = bot;
+    fixed["facing"] = 90;
+    CHECK(aimval::creator_agent_yaw(fixed, start) == doctest::Approx(1.5707963));
+    fixed["move"] = "peek";
+    CHECK(aimval::creator_agent_yaw(fixed, start) == doctest::Approx(-1.5707963));
+    fixed["peekFacing"] = 180;
+    CHECK(aimval::creator_agent_yaw(fixed, start) == doctest::Approx(3.1415926));
 }
 
 TEST_CASE("Creator minimap fits its world aspect at different stage sizes")
