@@ -1,0 +1,262 @@
+#pragma once
+
+#include "av/sim/collision.hpp"
+#include "av/sim/drill_body.hpp"
+#include "av/sim/hitscan.hpp"
+#include "av/sim/movement.hpp"
+#include "av/sim/scene_doc.hpp"
+#include "av/sim/weapons.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace av::sim {
+
+struct RouteBounds {
+    double minX = 0.0, maxX = 0.0;
+    double minY = 0.0, maxY = 0.0;
+    double minZ = 0.0, maxZ = 0.0;
+};
+
+struct RouteLink {
+    Vec3 from{};
+    Vec3 to{};
+    double seconds = 0.0;
+};
+
+struct RouteGridOptions {
+    RouteBounds bounds{};
+    double stepUp = 0.5;
+    double jumpUp = 1.1;
+    double maxDrop = 4.5;
+    double runSpeed = 5.4;
+    double gravity = 20.214;
+    double jumpSeconds = 0.45;
+    std::size_t maxNodes = 120000;
+    std::vector<RouteLink> links;
+};
+
+// Multi-level walkable collision graph ported from upstream Vv(...)
+// (app/site/next/js/OkAdunfX.js:841, char offsets 17498..22462 at 91eb5be).
+struct RouteGrid {
+    double originX = 0.0;
+    double originZ = 0.0;
+    double cellSize = 0.5;
+    int gridW = 0;
+    int gridH = 0;
+    int start = -1;
+    bool truncated = false;
+
+    std::vector<double> x, y, z;
+    std::vector<std::int32_t> edgeStart;
+    std::vector<std::int32_t> edgeTo;
+    std::vector<double> edgeCost;
+    std::vector<std::int32_t> revStart;
+    std::vector<std::int32_t> revFrom;
+    std::vector<double> revCost;
+
+    // Column index tables matching upstream i / h / f for O(1) nearest() lookup.
+    std::vector<std::int32_t> cellStart;
+    std::vector<std::uint8_t> cellLayers;
+    std::vector<std::int32_t> layerNode;
+
+    [[nodiscard]] int count() const noexcept { return static_cast<int>(x.size()); }
+    [[nodiscard]] int nearest(Vec3 pos, double maxHoriz, double maxUp, double maxDown) const;
+    [[nodiscard]] int closest(Vec3 pos) const;
+};
+
+struct RouteTarget {
+    std::string spawnerId;
+    int index = 0;
+    Vec3 feet{};
+    Vec3 head{};
+    double chestY = 0.0;
+    double hipY = 0.0;
+    double shinY = 0.0;
+    std::vector<Vec3> lanes;
+    int root = -1;
+};
+
+struct ReverseField {
+    std::vector<double> dist;
+    std::vector<std::int32_t> next;
+};
+
+struct RoutePlannerStats {
+    int nodes = 0;
+    int seenNodes = 0;
+    int sightRays = 0;
+    int regionScans = 0;
+};
+
+struct RouteStep {
+    std::string spawnerId;
+    int order = 0; // 1-based kill order
+    Vec3 from{};
+    Vec3 head{};
+    int together = 1;
+    bool hidden = false;
+    bool unreachable = false;
+};
+
+struct RoutePlan {
+    std::vector<RouteStep> steps;
+    std::unordered_map<std::string, int> numbers;
+    std::vector<Vec3> route;
+    double seconds = 0.0;
+    double penalty = 0.0;
+};
+
+struct RouteResume {
+    Vec3 position{};
+    std::unordered_set<std::string> alive;
+    std::optional<Vec3> aim;
+};
+
+struct AimDelta {
+    double deltaM = 0.0;
+    double distH = 0.0;
+};
+
+// Computes vertical head-height error and horizontal distance to headPos
+// (Py + distH at OkAdunfX.js:841, offsets 35628..35800 and 37737..37765 at 91eb5be).
+[[nodiscard]] AimDelta route_aim_delta(Vec3 eye, Vec3 aimDir, Vec3 headPos);
+
+struct RouteBotSnapshot {
+    std::uint32_t id = 0;
+    std::string spawnerId;
+    Vec3 head{};
+    std::vector<Vec3> sightPoints;
+    bool alive = true;
+    bool visible = true;
+};
+
+struct RouteSessionOutput {
+    bool ready = false;
+    int nextOrder = 0;
+    std::optional<std::uint32_t> nextActorId;
+    std::optional<AimDelta> aim;
+    int total = 0;
+    int left = 0;
+};
+
+// Converts map ropes into bidirectional graph links (ly(...) at OkAdunfX.js:841, 22605..23011).
+[[nodiscard]] std::vector<RouteLink> build_rope_links(std::span<const MapRope> ropes);
+
+// Builds the multi-level walkable graph seeded at start (Vv(...) at OkAdunfX.js:841, 17677..22462).
+[[nodiscard]] std::optional<RouteGrid> build_route_grid(
+    const CollisionWorld& collision, Vec3 start, const RouteGridOptions& options);
+
+// Evaluates spawnerPick selection (pI / l0 at CnrSARj_.js:26) for a drill doc.
+// Returns nullopt when doc.rules.spawnerPick is unset (all spawners active).
+[[nodiscard]] std::optional<std::unordered_set<std::string>> select_route_spawners(
+    const SceneDoc& doc, std::optional<std::uint32_t> seedOverride = std::nullopt);
+
+// Route planner visibility & reverse Dijkstra fields (hy(...) at OkAdunfX.js:841, 24697..35600).
+class RoutePlanner {
+public:
+    [[nodiscard]] static std::optional<RoutePlanner> create(
+        const SceneDoc& doc, const CollisionWorld& collision,
+        const ProjectileWorld& projectiles, const DrillBodies& bodies,
+        const MovementRules& movement, const WeaponRules& weapons,
+        int beamWidth = 384);
+
+    [[nodiscard]] const RouteGrid& grid() const noexcept { return grid_; }
+    [[nodiscard]] std::span<const RouteTarget> targets() const noexcept { return targets_; }
+    [[nodiscard]] double eye_height() const noexcept { return eyeHeight_; }
+
+    // Tests line of sight from eye to target using upstream w(B) sample points
+    // (head, chest, shoulders, hip, shin, and strafe lanes) and Fs(n, g, I).
+    [[nodiscard]] bool can_see(Vec3 eye, const RouteTarget& target);
+
+    // Memoized visibility bitmask from grid node `node` restricted to `mask`
+    // (O(B, V, ae) at OkAdunfX.js:841, 26700..27100).
+    [[nodiscard]] std::uint32_t visible_mask(int node, std::uint32_t mask);
+
+    // Computes or returns cached reverse Dijkstra distance/next field for `targetIndex`
+    // (D(B, V) + _i at OkAdunfX.js:841, 24174..24515, 28000..28500).
+    [[nodiscard]] const ReverseField& target_field(int targetIndex);
+
+    // Plans the kill order route over active targets via beam search
+    // (ee + L + k + oe at OkAdunfX.js:841, 27100..31500).
+    [[nodiscard]] RoutePlan plan(
+        const std::optional<std::unordered_set<std::string>>& allowedSpawners = std::nullopt,
+        const std::optional<RouteResume>& resume = std::nullopt);
+
+    [[nodiscard]] const std::vector<std::string>& spawner_ids() const noexcept { return spawnerIds_; }
+
+    [[nodiscard]] RoutePlannerStats stats() const noexcept
+    {
+        return {grid_.count(), seenNodes_, sightRays_, regionScans_};
+    }
+
+private:
+    RoutePlanner(const ProjectileWorld& projectiles, RouteGrid grid,
+                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth);
+
+    const ProjectileWorld* projectiles_ = nullptr;
+    RouteGrid grid_;
+    std::vector<RouteTarget> targets_;
+    std::vector<std::string> spawnerIds_;
+    Vec3 startPos_{};
+    double eyeHeight_ = 1.75;
+    int beamWidth_ = 384;
+
+    std::vector<std::uint32_t> seenCache_;
+    std::vector<std::uint32_t> testedCache_;
+    std::vector<std::optional<ReverseField>> fields_;
+    int seenNodes_ = 0;
+    int sightRays_ = 0;
+    int regionScans_ = 0;
+};
+
+// Live route tracking and kill/visibility replanning ported from Vy(...)
+// (app/site/next/js/OkAdunfX.js:841, char offsets 36124..39500 at 91eb5be).
+class RouteSession {
+public:
+    RouteSession(
+        RoutePlanner planner,
+        std::optional<std::unordered_set<std::string>> allowedSpawners = std::nullopt);
+
+    void advance();
+
+    [[nodiscard]] RouteSessionOutput update(
+        double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
+        std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles);
+
+    [[nodiscard]] int number_of(std::string_view spawnerId) const;
+    [[nodiscard]] const RoutePlan* current_plan() const noexcept
+    {
+        return plan_ ? &*plan_ : nullptr;
+    }
+    [[nodiscard]] int replan_count() const noexcept { return replanCount_; }
+    [[nodiscard]] const RoutePlanner& planner() const noexcept { return planner_; }
+
+private:
+    std::unordered_set<std::string> killed_set() const;
+    void apply_plan(const RoutePlan& nextPlan, int killedOffset);
+    void check_replan(
+        double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
+        std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles);
+
+    RoutePlanner planner_;
+    std::optional<std::unordered_set<std::string>> allowed_;
+    std::optional<RoutePlan> plan_;
+    std::unordered_map<std::string, int> numbers_;
+    std::vector<std::string> orderQueue_;
+    std::unordered_set<std::string> seen_;
+    std::unordered_set<std::string> live_;
+    double lastCheckSeconds_ = -std::numeric_limits<double>::infinity();
+    double lastReplanSeconds_ = -std::numeric_limits<double>::infinity();
+    std::string lastSignature_;
+    bool pendingInitialKillCheck_ = false;
+    bool needInitialPlan_ = true;
+    int replanCount_ = 0;
+};
+
+} // namespace av::sim

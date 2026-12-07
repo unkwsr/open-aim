@@ -14,6 +14,7 @@ add_executable(aimval_tests
     sim_drill_tests.cpp
     sim_drill_move_dodge_tests.cpp
     sim_drill_trace.cpp
+    sim_route_planner_tests.cpp
     sim_abilities.cpp
     sim_ability_trace.cpp
     net_moves.cpp

@@ -41,7 +41,11 @@ add_library(av_core STATIC
 target_include_directories(av_core PUBLIC engine/core/include)
 target_link_libraries(av_core PUBLIC glm::glm nlohmann_json::nlohmann_json simdjson::simdjson)
 aimval_module(sim engine/sim av_core)
-target_sources(av_sim PRIVATE engine/sim/src/collision.cpp engine/sim/src/map_collision.cpp)
+target_sources(av_sim PRIVATE
+    engine/sim/src/collision.cpp
+    engine/sim/src/map_collision.cpp
+    engine/sim/src/route_planner.cpp
+)
 target_sources(av_sim PRIVATE engine/sim/src/movement.cpp engine/sim/src/movement_rules.cpp)
 target_sources(av_sim PRIVATE
     engine/sim/src/weapons.cpp engine/sim/src/weapon_rules.cpp engine/sim/src/weapon_spray.cpp)

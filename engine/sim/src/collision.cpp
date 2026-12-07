@@ -318,6 +318,108 @@ double CollisionWorld::floor_hit(Vec3 origin, double reach, double minNormal) co
     return reach;
 }
 
+// port: app/site/next/js/BiMsX6Xn.js:48 (Al / ls raycast) @91eb5be
+std::optional<double> CollisionWorld::ray_hit(Vec3 origin, Vec3 direction, double maxDistance,
+                                              double minAbsNy) const
+{
+    const bool vertical = direction.x == 0.0 && direction.z == 0.0;
+    double bestT = maxDistance;
+    bool hit = false;
+    const auto overlaps = [&](const Bounds& b) {
+        if (vertical) {
+            if (!(b.min.x < origin.x && origin.x < b.max.x
+                  && b.min.z < origin.z && origin.z < b.max.z)) {
+                return false;
+            }
+            if (direction.y == 0.0) {
+                return false;
+            }
+            const double invY = 1.0 / direction.y;
+            const double g0 = (b.min.y - origin.y) * invY;
+            const double g1 = (b.max.y - origin.y) * invY;
+            const double enter = std::min(g0, g1);
+            const double exit = std::max(g0, g1);
+            return exit >= std::max(enter, 0.0) && enter < bestT;
+        }
+        double enter = 0.0;
+        double exit = bestT;
+        for (int axis = 0; axis < 3; ++axis) {
+            if (direction[axis] == 0.0) {
+                if (origin[axis] < b.min[axis] || origin[axis] > b.max[axis]) {
+                    return false;
+                }
+                continue;
+            }
+            const double inv = 1.0 / direction[axis];
+            const double t0 = (b.min[axis] - origin[axis]) * inv;
+            const double t1 = (b.max[axis] - origin[axis]) * inv;
+            enter = std::max(enter, std::min(t0, t1));
+            exit = std::min(exit, std::max(t0, t1));
+            if (exit < enter) {
+                return false;
+            }
+        }
+        return exit >= std::max(enter, 0.0) && enter < bestT;
+    };
+    const auto visit = [&](const Triangle& tri) {
+        const double t = collision_math::ray_triangle(origin, direction, tri, 1e-12);
+        if (t <= 1e-7 || t >= bestT) {
+            return false;
+        }
+        if (minAbsNy > -std::numeric_limits<double>::infinity()) {
+            const Vec3 a(tri[0]);
+            const Vec3 face = cross(Vec3(tri[1]) - a, Vec3(tri[2]) - a);
+            const double length = std::sqrt(square_length(face));
+            if (length < 1e-18 || std::abs(face.y) / length < minAbsNy) {
+                return false;
+            }
+        }
+        bestT = t;
+        hit = true;
+        return false;
+    };
+    blocks_.traverse(overlaps, visit);
+    terrain_.traverse(overlaps, visit);
+    return hit ? std::optional(bestT) : std::nullopt;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js:48 (Al early-out wall check) @91eb5be
+bool CollisionWorld::ray_blocked(Vec3 origin, Vec3 direction, double maxDistance) const
+{
+    const auto overlaps = [&](const Bounds& b) {
+        double enter = 0.0;
+        double exit = maxDistance;
+        for (int axis = 0; axis < 3; ++axis) {
+            if (direction[axis] == 0.0) {
+                if (origin[axis] < b.min[axis] || origin[axis] > b.max[axis]) {
+                    return false;
+                }
+                continue;
+            }
+            const double inv = 1.0 / direction[axis];
+            const double t0 = (b.min[axis] - origin[axis]) * inv;
+            const double t1 = (b.max[axis] - origin[axis]) * inv;
+            enter = std::max(enter, std::min(t0, t1));
+            exit = std::min(exit, std::max(t0, t1));
+            if (exit < enter) {
+                return false;
+            }
+        }
+        return exit >= std::max(enter, 0.0) && enter < maxDistance;
+    };
+    const auto visit = [&](const Triangle& tri) {
+        const double t = collision_math::ray_triangle(origin, direction, tri, 1e-12);
+        return t > 1e-7 && t < maxDistance;
+    };
+    return blocks_.traverse(overlaps, visit) || terrain_.traverse(overlaps, visit);
+}
+
+bool CollisionWorld::overlaps_capsule(Vec3 center, double radius, double halfSegment) const
+{
+    std::size_t unused = 0;
+    return query_capsule(center, radius, halfSegment, nullptr, unused);
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 4523-4569) @f74986c
 CollisionResult CollisionWorld::depenetrate(Vec3 center, const Capsule& capsule) const
 {
