@@ -48,7 +48,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S27 | Jett and Neon ability sounds | done on sync; Neon movement foley, Cloudburst and online ability audio open |
 | S28 | Playlist countdown arc on port/s12 | done on port/s12 (697946d); merges with S12 after captures |
 | S29 | Neon movement foley and online ability audio | done on sync; Duel wire does not carry ability state yet |
-| S30 | Angle aids route planner and minimap order | Hydrogen running in stages (Terra stopped without code) |
+| S30 | Angle aids route planner and minimap order | planner on sync (S30a, 5c0145d); S30b wiring to rounds, HUD and minimap: Hydrogen running (Agy Bambooz) |
 | S31 | Playlists layout 1:1 on port/s12 (rows, plural labels, between rounds card and ring) | Hydrogen running (Agy Ryan) |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
@@ -118,3 +118,4 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S30 (Terra): stopped with no code; upstream's planner is one 47 KB minified line (OkAdunfX.js:841: collision grid, visibility sampling, beam search, replanning). Restarted on Hydrogen in four committed stages.
 - Lead captures with the game guard clear: S26 settings row (2x zoom, Second click and 2x key only) and S25 knife fire, fire2 and heavy poses look right (C:\Users\Ryan\.t3\s25s26-captures). Full dev-fast on sync including the installer tests: 23 of 23.
 - S12 captures (C:\Users\Ryan\.t3\s12-captures) were not 1:1: "1 rounds" instead of upstream plural() (playlist.js:23), edit rows with Move, Up and Down text and no number or map thumbnail and the Remove button clipped at 1920 wide, and the countdown drawn as a filled disc with the number off center instead of the SVG stroke ring of #es-pl-card (playlist.css:60 to 87). The local merge was dropped; S31 fixes go to port/s12 on Hydrogen.
+- S30a (Gemini 4 Hydrogen, four committed stages): multi-level route grid with rope links, visibility sampling with a sight check that skips projectile volumes (Fs, OkAdunfX.js:39), beam search bot order with aim delta and distH, and replanning on kill or visibility (Vy, OkAdunfX.js:841). Tests on synthetic maps and shipped Ascent and Split drills. Merged into sync at 5c0145d; full dev-fast 23 of 23 including the installer tests. Not wired into rounds yet; S30b does that.
