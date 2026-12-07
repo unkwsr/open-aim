@@ -44,6 +44,10 @@ namespace fs = std::filesystem;
 
 fs::path creator_pack(const fs::path& data, std::string_view map_id)
 {
+    if (map_id.empty() || map_id.size() > 64 ||
+        map_id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != map_id.npos) {
+        return {};
+    }
     for (auto dir = data.parent_path(); !dir.empty(); dir = dir.parent_path()) {
         const auto pack = av::pack_root(dir) / "maps" / (std::string(map_id) + ".pack");
         std::error_code error;

@@ -142,6 +142,15 @@ TEST_CASE("Creator minimap fits its world aspect at different stage sizes")
     CHECK(aimval::creator_map_fit(0, 1, 1, 1)[2] == 0);
 }
 
+TEST_CASE("Creator map pack rejects paths outside the maps folder")
+{
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "creator-map-path";
+    std::filesystem::create_directories(root / "content/maps");
+    std::ofstream(root / "content/escape.pack").put('x');
+    CHECK(aimval::creator_map_pack(root / "data", "../escape").empty());
+    std::filesystem::remove_all(root);
+}
+
 TEST_CASE("Creator map backdrop is a PNG and refreshes when stale")
 {
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
