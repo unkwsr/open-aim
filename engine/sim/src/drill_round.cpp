@@ -297,10 +297,9 @@ struct DrillRound::State {
         weapon = baseWeapon;
         gun = baseGun;
         if (weapon->id == "melee") {
-            // port: app/site/next/js/OkAdunfX.js:948 (reset to katana whenever melee equips) @91eb5be
+            // port: app/site/next/js/OkAdunfX.js:852,948 (Ur clears melee events, reset to katana) @91eb5be
             gun.naru = {av::melee::NaruForm::katana, -1, true};
-            gun.melee.inspect = false;
-            gun.melee.transform = false;
+            gun.melee = {};
         }
         gun.tick = tick;
         gun.equipReadyTick = tick + static_cast<std::int64_t>(
@@ -404,10 +403,9 @@ struct DrillRound::State {
         state.equipReadyTick = tick + std::max<std::int64_t>(0,
             std::llround(readySeconds * tick_rate));
         if (weapon->id == "melee") {
-            // port: app/site/next/js/OkAdunfX.js:948 (reset to katana whenever melee equips) @91eb5be
+            // port: app/site/next/js/OkAdunfX.js:852,948 (Ur clears melee events, reset to katana) @91eb5be
             state.naru = {av::melee::NaruForm::katana, -1, true};
-            state.melee.inspect = false;
-            state.melee.transform = false;
+            state.melee = {};
         } else {
             state.naru.was_melee = false;
         }

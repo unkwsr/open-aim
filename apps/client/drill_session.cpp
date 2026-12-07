@@ -543,13 +543,13 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
 void DrillSession::resume()
 {
     held_.reset();
-    click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
+    click_ = jump_ = reload_ = alternate_ = inspect_ = release_fire_ = false;
     ads_held_ = false;
     zoom2_held_ = false;
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
-    inspect_start_ = -1;
+    intent_.inspectHeld = false;
     intent_.zoom = 0;
     aim_spring_.reset();
     land_shake_.reset();
@@ -626,18 +626,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     };
     const auto& gun = round_.weapon_state();
     const auto& definition = weapon();
-    // port: app/site/next/js/OkAdunfX.js:5 (inspect press while the knife is held) @91eb5be
-    // Inspect starts only on the melee slot once the draw is ready; a swing, reload, slot
-    // change or ADS cancels it.
-    const bool melee_held = active_slot() == static_cast<int>(DrillWeaponSlot::melee) &&
-        definition.id == "melee";
-    if (inspect_down && melee_held && equip_seconds() >= weapon_ready_seconds() &&
-        !pressed("ads")) {
-        inspect_start_ = result().time;
-    }
-    if (click_ || reload_ || pending_slot_.has_value() || !melee_held || pressed("ads")) {
-        inspect_start_ = -1;
-    }
+    // port: app/site/next/js/OkAdunfX.js:540 (inspectHeld) and 948 (inspect edge) @91eb5be
+    inspect_ |= inspect_down;
     // port: openVaim 1.5.0 (crouchToggle) the toggle setting flips on each rising edge;
     // with it off the crouch key simply follows the held state.
     if (player.crouch_toggle) {
@@ -705,6 +695,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.movement.walk = pressed("walk");
     intent_.movement.crouch = pressed("crouch");
     intent_.fire = pressed("fire");
+    intent_.inspectHeld = pressed("inspect");
     intent_.glide = pressed("jump");
 }
 
@@ -731,7 +722,11 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         auto input = intent_;
-        input.meleeSwingCount = av::melee::swing_count(tracer_skins_[2]);
+        const auto& melee_skin = tracer_skins_[static_cast<std::size_t>(DrillWeaponSlot::melee)];
+        input.naruKami = av::melee::is_naru_kami(melee_skin);
+        input.kuronamiMelee = melee_skin == "kuronami";
+        input.meleeSwingCount = av::melee::swing_count(
+            melee_skin, round_.weapon_state().naru.form == av::melee::NaruForm::kunai);
         input.ability1 = std::exchange(ability_edge_[0], false);
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);
@@ -741,6 +736,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.movement.jump = std::exchange(jump_, false);
         input.reload = std::exchange(reload_, false);
         input.alternate = std::exchange(alternate_, false);
+        input.inspect = std::exchange(inspect_, false);
         intent_.zoom.reset();
         if (release_fire_) {
             release_fire_ = false;
@@ -875,10 +871,20 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
     if (weapon.id == "melee") {
         const auto& event = current.melee.tick > render_tick ? previous.melee : current.melee;
         if (event.tick >= 0) {
-            view.fire_tick = event.tick;
-            view.fire_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
-            view.melee_combo = event.combo;
-            view.melee_heavy = event.heavy;
+            if (event.inspect) {
+                view.inspect_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+                view.melee_transform = event.transform;
+                view.melee_from_kunai = event.from == av::melee::NaruForm::kunai;
+                view.melee_kunai = event.form == av::melee::NaruForm::kunai;
+            } else {
+                view.fire_tick = event.tick;
+                view.fire_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+                view.melee_combo = event.combo;
+                view.melee_heavy = event.heavy;
+                view.melee_kunai = event.form == av::melee::NaruForm::kunai;
+            }
+        } else {
+            view.melee_kunai = current.naru.form == av::melee::NaruForm::kunai;
         }
         return;
     }
@@ -941,10 +947,6 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     if (gun.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0,
             weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
-    }
-    // port: app/site/next/js/DXHU7cEs.js:5 (br, melee event age) @91eb5be
-    if (inspect_start_ >= 0) {
-        model.inspect_seconds = static_cast<float>(std::max(0.0, seconds - inspect_start_));
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(

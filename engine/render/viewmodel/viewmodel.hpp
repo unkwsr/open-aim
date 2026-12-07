@@ -25,6 +25,9 @@ struct ViewmodelInput {
     float fire_seconds{-1};
     unsigned melee_combo{};
     bool melee_heavy{};
+    bool melee_kunai{};
+    bool melee_transform{};
+    bool melee_from_kunai{};
     float fire_burst_span{}; // Time between the first and latest shot in the burst.
     float fire_interval_seconds{};
     unsigned fire_burst_index{};
