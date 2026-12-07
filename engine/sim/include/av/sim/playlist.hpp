@@ -3,6 +3,7 @@
 #include "av/sim/drill_history.hpp"
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <optional>
 #include <random>
 #include <string>
@@ -14,6 +15,11 @@ namespace av::sim {
 [[nodiscard]] inline double playlist_countdown_progress(double remaining_seconds)
 {
     return std::clamp(remaining_seconds / 5.0, 0.0, 1.0);
+}
+
+[[nodiscard]] inline std::string playlist_plural(int count, std::string_view word)
+{
+    return std::format("{} {}{}", count, word, count == 1 ? "" : "s");
 }
 
 struct PlaylistItem {

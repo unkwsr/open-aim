@@ -62,6 +62,8 @@ private:
     void launch_playlist_round();
     void advance_playlist();
     void update_playlist_results();
+    std::string playlist_drill_thumb(const av::sim::LobbyDrillEntry& entry);
+    static void ensure_playlist_elements_registered();
     void sync_lobby_launch_config();
     bool handle_lobby_action(const std::string& action, Rml::Element* element);
     bool handle_lobby_input(Rml::Element* element, bool commit_or_enter);
@@ -149,6 +151,8 @@ private:
     bool playlist_recorded_{};
     bool playlist_summary_{};
     bool playlist_auto_{};
+    bool playlist_card_hidden_{};
+    std::optional<double> playlist_prior_best_;
     std::vector<av::sim::PlaylistItem> playlist_queue_;
     std::vector<std::vector<std::optional<double>>> playlist_scores_;
     std::size_t playlist_index_{};

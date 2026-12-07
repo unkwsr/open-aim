@@ -70,6 +70,43 @@ public:
     }
 };
 
+class PlaylistDashedBorder : public Rml::Element {
+public:
+    explicit PlaylistDashedBorder(const Rml::String& tag) : Element(tag) {}
+
+    void OnRender() override
+    {
+        const float w = GetClientWidth();
+        const float h = GetClientHeight();
+        if (w < 2.0f || h < 2.0f) return;
+        const auto color = GetComputedValues().color().ToPremultiplied();
+        constexpr float dash = 6.0f;
+        constexpr float step = 10.0f;
+        constexpr float t = 1.0f;
+        Rml::Mesh mesh;
+        auto add_rect = [&](float x0, float y0, float x1, float y1) {
+            const int base = static_cast<int>(mesh.vertices.size());
+            mesh.vertices.push_back({{x0, y0}, color, {}});
+            mesh.vertices.push_back({{x1, y0}, color, {}});
+            mesh.vertices.push_back({{x1, y1}, color, {}});
+            mesh.vertices.push_back({{x0, y1}, color, {}});
+            mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+        };
+        for (float x = 0.0f; x < w; x += step) {
+            const float x1 = std::min(w, x + dash);
+            add_rect(x, 0.0f, x1, t);
+            add_rect(x, h - t, x1, h);
+        }
+        for (float y = 0.0f; y < h; y += step) {
+            const float y1 = std::min(h, y + dash);
+            add_rect(0.0f, y, t, y1);
+            add_rect(w - t, y, w, y1);
+        }
+        auto geometry = GetRenderManager()->MakeGeometry(std::move(mesh));
+        geometry.Render(GetAbsoluteOffset());
+    }
+};
+
 std::string html_escape(std::string_view text)
 {
     std::string out;
@@ -506,6 +543,35 @@ bool PlayerScreens::handle_playlist_action(const std::string& action, Rml::Eleme
     return true;
 }
 
+void PlayerScreens::ensure_playlist_elements_registered()
+{
+    static bool registered = [] {
+        static Rml::ElementInstancerGeneric<PlaylistArc> arc_instancer;
+        static Rml::ElementInstancerGeneric<PlaylistDashedBorder> dashed_instancer;
+        Rml::Factory::RegisterElementInstancer("playlistarc", &arc_instancer);
+        Rml::Factory::RegisterElementInstancer("playlistdashed", &dashed_instancer);
+        return true;
+    }();
+    (void)registered;
+}
+
+std::string PlayerScreens::playlist_drill_thumb(const av::sim::LobbyDrillEntry& entry)
+{
+    const av::sim::DrillFile* loaded = load_cached_drill(lobby_scene_cache_, data_, entry);
+    if (!loaded) return {};
+    av::sim::DrillFile tweaked_file = *loaded;
+    av::sim::DrillTweaks tweaks;
+    av::sim::AimRushPick rush;
+    if (const auto tit = lobby_tweaks_.find(entry.code); tit != lobby_tweaks_.end()) tweaks = tit->second;
+    if (const auto ait = lobby_aim_rush_.find(entry.code); ait != lobby_aim_rush_.end()) rush = ait->second;
+    if (av::sim::is_aim_rush_card(entry.code)) av::sim::apply_aim_rush_picks(tweaked_file, rush);
+    av::sim::apply_drill_tweaks(tweaked_file, tweaks);
+    const av::sim::DrillPlan plan = av::sim::build_drill_plan(tweaked_file.doc);
+    const std::string suffix = std::format("{}_t{}_{}_r{}_{}",
+        entry.code, tweaks.seconds, tweaks.heads ? 1 : 0, rush.bots, rush.mirror ? 1 : 0);
+    return ensure_drill_plan_png(lobby_cache_dir(), data_, plan, suffix, false);
+}
+
 void PlayerScreens::launch_playlist_round()
 {
     const auto& code = playlist_queue_[playlist_index_].code;
@@ -519,6 +585,7 @@ void PlayerScreens::launch_playlist_round()
     lobby_groups_ = av::sim::build_lobby_groups(lobby_entries_, lobby_picks_.ver, lobby_picks_.at);
     sync_lobby_launch_config();
     playlist_recorded_ = false;
+    playlist_card_hidden_ = false;
     action_ = MenuAction::start;
 }
 
@@ -581,38 +648,125 @@ void PlayerScreens::advance_playlist()
 void PlayerScreens::update_playlist_results()
 {
     if (!playlist_running_ || screen_ != Screen::results) return;
+    ensure_playlist_elements_registered();
     if (!playlist_recorded_) {
-        static Rml::ElementInstancerGeneric<PlaylistArc> arc_instancer;
-        Rml::Factory::RegisterElementInstancer("playlistarc", &arc_instancer);
         const auto& result = menus_.result_;
         const auto it = lobby_by_code_.find(playlist_queue_[playlist_index_].code);
         const bool timed = it != lobby_by_code_.end() && it->second.timeBased;
+        playlist_prior_best_ = av::sim::playlist_best(
+            playlist_drill_runs_, {playlist_queue_[playlist_index_].code}, timed);
         playlist_scores_[playlist_index_].push_back(timed
             ? (result.end_reason == "cleared" ? std::optional(result.seconds) : std::nullopt)
             : result.score);
         playlist_recorded_ = true;
+        playlist_card_hidden_ = false;
         playlist_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     }
     const double seconds = Menus::lobby_capture_view() == "playlist-result" ? 2.5 :
         std::chrono::duration<double>(playlist_deadline_ - std::chrono::steady_clock::now()).count();
     const auto remaining = std::max(0, static_cast<int>(std::ceil(seconds)));
     const double progress = playlist_auto_ ? av::sim::playlist_countdown_progress(seconds) : 1.0;
-    const auto& current = playlist_queue_[playlist_index_];
-    const bool again = playlist_round_ + 1 < current.rounds;
-    const bool done = !again && playlist_index_ + 1 >= playlist_queue_.size();
-    const auto& next = again ? current : done ? current : playlist_queue_[playlist_index_ + 1];
-    const auto it = lobby_by_code_.find(next.code);
-    const std::string label = done ? "Results" : it == lobby_by_code_.end() ? next.code : it->second.name;
-    const auto score = playlist_scores_[playlist_index_].back();
-    set_text(document_, "playlist-result", std::format(
-        "<div class='playlist-result es-raised es-line'><span>Score: {}</span><span>Next: {}</span>"
-        "<div class='playlist-ring-wrap'><button action='pl-next' class='playlist-ring es-primary'>{}</button>"
-        "<playlistarc class='playlist-arc es-playlist-track'></playlistarc>"
-        "<playlistarc class='playlist-arc es-red' progress='{:.6f}'></playlistarc></div>"
-        "<button action='pl-stop' class='es-control'>Stop playlist</button></div>",
-        score ? std::format("{:.2f}", *score) : std::string("-"), markup(label),
-        playlist_auto_ ? std::to_string(remaining) : "Go now", progress));
-    document_->GetElementById("playlist-result")->SetClass("hidden", false);
+
+    auto* result_el = document_->GetElementById("playlist-result");
+    if (!playlist_card_hidden_) {
+        auto* arc_el = document_->GetElementById("pl-arc-fill");
+        auto* num_el = document_->GetElementById("pl-ring-num");
+        const std::string ring_text = playlist_auto_ ? std::to_string(remaining) : std::string("Go");
+        if (arc_el && num_el) {
+            arc_el->SetAttribute("progress", std::format("{:.6f}", progress));
+            num_el->SetInnerRML(ring_text);
+        } else {
+            const auto& current = playlist_queue_[playlist_index_];
+            const auto cur_it = lobby_by_code_.find(current.code);
+            const bool cur_timed = cur_it != lobby_by_code_.end() && cur_it->second.timeBased;
+            const std::string cur_name = cur_it == lobby_by_code_.end() ? current.code : cur_it->second.name;
+            const auto score = playlist_scores_[playlist_index_].back();
+            const std::string score_text = score
+                ? (cur_timed ? std::format("{:.2f}s", *score) : format_score(*score, false))
+                : std::string("-");
+
+            std::string pb_html;
+            if (score) {
+                if (!playlist_prior_best_) {
+                    pb_html = "<div class='pl-card-pb'>first score</div>";
+                } else if (cur_timed ? (*score < *playlist_prior_best_) : (*score > *playlist_prior_best_)) {
+                    const double delta = cur_timed ? (*playlist_prior_best_ - *score) : (*score - *playlist_prior_best_);
+                    const std::string delta_str = cur_timed
+                        ? std::format("-{:.2f}s", delta)
+                        : std::format("+{}", format_score(delta, false));
+                    pb_html = std::format("<div class='pl-card-pb'>new best {}</div>", delta_str);
+                }
+            }
+
+            std::string segs_html;
+            for (std::size_t i = 0; i < playlist_queue_.size(); ++i) {
+                if (i < playlist_index_) {
+                    segs_html += "<div class='pl-seg pl-seg-done'></div>";
+                } else if (i == playlist_index_) {
+                    const double frac = std::clamp(
+                        static_cast<double>(playlist_round_ + 1) / std::max(1, playlist_queue_[i].rounds),
+                        0.0, 1.0);
+                    segs_html += std::format(
+                        "<div class='pl-seg pl-seg-cur'><div class='pl-seg-fill' style='width: {:.1f}%;'></div></div>",
+                        frac * 100.0);
+                } else {
+                    segs_html += "<div class='pl-seg'></div>";
+                }
+            }
+
+            const bool again = playlist_round_ + 1 < current.rounds;
+            const bool done = !again && playlist_index_ + 1 >= playlist_queue_.size();
+            const auto& next = again ? current : done ? current : playlist_queue_[playlist_index_ + 1];
+            const auto next_it = lobby_by_code_.find(next.code);
+            const std::string next_name = done ? std::string("Results")
+                : (next_it == lobby_by_code_.end() ? next.code : next_it->second.name);
+            const std::string left_kicker = current.rounds > 1
+                ? std::format("Finished · round {} of {}", playlist_round_ + 1, current.rounds)
+                : std::string("Finished");
+
+            std::string right_html;
+            if (done) {
+                right_html = "<div class='pl-card-kicker'>Next</div><h2 class='pl-card-title'>Results</h2>";
+            } else {
+                const std::string next_kicker = again
+                    ? std::format("Again · round {} of {}", playlist_round_ + 2, current.rounds)
+                    : std::format("Next · {} of {}", playlist_index_ + 2, playlist_queue_.size());
+                const std::string next_thumb = next_it != lobby_by_code_.end()
+                    ? playlist_drill_thumb(next_it->second)
+                    : std::string{};
+                const std::string thumb_html = next_thumb.empty()
+                    ? "<div class='pl-card-th-box'></div>"
+                    : std::format("<div class='pl-card-th-box'><img class='pl-card-th' src='/{}'/></div>", next_thumb);
+                right_html = std::format(
+                    "<div class='pl-card-kicker'>{}</div><h2 class='pl-card-title'>{}</h2>{}",
+                    next_kicker, markup(next_name), thumb_html);
+            }
+
+            set_text(document_, "playlist-result", std::format(
+                "<div class='pl-card'>"
+                "<button action='pl-hide' class='pl-card-hide'><span>\u00d7</span></button>"
+                "<div class='pl-card-seg'>{}</div>"
+                "<div class='pl-card-in'>"
+                "<div class='pl-card-left'><div class='pl-card-kicker'>{}</div><h2 class='pl-card-title'>{}</h2>"
+                "<div class='pl-card-sc'>{}</div>{}</div>"
+                "<div class='playlist-ring-wrap'>"
+                "<playlistarc class='playlist-arc es-playlist-track' progress='1.0'></playlistarc>"
+                "<playlistarc id='pl-arc-fill' class='playlist-arc es-red' progress='{:.6f}'></playlistarc>"
+                "<button action='pl-next' class='playlist-ring'><span id='pl-ring-num'>{}</span></button>"
+                "</div>"
+                "<div class='pl-card-nx'>{}</div>"
+                "</div>"
+                "<div class='pl-card-ft'>"
+                "<button action='pl-next' class='pl-card-ft-btn'><span class='pl-kbd'>Space</span><span>go now</span></button>"
+                "<button action='retry' class='pl-card-ft-btn'><span class='pl-kbd'>R</span><span>retry</span></button>"
+                "<button action='pl-stop' class='pl-card-ft-btn'><span class='pl-kbd'>Esc</span><span>stop playlist</span></button>"
+                "</div>"
+                "</div>",
+                segs_html, left_kicker, markup(cur_name), score_text, pb_html,
+                progress, ring_text, right_html));
+        }
+        if (result_el) result_el->SetClass("hidden", false);
+    }
     if (playlist_auto_ && remaining == 0) advance_playlist();
 }
 
@@ -647,7 +801,13 @@ bool PlayerScreens::handle_playlist_input(Rml::Element* element, bool commit)
 void PlayerScreens::handle_playlist_drag(Rml::Event& event)
 {
     if (event.GetId() == Rml::EventId::Dragstart) {
-        playlist_drag_index_ = event.GetTargetElement()->GetAttribute<int>("data-pl-index", -1);
+        playlist_drag_index_ = -1;
+        for (auto* el = event.GetTargetElement(); el; el = el->GetParentNode()) {
+            if (el->HasAttribute("data-pl-index")) {
+                playlist_drag_index_ = el->GetAttribute<int>("data-pl-index", -1);
+                break;
+            }
+        }
         return;
     }
     if (event.GetId() != Rml::EventId::Dragend || playlist_drag_index_ < 0) return;

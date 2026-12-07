@@ -2,7 +2,7 @@
 
 #include "av/sim/playlist.hpp"
 
-TEST_CASE("Playlist countdown arc progress")
+TEST_CASE("Playlist countdown arc progress and plural labels")
 {
     CHECK(av::sim::playlist_countdown_progress(6.0) == 1.0);
     CHECK(av::sim::playlist_countdown_progress(5.0) == 1.0);
@@ -10,6 +10,12 @@ TEST_CASE("Playlist countdown arc progress")
     CHECK(av::sim::playlist_countdown_progress(1.0) == 0.2);
     CHECK(av::sim::playlist_countdown_progress(0.0) == 0.0);
     CHECK(av::sim::playlist_countdown_progress(-1.0) == 0.0);
+
+    CHECK(av::sim::playlist_plural(0, "round") == "0 rounds");
+    CHECK(av::sim::playlist_plural(1, "round") == "1 round");
+    CHECK(av::sim::playlist_plural(2, "round") == "2 rounds");
+    CHECK(av::sim::playlist_plural(1, "drill") == "1 drill");
+    CHECK(av::sim::playlist_plural(2, "drill") == "2 drills");
 }
 
 #include <filesystem>

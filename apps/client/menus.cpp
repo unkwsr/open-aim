@@ -247,6 +247,14 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     if (capture_duel_summary_fixture) {
         duel_summary_ = duel_summary_fixture();
     }
+    if (lobby_capture_view_mode == "playlist-result") {
+        result_.seconds = 42.3;
+        result_.score = 1850.0;
+        result_.hit_rate = 0.64;
+        result_.kills = 18;
+        result_.end_reason = "cleared";
+        result_.rank = 4;
+    }
     if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
             return settings_.duel_weapon == "random-" + tier.first ||
                    std::ranges::find(tier.second, settings_.duel_weapon) != tier.second.end();
