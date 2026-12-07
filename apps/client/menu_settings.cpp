@@ -175,6 +175,13 @@ void Menus::settings_page(double fov, bool reflex_available)
             changed |= ImGui::Checkbox("Map culling", &settings_.map_culling);
             changed |= ImGui::Checkbox("Bot ragdoll", &settings_.bot_ragdoll);
             changed |= ImGui::Checkbox("Smooth aim", &settings_.smooth_aim);
+            int performance_counter = std::clamp(settings_.performance_counter, 0, 2);
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Performance counter", &performance_counter,
+                             "Off\0On\0On + details\0")) {
+                settings_.performance_counter = performance_counter;
+                changed = true;
+            }
             constexpr std::array filtering_values{1, 2, 4, 8, 16};
             int filtering = int(std::find(filtering_values.begin(), filtering_values.end(),
                                           settings_.anisotropic_filtering) - filtering_values.begin());
