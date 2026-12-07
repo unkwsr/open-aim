@@ -51,7 +51,7 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S30 | Angle aids route planner and minimap order | planner on sync (S30a, 5c0145d); S30b wiring and S30c time slicing and cache merged (5a2f3d6) |
 | S32 | Route test time back under 300 s, one planner advance per frame | merged into sync (2637a77) |
 | S33 | Naru Kami kunai form switch | merged into sync (4835df7) |
-| S35 | Naru Kami water blade effects and sounds | queued, both Hydrogen accounts at quota until about 03:25 |
+| S35 | Naru Kami water blade effects and sounds | Hydrogen running (Agy Ryan, relaunched after quota reset) |
 | S34 | Duel ability state wire, research note only | note on sync (b708b04, docs/S34_DUEL_ABILITY_WIRE.md); AV13 change waits on Ryan |
 | S31 | Playlists layout 1:1 on port/s12 (rows, plural labels, between rounds card and ring) | done; S12 with S28 and S31 merged into sync (7eca679) |
 
