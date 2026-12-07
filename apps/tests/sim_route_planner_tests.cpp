@@ -389,3 +389,117 @@ TEST_CASE("Route planner beam search plans two shipped drills completely")
         }
     }
 }
+
+TEST_CASE("Route session advances on in-order kill and replans on out-of-order kill")
+{
+    std::vector<Triangle> pawnTris;
+    std::vector<ProjectileTriangle> projTris;
+    auto addWall = [&](float x0, float x1, float z0, float z1, float y0, float y1) {
+        std::vector<Triangle> box;
+        add_quad(box, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0});
+        add_quad(box, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1});
+        add_quad(box, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0});
+        add_quad(box, {x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1});
+        for (const auto& t : box) {
+            pawnTris.push_back(t);
+            projTris.push_back({t, ShotSurface::concrete, false});
+        }
+    };
+    add_floor(pawnTris, -8.f, 8.f, -14.f, 4.f, 0.f);
+    // Wall blocks sp-hidden until walking past x=2.
+    addWall(-8.f, 2.f, -5.2f, -4.8f, 0.f, 3.f);
+
+    const CollisionWorld collision(pawnTris);
+    const ProjectileWorld projectiles(projTris);
+    const test::DrillResources res;
+
+    SceneDoc doc;
+    doc.rules.weapon = "vandal";
+    doc.playerSpawn.position = {0.0, 0.0, 2.0};
+    SceneActor actor;
+    actor.id = "bot";
+    actor.body.shape = BodyShape::humanoid;
+    actor.body.weapon = "vandal";
+    doc.actors.push_back(actor);
+
+    doc.spawners = {
+        {"sp-1", SpawnerKind::fixed, "bot", {3.5, 0.0, -3.0}, {}},
+        {"sp-2", SpawnerKind::fixed, "bot", {-3.5, 0.0, -3.0}, {}},
+        {"sp-3", SpawnerKind::fixed, "bot", {-4.0, 0.0, -10.0}, {}},
+    };
+
+    auto planner = RoutePlanner::create(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons);
+    REQUIRE(planner.has_value());
+
+    RouteSession session(*planner);
+    session.advance();
+    const auto* initial = session.current_plan();
+    REQUIRE(initial != nullptr);
+    REQUIRE(initial->steps.size() == 3);
+    const std::string firstId = initial->steps[0].spawnerId;
+    const std::string secondId = initial->steps[1].spawnerId;
+    const std::string thirdId = initial->steps[2].spawnerId;
+
+    std::vector<RouteBotSnapshot> actors;
+    for (int i = 0; i < 3; ++i) {
+        const auto& t = planner->targets()[i];
+        actors.push_back({static_cast<std::uint32_t>(i + 1), t.spawnerId, t.head, {}, true, true});
+    }
+    const Vec3 playerPos{0.0, 0.0, 2.0};
+    const Vec3 eye{0.0, 1.75, 2.0};
+    const Vec3 aimDir{0.0, 0.0, -1.0};
+
+    // Frame 1 at t=0: all alive, no replan.
+    auto out = session.update(0.0, playerPos, eye, aimDir, actors, projectiles);
+    CHECK(out.ready);
+    CHECK(out.total == 3);
+    CHECK(out.left == 3);
+    CHECK(out.nextOrder == 1);
+    REQUIRE(out.aim.has_value());
+    CHECK(session.replan_count() == 0);
+
+    // Kill first target in-order at t=1.0 -> advances to order 2 without replanning.
+    for (auto& a : actors) {
+        if (a.spawnerId == firstId) {
+            a.alive = false;
+        }
+    }
+    out = session.update(1.0, playerPos, eye, aimDir, actors, projectiles);
+    CHECK(out.left == 2);
+    CHECK(out.nextOrder == 2);
+    CHECK(session.replan_count() == 0);
+    CHECK(session.number_of(secondId) == 2);
+    CHECK(session.number_of(thirdId) == 3);
+
+    // Now test out-of-order kill on a fresh session: kill thirdId first at t=1.0.
+    RouteSession oooSession(*planner);
+    oooSession.advance();
+    std::vector<RouteBotSnapshot> oooActors;
+    for (int i = 0; i < 3; ++i) {
+        const auto& t = planner->targets()[i];
+        oooActors.push_back(
+            {static_cast<std::uint32_t>(i + 1), t.spawnerId, t.head, {}, true, true});
+    }
+    (void)oooSession.update(0.0, playerPos, eye, aimDir, oooActors, projectiles);
+    for (auto& a : oooActors) {
+        if (a.spawnerId == thirdId) {
+            a.alive = false;
+        }
+    }
+    auto oooOut = oooSession.update(1.0, playerPos, eye, aimDir, oooActors, projectiles);
+    CHECK(oooSession.replan_count() == 1);
+    CHECK(oooOut.left == 2);
+    CHECK(oooOut.nextOrder == 2);
+    REQUIRE(oooSession.current_plan() != nullptr);
+    CHECK(oooSession.current_plan()->steps.size() == 2);
+
+    // Killing another out-of-order bot within Hy (0.5s) respects cooldown until t >= 1.5.
+    for (auto& a : oooActors) {
+        if (a.spawnerId == secondId) {
+            a.alive = false;
+        }
+    }
+    (void)oooSession.update(1.2, playerPos, eye, aimDir, oooActors, projectiles);
+    CHECK(oooSession.replan_count() == 1);
+}

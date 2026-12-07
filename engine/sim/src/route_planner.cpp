@@ -63,6 +63,10 @@ constexpr double kFlickDegPerSec = 450.0;  // Ti
 constexpr double kHiddenPenalty = 3.0;     // jv
 constexpr double kRadToDeg = 180.0 / std::numbers::pi; // ry
 
+// Replanning throttle intervals from Vy(...) (OkAdunfX.js:841, offset 36100) at 91eb5be.
+constexpr double kReplanCheckInterval = 0.1;  // By
+constexpr double kReplanCooldown = 0.5;       // Hy
+
 int js_round(double v)
 {
     return static_cast<int>(std::floor(v + 0.5));
@@ -1227,6 +1231,212 @@ RoutePlan RoutePlanner::plan(
         plan.numbers[t->spawnerId] = orderNum;
     }
     return plan;
+}
+
+RouteSession::RouteSession(
+    RoutePlanner planner, std::optional<std::unordered_set<std::string>> allowedSpawners)
+    : planner_(std::move(planner)),
+      allowed_(std::move(allowedSpawners))
+{
+}
+
+void RouteSession::advance()
+{
+    if (!needInitialPlan_) {
+        return;
+    }
+    needInitialPlan_ = false;
+    plan_ = planner_.plan(allowed_);
+    apply_plan(*plan_, 0);
+    pendingInitialKillCheck_ = !killed_set().empty();
+}
+
+int RouteSession::number_of(std::string_view spawnerId) const
+{
+    const auto it = numbers_.find(std::string(spawnerId));
+    return it != numbers_.end() ? it->second : 0;
+}
+
+std::unordered_set<std::string> RouteSession::killed_set() const
+{
+    std::unordered_set<std::string> out;
+    for (const auto& id : seen_) {
+        if (!live_.contains(id) && numbers_.contains(id)) {
+            out.insert(id);
+        }
+    }
+    return out;
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (Vy.b, offsets 36500..36700) at 91eb5be.
+void RouteSession::apply_plan(const RoutePlan& nextPlan, int killedOffset)
+{
+    plan_ = nextPlan;
+    for (const auto& step : nextPlan.steps) {
+        numbers_[step.spawnerId] = killedOffset + step.order;
+    }
+    const auto killed = killed_set();
+    orderQueue_.clear();
+    orderQueue_.reserve(nextPlan.steps.size());
+    for (const auto& step : nextPlan.steps) {
+        if (!killed.contains(step.spawnerId)) {
+            orderQueue_.push_back(step.spawnerId);
+        }
+    }
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (Vy.E, offsets 36950..37550) at 91eb5be.
+void RouteSession::check_replan(
+    double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
+    std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles)
+{
+    if (seconds < lastCheckSeconds_) {
+        lastCheckSeconds_ = -std::numeric_limits<double>::infinity();
+    }
+    if (seconds < lastReplanSeconds_) {
+        lastReplanSeconds_ = -std::numeric_limits<double>::infinity();
+    }
+    if (seconds - lastCheckSeconds_ < kReplanCheckInterval
+        || seconds - lastReplanSeconds_ < kReplanCooldown) {
+        return;
+    }
+    lastCheckSeconds_ = seconds;
+
+    const auto killed = killed_set();
+    std::vector<std::string> remaining;
+    std::vector<std::size_t> killedPositions;
+    for (std::size_t idx = 0; idx < orderQueue_.size(); ++idx) {
+        const auto& id = orderQueue_[idx];
+        if (killed.contains(id)) {
+            killedPositions.push_back(idx);
+        } else {
+            remaining.push_back(id);
+        }
+    }
+    const bool outOfOrderKill = std::ranges::any_of(killedPositions, [&](std::size_t idx) {
+        return idx >= killedPositions.size();
+    });
+
+    std::vector<std::string> visibleSpawners;
+    for (const auto& actor : actors) {
+        if (!actor.alive || !actor.visible || !numbers_.contains(actor.spawnerId)) {
+            continue;
+        }
+        bool vis = false;
+        if (!actor.sightPoints.empty()) {
+            vis = std::ranges::any_of(actor.sightPoints, [&](const Vec3& pt) {
+                return projectiles.sight_clear(eye, pt, kSightMargin);
+            });
+        } else {
+            vis = projectiles.sight_clear(eye, actor.head, kSightMargin);
+        }
+        if (vis) {
+            visibleSpawners.push_back(actor.spawnerId);
+        }
+    }
+
+    const std::size_t frontCount = std::min(visibleSpawners.size(), remaining.size());
+    std::unordered_set<std::string_view> frontSet;
+    for (std::size_t idx = 0; idx < frontCount; ++idx) {
+        frontSet.insert(remaining[idx]);
+    }
+    const bool visibleOutOfOrder = std::ranges::any_of(visibleSpawners, [&](const std::string& id) {
+        return !frontSet.contains(id);
+    });
+
+    if (!outOfOrderKill && !visibleOutOfOrder && !pendingInitialKillCheck_) {
+        return;
+    }
+    pendingInitialKillCheck_ = false;
+
+    std::vector<std::string> sortedVis = visibleSpawners;
+    std::sort(sortedVis.begin(), sortedVis.end());
+    std::string signature;
+    for (std::size_t idx = 0; idx < remaining.size(); ++idx) {
+        if (idx > 0) {
+            signature += ',';
+        }
+        signature += remaining[idx];
+    }
+    signature += '|';
+    for (std::size_t idx = 0; idx < sortedVis.size(); ++idx) {
+        if (idx > 0) {
+            signature += ',';
+        }
+        signature += sortedVis[idx];
+    }
+    if (signature == lastSignature_) {
+        return;
+    }
+    lastSignature_ = std::move(signature);
+    lastReplanSeconds_ = seconds;
+
+    const double aimLen = std::hypot(aimDir.x, aimDir.y, aimDir.z);
+    const Vec3 unitAim = aimLen > 1e-6
+        ? Vec3{aimDir.x / aimLen, aimDir.y / aimLen, aimDir.z / aimLen}
+        : Vec3{0.0, 0.0, -1.0};
+    RouteResume resume;
+    resume.position = playerPos;
+    resume.alive.insert(remaining.begin(), remaining.end());
+    resume.aim = unitAim;
+
+    const RoutePlan nextPlan = planner_.plan(allowed_, resume);
+    apply_plan(nextPlan, static_cast<int>(killed.size()));
+    replanCount_ += 1;
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (Vy.write, offsets 38300..39500) at 91eb5be.
+RouteSessionOutput RouteSession::update(
+    double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
+    std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles)
+{
+    live_.clear();
+    for (const auto& actor : actors) {
+        if (actor.alive && actor.visible) {
+            live_.insert(actor.spawnerId);
+            seen_.insert(actor.spawnerId);
+        }
+    }
+    if (needInitialPlan_) {
+        advance();
+    }
+
+    RouteSessionOutput out;
+    out.ready = plan_.has_value();
+    out.total = static_cast<int>(numbers_.size());
+    for (const auto& actor : actors) {
+        if (actor.alive && actor.visible && numbers_.contains(actor.spawnerId)) {
+            out.left += 1;
+        }
+    }
+    if (!plan_) {
+        return out;
+    }
+
+    check_replan(seconds, playerPos, eye, aimDir, actors, projectiles);
+    out.total = static_cast<int>(numbers_.size());
+
+    const RouteBotSnapshot* nextBot = nullptr;
+    int minOrder = 0;
+    for (const auto& actor : actors) {
+        if (!actor.alive || !actor.visible) {
+            continue;
+        }
+        const int order = number_of(actor.spawnerId);
+        if (order <= 0) {
+            continue;
+        }
+        if (minOrder == 0 || order < minOrder) {
+            minOrder = order;
+            nextBot = &actor;
+        }
+    }
+    out.nextOrder = minOrder;
+    if (nextBot) {
+        out.nextActorId = nextBot->id;
+        out.aim = route_aim_delta(eye, aimDir, nextBot->head);
+    }
+    return out;
 }
 
 } // namespace av::sim

@@ -127,6 +127,24 @@ struct AimDelta {
 // (Py + distH at OkAdunfX.js:841, offsets 35628..35800 and 37737..37765 at 91eb5be).
 [[nodiscard]] AimDelta route_aim_delta(Vec3 eye, Vec3 aimDir, Vec3 headPos);
 
+struct RouteBotSnapshot {
+    std::uint32_t id = 0;
+    std::string spawnerId;
+    Vec3 head{};
+    std::vector<Vec3> sightPoints;
+    bool alive = true;
+    bool visible = true;
+};
+
+struct RouteSessionOutput {
+    bool ready = false;
+    int nextOrder = 0;
+    std::optional<std::uint32_t> nextActorId;
+    std::optional<AimDelta> aim;
+    int total = 0;
+    int left = 0;
+};
+
 // Converts map ropes into bidirectional graph links (ly(...) at OkAdunfX.js:841, 22605..23011).
 [[nodiscard]] std::vector<RouteLink> build_rope_links(std::span<const MapRope> ropes);
 
@@ -195,6 +213,50 @@ private:
     int seenNodes_ = 0;
     int sightRays_ = 0;
     int regionScans_ = 0;
+};
+
+// Live route tracking and kill/visibility replanning ported from Vy(...)
+// (app/site/next/js/OkAdunfX.js:841, char offsets 36124..39500 at 91eb5be).
+class RouteSession {
+public:
+    RouteSession(
+        RoutePlanner planner,
+        std::optional<std::unordered_set<std::string>> allowedSpawners = std::nullopt);
+
+    void advance();
+
+    [[nodiscard]] RouteSessionOutput update(
+        double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
+        std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles);
+
+    [[nodiscard]] int number_of(std::string_view spawnerId) const;
+    [[nodiscard]] const RoutePlan* current_plan() const noexcept
+    {
+        return plan_ ? &*plan_ : nullptr;
+    }
+    [[nodiscard]] int replan_count() const noexcept { return replanCount_; }
+    [[nodiscard]] const RoutePlanner& planner() const noexcept { return planner_; }
+
+private:
+    std::unordered_set<std::string> killed_set() const;
+    void apply_plan(const RoutePlan& nextPlan, int killedOffset);
+    void check_replan(
+        double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
+        std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles);
+
+    RoutePlanner planner_;
+    std::optional<std::unordered_set<std::string>> allowed_;
+    std::optional<RoutePlan> plan_;
+    std::unordered_map<std::string, int> numbers_;
+    std::vector<std::string> orderQueue_;
+    std::unordered_set<std::string> seen_;
+    std::unordered_set<std::string> live_;
+    double lastCheckSeconds_ = -std::numeric_limits<double>::infinity();
+    double lastReplanSeconds_ = -std::numeric_limits<double>::infinity();
+    std::string lastSignature_;
+    bool pendingInitialKillCheck_ = false;
+    bool needInitialPlan_ = true;
+    int replanCount_ = 0;
 };
 
 } // namespace av::sim
