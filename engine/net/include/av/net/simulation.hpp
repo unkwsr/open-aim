@@ -3,8 +3,10 @@
 #include "av/net/rewind.hpp"
 #include "av/sim/hitscan.hpp"
 
-#include <memory>
+#include <filesystem>
 #include <functional>
+#include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace av::net {
@@ -58,6 +60,12 @@ using SimulationFactory = std::function<std::unique_ptr<RoomSimulation>(
 struct MapLoading {};
 struct NoPlayableScenes {};
 struct MapBusy {};
+struct RulesetMissing : std::runtime_error {
+    std::filesystem::path path;
+    explicit RulesetMissing(std::filesystem::path missingPath)
+        : std::runtime_error("Missing ruleset file: " + missingPath.string()),
+          path(std::move(missingPath)) {}
+};
 
 struct MovementMap {
     sim::CollisionWorld collision;

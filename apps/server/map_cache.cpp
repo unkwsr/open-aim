@@ -223,6 +223,8 @@ std::shared_ptr<const net::DuelSceneList> fetch_scenes(const std::string& base,
                 }
             }
         }
+    } catch (const net::RulesetMissing&) {
+        throw;
     } catch (const std::exception& error) {
         std::cerr << "Duel scene refresh failed for " << map << ": " << error.what() << '\n';
     }
@@ -243,21 +245,22 @@ std::shared_ptr<const net::DuelSceneList> fetch_duel_scenes(
 }
 
 MapCache::MapCache(fs::path root, bool fetch, std::size_t limit, bool draftDuels,
-                   std::string sceneUrl, fs::path scenesDir)
+                   std::string sceneUrl, fs::path scenesDir, fs::path rulesetsDir)
     : root_(std::move(root)), fetch_(fetch), limit_(limit), draftDuels_(draftDuels),
-      sceneUrl_(std::move(sceneUrl)), scenesDir_(std::move(scenesDir)) {}
+      sceneUrl_(std::move(sceneUrl)), scenesDir_(std::move(scenesDir)),
+      rulesetsDir_(std::move(rulesetsDir)) {}
 
 std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std::string_view mode)
 {
     const auto loaded = load(map);
     if (!loaded) return nullptr;
     if (mode == "pvp" || mode == "duel") {
-        if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>("data/rulesets");
+        if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>(rulesetsDir_);
         return net::make_pvp_simulation(loaded->movement, rules_, duelRules_);
     }
     if (mode != "duels" && !mode.starts_with("duels-")) return nullptr;
     try {
-        if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>("data/rulesets");
+        if (!duelRules_) duelRules_ = std::make_shared<net::DuelRules>(rulesetsDir_);
         std::string_view weapon = "vandal";
         std::uint16_t sceneLimit = duelRules_->sceneLimit;
         if (mode != "duels") {
@@ -283,6 +286,8 @@ std::unique_ptr<net::RoomSimulation> MapCache::create(std::string_view map, std:
             std::random_device{}(), weapon, map, [this](std::string_view next) {
                 return duel_map(next);
             }, sceneLimit);
+    } catch (const net::RulesetMissing&) {
+        throw;
     } catch (const std::exception& error) {
         std::cerr << "Duel room load failed: " << error.what() << '\n';
         return nullptr;
@@ -305,7 +310,9 @@ MapCache::Loaded* MapCache::load(std::string_view map, bool staging)
         if (loading_.wait_for(0s) == std::future_status::ready) {
             try {
                 maps_.emplace(loadingName_, loading_.get());
-            } catch (const std::exception& error) {
+            } catch (const net::RulesetMissing&) {
+        throw;
+    } catch (const std::exception& error) {
                 std::cerr << "Map load failed for " << loadingName_ << ": " << error.what() << '\n';
                 if (map == loadingName_) return nullptr;
             }
@@ -384,7 +391,9 @@ void MapCache::poll_scenes()
             if (const auto found = maps_.find(refreshingName_); found != maps_.end()) {
                 found->second.lists->publish(std::move(next));
             }
-        } catch (const std::exception& error) {
+        } catch (const net::RulesetMissing&) {
+        throw;
+    } catch (const std::exception& error) {
             std::cerr << "Duel scene refresh failed: " << error.what() << '\n';
         }
     }
