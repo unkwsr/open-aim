@@ -1,4 +1,5 @@
 #include "av/sim/hitscan.hpp"
+#include "av/sim/drill_round.hpp"
 #include "av/core/melee_motion.hpp"
 
 #include <doctest/doctest.h>
@@ -461,4 +462,151 @@ TEST_CASE("Tour de Force ADS transition completes in 0.1 s")
     update_weapon_zoom(state, tdf, 1);
     CHECK(state.adsAmount == doctest::Approx(1.0));
     CHECK(state.zoomMagnification == doctest::Approx(2.5));
+}
+
+TEST_CASE("Naru Kami form switch thresholds, committed guard, equip reset and swing counts")
+{
+    const auto& knife = rules().weapon("melee");
+    const auto& vandal = rules().weapon("vandal");
+    auto state = equip_weapon(knife);
+    CHECK(state.naru.form == av::melee::NaruForm::katana);
+    CHECK(av::melee::swing_count("naru-kami", state.naru.form == av::melee::NaruForm::kunai) == 4);
+
+    ShotRandom random(1);
+    WeaponInput input;
+    input.naruKami = true;
+    const auto step = [&](const WeaponDefinition& weapon = rules().weapon("melee")) {
+        (void)step_weapon(state, weapon, input, PlayerState{}, {}, random);
+    };
+
+    // Start inspect on tick 1; hold through 211 ticks (1.6484375 s < 1.65 s).
+    input.inspect = true;
+    input.inspectHeld = true;
+    step();
+    CHECK(state.melee.inspect);
+    CHECK_FALSE(state.melee.transform);
+    CHECK(state.naru.form == av::melee::NaruForm::katana);
+    const auto first_inspect_tick = state.melee.tick;
+    input.inspect = false;
+
+    for (int i = 0; i < 211; ++i) {
+        step();
+    }
+    CHECK((state.tick - first_inspect_tick) * tick_seconds < 1.65);
+    CHECK(state.naru.form == av::melee::NaruForm::katana);
+    CHECK_FALSE(state.melee.transform);
+
+    // Tick 212 (1.65625 s >= 1.65 s) commits one katana -> kunai transform.
+    step();
+    CHECK((state.tick - first_inspect_tick) * tick_seconds >= 1.65);
+    CHECK(state.melee.transform);
+    CHECK(state.melee.inspect);
+    CHECK(state.melee.from == av::melee::NaruForm::katana);
+    CHECK(state.melee.form == av::melee::NaruForm::kunai);
+    CHECK(state.naru.form == av::melee::NaruForm::kunai);
+    const auto first_transform_tick = state.melee.tick;
+
+    // Committed guard: continuing to hold past another 1.03 s without a new press stays kunai.
+    for (int i = 0; i < 200; ++i) {
+        step();
+    }
+    CHECK(state.naru.form == av::melee::NaruForm::kunai);
+    CHECK(state.melee.tick == first_transform_tick);
+
+    // Swing count in kunai form is 3 (0 -> 1 -> 2 -> 0).
+    input.inspectHeld = false;
+    input.fire = true;
+    step();
+    CHECK_FALSE(state.melee.inspect);
+    CHECK_FALSE(state.melee.transform);
+    CHECK(state.melee.form == av::melee::NaruForm::kunai);
+    CHECK(state.melee.combo == 0);
+    input.fire = false;
+    for (int swing = 1; swing <= 3; ++swing) {
+        for (int i = 0; i < 63; ++i) step();
+        input.fire = true;
+        step();
+        input.fire = false;
+        CHECK(state.melee.combo == swing % 3);
+    }
+
+    // Release and press inspect again in kunai form: 131 ticks (< 1.03 s) stays kunai, 132 commits.
+    for (int i = 0; i < 64; ++i) step();
+    input.inspect = true;
+    input.inspectHeld = true;
+    step();
+    CHECK(state.melee.inspect);
+    CHECK_FALSE(state.melee.transform);
+    const auto second_inspect_tick = state.melee.tick;
+    input.inspect = false;
+    for (int i = 0; i < 131; ++i) {
+        step();
+    }
+    CHECK((state.tick - second_inspect_tick) * tick_seconds < 1.03);
+    CHECK(state.naru.form == av::melee::NaruForm::kunai);
+    CHECK_FALSE(state.melee.transform);
+    step();
+    CHECK((state.tick - second_inspect_tick) * tick_seconds >= 1.03);
+    CHECK(state.melee.transform);
+    CHECK(state.melee.from == av::melee::NaruForm::kunai);
+    CHECK(state.melee.form == av::melee::NaruForm::katana);
+    CHECK(state.naru.form == av::melee::NaruForm::katana);
+
+    // Swing count in katana form is 4 (0 -> 1 -> 2 -> 3 -> 0).
+    input.inspectHeld = false;
+    for (int i = 0; i < 64; ++i) step();
+    input.fire = true;
+    step();
+    input.fire = false;
+    CHECK(state.melee.combo == 0);
+    for (int swing = 1; swing <= 4; ++swing) {
+        for (int i = 0; i < 63; ++i) step();
+        input.fire = true;
+        step();
+        input.fire = false;
+        CHECK(state.melee.combo == swing % 4);
+    }
+
+    // Reset on equip: transform back to kunai, switch to vandal and back to melee -> katana.
+    for (int i = 0; i < 64; ++i) step();
+    input.inspect = true;
+    input.inspectHeld = true;
+    step();
+    input.inspect = false;
+    for (int i = 0; i < 212; ++i) step();
+    REQUIRE(state.naru.form == av::melee::NaruForm::kunai);
+
+    input.inspectHeld = false;
+    step(vandal);
+    CHECK_FALSE(state.naru.was_melee);
+    step(knife);
+    CHECK(state.naru.was_melee);
+    CHECK(state.naru.form == av::melee::NaruForm::katana);
+
+    // DrillRound::equip also resets saved melee slot state to katana when melee equips.
+    DrillFile drill;
+    drill.doc.rules.weapon = "melee";
+    drill.doc.rules.duration = 60;
+    const auto rulesDir = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets";
+    const auto bodies = DrillBodies::load(rulesDir / "upstream-drills.json");
+    const auto movement = MovementRules::load(rulesDir / "upstream.json");
+    const CollisionWorld collision;
+    const ProjectileWorld projectiles;
+    DrillRound round(drill, rulesDir / "upstream-drills.json", bodies, movement, rules(),
+                     collision, projectiles);
+    DrillInput round_input;
+    round_input.naruKami = true;
+    round_input.inspect = true;
+    round_input.inspectHeld = true;
+    round.step(round_input);
+    round_input.inspect = false;
+    for (int i = 0; i < 212; ++i) round.step(round_input);
+    REQUIRE(round.weapon_state().naru.form == av::melee::NaruForm::kunai);
+
+    const auto saved_melee = round.weapon_state();
+    round.equip("vandal", equip_weapon(vandal), 0.0);
+    round.equip("melee", saved_melee, 0.0);
+    CHECK(round.weapon_state().naru.form == av::melee::NaruForm::katana);
+    CHECK_FALSE(round.weapon_state().melee.inspect);
+    CHECK_FALSE(round.weapon_state().melee.transform);
 }

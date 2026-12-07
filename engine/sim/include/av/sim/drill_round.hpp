@@ -215,6 +215,10 @@ struct DrillInput {
     bool fire = false;
     bool reload = false;
     bool alternate = false;
+    bool inspect = false;
+    bool inspectHeld = false;
+    bool naruKami = false;
+    bool kuronamiMelee = false;
     std::optional<int> zoom;
     // M8 ability actions. Presses are edges; glide is the held jump button.
     bool ability1 = false; // C
