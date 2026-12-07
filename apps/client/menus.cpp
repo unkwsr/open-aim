@@ -224,7 +224,7 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
              PlayerSettings settings, Screen initial, int initial_tab, bool use_rml,
              std::optional<std::string> movement_ruleset)
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
-      default_settings_(settings_),
+      default_settings_(settings_), startup_settings_(settings_),
       session_movement_ruleset_(std::move(movement_ruleset)),
       ui_prefs_path_(ui_preferences_path(path_)),
       ui_prefs_(load_ui_preferences(ui_prefs_path_)), screen_(initial),

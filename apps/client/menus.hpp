@@ -192,6 +192,7 @@ private:
     std::filesystem::path ui_prefs_path_;
     PlayerSettings settings_;
     PlayerSettings default_settings_;
+    PlayerSettings startup_settings_;
     std::optional<std::string> session_movement_ruleset_;
     UiPreferences ui_prefs_;
     Screen screen_;

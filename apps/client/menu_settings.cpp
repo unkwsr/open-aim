@@ -149,7 +149,34 @@ void Menus::settings_page(double fov, bool reflex_available)
             if (ImGui::Checkbox("RmlUi menus", &use_rml_)) {
                 save_menu_backend();
             }
-            ImGui::TextDisabled("Display and pipeline changes require restart.");
+            if (video_restart_pending(startup_settings_, settings_)) {
+                ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.25f, 1.0f),
+                                   "Restart required to apply display or pipeline changes.");
+            } else {
+                ImGui::TextDisabled(
+                    "Display mode, Monitor, FPS cap, Reflex, and Pipeline changes require restart.");
+            }
+            const auto active_preset = effective_graphics_preset(settings_);
+            int preset_idx = active_preset == GraphicsPreset::compat ? 0
+                : active_preset == GraphicsPreset::performance ? 1
+                : active_preset == GraphicsPreset::balanced ? 2
+                : active_preset == GraphicsPreset::quality ? 3 : 4;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Graphics preset", &preset_idx,
+                             "Compatibility\0Performance\0Balanced\0Quality\0Custom\0") &&
+                preset_idx >= 0 && preset_idx <= 3) {
+                constexpr std::array presets{GraphicsPreset::compat, GraphicsPreset::performance,
+                                             GraphicsPreset::balanced, GraphicsPreset::quality};
+                apply_graphics_preset(settings_, presets[preset_idx]);
+                changed = true;
+            }
+            int ui_mode = settings_.interface_mode == InterfaceMode::performance ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Interface", &ui_mode, "Enhanced\0Performance\0")) {
+                settings_.interface_mode = ui_mode == 1 ? InterfaceMode::performance
+                                                        : InterfaceMode::enhanced;
+                changed = true;
+            }
             int display = !settings_.borderless;
             ImGui::SetNextItemWidth(260);
             if (ImGui::Combo("Display mode", &display, "Borderless\0Windowed\0")) {

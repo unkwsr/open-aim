@@ -335,6 +335,8 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
         CHECK_FALSE(migrated.sun_shadows);
         CHECK(migrated.bot_ragdoll);
         CHECK_FALSE(migrated.flat_map_textures);
+        CHECK(migrated.anti_aliasing == 0);
+        CHECK(migrated.interface_mode == InterfaceMode::performance);
     }
     std::ofstream(path) <<
         R"({"video":{"map_lamps":"bogus","map_textures":3,"map_culling":"off","bot_ragdoll":0,"sun_shadows":1}})";
@@ -584,4 +586,153 @@ TEST_CASE("S38 nextBotXray defaults, presets, and persistence")
     const auto legacy = load_player_settings(path, {});
     CHECK_FALSE(legacy.easy_angle_aids.next_bot_xray);
     CHECK_FALSE(legacy.angle_aids.next_bot_xray);
+}
+
+TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restores choices")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "s44-compat-interface/settings.json";
+    fs::create_directories(path.parent_path());
+    CHECK(interface_mode_key == "es-ui-mode");
+    CHECK(compat_prev_key == "aim-compat-prev-v1");
+
+    std::ofstream(path) << "{}";
+    const auto defaults = load_player_settings(path, {});
+    CHECK(defaults.interface_mode == InterfaceMode::enhanced);
+    CHECK(defaults.graphics_preset == GraphicsPreset::balanced);
+    CHECK(effective_graphics_preset(defaults) == GraphicsPreset::balanced);
+    CHECK_FALSE(defaults.compat_prev.has_value());
+
+    for (const auto mode : {InterfaceMode::performance, InterfaceMode::enhanced}) {
+        PlayerSettings settings;
+        settings.interface_mode = mode;
+        save_player_settings(path, settings);
+        const auto reloaded = load_player_settings(path, {});
+        CHECK(reloaded.interface_mode == mode);
+        CHECK(av::read_json(path).at("video").at("interface_mode") ==
+              interface_mode_name(mode));
+    }
+
+    std::ofstream(path) << R"({"video":{"interface_mode":"bogus","graphics_preset":"bogus"}})";
+    const auto invalid = load_player_settings(path, {});
+    CHECK(invalid.interface_mode == InterfaceMode::enhanced);
+    CHECK(invalid.graphics_preset == GraphicsPreset::balanced);
+
+    // Compatibility sets weak-PC choices while preserving display/resolution,
+    // and picking another preset restores untouched prior choices.
+    PlayerSettings s;
+    s.borderless = false;
+    s.monitor = 2;
+    s.sun_shadows = true;
+    s.anti_aliasing = 3; // AimVal MSAA 4x
+    s.few_map_lamps = false;
+    s.map_culling = false;
+    s.interface_mode = InterfaceMode::enhanced;
+
+    apply_graphics_preset(s, GraphicsPreset::compat);
+    CHECK_FALSE(s.borderless);
+    CHECK(s.monitor == 2);
+    CHECK_FALSE(s.sun_shadows);
+    CHECK(s.anti_aliasing == 0);
+    CHECK(s.few_map_lamps);
+    const auto compat_effect = video_split_effect(video_split_settings(s));
+    CHECK(compat_effect.point_lamps == 2);
+    CHECK(compat_effect.spot_lamps == 0);
+    CHECK(s.map_culling);
+    CHECK(s.interface_mode == InterfaceMode::performance);
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::compat);
+    REQUIRE(s.compat_prev.has_value());
+
+    save_player_settings(path, s);
+    s = load_player_settings(path, {});
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::compat);
+    REQUIRE(s.compat_prev.has_value());
+
+    // Switching to Balanced restores all prior choices and turns sun shadows on.
+    apply_graphics_preset(s, GraphicsPreset::balanced);
+    CHECK(s.sun_shadows);
+    CHECK(s.anti_aliasing == 3);
+    CHECK_FALSE(s.few_map_lamps);
+    CHECK_FALSE(s.map_culling);
+    CHECK(s.interface_mode == InterfaceMode::enhanced);
+    CHECK_FALSE(s.compat_prev.has_value());
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::balanced);
+
+    // Switching to Performance restores prior non-shadow choices and turns shadows off.
+    apply_graphics_preset(s, GraphicsPreset::compat);
+    apply_graphics_preset(s, GraphicsPreset::performance);
+    CHECK_FALSE(s.sun_shadows);
+    CHECK(s.anti_aliasing == 3);
+    CHECK_FALSE(s.few_map_lamps);
+    CHECK_FALSE(s.map_culling);
+    CHECK(s.interface_mode == InterfaceMode::enhanced);
+    CHECK_FALSE(s.compat_prev.has_value());
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::performance);
+
+    // Choices edited manually while Compatibility is active are kept on restore,
+    // and re-picking Compatibility does not overwrite the saved pre-Compatibility snapshot.
+    apply_graphics_preset(s, GraphicsPreset::compat);
+    s.anti_aliasing = 1; // Player picks FXAA manually.
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::custom);
+    save_player_settings(path, s);
+    s = load_player_settings(path, {});
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::custom);
+    REQUIRE(s.compat_prev.has_value());
+    apply_graphics_preset(s, GraphicsPreset::compat);
+    CHECK(s.anti_aliasing == 0);
+    CHECK(s.compat_prev->anti_aliasing == 3);
+    s.anti_aliasing = 1;
+    apply_graphics_preset(s, GraphicsPreset::quality);
+    CHECK(s.sun_shadows);
+    CHECK(s.anti_aliasing == 1);
+    CHECK_FALSE(s.few_map_lamps);
+    CHECK_FALSE(s.map_culling);
+    CHECK(s.interface_mode == InterfaceMode::enhanced);
+    CHECK_FALSE(s.compat_prev.has_value());
+    CHECK(effective_graphics_preset(s) == GraphicsPreset::quality);
+}
+
+TEST_CASE("S44 video restart flags distinguish live and startup-only choices")
+{
+    CHECK(video_choice_requires_restart(VideoChoice::display_mode));
+    CHECK(video_choice_requires_restart(VideoChoice::monitor));
+    CHECK(video_choice_requires_restart(VideoChoice::pipeline));
+    CHECK(video_choice_requires_restart(VideoChoice::fps_cap));
+    CHECK(video_choice_requires_restart(VideoChoice::reflex));
+
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::graphics_preset));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::interface_mode));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::anti_aliasing));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::map_lamps));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::map_textures));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::sun_shadows));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::map_culling));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::bot_ragdoll));
+    CHECK_FALSE(video_choice_requires_restart(VideoChoice::smooth_aim));
+
+    const PlayerSettings startup;
+    PlayerSettings current = startup;
+    CHECK_FALSE(video_restart_pending(startup, current));
+
+    apply_graphics_preset(current, GraphicsPreset::compat);
+    current.flat_map_textures = true;
+    current.bot_ragdoll = false;
+    current.smooth_aim = true;
+    CHECK_FALSE(video_restart_pending(startup, current));
+
+    current.borderless = !startup.borderless;
+    CHECK(video_restart_pending(startup, current));
+    current.borderless = startup.borderless;
+    CHECK_FALSE(video_restart_pending(startup, current));
+
+    current.threaded = !startup.threaded;
+    CHECK(video_restart_pending(startup, current));
+    current.threaded = startup.threaded;
+    current.monitor = startup.monitor + 1;
+    CHECK(video_restart_pending(startup, current));
+    current.monitor = startup.monitor;
+    current.cap = startup.cap + 144;
+    CHECK(video_restart_pending(startup, current));
+    current.cap = startup.cap;
+    current.reflex = (startup.reflex + 1) % 3;
+    CHECK(video_restart_pending(startup, current));
 }
