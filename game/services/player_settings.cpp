@@ -212,6 +212,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         read(*video, "map_culling", value.map_culling);
         read(*video, "bot_ragdoll", value.bot_ragdoll);
         read(*video, "sun_shadows", value.sun_shadows);
+        read(*video, "smooth_aim", value.smooth_aim);
     }
     // An old Potato save becomes the separate choices once, as upstream
     // video-settings.js:40-43 migrates aim-potato-v1.
@@ -278,6 +279,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
                    {"map_culling", value.map_culling},
                    {"bot_ragdoll", value.bot_ragdoll},
                    {"sun_shadows", value.sun_shadows},
+                   {"smooth_aim", value.smooth_aim},
                    {"agent_shadows", shadow_mode < agent_shadow_names.size()
                        ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
