@@ -156,6 +156,7 @@ TEST_CASE("Cloudburst audio follows cast, flight, zone and equip")
     for (const auto* name : {"smoke-throw", "smoke-flight", "smoke-form", "smoke-loop", "equip-smoke"}) {
         CHECK(audio.ability_requested[std::string("aim-audio/jett/") + name + ".wav"] == 1);
     }
+    CHECK(audio.remote_ability_requested.empty());
 }
 
 TEST_CASE("Neon foley follows movement transitions and step clock")

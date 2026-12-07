@@ -1,5 +1,6 @@
 #include "av/render/scene_target.hpp"
 #include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
 #include "agents/ground_shadows.hpp"
 #include "../client/drill_draw.hpp"
 #include "../../engine/render/src/map_vfx.hpp"
@@ -384,6 +385,46 @@ TEST_CASE("Arena SSAO darkens a junction and can be switched off again")
     }
     CHECK(changed > width);
     CHECK(render(false) == baseline);
+}
+
+TEST_CASE("Cloudburst shader renders a visible zone")
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto textures = av::pack_root(root) / "effects/local/jett-smoke";
+    if (!std::filesystem::exists(textures / "puff.png") ||
+        !std::filesystem::exists(textures / "wind.png")) {
+        MESSAGE("Cloudburst masks are not imported");
+        return;
+    }
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    aimval::DrillDraw draw(device.Get(), root);
+    constexpr unsigned size = 32;
+    D3D11_TEXTURE2D_DESC desc{size, size, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> texture, staging;
+    ComPtr<ID3D11RenderTargetView> target;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &target)));
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+    constexpr float black[]{0, 0, 0, 1};
+    context->ClearRenderTargetView(target.Get(), black);
+    const std::array clouds{aimval::CloudburstVisual{{0, 0, -5}, 2, 1, 0, false}};
+    draw.draw(context.Get(), target.Get(), nullptr, size, size, {}, {}, {}, {}, 0,
+              {}, {}, {}, {}, {}, {}, {}, 1, false, false, {}, 0, {}, 0, clouds);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->CopyResource(staging.Get(), texture.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+    const auto* center = static_cast<const unsigned char*>(mapped.pData)
+        + size / 2 * mapped.RowPitch + size / 2 * 4;
+    CHECK(center[0] > 0);
+    context->Unmap(staging.Get(), 0);
 }
 
 TEST_CASE("Scene AA resolves all sample modes, resizes and switches FXAA live")

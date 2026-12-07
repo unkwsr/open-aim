@@ -68,6 +68,7 @@ private:
     struct AbilitySpatial {
         glm::vec3 source;
         bool occluded;
+        bool cloudLocal = false;
     };
     void play_ability(unsigned group, float gain, unsigned variant = 0,
                       av::audio::VoiceGroup voice = av::audio::VoiceGroup::general, bool loop = false,

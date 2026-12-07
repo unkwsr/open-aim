@@ -915,6 +915,25 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(center, rim, rimAlpha);
         }
     };
+    // port: app/site/next/js/CnrSARj_.js:26 (iF, hf flight trail) @91eb5be
+    const auto ball = std::ranges::find_if(clouds, &CloudburstVisual::ball);
+    if (ball == clouds.end()) {
+        cloud_trail_.clear();
+    } else {
+        if (cloud_trail_.empty() || glm::length(cloud_trail_.front() - ball->position) >= .12) {
+            if (!cloud_trail_.empty() && glm::length(cloud_trail_.front() - ball->position) > 3)
+                cloud_trail_.clear();
+            cloud_trail_.insert(cloud_trail_.begin(), ball->position);
+            if (cloud_trail_.size() > 16) cloud_trail_.pop_back();
+        }
+        billboard(ball->position, .45, Vec3{1, 1, 1}, .9f, Vec3{.56, .74, .87}, .35f);
+        for (std::size_t i = 1; i < cloud_trail_.size(); ++i) {
+            const float opacity = .5f * (1.f - float(i - 1) / 16.f);
+            const double size = .275 * (1.0 - double(i - 1) / 20.0);
+            billboard(cloud_trail_[i], size, Vec3{1, 1, 1}, opacity,
+                      Vec3{.56, .74, .87}, opacity * .35f);
+        }
+    }
     for (const auto& burst : active_bursts) {
         if (burst.headshot) continue;
         const auto age = seconds - burst.seconds;

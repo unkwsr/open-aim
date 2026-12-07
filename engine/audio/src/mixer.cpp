@@ -228,11 +228,13 @@ void Mixer::fade(VoiceGroup group, unsigned milliseconds)
     }
 }
 
-void Mixer::move(VoiceGroup group, glm::vec3 position)
+void Mixer::move(VoiceGroup group, glm::vec3 position, float gain)
 {
     for (auto& voice : state_->voices) {
         if (voice.serial && voice.group == group) {
             ma_sound_set_position(&voice.sound, position.x, position.y, position.z);
+            voice.gain = gain;
+            ma_sound_set_volume(&voice.sound, gain * state_->channel_gain(group));
         }
     }
 }

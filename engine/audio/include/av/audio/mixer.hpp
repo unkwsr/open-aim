@@ -30,7 +30,7 @@ public:
     void stop();
     void stop(VoiceGroup group);
     void fade(VoiceGroup group, unsigned milliseconds);
-    void move(VoiceGroup group, glm::vec3 position);
+    void move(VoiceGroup group, glm::vec3 position, float gain);
     bool render(std::span<float> samples);
     [[nodiscard]] bool playback_device_open() const;
 

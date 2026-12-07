@@ -32,6 +32,7 @@
 #include <fstream>
 #include <functional>
 #include <future>
+#include <glm/geometric.hpp>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -1676,7 +1677,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& cloud = drill->round().ability_state().cloudburst;
             const auto& cloud_rules = drill->round().cloudburst_rules();
             const auto cloud_tick = static_cast<std::int64_t>(drill->round().tick());
-            if (cloud.phase == 2) frame.clouds.push_back({cloud.position, .12, 0, 0, true});
+            if (cloud.phase == 2) {
+                const double age = (cloud_tick - cloud.since + alpha) * av::sim::tick_seconds;
+                const auto f = av::map_forward(frame.map_camera.yaw, frame.map_camera.pitch);
+                const av::sim::Vec3 forward{f[0], f[1], f[2]};
+                const auto right = glm::normalize(glm::cross(forward, av::sim::Vec3{0, 1, 0}));
+                const auto up = glm::cross(right, forward);
+                const auto offset = (right * -.28 + up * -.22) * std::max(0.0, 1 - age / .2);
+                frame.clouds.push_back({cloud.position + cloud.velocity * (alpha * av::sim::tick_seconds)
+                                        + offset, .12, age, 0, true});
+            }
             for (const auto& zone : cloud.zones) {
                 const auto age = cloud_tick - zone.bornTick;
                 if (zone.bornTick < 0) continue;

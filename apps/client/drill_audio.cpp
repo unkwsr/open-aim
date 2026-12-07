@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <glm/geometric.hpp>
 #include <map>
 
 namespace aimval {
@@ -170,9 +171,11 @@ void DrillAudio::play_ability(unsigned group, float gain, unsigned variant,
 {
     const auto path = av::audio::ability_clip(av::audio::ability_cues[group], variant);
     ++ability_requested[path];
-    if (spatial) ++remote_ability_requested[path];
+    if (spatial && !spatial->cloudLocal) ++remote_ability_requested[path];
     av::audio::SpatialMix mix{1.f, 1.f};
-    if (spatial) {
+    if (spatial && spatial->cloudLocal) {
+        mix.gain = 1.f / (1.f + glm::length(spatial->source - listener_) / 12.f);
+    } else if (spatial) {
         mix = bank_.spatial_mix(spatial_cue, listener_, spatial->source, spatial->occluded);
         if (mix.gain <= 0) return;
     }
@@ -181,7 +184,7 @@ void DrillAudio::play_ability(unsigned group, float gain, unsigned variant,
         if (mixer.play(*resolved, gain * mix.gain, mix.pitch, origin, voice, 0, loop,
                        offset_seconds)) {
             ++ability_played[path];
-            if (spatial) ++remote_ability_played[path];
+            if (spatial && !spatial->cloudLocal) ++remote_ability_played[path];
         }
     }
 }
@@ -245,14 +248,15 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
                 && cloud.blockUntil <= static_cast<std::int64_t>(tick)) {
                 play_ability(20, .4f);
             }
-            const AbilitySpatial flight{position(cloud.position), false};
+            const AbilitySpatial flight{position(cloud.position), false, true};
             if (cloud.phase == 2 && tracker.cloud_phase != 2) {
                 play_ability(22, .18f, 0, VoiceGroup::cloud_flight, true, &flight, Cue::step,
                              (static_cast<std::int64_t>(tick) - cloud.since) * tick_seconds);
             } else if (cloud.phase != 2 && tracker.cloud_phase == 2) {
                 mixer.stop(VoiceGroup::cloud_flight);
             }
-            if (cloud.phase == 2) mixer.move(VoiceGroup::cloud_flight, flight.source);
+            if (cloud.phase == 2) mixer.move(VoiceGroup::cloud_flight, flight.source,
+                .18f / (1.f + glm::length(flight.source - listener_) / 12.f));
             constexpr std::array zoneGroups{VoiceGroup::cloud_zone0, VoiceGroup::cloud_zone1,
                                              VoiceGroup::cloud_zone2};
             for (std::size_t i = 0; i < cloud.zones.size(); ++i) {
@@ -260,13 +264,18 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
                 if (zone.bornTick != tracker.cloud_zones[i]) {
                     mixer.stop(zoneGroups[i]);
                     if (zone.bornTick >= 0) {
-                        const AbilitySpatial location{position(zone.position), false};
+                        const AbilitySpatial location{position(zone.position), false, true};
                         if (zone.bornTick == static_cast<std::int64_t>(tick))
                             play_ability(23, .32f, 0, oneshot_group, false, &location, Cue::step);
                         play_ability(24, .18f, 0, zoneGroups[i], true, &location, Cue::step,
                                      (static_cast<std::int64_t>(tick) - zone.bornTick) * tick_seconds);
                     }
                     tracker.cloud_zones[i] = zone.bornTick;
+                }
+                if (zone.bornTick >= 0) {
+                    const auto location = position(zone.position);
+                    mixer.move(zoneGroups[i], location,
+                               .18f / (1.f + glm::length(location - listener_) / 12.f));
                 }
             }
             tracker.cloud_phase = cloud.phase;

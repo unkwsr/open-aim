@@ -33,6 +33,7 @@ public:
         agents_.reset();
         agents_.set_map(map);
         resolved_tracers_.clear();
+        cloud_trail_.clear();
         clear_blood_emitters();
     }
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
@@ -137,6 +138,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
     std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
+    std::vector<av::sim::Vec3> cloud_trail_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
     // Headshot impact atlas: upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c.
     Microsoft::WRL::ComPtr<ID3D11VertexShader> burst_vs_;
