@@ -1654,7 +1654,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
             drill->apply_angle_aids(presentation->hud, frame.map_camera,
-                                    float(renderer.width()) / float(renderer.height()));
+                                    float(renderer.width()) / float(renderer.height()),
+                                    !menus || !menus->open());
             frame.head_wall_lines = drill->head_wall_lines();
             frame.player_floor = drill->local_feet()[1];
             frame.weapon = drill->weapon_view(alpha);

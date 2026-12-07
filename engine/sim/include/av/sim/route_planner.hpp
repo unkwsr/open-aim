@@ -7,10 +7,13 @@
 #include "av/sim/scene_doc.hpp"
 #include "av/sim/weapons.hpp"
 
+#include <chrono>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -157,15 +160,52 @@ struct RouteSessionOutput {
 [[nodiscard]] std::optional<std::unordered_set<std::string>> select_route_spawners(
     const SceneDoc& doc, std::optional<std::uint32_t> seedOverride = std::nullopt);
 
+class RoutePlanner;
+struct RouteGridBuilder;
+struct RouteJobImpl;
+
+// Time-sliced planning job ported from hy.job / ee(...) (OkAdunfX.js:841) at 91eb5be.
+class RouteJob {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    ~RouteJob();
+    RouteJob(RouteJob&&) noexcept;
+    RouteJob& operator=(RouteJob&&) noexcept;
+    RouteJob(const RouteJob&) = delete;
+    RouteJob& operator=(const RouteJob&) = delete;
+
+    // Advances the planning job until `deadline` (with at least 0.25 ms per finite
+    // slice, matching upstream py = 0.25) or completion. Returns true when done.
+    bool run(Clock::time_point deadline);
+    [[nodiscard]] bool done() const noexcept;
+    [[nodiscard]] std::optional<RoutePlan> take_plan();
+
+private:
+    friend class RoutePlanner;
+    explicit RouteJob(std::unique_ptr<RouteJobImpl> impl);
+    std::unique_ptr<RouteJobImpl> impl_;
+};
+
 // Route planner visibility & reverse Dijkstra fields (hy(...) at OkAdunfX.js:841, 24697..35600).
 class RoutePlanner {
 public:
+    ~RoutePlanner();
+    RoutePlanner(const RoutePlanner&);
+    RoutePlanner& operator=(const RoutePlanner&);
+    RoutePlanner(RoutePlanner&&) noexcept;
+    RoutePlanner& operator=(RoutePlanner&&) noexcept;
+
     [[nodiscard]] static std::optional<RoutePlanner> create(
         const SceneDoc& doc, const CollisionWorld& collision,
         const ProjectileWorld& projectiles, const DrillBodies& bodies,
         const MovementRules& movement, const WeaponRules& weapons,
-        int beamWidth = 384);
+        int beamWidth = 384, bool eagerGrid = true);
 
+    void rebind(const CollisionWorld& collision, const ProjectileWorld& projectiles);
+
+    [[nodiscard]] bool grid_ready() const noexcept { return gridBuilt_; }
+    [[nodiscard]] bool grid_failed() const noexcept { return gridFailed_; }
     [[nodiscard]] const RouteGrid& grid() const noexcept { return grid_; }
     [[nodiscard]] std::span<const RouteTarget> targets() const noexcept { return targets_; }
     [[nodiscard]] double eye_height() const noexcept { return eyeHeight_; }
@@ -182,6 +222,11 @@ public:
     // (D(B, V) + _i at OkAdunfX.js:841, 24174..24515, 28000..28500).
     [[nodiscard]] const ReverseField& target_field(int targetIndex);
 
+    // Creates a resumable time-sliced planning job (a.job(B, V) at OkAdunfX.js:841).
+    [[nodiscard]] RouteJob create_job(
+        const std::optional<std::unordered_set<std::string>>& allowedSpawners = std::nullopt,
+        const std::optional<RouteResume>& resume = std::nullopt);
+
     // Plans the kill order route over active targets via beam search
     // (ee + L + k + oe at OkAdunfX.js:841, 27100..31500).
     [[nodiscard]] RoutePlan plan(
@@ -196,11 +241,22 @@ public:
     }
 
 private:
+    friend struct RouteJobImpl;
     RoutePlanner(const ProjectileWorld& projectiles, RouteGrid grid,
                  std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth);
+    RoutePlanner(const ProjectileWorld& projectiles, std::unique_ptr<RouteGridBuilder> gridBuilder,
+                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth);
+
+    [[nodiscard]] std::optional<std::uint32_t> try_visible_mask(
+        int node, std::uint32_t mask, RouteJob::Clock::time_point deadline);
+    void assign_target_roots();
+    void ensure_grid();
 
     const ProjectileWorld* projectiles_ = nullptr;
     RouteGrid grid_;
+    std::unique_ptr<RouteGridBuilder> gridBuilder_;
+    bool gridBuilt_ = true;
+    bool gridFailed_ = false;
     std::vector<RouteTarget> targets_;
     std::vector<std::string> spawnerIds_;
     Vec3 startPos_{};
@@ -215,6 +271,19 @@ private:
     int regionScans_ = 0;
 };
 
+// Module cache key matching Ny(doc) plus terrain identity (OkAdunfX.js:841 at 91eb5be).
+[[nodiscard]] std::string route_planner_cache_key(
+    const SceneDoc& doc, std::string_view terrainKey = {});
+
+// Module cache Uy(...) / As (OkAdunfX.js:841 at 91eb5be): reuses the RoutePlanner
+// (including its lazily built grid, sight cache, and Dijkstra fields) when key and
+// terrain match, rebinding the caller's live collision and projectile worlds.
+[[nodiscard]] std::shared_ptr<RoutePlanner> cached_route_planner(
+    const SceneDoc& doc, const CollisionWorld& collision,
+    const ProjectileWorld& projectiles, const DrillBodies& bodies,
+    const MovementRules& movement, const WeaponRules& weapons,
+    std::string_view terrainKey = {}, int beamWidth = 384);
+
 // Live route tracking and kill/visibility replanning ported from Vy(...)
 // (app/site/next/js/OkAdunfX.js:841, char offsets 36124..39500 at 91eb5be).
 class RouteSession {
@@ -222,8 +291,24 @@ public:
     RouteSession(
         RoutePlanner planner,
         std::optional<std::unordered_set<std::string>> allowedSpawners = std::nullopt);
+    RouteSession(
+        std::shared_ptr<RoutePlanner> planner,
+        std::optional<std::unordered_set<std::string>> allowedSpawners = std::nullopt,
+        const CollisionWorld* collision = nullptr,
+        const ProjectileWorld* projectiles = nullptr);
+    ~RouteSession();
+    RouteSession(RouteSession&&) noexcept;
+    RouteSession& operator=(RouteSession&&) noexcept;
+    RouteSession(const RouteSession&) = delete;
+    RouteSession& operator=(const RouteSession&) = delete;
 
+    // Runs the active planning job to completion (used by synchronous unit tests).
     void advance();
+    // Runs the active planning job up to `budget_ms` (Oy = 3 ms running, Dy = 8 ms otherwise).
+    void advance(double budget_ms);
+
+    [[nodiscard]] bool ready() const noexcept { return plan_.has_value(); }
+    [[nodiscard]] bool job_pending() const noexcept { return job_.has_value(); }
 
     [[nodiscard]] RouteSessionOutput update(
         double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
@@ -235,7 +320,7 @@ public:
         return plan_ ? &*plan_ : nullptr;
     }
     [[nodiscard]] int replan_count() const noexcept { return replanCount_; }
-    [[nodiscard]] const RoutePlanner& planner() const noexcept { return planner_; }
+    [[nodiscard]] const RoutePlanner& planner() const noexcept { return *planner_; }
 
 private:
     std::unordered_set<std::string> killed_set() const;
@@ -243,9 +328,16 @@ private:
     void check_replan(
         double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,
         std::span<const RouteBotSnapshot> actors, const ProjectileWorld& projectiles);
+    void finish_job(std::optional<RoutePlan> nextPlan);
 
-    RoutePlanner planner_;
+    std::shared_ptr<RoutePlanner> planner_;
+    const CollisionWorld* collision_ = nullptr;
+    const ProjectileWorld* projectiles_ = nullptr;
     std::optional<std::unordered_set<std::string>> allowed_;
+    std::optional<RouteJob> job_;
+    bool jobIsReplan_ = false;
+    std::unordered_set<std::string> jobRemaining_;
+    int jobKilledOffset_ = 0;
     std::optional<RoutePlan> plan_;
     std::unordered_map<std::string, int> numbers_;
     std::vector<std::string> orderQueue_;
@@ -255,7 +347,6 @@ private:
     double lastReplanSeconds_ = -std::numeric_limits<double>::infinity();
     std::string lastSignature_;
     bool pendingInitialKillCheck_ = false;
-    bool needInitialPlan_ = true;
     int replanCount_ = 0;
 };
 

@@ -12,8 +12,10 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace av::sim {
@@ -473,14 +475,19 @@ std::vector<Triangle> expand_art(const fg::Asset& scene, const json& source,
             - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
         const auto& primitive = *item.primitive;
         const auto& indices = primitive.indices;
-        const auto count = indices.empty() ? primitive.vertices.size() : indices.size();
+        const auto* idxPtr = indices.data();
+        const auto* vertPtr = primitive.vertices.data();
+        const auto vertCount = primitive.vertices.size();
+        const auto count = indices.empty() ? vertCount : indices.size();
         for (std::size_t i = 0; i + 2 < count; i += 3) {
             Triangle triangle{};
             for (std::size_t corner = 0; corner < 3; ++corner) {
                 const auto offset = i + (determinant < 0 && corner > 0 ? 3 - corner : corner);
-                const auto index = indices.empty() ? offset : indices[offset];
-                const auto world = transform(m, vertex(primitive.vertices.at(index),
-                                                       item.quantization));
+                const auto index = indices.empty() ? offset : idxPtr[offset];
+                if (index >= vertCount) {
+                    throw std::out_of_range("Collision vertex index out of range");
+                }
+                const auto world = transform(m, vertex(vertPtr[index], item.quantization));
                 constexpr double limit = std::numeric_limits<float>::max();
                 if (!(std::abs(world.x) <= limit && std::abs(world.y) <= limit
                       && std::abs(world.z) <= limit)) {
@@ -665,6 +672,49 @@ TerrainArt load_terrain_art(const fs::path& file, const json& doc)
         }
     }
     return result;
+}
+
+std::shared_ptr<const TerrainArt> load_terrain_art_cached(const fs::path& file, const json& doc)
+{
+    constexpr std::string_view suffix = ".collision.json";
+    const auto filename = file.filename().string();
+    const auto stem = filename.ends_with(suffix)
+        ? file.parent_path() / filename.substr(0, filename.size() - suffix.size())
+        : file;
+    auto mtime = [](const fs::path& p) -> std::int64_t {
+        std::error_code ec;
+        const auto t = fs::last_write_time(p, ec);
+        return ec ? -1 : t.time_since_epoch().count();
+    };
+    std::error_code ec;
+    const auto canon = fs::weakly_canonical(file, ec);
+    const std::string glbKey = (ec ? file : canon).string();
+    auto glb = stem;
+    glb += ".glb";
+    auto ropes = stem;
+    ropes += ".ropes.json";
+    auto surfaces = stem;
+    surfaces += ".surfaces.json";
+    std::string key = glbKey + "|" + std::to_string(mtime(file)) + "|"
+        + std::to_string(mtime(glb)) + "|" + std::to_string(mtime(ropes)) + "|"
+        + std::to_string(mtime(surfaces)) + "|" + doc.value("map", std::string{});
+    for (const auto& name : doc.value("noCollision", std::vector<std::string>{})) {
+        key += '|';
+        key += name;
+    }
+
+    static std::mutex cacheMutex;
+    static std::unordered_map<std::string, std::shared_ptr<const TerrainArt>> cache;
+    {
+        std::lock_guard<std::mutex> lock(cacheMutex);
+        if (const auto it = cache.find(key); it != cache.end()) {
+            return it->second;
+        }
+    }
+    auto loaded = std::make_shared<TerrainArt>(load_terrain_art(file, doc));
+    std::lock_guard<std::mutex> lock(cacheMutex);
+    auto [it, _] = cache.emplace(std::move(key), loaded);
+    return it->second;
 }
 
 }

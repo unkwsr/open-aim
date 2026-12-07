@@ -941,7 +941,8 @@ void DrillSession::write_minimap_markers(std::vector<MinimapMarker>& markers, bo
     }
 }
 
-void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& camera, float aspect)
+void DrillSession::apply_angle_aids(
+    IngameHudData& hud, const av::MapCamera& camera, float aspect, bool running)
 {
     auto reset_aids = [&] {
         hud.bot_order = {};
@@ -964,9 +965,12 @@ void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& cam
 
     if (!route_session_ && !route_session_attempted_) {
         route_session_attempted_ = true;
-        if (auto planner = RoutePlanner::create(
-                drill_.doc, collision_, projectiles_, bodies_, movement_, weapons_)) {
-            route_session_.emplace(std::move(*planner), select_route_spawners(drill_.doc));
+        if (auto planner = cached_route_planner(
+                drill_.doc, collision_, projectiles_, bodies_, movement_, weapons_,
+                collision_path_.string())) {
+            route_session_.emplace(
+                std::move(planner), select_route_spawners(drill_.doc),
+                &collision_, &projectiles_);
         }
     }
     if (!route_session_) {
@@ -974,8 +978,10 @@ void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& cam
         return;
     }
 
-    // port: app/site/next/js/OkAdunfX.js:948 (Ln.advance + Ln.write + botMarkers) @91eb5be
-    route_session_->advance();
+    // port: app/site/next/js/OkAdunfX.js:841,948 (Oy = 3 ms running, Dy = 8 ms otherwise) @91eb5be
+    constexpr double kRouteBudgetRunningMs = 3.0;
+    constexpr double kRouteBudgetIdleMs = 8.0;
+    route_session_->advance(running ? kRouteBudgetRunningMs : kRouteBudgetIdleMs);
 
     const auto raw = av::map_forward(camera.yaw, camera.pitch);
     const Vec3 forward{raw[0], raw[1], raw[2]};
@@ -1027,6 +1033,11 @@ void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& cam
 
     const auto route_out = route_session_->update(
         result().time, round_.player().position, eye, forward, snapshots, projectiles_);
+
+    if (!route_out.ready) {
+        reset_aids();
+        return;
+    }
 
     hud.bot_order = {};
     hud.bot_order.ready = route_out.ready;
@@ -1228,8 +1239,8 @@ SessionPresentation DrillSession::presentation() const
         h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
                           av.chamberWeapon == "tourdeforce", false, "X"};
     }
-    const bool show_minimap_order = route_session_ && angle_aids_.kill_order &&
-        !result().complete && !result().playerDied;
+    const bool show_minimap_order = route_session_ && route_session_->ready() &&
+        angle_aids_.kill_order && !result().complete && !result().playerDied;
     write_minimap_markers(h.markers, show_minimap_order);
     return out;
 }

@@ -258,11 +258,16 @@ public:
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
-    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);
+    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect, bool running = true);
+    [[nodiscard]] av::sim::RouteSession* route_session() noexcept
+    {
+        return route_session_ ? &*route_session_ : nullptr;
+    }
     [[nodiscard]] const av::sim::RouteSession* route_session() const noexcept
     {
         return route_session_ ? &*route_session_ : nullptr;
     }
+    [[nodiscard]] const av::sim::CollisionWorld& collision() const noexcept { return collision_; }
     [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines();
     [[nodiscard]] bool used_unranked_aids() const { return used_unranked_aids_; }
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }

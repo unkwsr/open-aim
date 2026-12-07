@@ -3,8 +3,11 @@
 
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <numbers>
 #include <stdexcept>
+#include <string>
+#include <unordered_map>
 
 namespace av::sim {
 
@@ -87,9 +90,11 @@ struct Grid {
         const int maxX = std::min(cols - 1, cell(overlap.max.x - origin.x));
         const int minZ = std::max(0, cell(overlap.min.z - origin.z));
         const int maxZ = std::min(rows - 1, cell(overlap.max.z - origin.z));
+        const auto* cellPtr = cells.data();
         for (int x = minX; x <= maxX; ++x) {
+            const auto rowBase = static_cast<std::size_t>(x) * rows;
             for (int z = minZ; z <= maxZ; ++z) {
-                if (visit(x, z, cells[static_cast<std::size_t>(x) * rows + z])) {
+                if (visit(x, z, cellPtr[rowBase + z])) {
                     return true;
                 }
             }
@@ -381,6 +386,43 @@ std::vector<Triangle> filter_terrain_art(std::span<const Triangle> pawn,
     auto filtered = remove_buried_art(pawn, art, surfaces, minNormal);
     art = std::vector<Triangle>{};
     return remove_ramp_art(pawn, std::move(filtered), clearance, margin, minNormal);
+}
+
+std::vector<Triangle> filter_terrain_art_cached(
+    const std::filesystem::path& file, const nlohmann::json& doc,
+    std::span<const Triangle> pawn, double clearance, double margin)
+{
+    auto mtime = [](const std::filesystem::path& p) -> std::int64_t {
+        std::error_code ec;
+        const auto t = std::filesystem::last_write_time(p, ec);
+        return ec ? -1 : t.time_since_epoch().count();
+    };
+    std::error_code ec;
+    const auto canon = std::filesystem::weakly_canonical(file, ec);
+    const std::string stemPath = (ec ? file : canon).string();
+    const std::string filename = file.filename().string();
+    constexpr std::string_view suffix = ".collision.json";
+    const auto glb = filename.ends_with(suffix)
+        ? file.parent_path() / (filename.substr(0, filename.size() - suffix.size()) + ".glb")
+        : file;
+    std::string key = stemPath + "|" + std::to_string(mtime(file)) + "|"
+        + std::to_string(mtime(glb)) + "|" + std::to_string(pawn.size()) + "|"
+        + std::to_string(clearance) + "|" + std::to_string(margin);
+
+    static std::mutex cacheMutex;
+    static std::unordered_map<std::string, std::shared_ptr<const std::vector<Triangle>>> cache;
+    {
+        std::lock_guard<std::mutex> lock(cacheMutex);
+        if (const auto it = cache.find(key); it != cache.end()) {
+            return *it->second;
+        }
+    }
+    const auto art = load_terrain_art_cached(file, doc);
+    auto filtered = std::make_shared<std::vector<Triangle>>(
+        filter_terrain_art(pawn, art->triangles, art->surfaces, clearance, margin));
+    std::lock_guard<std::mutex> lock(cacheMutex);
+    auto [it, _] = cache.emplace(std::move(key), filtered);
+    return *it->second;
 }
 
 }
