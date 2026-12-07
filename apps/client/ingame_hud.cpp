@@ -998,10 +998,17 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                 ny = ny / len * 0.92f;
             }
             const ImVec2 pt(mm_cx + nx * radius_px, mm_cy + ny * radius_px);
-            const float r_dot = (clamped ? 3.8f : 4.5f) * scale;
+            const bool numbered = m.order > 0;
+            // port: app/site/next/js/OkAdunfX.js:950 (f() circular minimap bot order dots) @91eb5be
+            const float r_dot = (numbered ? (clamped ? 5.8f : 6.8f) : (clamped ? 3.8f : 4.5f)) * scale;
             const ImU32 col = m.enemy ? IM_COL32(255, 70, 85, 240) : IM_COL32(86, 232, 184, 240);
             dl->AddCircleFilled(pt, r_dot + 1.2f * scale, IM_COL32(10, 12, 16, 200), 16);
             dl->AddCircleFilled(pt, r_dot, col, 16);
+            if (numbered) {
+                const auto label = std::format("{}", m.order);
+                draw_centered_text(dl, f_small, 9.5f * scale, pt,
+                                   IM_COL32(255, 255, 255, 255), label.c_str());
+            }
         }
     }
 

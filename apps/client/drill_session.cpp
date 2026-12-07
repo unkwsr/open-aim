@@ -927,60 +927,164 @@ SessionPresentation::SessionPresentation(const WeaponDefinition& weapon, const W
     }
 }
 
-void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& camera, float aspect) const
+void DrillSession::write_minimap_markers(std::vector<MinimapMarker>& markers, bool with_order) const
 {
-    if (result().complete || result().playerDied || (!angle_aids_.kill_order && !angle_aids_.height_tick))
-        return;
-    if (angle_aids_.kill_order) {
-        hud.order_total = kill_order_pips(result().targetsTotal.value_or(0));
-        hud.order_done = static_cast<unsigned>(std::min<std::uint64_t>(hud.order_total, result().kills));
+    markers.clear();
+    for (const auto& bot : bots()) {
+        if (!bot.alive || !bot.visible) continue;
+        const int order = with_order && route_session_
+            ? route_session_->number_of(bot.spawnerId)
+            : 0;
+        markers.push_back({static_cast<float>(bot.position.x + bot.offset.x),
+                           static_cast<float>(bot.position.z + bot.offset.z),
+                           true, order});
     }
-    if (!angle_aids_.height_tick) return;
+}
+
+void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& camera, float aspect)
+{
+    auto reset_aids = [&] {
+        hud.bot_order = {};
+        hud.order_total = 0;
+        hud.order_done = 0;
+        hud.height_tick.reset();
+        hud.guide_ndc.reset();
+        hud.guide_alpha = 0.f;
+        write_minimap_markers(hud.markers, false);
+    };
+
+    // port: app/site/next/js/OkAdunfX.js:948,950 (botOrderWanted = ds && ut !== null) @91eb5be
+    const bool has_map = drill_.doc.environment.map.has_value() &&
+        !drill_.doc.environment.map->empty();
+    const bool bot_order_wanted = angle_aids_.any() && has_map;
+    if (result().complete || result().playerDied || !bot_order_wanted) {
+        reset_aids();
+        return;
+    }
+
+    if (!route_session_ && !route_session_attempted_) {
+        route_session_attempted_ = true;
+        if (auto planner = RoutePlanner::create(
+                drill_.doc, collision_, projectiles_, bodies_, movement_, weapons_)) {
+            route_session_.emplace(std::move(*planner), select_route_spawners(drill_.doc));
+        }
+    }
+    if (!route_session_) {
+        reset_aids();
+        return;
+    }
+
+    // port: app/site/next/js/OkAdunfX.js:948 (Ln.advance + Ln.write + botMarkers) @91eb5be
+    route_session_->advance();
+
     const auto raw = av::map_forward(camera.yaw, camera.pitch);
     const Vec3 forward{raw[0], raw[1], raw[2]};
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
     const Vec3 right{std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
     const auto up = glm::cross(right, forward);
     const auto tan_y = std::tan(camera.fov_16_9 * radians / 2) * 9 / 16;
-    std::optional<Vec3> next;
-    double best_distance = std::numeric_limits<double>::infinity();
-    bool best_visible = false;
-    // shortcut: prioritize visible, then nearest live bots until the upstream
-    // route planner and its walkable grid are available in AimVal.
+
+    std::vector<RouteBotSnapshot> snapshots;
+    snapshots.reserve(bots().size());
+    DrillBodies::Shapes buffer;
     for (const auto& bot : bots()) {
-        if (!bot.alive || !bot.visible || !bot.body) continue;
-        DrillBodies::Shapes buffer;
-        const auto shapes = bodies_.place(*bot.body,
-            {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
-        const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
-        if (head == shapes.end()) continue;
-        const auto delta = head->center - eye;
-        const double distance = glm::length(delta);
-        if (distance <= .5) continue;
-        const auto hits = projectiles_.crossings(eye, delta / distance, distance);
-        const bool visible = std::ranges::none_of(hits, [](const SurfaceCrossing& hit) {
-            return hit.surface != ShotSurface::free && hit.surface != ShotSurface::ignored;
-        });
-        if ((visible && !best_visible) || (visible == best_visible && distance < best_distance)) {
-            next = delta;
-            best_visible = visible;
-            best_distance = distance;
+        RouteBotSnapshot snap;
+        snap.id = bot.id;
+        snap.spawnerId = std::string(bot.spawnerId);
+        snap.alive = bot.alive;
+        snap.visible = bot.visible;
+        if (bot.alive && bot.visible && bot.body) {
+            // port: app/site/next/js/OkAdunfX.js:39 (da simple pose sight sample points) @91eb5be
+            const auto shapes = bodies_.place(*bot.body,
+                {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+            const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+            if (head != shapes.end()) {
+                snap.head = head->center;
+                if (bot.body->shape == BodyShape::sphere) {
+                    snap.sightPoints.push_back(head->center);
+                } else {
+                    const Vec3 feet = bot.position + bot.offset;
+                    const double dy = head->center.y - feet.y;
+                    const double chest_y = feet.y + dy * 0.72;
+                    const double horiz = std::hypot(head->center.x - eye.x, head->center.z - eye.z);
+                    const double sx = horiz > 1e-6 ? -(head->center.z - eye.z) / horiz : 1.0;
+                    const double sz = horiz > 1e-6 ? (head->center.x - eye.x) / horiz : 0.0;
+                    snap.sightPoints = {
+                        head->center,
+                        {feet.x, chest_y, feet.z},
+                        {feet.x, feet.y + dy * 0.5, feet.z},
+                        {feet.x, feet.y + dy * 0.2, feet.z},
+                        {feet.x + sx * 0.22, chest_y, feet.z + sz * 0.22},
+                        {feet.x - sx * 0.22, chest_y, feet.z - sz * 0.22},
+                    };
+                }
+            } else {
+                snap.visible = false;
+            }
+        }
+        snapshots.push_back(std::move(snap));
+    }
+
+    const auto route_out = route_session_->update(
+        result().time, round_.player().position, eye, forward, snapshots, projectiles_);
+
+    hud.bot_order = {};
+    hud.bot_order.ready = route_out.ready;
+    hud.bot_order.numbers_on = angle_aids_.kill_order;
+    hud.bot_order.total = route_out.total;
+    hud.bot_order.left = route_out.left;
+    hud.bot_order.next = route_out.nextOrder;
+    hud.bot_order.next_id = route_out.nextActorId;
+
+    // port: app/angle-aids.js:41-52 (drawPips) @91eb5be
+    if (route_out.ready && angle_aids_.kill_order) {
+        hud.order_total = kill_order_pips(
+            static_cast<std::uint64_t>(std::max(0, route_out.total)));
+        hud.order_done = hud.order_total > 0
+            ? static_cast<unsigned>(std::clamp(route_out.total - route_out.left, 0,
+                                               static_cast<int>(hud.order_total)))
+            : 0;
+    } else {
+        hud.order_total = 0;
+        hud.order_done = 0;
+    }
+
+    hud.height_tick.reset();
+    hud.guide_ndc.reset();
+    hud.guide_alpha = 0.f;
+    // port: app/site/next/js/OkAdunfX.js:841,948 (y() + aimLine gate) @91eb5be
+    if (route_out.ready && route_out.nextActorId && route_out.aim) {
+        const auto next_it = std::ranges::find(
+            snapshots, *route_out.nextActorId, &RouteBotSnapshot::id);
+        if (next_it != snapshots.end()) {
+            const Vec3 delta = next_it->head - eye;
+            const double depth = glm::dot(delta, forward);
+            const float safe_aspect = aspect > 0.f ? aspect : 1.f;
+            if (depth > 1e-6 && tan_y > 1e-6) {
+                const double x = glm::dot(delta, right);
+                const double y = glm::dot(delta, up);
+                const double cosine = std::cos(camera.roll);
+                const double sine = std::sin(camera.roll);
+                const float ndc_x = static_cast<float>(
+                    (x * cosine - y * sine) / (depth * tan_y * safe_aspect));
+                const float ndc_y = static_cast<float>((x * sine + y * cosine) / (depth * tan_y));
+                hud.bot_order.aim.shown = angle_aids_.height_tick;
+                hud.bot_order.aim.x = ndc_x;
+                hud.bot_order.aim.y = ndc_y;
+                hud.bot_order.aim.delta_m = route_out.aim->deltaM;
+                hud.bot_order.aim.dist_h = route_out.aim->distH;
+                if (angle_aids_.height_tick) {
+                    hud.height_tick = head_height_tick(
+                        route_out.aim->deltaM, route_out.aim->distH);
+                    hud.guide_ndc = std::array{ndc_x, ndc_y};
+                    hud.guide_alpha = static_cast<float>(
+                        .15 + .7 * std::min(1.0, std::abs(route_out.aim->deltaM)));
+                }
+            }
         }
     }
-    if (!next) return;
-    const auto depth = glm::dot(*next, forward);
-    if (depth <= 1e-6) return;
-    const double distance = std::hypot(next->x, next->z);
-    const double flat_forward = std::hypot(forward.x, forward.z);
-    if (flat_forward < 1e-6) return;
-    const double error = forward.y / flat_forward * distance - next->y;
-    hud.height_tick = head_height_tick(error, distance);
-    // app/site/next/js/OkAdunfX.js:540,841 at 91eb5be.
-    const double x = glm::dot(*next, right), y = glm::dot(*next, up);
-    const double cosine = std::cos(camera.roll), sine = std::sin(camera.roll);
-    hud.guide_ndc = std::array{float((x * cosine - y * sine) / (depth * tan_y * aspect)),
-                               float((x * sine + y * cosine) / (depth * tan_y))};
-    hud.guide_alpha = float(.15 + .7 * std::min(1.0, std::abs(error)));
+
+    write_minimap_markers(hud.markers, route_out.ready && angle_aids_.kill_order);
 }
 
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
@@ -1124,13 +1228,9 @@ SessionPresentation DrillSession::presentation() const
         h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
                           av.chamberWeapon == "tourdeforce", false, "X"};
     }
-    for (const auto& bot : bots()) {
-        if (bot.alive) {
-            h.markers.push_back({static_cast<float>(bot.position.x + bot.offset.x),
-                                 static_cast<float>(bot.position.z + bot.offset.z),
-                                 true});
-        }
-    }
+    const bool show_minimap_order = route_session_ && angle_aids_.kill_order &&
+        !result().complete && !result().playerDied;
+    write_minimap_markers(h.markers, show_minimap_order);
     return out;
 }
 

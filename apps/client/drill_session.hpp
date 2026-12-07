@@ -6,6 +6,7 @@
 #include "av/net/combat_loadout.hpp"
 #include "av/sim/drill_history.hpp"
 #include "av/sim/lobby_data.hpp"
+#include "av/sim/route_planner.hpp"
 #include "combat_report.hpp"
 #include "crosshair.hpp"
 #include "ingame_hud.hpp"
@@ -257,7 +258,11 @@ public:
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
-    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect) const;
+    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);
+    [[nodiscard]] const av::sim::RouteSession* route_session() const noexcept
+    {
+        return route_session_ ? &*route_session_ : nullptr;
+    }
     [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines();
     [[nodiscard]] bool used_unranked_aids() const { return used_unranked_aids_; }
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
@@ -309,8 +314,11 @@ private:
     av::sim::ProjectileWorld projectiles_, ground_;
     AngleAidSettings angle_aids_;
     bool used_unranked_aids_{};
+    std::optional<av::sim::RouteSession> route_session_;
+    bool route_session_attempted_{};
     std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines_;
     std::array<double, 3> wall_lines_view_{};
+    void write_minimap_markers(std::vector<MinimapMarker>& markers, bool with_order) const;
     std::string agent_;
     av::sim::DrillRound round_;
     DrillLoadout loadout_;
