@@ -1210,6 +1210,12 @@ void DrillSession::apply_angle_aids(
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
 {
     if (!angle_aids_.wall_lines || result().complete || result().playerDied) return {};
+    const bool has_map = drill_.doc.environment.map.has_value() &&
+        !drill_.doc.environment.map->empty();
+    if (has_map) {
+        return route_session_ ? route_session_->head_lines() : nullptr;
+    }
+    if (blocks_.empty()) return {};
     auto feet = local_feet();
     const Vec3 floor_probe{feet[0], feet[1] + .1, feet[2]};
     const double floor_drop = collision_.floor_distance(
@@ -1227,34 +1233,27 @@ std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
     const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
     if (head == shapes.end()) return {};
     const double height = head->center.y;
-    // app/site/next/js/OkAdunfX.js:540,841 at 91eb5be.
-    // shortcut: section AimVal's terrain triangles near walkable floors. Replace
-    // this with upstream's sampled and joined wall runs when porting its route grid.
-    const auto add = [&](std::span<const Triangle> triangles) {
-        for (const auto& triangle : triangles) {
-            const Vec3 a = triangle[0], b = triangle[1], c = triangle[2];
-            const auto center = (a + b + c) / 3.0;
-            constexpr double cell = 32;
-            constexpr double reach = 48 + cell * .71;
-            const double cx = (std::floor(center.x / cell) + .5) * cell;
-            const double cz = (std::floor(center.z / cell) + .5) * cell;
-            if (std::hypot(cx - feet[0], cz - feet[2]) > reach) continue;
-            const auto surface = glm::cross(b - a, c - a);
-            const double length = glm::length(surface);
-            if (length < 1e-6 || std::abs(surface.y) > length * .35) continue;
-            const auto normal = glm::normalize(Vec3{surface.x, 0, surface.z});
-            for (const auto side : {normal, -normal}) {
-                const auto near_wall = center + side * .25;
-                const Vec3 origin{near_wall.x, std::max(near_wall.y, feet[1] + height), near_wall.z};
-                const double drop = collision_.floor_distance(origin, 6.0, movement_.capsule().walkableNormal);
-                if (drop >= 6.0) continue;
-                if (const auto line = slice_head_wall(triangle, origin.y - drop, height, side))
-                    lines->push_back(*line);
-            }
+    for (const auto& triangle : blocks_) {
+        const Vec3 a = triangle[0], b = triangle[1], c = triangle[2];
+        const auto center = (a + b + c) / 3.0;
+        constexpr double cell = 32;
+        constexpr double reach = 48 + cell * .71;
+        const double cx = (std::floor(center.x / cell) + .5) * cell;
+        const double cz = (std::floor(center.z / cell) + .5) * cell;
+        if (std::hypot(cx - feet[0], cz - feet[2]) > reach) continue;
+        const auto surface = glm::cross(b - a, c - a);
+        const double length = glm::length(surface);
+        if (length < 1e-6 || std::abs(surface.y) > length * .35) continue;
+        const auto normal = glm::normalize(Vec3{surface.x, 0, surface.z});
+        for (const auto side : {normal, -normal}) {
+            const auto near_wall = center + side * .25;
+            const Vec3 origin{near_wall.x, std::max(near_wall.y, feet[1] + height), near_wall.z};
+            const double drop = collision_.floor_distance(origin, 6.0, movement_.capsule().walkableNormal);
+            if (drop >= 6.0) continue;
+            if (const auto line = slice_head_wall(triangle, origin.y - drop, height, side))
+                lines->push_back(*line);
         }
-    };
-    add(collision_.terrain_triangles());
-    add(blocks_);
+    }
     head_wall_lines_ = std::move(lines);
     return head_wall_lines_;
 }

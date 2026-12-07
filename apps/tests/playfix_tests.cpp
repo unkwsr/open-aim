@@ -1513,3 +1513,104 @@ TEST_CASE("S38 DrillSession nextBotXray follows planner next bot and stays off b
         CHECK_FALSE(hard_session.next_bot_xray_id(after_kill.hud.bot_order).has_value());
     }
 }
+
+TEST_CASE("DrillSession head_wall_lines come from RouteSession planner grid across budgets")
+{
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    player.easy_angle_aids = {false, false, true, false};
+
+    DrillFile syn;
+    syn.source = "synthetic-s41-easy.json";
+    syn.item.shareCode = "synthetic-s41";
+    syn.item.name = "Synthetic S41";
+    syn.item.type = DrillType::aim;
+    syn.doc.meta.id = "synthetic-s41";
+    syn.doc.meta.seed = 11;
+    syn.doc.environment.map = "synthetic-s41";
+    syn.doc.rules.weapon = "vandal";
+    syn.doc.rules.duration = 60.0;
+    syn.doc.rules.playerMovable = true;
+    syn.doc.playerSpawn.position = {0.0, 0.0, 2.0};
+
+    auto add_box = [&](const char* id, ScenePoint pos, ScenePoint size) {
+        SceneBlock block;
+        block.id = id;
+        block.shape = BlockShape::box;
+        block.position = pos;
+        block.size = size;
+        block.collidable = true;
+        syn.doc.blocks.push_back(block);
+    };
+    add_box("floor", {0.0, -0.5, 0.0}, {12.0, 1.0, 10.0});
+    // Wall along z = -4.0 adjacent to the planner grid.
+    add_box("front-wall", {0.0, 1.5, -4.1}, {11.0, 3.0, 0.2});
+    // Off-grid wall disconnected from the planner grid at x = 25.
+    add_box("offgrid-wall", {25.0, 1.5, 0.0}, {0.4, 3.0, 8.0});
+
+    SceneActor actor;
+    actor.id = "bot";
+    actor.health = 1;
+    actor.body.shape = BodyShape::humanoid;
+    actor.body.weapon = "vandal";
+    actor.behaviors.push_back(Behavior{
+        BehaviorKind::respawn,
+        RespawnBehavior{SceneRange{0.4, 0.9}, std::string("never")},
+    });
+    syn.doc.actors.push_back(actor);
+    syn.doc.spawners.push_back({"sp-1", SpawnerKind::fixed, "bot", {0.0, 0.0, 0.0}, {}});
+
+    const auto blocks = drill_blocks(syn.doc, false);
+    const auto proj_blocks = drill_blocks(syn.doc, true);
+    std::vector<ProjectileTriangle> proj_tris;
+    proj_tris.reserve(proj_blocks.size());
+    for (const auto& t : proj_blocks) {
+        proj_tris.push_back({t, ShotSurface::impenetrable});
+    }
+    CollisionWorld collision(blocks);
+    ProjectileWorld projectiles(proj_tris);
+    ProjectileWorld ground = drill_ground({}, blocks, 0.7);
+
+    DrillSession session(
+        source, std::move(syn), 1,
+        std::move(collision), std::move(projectiles), std::move(ground));
+
+    // Advance one tiny slice: RouteSession exists, and while head_lines are not ready yet,
+    // head_wall_lines() does not fall back to raw triangle slicing.
+    session.advance_angle_aids(player, true);
+    REQUIRE(session.route_session() != nullptr);
+    if (!session.route_session()->head_lines_ready()) {
+        CHECK(session.head_wall_lines() == nullptr);
+    }
+
+    int steps = 0;
+    while (!session.route_session()->ready() || !session.route_session()->head_lines_ready()) {
+        session.route_session()->advance(0.05);
+        ++steps;
+        REQUIRE(steps < 5000);
+    }
+
+    const auto lines = session.head_wall_lines();
+    REQUIRE(lines != nullptr);
+    REQUIRE(!lines->empty());
+    CHECK(lines == session.route_session()->head_lines());
+
+    bool has_front = false;
+    for (const auto& line : *lines) {
+        CHECK(line.start.x < 10.0);
+        CHECK(line.end.x < 10.0);
+        CHECK(line.start.y == doctest::Approx(session.route_session()->planner().head_height()).epsilon(1e-4));
+        if (std::abs(line.start.z - (-3.94)) < 0.02 && std::abs(line.end.z - (-3.94)) < 0.02) {
+            has_front = true;
+        }
+    }
+    CHECK(has_front);
+
+    // Toggling wall_lines off hides lines, and toggling back on restores cached lines.
+    PlayerSettings off = player;
+    off.easy_angle_aids = {false, false, false, false};
+    session.advance_angle_aids(off, true);
+    CHECK(session.head_wall_lines() == nullptr);
+    session.advance_angle_aids(player, true);
+    CHECK(session.head_wall_lines() == lines);
+}

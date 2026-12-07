@@ -148,6 +148,15 @@ struct RouteSessionOutput {
     int left = 0;
 };
 
+// Merged head-height wall guide segment ported from _y(...) / ah(...)
+// (app/site/next/js/OkAdunfX.js:540,841 at 91eb5be).
+struct HeadWallLine {
+    Vec3 start{};
+    Vec3 end{};
+    double floorStart = 0.0;
+    double floorEnd = 0.0;
+};
+
 // Converts map ropes into bidirectional graph links (ly(...) at OkAdunfX.js:841, 22605..23011).
 [[nodiscard]] std::vector<RouteLink> build_rope_links(std::span<const MapRope> ropes);
 
@@ -163,6 +172,38 @@ struct RouteSessionOutput {
 class RoutePlanner;
 struct RouteGridBuilder;
 struct RouteJobImpl;
+struct HeadLineJobImpl;
+
+// Time-sliced head-height wall line builder ported from _y(...)
+// (app/site/next/js/OkAdunfX.js:841 at 91eb5be).
+class HeadLineJob {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    ~HeadLineJob();
+    HeadLineJob(HeadLineJob&&) noexcept;
+    HeadLineJob& operator=(HeadLineJob&&) noexcept;
+    HeadLineJob(const HeadLineJob&) = delete;
+    HeadLineJob& operator=(const HeadLineJob&) = delete;
+
+    // Runs at least one yield step and continues until `deadline` or completion
+    // (port: R(g) do/while loop at app/site/next/js/OkAdunfX.js:841 at 91eb5be).
+    bool run(Clock::time_point deadline);
+    [[nodiscard]] bool done() const noexcept;
+    [[nodiscard]] std::vector<HeadWallLine> take_lines();
+
+private:
+    friend class RoutePlanner;
+    friend std::vector<HeadWallLine> build_route_head_lines(
+        const RouteGrid&, const ProjectileWorld&, double);
+    explicit HeadLineJob(std::unique_ptr<HeadLineJobImpl> impl);
+    std::unique_ptr<HeadLineJobImpl> impl_;
+};
+
+// Synchronously builds merged head-height wall segments from a route grid
+// (port: _y(grid, t) at app/site/next/js/OkAdunfX.js:841 at 91eb5be).
+[[nodiscard]] std::vector<HeadWallLine> build_route_head_lines(
+    const RouteGrid& grid, const ProjectileWorld& projectiles, double headHeight);
 
 // Time-sliced planning job ported from hy.job / ee(...) (OkAdunfX.js:841) at 91eb5be.
 class RouteJob {
@@ -209,6 +250,21 @@ public:
     [[nodiscard]] const RouteGrid& grid() const noexcept { return grid_; }
     [[nodiscard]] std::span<const RouteTarget> targets() const noexcept { return targets_; }
     [[nodiscard]] double eye_height() const noexcept { return eyeHeight_; }
+    [[nodiscard]] double head_height() const noexcept { return headHeight_; }
+    [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_lines() const noexcept
+    {
+        return headLines_;
+    }
+    [[nodiscard]] bool head_lines_ready() const noexcept { return headLines_ != nullptr; }
+    [[nodiscard]] bool line_job_pending() const noexcept { return lineJob_ != nullptr; }
+
+    // Creates a standalone resumable head-line job for the built route grid
+    // (port: _y(grid, t) at app/site/next/js/OkAdunfX.js:841 at 91eb5be).
+    [[nodiscard]] HeadLineJob create_head_line_job() const;
+
+    // Starts/resumes the cached head-line job within `deadline`
+    // (port: As.headLines / As.lineJob / R(g) at app/site/next/js/OkAdunfX.js:841 at 91eb5be).
+    bool advance_head_lines(RouteJob::Clock::time_point deadline);
 
     // Tests line of sight from eye to target using upstream w(B) sample points
     // (head, chest, shoulders, hip, shin, and strafe lanes) and Fs(n, g, I).
@@ -242,10 +298,13 @@ public:
 
 private:
     friend struct RouteJobImpl;
+    friend struct HeadLineJobImpl;
     RoutePlanner(const ProjectileWorld& projectiles, RouteGrid grid,
-                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth);
+                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight,
+                 double headHeight, int beamWidth);
     RoutePlanner(const ProjectileWorld& projectiles, std::unique_ptr<RouteGridBuilder> gridBuilder,
-                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth);
+                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight,
+                 double headHeight, int beamWidth);
 
     [[nodiscard]] std::optional<std::uint32_t> try_visible_mask(
         int node, std::uint32_t mask, RouteJob::Clock::time_point deadline);
@@ -261,11 +320,14 @@ private:
     std::vector<std::string> spawnerIds_;
     Vec3 startPos_{};
     double eyeHeight_ = 1.75;
+    double headHeight_ = 1.5;
     int beamWidth_ = 384;
 
     std::vector<std::uint32_t> seenCache_;
     std::vector<std::uint32_t> testedCache_;
     std::vector<std::optional<ReverseField>> fields_;
+    std::shared_ptr<const std::vector<HeadWallLine>> headLines_;
+    std::unique_ptr<HeadLineJobImpl> lineJob_;
     int seenNodes_ = 0;
     int sightRays_ = 0;
     int regionScans_ = 0;
@@ -309,6 +371,18 @@ public:
 
     [[nodiscard]] bool ready() const noexcept { return plan_.has_value(); }
     [[nodiscard]] bool job_pending() const noexcept { return job_.has_value(); }
+    [[nodiscard]] bool head_lines_ready() const noexcept
+    {
+        return planner_ && planner_->head_lines_ready();
+    }
+    [[nodiscard]] bool head_lines_pending() const noexcept
+    {
+        return planner_ && planner_->line_job_pending();
+    }
+    [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_lines() const noexcept
+    {
+        return planner_ ? planner_->head_lines() : nullptr;
+    }
 
     [[nodiscard]] RouteSessionOutput update(
         double seconds, Vec3 playerPos, Vec3 eye, Vec3 aimDir,

@@ -801,28 +801,36 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         const auto raw = av::map_forward(camera.yaw, camera.pitch);
         const Vec3 forward{raw[0], raw[1], raw[2]};
         const double tan_y = std::tan(camera.fov_16_9 * std::numbers::pi / 360) * 9 / 16;
-        const auto ribbon = [&](const HeadWallLine& line, Vec3 color, float opacity,
-                                const Vec3& side, double pixels) {
+        const auto ribbon = [&](const HeadWallLine& line, Vec3 color_start, Vec3 color_end,
+                                float opacity, const Vec3& side, double pixels) {
             const auto half = [&](const Vec3& point) {
                 return side * (std::max(.1, glm::dot(point - eye, forward)) * tan_y * pixels / 1080);
             };
             const auto u = half(line.start), v = half(line.end);
             const auto a = line.start - u, b = line.start + u, c = line.end - v, d = line.end + v;
-            vertex(a, color, opacity);
-            vertex(b, color, opacity);
-            vertex(c, color, opacity);
-            vertex(c, color, opacity);
-            vertex(b, color, opacity);
-            vertex(d, color, opacity);
+            vertex(a, color_start, opacity);
+            vertex(b, color_start, opacity);
+            vertex(c, color_end, opacity);
+            vertex(c, color_end, opacity);
+            vertex(b, color_start, opacity);
+            vertex(d, color_end, opacity);
         };
         // app/site/next/js/OkAdunfX.js:540 at 91eb5be.
+        constexpr double cell = 32;
+        constexpr double reach = 48 + cell * .71;
         for (const auto& line : head_wall_lines) {
+            const double mx = (line.start.x + line.end.x) * .5;
+            const double mz = (line.start.z + line.end.z) * .5;
+            const double cx = (std::floor(mx / cell) + .5) * cell;
+            const double cz = (std::floor(mz / cell) + .5) * cell;
+            if (std::hypot(cx - eye.x, cz - eye.z) > reach) continue;
             const auto delta = glm::cross(line.end - line.start, eye - line.start);
             if (glm::dot(delta, delta) < 1e-10) continue;
             const auto side = glm::normalize(delta);
-            const double brightness = std::abs(line.floor - player_floor) <= 1.2 ? 1 : .4;
-            ribbon(line, {}, .45f, side, 5);
-            ribbon(line, cyan * brightness, .95f, side, 2.5);
+            const double b_start = std::abs(line.floorStart - player_floor) <= 1.2 ? 1 : .4;
+            const double b_end = std::abs(line.floorEnd - player_floor) <= 1.2 ? 1 : .4;
+            ribbon(line, {}, {}, .45f, side, 5);
+            ribbon(line, cyan * b_start, cyan * b_end, .95f, side, 2.5);
         }
     }
     for (const auto& tracer : tracers) {

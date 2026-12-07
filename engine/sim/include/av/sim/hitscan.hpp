@@ -29,6 +29,11 @@ struct SurfaceCrossing {
     Vec3 normal{};
 };
 
+struct ProjectileHit {
+    double distance = 0.0;
+    Vec3 normal{};
+};
+
 class ProjectileWorld {
 public:
     explicit ProjectileWorld(std::span<const ProjectileTriangle> triangles = {});
@@ -38,6 +43,11 @@ public:
     [[nodiscard]] std::size_t triangle_count() const { return triangles_.size(); }
     [[nodiscard]] std::vector<SurfaceCrossing> crossings(Vec3 origin, Vec3 direction,
                                                         double limit) const;
+    // Closest non-volume triangle hit within `limit` (port: app/site/next/js/BiMsX6Xn.js:48 Al
+    // with sightSkip at OkAdunfX.js:841 at 91eb5be).
+    [[nodiscard]] std::optional<ProjectileHit> raycast_solid(
+        Vec3 origin, Vec3 direction,
+        double limit = std::numeric_limits<double>::infinity()) const;
     // Fast sight-line check matching upstream Fs(...) (OkAdunfX.js:39 at 91eb5be),
     // skipping projectile volume triangles (sightSkip).
     [[nodiscard]] bool sight_clear(Vec3 from, Vec3 to, double margin = 0.03) const;

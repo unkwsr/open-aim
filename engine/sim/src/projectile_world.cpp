@@ -304,6 +304,47 @@ std::vector<SurfaceCrossing> ProjectileWorld::crossings(Vec3 origin, Vec3 direct
     return result;
 }
 
+// port: app/site/next/js/BiMsX6Xn.js:48 (Al with sightSkip) and OkAdunfX.js:841 at 91eb5be.
+std::optional<ProjectileHit> ProjectileWorld::raycast_solid(
+    Vec3 origin, Vec3 direction, double limit) const
+{
+    if (nodes_.empty() || limit <= 0.0) {
+        return std::nullopt;
+    }
+    std::array<std::uint32_t, 128> pending{};
+    std::size_t size = 0;
+    pending[size++] = 0;
+    double bestLimit = limit;
+    std::optional<ProjectileHit> best;
+    while (size > 0) {
+        const auto index = pending[--size];
+        const auto& node = nodes_[index];
+        if (!intersects_bounds(origin, direction, node.low, node.high, bestLimit)) {
+            continue;
+        }
+        if (node.right != 0) {
+            if (size + 2 > pending.size()) {
+                throw std::runtime_error("Projectile BVH traversal stack overflow");
+            }
+            pending[size++] = index + 1;
+            pending[size++] = node.right;
+        } else {
+            for (auto i = node.first; i < node.last; ++i) {
+                const auto id = order_[i];
+                const auto& tri = triangles_[id];
+                if (tri.isVolume) {
+                    continue;
+                }
+                if (auto hit = intersect_triangle(origin, direction, bestLimit, tri, id)) {
+                    bestLimit = hit->distance;
+                    best = ProjectileHit{hit->distance, hit->normal};
+                }
+            }
+        }
+    }
+    return best;
+}
+
 // port: app/site/next/js/OkAdunfX.js:39 (Fs, offset 7732) at 91eb5be
 bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
 {
