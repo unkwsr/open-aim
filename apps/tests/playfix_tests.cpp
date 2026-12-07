@@ -395,6 +395,50 @@ TEST_CASE("Playfix presets produce distinct static crosses and a small dot")
     }
 }
 
+TEST_CASE("Scope 2x binding and unbound fallback in drill input")
+{
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    player.scope_zoom_key_only = true;
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+    DrillLaunchOptions launch;
+    launch.start_weapon = "operator";
+    DrillSession session(source, {"aimval-arena", "", "", "", "operator", "arena.json"},
+                         1, "jett", "valorant", launch);
+    REQUIRE(session.weapon().id == "operator");
+    const auto press = [&](unsigned key) {
+        av::InputSample down, up;
+        down.edges.push_back({key, true, 0});
+        session.apply_input(down, player, settings);
+        session.advance(tick_seconds, nullptr);
+        up.edges.push_back({key, false, 0});
+        session.apply_input(up, player, settings);
+        session.advance(tick_seconds, nullptr);
+    };
+    press(2);
+    CHECK(session.round().weapon_state().zoomLevel == 1);
+    press(2);
+    CHECK(session.round().weapon_state().zoomLevel == 2);
+    press(2);
+    CHECK(session.round().weapon_state().zoomLevel == 0);
+    player.binds["adsZoom2"] = {0, 86};
+    press(2);
+    CHECK(session.round().weapon_state().zoomLevel == 1);
+    press(2);
+    CHECK(session.round().weapon_state().zoomLevel == 0);
+    press(86);
+    CHECK(session.round().weapon_state().zoomLevel == 2);
+    press(86);
+    CHECK(session.round().weapon_state().zoomLevel == 0);
+    player.ads_toggle = false;
+    press(86);
+    CHECK(session.round().weapon_state().zoomLevel == 2);
+    press(86);
+    CHECK(session.round().weapon_state().zoomLevel == 0);
+}
+
 TEST_CASE("Playfix ADS defaults to toggle and supports switching to hold")
 {
     PlayerSettings player;

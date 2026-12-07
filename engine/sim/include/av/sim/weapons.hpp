@@ -3,6 +3,7 @@
 #include "av/sim/movement.hpp"
 
 #include <array>
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -28,6 +29,25 @@ struct ZoomLevel {
 };
 
 struct WeaponDefinition;
+
+// app/site/next/js/OkAdunfX.js:540, scope click and 2x key @91eb5be.
+[[nodiscard]] inline int scope_click_zoom(int current, int levels, bool key_only)
+{
+    if (levels <= 0) return 0;
+    return key_only ? (current > 0 ? 0 : 1) : (current + 1) % (levels + 1);
+}
+
+[[nodiscard]] inline int scope_second_zoom(int current, int levels, bool& latched, bool ads_held = false)
+{
+    if (levels <= 0) return 0;
+    const int target = std::min(2, levels);
+    if (current == target && (target > 1 || latched)) {
+        latched = false;
+        return ads_held ? 1 : 0;
+    }
+    latched = true;
+    return target;
+}
 
 class WeaponRules {
 public:
