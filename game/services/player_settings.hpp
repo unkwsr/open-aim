@@ -85,6 +85,8 @@ struct PlayerSettings {
     bool sun_shadows{true};
     // openVaim 1.5.0 Smooth aim (aim-smooth-aim-v1). Off by default.
     bool smooth_aim{false};
+    // openVaim 1.5.0 3D render scale, see video_settings.hpp. 1 is native.
+    double render_scale{render_scale_default};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};

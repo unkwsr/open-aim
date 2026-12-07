@@ -368,6 +368,78 @@ TEST_CASE("Smooth aim setting defaults off and persists")
     CHECK_FALSE(load_player_settings(path, {}).smooth_aim);
 }
 
+TEST_CASE("3D render scale keeps upstream values and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "render-scale/settings.json";
+    fs::create_directories(path.parent_path());
+
+    CHECK(render_scale_options.size() == 4);
+    CHECK(render_scale_options[0] == .5);
+    CHECK(render_scale_options[1] == .75);
+    CHECK(render_scale_options[2] == 1.);
+    CHECK(render_scale_options[3] == 1.25);
+    CHECK(render_scale_default == 1.);
+    for (const double option : render_scale_options) CHECK(valid_render_scale(option));
+    CHECK_FALSE(valid_render_scale(.6));
+    CHECK_FALSE(valid_render_scale(.25));
+    CHECK_FALSE(valid_render_scale(0));
+
+    // renderSize rounds the window extent and keeps at least one pixel.
+    const auto native = render_scale_layout(1920, 1080, 1.);
+    CHECK(native.scene_width == 1920);
+    CHECK(native.scene_height == 1080);
+    CHECK(native.hud_width == 1920);
+    CHECK(native.hud_height == 1080);
+    const auto half = render_scale_layout(1920, 1080, .5);
+    CHECK(half.scene_width == 960);
+    CHECK(half.scene_height == 540);
+    CHECK(half.hud_width == 1920);
+    CHECK(half.hud_height == 1080);
+    const auto three_quarters = render_scale_layout(1366, 768, .75);
+    CHECK(three_quarters.scene_width == 1025);
+    CHECK(three_quarters.scene_height == 576);
+    CHECK(three_quarters.hud_width == 1366);
+    CHECK(three_quarters.hud_height == 768);
+    const auto super = render_scale_layout(1920, 1080, 1.25);
+    CHECK(super.scene_width == 2400);
+    CHECK(super.scene_height == 1350);
+    CHECK(super.hud_width == 1920);
+    CHECK(super.hud_height == 1080);
+    const auto tiny = render_scale_layout(1, 1, .5);
+    CHECK(tiny.scene_width == 1);
+    CHECK(tiny.scene_height == 1);
+    const auto empty = render_scale_layout(0, 0, 1.);
+    CHECK(empty.scene_width == 1);
+    CHECK(empty.hud_width == 1);
+
+    // The HUD and menu pass always fills the back buffer, whatever the scale.
+    for (const double option : render_scale_options) {
+        const auto layout = render_scale_layout(2560, 1440, option);
+        CHECK(layout.hud_width == 2560);
+        CHECK(layout.hud_height == 1440);
+    }
+
+    const auto hint = render_scale_hint(960, 540);
+    CHECK(hint.find("Lower means more FPS but a blurrier image") == 0);
+    CHECK(hint.ends_with(". Current render 960x540"));
+    CHECK(render_scale_hint(0, 0).find("Current render") == std::string::npos);
+
+    std::ofstream(path) << "{}";
+    CHECK(load_player_settings(path, {}).render_scale == 1.);
+    for (const double option : render_scale_options) {
+        PlayerSettings settings;
+        CHECK(settings.render_scale == 1.);
+        settings.render_scale = option;
+        save_player_settings(path, settings);
+        CHECK(av::read_json(path).at("video").at("render_scale") == option);
+        CHECK(load_player_settings(path, {}).render_scale == option);
+    }
+    std::ofstream(path) << R"({"video":{"render_scale":0.6}})";
+    CHECK(load_player_settings(path, {}).render_scale == 1.);
+    std::ofstream(path) << R"({"video":{"render_scale":"bogus"}})";
+    CHECK(load_player_settings(path, {}).render_scale == 1.);
+}
+
 TEST_CASE("S14a video settings round-trip with legacy defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-s14a/settings.json";

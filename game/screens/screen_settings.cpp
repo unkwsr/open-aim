@@ -579,6 +579,27 @@ void PlayerScreens::update_settings()
         };
         video_choices("Anti-Aliasing", "vid-aa", menus_.settings_.anti_aliasing,
                       std::array{"None", "FXAA", "MSAA 2x", "MSAA 4x"}, std::array{0, 1, 2, 3});
+        // openVaim 1.5.0 3d-render-scale-v1, Dc2Dm9E6.js:2. The labels are the
+        // options' "Render N%" values; the hint carries the current render size.
+        int render_scale_index = 2;
+        for (std::size_t i = 0; i < render_scale_options.size(); ++i) {
+            if (valid_render_scale(menus_.settings_.render_scale) &&
+                render_scale_options[i] == menus_.settings_.render_scale) {
+                render_scale_index = static_cast<int>(i);
+            }
+        }
+        video_choices("3D render scale", "vid-render-scale", render_scale_index,
+                      std::array{"50%", "75%", "100%", "125%"}, std::array{0, 1, 2, 3});
+        RECT client{};
+        GetClientRect(static_cast<HWND>(menus_.window_), &client);
+        const unsigned client_width = client.right > 0 ? static_cast<unsigned>(client.right) : 0;
+        const unsigned client_height = client.bottom > 0 ? static_cast<unsigned>(client.bottom) : 0;
+        const auto scale_layout = render_scale_layout(client_width, client_height,
+                                                      menus_.settings_.render_scale);
+        body += std::format(
+            "<div class='st-row-note es-text'>{}</div>",
+            t(client_width ? render_scale_hint(scale_layout.scene_width, scale_layout.scene_height)
+                           : render_scale_hint(0, 0)));
         // openVaim 1.5.0 potato-split-v1 (app/video-settings.js:24-43, 123-145).
         video_choices("Map lamps", "vid-lamps", menus_.settings_.few_map_lamps ? 1 : 0,
                       std::array{"All", "2 nearest"}, std::array{0, 1});
@@ -1147,6 +1168,12 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-aa" && index >= 0 && index <= 3) {
         s.anti_aliasing = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-render-scale" && index >= 0 &&
+        index < static_cast<int>(render_scale_options.size())) {
+        s.render_scale = render_scale_options[static_cast<std::size_t>(index)];
         menus_.save();
         return true;
     }

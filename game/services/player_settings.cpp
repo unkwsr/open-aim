@@ -213,6 +213,9 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         read(*video, "bot_ragdoll", value.bot_ragdoll);
         read(*video, "sun_shadows", value.sun_shadows);
         read(*video, "smooth_aim", value.smooth_aim);
+        double render_scale = value.render_scale;
+        read_range(*video, "render_scale", render_scale, .25, 2.);
+        value.render_scale = valid_render_scale(render_scale) ? render_scale : render_scale_default;
     }
     // An old Potato save becomes the separate choices once, as upstream
     // video-settings.js:40-43 migrates aim-potato-v1.
@@ -280,6 +283,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
                    {"bot_ragdoll", value.bot_ragdoll},
                    {"sun_shadows", value.sun_shadows},
                    {"smooth_aim", value.smooth_aim},
+                   {"render_scale", value.render_scale},
                    {"agent_shadows", shadow_mode < agent_shadow_names.size()
                        ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
