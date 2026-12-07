@@ -726,6 +726,12 @@ void PlayerScreens::update_settings()
         }
         body += "</div></div>";
 
+        // openVaim 1.5.0 Performance counter (app/video-settings.js:83-86,
+        // app/frame-meter.js:29-36 at 91eb5be).
+        video_choices("Performance counter", "vid-performance-counter",
+                      std::clamp(menus_.settings_.performance_counter, 0, 2),
+                      std::array{"Off", "On", "On + details"}, std::array{0, 1, 2});
+
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Enemy highlight color") + "</span><div class='st-seg'>";
         const std::array<const char*, 4> highlight_labels{
@@ -1289,6 +1295,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-smooth-aim") {
         s.smooth_aim = !s.smooth_aim;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-performance-counter" && index >= 0 && index <= 2) {
+        s.performance_counter = index;
         menus_.save();
         return true;
     }

@@ -128,6 +128,12 @@ inline constexpr std::array<VideoChoiceMeta, 14> video_choice_meta{{
     }
     return false;
 }
+// openVaim 1.5.0 Performance counter (app/video-settings.js:83-86,
+// app/frame-meter.js:5, 26-36). Upstream keeps the on/off flag in
+// aim-frame-meter-v2 and the visible mode in aim-frame-meter-mode; setMode
+// writes both. On by default, and the counter only shows during a round.
+inline constexpr std::string_view performance_counter_key{"aim-frame-meter-v2"};
+inline constexpr std::string_view performance_counter_mode_key{"aim-frame-meter-mode"};
 
 struct VideoSplitSettings {
     // aim-map-lamps-v1, all (default) | few. Few means 2 point lamps and no spots.

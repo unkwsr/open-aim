@@ -35,20 +35,77 @@ void write_fixture(const fs::path& path, std::string_view text)
 
 }
 
-TEST_CASE("Client FPS averages frame duration and holds its value between samples")
+// port: app/site/aim-ui/frame-metrics.mjs:13-31 @91eb5be.
+TEST_CASE("Frame metrics take FPS and frame time from the last second")
 {
-    aimval::FpsCounter fps;
-    CHECK(fps.update(0) == 0);
-    CHECK(fps.update(-1) == 0);
-    CHECK(fps.update(std::numeric_limits<double>::quiet_NaN()) == 0);
-    CHECK(fps.update(std::numeric_limits<double>::infinity()) == 0);
-    for (int i = 0; i < 24; ++i) CHECK(fps.update(10) == 0);
-    CHECK(fps.update(10) == 100);
-    CHECK(fps.update(0) == 100);
-    CHECK(fps.update(50) == 100);
-    for (int i = 0; i < 19; ++i) CHECK(fps.update(10) == 100);
-    CHECK(fps.update(10) == 84);
-    CHECK(fps.update(1000) == 1);
+    aimval::FrameMetrics metrics;
+    metrics.frame(0);
+    for (int i = 1; i <= 100; ++i) metrics.frame(i * 8.0);
+    const auto snapshot = metrics.snapshot(800);
+    REQUIRE(snapshot.has_value());
+    CHECK(snapshot->fps == doctest::Approx(125));
+    CHECK(snapshot->frame_ms == doctest::Approx(8));
+    CHECK(snapshot->one_percent_low == doctest::Approx(125));
+    CHECK(snapshot->p99_ms == doctest::Approx(8));
+    CHECK(snapshot->worst_ms == doctest::Approx(8));
+    CHECK(snapshot->frames == 100);
+    CHECK(snapshot->ready);
+    CHECK_FALSE(snapshot->low_ready);
+}
+
+TEST_CASE("Frame metrics take the 1% low and worst frame over five seconds")
+{
+    aimval::FrameMetrics metrics;
+    metrics.frame(0);
+    metrics.frame(100);                                      // one 100 ms spike
+    for (int i = 1; i <= 100; ++i) metrics.frame(100 + i * 10.0);
+    const auto snapshot = metrics.snapshot(1100);
+    REQUIRE(snapshot.has_value());
+    // The last second is 100 frames of 10 ms; the spike only touches the window.
+    CHECK(snapshot->fps == doctest::Approx(100));
+    CHECK(snapshot->frame_ms == doctest::Approx(10));
+    CHECK(snapshot->worst_ms == doctest::Approx(100));
+    // Slowest 1% of 101 intervals is the 100 ms spike plus one 10 ms frame.
+    CHECK(snapshot->one_percent_low == doctest::Approx(1000.0 / 55.0));
+    CHECK(snapshot->frames == 101);
+    CHECK(snapshot->ready);
+    CHECK_FALSE(snapshot->low_ready);
+}
+
+TEST_CASE("Frame metrics mark the 1% low ready after five seconds")
+{
+    aimval::FrameMetrics metrics;
+    metrics.frame(0);
+    for (int i = 1; i <= 300; ++i) metrics.frame(i * 20.0);  // 6 s at 50 FPS
+    const auto snapshot = metrics.snapshot(6000);
+    REQUIRE(snapshot.has_value());
+    CHECK(snapshot->low_ready);
+    CHECK(snapshot->fps == doctest::Approx(50));
+    CHECK(snapshot->frame_ms == doctest::Approx(20));
+    CHECK(snapshot->one_percent_low == doctest::Approx(50));
+    CHECK(snapshot->worst_ms == doctest::Approx(20));
+    CHECK(snapshot->frames == 250);   // only the five second window is retained
+}
+
+TEST_CASE("Frame metrics ignore invalid samples and empty out after a pause")
+{
+    aimval::FrameMetrics metrics;
+    CHECK_FALSE(metrics.snapshot(0).has_value());
+    metrics.frame(0);
+    CHECK_FALSE(metrics.snapshot(0).has_value());   // one frame has no interval yet
+    metrics.frame(10);
+    metrics.frame(10);                              // repeated timestamp
+    metrics.frame(-5);
+    metrics.frame(std::numeric_limits<double>::quiet_NaN());
+    metrics.frame(std::numeric_limits<double>::infinity());
+    const auto snapshot = metrics.snapshot(10);
+    REQUIRE(snapshot.has_value());
+    CHECK(snapshot->frames == 1);
+    CHECK(snapshot->fps == doctest::Approx(100));
+    CHECK(snapshot->frame_ms == doctest::Approx(10));
+    CHECK_FALSE(metrics.snapshot(5000).has_value());  // no frames in the last second
+    metrics.reset();
+    CHECK_FALSE(metrics.snapshot(10).has_value());
 }
 
 TEST_CASE("Clock is monotonic and advances")
