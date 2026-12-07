@@ -248,3 +248,13 @@ Code and tests only; no aimval.exe launch needed. Acceptance: sim or hud tests t
 On port/s12. Match upstream `app/playlist.js` and `app/playlist.css` at 91eb5be: plural labels from `plural()` (playlist.js:23, 162, 233); edit rows as grip, number, 180 by 100 map thumbnail, name, round stepper and remove (playlist.js:225 to 245, playlist.css:6 to 24 and 121 to 128) with nothing clipped at 1920 wide; the add drill row (playlist.css:28 to 29); the between rounds card `#es-pl-card` at the bottom center of the result screen with the segment bar, score, a 58 px SVG stroke ring with the countdown centered and the next drill (playlist.css:60 to 87). Keep the S28 countdown timing.
 
 Acceptance: tests for the plural labels and the ring arc fraction, `ctest --preset dev-fast -E installer --timeout 600` passes, captures of playlists, playlist-edit and playlist-result per docs/S12_CAPTURE.md checked against this list.
+
+## S33: Naru Kami kunai form switch
+
+S25 ported per skin swing counts, including 3 swings for the Naru kunai form (`swing_count("naru-kami", true)`), but nothing switches forms yet. Upstream at 91eb5be, `app/site/next/js/OkAdunfX.js:948` (`/^naru-kami/` block): the form starts as katana and resets to katana whenever melee is equipped; holding inspect after an inspect event for 1.65 s as katana or 1.03 s as kunai commits one transform event (`transform: true`, `from`, `form`) and flips the form, once per inspect press (`committed`). The swing count, the montage and the viewmodel follow the form (`app/site/aim-viewmodel/naru-kami.mjs`, 4.5 KB, and the naru-kami-v1 hooks at OkAdunfX.js:540 and DXHU7cEs.js:14). Port the state, the hold timings, the transform event, the form driven swing count and the viewmodel form switch. Import any missing assets as new files only.
+
+Acceptance: sim tests for reset on equip, both hold thresholds, one transform per press and the swing count per form; parity row `collection` notes updated; `ctest --preset dev-fast -E installer --timeout 600` passes. Lead takes captures.
+
+## S34: Duel ability state wire (research)
+
+S29 added `OnlineSession::ReplicatedAbilityState` and remote ability cues, but the AV12 Duel wire does not carry ability state, so remote Jett and Neon sounds never play online. Research only, no code: find how upstream at 91eb5be replicates ability state in Duels (client and server, cite files and lines), compare with AV12 in `engine/net` and `apps/client/online_session.cpp`, and write `docs/S34_DUEL_ABILITY_WIRE.md` with the fields upstream sends, rates, which side is authoritative, the smallest AV12 change that carries them, version and compatibility impact, and a test plan. The lead takes the protocol decision to Ryan before any implementation.
