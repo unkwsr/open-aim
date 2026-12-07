@@ -691,20 +691,20 @@ TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restore
     CHECK(effective_graphics_preset(s) == GraphicsPreset::quality);
 }
 
-TEST_CASE("S44 video restart flags distinguish live and startup-only choices")
+TEST_CASE("S44 video restart flags match upstream restart notes")
 {
     CHECK(video_choice_requires_restart(VideoChoice::display_mode));
     CHECK(video_choice_requires_restart(VideoChoice::monitor));
     CHECK(video_choice_requires_restart(VideoChoice::pipeline));
     CHECK(video_choice_requires_restart(VideoChoice::fps_cap));
     CHECK(video_choice_requires_restart(VideoChoice::reflex));
+    CHECK(video_choice_requires_restart(VideoChoice::anti_aliasing));
+    CHECK(video_choice_requires_restart(VideoChoice::map_lamps));
+    CHECK(video_choice_requires_restart(VideoChoice::sun_shadows));
 
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::graphics_preset));
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::interface_mode));
-    CHECK_FALSE(video_choice_requires_restart(VideoChoice::anti_aliasing));
-    CHECK_FALSE(video_choice_requires_restart(VideoChoice::map_lamps));
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::map_textures));
-    CHECK_FALSE(video_choice_requires_restart(VideoChoice::sun_shadows));
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::map_culling));
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::bot_ragdoll));
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::smooth_aim));
@@ -713,7 +713,10 @@ TEST_CASE("S44 video restart flags distinguish live and startup-only choices")
     PlayerSettings current = startup;
     CHECK_FALSE(video_restart_pending(startup, current));
 
-    apply_graphics_preset(current, GraphicsPreset::compat);
+    // Live choices (culling, interface, textures, ragdoll, smooth aim) do not
+    // raise the restart banner on their own.
+    current.map_culling = !startup.map_culling;
+    current.interface_mode = InterfaceMode::performance;
     current.flat_map_textures = true;
     current.bot_ragdoll = false;
     current.smooth_aim = true;
@@ -735,4 +738,25 @@ TEST_CASE("S44 video restart flags distinguish live and startup-only choices")
     current.cap = startup.cap;
     current.reflex = (startup.reflex + 1) % 3;
     CHECK(video_restart_pending(startup, current));
+
+    // Sun shadows, map lamps and anti-aliasing also carry the restart flag,
+    // as upstream notes (app/video-settings.js:9, app/site/local/potato.mjs:10).
+    const PlayerSettings fresh;
+    current = fresh;
+    CHECK_FALSE(video_restart_pending(fresh, current));
+    current.sun_shadows = false;
+    CHECK(video_restart_pending(fresh, current));
+    current.sun_shadows = fresh.sun_shadows;
+    current.few_map_lamps = true;
+    CHECK(video_restart_pending(fresh, current));
+    current.few_map_lamps = fresh.few_map_lamps;
+    current.anti_aliasing = 1;
+    CHECK(video_restart_pending(fresh, current));
+    current.anti_aliasing = fresh.anti_aliasing;
+    CHECK_FALSE(video_restart_pending(fresh, current));
+
+    // Compatibility changes sun shadows, anti-aliasing and map lamps, so picking
+    // it raises the restart banner too.
+    apply_graphics_preset(current, GraphicsPreset::compat);
+    CHECK(video_restart_pending(fresh, current));
 }

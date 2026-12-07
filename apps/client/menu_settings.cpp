@@ -151,10 +151,10 @@ void Menus::settings_page(double fov, bool reflex_available)
             }
             if (video_restart_pending(startup_settings_, settings_)) {
                 ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.25f, 1.0f),
-                                   "Restart required to apply display or pipeline changes.");
+                                   "Restart required to apply these video changes.");
             } else {
                 ImGui::TextDisabled(
-                    "Display mode, Monitor, FPS cap, Reflex, and Pipeline changes require restart.");
+                    "Display mode, Monitor, FPS cap, Reflex, Pipeline, Anti-aliasing, Map lamps, and Sun shadows changes require restart.");
             }
             const auto active_preset = effective_graphics_preset(settings_);
             int preset_idx = active_preset == GraphicsPreset::compat ? 0

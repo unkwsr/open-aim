@@ -212,7 +212,13 @@ inline void apply_graphics_preset(PlayerSettings& settings, GraphicsPreset prese
            (video_choice_requires_restart(VideoChoice::fps_cap) &&
             startup.cap != current.cap) ||
            (video_choice_requires_restart(VideoChoice::reflex) &&
-            startup.reflex != current.reflex);
+            startup.reflex != current.reflex) ||
+           (video_choice_requires_restart(VideoChoice::anti_aliasing) &&
+            startup.anti_aliasing != current.anti_aliasing) ||
+           (video_choice_requires_restart(VideoChoice::map_lamps) &&
+            startup.few_map_lamps != current.few_map_lamps) ||
+           (video_choice_requires_restart(VideoChoice::sun_shadows) &&
+            startup.sun_shadows != current.sun_shadows);
 }
 
 inline constexpr int network_buffering_ticks(int mode)

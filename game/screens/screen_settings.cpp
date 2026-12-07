@@ -170,12 +170,21 @@ void PlayerScreens::update_settings()
     };
 
     const auto toggle_row = [&](std::string_view action, std::string_view field,
-                                std::string_view label, bool on) {
+                                std::string_view label, bool on,
+                                std::optional<VideoChoice> choice = std::nullopt) {
+        std::string label_html;
+        if (choice && video_choice_requires_restart(*choice)) {
+            label_html = std::format(
+                "<div class='st-row-text'><span class='st-row-label es-text'>{}</span>"
+                "<span class='st-restart-tag es-amber'>{}</span></div>",
+                t(label), t("Restart required"));
+        } else {
+            label_html = std::format("<span class='st-row-label es-text'>{}</span>", t(label));
+        }
         return std::format(
-            "<div class='st-row es-panel es-line'>"
-            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-row es-panel es-line'>{}"
             "<div class='st-ctrl'><button action='{}' field='{}' class='st-toggle es-control {}'>{}</button></div></div>",
-            t(label), markup(action), markup(field), on ? "es-red-wash" : "",
+            label_html, markup(action), markup(field), on ? "es-red-wash" : "",
             t(on ? "On" : "Off"));
     };
 
@@ -548,7 +557,7 @@ void PlayerScreens::update_settings()
         if (video_restart_pending(menus_.startup_settings_, menus_.settings_)) {
             body += std::format(
                 "<div class='st-restart-banner es-panel es-line es-amber'>{}</div>",
-                t("Restart required to apply display or pipeline changes."));
+                t("Restart required to apply these video changes."));
         }
         body += std::format(
             "<div class='st-row es-panel es-line'>"
@@ -646,7 +655,8 @@ void PlayerScreens::update_settings()
                       menus_.settings_.flat_map_textures ? 1 : 0,
                       std::array{"Normal", "Flat"}, std::array{0, 1},
                       VideoChoice::map_textures);
-        body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows);
+        body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows,
+                           VideoChoice::sun_shadows);
         body += toggle_row("vid-map-culling", "", "Map culling", menus_.settings_.map_culling);
         body += toggle_row("vid-bot-ragdoll", "", "Bot ragdoll", menus_.settings_.bot_ragdoll);
         body += toggle_row("vid-smooth-aim", "", "Smooth aim", menus_.settings_.smooth_aim);
@@ -808,7 +818,7 @@ void PlayerScreens::update_settings()
         body += toggle_row("vid-skybox", "", "Skybox",
                            menus_.settings_.skybox);
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
-                            t("Display mode, Monitor, FPS cap, NVIDIA Reflex, and Pipeline changes require restart. Graphics preset, Interface, and renderer quality choices apply immediately."));
+                            t("Display mode, Monitor, FPS cap, NVIDIA Reflex, Pipeline, Anti-aliasing, Map lamps, and Sun shadows changes require restart."));
         body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Network buffering") + "</span><div class='st-seg'>";

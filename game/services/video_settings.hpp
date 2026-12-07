@@ -74,10 +74,10 @@ struct CompatPrevious {
     [[nodiscard]] bool operator==(const CompatPrevious&) const = default;
 };
 
-// Restart metadata for Video choices. Unlike upstream WebGL where shadows,
-// lamps and anti-aliasing are baked at renderer creation (app/video-settings.js:9),
-// AimVal's D3D11 renderer updates quality, lighting, culling and interface live
-// while display mode, monitor, pipeline, FPS cap and Reflex are read at startup.
+// Restart metadata for Video choices, matching upstream's notes on which choices
+// apply only after a restart (app/video-settings.js:9, app/site/local/potato.mjs:10):
+// sun shadows, map lamps and anti-aliasing are baked at renderer creation upstream,
+// and display mode, monitor, pipeline, FPS cap and Reflex are read at startup here.
 enum class VideoChoice {
     graphics_preset,
     interface_mode,
@@ -109,10 +109,10 @@ inline constexpr std::array<VideoChoiceMeta, 14> video_choice_meta{{
     {VideoChoice::pipeline, "Pipeline", true},
     {VideoChoice::fps_cap, "FPS cap", true},
     {VideoChoice::reflex, "NVIDIA Reflex", true},
-    {VideoChoice::anti_aliasing, "Anti-Aliasing", false},
-    {VideoChoice::map_lamps, "Map lamps", false},
+    {VideoChoice::anti_aliasing, "Anti-Aliasing", true},
+    {VideoChoice::map_lamps, "Map lamps", true},
     {VideoChoice::map_textures, "Map textures", false},
-    {VideoChoice::sun_shadows, "Sun shadows", false},
+    {VideoChoice::sun_shadows, "Sun shadows", true},
     {VideoChoice::map_culling, "Map culling", false},
     {VideoChoice::bot_ragdoll, "Bot ragdoll", false},
     {VideoChoice::smooth_aim, "Smooth aim", false},
