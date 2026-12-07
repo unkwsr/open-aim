@@ -1005,3 +1005,69 @@ TEST_CASE("Naru Kami melee audio selects melee-naru-kami pack and kunai variants
         CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .005f; }));
     }
 }
+
+TEST_CASE("Remaining melee sound sets resolve every action and wrap the attack combo")
+{
+    using av::audio::Bank;
+    using av::melee::NaruForm;
+
+    struct Set {
+        const char* pack;
+        const char* skin;
+        unsigned attacks;
+        bool inspect;
+    };
+    const std::array<Set, 10> sets{{
+        {"melee-tactical", "default", 4, false},
+        {"melee-prime-axe", "prime-axe", 4, false},
+        {"melee-soulstrife", "soulstrife", 4, true},
+        {"melee-kuronami", "kuronami", 4, true},
+        {"melee-prime-kunai", "prime-kunai-v1", 4, true},
+        {"melee-xenohunter", "xenohunter-knife", 4, true},
+        {"melee-champions-2024", "champions-2024-blade", 4, true},
+        {"melee-champions-2021", "champions-2021-karambit-mvp", 4, true},
+        {"melee-vct-2025", "vct-2025-karambit-blue", 4, true},
+        {"melee-vct-2026", "vct-2026-sigil-green", 5, true},
+    }};
+
+    const Bank bank(test::root);
+
+    for (const auto& set : sets) {
+        CAPTURE(set.pack);
+
+        // Pure mapping and combo wrapping never touch the disk.
+        CHECK(Bank::melee_pack(set.skin) == set.pack);
+        for (unsigned combo = 0; combo <= set.attacks + 1; ++combo) {
+            CAPTURE(combo);
+            const auto expected = "attack" + std::to_string(combo % set.attacks + 1);
+            CHECK(Bank::melee_action_name(set.pack, false, false, false, combo,
+                                          NaruForm::katana, set.attacks) == expected);
+        }
+
+        // File-backed checks need the melee media layer (.upstream or the imported content).
+        if (!bank.resolve("media/" + std::string(set.pack) + "/equip.wav")) {
+            continue;
+        }
+
+        // Attack count follows the actions.json file, not a hard-coded list.
+        CHECK(bank.melee_attack_count(set.pack) == set.attacks);
+
+        const auto clips = bank.melee_clip_names(set.pack);
+        REQUIRE_FALSE(clips.empty());
+        CHECK(std::ranges::find(clips, std::string("equip")) != clips.end());
+        CHECK(std::ranges::find(clips, std::string("heavy")) != clips.end());
+        if (set.inspect) {
+            CHECK(std::ranges::find(clips, std::string("inspect")) != clips.end());
+        }
+        for (unsigned i = 1; i <= set.attacks; ++i) {
+            CAPTURE(i);
+            CHECK(std::ranges::find(clips, "attack" + std::to_string(i)) != clips.end());
+        }
+        for (const auto& name : clips) {
+            CAPTURE(name);
+            const auto path = bank.resolve("media/" + std::string(set.pack) + "/" + name + ".wav");
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+    }
+}

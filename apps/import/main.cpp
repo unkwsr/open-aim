@@ -165,7 +165,9 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
     auto references = bank.references();
     references.push_back("aim-audio/arcane/manifest.json");
     references.push_back("aim-audio/primordium-vandal/timelines.json");
-    references.push_back("media/melee-naru-kami/actions.json");
+    for (const auto& manifest : av::audio::Bank::melee_manifests()) {
+        references.push_back(manifest);
+    }
     unsigned copied = 0;
     for (const auto& reference : references) {
         checkpoint();

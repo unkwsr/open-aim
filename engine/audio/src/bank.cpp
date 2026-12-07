@@ -6,6 +6,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <exception>
 #include <glm/geometric.hpp>
 #include <numbers>
 #include <set>
@@ -79,21 +80,12 @@ constexpr auto grid_hit = "aim-audio/grid-targets/01-saya-spawn.ogg";
 
 // port: app/fan-audio.js:14-18,22,55-60 @91eb5be
 constexpr float melee_ext_gain = .8f;
-constexpr std::array naru_kami_audio_files{
-    "media/melee-naru-kami/equip.wav",
-    "media/melee-naru-kami/inspect.wav",
-    "media/melee-naru-kami/heavy.wav",
-    "media/melee-naru-kami/attack1.wav",
-    "media/melee-naru-kami/attack2.wav",
-    "media/melee-naru-kami/attack3.wav",
-    "media/melee-naru-kami/attack4.wav",
-    "media/melee-naru-kami/toKunai.wav",
-    "media/melee-naru-kami/toKatana.wav",
-    "media/melee-naru-kami/kunaiInspect.wav",
-    "media/melee-naru-kami/kunaiAttack1.wav",
-    "media/melee-naru-kami/kunaiAttack2.wav",
-    "media/melee-naru-kami/kunaiAttack3.wav",
-    "media/melee-naru-kami/kunaiHeavy.wav",
+// port: app/fan-audio.js:20-28 @91eb5be. Every skin maps to one of these folders; the clip
+// names are read from each folder's actions.json instead of a hard-coded list (app/fan-audio.js:33-35).
+constexpr std::array melee_packs{
+    "melee-tactical",        "melee-prime-axe",   "melee-soulstrife",  "melee-kuronami",
+    "melee-prime-kunai",     "melee-xenohunter",  "melee-champions-2024",
+    "melee-champions-2021",  "melee-vct-2025",    "melee-vct-2026",    "melee-naru-kami",
 };
 
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
@@ -542,7 +534,11 @@ std::vector<std::string> Bank::references() const
     refs.insert(warden_fire.begin(), warden_fire.end());
     refs.insert(bandit_fire.begin(), bandit_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
-    refs.insert(naru_kami_audio_files.begin(), naru_kami_audio_files.end());
+    for (const std::string_view pack : melee_packs) {
+        for (const auto& name : melee_clip_names(pack)) {
+            refs.insert("media/" + std::string(pack) + "/" + name + ".wav");
+        }
+    }
     std::vector<Skin> all(std::begin(skins), std::end(skins));
     for (const auto& skin : local_skins_) {
         all.push_back({skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
@@ -609,12 +605,10 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
         }
     }
     if (weapon == "melee" || weapon == "knife") {
-        if (const auto pack = melee_pack(skin); pack == "melee-naru-kami") {
-            for (const std::string_view file : naru_kami_audio_files) {
-                if (file.ends_with(".wav")) {
-                    if (const auto path = resolve(std::string(file))) {
-                        (void)mixer.preload(*path);
-                    }
+        if (const auto pack = melee_pack(skin); !pack.empty()) {
+            for (const auto& name : melee_clip_names(pack)) {
+                if (const auto path = resolve("media/" + pack + "/" + name + ".wav")) {
+                    (void)mixer.preload(*path);
                 }
             }
         }
@@ -656,20 +650,49 @@ std::string Bank::melee_pack(std::string_view skin)
     return {};
 }
 
+std::vector<std::string> Bank::melee_clip_names(std::string_view pack) const
+{
+    std::vector<std::string> names;
+    if (pack.empty()) {
+        return names;
+    }
+    const auto manifest = "media/" + std::string(pack) + "/actions.json";
+    const auto path = resolve(manifest);
+    if (!path) {
+        return names;
+    }
+    try {
+        // port: app/fan-audio.js:33-35 @91eb5be (Object.keys((await r.json()).actions)).
+        const auto json = read_json(*path);
+        for (const auto& [name, unused] : json.at("actions").items()) {
+            names.push_back(name);
+        }
+    } catch (const std::exception&) {
+        names.clear();
+    }
+    return names;
+}
+
 unsigned Bank::melee_attack_count(std::string_view pack) const
 {
-    if (pack.empty()) {
-        return 0;
-    }
     unsigned count = 0;
-    while (count < 16) {
-        const auto path = "media/" + std::string(pack) + "/attack" + std::to_string(count + 1) + ".wav";
-        if (!resolve(path)) {
-            break;
+    for (const auto& name : melee_clip_names(pack)) {
+        if (name.starts_with("attack") && name.size() > 6 &&
+            std::all_of(name.begin() + 6, name.end(),
+                        [](unsigned char c) { return std::isdigit(c); })) {
+            ++count;
         }
-        ++count;
     }
     return count;
+}
+
+std::vector<std::string> Bank::melee_manifests()
+{
+    std::vector<std::string> manifests;
+    for (const std::string_view pack : melee_packs) {
+        manifests.emplace_back("media/" + std::string(pack) + "/actions.json");
+    }
+    return manifests;
 }
 
 std::string Bank::melee_action_name(std::string_view pack, bool transform, bool inspect,
