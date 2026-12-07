@@ -12,7 +12,7 @@ using namespace av::net;
 TEST_CASE("lobby preflight requires all three matching protocol versions")
 {
     const nlohmann::json current{{"ok", true}, {"lobbyApiVersion", 2},
-        {"gameUdpVersion", "AV12"}, {"adminProtocolVersion", "AV3"}};
+        {"gameUdpVersion", "AV13"}, {"adminProtocolVersion", "AV3"}};
     CHECK_NOTHROW(require_lobby_protocols(current));
 
     const char* message = "Update AimVal to join";
@@ -32,10 +32,10 @@ TEST_CASE("lobby preflight requires all three matching protocol versions")
 TEST_CASE("UDP transport separates game and admin versions")
 {
     const auto status = av::server::status_json({}, "0.1.0", "abc123", 0, std::chrono::seconds(0));
-    CHECK(status.at("gameUdpVersion") == "AV12");
+    CHECK(status.at("gameUdpVersion") == "AV13");
     CHECK(status.at("adminProtocolVersion") == "AV3");
     CHECK(status.at("movementRuleset") == "valorant");
-    for (const auto [prefix, kind] : {std::pair{"AV12", Kind::hello},
+    for (const auto [prefix, kind] : {std::pair{"AV13", Kind::hello},
                                       std::pair{"AV3", Kind::adminHello}}) {
         std::string legacy(prefix);
         legacy.push_back(static_cast<char>(kind));

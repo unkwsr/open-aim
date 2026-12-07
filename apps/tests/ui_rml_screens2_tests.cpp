@@ -274,6 +274,7 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     verify_doc("ui/screens/match_overlay.rml",
                {"match-overlay-title", "btn-overlay-resume", "btn-overlay-settings",
                 "btn-overlay-leave"});
+    verify_doc("ui/screens/buy_menu.rml", {"buy-title", "buy-close", "buy-groups"});
     {
         auto* overlay = ui.context().LoadDocument("ui/screens/match_overlay.rml");
         REQUIRE(overlay);

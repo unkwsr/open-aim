@@ -88,9 +88,21 @@ TEST_CASE("Host map change control carries the map id inside the UDP budget")
 
     auto badControl = encoded;
     badControl[sizeof(std::uint64_t)] =
-        static_cast<char>(static_cast<std::uint8_t>(DuelControl::endSession) + 1);
+        static_cast<char>(static_cast<std::uint8_t>(DuelControl::buyWeapon) + 1);
     Reader badWire(badControl);
     CHECK_FALSE(decode_moves(badWire));
+
+    MoveBatch buy;
+    buy.count = 1;
+    buy.moves[0].tick = 50;
+    buy.control = DuelControl::buyWeapon;
+    buy.weapon = "phantom";
+    const auto buyEncoded = encode_moves(buy);
+    Reader buyWire(buyEncoded);
+    const auto buyDecoded = decode_moves(buyWire);
+    REQUIRE(buyDecoded);
+    CHECK(buyDecoded->control == DuelControl::buyWeapon);
+    CHECK(buyDecoded->weapon == "phantom");
 }
 
 TEST_CASE("redundant inputs fill gaps and only continue held inputs on missing moves")

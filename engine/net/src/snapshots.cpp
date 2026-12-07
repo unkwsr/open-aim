@@ -188,6 +188,8 @@ AvSnapshot to_av_snapshot(const Snapshot& s)
         copy_to_av_str(d.loadingMap, dst.loading_map);
         copy_to_av_str(d.weapon, dst.weapon);
         dst.flag_failures = d.flagFailures;
+        dst.any_loadout = d.anyLoadout;
+        copy_to_av_str(d.otherWeapon, dst.other_weapon);
     }
     return out;
 }
@@ -239,6 +241,8 @@ Snapshot from_av_snapshot(const AvSnapshot& s)
         d.loadingMap = from_av_str(src.loading_map);
         d.weapon = from_av_str(src.weapon);
         d.flagFailures = src.flag_failures;
+        d.anyLoadout = src.any_loadout;
+        d.otherWeapon = from_av_str(src.other_weapon);
     }
     return out;
 }

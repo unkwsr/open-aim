@@ -13,8 +13,8 @@ namespace av::net {
 
 inline constexpr std::size_t maxDatagram = 1024;
 inline constexpr int tickRate = 128;
-// AV12 carries the combined Duel controls, result and player presentation schema.
-inline constexpr std::string_view gameUdpVersion = "AV12";
+// AV13 adds buyWeapon duel control and per-seat weapons in DuelState.
+inline constexpr std::string_view gameUdpVersion = "AV13";
 inline constexpr std::string_view adminProtocolVersion = "AV3";
 inline constexpr std::size_t sealedOverhead = gameUdpVersion.size() + sizeof(std::uint8_t)
     + 3 * sizeof(std::uint64_t) + 16;

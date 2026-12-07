@@ -488,6 +488,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             return;
         }
         const bool match_overlay_visible = menus && menus->match_overlay_visible();
+        const bool buy_menu_visible = menus && menus->buy_menu_visible();
         // Do not reveal the map until the server has every player's map-ready acknowledgement.
         if (online && menus && !frame.room_ready) {
             menus->draw_connecting(renderer);
@@ -587,9 +588,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    renderer.height(), frame.map_camera, frame.blind.source,
                                    amount);
         }
-        if (frame.combat_report && frame.fade < 1 && !match_overlay_visible) {
+        if (frame.combat_report && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
-        } else if (!frame.room_status.empty() && frame.fade < 1 && !match_overlay_visible) {
+        } else if (!frame.room_status.empty() && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
             menus->draw_online_hud(renderer, frame.room_status);
         }
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
@@ -601,6 +602,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                      frame.network_stats, frame.damage_angle);
         if (match_overlay_visible) {
             menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
+        } else if (buy_menu_visible) {
+            menus->draw_buy_menu(renderer, settings.fov_16_9, latency.available());
         }
         if (options.death_shot && !death_captured && frame.death_age) {
             if (std::getenv("AIMVAL_TEST_DEATH_SEQ")) {
@@ -885,6 +888,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         staged_online_map.reset();
         menus->close_match_overlay();
+        menus->close_buy_menu();
         menus->duel_summary(std::move(*summary));
         menus->set_screen(Screen::duel_summary);
         online_in_summary = true;
@@ -895,6 +899,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (online_in_summary && menus->screen() != Screen::duel_summary) {
                 online.reset();
                 online_in_summary = false;
+            }
+            if (const auto picked = menus->poll_buy_weapon(); !picked.empty() && online) {
+                online->buy_weapon(picked);
+                first_game_frame = true;
             }
             const auto request = menus->poll_match_overlay();
             const auto overlay_action = request.action;
@@ -943,6 +951,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const bool minimized = IsIconic(window.handle());
         const bool menu_open = menus && menus->open();
         const bool match_overlay = menus && menus->match_overlay_open();
+        const bool buy_menu = menus && menus->buy_menu_open();
+        const bool ui_overlay = match_overlay || buy_menu;
         const auto& player = player_settings();
         const auto new_background_cap = !focused && player.limit_fps_background
             ? static_cast<unsigned>(player.max_fps_background) : 0U;
@@ -1230,7 +1240,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         slot_viewmodels = {};
                         map_environment = pose.environment;
                         online_wait_camera = pose.camera;
-                        loaded_online_weapon = connection.weapon.starts_with("random-")
+                        loaded_online_weapon = (connection.weapon == "any" || connection.weapon.starts_with("random-"))
                             ? "vandal" : connection.weapon;
                         const auto preferences = active_ui_prefs();
                         const auto weapons = av::sim::WeaponRules::load(
@@ -1472,7 +1482,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         frame.trace.record(FrameStep::drain);
-        const auto& raw = input.drain(options.capture && !match_overlay);
+        const auto& raw = input.drain(options.capture && !ui_overlay);
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
             const auto& stage = switch_stages[switch_stage];
@@ -1528,7 +1538,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 break;
             }
             if (online) {
-                if (menus->match_overlay_open()) {
+                if (menus->buy_menu_open()) {
+                    menus->close_buy_menu();
+                    first_game_frame = true;
+                } else if (menus->match_overlay_open()) {
                     menus->close_match_overlay();
                     first_game_frame = true;
                 } else {
@@ -1561,10 +1574,37 @@ nlohmann::json run(const Options& options, const Settings& settings,
             awaiting_agent_release = true;
             continue;
         }
+        if (menus && online && !menus->match_overlay_open()) {
+            const auto& duel = online->client().latest().duel;
+            const bool can_buy = duel && duel->anyLoadout && duel->phase == av::net::DuelPhase::freeze;
+            if (menus->buy_menu_open() && !can_buy) {
+                menus->close_buy_menu();
+                first_game_frame = true;
+            } else if (can_buy) {
+                const auto& binds = menus->settings().binds;
+                const auto it = binds.find("buyMenu");
+                if (it != binds.end() && it->is_array() &&
+                    std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+                        return edge.down && std::ranges::any_of(*it, [&](const auto& code) {
+                            return code.is_number_integer() && code.template get<int>() == edge.key;
+                        });
+                    })) {
+                    if (menus->buy_menu_open()) {
+                        menus->close_buy_menu();
+                        first_game_frame = true;
+                    } else {
+                        menus->set_buy_weapon(std::string(online->start_weapon()));
+                        menus->open_buy_menu();
+                    }
+                    input.drain(false);
+                    continue;
+                }
+            }
+        }
         frame.trace.record(FrameStep::apply_look);
         const av::InputSample empty;
         const bool first_game_input = std::exchange(first_game_frame, false);
-        const bool suppress_game_input = match_overlay || (first_game_input && !options.play_test);
+        const bool suppress_game_input = ui_overlay || (first_game_input && !options.play_test);
         const auto& game_input = suppress_game_input ? empty : sample;
         if (drill) {
             drill->apply_input(game_input, menus->settings(), settings);
@@ -1801,7 +1841,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
                     const bool is_duel = snapshot.duel.has_value();
                     const auto remote_weapon = remote->weapon.slot
-                        ? online->slot_weapon(remote->weapon.slot - 1) : online->start_weapon();
+                        ? online->remote_slot_weapon(remote->weapon.slot - 1) : online->remote_start_weapon();
                     frame.remote_skins = online->client().remote_skins();
                     av::agents::Instance agent{1, snapshot.duel ? snapshot.duel->round : 0,
                         glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch),

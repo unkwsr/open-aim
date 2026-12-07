@@ -69,6 +69,7 @@ public:
     }
     void duel_control(DuelControl command);
     void request_map(std::string_view map);
+    void buy_weapon(std::string_view weapon);
     void set_remote_buffer_ticks(Tick ticks);
     void set_weapon_reconcile(std::function<void(const Snapshot&, const PlayerState&)> rebase)
     {

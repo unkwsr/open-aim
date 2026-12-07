@@ -103,6 +103,7 @@ const char* document_name(Screen screen)
     case Screen::duel_setups: return "ui/screens/duel_setups.rml";
     case Screen::combat_report: return "ui/screens/combat_report.rml";
     case Screen::match_overlay: return "ui/screens/match_overlay.rml";
+    case Screen::buy_menu: return "ui/screens/buy_menu.rml";
     case Screen::duel_summary: return "ui/screens/duel_summary.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
     }
@@ -392,6 +393,9 @@ void PlayerScreens::apply_translations()
         translate_id("btn-overlay-resume", "Resume");
         translate_id("btn-overlay-settings", "Settings");
         translate_id("btn-overlay-leave", "Leave");
+    } else if (screen_ == Screen::buy_menu) {
+        translate_id("buy-title", "Buy");
+        translate_id("buy-close", "Close");
     } else if (screen_ == Screen::settings) {
         translate_id("settings-title", "Settings");
         translate_id("nav-back", "Back");
@@ -519,7 +523,7 @@ void PlayerScreens::update_lobby()
 
 void PlayerScreens::update_online()
 {
-    std::string maps, ranks, weapons;
+    std::string maps, ranks, weapons = "<option value='any'>Any</option>";
     for (const auto& map : menus_.maps_) {
         if (av::net::map_assets(map)) {
             maps += std::format("<option value='{}'>{}</option>", markup(map),
@@ -604,7 +608,8 @@ void PlayerScreens::update_duel_lobby()
                 maps += option(id, menus_.map_name(std::string(id)), map == id);
             }
             const auto weapon = lobby.at("weapon").get<std::string>();
-            std::string weapons, counts;
+            std::string weapons = option("any", "Any", weapon == "any");
+            std::string counts;
             for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
                 for (const auto& id : list) weapons += option(id, title_case(id), weapon == id);
                 weapons += option("random-" + tier, "Random from " + tier, weapon == "random-" + tier);
@@ -729,6 +734,7 @@ void PlayerScreens::initialize_duel_panel()
     }
     maps.SetValue(menus_.settings_.duel_map);
     auto& weapons = select("panel-weapon");
+    weapons.Add("Any", "any");
     for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
         for (const auto& weapon : list) weapons.Add(markup(title_case(weapon)), weapon);
         weapons.Add(markup("Random from " + tier), "random-" + tier);
@@ -891,6 +897,10 @@ void PlayerScreens::update_content()
     }
     apply_translations();
     if (screen_ == Screen::match_overlay) {
+        return;
+    }
+    if (screen_ == Screen::buy_menu) {
+        update_buy_menu();
         return;
     }
     if (screen_ == Screen::drills) {
@@ -1453,6 +1463,10 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
             value == "seen" ? MatchOverlayAction::flag_seen :
             value == "angle" ? MatchOverlayAction::flag_angle : MatchOverlayAction::flag_other;
         menus_.request_match_overlay(command);
+    } else if (action == "buy-weapon") {
+        menus_.request_buy_weapon(element->GetAttribute<Rml::String>("weapon", {}));
+    } else if (action == "buy-close") {
+        menus_.close_buy_menu();
     } else if (action == "resume") {
         action_ = MenuAction::resume;
     } else if (action == "finish") {
@@ -1483,10 +1497,34 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 
 bool PlayerScreens::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
-    if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay)) {
+    if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay &&
+                        screen_ != Screen::buy_menu)) {
         return false;
     }
     return ui_.process_message(menus_.window_, msg, wp, lp);
+}
+
+void PlayerScreens::update_buy_menu()
+{
+    const auto active = menus_.buy_weapon();
+    if (buy_menu_weapon_ == active) return;
+    buy_menu_weapon_ = active;
+    std::string html;
+    for (const auto& [group, weapons] : menus_.duel_buy_groups()) {
+        html += std::format("<div class='buy-group'><h2 class='es-muted'>{}</h2>", markup(group));
+        for (const auto& id : weapons) {
+            const auto icon = std::format("/ui/hud/weapons/{}.png", id);
+            const auto icon_html = has_asset(icon)
+                ? std::format("<img class='buy-weapon-icon' src='{}'/>", markup(icon))
+                : std::string{};
+            html += std::format(
+                "<button action='buy-weapon' weapon='{}' class='buy-weapon es-control{}'>"
+                "<span>{}</span>{}</button>",
+                markup(id), id == active ? " es-red-wash" : "", markup(title_case(id)), icon_html);
+        }
+        html += "</div>";
+    }
+    set_text(document_, "buy-groups", html);
 }
 
 }

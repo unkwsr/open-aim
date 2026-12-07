@@ -235,7 +235,7 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     if (capture_duel_summary_fixture) {
         duel_summary_ = duel_summary_fixture();
     }
-    if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
+    if (settings_.duel_weapon != "any" && !std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
             return settings_.duel_weapon == "random-" + tier.first ||
                    std::ranges::find(tier.second, settings_.duel_weapon) != tier.second.end();
         })) {
@@ -301,16 +301,27 @@ Menus::~Menus()
 
 bool Menus::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
-    const bool overlay_visible = match_overlay_visible_.load();
+    const bool overlay_visible = match_overlay_visible_.load() || buy_menu_open_.load();
     if (!open() && !overlay_visible) {
         return false;
     }
     if (!open() && overlay_visible) {
+        const bool is_buy = buy_menu_open_.load() && !match_overlay_visible_.load();
         if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
             if (!(lp & (1 << 30))) {
-                request_match_overlay(MatchOverlayAction::resume);
+                if (is_buy) close_buy_menu();
+                else request_match_overlay(MatchOverlayAction::resume);
             }
             return true;
+        }
+        if (is_buy && msg == WM_KEYDOWN && !(lp & (1 << 30))) {
+            if (const auto it = settings_.binds.find("buyMenu"); it != settings_.binds.end() &&
+                it->is_array() && std::ranges::any_of(*it, [&](const auto& code) {
+                    return code.is_number_integer() && code.template get<int>() == static_cast<int>(wp);
+                })) {
+                close_buy_menu();
+                return true;
+            }
         }
         const bool input = msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN ||
             msg == WM_LBUTTONUP || msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP ||
@@ -610,6 +621,136 @@ void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
             request_match_overlay(MatchOverlayAction::end_session);
     }
     if (!controls.status.empty()) ImGui::TextUnformatted(controls.status.c_str());
+    ImGui::End();
+    ImGui::Render();
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    ImGui::SetCurrentContext(previous);
+}
+
+void Menus::open_buy_menu()
+{
+    {
+        std::lock_guard lock(buy_mutex_);
+        buy_weapon_request_.clear();
+    }
+    buy_menu_open_ = true;
+}
+
+void Menus::close_buy_menu()
+{
+    buy_menu_open_ = false;
+}
+
+void Menus::set_buy_weapon(std::string weapon)
+{
+    std::lock_guard lock(buy_mutex_);
+    current_buy_weapon_ = std::move(weapon);
+}
+
+std::string Menus::buy_weapon() const
+{
+    std::lock_guard lock(buy_mutex_);
+    return current_buy_weapon_;
+}
+
+void Menus::request_buy_weapon(std::string weapon)
+{
+    if (weapon.empty()) return;
+    {
+        std::lock_guard lock(buy_mutex_);
+        buy_weapon_request_ = std::move(weapon);
+    }
+    buy_menu_open_ = false;
+}
+
+std::string Menus::poll_buy_weapon()
+{
+    std::lock_guard lock(buy_mutex_);
+    return std::exchange(buy_weapon_request_, {});
+}
+
+std::vector<std::pair<std::string, std::vector<std::string>>> Menus::duel_buy_groups() const
+{
+    constexpr std::array<std::string_view, 6> group_names{
+        "Sidearms", "SMGs", "Shotguns", "Rifles", "Snipers", "Machine guns"};
+    auto category_for = [](std::string_view id) -> std::size_t {
+        if (id == "classic" || id == "shorty" || id == "frenzy" || id == "ghost" || id == "sheriff")
+            return 0;
+        if (id == "stinger" || id == "spectre") return 1;
+        if (id == "bucky" || id == "judge") return 2;
+        if (id == "bulldog" || id == "guardian" || id == "phantom" || id == "vandal") return 3;
+        if (id == "marshal" || id == "outlaw" || id == "operator") return 4;
+        if (id == "ares" || id == "odin") return 5;
+        return 3;
+    };
+    std::array<std::vector<std::string>, 6> buckets;
+    for (const auto& [tier, weapons] : duel_weapon_tiers_) {
+        (void)tier;
+        for (const auto& id : weapons) {
+            auto& bucket = buckets[category_for(id)];
+            if (std::ranges::find(bucket, id) == bucket.end()) bucket.push_back(id);
+        }
+    }
+    std::vector<std::pair<std::string, std::vector<std::string>>> out;
+    for (std::size_t i = 0; i < group_names.size(); ++i) {
+        if (!buckets[i].empty()) {
+            out.emplace_back(std::string(group_names[i]), std::move(buckets[i]));
+        }
+    }
+    return out;
+}
+
+void Menus::draw_buy_menu(const av::D3D11Renderer& renderer, double fov, bool reflex_available)
+{
+    if (!buy_menu_open_.load()) return;
+    std::vector<OverlayMessage> messages;
+    {
+        std::lock_guard lock(match_message_mutex_);
+        messages.swap(match_messages_);
+    }
+    if (use_rml_ && player_screens_) {
+        (void)player_screens_->draw(renderer, Screen::buy_menu, false, fov, reflex_available);
+        for (const auto& message : messages) {
+            player_screens_->message(message.message, message.wp, message.lp);
+        }
+        return;
+    }
+    auto* previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(context_);
+    for (const auto& message : messages) {
+        ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window_), message.message,
+                                       message.wp, message.lp);
+    }
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {static_cast<float>(renderer.width()),
+                      static_cast<float>(renderer.height())};
+    ImGui::NewFrame();
+    ImGui::GetBackgroundDrawList()->AddRectFilled(
+        {0, 0}, io.DisplaySize, IM_COL32(4, 7, 10, 160));
+    ImGui::SetNextWindowPos({io.DisplaySize.x * .5f, io.DisplaySize.y * .5f},
+                            ImGuiCond_Always, {.5f, .5f});
+    ImGui::Begin("Buy", nullptr, ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::TextUnformatted("Buy");
+    ImGui::SameLine();
+    if (ImGui::Button("Close")) close_buy_menu();
+    ImGui::Spacing();
+    const auto active = buy_weapon();
+    for (const auto& [group, weapons] : duel_buy_groups()) {
+        ImGui::TextUnformatted(group.c_str());
+        for (const auto& id : weapons) {
+            auto label = id;
+            if (!label.empty()) label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+            if (id == active) label += " *";
+            if (ImGui::Button((label + "##" + id).c_str(), {180, 32})) {
+                request_buy_weapon(id);
+            }
+        }
+        ImGui::Spacing();
+    }
     ImGui::End();
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -935,7 +1076,9 @@ void Menus::draw_duel_lobby_settings()
         }
         ImGui::EndCombo();
     }
-    if (ImGui::BeginCombo("Weapon", weapon.c_str())) {
+    if (ImGui::BeginCombo("Weapon", weapon == "any" ? "Any" : weapon.c_str())) {
+        if (ImGui::Selectable("Any", weapon == "any"))
+            duel_lobby_settings({{"weapon", "any"}});
         for (const auto& [tier, list] : duel_weapon_tiers_) {
             for (const auto& id : list) {
                 if (ImGui::Selectable(id.c_str(), weapon == id))
@@ -1386,6 +1529,7 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
         (void)button("Settings", 260);
         (void)button("Leave", 260);
         break;
+    case Screen::buy_menu:
     case Screen::playing:
     case Screen::loading:
     case Screen::combat_report:

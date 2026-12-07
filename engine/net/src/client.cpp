@@ -313,6 +313,16 @@ void Client::request_map(std::string_view map)
                                   std::string(map), 0};
 }
 
+void Client::buy_weapon(std::string_view weapon)
+{
+    if (!latest_.duel || !latest_.duel->anyLoadout || latest_.duel->phase != DuelPhase::freeze
+        || weapon.empty() || weapon.size() > maxDuelWeaponId) {
+        return;
+    }
+    duelControl_ = PendingControl{latest_.duel->round, latest_.duel->mapGeneration, DuelControl::buyWeapon,
+                                  std::string(weapon), 0};
+}
+
 std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews* shotViews)
 {
     constexpr Tick retryTicks = tickRate / 8;
@@ -383,6 +393,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
     else batch_.skins = skins_;
     batch_.control = DuelControl::none;
     batch_.map.clear();
+    batch_.weapon.clear();
     if (const auto& duel = latest_.duel) {
         if (duel->phase == DuelPhase::loading && readyLoad_ && readyLoad_ == duel->loadId) {
             batch_.control = mapLoadResult_;
@@ -397,6 +408,8 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
                 || (pending.command == DuelControl::changeMap
                     && duel->phase == DuelPhase::loading &&
                     (duel->loadingMap == pending.map || pending.map == "random"))
+                || (pending.command == DuelControl::buyWeapon
+                    && (duel->phase != DuelPhase::freeze || duel->weapon == pending.map))
                 || (pending.command == DuelControl::endSession
                     && duel->phase == DuelPhase::complete);
             const bool expired = localTick >= pending.since
@@ -407,6 +420,7 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
             } else {
                 batch_.control = pending.command;
                 if (pending.command == DuelControl::changeMap) batch_.map = pending.map;
+                if (pending.command == DuelControl::buyWeapon) batch_.weapon = pending.map;
             }
         }
     }

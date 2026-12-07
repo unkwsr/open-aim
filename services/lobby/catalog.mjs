@@ -34,6 +34,7 @@ const weapons = new Set(loadouts.flatMap(({ weapons }) => weapons));
 export function weaponInfo(value) {
     if (typeof value !== 'string') return null;
     const key = value.trim().toLowerCase();
+    if (key === 'any') return { id: 'any', random: false };
     const tier = /^random-(.*)$/.exec(key);
     if (tier && weaponTiers.has(tier[1])) {
         return { id: key, random: true, tier: tier[1] };

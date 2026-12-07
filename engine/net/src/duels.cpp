@@ -62,10 +62,13 @@ public:
              std::shared_ptr<const DuelRules> rules, std::uint32_t seed, std::string_view weapon,
              std::string_view name, LoadDuelMap load, std::uint16_t sceneLimit, bool freePlay = false)
         : map_(std::move(map)), loadMap_(std::move(load)), movement_(movement),
-          rules_(std::move(rules)), random_(seed), loadoutChoice_(weapon), freePlay_(freePlay),
+          rules_(std::move(rules)), random_(seed), loadoutChoice_(weapon),
+          anyLoadout_(weapon == "any"), freePlay_(freePlay),
           loadouts_{CombatLoadout(rules_->weapons, rules_->loadout),
                     CombatLoadout(rules_->weapons, rules_->loadout)}
     {
+        seatWeapons_.fill(anyLoadout_ ? "vandal" : loadoutChoice_);
+        state_.anyLoadout = anyLoadout_;
         state_.map = name;
         state_.mapGeneration = 1;
         state_.sceneLimit = sceneLimit;
@@ -354,7 +357,10 @@ public:
         auto view = state_;
         view.slot = static_cast<std::uint8_t>(i);
         view.attacker = state_.round != 0 && i == attacker_;
+        view.anyLoadout = anyLoadout_;
         if (state_.round != 0) {
+            view.weapon = seatWeapons_[i];
+            view.otherWeapon = seatWeapons_[1 - i];
             const auto peek = scene_.sides[view.attacker ? 0 : 1].peek;
             view.peek = {static_cast<std::int32_t>(std::lround(peek.x * 1000)),
                          static_cast<std::int32_t>(std::lround(peek.z * 1000))};
@@ -456,6 +462,13 @@ public:
         }
         if (seat == 0 && command == DuelControl::resume && phase == paused && !state_.deadline)
             state_.deadline = now + resumeCountdown;
+        if (command == DuelControl::buyWeapon && anyLoadout_ && phase == freeze
+            && rules_->loadoutArmor.contains(map)) {
+            seatWeapons_[seat] = std::string(map);
+            loadouts_[seat].reset(seatWeapons_[seat]);
+            armor_[seat] = rules_->loadoutArmor.at(seatWeapons_[seat]);
+            foley(seat, FoleyCue::equip);
+        }
     }
     [[nodiscard]] std::vector<DuelFlag> take_flags() override
     {
@@ -588,14 +601,23 @@ private:
         shotStats_ = {};
         previousVelocity_ = {};
         health_.fill(rules_->health);
-        state_.weapon = loadoutChoice_;
-        if (const auto found = rules_->loadoutTiers.find(loadoutChoice_);
-            found != rules_->loadoutTiers.end()) {
-            const auto& tier = found->second;
-            std::uniform_int_distribution<std::size_t> index(0, tier.size() - 1);
-            state_.weapon = tier[index(random_)];
+        if (anyLoadout_) {
+            state_.anyLoadout = true;
+            state_.weapon = "vandal";
+        } else {
+            state_.anyLoadout = false;
+            state_.weapon = loadoutChoice_;
+            if (const auto found = rules_->loadoutTiers.find(loadoutChoice_);
+                found != rules_->loadoutTiers.end()) {
+                const auto& tier = found->second;
+                std::uniform_int_distribution<std::size_t> index(0, tier.size() - 1);
+                state_.weapon = tier[index(random_)];
+            }
+            seatWeapons_.fill(state_.weapon);
         }
-        armor_.fill(rules_->loadoutArmor.at(state_.weapon));
+        for (std::size_t i = 0; i < roomCapacity; ++i) {
+            armor_[i] = rules_->loadoutArmor.at(seatWeapons_[i]);
+        }
         const auto& capsule = movement_.capsule();
         const sim::Vec3 lift(0, capsule.halfHeight, 0);
         constexpr int maxSpawnAttempts = 32;
@@ -647,7 +669,7 @@ private:
             p.view.yaw = sample(side.yawLow, side.yawHigh);
             players_[i] = {moves_[i].id, p};
             previousIds_[i] = moves_[i].id;
-            loadouts_[i].reset(state_.weapon);
+            loadouts_[i].reset(seatWeapons_[i]);
             foley(i, FoleyCue::equip);
         }
         constexpr double pulseScatterMeters = 4.5;
@@ -798,6 +820,8 @@ private:
     DuelTiming timing_;
     std::mt19937 random_;
     std::string loadoutChoice_;
+    bool anyLoadout_ = false;
+    std::array<std::string, roomCapacity> seatWeapons_{"vandal", "vandal"};
     bool freePlay_;
     sim::ActorBody body_;
     std::size_t attacker_{};
@@ -849,7 +873,7 @@ std::unique_ptr<RoomSimulation> make_duel_simulation(
         throw std::invalid_argument("Duel rooms require a map, rules and setups");
     }
     const auto tier = rules->loadoutTiers.find(weapon);
-    if (!rules->loadoutArmor.contains(weapon) &&
+    if (weapon != "any" && !rules->loadoutArmor.contains(weapon) &&
         (tier == rules->loadoutTiers.end() || tier->second.empty())) {
         throw std::invalid_argument("Unknown Duel loadout");
     }

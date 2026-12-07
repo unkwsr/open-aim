@@ -47,6 +47,12 @@ std::string encode_moves(const MoveBatch& batch)
         }
         copy_to_av_str(batch.map, avBatch.map);
     }
+    if (batch.control == DuelControl::buyWeapon) {
+        if (batch.weapon.empty() || batch.weapon.size() > maxDuelWeaponId) {
+            throw std::invalid_argument("Invalid weapon choice");
+        }
+        copy_to_av_str(batch.weapon, avBatch.weapon);
+    }
     for (std::size_t i = 0; i < batch.count; ++i) {
         const auto& m = batch.moves[i];
         if (m.shotCount > m.shots.size()) {
@@ -103,6 +109,9 @@ std::optional<MoveBatch> decode_moves(Reader& body)
     }
     if (batch.control == DuelControl::changeMap) {
         batch.map = from_av_str(avBatch.map);
+    }
+    if (batch.control == DuelControl::buyWeapon) {
+        batch.weapon = from_av_str(avBatch.weapon);
     }
     for (std::size_t i = 0; i < batch.count; ++i) {
         const auto& src = avBatch.moves[i];

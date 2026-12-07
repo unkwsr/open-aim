@@ -334,6 +334,7 @@ pub struct AvMoveBatch {
     pub has_skins: bool,
     pub skins: [AvStr48; 3],
     pub map: AvStr32,
+    pub weapon: AvStr24,
 }
 
 #[repr(C)]
@@ -443,6 +444,8 @@ pub struct AvDuelState {
     pub loading_map: AvStr32,
     pub weapon: AvStr24,
     pub flag_failures: u8,
+    pub any_loadout: bool,
+    pub other_weapon: AvStr24,
 }
 
 #[repr(C)]
@@ -764,6 +767,8 @@ fn snapshot_from_c(s: &AvSnapshot) -> Option<Snapshot> {
             loading_map: d.loading_map.as_slice().to_vec(),
             weapon: d.weapon.as_slice().to_vec(),
             flag_failures: d.flag_failures,
+            any_loadout: d.any_loadout,
+            other_weapon: d.other_weapon.as_slice().to_vec(),
         })
     } else {
         None
@@ -827,6 +832,8 @@ fn snapshot_to_c(s: &Snapshot) -> AvSnapshot {
                 loading_map: AvStr32::from_slice(&d.loading_map),
                 weapon: AvStr24::from_slice(&d.weapon),
                 flag_failures: d.flag_failures,
+                any_loadout: d.any_loadout,
+                other_weapon: AvStr24::from_slice(&d.other_weapon),
             },
         ),
         None => (false, AvDuelState::default()),
@@ -1169,6 +1176,7 @@ pub unsafe extern "C" fn av_net_encode_moves(batch: *const AvMoveBatch, out_byte
         control: b.control,
         skins,
         map: b.map.as_slice().to_vec(),
+        weapon: b.weapon.as_slice().to_vec(),
     };
     let Some(encoded) = encode_moves(&rust_batch) else {
         return false;
@@ -1196,6 +1204,7 @@ pub unsafe extern "C" fn av_net_decode_moves(
             control: decoded.control,
             has_skins: decoded.skins.is_some(),
             map: AvStr32::from_slice(&decoded.map),
+            weapon: AvStr24::from_slice(&decoded.weapon),
             ..AvMoveBatch::default()
         };
         if let Some(skins) = &decoded.skins {
