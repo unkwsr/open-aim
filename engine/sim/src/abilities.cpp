@@ -1,7 +1,10 @@
 #include "av/sim/abilities.hpp"
+#include "av/sim/hitscan.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <glm/geometric.hpp>
+#include <numbers>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
@@ -103,6 +106,26 @@ AbilityRules AbilityRules::load(const json& ruleset)
         out.bladestorm = jett.at("bladestorm").get<bool>();
         out.bladestormWeapon = jett.at("bladestormWeapon").get<std::string>();
         out.bladestormKnives = jett.at("bladestormKnives").get<int>();
+        const auto& cb = jett.at("cloudburst");
+        auto& cloud = out.cloudburst;
+        cloud.commitTicks = ticks_for(cb.at("commitSeconds"));
+        cloud.castBlockTicks = ticks_for(cb.at("castBlockSeconds"));
+        cloud.fuseTicks = ticks_for(cb.at("fuseSeconds"));
+        cloud.expandTicks = ticks_for(cb.at("expandSeconds"));
+        cloud.lifeTicks = ticks_for(cb.at("lifeSeconds"));
+        cloud.telegraphTicks = ticks_for(cb.at("telegraphSeconds"));
+        cloud.maxCharges = cb.at("maxCharges");
+        cloud.speed = cb.at("speed");
+        cloud.gravityScale = cb.at("gravityScale");
+        cloud.arcDeg = cb.at("arcDeg");
+        cloud.shiftUp = cb.at("shiftUp");
+        cloud.shiftForward = cb.at("shiftForward");
+        cloud.normalOffset = cb.at("normalOffset");
+        cloud.bendGain = cb.at("bendGain");
+        cloud.bendCapDegPerSec = cb.at("bendCapDegPerSec");
+        cloud.radius = cb.at("radius");
+        cloud.expandCurve = cb.at("expandCurve").get<std::vector<std::array<double, 2>>>();
+        cloud.contractCurve = cb.at("contractCurve").get<std::vector<std::array<double, 2>>>();
         const auto& it = jett.at("tailwind");
         auto& t = out.tailwind;
         t.enabled = it.at("enabled").get<bool>();
@@ -181,6 +204,84 @@ AbilityRules AbilityRules::load(const json& ruleset)
         out.tourdeforceWeapon = chamber.at("tourdeforceWeapon").get<std::string>();
     }
     return rules;
+}
+
+// port: app/site/next/js/CnrSARj_.js:26 (QC, EC, oP, YQ) @91eb5be
+double cloudburst_scale(const CloudburstRules& rules, std::int64_t age)
+{
+    if (age < 0 || age >= rules.lifeTicks) return 0;
+    double scale = age < rules.expandTicks
+        ? sample_curve(rules.expandCurve, double(age) / rules.expandTicks) : 1;
+    const auto fading = age - (rules.lifeTicks - rules.telegraphTicks);
+    if (fading > 0) scale *= sample_curve(rules.contractCurve, double(fading) / rules.telegraphTicks);
+    return scale;
+}
+
+void step_cloudburst(CloudburstState& state, const CloudburstRules& rules, bool unlimited,
+                     std::int64_t tick, bool pressed, bool held, Vec3 eye,
+                     ViewAngles view, double gravity, const ProjectileWorld& world)
+{
+    const auto turn = [](Vec3 velocity, Vec3 target, double angle) {
+        const double speed = glm::length(velocity);
+        if (speed < 1e-9) return velocity;
+        const Vec3 direction = velocity / speed;
+        const double dot = std::clamp(glm::dot(direction, target), -1.0, 1.0);
+        const double difference = std::acos(dot);
+        if (difference < 1e-7) return velocity;
+        const Vec3 perpendicular = target - direction * dot;
+        const double length = glm::length(perpendicular);
+        if (length < 1e-9) return velocity;
+        const double turnAngle = std::min(difference, angle);
+        return (direction * std::cos(turnAngle) + perpendicular / length * std::sin(turnAngle)) * speed;
+    };
+    const double cosine = std::cos(view.pitch);
+    const Vec3 aim{-std::sin(view.yaw) * cosine, std::sin(view.pitch), -std::cos(view.yaw) * cosine};
+    if (pressed && state.phase == 0 && (unlimited || state.charges > 0)) {
+        if (!unlimited) --state.charges;
+        state.phase = 1;
+        state.since = tick;
+        state.blockUntil = tick + rules.castBlockTicks;
+        state.bending = true;
+    }
+    if (!held && !pressed) state.bending = false;
+    if (state.phase == 1 && tick - state.since + 1 >= rules.commitTicks) {
+        state.position = eye + aim * rules.shiftForward + Vec3{0, rules.shiftUp, 0};
+        state.velocity = turn(aim, Vec3{0, 1, 0}, rules.arcDeg * std::numbers::pi / 180) * rules.speed;
+        state.phase = 2;
+        state.since = tick;
+    } else if (state.phase == 2) {
+        state.velocity.y -= gravity * rules.gravityScale * tick_seconds;
+        if (state.bending) {
+            const double speed = glm::length(state.velocity);
+            const double dot = speed > 1e-9 ? glm::dot(state.velocity, aim) / speed : 1;
+            const double angle = std::acos(std::clamp(dot, -1.0, 1.0));
+            state.velocity = turn(state.velocity, aim,
+                std::min(angle * rules.bendGain, rules.bendCapDegPerSec * std::numbers::pi / 180)
+                    * tick_seconds);
+        }
+        const Vec3 delta = state.velocity * tick_seconds;
+        const double distance = glm::length(delta);
+        const auto hits = distance > 1e-9 ? world.crossings(state.position, delta / distance, distance)
+                                         : std::vector<SurfaceCrossing>{};
+        if (!hits.empty()) {
+            const auto& hit = hits.front();
+            const Vec3 dir = delta / distance;
+            const double sign = glm::dot(hit.normal, dir) > 0 ? -1 : 1;
+            state.position += dir * hit.distance + hit.normal * sign * rules.normalOffset;
+        } else {
+            state.position += delta;
+        }
+        if (!hits.empty() || tick - state.since + 1 >= rules.fuseTicks) {
+            auto slot = state.zones.begin();
+            for (auto it = state.zones.begin(); it != state.zones.end(); ++it) {
+                if (it->bornTick < 0 || tick - it->bornTick >= rules.lifeTicks) { slot = it; break; }
+                if (it->bornTick < slot->bornTick) slot = it;
+            }
+            *slot = {state.position, tick};
+            state.phase = 0;
+            state.bending = false;
+        }
+    }
 }
 
 AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rules,

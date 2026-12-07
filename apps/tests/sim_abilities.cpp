@@ -1,5 +1,6 @@
 #include "av/core/json.hpp"
 #include "av/sim/abilities.hpp"
+#include "av/sim/hitscan.hpp"
 #include "sim_drill_fixture.hpp"
 
 #include <chrono>
@@ -58,6 +59,29 @@ TEST_CASE("Ability rules load the pinned upstream timings")
     CHECK(rules.chamber.headhunterWeapon == "headhunter");
     CHECK(rules.chamber.tourdeforceWeapon == "tourdeforce");
     CHECK(rules.jett.glide.floorRayMinNormal == doctest::Approx(0.5));
+}
+
+TEST_CASE("Cloudburst commits, bends while held, and expires its zone")
+{
+    const auto rules = loaded_rules().jett.cloudburst;
+    const ProjectileWorld world;
+    CloudburstState straight, curved;
+    for (int tick = 0; tick < rules.commitTicks; ++tick) {
+        step_cloudburst(straight, rules, true, tick, tick == 0, false, {}, {}, 0, world);
+        step_cloudburst(curved, rules, true, tick, tick == 0, true, {}, {}, 0, world);
+    }
+    CHECK(straight.phase == 2);
+    CHECK(curved.phase == 2);
+    for (int tick = rules.commitTicks; tick <= rules.commitTicks + rules.fuseTicks; ++tick) {
+        step_cloudburst(straight, rules, true, tick, false, false, {}, {1, 0}, 0, world);
+        step_cloudburst(curved, rules, true, tick, false, true, {}, {1, 0}, 0, world);
+    }
+    CHECK(straight.phase == 0);
+    CHECK(curved.phase == 0);
+    CHECK(curved.zones[0].position.x < straight.zones[0].position.x);
+    CHECK(cloudburst_scale(rules, 0) == doctest::Approx(0));
+    CHECK(cloudburst_scale(rules, rules.expandTicks) == doctest::Approx(1));
+    CHECK(cloudburst_scale(rules, rules.lifeTicks) == doctest::Approx(0));
 }
 
 TEST_CASE("Ability rules fail loudly when the abilities object is missing")
