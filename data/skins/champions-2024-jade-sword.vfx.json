@@ -6,6 +6,13 @@
     "Float_3",
     "Float_4"
   ],
+  "materialMotion": {
+    "rise": [0.17, 0.27],
+    "fall": [0.3, 0.5],
+    "amplitude": [0.55, 1],
+    "gap": [0.13, 0.47],
+    "inspectWindow": [0.54375, 0.1875]
+  },
   "levels": {
     "base": [],
     "vfx": [
@@ -32,7 +39,10 @@
       "FX_Alt_B2",
       "FX_Alt_B1",
       "FX_Alt_EdgeHighlight",
-      "FX_Alt_Lightglow"
+      "FX_Alt_Lightglow",
+      "jade-emission",
+      "gem-emission",
+      "gold-emission"
     ]
   },
   "effects": {
@@ -49,7 +59,7 @@
         [1, 0, 0, -0.000001],
         [0, 0, 0, 1]
       ],
-      "ribbon": [1.25, 1.2],
+      "ribbon": [2.555187, 2.45298],
       "color": {
         "lut": "champions-2024-jade-sword-laser-ramp.png",
         "rampFloor": false,
@@ -68,7 +78,7 @@
         "idle"
       ],
       "type": "sprite",
-      "extent": [4, 4],
+      "extent": [8.176599, 8.176599],
       "additive": true,
       "color": [1.26, 10.5, 2.625],
       "layers": [
@@ -85,7 +95,7 @@
         "idle"
       ],
       "type": "sprite",
-      "extent": [10, 10],
+      "extent": [20.441498, 20.441498],
       "additive": true,
       "color": [0.15, 0.45, 1],
       "layers": [
@@ -105,14 +115,14 @@
       "type": "mesh",
       "mesh": "motes",
       "matrix": [
-        [0, 1, 0, -0.000001],
-        [0, 0, 1, 0.000018],
-        [1, 0, 0, -0.000001],
+        [-0.338114, 2.015423, -0.047939, -1.401547],
+        [-0.262826, 0.004126, 2.027179, 0.045194],
+        [1.998787, 0.341471, 0.25845, -0.284405],
         [0, 0, 0, 1]
       ],
       "color": [0.24, 2, 0.5],
       "additive": true,
-      "extent": [1.6, 1.6],
+      "extent": [3.27064, 3.27064],
       "moteLoop": 2,
       "moteOffset": [1.2, 0.6, 6]
     },
@@ -836,7 +846,7 @@
       "delay": 0.2,
       "lifetime": 0.1,
       "type": "sprite",
-      "extent": [40, 40],
+      "extent": [81.765991, 81.765991],
       "additive": true,
       "color": [2.4, 20, 5],
       "layers": [
@@ -854,6 +864,26 @@
         [0.6666666666666666, 0.8],
         [1, 1]
       ]
+    },
+    "jade-emission": {
+      "type": "material",
+      "group": "M_Jade",
+      "base": 0.3,
+      "idleGain": 2.5,
+      "inspectGain": 4,
+      "smoothInspect": true
+    },
+    "gem-emission": {
+      "type": "material",
+      "group": "M_Ball",
+      "base": 2,
+      "idleGain": 3,
+      "inspectGain": 4
+    },
+    "gold-emission": {
+      "type": "material",
+      "group": "M_Gold",
+      "base": 1.4
     }
   }
 }

@@ -1,5 +1,7 @@
 'use strict';
 
+// node tools/skins/import-champions-2024-jade.cjs [output-assets] [source-blade-pack]
+// AIMVAL_ASSETS locates the Blender exports. AIMVAL_JADE_DESCRIPTOR_OUT regenerates the descriptor.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,6 +33,7 @@ function fitReference(file, manifest, bin) {
   // and triangle order, then solve the residual rigid transform in centimetres.
   const tolerance = 0.025;
   const nearby = [];
+  // ponytail: scan the two fixed blade meshes, use a spatial index for larger meshes.
   for (const point of reference.position) {
     let closest = tolerance ** 2;
     let match;
@@ -205,12 +208,20 @@ function build({ work, template, output }) {
     fs.writeFileSync(path.join(dir, prefix + '-color.png'), encodePng(color));
     fs.writeFileSync(path.join(dir, prefix + '-orm.png'), encodePng(orm));
     fs.copyFileSync(texture('Image Texture.002'), path.join(dir, prefix + '-normal.png'));
-    return { name, baseColorTexture: true, normalTexture: true, normalScaleY: -1,
+    const material = { name, baseColorTexture: true, normalTexture: true, normalScaleY: -1,
       roughness: 1, metalness: 1, materialMaps: {
         map: prefix + '-color.png', normalMap: prefix + '-normal.png',
         roughnessMap: prefix + '-orm.png', metalnessMap: prefix + '-orm.png',
         aoMap: prefix + '-orm.png'
       } };
+    const jadeColor = name === 'M_Jade';
+    if (jadeColor || jade.materials[name]['Image Texture.003']) {
+      const emission = prefix + '-emissive.png';
+      fs.copyFileSync(texture(jadeColor ? 'Image Texture' : 'Image Texture.003'), path.join(dir, emission));
+      material.materialMaps.emissiveMap = emission;
+      material.emissiveFactor = jadeColor ? [0.15, 1, 0.3] : [1, 1, 1];
+    }
+    return material;
   });
   assert.deepEqual(validatePair(manifest, binary.bytes), []);
   assert.deepEqual(validateEquip(JSON.parse(get('.equip.json')), get('.equip.bin'),

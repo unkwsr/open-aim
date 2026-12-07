@@ -413,6 +413,38 @@ TEST_CASE("DrillSession interpolates sub-tick alpha between 0 and 1")
     CHECK(v_mid.seconds == doctest::Approx(0.5f * (v0.seconds + v1.seconds)));
 }
 
+TEST_CASE("Melee skin receives the inspect and alternate inputs from a drill")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    aimval::DrillSession session(source, {"aimval-arena", "Arena", "", "arena", "vandal", "arena.json"}, 0);
+    aimval::PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    aimval::Settings settings{};
+    const auto press = [&](const char* action) {
+        av::InputSample sample;
+        const auto key = player.binds.at(action).at(0).get<unsigned>();
+        sample.edges.push_back({key, true, 0});
+        sample.edges.push_back({key, false, 0});
+        session.apply_input(sample, player, settings);
+    };
+    press("equipMelee");
+    for (int i = 0; i < 20; ++i) session.advance(0.1, nullptr);
+    REQUIRE(session.weapon_view().is_melee);
+    press("inspect");
+    session.advance(0.1, nullptr);
+    CHECK(session.weapon_view(1).inspect_seconds > 0);
+    press("ads");
+    session.advance(0.1, nullptr);
+    CHECK(session.weapon_view(1).fire_seconds >= 0);
+    CHECK(session.weapon_view(1).fire_heavy);
+    press("equipPrimary");
+    session.advance(0.1, nullptr);
+    press("equipMelee");
+    session.advance(0.1, nullptr);
+    REQUIRE(session.weapon_view(1).is_melee);
+    CHECK(session.weapon_view(1).fire_tick == -1);
+}
+
 TEST_CASE("Viewmodel treats null materialMaps entries as absent")
 {
     Microsoft::WRL::ComPtr<ID3D11Device> gpu;

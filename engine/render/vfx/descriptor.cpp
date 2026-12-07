@@ -4,6 +4,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 
@@ -121,9 +122,26 @@ Kind kind(const std::string& name)
     if (name == "beam") {
         return Kind::beam;
     }
+    if (name == "material") {
+        return Kind::material;
+    }
     throw std::runtime_error("Unknown VFX effect type: " + name);
 }
 
+}
+
+float MaterialEffect::strength(float idle_pulse, float inspect_triangle) const
+{
+    const auto inspect = smooth_inspect ? glm::smoothstep(0.f, 1.f, inspect_triangle)
+                                        : inspect_triangle;
+    return base + idle_gain * idle_pulse + inspect_gain * inspect;
+}
+
+float MaterialMotion::inspect_triangle(float progress) const
+{
+    return progress >= 0 && inspect_window.y > 0
+        ? std::max(0.f, 1.f - std::abs(progress - inspect_window.x) / inspect_window.y)
+        : 0.f;
 }
 
 std::optional<SkinEntry> find_skin(const json& registry, std::string_view id)
@@ -170,6 +188,12 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
     Descriptor result;
     result.skin = document.at("skin").get<std::string>();
     result.idle_bones = read(document, "idleBones", std::vector<std::string>{});
+    if (document.contains("materialMotion")) {
+        const auto& motion = document.at("materialMotion");
+        result.material_motion = {vec2(motion, "rise", {0, 0}), vec2(motion, "fall", {0, 0}),
+            vec2(motion, "amplitude", {0, 0}), vec2(motion, "gap", {0, 0}),
+            vec2(motion, "inspectWindow", {0, 0})};
+    }
     if (document.contains("bloom")) {
         const auto& bloom = document.at("bloom");
         result.bloom = {read(bloom, "threshold", 1.f), read(bloom, "strength", .4f),
@@ -192,6 +216,13 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         Effect effect;
         effect.name = name;
         effect.kind = kind(spec.at("type").get<std::string>());
+        if (effect.kind == Kind::material) {
+            effect.material = {spec.at("group").get<std::string>(), read(spec, "base", 0.f),
+                read(spec, "idleGain", 0.f), read(spec, "inspectGain", 0.f),
+                read(spec, "smoothInspect", false)};
+            result.effects.push_back(std::move(effect));
+            continue;
+        }
         effect.bone = spec.at("bone").get<std::string>();
         effect.mesh = read<std::string>(spec, "mesh", "");
         effect.location = vec3(spec, "location", {0, 0, 0});
@@ -261,6 +292,10 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             effect.turbine.square = read(turbine, "square", false);
         }
         effect.color = color(spec.at("color"), chroma);
+        if (effect.color.ramp_layer < -1 || effect.color.ramp_layer >= 3 ||
+            effect.color.ramp_layer >= static_cast<int>(effect.layers.size())) {
+            throw std::runtime_error("VFX ramp layer must refer to one of the first three layers");
+        }
         for (const auto& event : spec.at("on")) {
             const auto text = event.get<std::string>();
             effect.on_idle |= text == "idle";

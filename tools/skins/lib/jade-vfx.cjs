@@ -19,6 +19,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const cm = p => p.map(v => v * 100);
 const ue = ([x, y, z]) => [x, -y, z];
 const tidy = value => Math.round(value * 1e6) / 1e6;
+const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a];
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 
 function greenRamp(source) {
   const width = source?.width || 256;
@@ -137,21 +139,36 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
       layers: [mask('lead', { power: 1.585, clamp: true }), mask('grad', { power: 1.257, clamp: true })] }
   };
   const points = jade.anchors.laserCentreLine;
-  const meshes = { laser: { mesh: ribbon(points) }, motes: { mesh: motes(points, 40, 7) } };
+  const weaponFrame = jade.swordMeshToBladeRoot;
+  const weaponOrigin = p => point(apply(weaponFrame, p, 1));
+  const weaponDirection = v => direction(apply(weaponFrame, v, 0));
+  const [x, y, z] = basis.map(v => apply(weaponFrame, v, 0));
+  const scale = Math.hypot(...x);
+  const origin = apply(weaponFrame, [0, 0, 0], 1);
+  const inverse = [cross(y, z), cross(z, x), cross(x, y)];
+  const determinant = dot(x, inverse[0]);
+  assert(determinant > 0);
+  const toWeapon = p => inverse.map(row => dot(row, p.map((v, i) => v - origin[i])) / determinant);
+  // Billboard extents and camera lift are authored in the scaled weapon frame.
+  const extent = n => tidy(n * scale);
+  const meshes = { laser: { mesh: ribbon(points) },
+    motes: { mesh: motes(points.map(toWeapon), 40, 7) } };
   const rootMatrix = affine(point([0, 0, 0]), direction);
   const idle = { bone: 'Root', on: ['idle'] };
   const gem = point(jade.anchors.gemCentre);
   const gemHead = point(jade.floats.find(f => f.bone === 'Float_2').head);
   const effects = {
-    laser: { ...idle, type: 'mesh', mesh: 'laser', matrix: rootMatrix, ribbon: [1.25, 1.2],
+    laser: { ...idle, type: 'mesh', mesh: 'laser', matrix: rootMatrix, ribbon: [extent(1.25), extent(1.2)],
       color: { lut: laserLut, rampFloor: false, rampAlongMesh: true },
       layers: [mask('beam', { clamp: true })] },
-    'tip-glow': { ...idle, ...glow(4, energy(10.5)), location: ue(point(jade.anchors.tipGlowBladeRoot)).map(tidy) },
-    'gem-halo': { ...idle, ...glow(10, [0.15, 0.45, 1]), bone: 'Float_2',
+    'tip-glow': { ...idle, ...glow(extent(4), energy(10.5)),
+      location: ue(point(jade.anchors.tipGlowBladeRoot)).map(tidy) },
+    'gem-halo': { ...idle, ...glow(extent(10), [0.15, 0.45, 1]), bone: 'Float_2',
       location: ue(gem.map((v, i) => v - gemHead[i])).map(tidy),
       pulse: [0.5, 0.8 * 0.535, 0.8 * 0.235] },
-    motes: { ...idle, type: 'mesh', mesh: 'motes', matrix: rootMatrix, color: energy(2),
-      additive: true, extent: [1.6, 1.6], moteLoop: 2, moteOffset: [1.2, 0.6, 6] }
+    motes: { ...idle, type: 'mesh', mesh: 'motes',
+      matrix: affine(weaponOrigin([0, 0, 0]), weaponDirection), color: energy(2),
+      additive: true, extent: [extent(1.6), extent(1.6)], moteLoop: 2, moteOffset: [1.2, 0.6, 6] }
   };
   for (const row of jade.swipes) {
     const [group] = /^FX_(Equip|Inspect|Attack1|Alt)_/.exec(row.name).slice(1);
@@ -165,24 +182,30 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
     const timing = { on: [event], delay, lifetime };
     if (group === 'Attack1') timing.primaryOnly = true;
     const localOrigin = apply(row.matrix, [0, 0, 0], 1);
-    const swordOrigin = p => point(apply(jade.swordMeshToBladeRoot, p, 1));
     if (row.material === 'FX_Lightglow') {
-      effects[row.name] = { ...timing, ...glow(40, energy(20)), bone,
-        fadeWithLife: false, location: ue(swordOrigin(localOrigin)).map(tidy),
+      effects[row.name] = { ...timing, ...glow(extent(40), energy(20)), bone,
+        fadeWithLife: false, location: ue(weaponOrigin(localOrigin)).map(tidy),
         scaleCurve: [[0, 0], [1 / 3, 1.5], [2 / 3, 0.8], [1, 1]] };
       continue;
     }
     const mesh = path.basename(row.mesh, '.glb');
     meshes[mesh] = { file: path.join(work, row.mesh) };
     const matrix = arms ? affine(cm(localOrigin), v => apply(row.matrix, v, 0))
-      : affine(swordOrigin(localOrigin),
-        v => direction(apply(jade.swordMeshToBladeRoot, apply(row.matrix, v, 0), 0)));
+      : affine(weaponOrigin(localOrigin), v => weaponDirection(apply(row.matrix, v, 0)));
     assert(materials[row.material], row.material);
     effects[row.name] = { type: 'mesh', bone, ...(arms ? { arms } : {}), mesh, matrix,
       ...timing, ...materials[row.material] };
   }
   assert.equal(Object.keys(effects).length, 4 + jade.swipes.length);
+  effects['jade-emission'] = {
+    type: 'material', group: 'M_Jade', base: 0.3, idleGain: 2.5, inspectGain: 4, smoothInspect: true
+  };
+  effects['gem-emission'] = { type: 'material', group: 'M_Ball', base: 2, idleGain: 3, inspectGain: 4 };
+  effects['gold-emission'] = { type: 'material', group: 'M_Gold', base: 1.4 };
+  const { peakAtFractionOfInspectClip, rampFraction } = jade.glow.inspect;
   const descriptor = { skin: id, idleBones: jade.floats.map(f => f.bone),
+    materialMotion: { rise: [0.17, 0.27], fall: [0.3, 0.5], amplitude: [0.55, 1],
+      gap: [0.13, 0.47], inspectWindow: [peakAtFractionOfInspectClip, rampFraction] },
     levels: { base: [], vfx: Object.keys(effects) }, effects };
   if (descriptorPath) {
     const formatted = JSON.stringify(descriptor, null, 2)

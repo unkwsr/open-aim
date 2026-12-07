@@ -84,6 +84,9 @@ public:
     // Bones whose idle motion must survive other clips (Descriptor::idle_bones).
     [[nodiscard]] const std::vector<std::string>& idle_bones() const noexcept { return idle_bones_; }
 
+    void update_materials(float seconds, bool idle, float inspect_progress);
+    [[nodiscard]] float material_strength(const std::string& group) const;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

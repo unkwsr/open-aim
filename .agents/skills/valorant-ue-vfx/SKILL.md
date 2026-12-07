@@ -91,6 +91,9 @@ Shader constant buffers:
 
 ## Learned UE / VFX Rules
 
+- Jade Sword (2026-12-07): its Blender export bakes weapon scale into blade-root anchor positions.
+  Multiply camera-facing card extents, ribbon width and lift by the exported weapon-frame scale
+  separately, since the shader expands those in view space.
 - `ParticleModulePivotOffset` is baked by Cascade even when `bEnabled == false`; all other disabled modules are skipped (`tools/skins/lib/cascade.cjs`).
 - Axis-locked sprites pointing down the barrel (`"axis": "x"`) must project `along` onto the camera plane in `vs_main` to avoid foreshortening (`engine/render/vfx/shader.inc`).
 - FXC `ParticleSpawnRotationOffset` (`[-90, 0, 0]`) and `2.54` inch-to-cm `StartSize` on bind-pose glTF meshes can rotate/scale inspect ribbons off-screen; normalize per-system when `boneLocal` already puts vertices in gun space (`tools/skins/lib/ninja-mesh-vfx.cjs`).

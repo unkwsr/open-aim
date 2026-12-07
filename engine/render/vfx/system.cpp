@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
@@ -325,6 +326,13 @@ struct System::Impl {
     ComPtr<ID3D11PixelShader> composite_ps;
     ComPtr<ID3D11Buffer> post_constants;
     ComPtr<ID3D11Device> gpu;
+    std::unordered_map<std::string, MaterialEffect> materials;
+    std::minstd_rand pulse_random{7};
+    float last_time{};
+    float idle_start{};
+    float pulse_start{};
+    float next_pulse{};
+    float rise{}, fall{}, amplitude{}, idle_pulse{}, inspect_triangle{};
     Target hdr;
     Target background;
     std::array<Target, bloom_levels> mips;
@@ -446,6 +454,10 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
     require(device->CreateDepthStencilState(&test, &s.depth), "Create VFX depth state");
 
     for (const auto& effect : s.descriptor.effects) {
+        if (effect.kind == Kind::material) {
+            s.materials.emplace(effect.material.group, effect.material);
+            continue;
+        }
         for (const auto& layer : effect.layers) {
             s.views.try_emplace("m:" + layer.texture, textures(layer.texture, false));
         }
@@ -478,6 +490,45 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
 }
 
 System::~System() = default;
+
+void System::update_materials(float seconds, bool idle, float inspect_progress)
+{
+    auto& s = *impl_;
+    if (s.materials.empty()) return;
+    if (!std::isfinite(seconds)) seconds = 0;
+    const auto& motion = s.descriptor.material_motion;
+    s.inspect_triangle = motion.inspect_triangle(inspect_progress);
+    s.idle_pulse = 0;
+    if (!idle || seconds < s.last_time || seconds - s.last_time > 60.f) {
+        s.idle_start = seconds;
+        s.next_pulse = 0;
+    }
+    s.last_time = seconds;
+    if (!idle || motion.rise.x <= 0 || motion.rise.y < motion.rise.x ||
+        motion.fall.x <= 0 || motion.fall.y < motion.fall.x) return;
+    const float time = seconds - s.idle_start;
+    const auto sample = [&](glm::vec2 range) {
+        return glm::mix(range.x, range.y, std::generate_canonical<float, 24>(s.pulse_random));
+    };
+    while (time >= s.next_pulse) {
+        s.pulse_start = s.next_pulse;
+        s.rise = sample(motion.rise);
+        s.fall = sample(motion.fall);
+        s.amplitude = sample(motion.amplitude);
+        s.next_pulse += s.rise + s.fall + (std::max)(0.f, sample(motion.gap));
+    }
+    const float age = time - s.pulse_start;
+    s.idle_pulse = s.amplitude * (age < s.rise ? smooth_window(0, s.rise, age)
+        : 1 - smooth_window(s.rise, s.rise + s.fall, age));
+}
+
+float System::material_strength(const std::string& group) const
+{
+    const auto& s = *impl_;
+    const auto it = s.materials.find(group);
+    return it == s.materials.end() ? 1.f
+        : it->second.strength(s.idle_pulse, s.inspect_triangle);
+}
 
 void System::prepare(ID3D11RenderTargetView* target)
 {
@@ -538,6 +589,7 @@ std::vector<Placement> System::placements(const Frame& frame) const
     const auto& s = *impl_;
     std::vector<Placement> result;
     for (const auto& effect : s.descriptor.effects) {
+        if (effect.kind == Kind::material) continue;
         Placement placement;
         placement.effect = effect.name;
         placement.bone = effect.bone;
@@ -603,6 +655,7 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
     context->PSSetSamplers(0, 2, samplers.data());
 
     for (const auto& effect : s.descriptor.effects) {
+        if (effect.kind == Kind::material) continue;
         const auto state = playback(effect, frame);
         if (!state.active) continue;
         const float life = state.life;

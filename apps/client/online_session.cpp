@@ -707,6 +707,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     if (!active) {
         held_.reset();
         jump_ = click_ = reload_ = alternate_ = false;
+        inspect_start_.reset();
         crouch_last_pressed_ = crouch_toggled_ = false;
     }
     const auto& current_duel = client_.latest().duel;
@@ -726,6 +727,9 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                 }
             }
             if (fresh_down) {
+                if (weapon() == "melee" && bound("inspect", edge.key)) {
+                    inspect_start_ = seconds();
+                }
                 constexpr std::array actions{"equipPrimary", "equipSecondary", "equipMelee"};
                 for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
                     const int effective_slot = desired_slot_ ? desired_slot_->slot : active_slot();
@@ -916,6 +920,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             ++swaps_;
             previous_gun_ = gun_;
             last_slot_change_seconds_ = seconds();
+            inspect_start_.reset();
         }
         if (!previous_movement_.grounded && client_.predicted().movement.grounded) {
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_movement_.velocity.y)));
@@ -985,6 +990,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
         scene_fade_hold_ = false;
         kill_streak_ = 0;
         last_slot_change_seconds_ = seconds();
+        inspect_start_.reset();
     }
     if (!snapshot.duel) {
         scene_fade_hold_ = false;
@@ -1172,6 +1178,7 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     const double prev_sec = previous_gun_.tick * av::sim::tick_seconds;
     const double cur_sec = gun_.tick * av::sim::tick_seconds;
     model.seconds = model.equip_seconds = static_cast<float>(std::lerp(prev_sec, cur_sec, interp));
+    if (inspect_start_) model.inspect_seconds = static_cast<float>(seconds() - *inspect_start_);
     model.ads = static_cast<float>(std::lerp(previous_gun_.adsAmount, gun_.adsAmount, interp));
     model.moving = av::vm::movement_alpha(static_cast<float>(std::hypot(vel.x, vel.z)),
         static_cast<float>(definition.runSpeed), crouch_held_, walk_held_,

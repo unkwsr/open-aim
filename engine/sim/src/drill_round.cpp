@@ -383,6 +383,7 @@ struct DrillRound::State {
         state.reloadEndTick = 0;
         state.burstRemaining = 0;
         state.firedThisPress = false;
+        if (weapon->id == "melee") state.viewmodel_burst = {};
         state.equipReadyTick = tick + std::max<std::int64_t>(0,
             std::llround(readySeconds * tick_rate));
         gun = state;

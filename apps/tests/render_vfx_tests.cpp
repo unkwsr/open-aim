@@ -205,6 +205,34 @@ TEST_CASE("vfx Jade sword has independent light and heavy swipe timelines")
     CHECK(find("motes").mote_loop == doctest::Approx(2));
 }
 
+TEST_CASE("vfx Jade body and gem use different inspect curves and share the idle pulse")
+{
+    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/skins/champions-2024-jade-sword.vfx.json";
+    const auto jade = av::vfx::parse_descriptor(av::read_json(path), "standard");
+    const auto effect = [&](std::string_view name) -> const av::vfx::MaterialEffect& {
+        const auto it = std::ranges::find(jade.effects, name, &av::vfx::Effect::name);
+        REQUIRE(it != jade.effects.end());
+        CHECK(it->kind == av::vfx::Kind::material);
+        return it->material;
+    };
+    const auto& body = effect("jade-emission");
+    const auto& gem = effect("gem-emission");
+    const auto& gold = effect("gold-emission");
+    const float peak = jade.material_motion.inspect_triangle(2.9f / (160.f / 30.f));
+    const float early = jade.material_motion.inspect_triangle(0.5f / (160.f / 30.f));
+    const float ramp = jade.material_motion.inspect_triangle(0.54375f + 0.1875f * 0.75f);
+    CHECK(body.group == "M_Jade");
+    CHECK(gem.group == "M_Ball");
+    CHECK(body.strength(0, peak) == doctest::Approx(4.3));
+    CHECK(body.strength(0, early) == doctest::Approx(0.3));
+    CHECK(body.strength(0, ramp) == doctest::Approx(0.925));
+    CHECK(gem.strength(0, ramp) == doctest::Approx(3));
+    CHECK(gem.strength(0, peak) == doctest::Approx(6));
+    CHECK(body.strength(0.8f, 0) == doctest::Approx(2.3));
+    CHECK(gem.strength(0.8f, 0) == doctest::Approx(4.4));
+    CHECK(gold.strength(1, 1) == doctest::Approx(1.4));
+}
+
 TEST_CASE("vfx registry finds the Prelude to Chaos chromas")
 {    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/skins/registry.json";
     const auto registry = av::read_json(path);

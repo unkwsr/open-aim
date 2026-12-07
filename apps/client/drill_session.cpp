@@ -354,6 +354,7 @@ void DrillSession::resume()
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
+    inspect_start_.reset();
     intent_.zoom = 0;
     aim_spring_.reset();
     land_shake_.reset();
@@ -393,6 +394,9 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             // Ability edges latch for the next simulation tick. A render frame can
             // advance zero or several ticks, so a press must not be lost or repeated.
             if (fresh_down) {
+                if (weapon().id == "melee" && bound("inspect", edge.key)) {
+                    inspect_start_ = result().time;
+                }
                 ability_edge_[0] = ability_edge_[0] || bound("ability1", edge.key);
                 ability_edge_[1] = ability_edge_[1] || bound("ability2", edge.key);
                 ability_edge_[2] = ability_edge_[2] || bound("ability3", edge.key);
@@ -495,6 +499,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 round_.equip(selection->weapon, selection->state, selection->readySeconds);
                 equip_start_ = result().time;
                 equip_ready_ = equip_start_ + selection->readySeconds;
+                inspect_start_.reset();
             }
         }
         auto input = intent_;
@@ -672,6 +677,7 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.seconds = static_cast<float>(seconds);
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
     model.equip_seconds = static_cast<float>(std::max(0.0, seconds - equip_start_));
+    if (inspect_start_) model.inspect_seconds = static_cast<float>(seconds - *inspect_start_);
     model.ads = static_cast<float>(std::lerp(previous_weapon_.adsAmount, gun.adsAmount, interp));
     model.moving = av::vm::movement_alpha(static_cast<float>(std::hypot(vel.x, vel.z)),
         static_cast<float>(weapon().runSpeed), intent_.movement.crouch, intent_.movement.walk,

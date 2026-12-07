@@ -48,6 +48,7 @@ struct Vertex {
 };
 
 struct Material {
+    std::string name;
     std::array<ID3D11ShaderResourceView*, 6> textures{};
     std::array<ID3D11ShaderResourceView*, 6> valorant_textures{};
     ID3D11ShaderResourceView* arm_mask{nullptr};
@@ -619,6 +620,7 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
     std::vector<Material> result;
     for (const auto& settings : overrides) {
         Material& mat = result.emplace_back();
+        mat.name = optional_string(settings, "name");
         mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
         const auto emit = [&]() -> std::array<float, 3> {
             if (const auto it = settings.find("emissiveFactor");
@@ -743,6 +745,9 @@ struct Viewmodel::Impl {
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
+        float inspect_progress{-1};
+        float inspect_seconds{-1};
+        bool idle{};
     };
 
     struct KayoArms {
@@ -1149,7 +1154,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool reload = input.reload_seconds >= 0 &&
         ((clips.contains("armsReload") && clips.contains("gunReload")) ||
          playing("armsReload", "gunReload", input.reload_seconds));
-    const bool inspect = input.inspect_seconds >= 0 && clips.contains("armsInspect");
+    const auto inspect_clip = clips.find("armsInspect");
+    const bool inspect = !equip && !reload && inspect_clip != clips.end() &&
+        input.inspect_seconds >= 0 && input.inspect_seconds < inspect_clip->second.duration &&
+        !(input.fire_seconds >= 0 && input.fire_seconds <= input.inspect_seconds);
     // DXHU7cEs.js:40,133-141 @91eb5be (bb, __aimFrame and __aimGunParent).
     const bool native_frame = input.native_graph_frame && graph && ik.wgo >= 0 &&
         !is_melee && !equip && !reload && !inspect;
@@ -1207,6 +1215,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool alt_fire = is_melee && input.fire_heavy && clips.contains("armsFireAlt");
     const char* arms_fire = alt_fire ? "armsFireAlt" : "armsFire";
     const char* gun_fire = alt_fire ? "gunFireAlt" : "gunFire";
+    const bool swing = playing(arms_fire, gun_fire, input.fire_seconds);
     if (reload) {
         sample("armsReload", input.reload_seconds, false, a);
         sample("gunReload", input.reload_seconds, false, g);
@@ -1231,7 +1240,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_firing) {
             sample("gunFire", input.fire_seconds, false, g);
         }
-    } else if (playing(arms_fire, gun_fire, input.fire_seconds)) {
+    } else if (swing) {
         sample(arms_fire, fire_time(arms_fire), false, a);
         sample(gun_fire, fire_time(gun_fire), false, g);
     } else if (animated) {
@@ -1287,6 +1296,11 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                                          fallback_envelope, input.fire_burst_index);
     }
     EvaluatedPose pose;
+    pose.idle = !equip && !reload && !inspect && !swing && !gun_firing;
+    pose.inspect_seconds = inspect || inspect_clip == clips.end() ? input.inspect_seconds : -1.f;
+    if (inspect) {
+        pose.inspect_progress = input.inspect_seconds / inspect_clip->second.duration;
+    }
     pose.aw = arms.world(a);
     if (input.kayo_arms_enabled && input.team_tint >= 0) {
         if (!kayo_load_attempted) {
@@ -1338,6 +1352,15 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     const auto& kaw = pose.kaw;
     const auto& gw = pose.gw;
     const auto& mount = pose.mount;
+    if (effects) effects->update_materials(input.seconds, pose.idle, pose.inspect_progress);
+    const auto group_emission = [&](const Mesh& m, const Group& group) {
+        glm::vec4 emission = group.material.emissive;
+        if (effects && !m.arms) {
+            const auto strength = effects->material_strength(group.material.name);
+            emission = {glm::vec3(emission) * strength, emission.w};
+        }
+        return emission;
+    };
     const auto& gun_mount = pose.gun_mount;
     const float ads = pose.ads;
     constexpr float reference_aspect = 16.f / 9;
@@ -1422,7 +1445,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
-            cb.emissive = group.material.emissive;
+            cb.emissive = group_emission(active_mesh, group);
             cb.glow_mask = group.material.glow_mask;
             cb.kuronami = group.material.kuronami;
             cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
@@ -1472,7 +1495,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 }
                 cb.tint = group.material.tint;
                 cb.material = group.material.values;
-                cb.emissive = group.material.emissive;
+                cb.emissive = group_emission(active_mesh, group);
                 cb.glow_mask = group.material.glow_mask;
                 cb.kuronami = group.material.kuronami;
                 cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
@@ -1494,7 +1517,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const std::vector<glm::mat4> arms_bones(arms_world_ref.begin(), arms_world_ref.end());
         const vfx::Frame effect_frame{cb.projection, gun_mount, gun.names, gun_bones,
                                       input.seconds, input.fire_seconds, input.equip_seconds,
-                                      input.reload_seconds, input.inspect_seconds, ads,
+                                      input.reload_seconds, pose.inspect_seconds, ads,
                                       mount, arms_rig_ref.names, arms_bones, input.fire_heavy};
         // Dev aid: AIMVAL_VFX_DIAG=<path> prints the animated Muzzle frame next to every effect's
         // resolved center and long axis at the captured fire time, so a muzzle offset can be measured

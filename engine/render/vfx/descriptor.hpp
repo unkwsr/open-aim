@@ -18,7 +18,25 @@
 // it can be tested without a GPU; system.cpp draws it.
 namespace av::vfx {
 
-enum class Kind { mesh, sprite, beam };
+enum class Kind { mesh, sprite, beam, material };
+
+struct MaterialEffect {
+    std::string group;
+    float base{};
+    float idle_gain{};
+    float inspect_gain{};
+    bool smooth_inspect{};
+    [[nodiscard]] float strength(float idle_pulse, float inspect_triangle) const;
+};
+
+struct MaterialMotion {
+    glm::vec2 rise{0};
+    glm::vec2 fall{0};
+    glm::vec2 amplitude{0};
+    glm::vec2 gap{0};
+    glm::vec2 inspect_window{0}; // Peak and ramp as fractions of the inspect clip.
+    [[nodiscard]] float inspect_triangle(float progress) const;
+};
 
 // How an effect picks its color. `rgb` is the particle's peak color (HDR, linear). A LUT reads a
 // ramp at the layer opacity raised to `exponent` (VALORANT's v2 and v3 chromas); an iridescence
@@ -96,6 +114,7 @@ struct TurbineSpec {
 struct Effect {
     std::string name;
     Kind kind{Kind::mesh};
+    MaterialEffect material;
     std::string bone;
     std::string mesh;
     // Unreal units: centimeters, degrees as roll, pitch, yaw. Converted at placement time.
@@ -168,6 +187,7 @@ struct Descriptor {
     // Bloom of the effect layer (the .blend's Glare Bloom): highlight threshold, strength,
     // soft knee (Smoothness) and blur size. Strength 0 turns the bloom off.
     glm::vec4 bloom{1.f, 0.4f, 0.1f, 0.4f};
+    MaterialMotion material_motion;
     std::vector<Effect> effects;
 };
 
