@@ -1032,9 +1032,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 action = menus->draw(renderer, settings.fov_16_9, latency.available());
                 update_audio_volume();
-                if (drill && !drill->result().complete && !drill->result().playerDied) {
-                    drill->advance_angle_aids(menus->settings(), false);
-                }
                 if (std::exchange(duel_smoke_begin, false)) {
                     menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
                     if (duel_smoke_host) {
@@ -1501,6 +1498,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     menus->error(error.what());
                 }
             }
+            if (drill && !drill->result().complete && !drill->result().playerDied &&
+                action != MenuAction::finish && action != MenuAction::leave) {
+                drill->advance_angle_aids(menus->settings(), false);
+            }
             continue;
         }
         Frame frame{id};
@@ -1656,9 +1657,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
+            if (!drill->result().complete && !drill->result().playerDied) {
+                drill->advance_angle_aids(player_settings(), true);
+            }
             drill->apply_angle_aids(presentation->hud, frame.map_camera,
-                                    float(renderer.width()) / float(renderer.height()),
-                                    !menus || !menus->open());
+                                    float(renderer.width()) / float(renderer.height()));
             frame.head_wall_lines = drill->head_wall_lines();
             frame.player_floor = drill->local_feet()[1];
             frame.weapon = drill->weapon_view(alpha);

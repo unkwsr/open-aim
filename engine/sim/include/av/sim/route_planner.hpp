@@ -320,6 +320,9 @@ public:
         return plan_ ? &*plan_ : nullptr;
     }
     [[nodiscard]] int replan_count() const noexcept { return replanCount_; }
+    [[nodiscard]] std::uint64_t advance_count() const noexcept { return advanceCount_; }
+    [[nodiscard]] double last_budget_ms() const noexcept { return lastBudgetMs_; }
+    [[nodiscard]] double total_budget_ms() const noexcept { return totalBudgetMs_; }
     [[nodiscard]] const RoutePlanner& planner() const noexcept { return *planner_; }
 
 private:
@@ -348,6 +351,9 @@ private:
     std::string lastSignature_;
     bool pendingInitialKillCheck_ = false;
     int replanCount_ = 0;
+    std::uint64_t advanceCount_ = 0;
+    double lastBudgetMs_ = 0.0;
+    double totalBudgetMs_ = 0.0;
 };
 
 } // namespace av::sim

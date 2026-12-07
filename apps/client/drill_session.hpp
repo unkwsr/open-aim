@@ -238,6 +238,11 @@ public:
     DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
                  std::string agent = "jett", std::string movement_ruleset = "valorant",
                  DrillLaunchOptions launch = {});
+    DrillSession(const std::filesystem::path& root, av::sim::DrillFile drill, int rank,
+                 av::sim::CollisionWorld collision, av::sim::ProjectileWorld projectiles,
+                 av::sim::ProjectileWorld ground, std::string agent = "jett",
+                 std::string movement_ruleset = "valorant",
+                 DrillLaunchOptions launch = {});
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
     void set_headshot_effect(HeadshotEffect effect) { shot_effects_.set_headshot_effect(effect); }
@@ -259,7 +264,7 @@ public:
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
     void advance_angle_aids(const PlayerSettings&, bool running = false);
-    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect, bool running = true);
+    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);
     [[nodiscard]] av::sim::RouteSession* route_session() noexcept
     {
         return route_session_ ? &*route_session_ : nullptr;
@@ -309,6 +314,17 @@ public:
     [[nodiscard]] int magazine() const { return round_.weapon_state().magazine; }
 
 private:
+    struct InitState;
+    static InitState make_client_init_state(
+        const std::filesystem::path& root, const Drill& drill,
+        const std::string& movement_ruleset, const DrillLaunchOptions& launch);
+    static InitState make_synthetic_init_state(
+        const std::filesystem::path& root, av::sim::DrillFile drill,
+        av::sim::CollisionWorld collision, av::sim::ProjectileWorld projectiles,
+        av::sim::ProjectileWorld ground, const std::string& movement_ruleset,
+        const DrillLaunchOptions& launch);
+    DrillSession(InitState, const std::filesystem::path& root, int rank,
+                 std::string agent, const DrillLaunchOptions& launch);
     std::filesystem::path rules_;
     av::sim::DrillFile drill_;
     av::sim::DrillBodies bodies_;

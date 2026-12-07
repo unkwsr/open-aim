@@ -277,9 +277,21 @@ private:
     std::unique_ptr<State> state_;
 };
 
+struct DrillMapWorlds {
+    CollisionWorld collision;
+    ProjectileWorld projectiles;
+    ProjectileWorld ground;
+};
+
 [[nodiscard]] std::vector<Triangle> drill_blocks(const SceneDoc& doc, bool projectiles);
 [[nodiscard]] ProjectileWorld drill_ground(const std::filesystem::path& collision,
                                            std::span<const Triangle> blocks,
                                            double walkableNormal);
+// Loads collision, projectile, and bot ground worlds from a map sidecar in one GLB pass.
+[[nodiscard]] DrillMapWorlds load_drill_map_worlds(
+    const std::filesystem::path& collisionPath,
+    std::span<const Triangle> blocks,
+    std::span<const Triangle> projectileBlocks,
+    double walkableNormal);
 
 }

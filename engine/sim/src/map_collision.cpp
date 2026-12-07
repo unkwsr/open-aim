@@ -141,6 +141,19 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
     if (doc.at("space") != "studio-m") {
         throw std::runtime_error("Unsupported map collision space in " + file.string());
     }
+    std::optional<TerrainArt> art;
+    if (withArt) {
+        art = load_terrain_art(file, doc);
+    }
+    return load(file, doc, blocks, art ? &*art : nullptr);
+}
+
+CollisionWorld CollisionWorld::load(const std::filesystem::path& file, const json& doc,
+                                    std::span<const Triangle> blocks, const TerrainArt* art)
+{
+    if (doc.at("space") != "studio-m") {
+        throw std::runtime_error("Unsupported map collision space in " + file.string());
+    }
     CollisionWorld world(blocks);
     std::vector<Triangle> terrain;
     for (const auto& set : doc.value("walkSets", std::vector<std::string>{"pawn"})) {
@@ -148,11 +161,10 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
             terrain.insert(terrain.end(), triangles.begin(), triangles.end());
         });
     }
-    if (withArt) {
+    if (art) {
         const double clearance = std::max(0.2, doc.value("slopeClearanceUp", 0.35));
         const double margin = std::max(0.0, doc.value("slopeEdgeMargin", 0.1));
-        auto art = load_terrain_art(file, doc);
-        terrain = filter_terrain_art(terrain, std::move(art.triangles), art.surfaces,
+        terrain = filter_terrain_art(terrain, art->triangles, art->surfaces,
                                      clearance, margin);
     }
     auto ropePath = file;
