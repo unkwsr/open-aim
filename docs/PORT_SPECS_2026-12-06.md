@@ -258,3 +258,9 @@ Acceptance: sim tests for reset on equip, both hold thresholds, one transform pe
 ## S34: Duel ability state wire (research)
 
 S29 added `OnlineSession::ReplicatedAbilityState` and remote ability cues, but the AV12 Duel wire does not carry ability state, so remote Jett and Neon sounds never play online. Research only, no code: find how upstream at 91eb5be replicates ability state in Duels (client and server, cite files and lines), compare with AV12 in `engine/net` and `apps/client/online_session.cpp`, and write `docs/S34_DUEL_ABILITY_WIRE.md` with the fields upstream sends, rates, which side is authoritative, the smallest AV12 change that carries them, version and compatibility impact, and a test plan. The lead takes the protocol decision to Ryan before any implementation.
+
+## S35: Naru Kami effects and sounds
+
+S33 ported the Naru Kami forms. Still open from upstream at 91eb5be: the water blade and inspect effects in `app/site/aim-viewmodel/naru-kami-fx.mjs` (17 KB, with `naru-kami-fx.json`, `naru-kami-fx.bin` and the `naru-fx-*.png` textures), and the `melee-naru-kami` sound set in `app/fan-audio.js` (line 22 picks it, line 56 picks the kunai variants from the event form). Port the effects onto the existing viewmodel effect path (the way other melee or skin effects are drawn today), driven by the form, inspect and transform events from S33, and the sounds onto the existing melee audio path with the kunai variants. Import assets as new files only through the importer.
+
+Acceptance: tests that the effect timeline and the sound pick follow form, inspect, attack and transform events; parity rows `collection` and `sounds` updated; `ctest --preset dev-fast -E installer --timeout 600` passes. Lead takes captures.
