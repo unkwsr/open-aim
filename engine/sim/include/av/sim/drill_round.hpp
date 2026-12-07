@@ -222,6 +222,7 @@ struct DrillInput {
     std::optional<int> zoom;
     // M8 ability actions. Presses are edges; glide is the held jump button.
     bool ability1 = false; // C
+    bool ability1Held = false;
     bool ability2 = false; // Q
     bool ability3 = false; // E
     bool ultimate = false; // X

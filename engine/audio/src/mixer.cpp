@@ -124,7 +124,7 @@ bool Mixer::preload(const std::filesystem::path& path)
 
 bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
                  std::optional<glm::vec3> position, VoiceGroup group, unsigned delay_ms,
-                 bool looping)
+                 bool looping, double offset_seconds)
 {
     if (!state_->ready) {
         return false;
@@ -171,6 +171,14 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     ma_sound_set_volume(sound, gain * state_->channel_gain(group));
     ma_sound_set_pitch(sound, pitch);
     ma_sound_set_looping(sound, looping ? MA_TRUE : MA_FALSE);
+    if (offset_seconds > 0) {
+        ma_uint32 rate = 0;
+        ma_uint64 length = 0;
+        if (ma_sound_get_data_format(sound, nullptr, nullptr, &rate, nullptr, 0) == MA_SUCCESS
+            && ma_sound_get_length_in_pcm_frames(sound, &length) == MA_SUCCESS && length) {
+            ma_sound_seek_to_pcm_frame(sound, static_cast<ma_uint64>(offset_seconds * rate) % length);
+        }
+    }
     if (position) {
         ma_sound_set_position(sound, position->x, position->y, position->z);
         if (group == VoiceGroup::ambience) {
@@ -216,6 +224,15 @@ void Mixer::fade(VoiceGroup group, unsigned milliseconds)
             ma_sound_set_fade_in_milliseconds(&voice.sound, -1, 0, milliseconds);
             ma_sound_set_stop_time_in_milliseconds(&voice.sound,
                 ma_engine_get_time_in_milliseconds(&state_->engine) + milliseconds + 20);
+        }
+    }
+}
+
+void Mixer::move(VoiceGroup group, glm::vec3 position)
+{
+    for (auto& voice : state_->voices) {
+        if (voice.serial && voice.group == group) {
+            ma_sound_set_position(&voice.sound, position.x, position.y, position.z);
         }
     }
 }

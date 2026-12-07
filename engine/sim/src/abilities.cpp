@@ -221,6 +221,9 @@ void step_cloudburst(CloudburstState& state, const CloudburstRules& rules, bool 
                      std::int64_t tick, bool pressed, bool held, Vec3 eye,
                      ViewAngles view, double gravity, const ProjectileWorld& world)
 {
+    for (auto& zone : state.zones) {
+        if (zone.bornTick >= 0 && tick - zone.bornTick >= rules.lifeTicks) zone.bornTick = -1;
+    }
     const auto turn = [](Vec3 velocity, Vec3 target, double angle) {
         const double speed = glm::length(velocity);
         if (speed < 1e-9) return velocity;

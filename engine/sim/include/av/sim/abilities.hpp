@@ -187,6 +187,7 @@ struct AbilityState {
     bool enabled = false;
 
     // Jett.
+    CloudburstState cloudburst;
     int tailwindPhase = 0; // 0 ready, 1 priming, 2 primed, 3 dashing.
     std::int64_t tailwindSince = 0;
     int tailwindCharges = 1;

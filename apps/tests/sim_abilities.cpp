@@ -84,6 +84,45 @@ TEST_CASE("Cloudburst commits, bends while held, and expires its zone")
     CHECK(cloudburst_scale(rules, rules.lifeTicks) == doctest::Approx(0));
 }
 
+TEST_CASE("Cloudburst forms a zone against collision")
+{
+    const auto rules = loaded_rules().jett.cloudburst;
+    const std::array<ProjectileTriangle, 1> wall{{
+        {{{{-10, -10, -2}, {10, -10, -2}, {0, 10, -2}}}, ShotSurface::concrete}
+    }};
+    const ProjectileWorld world(wall);
+    CloudburstState state;
+    for (int tick = 0; tick < 64 && state.zones[0].bornTick < 0; ++tick) {
+        step_cloudburst(state, rules, true, tick, tick == 0, false, {}, {}, 0, world);
+    }
+    REQUIRE(state.zones[0].bornTick >= 0);
+    CHECK(state.phase == 0);
+    CHECK(state.zones[0].position.z == doctest::Approx(-2 + rules.normalOffset));
+}
+
+TEST_CASE("Cloudburst cast starts through the drill input")
+{
+    DrillFile file;
+    file.doc.rules.duration = 10;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    test::DrillResources resources;
+    auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::jett});
+    DrillInput input;
+    input.ability1 = true;
+    input.ability1Held = true;
+    input.fire = true;
+    round.step(input);
+    CHECK(round.ability_state().cloudburst.phase == 1);
+    CHECK(round.abilities().fireBlocked);
+    CHECK(round.result().shots == 0);
+}
+
 TEST_CASE("Ability rules fail loudly when the abilities object is missing")
 {
     const nlohmann::json ruleset = nlohmann::json::object();

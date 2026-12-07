@@ -155,13 +155,18 @@ void DrillAudio::reset_equip() noexcept
     mixer.stop(av::audio::VoiceGroup::remote_ability_loop);
     mixer.stop(av::audio::VoiceGroup::remote_ability_slide);
     mixer.stop(av::audio::VoiceGroup::remote_ability_air);
+    for (auto group : {av::audio::VoiceGroup::cloud_flight, av::audio::VoiceGroup::cloud_zone0,
+                       av::audio::VoiceGroup::cloud_zone1, av::audio::VoiceGroup::cloud_zone2}) {
+        mixer.stop(group);
+    }
     local_ability_ = {};
     remote_abilities_.clear();
 }
 
 void DrillAudio::play_ability(unsigned group, float gain, unsigned variant,
                               av::audio::VoiceGroup voice, bool loop,
-                              const AbilitySpatial* spatial, av::audio::Cue spatial_cue)
+                              const AbilitySpatial* spatial, av::audio::Cue spatial_cue,
+                              double offset_seconds)
 {
     const auto path = av::audio::ability_clip(av::audio::ability_cues[group], variant);
     ++ability_requested[path];
@@ -173,7 +178,8 @@ void DrillAudio::play_ability(unsigned group, float gain, unsigned variant,
     }
     if (const auto resolved = bank_.resolve(path)) {
         const auto origin = spatial ? std::optional(spatial->source) : std::nullopt;
-        if (mixer.play(*resolved, gain * mix.gain, mix.pitch, origin, voice, 0, loop)) {
+        if (mixer.play(*resolved, gain * mix.gain, mix.pitch, origin, voice, 0, loop,
+                       offset_seconds)) {
             ++ability_played[path];
             if (spatial) ++remote_ability_played[path];
         }
@@ -207,6 +213,13 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
         }
     }
     tracker.ability_tick = tick;
+    if (!spatial && (!state.enabled || state.agent != AgentId::jett)) {
+        for (auto group : {VoiceGroup::cloud_flight, VoiceGroup::cloud_zone0,
+                           VoiceGroup::cloud_zone1, VoiceGroup::cloud_zone2}) mixer.stop(group);
+        tracker.cloud_phase = 0;
+        tracker.cloud_block = 0;
+        tracker.cloud_zones.fill(-1);
+    }
     if (state.enabled && state.agent == AgentId::jett) {
         for (const auto& event : events) {
             if (event.type == AbilityEventType::accepted && event.slot == AbilitySlot::e)
@@ -215,6 +228,8 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
                 play_ability(1, .4f, 0, oneshot_group, false, spatial, Cue::step);
             if (event.type == AbilityEventType::accepted && event.slot == AbilitySlot::q)
                 play_ability(2, .4f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::accepted && event.slot == AbilitySlot::c)
+                play_ability(21, .4f, 0, oneshot_group, false, spatial, Cue::step);
             if (event.type == AbilityEventType::swap && event.slot == AbilitySlot::x &&
                 event.reason == "equip") {
                 play_ability(tracker.first_blade_equip ? 3 : 4, .4f, 0, oneshot_group, false,
@@ -224,6 +239,39 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
         }
         if (state.bladestormActive && tracker.previous_tailwind == 3 && state.tailwindPhase != 3)
             play_ability(5, .4f, 0, oneshot_group, false, spatial, Cue::step);
+        if (!spatial) {
+            const auto& cloud = state.cloudburst;
+            if (state.bladestormActive && tracker.cloud_block > static_cast<std::int64_t>(tick) - 1
+                && cloud.blockUntil <= static_cast<std::int64_t>(tick)) {
+                play_ability(20, .4f);
+            }
+            const AbilitySpatial flight{position(cloud.position), false};
+            if (cloud.phase == 2 && tracker.cloud_phase != 2) {
+                play_ability(22, .18f, 0, VoiceGroup::cloud_flight, true, &flight, Cue::step,
+                             (static_cast<std::int64_t>(tick) - cloud.since) * tick_seconds);
+            } else if (cloud.phase != 2 && tracker.cloud_phase == 2) {
+                mixer.stop(VoiceGroup::cloud_flight);
+            }
+            if (cloud.phase == 2) mixer.move(VoiceGroup::cloud_flight, flight.source);
+            constexpr std::array zoneGroups{VoiceGroup::cloud_zone0, VoiceGroup::cloud_zone1,
+                                             VoiceGroup::cloud_zone2};
+            for (std::size_t i = 0; i < cloud.zones.size(); ++i) {
+                const auto& zone = cloud.zones[i];
+                if (zone.bornTick != tracker.cloud_zones[i]) {
+                    mixer.stop(zoneGroups[i]);
+                    if (zone.bornTick >= 0) {
+                        const AbilitySpatial location{position(zone.position), false};
+                        if (zone.bornTick == static_cast<std::int64_t>(tick))
+                            play_ability(23, .32f, 0, oneshot_group, false, &location, Cue::step);
+                        play_ability(24, .18f, 0, zoneGroups[i], true, &location, Cue::step,
+                                     (static_cast<std::int64_t>(tick) - zone.bornTick) * tick_seconds);
+                    }
+                    tracker.cloud_zones[i] = zone.bornTick;
+                }
+            }
+            tracker.cloud_phase = cloud.phase;
+            tracker.cloud_block = cloud.blockUntil;
+        }
         if (state.bladestormActive && shot) {
             play_ability(6, alternate ? .22f : .4f, 0, oneshot_group, false, spatial, Cue::enemy);
             if (alternate) {
