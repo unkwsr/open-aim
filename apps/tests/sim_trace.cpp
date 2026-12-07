@@ -12,6 +12,8 @@
 #include <stdexcept>
 
 int aimval_doctest_main(int argc, char** argv);
+int check_duel_drafts_cli(std::string_view mapFilter);
+int fix_duel_drafts_cli(std::string_view mapFilter);
 
 namespace {
 
@@ -327,6 +329,12 @@ int main(int argc, char** argv)
         }
         if (argc == 2 && std::string_view(argv[1]) == "--check-map-collision") {
             return check_maps();
+        }
+        if (argc >= 2 && std::string_view(argv[1]) == "--check-drafts") {
+            return check_duel_drafts_cli(argc >= 3 ? argv[2] : "");
+        }
+        if (argc >= 2 && std::string_view(argv[1]) == "--fix-drafts") {
+            return fix_duel_drafts_cli(argc >= 3 ? argv[2] : "");
         }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
