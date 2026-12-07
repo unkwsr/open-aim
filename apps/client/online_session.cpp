@@ -406,6 +406,13 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
     if (!connection_.local) socket_.emplace().bind(0);
 }
 
+void OnlineSession::set_replicated_ability(std::size_t seat, ReplicatedAbilityState ability)
+{
+    if (seat < replicated_abilities_.size()) {
+        replicated_abilities_[seat] = std::move(ability);
+    }
+}
+
 void OnlineSession::finish_match(bool leave_party)
 {
     if (duel_sync_ != DuelSync::playing && duel_sync_ != DuelSync::admitting &&
@@ -876,6 +883,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             enemy_visible_on_minimap_ = false;
             round_spawn_ = self->movement.position;
             round_start_tick_ = snapshot.tick;
+            replicated_abilities_ = {};
             if (audio) audio->reset_equip();
             round_ = round;
         }
@@ -970,9 +978,35 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             desired_zoom_ = 0;
         if (round_ && audio) {
             const auto& movement = client_.predicted().movement;
+            const auto& latest = client_.latest();
+            const auto self = std::ranges::find(latest.players, client_.id(),
+                                                &av::net::PlayerState::id);
+            const std::size_t local_seat = self != latest.players.end()
+                ? static_cast<std::size_t>(self - latest.players.begin()) : 0;
+            auto& local_ability = replicated_abilities_[local_seat];
+            const bool active_local = !local_dead;
+            auto state = local_ability.state;
+            auto view = local_ability.view;
+            if (!active_local) {
+                state.enabled = false;
+                view.sprinting = view.sliding = false;
+            }
+            const bool neon_foley_active = state.enabled &&
+                state.agent == av::sim::AgentId::neon && state.highGear;
+            const auto events = active_local
+                ? std::span<const av::sim::AbilityEvent>(local_ability.events)
+                : std::span<const av::sim::AbilityEvent>{};
+            audio->ability_step(state, view, events, tick_,
+                                active_local && local_ability.shot,
+                                active_local && local_ability.alternate,
+                                local_ability.pellets);
+            audio->neon_foley(state, view, movement, tick_);
             audio->step(movement, rules_.interpolate(movement, movement, 1),
                         loadout_.weapon(), gun_, shots_, alternate, swaps_,
-                        walk_held_ || crouch_held_);
+                        walk_held_ || crouch_held_ || neon_foley_active,
+                        state.enabled && state.bladestormActive, neon_foley_active);
+            local_ability.events.clear();
+            local_ability.shot = local_ability.alternate = false;
         }
         input.buttons &= static_cast<std::uint32_t>(MoveButton::crouch) |
                          static_cast<std::uint32_t>(MoveButton::walk);
@@ -1022,6 +1056,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
         scene_fade_hold_ = false;
         kill_streak_ = 0;
         last_slot_change_seconds_ = seconds();
+        replicated_abilities_ = {};
     }
     if (!snapshot.duel) {
         scene_fade_hold_ = false;
@@ -1104,10 +1139,18 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             }
         } else if (const auto* foley = std::get_if<FoleyEvent>(&event.payload);
                    audio && foley && foley->seat != seat) {
-            constexpr std::array cues{Cue::jump, Cue::land, Cue::reload, Cue::equip, Cue::step};
-            const auto cue = cues[static_cast<unsigned>(foley->cue)];
-            const auto slot = snapshot.players[foley->seat].weapon.slot;
-            positioned(cue, slot ? slot_weapon(int(slot) - 1) : start_weapon(), foley->position);
+            const auto& remote_ability = replicated_abilities_[foley->seat];
+            const bool neon_foley_active = remote_ability.state.enabled &&
+                remote_ability.state.agent == av::sim::AgentId::neon &&
+                remote_ability.state.highGear;
+            if (!neon_foley_active || (foley->cue != FoleyCue::jump &&
+                                       foley->cue != FoleyCue::land &&
+                                       foley->cue != FoleyCue::footstep)) {
+                constexpr std::array cues{Cue::jump, Cue::land, Cue::reload, Cue::equip, Cue::step};
+                const auto cue = cues[static_cast<unsigned>(foley->cue)];
+                const auto slot = snapshot.players[foley->seat].weapon.slot;
+                positioned(cue, slot ? slot_weapon(int(slot) - 1) : start_weapon(), foley->position);
+            }
         } else if (const auto* hit = std::get_if<HitEvent>(&event.payload);
                    hit && hit->damage && event.generation == snapshot.generation &&
                    event.tick > combat_life_ended_) {
@@ -1144,7 +1187,35 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             }
         }
     }
-    if (audio) round_audio(*audio, snapshot);
+    if (audio) {
+        const auto remote_seat = 1 - seat;
+        const auto& remote = snapshot.players[remote_seat];
+        if (remote.id != 0) {
+            auto& remote_ability = replicated_abilities_[remote_seat];
+            const bool remote_dead = (remote.weapon.slot && remote.weapon.health == 0) ||
+                dead_since_[remote_seat].has_value();
+            auto state = remote_ability.state;
+            auto view = remote_ability.view;
+            if (remote_dead) {
+                state.enabled = false;
+                view.sprinting = view.sliding = false;
+            }
+            const auto ray_end = remote.movement.position +
+                av::sim::Vec3{0, rules_.capsule().radius, 0};
+            const bool occluded = audio->bank().occlusion_enabled() && connection_.terrain &&
+                !duel_visible(connection_.terrain->projectiles, pose.eye, ray_end);
+            const auto events = !remote_dead
+                ? std::span<const av::sim::AbilityEvent>(remote_ability.events)
+                : std::span<const av::sim::AbilityEvent>{};
+            audio->remote_ability_step(remote.id, state, view, events, snapshot.tick,
+                                       remote.movement, !remote_dead && remote_ability.shot,
+                                       !remote_dead && remote_ability.alternate,
+                                       remote_ability.pellets, occluded);
+            remote_ability.events.clear();
+            remote_ability.shot = remote_ability.alternate = false;
+        }
+        round_audio(*audio, snapshot);
+    }
 }
 
 void OnlineSession::round_audio(DrillAudio& audio, const av::net::Snapshot& snapshot)
