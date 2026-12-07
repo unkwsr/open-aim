@@ -2,8 +2,10 @@
 
 #include "av/render/static_map.hpp"
 #include "agents/agent_renderer.hpp"
+#include "av/sim/studio.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -18,6 +20,15 @@ namespace aimval {
 void creator_fly(std::array<double, 3>& target, double yaw, int forward, int right,
     int up, bool fast, double seconds);
 
+struct CreatorSurface {
+    std::array<float, 3> position;
+    std::array<float, 3> normal;
+};
+
+[[nodiscard]] std::optional<std::array<double, 3>> creator_stand_on(
+    const CreatorSurface&, const av::sim::StudioLevels&, bool free,
+    const std::function<bool(const std::array<double, 3>&)>& visible);
+
 // The Creator's offscreen scene shares the game map and agent renderers.
 class CreatorDetailed {
 public:
@@ -27,7 +38,8 @@ public:
     [[nodiscard]] bool agents_available() const;
     [[nodiscard]] ID3D11ShaderResourceView* render(ID3D11DeviceContext*, unsigned width,
         unsigned height, const av::MapCamera&, std::span<const av::agents::Instance>);
-    [[nodiscard]] std::optional<std::array<float, 3>> pick(ID3D11DeviceContext*, unsigned x, unsigned y);
+    [[nodiscard]] std::optional<CreatorSurface> pick(ID3D11DeviceContext*, unsigned x, unsigned y);
+    [[nodiscard]] bool visible(ID3D11DeviceContext*, const std::array<double, 3>& position);
 
 private:
     struct Data;

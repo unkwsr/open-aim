@@ -33,8 +33,13 @@ TEST_CASE("Creator detailed view loads the map and agent packs" * doctest::timeo
     }
     Microsoft::WRL::ComPtr<ID3D11Device> device;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
-        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    auto result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context);
+    if (FAILED(result)) {
+        result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+            nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context);
+    }
+    REQUIRE(SUCCEEDED(result));
     aimval::CreatorDetailed view(device.Get(), root, map, "aimrush1");
     REQUIRE(view.agents_available());
     av::MapCamera camera;
@@ -73,8 +78,9 @@ TEST_CASE("Creator detailed view loads the map and agent packs" * doctest::timeo
     const auto picked = view.pick(context.Get(), 48, 32);
     REQUIRE(picked.has_value());
     const auto forward = av::map_forward(camera.yaw, camera.pitch);
-    CHECK(((*picked)[1] - camera.eye[1]) / ((*picked)[2] - camera.eye[2]) ==
+    CHECK((picked->position[1] - camera.eye[1]) / (picked->position[2] - camera.eye[2]) ==
         doctest::Approx(forward[1] / forward[2]).epsilon(.08));
+    CHECK(std::hypot(picked->normal[0], picked->normal[1], picked->normal[2]) == doctest::Approx(1));
     CHECK(view.render(context.Get(), 64, 96, camera, {&agent, 1}) != nullptr);
 }
 
@@ -102,6 +108,24 @@ TEST_CASE("Creator detailed camera moves in camera space at upstream speed")
     aimval::creator_fly(target, 0, 1, 1, 0, true, 1);
     CHECK(target[0] == doctest::Approx(1.35 / std::sqrt(2.0)));
     CHECK(target[2] == doctest::Approx(-.45 - 1.35 / std::sqrt(2.0)));
+}
+
+TEST_CASE("Creator detailed placement stands on visible map tops and beside walls")
+{
+    aimval::CreatorSurface surface{{1.123f, 2.126f, 3.126f}, {0, 1, 0}};
+    av::sim::StudioLevels levels;
+    auto top = aimval::creator_stand_on(surface, levels, false, {});
+    REQUIRE(top);
+    CHECK((*top)[0] == doctest::Approx(1.12));
+    CHECK((*top)[1] == doctest::Approx(2.13));
+    surface.normal = {1, 0, 0};
+    CHECK_FALSE(aimval::creator_stand_on(surface, levels, false, {}));
+    levels.at = [](double, double) { return std::vector<double>{-2, 1, 4}; };
+    auto wall = aimval::creator_stand_on(surface, levels, false, [](const auto&) { return true; });
+    REQUIRE(wall);
+    CHECK((*wall)[0] == doctest::Approx(1.5));
+    CHECK((*wall)[1] == doctest::Approx(1));
+    CHECK_FALSE(aimval::creator_stand_on(surface, levels, false, [](const auto&) { return false; }));
 }
 
 TEST_CASE("Creator minimap fits its world aspect at different stage sizes")

@@ -945,6 +945,9 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     }
     auto& context = ui_.context();
     if (!document_ || screen != screen_) {
+        creator_fly_keys_ = 0;
+        creator_fly_last_ = {};
+        creator_camera_drag_ = -1;
         if (document_) {
             document_->Close();
         }

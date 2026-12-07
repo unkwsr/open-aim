@@ -105,6 +105,7 @@ private:
     void creator_import();
     void creator_import_run();
     void creator_add_bot(std::string_view move);
+    void creator_remember_top();
     void creator_ensure_wave();
     [[nodiscard]] std::string creator_view_markup();
     [[nodiscard]] std::string creator_items_markup();
@@ -226,6 +227,7 @@ private:
     bool creator_export_ok_{};
     bool creator_detailed_{};
     std::shared_ptr<CreatorDetailed> creator_detail_scene_;
+    av::sim::StudioLevels creator_detail_levels_;
     std::string creator_detail_place_;
     std::array<double, 3> creator_orbit_target_{};
     double creator_orbit_yaw_{}, creator_orbit_pitch_{0.6981317008}, creator_orbit_distance_{26};
@@ -240,6 +242,7 @@ private:
     av::sim::ScenePoint2 creator_hunter_drag_from_{};
     std::array<av::sim::ScenePoint, 2> creator_hunter_drag_line_{};
     double creator_cursor_x_{0.0}, creator_cursor_y_{0.0};
+    bool creator_cursor_top_{};
     double creator_cursor_z_{-2.0};
     CreatorMap duel_map_;
     nlohmann::json duel_drafts_, duel_approved_;
