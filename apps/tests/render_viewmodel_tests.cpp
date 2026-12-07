@@ -896,3 +896,271 @@ TEST_CASE("melee montage decode applies 16 bit scales and hold bones")
     CHECK(pose[1].rotation.w == doctest::Approx(1.f));
     CHECK(pose[0].rotation.w == doctest::Approx(1.f));
 }
+
+TEST_CASE("Naru Kami viewmodel switches form mesh and montages per naru-kami.mjs")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto path = source / "content/viewmodels/naru-kami.pack";
+    if (!std::filesystem::exists(path)) {
+        MESSAGE("naru-kami pack is not available");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+        0, D3D11_SDK_VERSION, &gpu, nullptr, &context)));
+
+    auto pack = av::assets::read_pack(path);
+    const auto it = std::ranges::find(pack.blobs, "aim-viewmodel/naru-kami.json",
+                                      &av::assets::PackedBlob::name);
+    REQUIRE(it != pack.blobs.end());
+    auto manifest = nlohmann::json::parse(it->bytes.begin(), it->bytes.end());
+    // Alias Root to Muzzle so muzzle_view_position() observes the animated gun pose.
+    for (auto& name : manifest["gun"]["skeleton"]["names"]) {
+        if (name == "Root") name = "Muzzle";
+    }
+    const auto bytes = manifest.dump();
+    it->bytes.resize(bytes.size());
+    std::memcpy(it->bytes.data(), bytes.data(), bytes.size());
+    const auto scratch = std::filesystem::path(AV_TEST_SCRATCH);
+    std::filesystem::create_directories(scratch);
+    const auto temp = scratch / ("naru-kami-test-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".pack");
+    av::assets::write_pack(temp, pack);
+    av::Viewmodel model(gpu.Get(), temp, source, "naru-kami");
+    std::filesystem::remove(temp);
+
+    av::ViewmodelInput katana_idle;
+    katana_idle.is_melee = true;
+    model.prepare(katana_idle);
+    const auto katana_idle_pos = model.muzzle_view_position();
+    REQUIRE(katana_idle_pos);
+
+    av::ViewmodelInput kunai_idle;
+    kunai_idle.is_melee = true;
+    kunai_idle.melee_kunai = true;
+    model.prepare(kunai_idle);
+    const auto kunai_idle_pos = model.muzzle_view_position();
+    REQUIRE(kunai_idle_pos);
+    CHECK(*kunai_idle_pos != *katana_idle_pos);
+
+    // Katana attack4 vs Kunai attack3 (combo 3 wraps to attack1 in kunai form).
+    av::ViewmodelInput katana_atk;
+    katana_atk.is_melee = true;
+    katana_atk.seconds = katana_atk.fire_seconds = .25f;
+    katana_atk.melee_combo = 3;
+    model.prepare(katana_atk);
+    const auto katana_atk4 = model.muzzle_view_position();
+    REQUIRE(katana_atk4);
+
+    av::ViewmodelInput kunai_atk1;
+    kunai_atk1.is_melee = true;
+    kunai_atk1.melee_kunai = true;
+    kunai_atk1.seconds = kunai_atk1.fire_seconds = .25f;
+    kunai_atk1.melee_combo = 0;
+    model.prepare(kunai_atk1);
+    const auto kunai_atk1_pos = model.muzzle_view_position();
+    REQUIRE(kunai_atk1_pos);
+    CHECK(*kunai_atk1_pos != *katana_atk4);
+
+    // Transform montages toKunai and toKatana play and differ from idle and regular inspect.
+    av::ViewmodelInput to_kunai;
+    to_kunai.is_melee = true;
+    to_kunai.melee_transform = true;
+    to_kunai.melee_from_kunai = false;
+    to_kunai.melee_kunai = true;
+    to_kunai.seconds = to_kunai.inspect_seconds = 1.5f;
+    model.prepare(to_kunai);
+    const auto to_kunai_pos = model.muzzle_view_position();
+    REQUIRE(to_kunai_pos);
+    CHECK(*to_kunai_pos != *katana_idle_pos);
+
+    // Equipping resets form back to katana even if melee_kunai was left set.
+    av::ViewmodelInput equipped;
+    equipped.is_melee = true;
+    equipped.melee_kunai = true;
+    equipped.equip_seconds = 1.5f;
+    model.prepare(equipped);
+    const auto equipped_pos = model.muzzle_view_position();
+    REQUIRE(equipped_pos);
+    CHECK(*equipped_pos == *katana_idle_pos);
+
+    for (const char* variant : {"naru-kami-purple", "naru-kami-white", "naru-kami-black"}) {
+        const auto variant_path = source / "content/viewmodels" / (std::string(variant) + ".pack");
+        if (std::filesystem::exists(variant_path)) {
+            CHECK_NOTHROW(av::Viewmodel(gpu.Get(), variant_path, source, variant));
+        }
+    }
+}
+
+TEST_CASE("Naru Kami viewmodel swaps Kunai_J and Katana_J visibility at swap timing")
+{
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, &context)));
+
+    const auto append_bytes = [](std::vector<std::byte>& dst, const void* src, std::size_t size) {
+        const auto offset = dst.size();
+        dst.resize(offset + size);
+        std::memcpy(dst.data() + offset, src, size);
+        return std::array<std::size_t, 2>{offset, size};
+    };
+
+    // Build two quads on gun rig: Katana_J on left (x=-15..-5 cm), Kunai_J on right (x=+5..+15 cm).
+    std::vector<glm::vec3> gun_pos{
+        {-15, -5, -40}, {-5, -5, -40}, {-5, 5, -40}, {-15, 5, -40},
+        {5, -5, -40}, {15, -5, -40}, {15, 5, -40}, {5, 5, -40},
+    };
+    std::vector<glm::vec3> gun_nrm(8, glm::vec3{0, 0, 1});
+    std::vector<glm::vec2> gun_uv(8, glm::vec2{0.5f, 0.5f});
+    std::vector<std::array<std::uint8_t, 4>> gun_joints{
+        {2, 0, 0, 0}, {2, 0, 0, 0}, {2, 0, 0, 0}, {2, 0, 0, 0},
+        {1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0},
+    };
+    std::vector<std::array<std::uint8_t, 4>> gun_weights(8, std::array<std::uint8_t, 4>{255, 0, 0, 0});
+    std::vector<std::uint16_t> gun_idx{0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+
+    std::vector<std::byte> gun_mesh_bytes;
+    append_bytes(gun_mesh_bytes, gun_pos.data(), gun_pos.size() * sizeof(glm::vec3));
+    append_bytes(gun_mesh_bytes, gun_nrm.data(), gun_nrm.size() * sizeof(glm::vec3));
+    append_bytes(gun_mesh_bytes, gun_uv.data(), gun_uv.size() * sizeof(glm::vec2));
+    append_bytes(gun_mesh_bytes, gun_joints.data(), gun_joints.size() * 4);
+    append_bytes(gun_mesh_bytes, gun_weights.data(), gun_weights.size() * 4);
+    append_bytes(gun_mesh_bytes, gun_idx.data(), gun_idx.size() * sizeof(std::uint16_t));
+
+    // Tiny hidden triangle for arms mesh.
+    std::vector<glm::vec3> arms_pos{{0, 0, 50}, {1, 0, 50}, {0, 1, 50}};
+    std::vector<glm::vec3> arms_nrm(3, glm::vec3{0, 0, 1});
+    std::vector<glm::vec2> arms_uv(3, glm::vec2{0.5f, 0.5f});
+    std::vector<std::array<std::uint8_t, 4>> arms_joints(3, std::array<std::uint8_t, 4>{0, 0, 0, 0});
+    std::vector<std::array<std::uint8_t, 4>> arms_weights(3, std::array<std::uint8_t, 4>{255, 0, 0, 0});
+    std::vector<std::uint16_t> arms_idx{0, 1, 2};
+
+    std::vector<std::byte> arms_mesh_bytes;
+    append_bytes(arms_mesh_bytes, arms_pos.data(), arms_pos.size() * sizeof(glm::vec3));
+    append_bytes(arms_mesh_bytes, arms_nrm.data(), arms_nrm.size() * sizeof(glm::vec3));
+    append_bytes(arms_mesh_bytes, arms_uv.data(), arms_uv.size() * sizeof(glm::vec2));
+    append_bytes(arms_mesh_bytes, arms_joints.data(), arms_joints.size() * 4);
+    append_bytes(arms_mesh_bytes, arms_weights.data(), arms_weights.size() * 4);
+    append_bytes(arms_mesh_bytes, arms_idx.data(), arms_idx.size() * sizeof(std::uint16_t));
+
+    const std::array<float, 14> idle_anim{
+        0, 0, 0, 0, 0, 0, 1,
+        0, 0, 0, 0, 0, 0, 1,
+    };
+
+    std::vector<std::byte> bin;
+    const auto gun_range = append_bytes(bin, gun_mesh_bytes.data(), gun_mesh_bytes.size());
+    const auto arms_range = append_bytes(bin, arms_mesh_bytes.data(), arms_mesh_bytes.size());
+    const auto idle_range = append_bytes(bin, idle_anim.data(), sizeof(idle_anim));
+    const auto kunai_idle_range = append_bytes(bin, idle_anim.data(), sizeof(idle_anim));
+
+    const nlohmann::json manifest{
+        {"camera", {0, 0, 0}},
+        {"toViewQuat", {0, 0, 0, 1}},
+        {"attach", {{"bone", "R_WeaponPoint"}, {"q", {0, 0, 0, 1}}}},
+        {"arms", {
+            {"verts", 3}, {"tris", 1}, {"texture", "arms.png"},
+            {"skeleton", {{"names", {"R_WeaponPoint"}}, {"parents", {-1}},
+                          {"t", {0, 0, 0}}, {"q", {0, 0, 0, 1}}}},
+        }},
+        {"gun", {
+            {"verts", 8}, {"tris", 4}, {"texture", "gun.png"},
+            {"skeleton", {{"names", {"Root", "Kunai_J", "Katana_J"}}, {"parents", {-1, 0, 0}},
+                          {"t", {0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                          {"q", {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1}}}},
+        }},
+        {"anims", {
+            {"armsIdle", {{"frames", 2}, {"duration", 1.0}, {"bones", {0}}}},
+        }},
+        {"skinMaterials", nlohmann::json::array({{
+            {"baseColorFactor", {1, 1, 1, 1}},
+            {"emissiveFactor", {1, 1, 1}},
+        }})},
+        {"naruKami", {
+            {"kunaiIdle", {{"frames", 2}, {"duration", 1.0}, {"bones", {0}}}},
+            {"start", "katana"},
+            {"swap", {{"katana", 1.22}, {"kunai", 0.55}}},
+            {"bones", {{"kunai", "Kunai_J"}, {"katana", "Katana_J"}}},
+        }},
+        {"offsets", {
+            {"gun.mesh", gun_range},
+            {"arms.mesh", arms_range},
+            {"armsIdle.anim", idle_range},
+            {"kunaiIdle.anim", kunai_idle_range},
+        }},
+    };
+
+    av::assets::Pack pack;
+    const auto json_str = manifest.dump();
+    pack.blobs.push_back({"aim-viewmodel/naru-synth.json",
+                          std::vector<std::byte>(reinterpret_cast<const std::byte*>(json_str.data()),
+                                                 reinterpret_cast<const std::byte*>(json_str.data() + json_str.size()))});
+    pack.blobs.push_back({"aim-viewmodel/naru-synth.bin", std::move(bin)});
+    pack.images.push_back({"aim-viewmodel/arms.png",
+        av::assets::Texture{av::assets::TextureFormat::rgba8, true, {{1, 1, {255, 255, 255, 255}}}}});
+    pack.images.push_back({"aim-viewmodel/gun.png",
+        av::assets::Texture{av::assets::TextureFormat::rgba8, true, {{1, 1, {255, 255, 255, 255}}}}});
+
+    const auto pack_path = std::filesystem::path(AV_TEST_SCRATCH) /
+        ("naru-synth-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".pack");
+    std::filesystem::create_directories(pack_path.parent_path());
+    av::assets::write_pack(pack_path, pack);
+    av::Viewmodel model(gpu.Get(), pack_path, AV_TEST_SOURCE_ROOT, "naru-synth");
+    std::filesystem::remove(pack_path);
+
+    D3D11_TEXTURE2D_DESC rt_desc{};
+    rt_desc.Width = 64;
+    rt_desc.Height = 32;
+    rt_desc.MipLevels = 1;
+    rt_desc.ArraySize = 1;
+    rt_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    rt_desc.SampleDesc.Count = 1;
+    rt_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> rt;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&rt_desc, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(gpu->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+    rt_desc.BindFlags = 0;
+    rt_desc.Usage = D3D11_USAGE_STAGING;
+    rt_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&rt_desc, nullptr, &staging)));
+
+    const auto sample_sides = [&](const av::ViewmodelInput& in) {
+        const float clear[4]{0, 0, 0, 1};
+        context->ClearRenderTargetView(rtv.Get(), clear);
+        model.draw(context.Get(), rtv.Get(), 64, 32, in);
+        context->CopyResource(staging.Get(), rt.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        const auto* row = static_cast<const std::uint8_t*>(mapped.pData) + 16 * mapped.RowPitch;
+        const bool left_lit = row[20 * 4] > 40;  // Katana_J at x=-10 cm
+        const bool right_lit = row[44 * 4] > 40; // Kunai_J at x=+10 cm
+        context->Unmap(staging.Get(), 0);
+        return std::pair{left_lit, right_lit};
+    };
+
+    // Idle starts as katana.
+    av::ViewmodelInput in;
+    in.is_melee = true;
+    CHECK(sample_sides(in) == std::pair{true, false});
+
+    // Transforming katana -> kunai keeps katana visible before 1.22 s and swaps at 1.22 s.
+    in.melee_transform = true;
+    in.melee_from_kunai = false;
+    in.melee_kunai = true;
+    in.inspect_seconds = 1.21f;
+    CHECK(sample_sides(in) == std::pair{true, false});
+    in.inspect_seconds = 1.22f;
+    CHECK(sample_sides(in) == std::pair{false, true});
+
+    // Transforming kunai -> katana keeps kunai visible before 0.55 s and swaps at 0.55 s.
+    in.melee_from_kunai = true;
+    in.melee_kunai = false;
+    in.inspect_seconds = 0.54f;
+    CHECK(sample_sides(in) == std::pair{false, true});
+    in.inspect_seconds = 0.55f;
+    CHECK(sample_sides(in) == std::pair{true, false});
+}

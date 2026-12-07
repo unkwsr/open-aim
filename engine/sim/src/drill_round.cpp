@@ -296,6 +296,11 @@ struct DrillRound::State {
         ability.chamberActive = false;
         weapon = baseWeapon;
         gun = baseGun;
+        if (weapon->id == "melee") {
+            // port: app/site/next/js/OkAdunfX.js:852,948 (Ur clears melee events, reset to katana) @91eb5be
+            gun.naru = {av::melee::NaruForm::katana, -1, true};
+            gun.melee = {};
+        }
         gun.tick = tick;
         gun.equipReadyTick = tick + static_cast<std::int64_t>(
             std::ceil(baseWeapon->equipReadySeconds * tick_rate - 1e-9));
@@ -397,6 +402,13 @@ struct DrillRound::State {
         state.firedThisPress = false;
         state.equipReadyTick = tick + std::max<std::int64_t>(0,
             std::llround(readySeconds * tick_rate));
+        if (weapon->id == "melee") {
+            // port: app/site/next/js/OkAdunfX.js:852,948 (Ur clears melee events, reset to katana) @91eb5be
+            state.naru = {av::melee::NaruForm::katana, -1, true};
+            state.melee = {};
+        } else {
+            state.naru.was_melee = false;
+        }
         gun = state;
         ++equipCount;
         stage_pending_events(before);
@@ -921,6 +933,10 @@ struct DrillRound::State {
         fire.fire = input.fire && !abilityStep.blockFire;
         fire.reload = input.reload;
         fire.alternate = input.alternate && !abilityStep.blockFire;
+        fire.inspect = input.inspect && !abilityStep.blockFire;
+        fire.inspectHeld = input.inspectHeld;
+        fire.naruKami = input.naruKami;
+        fire.kuronamiMelee = input.kuronamiMelee;
         fire.holdFire = scene.fireMode == "hold";
         fire.limitedAmmo = scene.limitedAmmo.value_or(false)
             || (abilityWeaponActive && abilityWeaponId == abilityRules.jett.bladestormWeapon);

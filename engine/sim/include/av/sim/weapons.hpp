@@ -1,5 +1,6 @@
 #pragma once
 
+#include "av/core/melee_motion.hpp"
 #include "av/sim/movement.hpp"
 
 #include <array>
@@ -136,6 +137,17 @@ struct MeleeEvent {
     std::int64_t heavy_tick{std::numeric_limits<std::int64_t>::lowest() / 2};
     unsigned combo{};
     bool heavy{};
+    bool inspect{};
+    bool transform{};
+    av::melee::NaruForm from{av::melee::NaruForm::katana};
+    av::melee::NaruForm form{av::melee::NaruForm::katana};
+};
+
+// port: app/site/next/js/OkAdunfX.js:948 (window.__aimNaru) @91eb5be
+struct NaruKamiState {
+    av::melee::NaruForm form{av::melee::NaruForm::katana};
+    std::int64_t committed_tick{-1};
+    bool was_melee{false};
 };
 
 struct WeaponState {
@@ -143,6 +155,7 @@ struct WeaponState {
     std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
     WeaponShotBurst viewmodel_burst;
     MeleeEvent melee;
+    NaruKamiState naru;
     std::int64_t reloadEndTick = 0;
     std::int64_t zoomUnlockTick = 0;
     std::int64_t equipReadyTick = 0; // Firing waits for this tick after an equip.
@@ -173,6 +186,10 @@ struct WeaponInput {
     bool fire = false;
     bool reload = false;
     bool alternate = false; // Edge.
+    bool inspect = false; // Edge.
+    bool inspectHeld = false;
+    bool naruKami = false;
+    bool kuronamiMelee = false;
     bool holdFire = true;
     bool limitedAmmo = true; // Upstream drills can opt into unlimited ammo.
     bool perfectAccuracy = false;

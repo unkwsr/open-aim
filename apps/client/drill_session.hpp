@@ -348,8 +348,6 @@ private:
     DrillLoadout loadout_;
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};
-    // Melee inspect event start; -1 when nothing is being inspected.
-    double inspect_start_{-1};
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
@@ -369,7 +367,7 @@ private:
     av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
-    bool jump_{}, reload_{}, alternate_{}, click_{}, release_fire_{}, ads_held_{}, zoom2_held_{};
+    bool jump_{}, reload_{}, alternate_{}, inspect_{}, click_{}, release_fire_{}, ads_held_{}, zoom2_held_{};
     double scope_opened_at_{-1e9};
     bool crouch_last_pressed_{}, crouch_toggled_{};
     std::array<bool, 5> ability_edge_{}; // C, Q, E, X, weapon select.

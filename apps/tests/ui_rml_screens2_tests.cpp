@@ -192,6 +192,8 @@ TEST_CASE("Collection catalog includes registry skins, melee, agents and UI pref
         CHECK(has_prelude_standard);
         CHECK(has_prelude_blue);
         CHECK(melee->skins.size() >= 5);
+        CHECK(std::ranges::any_of(
+            melee->skins, [](const aimval::SkinItem& s) { return s.id == "naru-kami"; }));
     } else {
         MESSAGE("Prelude and melee skin checks require the local content folder");
     }

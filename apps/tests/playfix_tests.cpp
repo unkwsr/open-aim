@@ -1260,3 +1260,77 @@ TEST_CASE("DrillSession angle aids advances RouteSession once per paused or runn
     CHECK(running.route_session()->advance_count() == 1);
     CHECK(running.route_session()->total_budget_ms() == doctest::Approx(3.0));
 }
+
+TEST_CASE("Playfix DrillSession Naru Kami inspect hold switches form, swing count and resets on equip")
+{
+    DrillSession session(source, {"aimval-arena", "", "", "", "melee", "arena.json"}, 1);
+    session.set_tracer_skins({"", "", "naru-kami"});
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+    const auto key = [&](const char* action) {
+        return player.binds.at(action).at(0).get<unsigned>();
+    };
+    const auto send_edge = [&](unsigned code, bool down) {
+        av::InputSample sample;
+        sample.edges.push_back({code, down, 0});
+        session.apply_input(sample, player, settings);
+    };
+
+    // Switch to melee and wait past melee equip ready (0.6 s = 77 ticks).
+    send_edge(key("equipMelee"), true);
+    session.advance(av::sim::tick_seconds, nullptr);
+    send_edge(key("equipMelee"), false);
+    REQUIRE(session.active_slot() == static_cast<int>(DrillWeaponSlot::melee));
+    REQUIRE(session.weapon().id == "melee");
+    session.advance(80 * av::sim::tick_seconds, nullptr);
+    CHECK_FALSE(session.weapon_view(1.0).melee_kunai);
+
+    // Press and hold inspect just under 1.65 s (211 ticks): stays katana.
+    send_edge(key("inspect"), true);
+    session.advance(212 * av::sim::tick_seconds, nullptr);
+    auto view = session.weapon_view(1.0);
+    CHECK_FALSE(view.melee_transform);
+    CHECK_FALSE(view.melee_kunai);
+
+    // One more tick crosses 1.65 s and commits transform to kunai.
+    session.advance(av::sim::tick_seconds, nullptr);
+    view = session.weapon_view(1.0);
+    CHECK(view.melee_transform);
+    CHECK_FALSE(view.melee_from_kunai);
+    CHECK(view.melee_kunai);
+    CHECK(view.inspect_seconds >= 0.f);
+
+    // Holding longer without re-pressing commits at most once.
+    session.advance(1.5, nullptr);
+    view = session.weapon_view(1.0);
+    CHECK(view.melee_transform);
+    CHECK(view.melee_kunai);
+
+    // Light swings in kunai form wrap at 3 (0, 1, 2, 0).
+    send_edge(key("inspect"), false);
+    for (unsigned expected : {0u, 1u, 2u, 0u}) {
+        send_edge(key("fire"), true);
+        session.advance(av::sim::tick_seconds, nullptr);
+        send_edge(key("fire"), false);
+        view = session.weapon_view(1.0);
+        CHECK_FALSE(view.melee_transform);
+        CHECK(view.melee_kunai);
+        CHECK(view.melee_combo == expected);
+        session.advance(64 * av::sim::tick_seconds, nullptr);
+    }
+
+    // Switching to primary and back to melee resets to katana.
+    send_edge(key("equipPrimary"), true);
+    session.advance(av::sim::tick_seconds, nullptr);
+    send_edge(key("equipPrimary"), false);
+    REQUIRE(session.active_slot() == static_cast<int>(DrillWeaponSlot::primary));
+
+    send_edge(key("equipMelee"), true);
+    session.advance(av::sim::tick_seconds, nullptr);
+    send_edge(key("equipMelee"), false);
+    REQUIRE(session.active_slot() == static_cast<int>(DrillWeaponSlot::melee));
+    CHECK_FALSE(session.weapon_view(1.0).melee_kunai);
+}

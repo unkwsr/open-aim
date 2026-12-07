@@ -2,10 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace av::melee {
+
+enum class NaruForm : std::uint8_t { katana, kunai };
+
+// port: app/site/next/js/OkAdunfX.js:948 (/^naru-kami/ match) @91eb5be
+[[nodiscard]] inline bool is_naru_kami(std::string_view id) noexcept
+{
+    return id.starts_with("naru-kami");
+}
 
 // port: app/site/next/js/DXHU7cEs.js:5 (Nt, melee motion pack selection) @91eb5be
 // The base knife and every melee skin with authored first-person motion loads a montage
