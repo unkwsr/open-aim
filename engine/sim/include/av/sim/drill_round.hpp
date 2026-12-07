@@ -229,6 +229,14 @@ struct DrillInput {
     bool weaponSelect = false; // 1, 2 or 3 pressed.
 };
 
+// port: app/site/next/js/CnrSARj_.js:14 @91eb5be
+struct DrillWaves {
+    enum class Phase { gap, live, done } phase = Phase::gap;
+    double next = 0;
+    int wave = 1, waves = 1, group = 1, groups = 1, play = 1, plays = 1, round = 1;
+    bool first = true;
+};
+
 struct DrillOptions {
     std::optional<std::uint32_t> seed;
     std::optional<std::string> rank;
@@ -260,6 +268,7 @@ public:
     [[nodiscard]] std::uint32_t equip_count() const;
     [[nodiscard]] MovementPose pose() const;
     [[nodiscard]] const DrillResult& result() const;
+    [[nodiscard]] std::optional<DrillWaves> wave_state() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;

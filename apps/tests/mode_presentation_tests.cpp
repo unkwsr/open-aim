@@ -25,6 +25,26 @@
 #include <set>
 #include <thread>
 
+TEST_CASE("Wave HUD shows current group and countdown")
+{
+    av::sim::DrillWaves waves;
+    waves.wave = 2; waves.waves = 3; waves.group = 2; waves.groups = 2;
+    waves.play = 1; waves.plays = 2; waves.next = 0.5; waves.first = false;
+    auto text = aimval::wave_hud_text(waves);
+    CHECK(text.label == "Next group in 0.5 s");
+    CHECK(text.value == "2/2");
+    CHECK(text.sub == "Wave 2/3");
+    waves.phase = av::sim::DrillWaves::Phase::live;
+    text = aimval::wave_hud_text(waves);
+    CHECK(text.label == "Wave");
+    CHECK(text.value == "2/3");
+    CHECK(text.sub == "Group 2/2   Play 1/2");
+    waves.phase = av::sim::DrillWaves::Phase::done;
+    text = aimval::wave_hud_text(waves);
+    CHECK(text.label == "All waves");
+    CHECK(text.value == "Cleared");
+}
+
 namespace {
 
 using namespace aimval;

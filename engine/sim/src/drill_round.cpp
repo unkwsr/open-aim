@@ -1242,6 +1242,24 @@ MovementPose DrillRound::pose() const
     return state_->movement.interpolate(state_->player, state_->player, 1);
 }
 const DrillResult& DrillRound::result() const { return state_->result; }
+std::optional<DrillWaves> DrillRound::wave_state() const
+{
+    if (!state_->waves || state_->waves->plans.empty()) return std::nullopt;
+    const auto& w = *state_->waves;
+    const auto size = static_cast<int>(w.plans.size());
+    const bool nextSequence = !w.live && !w.over && w.config.value("order", std::string{}) == "sequence";
+    const int index = nextSequence ? (w.index + 1) % size : std::max(0, w.index);
+    const auto& p = w.plans[index];
+    DrillWaves result;
+    result.phase = w.over ? DrillWaves::Phase::done : w.live ? DrillWaves::Phase::live : DrillWaves::Phase::gap;
+    result.next = w.live || w.over ? 0 : std::max(0.0, std::round((w.nextAt - state_->result.time) * 10) / 10);
+    result.wave = p.value("w", 1); result.waves = w.config.value("total", 1);
+    result.group = p.value("g", 1); result.groups = p.value("gs", 1);
+    result.play = p.value("pl", 1); result.plays = p.value("pls", 1);
+    result.round = std::max(0, w.started - 1) / size + 1;
+    result.first = w.started == 0;
+    return result;
+}
 std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
 std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }
 std::span<const DrillEnemyShot> DrillRound::enemy_shots() const { return state_->enemyShots; }

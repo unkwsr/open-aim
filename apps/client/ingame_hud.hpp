@@ -6,6 +6,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/sim/abilities.hpp"
+#include "av/sim/drill_round.hpp"
 
 #include <array>
 #include <algorithm>
@@ -85,6 +86,11 @@ struct WeaponSlotHud {
     std::string keybind;
     bool equipped{};
 };
+
+struct WaveHudText {
+    std::string label, value, sub;
+};
+[[nodiscard]] WaveHudText wave_hud_text(const av::sim::DrillWaves& waves);
 struct AbilityBarLayout {
     float row_left;
     float pitch;
@@ -144,6 +150,7 @@ struct IngameHudData {
     bool is_melee{};
 
     double timer_seconds{};
+    std::optional<av::sim::DrillWaves> waves;
     int left_score{};
     int right_score{};
     bool show_scores{};
