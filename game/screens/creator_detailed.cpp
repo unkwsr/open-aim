@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <algorithm>
 #include <numbers>
 #include <stdexcept>
 
@@ -25,6 +26,21 @@ float creator_agent_yaw(const nlohmann::json& item, const nlohmann::json& start)
     const auto dx = start.value("x", 0.f) - item.value("x", 0.f);
     const auto dz = start.value("z", 0.f) - item.value("z", 0.f);
     return std::atan2(-dx, -dz);
+}
+
+void creator_fly(std::array<double, 3>& target, double yaw, int forward, int right,
+    int up, bool fast, double seconds)
+{
+    // port: app/studio/studio.js:2980-2999 and view3d.js:875-880 @91eb5be.
+    const double dt = std::clamp(seconds, 0.0, .05);
+    const double multiplier = fast ? 3 : 1;
+    const double length = std::hypot(double(forward), double(right));
+    if (length > 0) {
+        const double speed = 9 * multiplier * dt / length;
+        target[0] += (-std::sin(yaw) * forward + std::cos(yaw) * right) * speed;
+        target[2] += (-std::cos(yaw) * forward - std::sin(yaw) * right) * speed;
+    }
+    target[1] = std::clamp(target[1] + up * 7.8 * multiplier * dt, -50.0, 300.0);
 }
 
 struct CreatorDetailed::Data {

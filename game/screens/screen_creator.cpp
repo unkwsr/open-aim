@@ -165,6 +165,8 @@ void PlayerScreens::draw_creator_detailed(const av::D3D11Renderer& renderer)
     element->texture = nullptr;
     const auto place = creator_.value("place", std::string("range"));
     if (!creator_detailed_ || place == "range") {
+        creator_fly_keys_ = 0;
+        creator_fly_last_ = {};
         stage->SetClass("is-detailed", false);
         return;
     }
@@ -181,6 +183,16 @@ void PlayerScreens::draw_creator_detailed(const av::D3D11Renderer& renderer)
             creator_orbit_pitch_ = 40.0 * std::numbers::pi / 180.0;
             creator_orbit_distance_ = 26;
         }
+        const auto now = std::chrono::steady_clock::now();
+        if (creator_fly_last_ != std::chrono::steady_clock::time_point{}) {
+            const double dt = std::chrono::duration<double>(now - creator_fly_last_).count();
+            creator_fly(creator_orbit_target_, creator_orbit_yaw_,
+                int(bool(creator_fly_keys_ & 1)) - int(bool(creator_fly_keys_ & 2)),
+                int(bool(creator_fly_keys_ & 8)) - int(bool(creator_fly_keys_ & 4)),
+                int(bool(creator_fly_keys_ & 16)) - int(bool(creator_fly_keys_ & 32)),
+                (creator_fly_keys_ & 64) != 0, dt);
+        }
+        creator_fly_last_ = now;
         av::MapCamera camera;
         const auto yaw = creator_orbit_yaw_, pitch = creator_orbit_pitch_, dist = creator_orbit_distance_;
         camera.eye = {float(creator_orbit_target_[0] + std::sin(yaw) * std::cos(pitch) * dist),
@@ -223,13 +235,39 @@ bool PlayerScreens::handle_creator_detailed_event(Rml::Event& event)
     auto* stage = document_->GetElementById("creator-map");
     if (!stage || !stage->IsClassSet("is-detailed")) return false;
     const auto id = event.GetId();
+    if (id == Rml::EventId::Keydown || id == Rml::EventId::Keyup) {
+        auto* focused = ui_.context().GetFocusElement();
+        const bool typing = focused && (focused->GetTagName() == "input" ||
+            focused->GetTagName() == "textarea" || focused->GetTagName() == "select");
+        const auto key = static_cast<Rml::Input::KeyIdentifier>(event.GetParameter("key_identifier", 0));
+        unsigned bit = 0;
+        switch (key) {
+        case Rml::Input::KI_W: bit = 1; break;
+        case Rml::Input::KI_S: bit = 2; break;
+        case Rml::Input::KI_A: bit = 4; break;
+        case Rml::Input::KI_D: bit = 8; break;
+        case Rml::Input::KI_SPACE: bit = 16; break;
+        case Rml::Input::KI_LCONTROL: case Rml::Input::KI_RCONTROL: bit = 32; break;
+        case Rml::Input::KI_LSHIFT: case Rml::Input::KI_RSHIFT: bit = 64; break;
+        default: break;
+        }
+        const bool modified = event.GetParameter("alt_key", false) || event.GetParameter("meta_key", false);
+        if (bit && (id == Rml::EventId::Keyup || (!typing && !modified))) {
+            if (id == Rml::EventId::Keyup) creator_fly_keys_ &= ~bit;
+            else creator_fly_keys_ |= bit;
+            event.StopPropagation();
+            return true;
+        }
+        if (typing) creator_fly_keys_ = 0;
+        return false;
+    }
     const float x = event.GetParameter("mouse_x", 0.f), y = event.GetParameter("mouse_y", 0.f);
     const auto offset = stage->GetAbsoluteOffset();
     const bool inside = x >= offset.x && y >= offset.y && x < offset.x + stage->GetClientWidth()
         && y < offset.y + stage->GetClientHeight();
     if (id == Rml::EventId::Mousedown && inside) {
         const int button = event.GetParameter("button", 0);
-        creator_camera_drag_ = button == 0 ? 0 : 1;
+        creator_camera_drag_ = button == 0 && !event.GetParameter("shift_key", false) ? 0 : 1;
         creator_drag_x_ = x; creator_drag_y_ = y;
         creator_camera_travel_ = 0;
         return true;

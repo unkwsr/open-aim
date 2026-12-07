@@ -232,6 +232,8 @@ private:
     double creator_drag_x_{}, creator_drag_y_{};
     double creator_camera_travel_{};
     int creator_camera_drag_{-1};
+    unsigned creator_fly_keys_{};
+    std::chrono::steady_clock::time_point creator_fly_last_{};
     std::string creator_place_loaded_;
     int creator_selected_{-1};
     bool creator_hunter_dragging_{};

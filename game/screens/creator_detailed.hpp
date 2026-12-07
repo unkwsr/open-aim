@@ -15,6 +15,8 @@ struct ID3D11ShaderResourceView;
 namespace aimval {
 
 [[nodiscard]] float creator_agent_yaw(const nlohmann::json& item, const nlohmann::json& start);
+void creator_fly(std::array<double, 3>& target, double yaw, int forward, int right,
+    int up, bool fast, double seconds);
 
 // The Creator's offscreen scene shares the game map and agent renderers.
 class CreatorDetailed {

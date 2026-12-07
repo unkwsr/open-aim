@@ -984,6 +984,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->AddEventListener("mouseup", this);
             document_->AddEventListener("mousemove", this);
             document_->AddEventListener("mousescroll", this);
+            document_->AddEventListener("keyup", this);
         }
         if (screen == Screen::drills) {
             document_->AddEventListener("mouseover", this);
@@ -1104,6 +1105,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
 void PlayerScreens::ProcessEvent(Rml::Event& event)
 {
     if (screen_ == Screen::creator && handle_creator_detailed_event(event)) return;
+    if (event.GetId() == Rml::EventId::Keyup) return;
     if (event.GetId() == Rml::EventId::Mousedown || event.GetId() == Rml::EventId::Mouseup ||
         event.GetId() == Rml::EventId::Mousemove || event.GetId() == Rml::EventId::Mousescroll) return;
     if (event.GetId() == Rml::EventId::Dragstart || event.GetId() == Rml::EventId::Drag
@@ -1492,6 +1494,7 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 
 bool PlayerScreens::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
+    if (msg == WM_KILLFOCUS) creator_fly_keys_ = 0;
     if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay)) {
         return false;
     }

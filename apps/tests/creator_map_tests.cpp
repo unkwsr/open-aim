@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -43,7 +44,31 @@ TEST_CASE("Creator detailed view loads the map and agent packs" * doctest::timeo
     agent.look = "phoenix";
     agent.motion = "stand";
     agent.outline = false;
-    CHECK(view.render(context.Get(), 96, 64, camera, {&agent, 1}) != nullptr);
+    const auto pixels = [&](ID3D11ShaderResourceView* source) {
+        Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture, staging;
+        source->GetResource(&resource);
+        REQUIRE(SUCCEEDED(resource.As(&texture)));
+        D3D11_TEXTURE2D_DESC desc{};
+        texture->GetDesc(&desc);
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+        context->CopyResource(staging.Get(), texture.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::vector<std::uint8_t> result;
+        for (unsigned y = 0; y < desc.Height; ++y) {
+            const auto* row = static_cast<const std::uint8_t*>(mapped.pData) + y * mapped.RowPitch;
+            result.insert(result.end(), row, row + desc.Width * 4);
+        }
+        context->Unmap(staging.Get(), 0);
+        return result;
+    };
+    const auto without_agent = pixels(view.render(context.Get(), 96, 64, camera, {}));
+    const auto with_agent = pixels(view.render(context.Get(), 96, 64, camera, {&agent, 1}));
+    CHECK(with_agent != without_agent);
     CHECK(view.pick(context.Get(), 96, 0) == std::nullopt);
     const auto picked = view.pick(context.Get(), 48, 32);
     REQUIRE(picked.has_value());
@@ -65,6 +90,18 @@ TEST_CASE("Creator detailed agents face the start unless their move has fixed fa
     CHECK(aimval::creator_agent_yaw(fixed, start) == doctest::Approx(-1.5707963));
     fixed["peekFacing"] = 180;
     CHECK(aimval::creator_agent_yaw(fixed, start) == doctest::Approx(3.1415926));
+}
+
+TEST_CASE("Creator detailed camera moves in camera space at upstream speed")
+{
+    std::array<double, 3> target{};
+    aimval::creator_fly(target, 0, 1, 0, 1, false, .05);
+    CHECK(target[0] == doctest::Approx(0));
+    CHECK(target[1] == doctest::Approx(.39));
+    CHECK(target[2] == doctest::Approx(-.45));
+    aimval::creator_fly(target, 0, 1, 1, 0, true, 1);
+    CHECK(target[0] == doctest::Approx(1.35 / std::sqrt(2.0)));
+    CHECK(target[2] == doctest::Approx(-.45 - 1.35 / std::sqrt(2.0)));
 }
 
 TEST_CASE("Creator minimap fits its world aspect at different stage sizes")
