@@ -155,6 +155,36 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
         terrain = filter_terrain_art(terrain, std::move(art.triangles), art.surfaces,
                                      clearance, margin);
     }
+    auto ropePath = file;
+    constexpr std::string_view suffix = ".collision.json";
+    const auto name = file.filename().string();
+    if (name.ends_with(suffix)) {
+        ropePath = file.parent_path()
+            / (name.substr(0, name.size() - suffix.size()) + ".ropes.json");
+    }
+    if (std::filesystem::exists(ropePath)) {
+        const auto ropeDoc = read_json(ropePath);
+        if (ropeDoc.contains("ropes") && ropeDoc["ropes"].is_array()) {
+            for (const auto& entry : ropeDoc["ropes"]) {
+                if (!entry.contains("points") || !entry["points"].is_array()) {
+                    continue;
+                }
+                MapRope rope;
+                for (const auto& pt : entry["points"]) {
+                    if (pt.is_array() && pt.size() >= 3) {
+                        rope.points.push_back(
+                            {pt[0].get<double>(), pt[1].get<double>(), pt[2].get<double>()});
+                    }
+                }
+                if (entry.contains("tuning") && entry["tuning"].is_object()) {
+                    rope.runSpeed = entry["tuning"].value("runSpeed", 675.0);
+                }
+                if (rope.points.size() >= 2) {
+                    world.ropes_.push_back(std::move(rope));
+                }
+            }
+        }
+    }
     world.terrain_ = Tree(std::move(terrain));
 
     for (const auto& set : doc.value("killSets", std::vector<std::string>{})) {
