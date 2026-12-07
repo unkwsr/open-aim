@@ -230,3 +230,15 @@ Acceptance: audio_tests cover the cue catalog and that each ability event plays 
 On `port/s12` (not yet merged): the between round card shows the 5 s countdown as a round button with seconds, but upstream `app/playlist.js` and `app/playlist.css` at 91eb5be draw a progress arc around it. Port the arc (RmlUi decorator or a drawn ring) with the same timing and colors, and nothing else on the screen. Work on `port/s12` directly (`git switch port/s12`, no new branch). Captures need the brain game guard clear; if it reports a game, commit the capture command in `docs/S12_CAPTURE.md` instead.
 
 Acceptance: build passes, playlist tests pass, a unit test for the arc progress value over time, capture or capture command.
+
+## S29: Neon movement foley and online ability audio
+
+S27 ported the Jett and Neon ability cues for local rounds. Still open from upstream `app/site/aim-audio/neon.mjs` at 91eb5be: the movement foley groups (`jump`, `land`, `run`, `sprint`, `air`; `GROUPS` and `LEVEL` at lines 10 to 14) on the game's footstep clock (accumulate while speed is at least 0.6 times run speed, one step per 0.29 s, line 12) while High Gear is active. Port the groups, levels and step clock onto the existing footstep generator in `apps/client/drill_audio.cpp`, importing any missing wav files as new files only. Then make online rounds (`apps/client/online_session.cpp`) play the same ability cues and foley for the local player and for remote players from their replicated ability state, using the same cue table.
+
+Code and tests only; no aimval.exe launch needed. Acceptance: audio_tests cover the step clock, each foley group and online cue triggering from replicated state; parity row `sounds` updated; `ctest --preset dev-fast -E installer --timeout 600` passes.
+
+## S30: Angle aids route planner and minimap order
+
+S14a ported kill order pips, the height tick and head height wall lines. Still open (parity row `angle-aids`): upstream `app/site/next/js/OkAdunfX.js` at 91eb5be builds a bot order planner (`Vy(...)` assigned to `wt` when `botOrderWanted` is set, advanced each frame with `Ln.advance`, written to `t.botOrder.current` with `numbersOn` and `aim.deltaM` / `distH`) that the order overlay and the minimap numbers read. AimVal's guide picks visible targets by distance instead. Port the planner (route order over the drill's bots, advance on kill, the aim delta and horizontal distance it reports), feed the existing pips and height tick from it, and draw the order numbers on the minimap as upstream does. The next bot silhouette stays out of scope.
+
+Code and tests only; no aimval.exe launch needed. Acceptance: sim or hud tests that the planner order and advance match upstream on two shipped drills (cite the upstream lines you followed), the minimap number data is produced, parity row `angle-aids` updated, `ctest --preset dev-fast -E installer --timeout 600` passes. Captures come later from the lead.
