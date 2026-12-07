@@ -2,6 +2,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace aimval {
@@ -174,6 +175,70 @@ struct VideoSplitEffect {
     settings.map_culling = true;
     settings.sun_shadows = false;
     return settings;
+}
+
+// openVaim 1.5.0 3d-render-scale-v1 (91eb5be). The choice and its sizes come
+// from the minified settings bundle, app/site/next/js/BiMsX6Xn.js (the
+// displaySettings defaults renderScale:1 and the option list A_=[.5,.75,1,1.25])
+// read through app/site/next/js/Dc2Dm9E6.js:2 (the "3D render scale" row, its
+// "Render N%" labels and renderSize). The hint is Dc2Dm9E6.js:2.
+inline constexpr std::array<double, 4> render_scale_options{.5, .75, 1., 1.25};
+inline constexpr double render_scale_default{1.};
+
+// An(A_) in BiMsX6Xn.js accepts only an option value; anything else keeps the
+// default, as the settings validator does upstream.
+[[nodiscard]] inline constexpr bool valid_render_scale(double value) noexcept
+{
+    for (const double option : render_scale_options) {
+        const double delta = value - option;
+        if (delta < 1e-9 && delta > -1e-9) return true;
+    }
+    return false;
+}
+
+// Upstream keeps the 3D pass above a quarter of the window before scaling
+// (IU clamps to .25 on the low end; with no device pixel ratio in AimVal the
+// min(dpr * scale, 2) in qv reduces to the scale itself, capped at 2).
+[[nodiscard]] inline constexpr double clamp_render_scale(double value) noexcept
+{
+    return value < .25 ? .25 : value > 2. ? 2. : value;
+}
+
+// Math.round of a positive product, as renderSize does upstream.
+[[nodiscard]] inline constexpr unsigned render_scale_extent(unsigned extent, double scale) noexcept
+{
+    const double scaled = static_cast<double>(extent ? extent : 1u) * clamp_render_scale(scale);
+    return scaled < 1. ? 1u : static_cast<unsigned>(scaled + .5);
+}
+
+// The 3D scene renders at the scaled size; HUD, crosshair and menus keep the
+// full back buffer size so 2D stays sharp.
+struct RenderScaleLayout {
+    unsigned scene_width{}, scene_height{};
+    unsigned hud_width{}, hud_height{};
+};
+
+[[nodiscard]] inline constexpr RenderScaleLayout render_scale_layout(
+    unsigned width, unsigned height, double scale) noexcept
+{
+    const unsigned full_width = width ? width : 1u;
+    const unsigned full_height = height ? height : 1u;
+    return {render_scale_extent(full_width, scale),
+            render_scale_extent(full_height, scale),
+            full_width,
+            full_height};
+}
+
+// Dc2Dm9E6.js:2 hint, including the current render size when one is known.
+[[nodiscard]] inline std::string render_scale_hint(unsigned scene_width, unsigned scene_height)
+{
+    std::string hint = "Lower means more FPS but a blurrier image. If you stutter, lower this "
+                       "first; it helps more than turning off shadows";
+    if (scene_width > 0) {
+        hint += ". Current render " + std::to_string(scene_width) + "x" +
+                std::to_string(scene_height);
+    }
+    return hint;
 }
 
 } // namespace aimval

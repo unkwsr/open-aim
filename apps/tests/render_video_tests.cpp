@@ -539,6 +539,80 @@ TEST_CASE("Scene AA resolves all sample modes, resizes and switches FXAA live")
     }
 }
 
+TEST_CASE("Scene render scale upscales to the full back buffer")
+{
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr,
+                                   D3D11_CREATE_DEVICE_DEBUG, nullptr, 0, D3D11_SDK_VERSION,
+                                   &device, nullptr, &context);
+    if (FAILED(hr))
+    {
+        hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                               D3D11_SDK_VERSION, &device, nullptr, &context);
+    }
+    REQUIRE(SUCCEEDED(hr));
+    struct Fit
+    {
+        unsigned scene_width, scene_height, output_width, output_height;
+    };
+    for (const Fit fit : {Fit{16, 8, 32, 32}, Fit{24, 24, 32, 32}, Fit{64, 64, 32, 32}})
+    {
+        CAPTURE(fit.scene_width);
+        CAPTURE(fit.output_width);
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = fit.output_width;
+        desc.Height = fit.output_height;
+        desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+        ComPtr<ID3D11Texture2D> output;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &output)));
+        ComPtr<ID3D11RenderTargetView> target;
+        REQUIRE(SUCCEEDED(device->CreateRenderTargetView(output.Get(), nullptr, &target)));
+        unsigned width{}, height{};
+        av::target_extent(target.Get(), width, height);
+        CHECK(width == fit.output_width);
+        CHECK(height == fit.output_height);
+
+        av::SceneTarget scene;
+        scene.reset(device.Get(), fit.scene_width, fit.scene_height, 1, false);
+        const float color[]{.25f, .5f, .75f, 1};
+        context->ClearRenderTargetView(scene.target(), color);
+        const float black[]{0, 0, 0, 1};
+        context->ClearRenderTargetView(target.Get(), black);
+        scene.finish(context.Get(), target.Get());
+
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Texture2D> readback;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &readback)));
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(readback.Get(), output.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        const auto* base = static_cast<const unsigned char*>(mapped.pData);
+        const auto pixel = [&](unsigned x, unsigned y) {
+            return base + y * mapped.RowPitch + x * 4;
+        };
+        for (const auto [px, py] : {std::pair{0u, 0u},
+                                    std::pair{fit.output_width - 1, 0u},
+                                    std::pair{0u, fit.output_height - 1},
+                                    std::pair{fit.output_width - 1, fit.output_height - 1},
+                                    std::pair{fit.output_width / 2, fit.output_height / 2}})
+        {
+            CAPTURE(px);
+            CAPTURE(py);
+            const auto* value = pixel(px, py);
+            CHECK(std::abs(int(value[0]) - 64) <= 1);
+            CHECK(std::abs(int(value[1]) - 128) <= 1);
+            CHECK(std::abs(int(value[2]) - 191) <= 1);
+        }
+        context->Unmap(readback.Get(), 0);
+    }
+}
+
 TEST_CASE("Texture filtering changes preserve addressing and mip limits")
 {
     ComPtr<ID3D11Device> device;

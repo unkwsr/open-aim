@@ -90,6 +90,8 @@ struct PlayerSettings {
     InterfaceMode interface_mode{InterfaceMode::enhanced};
     GraphicsPreset graphics_preset{GraphicsPreset::balanced};
     std::optional<CompatPrevious> compat_prev;
+    // openVaim 1.5.0 3D render scale, see video_settings.hpp. 1 is native.
+    double render_scale{render_scale_default};
     bool borderless{true};
     bool threaded{true};
     bool ads_toggle{true};

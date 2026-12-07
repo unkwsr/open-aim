@@ -186,6 +186,29 @@ void Menus::settings_page(double fov, bool reflex_available)
             ImGui::SetNextItemWidth(260);
             changed |= ImGui::Combo("Anti-Aliasing", &settings_.anti_aliasing,
                                     "None\0FXAA\0MSAA 2x\0MSAA 4x\0");
+            // openVaim 1.5.0 3d-render-scale-v1 (Dc2Dm9E6.js:2): the row, its
+            // "Render N%" labels and the renderSize hint.
+            {
+                int scale_index = 2;
+                for (std::size_t i = 0; i < render_scale_options.size(); ++i) {
+                    if (valid_render_scale(settings_.render_scale) &&
+                        render_scale_options[i] == settings_.render_scale) {
+                        scale_index = static_cast<int>(i);
+                    }
+                }
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::Combo("3D render scale", &scale_index,
+                                 "50%\0" "75%\0" "100%\0" "125%\0")) {
+                    settings_.render_scale = render_scale_options[static_cast<std::size_t>(scale_index)];
+                    changed = true;
+                }
+                if (ImGui::IsItemHovered()) {
+                    const auto layout = render_scale_layout(
+                        static_cast<unsigned>(ImGui::GetIO().DisplaySize.x),
+                        static_cast<unsigned>(ImGui::GetIO().DisplaySize.y), settings_.render_scale);
+                    ImGui::SetTooltip("%s", render_scale_hint(layout.scene_width, layout.scene_height).c_str());
+                }
+            }
             int lamps = settings_.few_map_lamps ? 1 : 0;
             ImGui::SetNextItemWidth(260);
             if (ImGui::Combo("Map lamps", &lamps, "All\0" "2 nearest\0")) {

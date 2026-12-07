@@ -42,5 +42,6 @@ inline bool valid_anisotropy(int value)
 }
 void set_texture_filter(ID3D11Device *, Microsoft::WRL::ComPtr<ID3D11SamplerState> &, unsigned);
 unsigned target_samples(ID3D11RenderTargetView *);
+void target_extent(ID3D11RenderTargetView *, unsigned &width, unsigned &height);
 
 } // namespace av

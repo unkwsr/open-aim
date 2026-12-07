@@ -528,7 +528,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
             agent_shadow_mode = static_cast<av::AgentShadowMode>(
                 std::clamp(menus->settings().agent_shadows, 0, 1));
         }
-        scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
+        const auto layout = render_scale_layout(renderer.width(), renderer.height(),
+            menus ? menus->settings().render_scale : render_scale_default);
+        // port: app/site/next/js/Dc2Dm9E6.js:2 (renderSize) @91eb5be. The 3D
+        // scene draws at the scaled size and finish upscales it to the full back
+        // buffer, so the HUD, crosshair and menus below stay at native size.
+        scene.reset(renderer.device(), layout.scene_width, layout.scene_height, video.samples, aa == 1);
         video.samples = 1;
         const av::agents::GroundShadows* agent_shadows = nullptr;
         if (drill_draw) {
@@ -562,19 +567,20 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.player_floor, frame.clouds);
         };
         if (map) {
-            map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
-                                   renderer.height(), frame.map_camera, map_environment,
+            map_stats = map->draw(renderer.context(), scene.target(), layout.scene_width,
+                                   layout.scene_height, frame.map_camera, map_environment,
                                    video, options.pvs && video.map_culling, -1,
                                    drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{},
                                    agent_shadows);
         } else if (drill_draw) {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
-            draw_shapes(scene.target(), nullptr, renderer.width(), renderer.height());
+            draw_shapes(scene.target(), nullptr, layout.scene_width, layout.scene_height);
         } else {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
-            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target());
+            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target(),
+                                    layout.scene_width, layout.scene_height);
         }
         if (frame.viewmodel && frame.hud.scope == 0) {
             auto weapon = frame.weapon;
@@ -583,8 +589,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (map && video.valorant_lighting) {
                 weapon.map_lighting = map->viewmodel_lighting(frame.map_camera, map_environment, video);
             }
-            frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
-                                  renderer.height(), weapon);
+            frame.viewmodel->draw(renderer.context(), scene.target(), layout.scene_width,
+                                  layout.scene_height, weapon);
         }
         scene.finish(renderer.context(), renderer.target(), frame.fade);
         if (crosshair && !frame.combat_report && frame.fade == 0) {
