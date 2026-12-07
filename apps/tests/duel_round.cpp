@@ -5,9 +5,13 @@
 
 #include <doctest/doctest.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <numbers>
 #include <set>
+#include <vector>
 
 using namespace av;
 
@@ -1299,29 +1303,435 @@ TEST_CASE("Duel scene start pulse picks one random offset per seat and scene")
     CHECK(std::hypot(dx, dz) <= 4.51);
 }
 
-TEST_CASE("All 143 draft duel scenes pass C++ spawn validation" * doctest::skip(true))
+namespace {
+
+std::filesystem::path duel_upstream_dir(const std::filesystem::path& root)
+{
+    if (const char* env = std::getenv("AIMVAL_UPSTREAM"); env && *env) {
+        return std::filesystem::path(env);
+    }
+    return root / ".upstream/open-aim";
+}
+
+double round2(double v)
+{
+    return std::round(v * 100.0) / 100.0;
+}
+
+sim::Vec3 side_center(const nlohmann::ordered_json& side)
+{
+    const auto& area = side.at("spawn").at("area");
+    return {
+        0.5 * (area[0][0].get<double>() + area[1][0].get<double>()),
+        0.5 * (area[0][1].get<double>() + area[1][1].get<double>()),
+        0.5 * (area[0][2].get<double>() + area[1][2].get<double>()),
+    };
+}
+
+bool check_area_spawns(const sim::Vec3& low, const sim::Vec3& high,
+                       const net::MovementMap& map, const sim::Capsule& capsule,
+                       std::vector<sim::Vec3>& checked, double maxFloorDiff = 0.16)
+{
+    checked.clear();
+    const sim::Vec3 lift(0, capsule.halfHeight, 0);
+    const auto center = (low + high) * 0.5;
+    const auto positions = [&](int axis) {
+        return std::array{low[axis], center[axis], high[axis]};
+    };
+    for (const auto x : positions(0)) {
+        for (const auto y : positions(1)) {
+            for (const auto z : positions(2)) {
+                const sim::Vec3 feet{x, y, z};
+                const auto landed = map.collision.move(feet + lift, {}, capsule, true);
+                const auto stand = landed.center - lift;
+                if (!landed.grounded || landed.hitWall || std::abs(stand.y - feet.y) > maxFloorDiff
+                    || map.collision.in_kill_volume(feet)
+                    || map.collision.in_kill_volume(stand)) {
+                    return false;
+                }
+                if (std::ranges::find(checked, stand) == checked.end()) {
+                    checked.push_back(stand);
+                }
+            }
+        }
+    }
+    return true;
+}
+
+bool capsules_clear(const std::vector<sim::Vec3>& a, const std::vector<sim::Vec3>& b,
+                    const sim::Capsule& capsule)
+{
+    for (const auto& first : a) {
+        for (const auto& second : b) {
+            const auto delta = first - second;
+            const auto vertical = std::max(0.0, std::abs(delta.y)
+                - 2 * (capsule.halfHeight - capsule.radius));
+            if (std::hypot(delta.x, delta.z, vertical) < 2 * capsule.radius) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool area_los_blocked(const sim::ProjectileWorld& world, const sim::MovementRules& rules,
+                      const sim::Vec3& lowA, const sim::Vec3& highA,
+                      const sim::Vec3& lowB, const sim::Vec3& highB)
+{
+    const auto eyeAt = [&](double x, double y, double z) {
+        sim::PlayerState p;
+        p.position = {x, y, z};
+        return rules.interpolate(p, p, 1).eye;
+    };
+    const double ay = 0.5 * (lowA.y + highA.y);
+    const double by = 0.5 * (lowB.y + highB.y);
+    std::array<sim::Vec3, 9> ptsA, ptsB;
+    int idx = 0;
+    for (int i = 0; i < 3; ++i) {
+        const double tx = i * 0.5;
+        for (int j = 0; j < 3; ++j) {
+            const double tz = j * 0.5;
+            ptsA[idx] = eyeAt(lowA.x + (highA.x - lowA.x) * tx, ay,
+                              lowA.z + (highA.z - lowA.z) * tz);
+            ptsB[idx] = eyeAt(lowB.x + (highB.x - lowB.x) * tx, by,
+                              lowB.z + (highB.z - lowB.z) * tz);
+            ++idx;
+        }
+    }
+    for (const auto& ea : ptsA) {
+        for (const auto& eb : ptsB) {
+            if (net::duel_visible(world, ea, eb)) return false;
+        }
+    }
+    return true;
+}
+
+std::optional<double> probe_floor_y(const net::MovementMap& map, const sim::Capsule& capsule,
+                                    double x, double approxY, double z, double maxDeltaY)
+{
+    const sim::Vec3 lift(0, capsule.halfHeight, 0);
+    for (const double dy : {0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9}) {
+        const auto res = map.collision.move(
+            {x, approxY + dy + lift.y, z}, {}, capsule, true);
+        if (res.grounded && !res.hitWall) {
+            const double sy = res.center.y - lift.y;
+            if (std::abs(sy - approxY) <= maxDeltaY
+                && !map.collision.in_kill_volume({x, sy, z})) {
+                return sy;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+struct Offset2D {
+    double dx, dz, r;
+};
+
+std::vector<Offset2D> search_offsets(double maxRadius, double step)
+{
+    std::vector<Offset2D> out;
+    const int n = static_cast<int>(std::ceil(maxRadius / step));
+    for (int ix = -n; ix <= n; ++ix) {
+        for (int iz = -n; iz <= n; ++iz) {
+            const double dx = ix * step;
+            const double dz = iz * step;
+            const double r = std::hypot(dx, dz);
+            if (r <= maxRadius + 1e-9) {
+                out.push_back({dx, dz, r});
+            }
+        }
+    }
+    std::ranges::sort(out, [](const Offset2D& a, const Offset2D& b) {
+        return a.r < b.r;
+    });
+    return out;
+}
+
+bool move_side_to_valid(nlohmann::ordered_json& sideJson, const sim::Vec3& otherCenter,
+                        const std::vector<sim::Vec3>& otherChecked,
+                        const sim::Vec3& otherLow, const sim::Vec3& otherHigh,
+                        double origDist2D,
+                        const net::MovementMap& map, const sim::MovementRules& rules,
+                        const std::vector<Offset2D>& offsets, bool verbose = false)
+{
+    const auto& capsule = rules.capsule();
+    const auto& area = sideJson.at("spawn").at("area");
+    const sim::Vec3 origLow{area[0][0].get<double>(), area[0][1].get<double>(), area[0][2].get<double>()};
+    const sim::Vec3 origHigh{area[1][0].get<double>(), area[1][1].get<double>(), area[1][2].get<double>()};
+    const sim::Vec3 orig = (origLow + origHigh) * 0.5;
+    const double origHx = std::max(0.15, 0.5 * (origHigh.x - origLow.x));
+    const double origHz = std::max(0.15, 0.5 * (origHigh.z - origLow.z));
+    const double hy = 0.02;
+
+    std::vector<std::pair<double, double>> halfSizes;
+    halfSizes.emplace_back(origHx, origHz);
+    for (double h = std::min(origHx, origHz) - 0.06; h >= 0.149; h -= 0.06) {
+        halfSizes.emplace_back(h, h);
+    }
+    if (halfSizes.back().first > 0.151) {
+        halfSizes.emplace_back(0.15, 0.15);
+    }
+
+    int nDist = 0, nFloor = 0, nSpawn = 0, nCap = 0, nLos = 0, nPeek = 0;
+    std::vector<sim::Vec3> checked;
+    const auto hasFastPeek = [&](const sim::Vec3& fromLow, const sim::Vec3& fromHigh,
+                                 const sim::Vec3& toLow, const sim::Vec3& toHigh) {
+        const sim::Vec3 from = (fromLow + fromHigh) * 0.5;
+        const sim::Vec3 to = (toLow + toHigh) * 0.5;
+        const auto eyeAt = [&](const sim::Vec3& feet) {
+            sim::PlayerState p;
+            p.position = feet;
+            return rules.interpolate(p, p, 1).eye;
+        };
+        const sim::Vec3 targetEye = eyeAt(to);
+        const sim::Vec3 lift(0, capsule.halfHeight, 0);
+        for (int i = 0; i < 8; ++i) {
+            const double yaw = i * 2.0 * std::numbers::pi / 8.0;
+            const sim::Vec3 step(std::cos(yaw) * capsule.radius, 0, std::sin(yaw) * capsule.radius);
+            auto p = from;
+            for (double d = capsule.radius; d <= 5.0; d += capsule.radius) {
+                const auto moved = map.collision.move(p + lift, step, capsule, true);
+                if (!moved.grounded || moved.hitWall
+                    || map.collision.in_kill_volume(moved.center - lift)) {
+                    break;
+                }
+                p = moved.center - lift;
+                if (net::duel_visible(map.projectiles, eyeAt(p), targetEye)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    for (const double maxDeltaY : {0.15, 0.35, 0.60}) {
+        for (const auto& off : offsets) {
+            const double cx = round2(orig.x + off.dx);
+            const double cz = round2(orig.z + off.dz);
+            const double dist2D = std::hypot(cx - otherCenter.x, cz - otherCenter.z);
+            if (dist2D < origDist2D * 0.9 || dist2D > origDist2D * 1.1
+                || dist2D < 8.0 || dist2D > 45.0) {
+                ++nDist;
+                continue;
+            }
+
+            const auto floorY = probe_floor_y(map, capsule, cx, orig.y, cz, maxDeltaY);
+            if (!floorY) {
+                ++nFloor;
+                continue;
+            }
+            const double cy = round2(*floorY);
+            for (const auto& [hx, hz] : halfSizes) {
+                const sim::Vec3 low{round2(cx - hx), round2(cy - hy), round2(cz - hz)};
+                const sim::Vec3 high{round2(cx + hx), round2(cy + hy), round2(cz + hz)};
+                if (!check_area_spawns(low, high, map, capsule, checked, 0.10)) {
+                    ++nSpawn;
+                    continue;
+                }
+                if (!otherChecked.empty() && !capsules_clear(checked, otherChecked, capsule)) {
+                    ++nCap;
+                    continue;
+                }
+                if (!area_los_blocked(map.projectiles, rules, low, high, otherLow, otherHigh)) {
+                    ++nLos;
+                    continue;
+                }
+                if (nPeek < 200 && (!hasFastPeek(low, high, otherLow, otherHigh)
+                                    || !hasFastPeek(otherLow, otherHigh, low, high))) {
+                    ++nPeek;
+                    continue;
+                }
+
+                sideJson["spawn"]["area"] = {
+                    {low.x, low.y, low.z},
+                    {high.x, high.y, high.z}
+                };
+                return true;
+            }
+        }
+    }
+    if (verbose) {
+        std::cout << "  diag: orig=(" << orig.x << "," << orig.y << "," << orig.z
+                  << ") origDist=" << origDist2D
+                  << " rejDist=" << nDist << " rejFloor=" << nFloor
+                  << " rejSpawn=" << nSpawn << " rejCap=" << nCap << " rejLos=" << nLos << '\n';
+    }
+    return false;
+}
+
+} // namespace
+
+int check_duel_drafts_cli(std::string_view mapFilter)
 {
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
-    const auto upstream = root / ".upstream/open-aim";
+    const auto upstream = duel_upstream_dir(root);
     const auto rules = net::network_movement_rules();
     int total = 0;
     int passed = 0;
+    int failed = 0;
+    for (const auto id : sim::upstream_map_ids()) {
+        if (!mapFilter.empty() && id != mapFilter) continue;
+        const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
+        const auto doc = read_json(draftFile);
+        const auto& setups = doc.at("setups");
+        total += static_cast<int>(setups.size());
+        std::map<std::string, std::size_t, std::less<>> indexById;
+        for (std::size_t i = 0; i < setups.size(); ++i) {
+            if (setups[i].contains("id") && setups[i]["id"].is_string()) {
+                indexById.emplace(setups[i]["id"].get<std::string>(), i);
+            }
+        }
+        const auto assets = net::map_assets(id);
+        if (!assets) {
+            std::cerr << "Missing map_assets for " << id << '\n';
+            return 2;
+        }
+        const auto movement = net::load_movement_map(upstream, *assets, true);
+        const auto list = net::validate_duel_list(doc, id, movement, rules,
+            [&](std::string_view sceneId, std::string_view reason) {
+                const auto it = indexById.find(sceneId);
+                const std::string idx = it != indexById.end() ? std::to_string(it->second) : "?";
+                std::cout << id << " [" << idx << "] " << sceneId << ": " << reason << '\n';
+                ++failed;
+            });
+        passed += static_cast<int>(list.scenes.size());
+    }
+    std::cout << "Draft scenes passed: " << passed << " / " << total << '\n';
+    return failed == 0 ? 0 : 1;
+}
+
+int fix_duel_drafts_cli(std::string_view mapFilter)
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto upstream = duel_upstream_dir(root);
+    const auto rules = net::network_movement_rules();
+    const auto& capsule = rules.capsule();
+    const auto offsets = search_offsets(6.0, 0.2);
+    int fixedCount = 0;
+    int unfixedCount = 0;
+
+    for (const auto id : sim::upstream_map_ids()) {
+        if (!mapFilter.empty() && id != mapFilter) continue;
+        const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
+        nlohmann::ordered_json doc;
+        {
+            std::ifstream in(draftFile, std::ios::binary);
+            in >> doc;
+        }
+        auto& setups = doc.at("setups");
+        const auto assets = net::map_assets(id);
+        if (!assets) return 2;
+        const auto movement = net::load_movement_map(upstream, *assets, true);
+
+        bool modified = false;
+        for (std::size_t idx = 0; idx < setups.size(); ++idx) {
+            auto& entry = setups[idx];
+            const std::string sceneId = entry.at("id").get<std::string>();
+            auto& att = entry.at("sides").at("attacker");
+            auto& def = entry.at("sides").at("defender");
+            const auto& attArea = att.at("spawn").at("area");
+            const auto& defArea = def.at("spawn").at("area");
+            const sim::Vec3 attLow{attArea[0][0].get<double>(), attArea[0][1].get<double>(), attArea[0][2].get<double>()};
+            const sim::Vec3 attHigh{attArea[1][0].get<double>(), attArea[1][1].get<double>(), attArea[1][2].get<double>()};
+            const sim::Vec3 defLow{defArea[0][0].get<double>(), defArea[0][1].get<double>(), defArea[0][2].get<double>()};
+            const sim::Vec3 defHigh{defArea[1][0].get<double>(), defArea[1][1].get<double>(), defArea[1][2].get<double>()};
+
+            std::vector<sim::Vec3> attChecked, defChecked;
+            bool attOk = check_area_spawns(attLow, attHigh, movement, capsule, attChecked);
+            bool defOk = check_area_spawns(defLow, defHigh, movement, capsule, defChecked);
+            if (attOk && defOk && capsules_clear(attChecked, defChecked, capsule)) {
+                continue;
+            }
+
+            const sim::Vec3 origAtt = (attLow + attHigh) * 0.5;
+            const sim::Vec3 origDef = (defLow + defHigh) * 0.5;
+            const double origDist2D = std::hypot(origAtt.x - origDef.x, origAtt.z - origDef.z);
+
+            bool ok = true;
+            if (!attOk) {
+                if (!move_side_to_valid(att, origDef, defChecked, defLow, defHigh, origDist2D,
+                                       movement, rules, offsets, true)) {
+                    ok = false;
+                }
+            }
+            const auto& curAttArea = att.at("spawn").at("area");
+            const sim::Vec3 curAttLow{curAttArea[0][0].get<double>(), curAttArea[0][1].get<double>(), curAttArea[0][2].get<double>()};
+            const sim::Vec3 curAttHigh{curAttArea[1][0].get<double>(), curAttArea[1][1].get<double>(), curAttArea[1][2].get<double>()};
+            const sim::Vec3 curAttCenter = (curAttLow + curAttHigh) * 0.5;
+            check_area_spawns(curAttLow, curAttHigh, movement, capsule, attChecked);
+
+            if (!defOk) {
+                if (!move_side_to_valid(def, curAttCenter, attChecked, curAttLow, curAttHigh,
+                                       origDist2D, movement, rules, offsets, true)) {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                modified = true;
+                ++fixedCount;
+                std::cout << "FIXED " << id << " [" << idx << "] " << sceneId
+                          << " (attOk=" << attOk << " defOk=" << defOk << ")\n";
+            } else {
+                ++unfixedCount;
+                std::cout << "UNFIXED " << id << " [" << idx << "] " << sceneId
+                          << " (attOk=" << attOk << " defOk=" << defOk << ")\n";
+            }
+        }
+        if (modified) {
+            std::ofstream out(draftFile, std::ios::binary);
+            out << doc.dump(2) << '\n';
+        }
+    }
+    std::cout << "Summary: fixed=" << fixedCount << " unfixed=" << unfixedCount << '\n';
+    return unfixedCount == 0 ? 0 : 1;
+}
+
+TEST_CASE("All 143 draft duel scenes pass C++ spawn validation")
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto upstream = duel_upstream_dir(root);
+    if (!std::filesystem::exists(upstream / ".git")) {
+        MESSAGE("Skipping draft duel spawn validation: upstream not present at ", upstream);
+        return;
+    }
+    const auto rules = net::network_movement_rules();
+    const std::set<std::string, std::less<>> allowlist{};
+    int total = 0;
+    int passed = 0;
+    std::vector<std::string> failures;
     for (const auto id : sim::upstream_map_ids()) {
         const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
         const auto doc = read_json(draftFile);
-        total += static_cast<int>(doc.at("setups").size());
+        const auto& setups = doc.at("setups");
+        total += static_cast<int>(setups.size());
+        std::map<std::string, std::size_t, std::less<>> indexById;
+        for (std::size_t i = 0; i < setups.size(); ++i) {
+            if (setups[i].contains("id") && setups[i]["id"].is_string()) {
+                indexById.emplace(setups[i]["id"].get<std::string>(), i);
+            }
+        }
         const auto assets = net::map_assets(id);
         REQUIRE(assets);
         const auto movement = net::load_movement_map(upstream, *assets, true);
         const auto list = net::validate_duel_list(doc, id, movement, rules,
-            [](std::string_view sceneId, std::string_view reason) {
-                MESSAGE("Invalid draft scene ", sceneId, ": ", reason);
+            [&](std::string_view sceneId, std::string_view reason) {
+                const auto it = indexById.find(sceneId);
+                const std::string idx = it != indexById.end() ? std::to_string(it->second) : "?";
+                const std::string key = std::string(id) + ":" + std::string(sceneId);
+                const std::string msg = std::string(id) + " [" + idx + "] "
+                    + std::string(sceneId) + ": " + std::string(reason);
+                MESSAGE("Invalid draft scene ", msg);
+                if (!allowlist.contains(key)) {
+                    failures.push_back(msg);
+                }
             });
         passed += static_cast<int>(list.scenes.size());
     }
     MESSAGE("Draft scenes passed: ", passed, " / ", total);
     CHECK(total == 143);
-    CHECK(passed > 0);
+    CHECK(failures.empty());
+    CHECK(passed == total);
 }
 
 TEST_CASE("Duel survivor keeps moving through death and result until next freeze")
