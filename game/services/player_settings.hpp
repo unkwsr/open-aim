@@ -16,9 +16,31 @@ enum class ShotGraphMode { off, graph, numbers };
 inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers"};
 
 struct AngleAidSettings {
-    bool kill_order{}, height_tick{}, wall_lines{};
-    [[nodiscard]] bool any() const { return kill_order || height_tick || wall_lines; }
+    bool kill_order{}, height_tick{}, wall_lines{}, next_bot_xray{};
+    [[nodiscard]] bool any() const
+    {
+        return kill_order || height_tick || wall_lines || next_bot_xray;
+    }
+    [[nodiscard]] bool operator==(const AngleAidSettings&) const = default;
 };
+
+struct AngleAidPresets {
+    AngleAidSettings easy;
+    AngleAidSettings other;
+    [[nodiscard]] bool operator==(const AngleAidPresets&) const = default;
+};
+
+// port: app/site/next/js/OkAdunfX.js:950 (rs, ao, Vi, Wi) @91eb5be
+[[nodiscard]] inline constexpr AngleAidPresets angle_aids_preset(std::string_view preset) noexcept
+{
+    constexpr AngleAidSettings all_off{false, false, false, false};
+    constexpr AngleAidSettings all_on{true, true, true, true};
+    constexpr AngleAidSettings easy_default{true, true, true, false};
+    if (preset == "off") return {all_off, all_off};
+    if (preset == "all") return {all_on, all_on};
+    if (preset == "hard") return {all_off, all_on};
+    return {easy_default, all_off};
+}
 
 [[nodiscard]] inline constexpr HeadshotEffect parse_headshot_effect(std::string_view value) noexcept
 {
@@ -43,8 +65,8 @@ struct PlayerSettings {
     bool show_network_rtt{true};
     bool show_packet_loss{false};
     ShotGraphMode shot_graph{ShotGraphMode::off};
-    AngleAidSettings easy_angle_aids{true, true, true};
-    AngleAidSettings angle_aids;
+    AngleAidSettings easy_angle_aids{angle_aids_preset("easy").easy};
+    AngleAidSettings angle_aids{angle_aids_preset("easy").other};
     int network_buffering{0}; // 0 = Minimum (1 tick), 1 = Moderate (2 ticks), 2 = Maximum (4 ticks).
     int anti_aliasing{};
     int anisotropic_filtering{1};

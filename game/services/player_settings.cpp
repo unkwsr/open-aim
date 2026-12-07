@@ -65,12 +65,13 @@ void read_angle_aids(const json& doc, AngleAidSettings& aids)
     read(doc, "killOrder", aids.kill_order);
     read(doc, "aimLine", aids.height_tick);
     read(doc, "headLines", aids.wall_lines);
+    read(doc, "nextBotXray", aids.next_bot_xray);
 }
 
 json write_angle_aids(const AngleAidSettings& aids)
 {
     return {{"killOrder", aids.kill_order}, {"aimLine", aids.height_tick},
-            {"headLines", aids.wall_lines}};
+            {"headLines", aids.wall_lines}, {"nextBotXray", aids.next_bot_xray}};
 }
 
 json write_tracer_look(const TracerLook& look, bool shooter)

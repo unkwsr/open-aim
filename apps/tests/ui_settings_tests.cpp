@@ -510,3 +510,56 @@ TEST_CASE("Match overlay closes on Escape and only Leave exits")
     CHECK_FALSE(overlay.visible());
     CHECK_FALSE(overlay.settings);
 }
+
+TEST_CASE("S38 nextBotXray defaults, presets, and persistence")
+{
+    const PlayerSettings defaults;
+    CHECK(defaults.easy_angle_aids.kill_order);
+    CHECK(defaults.easy_angle_aids.height_tick);
+    CHECK(defaults.easy_angle_aids.wall_lines);
+    CHECK_FALSE(defaults.easy_angle_aids.next_bot_xray);
+    CHECK_FALSE(defaults.angle_aids.any());
+    CHECK_FALSE(defaults.angle_aids.next_bot_xray);
+
+    const auto off = angle_aids_preset("off");
+    CHECK_FALSE(off.easy.any());
+    CHECK_FALSE(off.other.any());
+    CHECK_FALSE(off.easy.next_bot_xray);
+    CHECK_FALSE(off.other.next_bot_xray);
+
+    const auto easy = angle_aids_preset("easy");
+    CHECK(easy.easy == defaults.easy_angle_aids);
+    CHECK(easy.other == defaults.angle_aids);
+    CHECK_FALSE(easy.easy.next_bot_xray);
+    CHECK_FALSE(easy.other.next_bot_xray);
+
+    const auto hard = angle_aids_preset("hard");
+    CHECK_FALSE(hard.easy.any());
+    CHECK_FALSE(hard.easy.next_bot_xray);
+    CHECK(hard.other.kill_order);
+    CHECK(hard.other.height_tick);
+    CHECK(hard.other.wall_lines);
+    CHECK(hard.other.next_bot_xray);
+
+    const auto all = angle_aids_preset("all");
+    CHECK(all.easy.kill_order);
+    CHECK(all.easy.height_tick);
+    CHECK(all.easy.wall_lines);
+    CHECK(all.easy.next_bot_xray);
+    CHECK(all.other == all.easy);
+
+    const auto path = fs::path(AV_TEST_SCRATCH) / "s38-xray-settings/settings.json";
+    PlayerSettings custom;
+    custom.easy_angle_aids = all.easy;
+    custom.angle_aids.next_bot_xray = true;
+    save_player_settings(path, custom);
+    const auto reloaded = load_player_settings(path, {});
+    CHECK(reloaded.easy_angle_aids.next_bot_xray);
+    CHECK(reloaded.angle_aids.next_bot_xray);
+    CHECK(reloaded.angle_aids.any());
+
+    std::ofstream(path) << R"({"angleAids":{"easy":{"killOrder":true,"aimLine":true,"headLines":true},"other":{}}})";
+    const auto legacy = load_player_settings(path, {});
+    CHECK_FALSE(legacy.easy_angle_aids.next_bot_xray);
+    CHECK_FALSE(legacy.angle_aids.next_bot_xray);
+}

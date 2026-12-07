@@ -1334,3 +1334,182 @@ TEST_CASE("Playfix DrillSession Naru Kami inspect hold switches form, swing coun
     REQUIRE(session.active_slot() == static_cast<int>(DrillWeaponSlot::melee));
     CHECK_FALSE(session.weapon_view(1.0).melee_kunai);
 }
+
+TEST_CASE("S38 DrillSession nextBotXray follows planner next bot and stays off by default")
+{
+    PlayerSettings base_player;
+    base_player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+
+    const auto make_drill_session = [&](const char* source_name) {
+        DrillFile syn;
+        syn.source = source_name;
+        syn.item.shareCode = "s38-xray-syn";
+        syn.item.name = "S38 Xray Synthetic";
+        syn.item.type = DrillType::aim;
+        syn.doc.meta.id = "s38-xray-syn";
+        syn.doc.meta.seed = 11;
+        syn.doc.environment.map = "s38-xray-syn";
+        syn.doc.rules.weapon = "vandal";
+        syn.doc.rules.duration = 60.0;
+        syn.doc.rules.playerMovable = true;
+        syn.doc.playerSpawn.position = {0.0, 0.0, 8.0};
+
+        SceneBlock floor;
+        floor.id = "floor";
+        floor.shape = BlockShape::box;
+        floor.position = {0.0, -0.5, 0.0};
+        floor.size = {24.0, 1.0, 24.0};
+        floor.collidable = true;
+        syn.doc.blocks.push_back(floor);
+
+        SceneActor actor;
+        actor.id = "bot";
+        actor.health = 1;
+        actor.body.shape = BodyShape::humanoid;
+        actor.body.weapon = "vandal";
+        actor.behaviors.push_back(Behavior{
+            BehaviorKind::respawn,
+            RespawnBehavior{SceneRange{0.4, 0.9}, std::string("never")},
+        });
+        syn.doc.actors.push_back(actor);
+
+        for (int i = 0; i < 4; ++i) {
+            syn.doc.spawners.push_back(
+                {"sp-" + std::to_string(i + 1), SpawnerKind::fixed, "bot",
+                 {-3.0 + 2.0 * static_cast<double>(i), 0.0, 2.0 - 1.5 * static_cast<double>(i)}, {}});
+        }
+
+        const auto blocks = drill_blocks(syn.doc, false);
+        const auto proj_blocks = drill_blocks(syn.doc, true);
+        std::vector<ProjectileTriangle> proj_tris;
+        proj_tris.reserve(proj_blocks.size());
+        for (const auto& t : proj_blocks) {
+            proj_tris.push_back({t, ShotSurface::impenetrable});
+        }
+        CollisionWorld collision(blocks);
+        ProjectileWorld projectiles(proj_tris);
+        ProjectileWorld ground = drill_ground({}, blocks, 0.7);
+        return DrillSession(
+            source, std::move(syn), 1,
+            std::move(collision), std::move(projectiles), std::move(ground));
+    };
+
+    const auto drive_until_ready = [](DrillSession& session, const PlayerSettings& active,
+                                      IngameHudData& hud) {
+        session.advance_angle_aids(active, true);
+        session.apply_angle_aids(hud, session.camera(103), 16.f / 9.f);
+        if (auto* rs = session.route_session()) {
+            while (!rs->ready() || rs->job_pending()) {
+                rs->advance(8.0);
+            }
+        }
+        session.apply_angle_aids(hud, session.camera(103), 16.f / 9.f);
+    };
+
+    const auto kill_bot = [&](DrillSession& session, const PlayerSettings& active,
+                              const DrillBot& target) {
+        const double scale =
+            settings.yaw_per_count * active.sensitivity * (std::numbers::pi / 180.0);
+        const unsigned fire_key = active.binds.at("fire").at(0).get<unsigned>();
+        DrillBodies::Shapes buf;
+        const auto shapes = session.bodies().place(
+            *target.body,
+            {target.position + target.offset, target.yaw, target.scale, target.crouch}, buf);
+        const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+        REQUIRE(head != shapes.end());
+        const Vec3 delta = head->center - session.round().pose().eye;
+        const double yaw = std::atan2(-delta.x, -delta.z);
+        const double pitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
+        const auto cur_cam = session.camera(103);
+        av::InputSample aim_sample;
+        aim_sample.dx = std::llround(std::remainder(cur_cam.yaw - yaw, 2 * std::numbers::pi) / scale);
+        aim_sample.dy = std::llround((cur_cam.pitch - pitch) / scale);
+        session.apply_input(aim_sample, active, settings);
+        session.advance(tick_seconds, nullptr);
+        av::InputSample fire_down;
+        fire_down.edges.push_back({fire_key, true, 0});
+        session.apply_input(fire_down, active, settings);
+        session.advance(tick_seconds, nullptr);
+        av::InputSample fire_up;
+        fire_up.edges.push_back({fire_key, false, 0});
+        session.apply_input(fire_up, active, settings);
+        for (int i = 0; i < 40; ++i) {
+            session.advance(tick_seconds, nullptr);
+        }
+    };
+
+    // Default presets keep nextBotXray off in both easy and non-easy drills.
+    {
+        auto easy_session = make_drill_session("synthetic-s38-easy.json");
+        easy_session.apply_input({}, base_player, settings);
+        for (int i = 0; i < 32; ++i) easy_session.advance(tick_seconds, nullptr);
+        auto pres = easy_session.presentation();
+        drive_until_ready(easy_session, base_player, pres.hud);
+        REQUIRE(pres.hud.bot_order.ready);
+        REQUIRE(pres.hud.bot_order.next_id.has_value());
+        CHECK_FALSE(easy_session.next_bot_xray_id(pres.hud.bot_order).has_value());
+        CHECK_FALSE(easy_session.used_unranked_aids());
+
+        // "hard" preset keeps easy drills off.
+        PlayerSettings hard_player = base_player;
+        const auto hard_preset = angle_aids_preset("hard");
+        hard_player.easy_angle_aids = hard_preset.easy;
+        hard_player.angle_aids = hard_preset.other;
+        easy_session.apply_input({}, hard_player, settings);
+        easy_session.advance_angle_aids(hard_player, true);
+        easy_session.apply_angle_aids(pres.hud, easy_session.camera(103), 16.f / 9.f);
+        CHECK_FALSE(easy_session.next_bot_xray_id(pres.hud.bot_order).has_value());
+
+        // Enabling only nextBotXray in an easy drill drives the planner and stays ranked.
+        PlayerSettings xray_only = base_player;
+        xray_only.easy_angle_aids = {false, false, false, true};
+        easy_session.apply_input({}, xray_only, settings);
+        easy_session.advance_angle_aids(xray_only, true);
+        easy_session.apply_angle_aids(pres.hud, easy_session.camera(103), 16.f / 9.f);
+        CHECK(easy_session.next_bot_xray_id(pres.hud.bot_order) == pres.hud.bot_order.next_id);
+        CHECK_FALSE(easy_session.used_unranked_aids());
+    }
+
+    // Non-easy drill: nextBotXray alone activates the planner, marks unranked, and tracks next_id across kills.
+    {
+        auto hard_session = make_drill_session("synthetic-s38-hard.json");
+        PlayerSettings xray_only = base_player;
+        xray_only.angle_aids = {false, false, false, true};
+        hard_session.apply_input({}, xray_only, settings);
+        for (int i = 0; i < 32; ++i) hard_session.advance(tick_seconds, nullptr);
+
+        auto pres = hard_session.presentation();
+        drive_until_ready(hard_session, xray_only, pres.hud);
+        REQUIRE(pres.hud.bot_order.ready);
+        REQUIRE(pres.hud.bot_order.next_id.has_value());
+        CHECK(hard_session.used_unranked_aids());
+
+        const auto first_id = *pres.hud.bot_order.next_id;
+        CHECK(hard_session.next_bot_xray_id(pres.hud.bot_order) == first_id);
+        const auto first_bot = std::ranges::find(hard_session.bots(), first_id, &DrillBot::id);
+        REQUIRE(first_bot != hard_session.bots().end());
+        CHECK(hard_session.route_session()->number_of(first_bot->spawnerId) == 1);
+
+        kill_bot(hard_session, xray_only, *first_bot);
+        auto after_kill = hard_session.presentation();
+        drive_until_ready(hard_session, xray_only, after_kill.hud);
+        REQUIRE(after_kill.hud.bot_order.ready);
+        REQUIRE(after_kill.hud.bot_order.next_id.has_value());
+        CHECK(*after_kill.hud.bot_order.next_id != first_id);
+        CHECK(hard_session.next_bot_xray_id(after_kill.hud.bot_order) == after_kill.hud.bot_order.next_id);
+        CHECK(after_kill.hud.bot_order.next == 2);
+
+        // Switching back to "off" preset clears next_bot_xray_id immediately.
+        PlayerSettings off_player = base_player;
+        const auto off_preset = angle_aids_preset("off");
+        off_player.easy_angle_aids = off_preset.easy;
+        off_player.angle_aids = off_preset.other;
+        hard_session.apply_input({}, off_player, settings);
+        hard_session.advance_angle_aids(off_player, true);
+        hard_session.apply_angle_aids(after_kill.hud, hard_session.camera(103), 16.f / 9.f);
+        CHECK_FALSE(hard_session.next_bot_xray_id(after_kill.hud.bot_order).has_value());
+    }
+}
