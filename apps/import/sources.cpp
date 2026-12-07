@@ -3,6 +3,7 @@
 #include "av/assets/map_visual.hpp"
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
+#include "av/core/sight.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -486,6 +487,35 @@ bool Sources::has_skin3p(const std::string& id) const
     const std::string dir = "aim-skin3p/";
     return layers_.resolve(dir + id + ".json").has_value() &&
            layers_.resolve(dir + id + ".bin").has_value();
+}
+
+std::set<std::string> Sources::sights() const
+{
+    std::set<std::string> result;
+    for (const auto& pack : av::sight::device_packs()) {
+        if (std::ranges::all_of(pack.files, [&](const std::string& name) {
+                return layers_.resolve(name).has_value();
+            })) {
+            result.insert(pack.id);
+        }
+    }
+    return result;
+}
+
+Inputs Sources::sight(const std::string& id) const
+{
+    for (const auto& pack : av::sight::device_packs()) {
+        if (pack.id != id) {
+            continue;
+        }
+        Inputs inputs;
+        for (const auto& name : pack.files) {
+            append(inputs, require(name), name,
+                   is_image(name) ? std::optional{usage_for(name)} : std::nullopt);
+        }
+        return inputs;
+    }
+    throw std::runtime_error("unknown sight pack " + id);
 }
 
 std::set<std::string> Sources::viewmodels() const

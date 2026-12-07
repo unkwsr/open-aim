@@ -532,6 +532,17 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                 if (options.map_video.valorant_lighting) {
                     weapon_view.map_lighting = map.viewmodel_lighting(pose.camera, pose.environment, video);
                 }
+                if (weapon_view.ads > 0) {
+                    // Capture aid: a Collection sight folds on its own clock, and this path draws
+                    // one frame. Warm the ADS transition first so the captured frame shows the
+                    // open device instead of the open clip's first, folded frame. Use the graph
+                    // ADS frame the live client uses, not the offline clip.
+                    weapon_view.native_graph_frame = true;
+                    auto warm = weapon_view;
+                    warm.seconds = 0;
+                    viewmodel.prepare(warm);
+                    viewmodel.prepare(weapon_view);
+                }
                 viewmodel.draw(output.context.Get(), scene.target(), width, height,
                                weapon_view);
             }

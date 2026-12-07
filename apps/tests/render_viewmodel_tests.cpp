@@ -7,6 +7,7 @@
 #include "av/assets/pack.hpp"
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
+#include "av/core/sight.hpp"
 
 #include <d3d11.h>
 #include <doctest/doctest.h>
@@ -895,6 +896,254 @@ TEST_CASE("melee montage decode applies 16 bit scales and hold bones")
     CHECK(pose[1].position == glm::vec3{1, 2, 3});
     CHECK(pose[1].rotation.w == doctest::Approx(1.f));
     CHECK(pose[0].rotation.w == doctest::Approx(1.f));
+}
+
+
+TEST_CASE("collection sights route by skin and gun like upstream")
+{
+    using av::sight::Device;
+    using av::sight::route;
+    // port: app/site/aim-ads/reflex/device-runtime.mjs:7 and DXHU7cEs.js:182 @91eb5be
+    const auto reddot = route("ares", "", "ares.gun.png", true);
+    CHECK(reddot.device == Device::red_dot);
+    CHECK(reddot.manifest == "aim-ads/reflex/reddot");
+    CHECK(reddot.binary == "aim-ads/reflex/reddot.bin");
+    CHECK(reddot.body_texture.empty()); // the shared device embeds its map
+    CHECK(reddot.mesh_visible);
+    // A skinned gun still routes the shared device, but upstream never draws it.
+    const auto skin = route("viewmodel", "rgx-vandal-yellow", "rgx-vandal-yellow-fmodel-color.png",
+                            true);
+    CHECK(skin.device == Device::red_dot);
+    CHECK_FALSE(skin.mesh_visible);
+    // Without a first person graph the shared device is not drawn either.
+    CHECK_FALSE(route("phantom", "", "phantom.gun.png", false).mesh_visible);
+
+    // port: app/site/aim-ads/reflex/gaia-runtime.mjs:13-22 @91eb5be
+    const auto gaia = route("viewmodel", "gaia-vandal-white", "gaia-vandal-white-color.png", true);
+    CHECK(gaia.device == Device::gaia);
+    CHECK(gaia.variant == "white");
+    CHECK(gaia.manifest == "aim-viewmodel/gaia-reflex");
+    CHECK(gaia.binary == "aim-viewmodel/gaia-reflex.mesh.bin");
+    CHECK(gaia.body_texture == "aim-viewmodel/gaia-reflex-white-color.png");
+    CHECK(gaia.normal_texture == "aim-viewmodel/gaia-reflex-white-normal.png");
+    CHECK(gaia.orm_texture == "aim-viewmodel/gaia-reflex-white-orm.png");
+    CHECK(gaia.mesh_visible);
+    CHECK(route("viewmodel", "gaia-vandal-orange", "", true).variant == "orange");
+    CHECK(route("viewmodel", "gaia-vandal-blue", "", true).variant == "blue");
+
+    const auto prime = route("viewmodel", "prime-vandal-yellow", "", true);
+    CHECK(prime.device == Device::prime);
+    CHECK(prime.variant == "yellow");
+    CHECK(prime.emissive_texture == "aim-viewmodel/prime-reflex-yellow-emissive.png");
+    CHECK(route("viewmodel", "prime-vandal", "", true).variant == "standard");
+
+    CHECK(route("viewmodel", "rogue-vandal", "", true).device == Device::rogue);
+    CHECK(route("viewmodel", "rogue-vandal-white", "", true).variant == "white");
+    CHECK(route("viewmodel", "evori-vandal-pink", "", true).device == Device::evori);
+    CHECK(route("viewmodel", "evori-vandal-pink", "", true).variant == "pink");
+    CHECK(route("phantom", "oni-phantom", "", true).device == Device::oni);
+    CHECK(route("viewmodel", "champions-vandal-mvp", "", true).device == Device::champions);
+    CHECK(route("viewmodel", "champions-vandal-mvp", "", true).manifest ==
+          "aim-viewmodel/champions-2021-reflex");
+    CHECK(route("viewmodel", "champions-vandal-mvp", "", true).binary == "aim-ads/reflex/reddot.bin");
+
+    // Every device has its own pack beside the viewmodels, named from its manifest and variant.
+    // port: app/site/aim-ads/reflex/gaia-runtime.mjs:13 (packed device files) @91eb5be
+    const auto packs = av::sight::device_packs();
+    const auto pack_id = [&](std::string_view id) {
+        return std::ranges::find(packs, id, &av::sight::DevicePack::id) != packs.end();
+    };
+    CHECK(pack_id("reddot"));
+    CHECK(pack_id("gaia-reflex-white"));
+    CHECK(pack_id("gaia-reflex-orange"));
+    CHECK(pack_id("gaia-reflex-blue"));
+    CHECK(pack_id("prime-reflex-standard"));
+    CHECK(pack_id("prime-reflex-yellow"));
+    CHECK(pack_id("kuronami-reflex-black-red"));
+    CHECK(pack_id("primordium-reflex-cobalt"));
+    CHECK(pack_id("rogue-reflex-white"));
+    CHECK(pack_id("evori-reflex-pink"));
+    CHECK(pack_id("oni-reflex"));
+    CHECK(pack_id("champions-2021-reflex"));
+    for (const auto& pack : packs) {
+        CHECK(!pack.id.empty());
+        CHECK(!pack.files.empty());
+        for (const auto& file : pack.files) {
+            CHECK(!file.empty());
+        }
+    }
+
+    const auto kuronami = route("viewmodel", "kuronami-vandal-black-red", "", true);
+    CHECK(kuronami.device == Device::kuronami);
+    CHECK(kuronami.variant == "black-red");
+    CHECK(kuronami.reticle_texture == "aim-viewmodel/kuronami-reflex-reticle.png");
+    // Kuronami White and Purple are not device skins upstream, so the shared dot is hidden.
+    CHECK(route("viewmodel", "kuronami-vandal-white", "", true).device == Device::red_dot);
+    CHECK_FALSE(route("viewmodel", "kuronami-vandal-white", "", true).mesh_visible);
+
+    const auto primordium = route("viewmodel", "primordium-vandal-cobalt", "", true);
+    CHECK(primordium.device == Device::primordium);
+    CHECK(primordium.variant == "cobalt");
+    CHECK(route("viewmodel", "primordium-vandal", "", true).variant == "base");
+
+    // Unsighted guns and melee carry no device.
+    CHECK(route("headhunter", "headhunter", "headhunter-color.png", true).device == Device::none);
+    CHECK(route("ghost", "smite-ghost", "", true).device == Device::none);
+    CHECK(route("knife", "", "knife.png", false).device == Device::none);
+
+    // port: DXHU7cEs.js:35 (reflexMount.position.z) @91eb5be. The rail table only applies to a
+    // gun without a first person graph.
+    CHECK(route("ares", "", "ares.gun.png", false).mount_z == doctest::Approx(-2.574f));
+    CHECK(route("spectre", "", "spectre.gun.png", false).mount_z == doctest::Approx(-3.004f));
+    CHECK(route("odin", "", "odin.gun.png", false).mount_z == doctest::Approx(-3.976f));
+    CHECK(route("ares", "", "ares.gun.png", true).mount_z == doctest::Approx(0.f));
+    CHECK(route("phantom", "blastx-phantom", "", true).mount_z == doctest::Approx(3.f));
+
+    // port: DXHU7cEs.js:33 (__aimNewDot) @91eb5be. The scene dot only exists without a graph
+    // and only when the gun has no native red dot texture to show instead.
+    CHECK_FALSE(route("ares", "", "ares.gun.png", false).reticle);
+    CHECK_FALSE(route("ares", "", "ares.gun.png", true).reticle);
+    CHECK(route("viewmodel", "rgx-vandal-yellow", "rgx-vandal-yellow-fmodel-color.png", false)
+              .reticle);
+}
+
+TEST_CASE("collection sight fold follows the ADS blend")
+{
+    using av::sight::Fold;
+    constexpr float open_duration = .25f;
+    constexpr float close_duration = .25f;
+    av::sight::OpenState state;
+    state.update(0.f, 0.f);
+    CHECK_FALSE(state.open);
+    state.update(1.f, .5f);
+    CHECK(state.open);
+    CHECK(state.open_at == doctest::Approx(.5f));
+    // The open clip runs for its montage, then openIdle holds frame zero.
+    auto pose = av::sight::fold(.6f, true, state.open_at, -1.f, open_duration, close_duration);
+    CHECK(pose.clip == Fold::Clip::open);
+    CHECK(pose.time == doctest::Approx(.1f));
+    pose = av::sight::fold(.8f, true, state.open_at, -1.f, open_duration, close_duration);
+    CHECK(pose.clip == Fold::Clip::idle);
+    CHECK(pose.time == doctest::Approx(0.f));
+    // Releasing ADS plays the close clip, then the bind pose.
+    state.update(0.f, 2.f);
+    CHECK_FALSE(state.open);
+    CHECK(state.close_at == doctest::Approx(2.f));
+    pose = av::sight::fold(2.1f, false, -1.f, state.close_at, open_duration, close_duration);
+    CHECK(pose.clip == Fold::Clip::close);
+    CHECK(pose.time == doctest::Approx(.1f));
+    pose = av::sight::fold(2.3f, false, -1.f, state.close_at, open_duration, close_duration);
+    CHECK(pose.clip == Fold::Clip::bind);
+    // A device without montage durations snaps between openIdle and bind.
+    pose = av::sight::fold(.2f, true, .1f, -1.f, 0.f, 0.f);
+    CHECK(pose.clip == Fold::Clip::idle);
+    pose = av::sight::fold(.2f, false, -1.f, .1f, 0.f, 0.f);
+    CHECK(pose.clip == Fold::Clip::bind);
+
+    // port: DXHU7cEs.js:182 (adsBlend > 0.01) and gaia-runtime.mjs:103 (fade) @91eb5be
+    CHECK(av::sight::ads_open(.0101f));
+    CHECK_FALSE(av::sight::ads_open(.01f));
+    CHECK(av::sight::gaia_fade(.5f, .5f) == doctest::Approx(0.f));
+    CHECK(av::sight::gaia_fade(.5f, .625f) == doctest::Approx(.5f));
+    CHECK(av::sight::gaia_fade(.5f, 2.f) == doctest::Approx(1.f));
+    CHECK(av::sight::gaia_fade(-1.f, 2.f) == doctest::Approx(0.f));
+}
+
+TEST_CASE("collection sight device loads on the Reflex socket and opens with ADS")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto packs = source / "content/viewmodels";
+    const auto sights = source / "content/sights";
+    if (!std::filesystem::exists(packs / "ares.pack") ||
+        !std::filesystem::exists(sights / "reddot.pack")) {
+        return; // Shared content is optional in asset-free test checkouts.
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+
+    av::Viewmodel ares(gpu.Get(), packs / "ares.pack", source, "ares");
+    auto info = ares.sight_info();
+    REQUIRE(info.has_value());
+    CHECK(info->device == "red-dot");
+    CHECK(info->socket == "Reflex");
+    CHECK(info->vertices == 772);
+    CHECK_FALSE(info->open);
+    CHECK(info->visible);
+
+    av::ViewmodelInput input;
+    input.ads = 1;
+    ares.prepare(input);
+    info = ares.sight_info();
+    REQUIRE(info.has_value());
+    CHECK(info->open);
+    input.seconds = .3f;
+    ares.prepare(input);
+    CHECK(ares.sight_info()->open);
+
+    // A skinned gun routes the shared device but upstream hides its mesh.
+    if (std::filesystem::exists(packs / "viewmodel.pack")) {
+        av::Viewmodel vandal(gpu.Get(), packs / "viewmodel.pack", source, "viewmodel");
+        const auto skinned = vandal.sight_info();
+        REQUIRE(skinned.has_value());
+        CHECK(skinned->device == "red-dot");
+        CHECK_FALSE(skinned->visible);
+    }
+    // A skin with its own rig loads that rig instead.
+    if (std::filesystem::exists(packs / "gaia-vandal-white.pack") &&
+        std::filesystem::exists(sights / "gaia-reflex-white.pack")) {
+        av::Viewmodel gaia(gpu.Get(), packs / "gaia-vandal-white.pack", source,
+                           "gaia-vandal-white");
+        const auto device = gaia.sight_info();
+        REQUIRE(device.has_value());
+        CHECK(device->device == "gaia");
+        CHECK(device->socket == "Reflex");
+        CHECK(device->vertices == 149);
+        CHECK(device->visible);
+    }
+    // Champions reuses the shared red dot geometry with its own manifest and maps.
+    if (std::filesystem::exists(packs / "champions-vandal.pack") &&
+        std::filesystem::exists(sights / "champions-2021-reflex.pack")) {
+        av::Viewmodel champions(gpu.Get(), packs / "champions-vandal.pack", source,
+                                "champions-vandal");
+        const auto device = champions.sight_info();
+        REQUIRE(device.has_value());
+        CHECK(device->device == "champions");
+        CHECK(device->vertices == 772);
+        CHECK(device->visible);
+    }
+}
+
+TEST_CASE("collection sight device resolves from its pack without the upstream folder")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto packs = source / "content/viewmodels";
+    const auto sights = source / "content/sights";
+    if (!std::filesystem::exists(packs / "gaia-vandal-white.pack") ||
+        !std::filesystem::exists(sights / "gaia-reflex-white.pack")) {
+        return;
+    }
+    // Only the packed device can answer here, the same as a release install with no upstream.
+    const auto empty = std::filesystem::temp_directory_path() / "aimval-sight-no-upstream";
+    std::error_code error;
+    std::filesystem::create_directories(empty, error);
+    const auto previous = std::getenv("AIMVAL_UPSTREAM");
+    const std::string saved = previous ? previous : "";
+    _putenv_s("AIMVAL_UPSTREAM", empty.string().c_str());
+
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    av::Viewmodel gaia(gpu.Get(), packs / "gaia-vandal-white.pack", source,
+                       "gaia-vandal-white");
+    const auto info = gaia.sight_info();
+    _putenv_s("AIMVAL_UPSTREAM", saved.c_str());
+    REQUIRE(info.has_value());
+    CHECK(info->device == "gaia");
+    CHECK(info->socket == "Reflex");
+    CHECK(info->vertices == 149);
+    CHECK(info->visible);
 }
 
 TEST_CASE("Naru Kami viewmodel switches form mesh and montages per naru-kami.mjs")

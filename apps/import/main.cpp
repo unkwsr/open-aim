@@ -159,6 +159,18 @@ void require_id(const std::string& id)
     }
 }
 
+void import_sights(const fs::path& packs, const Sources& sources, const auto& checkpoint)
+{
+    std::size_t imported = 0;
+    for (const auto& id : sources.sights()) {
+        checkpoint();
+        require_id(id);
+        import(sources.sight(id), pack_path(packs, "sights", id));
+        ++imported;
+    }
+    std::cout << "Sight packs: " << imported << " processed\n";
+}
+
 void import_audio(const fs::path& root, const fs::path& packs, const auto& checkpoint)
 {
     const av::audio::Bank bank(root);
@@ -278,10 +290,11 @@ int run(int argc, char** argv)
     const bool takes_dir = command == "--agent-rig";
     if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
             command != "--verify" && command != "--audio" && command != "--skins" &&
-            command != "--cloudburst") ||
+            command != "--sights" && command != "--cloudburst") ||
         (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--skins | --agents | --agent <id> | --agent-rig <dir> | --audio | --cloudburst | --verify\n";
+                     "--skins | --sights | --agents | --agent <id> | --agent-rig <dir> | "
+                     "--audio | --cloudburst | --verify\n";
         return 2;
     }
 
@@ -289,6 +302,10 @@ int run(int argc, char** argv)
     const auto root = find_data_root();
     const auto packs = av::pack_root(root);
     const Sources sources(root);
+    if (command == "--sights") {
+        import_sights(packs, sources, checkpoint);
+        return 0;
+    }
     if (command == "--cloudburst") {
         import_cloudburst(root, packs);
         return 0;
@@ -304,6 +321,7 @@ int run(int argc, char** argv)
     }
     if (command == "--skins") {
         if (import_registry_skins(root, packs, sources, checkpoint)) {
+            import_sights(packs, sources, checkpoint);
             import_audio(root, packs, checkpoint);
         }
         return 0;
@@ -330,6 +348,7 @@ int run(int argc, char** argv)
         const std::string id(argv[2]);
         require_id(id);
         import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
+        import_sights(packs, sources, checkpoint);
         return 0;
     }
 
@@ -360,6 +379,7 @@ int run(int argc, char** argv)
             import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
         }
         (void)import_registry_skins(root, packs, sources, checkpoint);
+        import_sights(packs, sources, checkpoint);
         const auto catalog = av::read_json(root / "data" / "maps.json");
         for (const auto& [id, map] : catalog.at("maps").items()) {
             checkpoint();
@@ -370,7 +390,9 @@ int run(int argc, char** argv)
         const auto map_ids = pack_ids(packs / "maps");
         const auto model_ids = pack_ids(packs / "viewmodels");
         const auto agent_ids = pack_ids(packs / "agents");
-        if (map_ids.empty() && model_ids.empty() && agent_ids.empty()) {
+        const auto sight_ids = pack_ids(packs / "sights");
+        if (map_ids.empty() && model_ids.empty() && agent_ids.empty() &&
+            sight_ids.empty()) {
             throw std::runtime_error("no packs to verify, run aimval_import --all");
         }
         for (const auto& id : map_ids) {
@@ -390,8 +412,13 @@ int run(int argc, char** argv)
                 verify(sources.agent(id), pack_path(packs, "agents", id));
             }
         }
+        for (const auto& id : sight_ids) {
+            require_id(id);
+            verify(sources.sight(id), pack_path(packs, "sights", id));
+        }
         std::cout << "Verified " << map_ids.size() << " maps and " << model_ids.size()
-                  << " viewmodels and " << agent_ids.size() << " agent packs\n";
+                  << " viewmodels and " << agent_ids.size() << " agent packs and "
+                  << sight_ids.size() << " sight packs\n";
     }
     checkpoint();
     write_report(stats_path, report);
