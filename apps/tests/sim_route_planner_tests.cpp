@@ -284,3 +284,108 @@ TEST_CASE("Route planner visibility sampling works on shipped Ascent drill")
     CHECK(reachable == static_cast<int>(planner->targets().size()));
     CHECK(planner->stats().sightRays > 0);
 }
+
+TEST_CASE("Route planner beam search orders targets and reports aim delta")
+{
+    std::vector<Triangle> pawnTris;
+    std::vector<ProjectileTriangle> projTris;
+    auto addWall = [&](float x0, float x1, float z0, float z1, float y0, float y1) {
+        std::vector<Triangle> box;
+        add_quad(box, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0});
+        add_quad(box, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1});
+        add_quad(box, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0});
+        add_quad(box, {x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1});
+        for (const auto& t : box) {
+            pawnTris.push_back(t);
+            projTris.push_back({t, ShotSurface::concrete, false});
+        }
+    };
+    add_floor(pawnTris, -8.f, 8.f, -14.f, 4.f, 0.f);
+    // Wall from x=-8 to x=2 at z=-5 occludes bot C (x=-4, z=-10) until peeking x > 2.
+    addWall(-8.f, 2.f, -5.2f, -4.8f, 0.f, 3.f);
+
+    const CollisionWorld collision(pawnTris);
+    const ProjectileWorld projectiles(projTris);
+    const test::DrillResources res;
+
+    SceneDoc doc;
+    doc.rules.weapon = "vandal";
+    doc.playerSpawn.position = {0.0, 0.0, 2.0};
+    SceneActor actor;
+    actor.id = "bot";
+    actor.body.shape = BodyShape::humanoid;
+    actor.body.weapon = "vandal";
+    doc.actors.push_back(actor);
+
+    SceneSpawner spA{"sp-near-right", SpawnerKind::fixed, "bot", {3.5, 0.0, -3.0}, {}};
+    SceneSpawner spB{"sp-near-left", SpawnerKind::fixed, "bot", {-3.5, 0.0, -3.0}, {}};
+    SceneSpawner spC{"sp-hidden", SpawnerKind::fixed, "bot", {-4.0, 0.0, -10.0}, {}};
+    doc.spawners = {spA, spB, spC};
+
+    auto planner = RoutePlanner::create(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons);
+    REQUIRE(planner.has_value());
+
+    const auto plan = planner->plan();
+    REQUIRE(plan.steps.size() == 3);
+    CHECK(plan.numbers.size() == 3);
+    CHECK(plan.seconds > 0.0);
+    CHECK(plan.route.size() >= 2);
+    for (int i = 0; i < 3; ++i) {
+        CHECK(plan.steps[i].order == i + 1);
+        CHECK_FALSE(plan.steps[i].unreachable);
+    }
+    // Bot C is hidden behind the wall and cannot be killed before walking out past x=2,
+    // so it must come last after clearing the visible bots.
+    CHECK(plan.steps[2].spawnerId == "sp-hidden");
+
+    // Verify route_aim_delta (Py + distH) against exact geometry.
+    const Vec3 eye{0.0, 1.75, 2.0};
+    const Vec3 head{0.0, 1.50, -8.0};
+    const Vec3 aimLevel = Vec3{0.0, -0.25, -10.0}; // aims directly through head
+    const auto level = route_aim_delta(eye, aimLevel, head);
+    CHECK(level.distH == doctest::Approx(10.0));
+    CHECK(level.deltaM == doctest::Approx(0.0).epsilon(1e-6));
+
+    const auto high = route_aim_delta(eye, {0.0, 0.0, -1.0}, head);
+    CHECK(high.deltaM == doctest::Approx(0.25));
+    const auto straightUp = route_aim_delta(eye, {0.0, 1.0, 0.0}, head);
+    CHECK(std::isinf(straightUp.deltaM));
+    CHECK(straightUp.deltaM > 0.0);
+}
+
+TEST_CASE("Route planner beam search plans two shipped drills completely")
+{
+    const auto ascentPath = test::upstream() / "app/site/aim-maps/ascent.collision.json";
+    const auto splitPath = test::upstream() / "app/site/aim-maps/bonsai.collision.json";
+    if (!std::filesystem::is_regular_file(ascentPath)
+        || !std::filesystem::is_regular_file(splitPath)) {
+        MESSAGE("Skipping shipped drill beam search test without upstream data");
+        return;
+    }
+
+    const test::DrillResources res;
+    for (const char* scenario : {
+             "scenarios/ascent-a-main-attack-pre-aim-easy.json",
+             "scenarios/split-mid-to-b-heaven-pre-aim-easy.json"}) {
+        const auto drill = load_drill(test::upstream() / scenario);
+        const auto mapPath = test::map_path(*drill.doc.environment.map);
+        const auto collision = CollisionWorld::load(mapPath);
+        const auto projectiles = ProjectileWorld::load_map(mapPath);
+
+        const auto picked = select_route_spawners(drill.doc);
+        auto planner = RoutePlanner::create(
+            drill.doc, collision, projectiles, res.bodies, res.movement, res.weapons);
+        REQUIRE(planner.has_value());
+
+        const auto plan = planner->plan(picked);
+        REQUIRE(plan.steps.size() == planner->targets().size());
+        CHECK(plan.numbers.size() == plan.steps.size());
+        CHECK(plan.seconds > 0.0);
+        CHECK(!plan.route.empty());
+        for (std::size_t i = 0; i < plan.steps.size(); ++i) {
+            CHECK(plan.steps[i].order == static_cast<int>(i + 1));
+            CHECK_FALSE(plan.steps[i].unreachable);
+        }
+    }
+}

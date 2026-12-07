@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -93,6 +94,39 @@ struct RoutePlannerStats {
     int regionScans = 0;
 };
 
+struct RouteStep {
+    std::string spawnerId;
+    int order = 0; // 1-based kill order
+    Vec3 from{};
+    Vec3 head{};
+    int together = 1;
+    bool hidden = false;
+    bool unreachable = false;
+};
+
+struct RoutePlan {
+    std::vector<RouteStep> steps;
+    std::unordered_map<std::string, int> numbers;
+    std::vector<Vec3> route;
+    double seconds = 0.0;
+    double penalty = 0.0;
+};
+
+struct RouteResume {
+    Vec3 position{};
+    std::unordered_set<std::string> alive;
+    std::optional<Vec3> aim;
+};
+
+struct AimDelta {
+    double deltaM = 0.0;
+    double distH = 0.0;
+};
+
+// Computes vertical head-height error and horizontal distance to headPos
+// (Py + distH at OkAdunfX.js:841, offsets 35628..35800 and 37737..37765 at 91eb5be).
+[[nodiscard]] AimDelta route_aim_delta(Vec3 eye, Vec3 aimDir, Vec3 headPos);
+
 // Converts map ropes into bidirectional graph links (ly(...) at OkAdunfX.js:841, 22605..23011).
 [[nodiscard]] std::vector<RouteLink> build_rope_links(std::span<const MapRope> ropes);
 
@@ -130,6 +164,14 @@ public:
     // (D(B, V) + _i at OkAdunfX.js:841, 24174..24515, 28000..28500).
     [[nodiscard]] const ReverseField& target_field(int targetIndex);
 
+    // Plans the kill order route over active targets via beam search
+    // (ee + L + k + oe at OkAdunfX.js:841, 27100..31500).
+    [[nodiscard]] RoutePlan plan(
+        const std::optional<std::unordered_set<std::string>>& allowedSpawners = std::nullopt,
+        const std::optional<RouteResume>& resume = std::nullopt);
+
+    [[nodiscard]] const std::vector<std::string>& spawner_ids() const noexcept { return spawnerIds_; }
+
     [[nodiscard]] RoutePlannerStats stats() const noexcept
     {
         return {grid_.count(), seenNodes_, sightRays_, regionScans_};
@@ -137,11 +179,13 @@ public:
 
 private:
     RoutePlanner(const ProjectileWorld& projectiles, RouteGrid grid,
-                 std::vector<RouteTarget> targets, double eyeHeight, int beamWidth);
+                 std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth);
 
     const ProjectileWorld* projectiles_ = nullptr;
     RouteGrid grid_;
     std::vector<RouteTarget> targets_;
+    std::vector<std::string> spawnerIds_;
+    Vec3 startPos_{};
     double eyeHeight_ = 1.75;
     int beamWidth_ = 384;
 

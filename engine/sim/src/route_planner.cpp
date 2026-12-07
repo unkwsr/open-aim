@@ -53,6 +53,16 @@ constexpr double kSightMargin = 0.03;      // Lf (OkAdunfX.js:39)
 constexpr double kGroundSnapUp = 2.5;      // eO (BiMsX6Xn.js:4248 db)
 constexpr double kGroundSnapDown = 4.0;    // tO (BiMsX6Xn.js:4248 db)
 
+// Beam search constants from OkAdunfX.js:841 (offsets 22463..22604) at 91eb5be.
+constexpr int kMaxMaskTargets = 31;        // Gv
+constexpr double kGroupBasePenalty = 1.0;  // $v
+constexpr double kGroupOrderPenalty = 4.0; // Kv
+constexpr double kFirstKillSeconds = 0.35; // Xv
+constexpr double kNextKillSeconds = 0.3;   // Yv
+constexpr double kFlickDegPerSec = 450.0;  // Ti
+constexpr double kHiddenPenalty = 3.0;     // jv
+constexpr double kRadToDeg = 180.0 / std::numbers::pi; // ry
+
 int js_round(double v)
 {
     return static_cast<int>(std::floor(v + 0.5));
@@ -676,16 +686,21 @@ std::optional<std::unordered_set<std::string>> select_route_spawners(
 
 RoutePlanner::RoutePlanner(
     const ProjectileWorld& projectiles, RouteGrid grid,
-    std::vector<RouteTarget> targets, double eyeHeight, int beamWidth)
+    std::vector<RouteTarget> targets, Vec3 startPos, double eyeHeight, int beamWidth)
     : projectiles_(&projectiles),
       grid_(std::move(grid)),
       targets_(std::move(targets)),
+      startPos_(startPos),
       eyeHeight_(eyeHeight),
       beamWidth_(std::max(1, beamWidth)),
       seenCache_(static_cast<std::size_t>(grid_.count()), 0),
       testedCache_(static_cast<std::size_t>(grid_.count()), 0),
       fields_(targets_.size())
 {
+    spawnerIds_.reserve(targets_.size());
+    for (const auto& t : targets_) {
+        spawnerIds_.push_back(t.spawnerId);
+    }
 }
 
 // Port: app/site/next/js/OkAdunfX.js:841 (hy setup + E(m), offsets 24697..25990) at 91eb5be.
@@ -777,7 +792,8 @@ std::optional<RoutePlanner> RoutePlanner::create(
         }
     }
 
-    return RoutePlanner(projectiles, std::move(*grid), std::move(targets), eyeHeight, beamWidth);
+    return RoutePlanner(
+        projectiles, std::move(*grid), std::move(targets), startPos, eyeHeight, beamWidth);
 }
 
 // Port: app/site/next/js/OkAdunfX.js:841 (w(B), offsets 26100..26700) at 91eb5be.
@@ -874,6 +890,343 @@ const ReverseField& RoutePlanner::target_field(int targetIndex)
     }
     fields_[targetIndex] = reverse_dijkstra(grid_, seeds);
     return *fields_[targetIndex];
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (Py + y, offsets 35628..35800, 37737..37765) at 91eb5be.
+AimDelta route_aim_delta(Vec3 eye, Vec3 aimDir, Vec3 headPos)
+{
+    const double distH = std::hypot(headPos.x - eye.x, headPos.z - eye.z);
+    const double flatAim = std::hypot(aimDir.x, aimDir.z);
+    const double deltaM = flatAim < 1e-6
+        ? (aimDir.y > 0.0 ? std::numeric_limits<double>::infinity()
+                          : -std::numeric_limits<double>::infinity())
+        : eye.y + (aimDir.y / flatAim) * distH - headPos.y;
+    return {deltaM, distH};
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (U, k, L, H, ee, oe, offsets 27100..31500) at 91eb5be.
+RoutePlan RoutePlanner::plan(
+    const std::optional<std::unordered_set<std::string>>& allowedSpawners,
+    const std::optional<RouteResume>& resume)
+{
+    std::vector<const RouteTarget*> activeAll;
+    std::vector<const RouteTarget*> reachable;
+    for (const auto& t : targets_) {
+        if (allowedSpawners && !allowedSpawners->contains(t.spawnerId)) {
+            continue;
+        }
+        if (resume && !resume->alive.contains(t.spawnerId)) {
+            continue;
+        }
+        activeAll.push_back(&t);
+        if (t.root >= 0 && t.index < kMaxMaskTargets) {
+            reachable.push_back(&t);
+        }
+    }
+    for (const RouteTarget* t : reachable) {
+        (void)target_field(t->index);
+    }
+
+    std::uint32_t targetMask = 0u;
+    for (const RouteTarget* t : reachable) {
+        targetMask |= (1u << t->index);
+    }
+    const int totalCount = std::popcount(targetMask);
+
+    int startNode = grid_.start;
+    if (resume) {
+        startNode = grid_.nearest(resume->position, 1.2, 1.0, 1.6);
+        if (startNode < 0) {
+            startNode = grid_.closest(resume->position);
+        }
+    }
+    const Vec3 resumeOrigin = resume ? resume->position : startPos_;
+
+    auto unitAim = [&](int node, const RouteTarget& target) -> Vec3 {
+        const double dx = target.head.x - grid_.x[node];
+        const double dy = target.head.y - (grid_.y[node] + eyeHeight_);
+        const double dz = target.head.z - grid_.z[node];
+        const double len = std::hypot(dx, dy, dz);
+        return len > 0.0 ? Vec3{dx / len, dy / len, dz / len} : Vec3{0.0, 0.0, -1.0};
+    };
+
+    auto angleDeg = [](Vec3 a, Vec3 b) -> double {
+        const double d = std::clamp(a.x * b.x + a.y * b.y + a.z * b.z, -1.0, 1.0);
+        return std::acos(d) * kRadToDeg;
+    };
+
+    struct GroupOrder {
+        std::vector<int> order;
+        double seconds = 0.0;
+        double penalty = 0.0;
+    };
+    auto orderGroup = [&](int node, std::span<const int> group,
+                          const std::optional<Vec3>& curAim) -> GroupOrder {
+        const int re = static_cast<int>(group.size());
+        std::vector<Vec3> dirs;
+        dirs.reserve(re);
+        for (const int idx : group) {
+            dirs.push_back(unitAim(node, targets_[idx]));
+        }
+        auto evalOrder = [&](std::span<const int> q) -> std::pair<double, double> {
+            double sec = 0.0;
+            double pen = kGroupBasePenalty * static_cast<double>(re - 1);
+            for (int k = 0; k < re; ++k) {
+                const double shot = k == 0
+                    ? kFirstKillSeconds
+                        + (curAim ? angleDeg(*curAim, dirs[q[0]]) / kFlickDegPerSec : 0.0)
+                    : kNextKillSeconds
+                        + angleDeg(dirs[q[k - 1]], dirs[q[k]]) / kFlickDegPerSec;
+                sec += shot;
+                pen += kGroupOrderPenalty * shot * static_cast<double>(re - k - 1);
+            }
+            return {sec, pen};
+        };
+
+        std::vector<int> bestSeq;
+        double bestSec = std::numeric_limits<double>::infinity();
+        double bestPen = 0.0;
+        if (re <= 5) {
+            std::vector<int> q(re);
+            for (int k = 0; k < re; ++k) {
+                q[k] = k;
+            }
+            auto search = [&](auto& self, int depth) -> void {
+                if (depth == re) {
+                    const auto [sec, pen] = evalOrder(q);
+                    if (sec + pen < bestSec + bestPen - 1e-12) {
+                        bestSec = sec;
+                        bestPen = pen;
+                        bestSeq = q;
+                    }
+                    return;
+                }
+                for (int k = depth; k < re; ++k) {
+                    std::swap(q[depth], q[k]);
+                    self(self, depth + 1);
+                    std::swap(q[depth], q[k]);
+                }
+            };
+            search(search, 0);
+        } else {
+            std::vector<int> rem(re);
+            for (int k = 0; k < re; ++k) {
+                rem[k] = k;
+            }
+            int first = 0;
+            if (curAim) {
+                for (int k = 1; k < re; ++k) {
+                    if (angleDeg(*curAim, dirs[k]) < angleDeg(*curAim, dirs[first])) {
+                        first = k;
+                    }
+                }
+            }
+            int cur = rem[first];
+            rem.erase(rem.begin() + first);
+            bestSeq.push_back(cur);
+            while (!rem.empty()) {
+                int bestNext = 0;
+                double bestAng = angleDeg(dirs[cur], dirs[rem[0]]);
+                for (int k = 1; k < static_cast<int>(rem.size()); ++k) {
+                    const double ang = angleDeg(dirs[cur], dirs[rem[k]]);
+                    if (ang < bestAng) {
+                        bestAng = ang;
+                        bestNext = k;
+                    }
+                }
+                cur = rem[bestNext];
+                rem.erase(rem.begin() + bestNext);
+                bestSeq.push_back(cur);
+            }
+            std::tie(bestSec, bestPen) = evalOrder(bestSeq);
+        }
+        std::vector<int> outOrder;
+        outOrder.reserve(re);
+        for (const int pos : bestSeq) {
+            outOrder.push_back(group[pos]);
+        }
+        return {std::move(outOrder), bestSec, bestPen};
+    };
+
+    struct BeamState {
+        std::uint32_t mask = 0u;
+        int node = -1;
+        double cost = 0.0;
+        double penalty = 0.0;
+        int parent = -1;
+        std::vector<int> kills;
+        int together = 0;
+        bool forced = false;
+        std::vector<int> path;
+        std::optional<Vec3> aim;
+    };
+
+    std::vector<BeamState> arena;
+    arena.push_back(BeamState{
+        0u, startNode, 0.0, 0.0, -1, {}, 0, false, {},
+        resume ? resume->aim : std::nullopt});
+
+    std::vector<std::unordered_map<std::uint64_t, int>> buckets(
+        static_cast<std::size_t>(totalCount + 1));
+    buckets[0][0] = 0;
+
+    int bestComplete = totalCount == 0 ? 0 : -1;
+    int bestPartial = 0;
+
+    auto expandBeamStep = [&](int stateIdx, const RouteTarget& target,
+                              std::uint32_t remMask) -> std::optional<BeamState> {
+        const BeamState& st = arena[stateIdx];
+        const ReverseField& field = target_field(target.index);
+        if (!std::isfinite(field.dist[st.node])) {
+            return std::nullopt;
+        }
+        int se = st.node;
+        double travel = 0.0;
+        std::vector<int> path;
+        std::uint32_t seenMask = visible_mask(se, remMask);
+        bool forced = false;
+        while (seenMask == 0u) {
+            if (field.dist[se] == 0.0) {
+                forced = true;
+                seenMask = (1u << target.index);
+                break;
+            }
+            const int nextNode = field.next[se];
+            if (nextNode < 0) {
+                return std::nullopt;
+            }
+            travel += field.dist[se] - field.dist[nextNode];
+            se = nextNode;
+            path.push_back(se);
+            seenMask = visible_mask(se, remMask);
+        }
+        std::vector<int> group;
+        for (std::uint32_t m = seenMask; m != 0u; m &= (m - 1u)) {
+            group.push_back(std::countr_zero(m));
+        }
+        const auto ord = orderGroup(se, group, path.empty() ? st.aim : std::nullopt);
+        const double stepPenalty = ord.penalty + (forced ? kHiddenPenalty : 0.0);
+        return BeamState{
+            st.mask | seenMask,
+            se,
+            st.cost + travel + ord.seconds + stepPenalty,
+            st.penalty + stepPenalty,
+            stateIdx,
+            std::move(ord.order),
+            static_cast<int>(group.size()),
+            forced,
+            std::move(path),
+            std::nullopt,
+        };
+    };
+
+    for (int level = 0; level < totalCount; ++level) {
+        std::vector<int> layerStates;
+        layerStates.reserve(buckets[level].size());
+        for (const auto& [key, idx] : buckets[level]) {
+            layerStates.push_back(idx);
+        }
+        buckets[level].clear();
+        std::stable_sort(layerStates.begin(), layerStates.end(),
+            [&](int a, int b) { return arena[a].cost < arena[b].cost; });
+        if (static_cast<int>(layerStates.size()) > beamWidth_) {
+            layerStates.resize(beamWidth_);
+        }
+        for (const int stIdx : layerStates) {
+            const int stPop = std::popcount(arena[stIdx].mask);
+            const int partialPop = std::popcount(arena[bestPartial].mask);
+            if (stPop > partialPop
+                || (stPop == partialPop && arena[stIdx].cost < arena[bestPartial].cost)) {
+                bestPartial = stIdx;
+            }
+            const std::uint32_t remMask = targetMask & ~arena[stIdx].mask;
+            for (const RouteTarget* target : reachable) {
+                if ((remMask & (1u << target->index)) == 0u) {
+                    continue;
+                }
+                auto nextState = expandBeamStep(stIdx, *target, remMask);
+                if (!nextState) {
+                    continue;
+                }
+                const int nextPop = std::popcount(nextState->mask & targetMask);
+                if (nextPop == totalCount) {
+                    if (bestComplete < 0 || nextState->cost < arena[bestComplete].cost) {
+                        bestComplete = static_cast<int>(arena.size());
+                        arena.push_back(std::move(*nextState));
+                    }
+                    continue;
+                }
+                const std::uint64_t key =
+                    (static_cast<std::uint64_t>(nextState->mask) << 20)
+                    | static_cast<std::uint64_t>(nextState->node);
+                auto& bucket = buckets[nextPop];
+                auto it = bucket.find(key);
+                if (it == bucket.end()) {
+                    bucket.emplace(key, static_cast<int>(arena.size()));
+                    arena.push_back(std::move(*nextState));
+                } else if (nextState->cost < arena[it->second].cost) {
+                    it->second = static_cast<int>(arena.size());
+                    arena.push_back(std::move(*nextState));
+                }
+            }
+        }
+    }
+
+    const int winnerIdx = bestComplete >= 0 ? bestComplete : bestPartial;
+    std::vector<int> chain;
+    for (int cur = winnerIdx; cur >= 0 && arena[cur].parent >= 0; cur = arena[cur].parent) {
+        chain.push_back(cur);
+    }
+    std::reverse(chain.begin(), chain.end());
+
+    auto nodePos = [&](int node) -> Vec3 {
+        return {grid_.x[node], grid_.y[node], grid_.z[node]};
+    };
+
+    RoutePlan plan;
+    plan.route.push_back(resumeOrigin);
+    if (startNode >= 0) {
+        plan.route.push_back(nodePos(startNode));
+    }
+    double prevCost = 0.0;
+    double prevPenalty = 0.0;
+    for (const int stIdx : chain) {
+        const BeamState& st = arena[stIdx];
+        for (const int pNode : st.path) {
+            plan.route.push_back(nodePos(pNode));
+        }
+        const Vec3 fromPos = nodePos(st.node);
+        for (const int targetIdx : st.kills) {
+            const RouteTarget& target = targets_[targetIdx];
+            const int orderNum = static_cast<int>(plan.steps.size()) + 1;
+            plan.steps.push_back({
+                target.spawnerId, orderNum, fromPos, target.head, st.together, st.forced, false});
+            plan.numbers[target.spawnerId] = orderNum;
+        }
+        plan.seconds += st.cost - prevCost - (st.penalty - prevPenalty);
+        prevCost = st.cost;
+        prevPenalty = st.penalty;
+    }
+    plan.penalty = arena[winnerIdx].penalty;
+
+    const Vec3 endPos = plan.route.back();
+    std::vector<const RouteTarget*> leftover;
+    for (const RouteTarget* t : activeAll) {
+        if (!plan.numbers.contains(t->spawnerId)) {
+            leftover.push_back(t);
+        }
+    }
+    std::sort(leftover.begin(), leftover.end(), [&](const RouteTarget* a, const RouteTarget* b) {
+        const double da = std::hypot(a->feet.x - endPos.x, a->feet.z - endPos.z);
+        const double db = std::hypot(b->feet.x - endPos.x, b->feet.z - endPos.z);
+        return da < db || (da == db && a->index < b->index);
+    });
+    for (const RouteTarget* t : leftover) {
+        const int orderNum = static_cast<int>(plan.steps.size()) + 1;
+        plan.steps.push_back({t->spawnerId, orderNum, endPos, t->head, 1, false, true});
+        plan.numbers[t->spawnerId] = orderNum;
+    }
+    return plan;
 }
 
 } // namespace av::sim
