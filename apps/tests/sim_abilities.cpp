@@ -82,6 +82,12 @@ TEST_CASE("Cloudburst commits, bends while held, and expires its zone")
     CHECK(cloudburst_scale(rules, 0) == doctest::Approx(0));
     CHECK(cloudburst_scale(rules, rules.expandTicks) == doctest::Approx(1));
     CHECK(cloudburst_scale(rules, rules.lifeTicks) == doctest::Approx(0));
+    const auto born = curved.zones[0].bornTick;
+    REQUIRE(born >= 0);
+    step_cloudburst(curved, rules, true, born + rules.lifeTicks - 1, false, false, {}, {}, 0, world);
+    CHECK(curved.zones[0].bornTick == born);
+    step_cloudburst(curved, rules, true, born + rules.lifeTicks, false, false, {}, {}, 0, world);
+    CHECK(curved.zones[0].bornTick == -1);
 }
 
 TEST_CASE("Cloudburst forms a zone against collision")
