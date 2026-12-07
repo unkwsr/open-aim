@@ -2,10 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace av::melee {
+
+enum class NaruForm : std::uint8_t { katana, kunai };
+
+// port: app/site/next/js/OkAdunfX.js:948 (/^naru-kami/ match) @91eb5be
+[[nodiscard]] inline bool is_naru_kami(std::string_view id) noexcept
+{
+    return id.starts_with("naru-kami");
+}
 
 // port: app/site/next/js/DXHU7cEs.js:5 (Nt, melee motion pack selection) @91eb5be
 // The base knife and every melee skin with authored first-person motion loads a montage
@@ -21,13 +30,16 @@ namespace av::melee {
     if (id.starts_with("vct-2026-sigil-")) {
         return "vct-2026-sigil.motions";
     }
+    if (id.starts_with("vct-2025-karambit-")) return "vct-2025-karambit.motions";
+    if (id.starts_with("prime-kunai")) return "prime-kunai.motions";
+    if (id.starts_with("naru-kami")) return "naru-kami.motions";
     if (id == "champions-2021-karambit" || id == "champions-2021-karambit-mvp") {
         return "champions-2021-karambit.motions";
     }
     if (id.starts_with("champions-2024-blade")) {
         return "champions-2024-blade.motions";
     }
-    if (id.starts_with("kuronami")) {
+    if (id == "kuronami" || id == "kuronami-jettview") {
         return "kuronami.motions";
     }
     if (id.starts_with("soulstrife")) {
@@ -48,15 +60,16 @@ namespace av::melee {
     return {};
 }
 
-enum class Montage { attack, heavy, inspect };
-
-// port: app/site/next/js/DXHU7cEs.js:5 (bp, montage pick) @91eb5be
-[[nodiscard]] inline Montage select_montage(bool inspect, bool heavy) noexcept
+// port: OkAdunfX.js:948 and BiMsX6Xn.js:19 @91eb5be
+[[nodiscard]] inline unsigned swing_count(std::string_view id, bool naru_kunai = false) noexcept
 {
-    if (inspect) {
-        return Montage::inspect;
-    }
-    return heavy ? Montage::heavy : Montage::attack;
+    if (id == "xenohunter-knife") return 7;
+    if (id.starts_with("vct-2026-sigil-")) return 5;
+    if (id.starts_with("naru-kami")) return naru_kunai ? 3 : 4;
+    if (id.starts_with("vct-2025-karambit-") || id.starts_with("prime-kunai") ||
+        id == "silkleaf-fan" || id == "damascus-karambit" ||
+        id == "champions-2021-karambit-mvp") return 4;
+    return 3;
 }
 
 // Port: app/site/next/js/DXHU7cEs.js:5 (bq, montage weight) @91eb5be

@@ -3,6 +3,7 @@
 
 #include "av/assets/image.hpp"
 #include "av/assets/map_visual.hpp"
+#include "av/core/log.hpp"
 #include "agents/ground_shadows.hpp"
 #include "map_data.hpp"
 #include "map_pvs.hpp"
@@ -738,9 +739,15 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         layers = {upload_material(dev, *grass, true), upload_material(dev, *grass_normal, false)};
     }
     if (!sky.path.empty()) {
-        const auto texture = assets::decode_image(assets::read_asset_bytes(sky.path),
-            sky.path.filename().string(), assets::ImageUsage::color);
-        sky_texture = upload(dev, texture, true);
+        std::optional<assets::Texture> texture;
+        try {
+            texture = assets::decode_image(assets::read_asset_bytes(sky.path),
+                sky.path.filename().string(), assets::ImageUsage::color);
+        } catch (const std::exception&) {
+            // port: app/site/local/sky-background.mjs:30-34 @91eb5be.
+            log(LogLevel::warning, "Sky image could not load; using the original sky.");
+        }
+        if (texture) sky_texture = upload(dev, *texture, true);
     }
     std::map<std::pair<unsigned, int>, unsigned> lookup;
     std::map<std::pair<unsigned, int>, unsigned> visual_lookup;

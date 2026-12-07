@@ -181,6 +181,7 @@ WeaponState equip_weapon(const WeaponDefinition& weapon)
 {
     WeaponState state;
     state.magazine = weapon.magazineSize;
+    state.naru.was_melee = weapon.id == "melee";
     if (weapon.model) {
         state.hip = initial_spray(weapon.model->hip);
         if (weapon.model->zoom) {
@@ -240,8 +241,71 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
 {
     ++state.tick;
     if (!weapon.canFire) {
+        // port: OkAdunfX.js:948 and BiMsX6Xn.js:19 @91eb5be
+        auto& melee = state.melee;
+        auto& naru = state.naru;
+        if (weapon.id == "melee" && !naru.was_melee) {
+            naru.form = av::melee::NaruForm::katana;
+            naru.committed_tick = -1;
+        }
+        naru.was_melee = weapon.id == "melee";
+        constexpr auto light = tick_rate / 2;
+        constexpr auto heavy = tick_rate;
+        constexpr auto window = tick_rate / 4;
+        if (weapon.id == "melee" && !input.blocked && state.tick >= state.equipReadyTick &&
+            state.tick - melee.light_tick >= light && state.tick - melee.heavy_tick >= heavy) {
+            const unsigned swings = input.naruKami
+                ? av::melee::swing_count("naru-kami", naru.form == av::melee::NaruForm::kunai)
+                : std::max(1u, input.meleeSwingCount);
+            if (input.alternate) {
+                melee.tick = melee.heavy_tick = state.tick;
+                melee.heavy = true;
+                melee.inspect = false;
+                melee.transform = false;
+                melee.form = naru.form;
+            } else if (input.fire) {
+                melee.combo = melee.light_tick > melee.heavy_tick &&
+                    state.tick - melee.light_tick <= light + window
+                    ? (melee.combo + 1) % swings : 0;
+                melee.tick = melee.light_tick = state.tick;
+                melee.heavy = false;
+                melee.inspect = false;
+                melee.transform = false;
+                melee.form = naru.form;
+            } else if (input.inspect && !(input.kuronamiMelee && melee.inspect)) {
+                melee.tick = state.tick;
+                melee.heavy = false;
+                melee.inspect = true;
+                melee.transform = false;
+                melee.form = naru.form;
+            }
+        }
+        // port: app/site/next/js/OkAdunfX.js:948 (/^naru-kami/ block) @91eb5be
+        if (input.naruKami && weapon.id == "melee" && melee.inspect && !melee.transform &&
+            naru.committed_tick != melee.tick && input.inspectHeld) {
+            constexpr double katana_hold_seconds = 1.65;
+            constexpr double kunai_hold_seconds = 1.03;
+            const double hold = naru.form == av::melee::NaruForm::kunai
+                ? kunai_hold_seconds : katana_hold_seconds;
+            const double now = static_cast<double>(state.tick) * tick_seconds;
+            const double inspect_at = static_cast<double>(melee.tick) * tick_seconds;
+            if (now - inspect_at >= hold) {
+                naru.committed_tick = melee.tick;
+                const auto from = naru.form;
+                const auto to = from == av::melee::NaruForm::kunai
+                    ? av::melee::NaruForm::katana : av::melee::NaruForm::kunai;
+                melee.tick = state.tick;
+                melee.heavy = false;
+                melee.inspect = true;
+                melee.transform = true;
+                melee.from = from;
+                melee.form = to;
+                naru.form = to;
+            }
+        }
         return {};
     }
+    state.naru.was_melee = false;
     const auto& model = *weapon.model;
     // port: app/site/next/js/CnrSARj_.js (equipTick) and aim-viewmodel equip readySeconds @f74986c
     // The draw clip drives the pose only; firing waits for readySeconds after a switch.

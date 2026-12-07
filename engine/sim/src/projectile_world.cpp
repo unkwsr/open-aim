@@ -67,7 +67,8 @@ std::optional<SurfaceCrossing> intersect_triangle(Vec3 origin, Vec3 direction, d
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42145-42215, 7210-7235) @f74986c
 void append_collision_set(std::vector<ProjectileTriangle>& output, const json& map,
-                          const json& set, std::span<const ShotSurface> surfaces)
+                          const json& set, std::span<const ShotSurface> surfaces,
+                          bool isVolume = false)
 {
     const auto indices = set.at("prim").get<std::vector<std::size_t>>();
     const auto matrices = set.at("m").get<std::vector<double>>();
@@ -103,7 +104,7 @@ void append_collision_set(std::vector<ProjectileTriangle>& output, const json& m
                         row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]);
                 }
             }
-            output.push_back({triangle, surface});
+            output.push_back({triangle, surface, isVolume});
         }
     }
     if (output.size() - begin != set.at("tris").get<std::size_t>()) {
@@ -168,7 +169,7 @@ ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42340-42369),
 // CnrSARj_.js (beautified 553-577) @f74986c
 ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
-                                         std::span<const Triangle> blocks)
+                                          std::span<const Triangle> blocks)
 {
     const auto map = read_json(path);
     if (map.at("space") != "studio-m") {
@@ -182,19 +183,37 @@ ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
     const auto stem = path.parent_path() / filename.substr(0, filename.size() - suffix.size());
     auto artPath = stem;
     artPath += ".glb";
+    std::optional<TerrainArt> art;
+    if (std::filesystem::exists(artPath)) {
+        art = load_terrain_art(path, map);
+    }
+    return load_map(path, map, blocks, art ? &*art : nullptr);
+}
+
+ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path, const json& map,
+                                          std::span<const Triangle> blocks, const TerrainArt* art)
+{
+    if (map.at("space") != "studio-m") {
+        throw std::runtime_error("Unsupported projectile collision space in " + path.string());
+    }
+    constexpr std::string_view suffix = ".collision.json";
+    const auto filename = path.filename().string();
+    if (!filename.ends_with(suffix)) {
+        throw std::invalid_argument("Expected a .collision.json projectile sidecar");
+    }
+    const auto stem = path.parent_path() / filename.substr(0, filename.size() - suffix.size());
     auto surfacePath = stem;
     surfacePath += ".surfaces.json";
     std::vector<ProjectileTriangle> geometry;
     for (const auto& block : blocks) {
         geometry.push_back({block, ShotSurface::impenetrable});
     }
-    if (std::filesystem::exists(artPath)) {
-        const auto art = load_terrain_art(path, map);
-        geometry.reserve(geometry.size() + art.triangles.size());
-        for (std::size_t i = 0; i < art.triangles.size(); ++i) {
-            const auto surface = art.surfaces.empty() ? ShotSurface::concrete
-                : static_cast<ShotSurface>(art.surfaces[i]);
-            geometry.push_back({art.triangles[i], surface});
+    if (art) {
+        geometry.reserve(geometry.size() + art->triangles.size());
+        for (std::size_t i = 0; i < art->triangles.size(); ++i) {
+            const auto surface = art->surfaces.empty() ? ShotSurface::concrete
+                : static_cast<ShotSurface>(art->surfaces[i]);
+            geometry.push_back({art->triangles[i], surface});
         }
     } else {
         for (const auto& set : map.value("walkSets", std::vector<std::string>{"pawn", "greybox"})) {
@@ -206,7 +225,7 @@ ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
     if (const auto& sets = map.at("sets"); sets.contains("projectile")) {
         const auto& projectile = sets.at("projectile");
         const auto surfaces = volume_surfaces(surfacePath, map, projectile);
-        append_collision_set(geometry, map, projectile, surfaces);
+        append_collision_set(geometry, map, projectile, surfaces, true);
     }
     return ProjectileWorld(geometry);
 }
@@ -283,6 +302,87 @@ std::vector<SurfaceCrossing> ProjectileWorld::crossings(Vec3 origin, Vec3 direct
         return a.distance < b.distance || (a.distance == b.distance && a.triangle < b.triangle);
     });
     return result;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js:48 (Al with sightSkip) and OkAdunfX.js:841 at 91eb5be.
+std::optional<ProjectileHit> ProjectileWorld::raycast_solid(
+    Vec3 origin, Vec3 direction, double limit) const
+{
+    if (nodes_.empty() || limit <= 0.0) {
+        return std::nullopt;
+    }
+    std::array<std::uint32_t, 128> pending{};
+    std::size_t size = 0;
+    pending[size++] = 0;
+    double bestLimit = limit;
+    std::optional<ProjectileHit> best;
+    while (size > 0) {
+        const auto index = pending[--size];
+        const auto& node = nodes_[index];
+        if (!intersects_bounds(origin, direction, node.low, node.high, bestLimit)) {
+            continue;
+        }
+        if (node.right != 0) {
+            if (size + 2 > pending.size()) {
+                throw std::runtime_error("Projectile BVH traversal stack overflow");
+            }
+            pending[size++] = index + 1;
+            pending[size++] = node.right;
+        } else {
+            for (auto i = node.first; i < node.last; ++i) {
+                const auto id = order_[i];
+                const auto& tri = triangles_[id];
+                if (tri.isVolume) {
+                    continue;
+                }
+                if (auto hit = intersect_triangle(origin, direction, bestLimit, tri, id)) {
+                    bestLimit = hit->distance;
+                    best = ProjectileHit{hit->distance, hit->normal};
+                }
+            }
+        }
+    }
+    return best;
+}
+
+// port: app/site/next/js/OkAdunfX.js:39 (Fs, offset 7732) at 91eb5be
+bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
+{
+    const Vec3 delta = to - from;
+    const double length = std::sqrt(collision_math::square_length(delta));
+    const double limit = length - margin;
+    if (limit <= 0.0 || nodes_.empty()) {
+        return true;
+    }
+    const Vec3 direction = delta / length;
+    std::array<std::uint32_t, 128> pending{};
+    std::size_t size = 0;
+    pending[size++] = 0;
+    while (size > 0) {
+        const auto index = pending[--size];
+        const auto& node = nodes_[index];
+        if (!intersects_bounds(from, direction, node.low, node.high, limit)) {
+            continue;
+        }
+        if (node.right != 0) {
+            if (size + 2 > pending.size()) {
+                throw std::runtime_error("Projectile BVH traversal stack overflow");
+            }
+            pending[size++] = index + 1;
+            pending[size++] = node.right;
+        } else {
+            for (auto i = node.first; i < node.last; ++i) {
+                const auto& tri = triangles_[order_[i]];
+                if (tri.isVolume) {
+                    continue;
+                }
+                if (intersect_triangle(from, direction, limit, tri, order_[i])) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
 }
 
 }

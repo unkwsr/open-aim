@@ -295,6 +295,7 @@ PlayerScreens::PlayerScreens(Menus& menus, const av::D3D11Renderer& renderer)
       i18n_(I18nCatalog::load(data_, menus.ui_prefs_.language)),
       catalog_(CollectionCatalog::load(data_))
 {
+    register_creator_detail_element();
 }
 
 void PlayerScreens::reload_locale()
@@ -769,6 +770,10 @@ void PlayerScreens::update_duel_panel()
 
 void PlayerScreens::update_content()
 {
+    if (document_) {
+        document_->SetClass("es-ui-performance",
+                            menus_.settings_.interface_mode == InterfaceMode::performance);
+    }
     if (i18n_.code() != menus_.ui_prefs_.language) {
         i18n_ = I18nCatalog::load(data_, menus_.ui_prefs_.language);
     }
@@ -944,10 +949,30 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     }
     auto& context = ui_.context();
     if (!document_ || screen != screen_) {
+        creator_fly_keys_ = 0;
+        creator_fly_last_ = {};
+        creator_camera_drag_ = -1;
         if (document_) {
             document_->Close();
         }
         screen_ = screen;
+        if (screen == Screen::results && Menus::lobby_capture_view() == "playlist-result") {
+            if (!lobby_state_loaded_) {
+                lobby_load_state();
+            }
+            playlist_running_ = true;
+            playlist_auto_ = true;
+            playlist_recorded_ = false;
+            playlist_card_hidden_ = false;
+            if (!playlists_.empty() && !playlists_.front().items.empty()) {
+                playlist_queue_ = playlists_.front().items;
+            } else {
+                playlist_queue_ = {{"36afa3da2e3134c5", 2}, {"becafa3cd2560b03", 1}};
+            }
+            playlist_scores_.assign(playlist_queue_.size(), {});
+            playlist_index_ = 0;
+            playlist_round_ = 0;
+        }
         document_ = context.LoadDocument(document_name(screen));
         if (!document_) {
             throw std::runtime_error("Could not load AimVal's RmlUi screen");
@@ -962,9 +987,16 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->AddEventListener("dragstart", this);
             document_->AddEventListener("drag", this);
             document_->AddEventListener("dragend", this);
+            document_->AddEventListener("mousedown", this);
+            document_->AddEventListener("mouseup", this);
+            document_->AddEventListener("mousemove", this);
+            document_->AddEventListener("mousescroll", this);
+            document_->AddEventListener("keyup", this);
         }
         if (screen == Screen::drills) {
             document_->AddEventListener("mouseover", this);
+            document_->AddEventListener("dragstart", this);
+            document_->AddEventListener("dragend", this);
         }
         if (screen == Screen::duel_lobby) {
             if (auto* name = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"))) {
@@ -972,6 +1004,8 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             }
         }
         document_->Show();
+        document_->SetClass("es-ui-performance",
+                            menus_.settings_.interface_mode == InterfaceMode::performance);
         if (screen == Screen::agent_picker) {
             agent_focus_ = 0;
             for (size_t i = 0; i < catalog_.agents.size(); ++i) {
@@ -1009,6 +1043,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     if (!creator_hunter_dragging_ && std::exchange(update_, false)) {
         update_content();
     }
+    if (screen == Screen::results && playlist_running_ && !playlist_paused_) update_playlist_results();
     if (screen == Screen::drills && std::exchange(update_duel_panel_, false)) update_duel_panel();
     if (error_ != menus_.error_) {
         error_ = menus_.error_;
@@ -1018,6 +1053,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         if (screen == Screen::pause || screen == Screen::agent_picker) {
             action_ = MenuAction::resume;
         } else if (screen == Screen::results) {
+            if (!playlist_paused_) playlist_running_ = false;
             action_ = MenuAction::leave;
         } else if (screen == Screen::duel_summary) {
             menus_.close_duel_summary();
@@ -1066,7 +1102,10 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     auto* target = renderer.target();
     renderer.context()->OMSetRenderTargets(1, &target, nullptr);
     if (screen == Screen::creator) {
+        layout_creator_map();
         position_creator_hunter_line();
+        draw_creator_detailed(renderer);
+        renderer.context()->OMSetRenderTargets(1, &target, nullptr);
     }
     ui_.render(int(renderer.width()), int(renderer.height()));
     return std::exchange(action_, MenuAction::none);
@@ -1074,8 +1113,13 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
 
 void PlayerScreens::ProcessEvent(Rml::Event& event)
 {
+    if (screen_ == Screen::creator && handle_creator_detailed_event(event)) return;
+    if (event.GetId() == Rml::EventId::Keyup) return;
+    if (event.GetId() == Rml::EventId::Mousedown || event.GetId() == Rml::EventId::Mouseup ||
+        event.GetId() == Rml::EventId::Mousemove || event.GetId() == Rml::EventId::Mousescroll) return;
     if (event.GetId() == Rml::EventId::Dragstart || event.GetId() == Rml::EventId::Drag
         || event.GetId() == Rml::EventId::Dragend) {
+        if (screen_ == Screen::drills) { handle_playlist_drag(event); return; }
         handle_creator_hunter_drag(event);
         return;
     }
@@ -1135,6 +1179,7 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
         if (!target || target->GetTagName() != "input") {
             return;
         }
+        if (target->GetId() == "playlist-import") return;
         for (auto* el = ui_.context().GetHoverElement(); el; el = el->GetParentNode()) {
             if (el->GetAttribute<Rml::String>("action", {}) == "num-cancel") {
                 return;
@@ -1172,6 +1217,21 @@ void PlayerScreens::handle_keydown(Rml::Event& event)
     const auto key = static_cast<Rml::Input::KeyIdentifier>(
         event.GetParameter("key_identifier", 0));
     auto* target = event.GetTargetElement();
+    if (screen_ == Screen::results && playlist_running_ && !playlist_paused_) {
+        if (key == Rml::Input::KI_SPACE || key == Rml::Input::KI_RETURN) {
+            advance_playlist();
+            event.StopPropagation();
+            return;
+        }
+        if (key == Rml::Input::KI_R) {
+            if (!playlist_scores_[playlist_index_].empty()) playlist_scores_[playlist_index_].pop_back();
+            playlist_recorded_ = false;
+            playlist_card_hidden_ = false;
+            action_ = MenuAction::start;
+            event.StopPropagation();
+            return;
+        }
+    }
     if (handle_lobby_keydown(event)) {
         return;
     }
@@ -1230,6 +1290,31 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 {
     const auto action = element->GetAttribute<Rml::String>("action", {});
     const int index = element->GetAttribute<int>("index", -1);
+    if (screen_ == Screen::pause && action == "leave" && playlist_running_) {
+        playlist_paused_ = true;
+        lobby_picks_.map = "Playlists";
+        playlist_selected_ = playlist_run_id_;
+    }
+    if (screen_ == Screen::results && playlist_running_ && !playlist_paused_) {
+        if (action == "pl-next") { advance_playlist(); return; }
+        if (action == "leave") { advance_playlist(); return; }
+        if (action == "pl-hide") {
+            playlist_card_hidden_ = true;
+            document_->GetElementById("playlist-result")->SetClass("hidden", true);
+            return;
+        }
+        if (action == "pl-stop") {
+            playlist_running_ = false;
+            playlist_card_hidden_ = false;
+            document_->GetElementById("playlist-result")->SetClass("hidden", true);
+            return;
+        }
+        if (action == "retry") {
+            if (!playlist_scores_[playlist_index_].empty()) playlist_scores_[playlist_index_].pop_back();
+            playlist_recorded_ = false;
+            playlist_card_hidden_ = false;
+        }
+    }
     if (handle_lobby_action(action, element)) {
         update_ = true;
         return;
@@ -1418,6 +1503,7 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 
 bool PlayerScreens::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
+    if (msg == WM_KILLFOCUS) creator_fly_keys_ = 0;
     if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay)) {
         return false;
     }

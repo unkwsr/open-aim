@@ -65,12 +65,13 @@ void read_angle_aids(const json& doc, AngleAidSettings& aids)
     read(doc, "killOrder", aids.kill_order);
     read(doc, "aimLine", aids.height_tick);
     read(doc, "headLines", aids.wall_lines);
+    read(doc, "nextBotXray", aids.next_bot_xray);
 }
 
 json write_angle_aids(const AngleAidSettings& aids)
 {
     return {{"killOrder", aids.kill_order}, {"aimLine", aids.height_tick},
-            {"headLines", aids.wall_lines}};
+            {"headLines", aids.wall_lines}, {"nextBotXray", aids.next_bot_xray}};
 }
 
 json write_tracer_look(const TracerLook& look, bool shooter)
@@ -149,6 +150,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
+    read(doc, "scope_zoom_key_only", value.scope_zoom_key_only);
     read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
@@ -172,7 +174,12 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         value.headshot_effect = parse_headshot_effect(it->get_ref<const std::string&>());
     }
     read(doc, "valorant_lighting", value.valorant_lighting);
-    read(doc, "skybox", value.skybox);
+    // port: app/video-settings.js:101-105 @91eb5be; retain old Skybox choices once.
+    if (const auto it = doc.find(sky_background_key); it != doc.end()) {
+        if (it->is_string()) value.skybox = it->get_ref<const std::string&>() != "original";
+    } else {
+        read(doc, "skybox", value.skybox);
+    }
     if (const auto viewmodel = doc.find("viewmodel");
         viewmodel != doc.end() && viewmodel->is_object()) {
         read(*viewmodel, "kayo_arms", value.kayo_arms);
@@ -210,6 +217,39 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         read(*video, "map_culling", value.map_culling);
         read(*video, "bot_ragdoll", value.bot_ragdoll);
         read(*video, "sun_shadows", value.sun_shadows);
+        read(*video, "smooth_aim", value.smooth_aim);
+        std::string ui_mode;
+        read(*video, "interface_mode", ui_mode);
+        if (ui_mode == "performance" || ui_mode == "enhanced") {
+            value.interface_mode = parse_interface_mode(ui_mode);
+        }
+        std::string preset;
+        read(*video, "graphics_preset", preset);
+        if (const auto parsed = parse_graphics_preset(preset)) {
+            value.graphics_preset = *parsed;
+        }
+        if (const auto prev = video->find("compat_prev"); prev != video->end() && prev->is_object()) {
+            CompatPrevious cp;
+            read(*prev, "map_culling", cp.map_culling);
+            std::string prev_ui;
+            read(*prev, "interface_mode", prev_ui);
+            if (prev_ui == "performance" || prev_ui == "enhanced") {
+                cp.interface_mode = parse_interface_mode(prev_ui);
+            }
+            read_range(*prev, "anti_aliasing", cp.anti_aliasing, 0, 3);
+            read(*prev, "few_map_lamps", cp.few_map_lamps);
+            value.compat_prev = cp;
+        }
+        double render_scale = value.render_scale;
+        read_range(*video, "render_scale", render_scale, .25, 2.);
+        value.render_scale = valid_render_scale(render_scale) ? render_scale : render_scale_default;
+        std::string counter;
+        read(*video, "performance_counter", counter);
+        if (const auto choice = std::ranges::find(performance_counter_names, counter);
+            choice != performance_counter_names.end()) {
+            value.performance_counter = static_cast<int>(choice - performance_counter_names.begin());
+        }
+        value.performance_counter = std::clamp(value.performance_counter, 0, 2);
     }
     // An old Potato save becomes the separate choices once, as upstream
     // video-settings.js:40-43 migrates aim-potato-v1.
@@ -228,6 +268,8 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         value.few_map_lamps = split.few_map_lamps;
         value.map_culling = split.map_culling;
         value.sun_shadows = split.sun_shadows;
+        value.anti_aliasing = 0;
+        value.interface_mode = InterfaceMode::performance;
     }
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
@@ -253,6 +295,33 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
     json tracer_skins_json = json::object();
     for (std::size_t i = 0; i < value.tracers.skins.size(); ++i)
         tracer_skins_json[tracer_skins[i].id] = write_tracer_look(value.tracers.skins[i], false);
+    json video_json{
+        {"shadow_cascades", value.shadow_cascades},
+        {"ssao", value.ssao},
+        {"map_vfx", value.map_vfx},
+        {"map_vfx_density", value.map_vfx_density},
+        {"map_lamps", value.few_map_lamps ? "few" : "all"},
+        {"map_textures", value.flat_map_textures ? "flat" : "normal"},
+        {"map_culling", value.map_culling},
+        {"bot_ragdoll", value.bot_ragdoll},
+        {"sun_shadows", value.sun_shadows},
+        {"smooth_aim", value.smooth_aim},
+        {"render_scale", value.render_scale},
+        {"performance_counter", performance_counter_names[
+            static_cast<std::size_t>(std::clamp(value.performance_counter, 0, 2))]},
+        {"interface_mode", interface_mode_name(value.interface_mode)},
+        {"graphics_preset", graphics_preset_name(effective_graphics_preset(value))},
+        {"agent_shadows", shadow_mode < agent_shadow_names.size()
+            ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}
+    };
+    if (value.compat_prev) {
+        video_json["compat_prev"] = {
+            {"map_culling", value.compat_prev->map_culling},
+            {"interface_mode", interface_mode_name(value.compat_prev->interface_mode)},
+            {"anti_aliasing", value.compat_prev->anti_aliasing},
+            {"few_map_lamps", value.compat_prev->few_map_lamps},
+        };
+    }
     const json doc{
         {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
@@ -267,18 +336,11 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},
-        {"skybox", value.skybox},
+        {std::string(sky_background_key), value.skybox ? "autumn" : "original"},
         {"viewmodel", {{"kayo_arms", value.kayo_arms}}},
-        {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
-                   {"map_vfx", value.map_vfx}, {"map_vfx_density", value.map_vfx_density},
-                   {"map_lamps", value.few_map_lamps ? "few" : "all"},
-                   {"map_textures", value.flat_map_textures ? "flat" : "normal"},
-                   {"map_culling", value.map_culling},
-                   {"bot_ragdoll", value.bot_ragdoll},
-                   {"sun_shadows", value.sun_shadows},
-                   {"agent_shadows", shadow_mode < agent_shadow_names.size()
-                       ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
+        {"video", std::move(video_json)},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
+        {"scope_zoom_key_only", value.scope_zoom_key_only},
         {"crouch_toggle", value.crouch_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},

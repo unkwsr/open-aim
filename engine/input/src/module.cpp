@@ -1,5 +1,7 @@
 #include "av/input/raw_input.hpp"
 
+#include "av/core/clock.hpp"
+
 #include <commctrl.h>
 #include <algorithm>
 #include <cstring>
@@ -130,7 +132,7 @@ const InputSample& RawInput::drain(bool capture)
             input_error("GetRawInputBuffer");
         }
         if (count == 0) {
-            return sample_;
+            break;
         }
         if (captured_) {
             LARGE_INTEGER now{};
@@ -138,6 +140,29 @@ const InputSample& RawInput::drain(bool capture)
             consume(buffer_, count, now.QuadPart);
         }
     }
+    if (retimer_.enabled()) {
+        if (!captured_) {
+            // Menus use the cursor; pending smooth-aim movement is dropped.
+            retimer_.clear();
+        } else {
+            // A mouse press flushes pending movement so a shot uses the latest
+            // aim (upstream drains with 'flush' on mousedown).
+            bool mouse_press = false;
+            for (const auto& edge : sample_.edges) {
+                if (edge.down && edge.key >= VK_LBUTTON && edge.key <= VK_XBUTTON2) {
+                    mouse_press = true;
+                    break;
+                }
+            }
+            const double now_ms = static_cast<double>(monotonic_ns()) / 1'000'000.0;
+            retimer_.feed(sample_.dx, sample_.dy, now_ms);
+            const MouseRetimer::Delta delta =
+                retimer_.take(now_ms - MouseRetimer::delay_ms, mouse_press);
+            sample_.dx = delta.dx;
+            sample_.dy = delta.dy;
+        }
+    }
+    return sample_;
 }
 
 void RawInput::begin_sample()

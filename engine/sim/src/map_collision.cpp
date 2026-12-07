@@ -141,6 +141,19 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
     if (doc.at("space") != "studio-m") {
         throw std::runtime_error("Unsupported map collision space in " + file.string());
     }
+    std::optional<TerrainArt> art;
+    if (withArt) {
+        art = load_terrain_art(file, doc);
+    }
+    return load(file, doc, blocks, art ? &*art : nullptr);
+}
+
+CollisionWorld CollisionWorld::load(const std::filesystem::path& file, const json& doc,
+                                    std::span<const Triangle> blocks, const TerrainArt* art)
+{
+    if (doc.at("space") != "studio-m") {
+        throw std::runtime_error("Unsupported map collision space in " + file.string());
+    }
     CollisionWorld world(blocks);
     std::vector<Triangle> terrain;
     for (const auto& set : doc.value("walkSets", std::vector<std::string>{"pawn"})) {
@@ -148,12 +161,41 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
             terrain.insert(terrain.end(), triangles.begin(), triangles.end());
         });
     }
-    if (withArt) {
+    if (art) {
         const double clearance = std::max(0.2, doc.value("slopeClearanceUp", 0.35));
         const double margin = std::max(0.0, doc.value("slopeEdgeMargin", 0.1));
-        auto art = load_terrain_art(file, doc);
-        terrain = filter_terrain_art(terrain, std::move(art.triangles), art.surfaces,
+        terrain = filter_terrain_art(terrain, art->triangles, art->surfaces,
                                      clearance, margin);
+    }
+    auto ropePath = file;
+    constexpr std::string_view suffix = ".collision.json";
+    const auto name = file.filename().string();
+    if (name.ends_with(suffix)) {
+        ropePath = file.parent_path()
+            / (name.substr(0, name.size() - suffix.size()) + ".ropes.json");
+    }
+    if (std::filesystem::exists(ropePath)) {
+        const auto ropeDoc = read_json(ropePath);
+        if (ropeDoc.contains("ropes") && ropeDoc["ropes"].is_array()) {
+            for (const auto& entry : ropeDoc["ropes"]) {
+                if (!entry.contains("points") || !entry["points"].is_array()) {
+                    continue;
+                }
+                MapRope rope;
+                for (const auto& pt : entry["points"]) {
+                    if (pt.is_array() && pt.size() >= 3) {
+                        rope.points.push_back(
+                            {pt[0].get<double>(), pt[1].get<double>(), pt[2].get<double>()});
+                    }
+                }
+                if (entry.contains("tuning") && entry["tuning"].is_object()) {
+                    rope.runSpeed = entry["tuning"].value("runSpeed", 675.0);
+                }
+                if (rope.points.size() >= 2) {
+                    world.ropes_.push_back(std::move(rope));
+                }
+            }
+        }
     }
     world.terrain_ = Tree(std::move(terrain));
 

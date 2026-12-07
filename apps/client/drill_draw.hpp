@@ -14,6 +14,12 @@
 
 namespace aimval {
 
+struct CloudburstVisual {
+    av::sim::Vec3 position{};
+    double radius = 0, age = 0, telegraph = 0;
+    bool ball = false;
+};
+
 [[nodiscard]] av::sim::Vec3 tracer_world_start(
     const av::MapCamera& camera, float viewmodel_fov_degrees,
     const std::array<float, 3>& muzzle_view, const av::sim::Vec3& end);
@@ -27,6 +33,7 @@ public:
         agents_.reset();
         agents_.set_map(map);
         resolved_tracers_.clear();
+        cloud_trail_.clear();
         clear_blood_emitters();
     }
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
@@ -47,7 +54,8 @@ public:
               bool map_shadows_bound = false,
               std::span<const DrillBloodImpact> blood_impacts = {},
               std::uint64_t effects_epoch = 0,
-              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0);
+              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
+              std::span<const CloudburstVisual> clouds = {});
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -67,6 +75,8 @@ private:
     void draw_blood_emitters(ID3D11DeviceContext*, ID3D11RenderTargetView*,
                              ID3D11DepthStencilView*, unsigned width, unsigned height,
                              const av::MapCamera&);
+    void draw_clouds(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+                     unsigned, unsigned, const av::MapCamera&, std::span<const CloudburstVisual>);
     struct Vertex {
         std::array<float, 3> position;
         std::array<float, 4> color;
@@ -118,9 +128,17 @@ private:
     Microsoft::WRL::ComPtr<ID3D11BlendState> effect_blend_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> effect_depth_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> cloud_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> cloud_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> cloud_layout_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> cloud_vertices_, cloud_constants_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> cloud_sampler_;
+    std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, 2> cloud_textures_;
+    unsigned cloud_vertex_count_{};
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
     std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
+    std::vector<av::sim::Vec3> cloud_trail_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
     // Headshot impact atlas: upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c.
     Microsoft::WRL::ComPtr<ID3D11VertexShader> burst_vs_;

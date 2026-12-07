@@ -233,3 +233,87 @@ TEST_CASE("RmlUi S13 lobby lays out two panes, bottom control bar, picker, stats
         CHECK(bounds(code).y == bounds(join).y);
     }
 }
+
+TEST_CASE("RmlUi playlist edit rows and between-round card lay out without clipping at 1920x1080")
+{
+    auto rt = make_target(64, 64);
+    av::RmlContext ui(rt.device.Get(), rt.gpu.Get(), stage_ui_data("rml-playlist-layout"));
+    ui.context().SetDimensions({1920, 1080});
+
+    auto* lobby = ui.context().LoadDocument("ui/screens/lobby.rml");
+    REQUIRE(lobby);
+    lobby->Show();
+    lobby->GetElementById("ml-plan-img")->SetClass("hidden", true);
+    lobby->GetElementById("ml-foot")->SetClass("hidden", true);
+    auto* pl_stage = lobby->GetElementById("playlist-stage");
+    auto* pl_foot = lobby->GetElementById("playlist-foot");
+    REQUIRE(pl_stage);
+    REQUIRE(pl_foot);
+    pl_stage->SetClass("hidden", false);
+    pl_foot->SetClass("hidden", false);
+    pl_stage->SetInnerRML(
+        "<div class='playlist-list'>"
+        "<div class='playlist-row'>"
+        "<span class='playlist-grip'></span>"
+        "<span class='playlist-num'>1</span>"
+        "<div class='playlist-thumb-box'></div>"
+        "<div class='playlist-info'><div class='playlist-name'>A Main</div><div class='playlist-sub'>Abyss | Pre-aim</div></div>"
+        "<div class='playlist-step'><button class='playlist-step-btn'>-</button>"
+        "<span class='playlist-step-val'>1 round</span><button class='playlist-step-btn'>+</button></div>"
+        "<button id='test-pl-rm' class='playlist-rm'>X</button>"
+        "</div>"
+        "<button id='test-pl-add' class='playlist-addrow'>+ Add drill</button>"
+        "</div>");
+    ui.context().Update();
+
+    const auto stage_pos = pl_stage->GetAbsoluteOffset(Rml::BoxArea::Border);
+    const auto stage_size = pl_stage->GetBox().GetSize(Rml::BoxArea::Border);
+    auto* thumb = lobby->QuerySelector(".playlist-thumb-box");
+    auto* rm = lobby->GetElementById("test-pl-rm");
+    auto* add = lobby->GetElementById("test-pl-add");
+    REQUIRE(thumb);
+    REQUIRE(rm);
+    REQUIRE(add);
+    CHECK(stage_size.x == doctest::Approx(1530.0f));
+    CHECK(thumb->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(180.0f));
+    CHECK(thumb->GetBox().GetSize(Rml::BoxArea::Border).y == doctest::Approx(100.0f));
+    const auto rm_pos = rm->GetAbsoluteOffset(Rml::BoxArea::Border);
+    const auto rm_size = rm->GetBox().GetSize(Rml::BoxArea::Border);
+    CHECK(rm_pos.x + rm_size.x <= stage_pos.x + stage_size.x);
+    CHECK(add->GetBox().GetSize(Rml::BoxArea::Padding).y >= 28.0f);
+    lobby->Close();
+
+    auto* results = ui.context().LoadDocument("ui/screens/results.rml");
+    REQUIRE(results);
+    results->Show();
+    auto* panel = results->QuerySelector(".round-panel");
+    auto* pl_res = results->GetElementById("playlist-result");
+    REQUIRE(panel);
+    REQUIRE(pl_res);
+    CHECK(pl_res->GetParentNode() != panel);
+    pl_res->SetClass("hidden", false);
+    pl_res->SetInnerRML(
+        "<div id='test-pl-card' class='pl-card'>"
+        "<div class='pl-card-seg'><div class='pl-seg pl-seg-cur'><div class='pl-seg-fill' style='width: 50.0%;'></div></div></div>"
+        "<div class='pl-card-in'>"
+        "<div class='pl-card-left'><div class='pl-card-kicker'>Finished</div><h2 class='pl-card-title'>A Main</h2><div class='pl-card-sc'>1,850</div></div>"
+        "<div class='playlist-ring-wrap'><button class='playlist-ring'><span>3</span></button></div>"
+        "<div class='pl-card-nx'><div class='pl-card-kicker'>Next</div><h2 class='pl-card-title'>B Main</h2><div class='pl-card-th-box'></div></div>"
+        "</div>"
+        "<div class='pl-card-ft'><button class='pl-card-ft-btn'><span class='pl-kbd'>Space</span><span>go now</span></button></div>"
+        "</div>");
+    ui.context().Update();
+
+    auto* card = results->GetElementById("test-pl-card");
+    auto* ring_wrap = results->QuerySelector(".playlist-ring-wrap");
+    REQUIRE(card);
+    REQUIRE(ring_wrap);
+    const auto card_pos = card->GetAbsoluteOffset(Rml::BoxArea::Border);
+    const auto card_size = card->GetBox().GetSize(Rml::BoxArea::Border);
+    CHECK(card_size.x == doctest::Approx(580.0f));
+    CHECK(std::abs((card_pos.x + card_size.x * 0.5f) - 960.0f) <= 1.0f);
+    CHECK(card_pos.y + card_size.y == doctest::Approx(1080.0f - 28.0f));
+    CHECK(ring_wrap->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(58.0f));
+    CHECK(ring_wrap->GetBox().GetSize(Rml::BoxArea::Border).y == doctest::Approx(58.0f));
+    results->Close();
+}

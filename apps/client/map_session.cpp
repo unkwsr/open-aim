@@ -150,6 +150,7 @@ av::MapSky map_sky(const fs::path& root, std::wstring_view map)
             }
         }
     }
+    // port: app/site/local/sky-background.mjs:13-35 @91eb5be, display panorama only.
     if (const auto fallback = resolve_sky_file(root, "local/skies/autumn-field-puresky-4k.jpg")) {
         return av::MapSky{*fallback};
     }

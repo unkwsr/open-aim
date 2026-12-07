@@ -59,6 +59,18 @@ unsigned target_samples(ID3D11RenderTargetView *target)
     return desc.SampleDesc.Count;
 }
 
+void target_extent(ID3D11RenderTargetView *target, unsigned &width, unsigned &height)
+{
+    ComPtr<ID3D11Resource> resource;
+    target->GetResource(&resource);
+    ComPtr<ID3D11Texture2D> texture;
+    require(resource.As(&texture));
+    D3D11_TEXTURE2D_DESC desc{};
+    texture->GetDesc(&desc);
+    width = desc.Width;
+    height = desc.Height;
+}
+
 void set_texture_filter(ID3D11Device *device, ComPtr<ID3D11SamplerState> &state, unsigned value)
 {
     D3D11_SAMPLER_DESC desc{};
@@ -138,7 +150,17 @@ void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *o
     if (resolved_)
         context->ResolveSubresource(resolved_.Get(), 0, color_.Get(), 0,
                                     DXGI_FORMAT_R8G8B8A8_UNORM);
-    if (!fxaa_ && fade == 0)
+    unsigned output_width{}, output_height{};
+    target_extent(output, output_width, output_height);
+    if (!output_width || !output_height)
+    {
+        output_width = width_;
+        output_height = height_;
+    }
+    // A 3D render scale below or above 1 leaves the scene size different from
+    // the back buffer, so the copy is only valid when both match.
+    const bool same_size = output_width == width_ && output_height == height_;
+    if (!fxaa_ && fade == 0 && same_size)
     {
         ComPtr<ID3D11Resource> resource;
         output->GetResource(&resource);
@@ -147,7 +169,7 @@ void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *o
     else
     {
         context->OMSetRenderTargets(1, &output, nullptr);
-        const D3D11_VIEWPORT viewport{0, 0, float(width_), float(height_), 0, 1};
+        const D3D11_VIEWPORT viewport{0, 0, float(output_width), float(output_height), 0, 1};
         context->RSSetViewports(1, &viewport);
         context->RSSetState(nullptr);
         context->OMSetDepthStencilState(nullptr, 0);

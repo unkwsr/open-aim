@@ -1217,6 +1217,7 @@ struct Viewmodel::Impl {
         float ads{};
         bool sight_visible{};
         bool sight_open{};
+        bool visual_kunai{};
     };
 
     struct KayoArms {
@@ -1227,13 +1228,30 @@ struct Viewmodel::Impl {
     };
 
     // port: app/site/next/js/DXHU7cEs.js:5 (bo, melee montage pack) @91eb5be
-    struct MeleeInspect {
+    struct MeleeMontage {
         Clip arms;
         std::optional<Clip> gun;
         float duration{};
         float blend_in{};
         float blend_out{};
         bool looping{};
+    };
+
+    // port: app/site/aim-viewmodel/naru-kami.mjs:10-82 and DXHU7cEs.js:14,109,239 @91eb5be
+    struct NaruKami {
+        int kunai_bone{-1};
+        int katana_bone{-1};
+        int root_bone{-1};
+        bool start_kunai{false};
+        float swap_kunai{.55f};
+        float swap_katana{1.22f};
+        std::optional<glm::quat> katana_root_flip;
+        Clip kunai_idle;
+        std::optional<MeleeMontage> to_kunai;
+        std::optional<MeleeMontage> to_katana;
+        std::optional<MeleeMontage> kunai_inspect;
+        std::vector<MeleeMontage> kunai_attacks;
+        std::optional<MeleeMontage> kunai_heavy;
     };
 
     Impl(ID3D11Device* device, const std::filesystem::path& file,
@@ -1285,9 +1303,13 @@ struct Viewmodel::Impl {
     std::unordered_map<std::string, Clip> clips;
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
-    std::optional<MeleeInspect> melee_inspect;
     std::optional<SightData> sight;
     av::sight::OpenState sight_open;
+    std::optional<MeleeMontage> melee_inspect;
+    std::vector<MeleeMontage> melee_attacks;
+    std::optional<MeleeMontage> melee_heavy;
+    std::optional<NaruKami> naru;
+    std::unique_ptr<NaruKamiFx> naru_fx;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -1510,6 +1532,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
     auto equip = animation_pack(pack, layers, stem + ".equip");
+    if (!equip && av::melee::is_naru_kami(id)) {
+        equip = animation_pack(pack, layers, "aim-viewmodel/naru-kami.equip");
+    }
     if (!equip && weapon != id) {
         equip = animation_pack(pack, layers, "aim-viewmodel/" + weapon + ".equip");
     }
@@ -1523,26 +1548,101 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                                          equip->manifest.at("gun"), gun, false);
         }
     }
-    // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, skin specific melee inspect) @91eb5be
+    // port: app/site/aim-viewmodel/naru-kami.mjs:10-27 @91eb5be
+    if (const auto spec_it = manifest.find("naruKami");
+        spec_it != manifest.end() && spec_it->is_object()) {
+        const auto& spec = *spec_it;
+        const auto& bones_spec = spec.at("bones");
+        const int kunai_bone = gun.index(bones_spec.at("kunai").get<std::string>());
+        const int katana_bone = gun.index(bones_spec.at("katana").get<std::string>());
+        if (kunai_bone >= 0 && katana_bone >= 0) {
+            NaruKami loaded;
+            loaded.kunai_bone = kunai_bone;
+            loaded.katana_bone = katana_bone;
+            loaded.root_bone = gun.index("Root");
+            loaded.start_kunai = spec.value("start", std::string{"katana"}) == "kunai";
+            if (const auto swap_it = spec.find("swap");
+                swap_it != spec.end() && swap_it->is_object()) {
+                loaded.swap_kunai = swap_it->value("kunai", .55f);
+                loaded.swap_katana = swap_it->value("katana", 1.22f);
+            }
+            if (const auto flip_it = spec.find("katanaRootFlip");
+                flip_it != spec.end() && flip_it->is_array()) {
+                loaded.katana_root_flip = quaternion(vector4(*flip_it));
+            }
+            loaded.kunai_idle = read_clip(spec.at("kunaiIdle"),
+                section(manifest, payload, "kunaiIdle.anim"), arms);
+            naru = std::move(loaded);
+            // port: app/site/aim-viewmodel/naru-kami.mjs:39 @91eb5be
+            if (const auto fx_stem = spec.value("fx", std::string{}); !fx_stem.empty()) {
+                const auto skin_id = manifest.contains("skin") && manifest["skin"].is_object()
+                    ? manifest["skin"].value("id", std::string{id})
+                    : std::string{id};
+                const auto has_inline = std::ranges::any_of(pack.blobs, [&](const auto& b) {
+                    return b.name == "aim-viewmodel/" + fx_stem + ".json";
+                });
+                if (has_inline) {
+                    naru_fx = std::make_unique<NaruKamiFx>(gpu, pack, fx_stem, skin_id);
+                } else {
+                    const std::array<std::filesystem::path, 2> candidates{
+                        file.parent_path() / (fx_stem + ".pack"),
+                        pack_root(root) / "viewmodels" / (fx_stem + ".pack"),
+                    };
+                    std::error_code ec;
+                    for (const auto& candidate : candidates) {
+                        if (!candidate.empty() && std::filesystem::is_regular_file(candidate, ec)) {
+                            const auto fx_pack = assets::read_pack(candidate);
+                            naru_fx = std::make_unique<NaruKamiFx>(gpu, fx_pack, fx_stem, skin_id);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
     if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
             const auto& montages = source->manifest.value("montages", json::object());
-            if (const auto inspect = montages.find("inspect"); inspect != montages.end()) {
-                const auto& spec = *inspect;
-                MeleeInspect loaded;
-                loaded.duration = spec.value("duration", spec.value("length", 0.f));
+            const auto load_montage = [&](const char* name, std::optional<MeleeMontage>& target) {
+                const auto found = montages.find(name);
+                if (found == montages.end()) return;
+                const auto& spec = *found;
+                MeleeMontage loaded;
+                loaded.duration = spec.value("length", spec.value("duration", 0.f));
                 loaded.blend_in = spec.value("blendIn", 0.f);
                 loaded.blend_out = spec.value("blendOut", 0.f);
                 loaded.looping = spec.contains("loopStart");
-                loaded.arms = read_montage_clip(source->manifest, source->bytes, "inspect",
+                loaded.arms = read_montage_clip(source->manifest, source->bytes, name,
                                                 spec, arms);
                 if (spec.contains("gun")) {
                     loaded.gun = read_montage_clip(source->manifest, source->bytes,
-                                                   "inspect.gun", spec.at("gun"), gun);
+                                                   std::string(name) + ".gun", spec.at("gun"), gun);
                 }
                 if (loaded.duration > 0.f) {
-                    melee_inspect = std::move(loaded);
+                    target = std::move(loaded);
                 }
+            };
+            load_montage("inspect", melee_inspect);
+            for (unsigned i = 1; i <= 7; ++i) {
+                const auto name = "attack" + std::to_string(i);
+                std::optional<MeleeMontage> attack;
+                load_montage(name.c_str(), attack);
+                if (attack) melee_attacks.push_back(std::move(*attack));
+            }
+            load_montage("heavy", melee_heavy);
+            if (naru) {
+                // port: app/site/next/js/DXHU7cEs.js:14,109 and naru-kami.mjs:28-37 @91eb5be
+                load_montage("toKunai", naru->to_kunai);
+                load_montage("toKatana", naru->to_katana);
+                load_montage("kunaiInspect", naru->kunai_inspect);
+                for (unsigned i = 1; i <= 7; ++i) {
+                    const auto name = "kunaiAttack" + std::to_string(i);
+                    std::optional<MeleeMontage> attack;
+                    load_montage(name.c_str(), attack);
+                    if (attack) naru->kunai_attacks.push_back(std::move(*attack));
+                }
+                load_montage("kunaiHeavy", naru->kunai_heavy);
             }
         }
     }
@@ -1696,7 +1796,27 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
     };
 
-    sample("armsIdle", 0, false, a);
+    bool visual_kunai = false;
+    if (naru) {
+        // port: app/site/aim-viewmodel/naru-kami.mjs:41-53 (formAt) @91eb5be
+        if (input.melee_transform) {
+            const float swap_delay = input.melee_from_kunai ? naru->swap_kunai : naru->swap_katana;
+            visual_kunai = input.inspect_seconds >= swap_delay
+                ? input.melee_kunai : input.melee_from_kunai;
+        } else {
+            visual_kunai = input.melee_kunai;
+        }
+        if (input.equip_seconds >= 0.f &&
+            (input.inspect_seconds < 0.f || input.equip_seconds < input.inspect_seconds)) {
+            visual_kunai = naru->start_kunai;
+        }
+    }
+    // port: app/site/aim-viewmodel/naru-kami.mjs:24-27 (idle wrapper) @91eb5be
+    if (naru && visual_kunai) {
+        naru->kunai_idle.sample(0, false, a);
+    } else {
+        sample("armsIdle", 0, false, a);
+    }
     // Idle loops for skins that ship an animated idle (orb and turbine); one frame clips stay still.
     sample("gunIdle", input.seconds, true, g);
     const Pose idle_gun = g;
@@ -1723,11 +1843,29 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool reload = input.reload_seconds >= 0 &&
         ((clips.contains("armsReload") && clips.contains("gunReload")) ||
          playing("armsReload", "gunReload", input.reload_seconds));
-    // port: app/site/next/js/DXHU7cEs.js:5 (br, inspecting condition) @91eb5be
-    const bool melee_inspecting = melee_inspect &&
-        av::melee::inspect_running(input.inspect_seconds, melee_inspect->duration,
+    // port: app/site/next/js/DXHU7cEs.js:5 (br, inspecting condition) and 109 (pick) @91eb5be
+    const MeleeMontage* active_inspect = melee_inspect ? &*melee_inspect : nullptr;
+    const std::vector<MeleeMontage>* active_attacks = &melee_attacks;
+    const MeleeMontage* active_heavy = melee_heavy ? &*melee_heavy : nullptr;
+    if (naru) {
+        if (input.melee_transform) {
+            active_inspect = input.melee_kunai
+                ? (naru->to_kunai ? &*naru->to_kunai : nullptr)
+                : (naru->to_katana ? &*naru->to_katana : nullptr);
+        } else if (input.melee_kunai) {
+            active_inspect = naru->kunai_inspect ? &*naru->kunai_inspect : nullptr;
+        }
+        if (input.melee_kunai && !naru->kunai_attacks.empty()) {
+            active_attacks = &naru->kunai_attacks;
+        }
+        if (input.melee_kunai) {
+            active_heavy = naru->kunai_heavy ? &*naru->kunai_heavy : nullptr;
+        }
+    }
+    const bool melee_inspecting = active_inspect &&
+        av::melee::inspect_running(input.inspect_seconds, active_inspect->duration,
             input.fire_seconds, input.reload_seconds, input.equip_seconds, input.ads,
-            melee_inspect->looping);
+            active_inspect->looping);
     const bool inspect =
         (melee_inspecting) || (input.inspect_seconds >= 0 && clips.contains("armsInspect"));
     // DXHU7cEs.js:40,133-141 @91eb5be (bb, __aimFrame and __aimGunParent).
@@ -1794,17 +1932,23 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_equip) {
             apply_equip(g, *gun_equip, input.equip_seconds);
         }
-    } else if (melee_inspecting) {
-        const auto weight = av::melee::montage_weight(input.inspect_seconds,
-            melee_inspect->duration, melee_inspect->blend_in, melee_inspect->blend_out,
-            melee_inspect->looping);
+    } else if (const auto* selected = input.melee_heavy ?
+                   active_heavy :
+                   (active_attacks->empty() ? nullptr :
+                       &(*active_attacks)[input.melee_combo % active_attacks->size()]);
+               melee_inspecting || (is_melee && selected && input.fire_seconds >= 0.f &&
+                                    input.fire_seconds < selected->duration)) {
+        const auto& montage = melee_inspecting ? *active_inspect : *selected;
+        const float elapsed = melee_inspecting ? input.inspect_seconds : input.fire_seconds;
+        const auto weight = av::melee::montage_weight(elapsed,
+            montage.duration, montage.blend_in, montage.blend_out, montage.looping);
         if (weight > 0.f) {
             auto arms_target = a;
-            melee_inspect->arms.sample(input.inspect_seconds, false, arms_target);
+            montage.arms.sample(elapsed, false, arms_target);
             blend_pose(a, arms_target, weight);
-            if (melee_inspect->gun) {
+            if (montage.gun) {
                 auto gun_target = g;
-                melee_inspect->gun->sample(input.inspect_seconds, false, gun_target);
+                montage.gun->sample(elapsed, false, gun_target);
                 blend_pose(g, gun_target, weight);
             }
         }
@@ -1887,6 +2031,16 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             pose.kaw = kayo_arms->rig.world(ka_pose);
         }
     }
+    if (naru) {
+        // port: app/site/aim-viewmodel/naru-kami.mjs:60-73 @91eb5be
+        if (!visual_kunai && naru->katana_root_flip && naru->root_bone >= 0) {
+            g[static_cast<std::size_t>(naru->root_bone)].rotation *= *naru->katana_root_flip;
+        }
+        g[static_cast<std::size_t>(naru->kunai_bone)].scale =
+            glm::vec3{visual_kunai ? 1.f : 1e-4f};
+        g[static_cast<std::size_t>(naru->katana_bone)].scale =
+            glm::vec3{visual_kunai ? 1e-4f : 1.f};
+    }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1},
         {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads), 0});
@@ -1925,6 +2079,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         pose.sight_visible = sight->route.mesh_visible;
         pose.sight_open = sight_open.open;
     }
+    pose.visual_kunai = visual_kunai;
     if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
         const auto p = glm::vec3(pose.gun_mount *
             pose.gw[static_cast<std::size_t>(muzzle_bone_)] *
@@ -2172,6 +2327,32 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         }
         context->PSSetShader(ps.Get(), nullptr, 0);
     }
+    if (naru_fx) {
+        const bool use_kayo_arms = kayo_arms && input.kayo_arms_enabled &&
+            input.team_tint >= 0 && !kaw.empty();
+        const auto& arms_rig_ref = use_kayo_arms ? kayo_arms->rig : arms;
+        const auto& arms_world_ref = use_kayo_arms ? kaw : aw;
+        const NaruKamiFrame fx_frame{
+            cb.projection,
+            mount,
+            gun_mount,
+            gun.names,
+            gw,
+            arms_rig_ref.names,
+            arms_world_ref,
+            input.seconds,
+            input.equip_seconds,
+            input.inspect_seconds,
+            input.fire_seconds,
+            input.fire_tick,
+            pose.visual_kunai,
+            input.melee_kunai,
+            input.melee_transform,
+            input.melee_from_kunai,
+            true,
+        };
+        naru_fx->draw(context, target, fx_frame);
+    }
     if (effects) {
         effects->begin_hdr(context, target, depth.Get());
         context->PSSetShader(emissive_ps.Get(), nullptr, 0);
@@ -2280,6 +2461,11 @@ std::optional<Viewmodel::SightInfo> Viewmodel::sight_info() const
     info.open = impl_->sight_open.open;
     info.visible = impl_->sight->route.mesh_visible;
     return info;
+}
+
+const NaruKamiSnapshot* Viewmodel::naru_fx_snapshot() const
+{
+    return impl_->naru_fx ? &impl_->naru_fx->last_snapshot() : nullptr;
 }
 
 void Viewmodel::prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height)

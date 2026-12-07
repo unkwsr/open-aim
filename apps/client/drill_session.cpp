@@ -3,6 +3,7 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 #include "crouch_toggle.hpp"
 
 #include <algorithm>
@@ -61,10 +62,8 @@ DrillFile load_client_drill(const fs::path& root, const Drill& drill)
     return local;
 }
 
-DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
-                               const DrillLaunchOptions& launch)
+DrillFile apply_client_launch(DrillFile loaded, const DrillLaunchOptions& launch)
 {
-    auto loaded = load_client_drill(root, drill);
     if (launch.aim_rush) {
         apply_aim_rush_picks(loaded, *launch.aim_rush);
     }
@@ -75,6 +74,12 @@ DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
         loaded.doc.rules.weapon = launch.start_weapon;
     }
     return loaded;
+}
+
+DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
+                               const DrillLaunchOptions& launch)
+{
+    return apply_client_launch(load_client_drill(root, drill), launch);
 }
 
 ProjectileWorld projectile_world(const fs::path& collision, std::span<const Triangle> blocks)
@@ -409,22 +414,104 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
     bursts_.push_back({point, index, seconds, headshot});
 }
 
+struct DrillSession::InitState {
+    fs::path rules;
+    DrillFile drill;
+    DrillBodies bodies;
+    MovementRules movement;
+    WeaponRules weapons;
+    fs::path collision_path;
+    std::vector<Triangle> blocks, projectile_blocks;
+    CollisionWorld collision;
+    ProjectileWorld projectiles, ground;
+};
+
+DrillSession::InitState DrillSession::make_client_init_state(
+    const fs::path& root, const Drill& drill, const std::string& movement_ruleset,
+    const DrillLaunchOptions& launch)
+{
+    auto rules = root / "data/rulesets";
+    auto loaded = prepare_client_drill(root, drill, launch);
+    if (loaded.item.shareCode != drill.id ||
+        loaded.doc.environment.map.value_or("") != drill.map) {
+        throw std::runtime_error("Scenario differs from the drill catalog");
+    }
+    auto bodies = DrillBodies::load(rules / "upstream-drills.json");
+    auto movement = MovementRules::load_ruleset(rules, movement_ruleset);
+    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json");
+    auto collision_path = loaded.doc.environment.map
+        ? map_collision_path(root, *loaded.doc.environment.map) : fs::path{};
+    auto blocks = drill_blocks(loaded.doc, false);
+    auto projectile_blocks = drill_blocks(loaded.doc, true);
+    if (collision_path.empty()) {
+        auto collision = CollisionWorld(blocks);
+        auto projectiles = projectile_world(collision_path, projectile_blocks);
+        auto ground = drill_ground(collision_path, blocks, movement.capsule().walkableNormal);
+        return {std::move(rules), std::move(loaded), std::move(bodies), std::move(movement),
+                std::move(weapons), std::move(collision_path), std::move(blocks),
+                std::move(projectile_blocks), std::move(collision), std::move(projectiles),
+                std::move(ground)};
+    }
+    auto worlds = load_drill_map_worlds(
+        collision_path, blocks, projectile_blocks, movement.capsule().walkableNormal);
+    return {std::move(rules), std::move(loaded), std::move(bodies), std::move(movement),
+            std::move(weapons), std::move(collision_path), std::move(blocks),
+            std::move(projectile_blocks), std::move(worlds.collision),
+            std::move(worlds.projectiles), std::move(worlds.ground)};
+}
+
+DrillSession::InitState DrillSession::make_synthetic_init_state(
+    const fs::path& root, DrillFile drill, CollisionWorld collision,
+    ProjectileWorld projectiles, ProjectileWorld ground,
+    const std::string& movement_ruleset, const DrillLaunchOptions& launch)
+{
+    auto rules = root / "data/rulesets";
+    auto loaded = apply_client_launch(std::move(drill), launch);
+    auto bodies = DrillBodies::load(rules / "upstream-drills.json");
+    auto movement = MovementRules::load_ruleset(rules, movement_ruleset);
+    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json");
+    auto collision_path = loaded.doc.environment.map
+        ? fs::path("synthetic:" + *loaded.doc.environment.map) : fs::path{};
+    auto blocks = drill_blocks(loaded.doc, false);
+    auto projectile_blocks = drill_blocks(loaded.doc, true);
+    return {std::move(rules), std::move(loaded), std::move(bodies), std::move(movement),
+            std::move(weapons), std::move(collision_path), std::move(blocks),
+            std::move(projectile_blocks), std::move(collision), std::move(projectiles),
+            std::move(ground)};
+}
+
 DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
                            std::string agent, std::string movement_ruleset,
                            DrillLaunchOptions launch)
-    : rules_(root / "data/rulesets"),
-      drill_(prepare_client_drill(root, drill, launch)),
-      bodies_(DrillBodies::load(rules_ / "upstream-drills.json")),
-      movement_(MovementRules::load_ruleset(rules_, movement_ruleset)),
-      weapons_(WeaponRules::load(rules_ / "upstream-weapons.json", rules_ / "upstream.json")),
-      collision_path_(drill_.doc.environment.map
-          ? map_collision_path(root, *drill_.doc.environment.map) : fs::path{}),
-      blocks_(drill_blocks(drill_.doc, false)),
-      projectile_blocks_(drill_blocks(drill_.doc, true)),
-      collision_(collision_path_.empty() ? CollisionWorld(blocks_)
-                                      : CollisionWorld::load_map(collision_path_, blocks_)),
-      projectiles_(projectile_world(collision_path_, projectile_blocks_)),
-      ground_(drill_ground(collision_path_, blocks_, movement_.capsule().walkableNormal)),
+    : DrillSession(make_client_init_state(root, drill, movement_ruleset, launch),
+                   root, rank, std::move(agent), launch)
+{
+}
+
+DrillSession::DrillSession(const fs::path& root, DrillFile drill, int rank,
+                           CollisionWorld collision, ProjectileWorld projectiles,
+                           ProjectileWorld ground, std::string agent,
+                           std::string movement_ruleset, DrillLaunchOptions launch)
+    : DrillSession(make_synthetic_init_state(
+                       root, std::move(drill), std::move(collision), std::move(projectiles),
+                       std::move(ground), movement_ruleset, launch),
+                   root, rank, std::move(agent), launch)
+{
+}
+
+DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
+                           std::string agent, const DrillLaunchOptions& launch)
+    : rules_(std::move(init.rules)),
+      drill_(std::move(init.drill)),
+      bodies_(std::move(init.bodies)),
+      movement_(std::move(init.movement)),
+      weapons_(std::move(init.weapons)),
+      collision_path_(std::move(init.collision_path)),
+      blocks_(std::move(init.blocks)),
+      projectile_blocks_(std::move(init.projectile_blocks)),
+      collision_(std::move(init.collision)),
+      projectiles_(std::move(init.projectiles)),
+      ground_(std::move(init.ground)),
       agent_(std::move(agent)),
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_,
@@ -438,9 +525,6 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
-    if (drill_.item.shareCode != drill.id || drill_.doc.environment.map.value_or("") != drill.map) {
-        throw std::runtime_error("Scenario differs from the drill catalog");
-    }
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
         if (const auto it = fx.find("headshot"); it != fx.end()) {
@@ -459,12 +543,13 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
 void DrillSession::resume()
 {
     held_.reset();
-    click_ = jump_ = reload_ = alternate_ = release_fire_ = false;
+    click_ = jump_ = reload_ = alternate_ = inspect_ = release_fire_ = false;
     ads_held_ = false;
+    zoom2_held_ = false;
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
     pending_slot_.reset();
-    inspect_start_ = -1;
+    intent_.inspectHeld = false;
     intent_.zoom = 0;
     aim_spring_.reset();
     land_shake_.reset();
@@ -478,10 +563,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     shot_effects_.set_headshot_effect(player.headshot_effect);
     shot_effects_.set_tracer_settings(player.tracers);
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
-    const bool easy = drill_.source.ends_with("-easy.json");
-    angle_aids_ = drill_.item.type == DrillType::aim
-        ? (easy ? player.easy_angle_aids : player.angle_aids) : AngleAidSettings{};
-    used_unranked_aids_ |= !easy && angle_aids_.any();
+    angle_aids_ = active_angle_aids(player);
+    used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
@@ -494,6 +577,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         });
     };
     bool ads_down = false;
+    bool zoom2_down = false;
+    const bool zoom2_bound = scope_zoom_key_bound(player);
     bool inspect_down = false;
     for (const auto& edge : sample.edges) {
         if (edge.key >= held_.size()) {
@@ -510,6 +595,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             if (fresh_down && bound("ads", edge.key)) {
                 ads_down = true;
             }
+            if (fresh_down && zoom2_bound && bound("adsZoom2", edge.key)) zoom2_down = true;
             // Ability edges latch for the next simulation tick. A render frame can
             // advance zero or several ticks, so a press must not be lost or repeated.
             if (fresh_down) {
@@ -540,18 +626,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     };
     const auto& gun = round_.weapon_state();
     const auto& definition = weapon();
-    // port: app/site/next/js/OkAdunfX.js:5 (inspect press while the knife is held) @91eb5be
-    // Inspect starts only on the melee slot once the draw is ready; a swing, reload, slot
-    // change or ADS cancels it.
-    const bool melee_held = active_slot() == static_cast<int>(DrillWeaponSlot::melee) &&
-        definition.id == "melee";
-    if (inspect_down && melee_held && equip_seconds() >= weapon_ready_seconds() &&
-        !pressed("ads")) {
-        inspect_start_ = result().time;
-    }
-    if (click_ || reload_ || pending_slot_.has_value() || !melee_held || pressed("ads")) {
-        inspect_start_ = -1;
-    }
+    // port: app/site/next/js/OkAdunfX.js:540 (inspectHeld) and 948 (inspect edge) @91eb5be
+    inspect_ |= inspect_down;
     // port: openVaim 1.5.0 (crouchToggle) the toggle setting flips on each rising edge;
     // with it off the crouch key simply follows the held state.
     if (player.crouch_toggle) {
@@ -567,14 +643,29 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         if (ads_down && !definition.levels.empty()) {
             const int levels = static_cast<int>(definition.levels.size());
             const int current = intent_.zoom.value_or(gun.zoomLevel);
-            intent_.zoom = (current + 1) % (levels + 1);
+            intent_.zoom = scope_click_zoom(current, levels, player.scope_zoom_key_only && zoom2_bound,
+                                            result().time, scope_opened_at_);
+        }
+        if (zoom2_down && !definition.levels.empty()) {
+            intent_.zoom = scope_second_zoom(intent_.zoom.value_or(gun.zoomLevel),
+                                             static_cast<int>(definition.levels.size()), true);
         }
     } else {
         const bool ads = pressed("ads");
-        if (ads != ads_held_) {
-            intent_.zoom = ads ? 1 : 0;
-            ads_held_ = ads;
+        const bool zoom2 = zoom2_bound && pressed("adsZoom2");
+        if (ads_down) {
+            intent_.zoom = definition.levels.empty() ? 0 : 1;
+            scope_opened_at_ = result().time;
         }
+        if (zoom2_down && !definition.levels.empty()) {
+            const int current = intent_.zoom.value_or(gun.zoomLevel);
+            intent_.zoom = scope_second_zoom(current, static_cast<int>(definition.levels.size()),
+                                             false);
+        }
+        if (ads_held_ && !ads) intent_.zoom = zoom2 ? std::min(2, static_cast<int>(definition.levels.size())) : 0;
+        if (zoom2_held_ && !zoom2) intent_.zoom = ads && intent_.zoom.value_or(gun.zoomLevel) > 0 ? 1 : 0;
+        ads_held_ = ads;
+        zoom2_held_ = zoom2;
     }
     auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
     if (intent_.zoom) {
@@ -604,7 +695,9 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.movement.walk = pressed("walk");
     intent_.movement.crouch = pressed("crouch");
     intent_.fire = pressed("fire");
+    intent_.inspectHeld = pressed("inspect");
     intent_.glide = pressed("jump");
+    intent_.ability1Held = pressed("ability1");
 }
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
@@ -630,6 +723,11 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         auto input = intent_;
+        const auto& melee_skin = tracer_skins_[static_cast<std::size_t>(DrillWeaponSlot::melee)];
+        input.naruKami = av::melee::is_naru_kami(melee_skin);
+        input.kuronamiMelee = melee_skin == "kuronami";
+        input.meleeSwingCount = av::melee::swing_count(
+            melee_skin, round_.weapon_state().naru.form == av::melee::NaruForm::kunai);
         input.ability1 = std::exchange(ability_edge_[0], false);
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);
@@ -639,6 +737,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.movement.jump = std::exchange(jump_, false);
         input.reload = std::exchange(reload_, false);
         input.alternate = std::exchange(alternate_, false);
+        input.inspect = std::exchange(inspect_, false);
         intent_.zoom.reset();
         if (release_fire_) {
             release_fire_ = false;
@@ -770,6 +869,26 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
                        const WeaponState& current, double alpha, const WeaponDefinition& weapon)
 {
     const auto render_tick = current.tick - 1 + alpha;
+    if (weapon.id == "melee") {
+        const auto& event = current.melee.tick > render_tick ? previous.melee : current.melee;
+        if (event.tick >= 0) {
+            if (event.inspect) {
+                view.inspect_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+                view.melee_transform = event.transform;
+                view.melee_from_kunai = event.from == av::melee::NaruForm::kunai;
+                view.melee_kunai = event.form == av::melee::NaruForm::kunai;
+            } else {
+                view.fire_tick = event.tick;
+                view.fire_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+                view.melee_combo = event.combo;
+                view.melee_heavy = event.heavy;
+                view.melee_kunai = event.form == av::melee::NaruForm::kunai;
+            }
+        } else {
+            view.melee_kunai = current.naru.form == av::melee::NaruForm::kunai;
+        }
+        return;
+    }
     const auto& shots = current.viewmodel_burst.last_tick > render_tick
         ? previous.viewmodel_burst : current.viewmodel_burst;
     if (shots.last_tick < 0) {
@@ -829,10 +948,6 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     if (gun.reloadEndTick) {
         model.reload_seconds = static_cast<float>(std::max(0.0,
             weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
-    }
-    // port: app/site/next/js/DXHU7cEs.js:5 (br, melee event age) @91eb5be
-    if (inspect_start_ >= 0) {
-        model.inspect_seconds = static_cast<float>(std::max(0.0, seconds - inspect_start_));
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(
@@ -896,65 +1011,211 @@ SessionPresentation::SessionPresentation(const WeaponDefinition& weapon, const W
     }
 }
 
-void DrillSession::apply_angle_aids(IngameHudData& hud, const av::MapCamera& camera, float aspect) const
+void DrillSession::write_minimap_markers(std::vector<MinimapMarker>& markers, bool with_order) const
 {
-    if (result().complete || result().playerDied || (!angle_aids_.kill_order && !angle_aids_.height_tick))
-        return;
-    if (angle_aids_.kill_order) {
-        hud.order_total = kill_order_pips(result().targetsTotal.value_or(0));
-        hud.order_done = static_cast<unsigned>(std::min<std::uint64_t>(hud.order_total, result().kills));
+    markers.clear();
+    for (const auto& bot : bots()) {
+        if (!bot.alive || !bot.visible) continue;
+        const int order = with_order && route_session_
+            ? route_session_->number_of(bot.spawnerId)
+            : 0;
+        markers.push_back({static_cast<float>(bot.position.x + bot.offset.x),
+                           static_cast<float>(bot.position.z + bot.offset.z),
+                           true, order});
     }
-    if (!angle_aids_.height_tick) return;
+}
+
+AngleAidSettings DrillSession::active_angle_aids(const PlayerSettings& player) const
+{
+    if (drill_.item.type != DrillType::aim) {
+        return {};
+    }
+    const bool easy = drill_.source.ends_with("-easy.json");
+    return easy ? player.easy_angle_aids : player.angle_aids;
+}
+
+bool DrillSession::advance_route_session(bool running)
+{
+    // port: app/site/next/js/OkAdunfX.js:948,950 (botOrderWanted = ds && ut !== null) @91eb5be
+    const bool has_map = drill_.doc.environment.map.has_value() &&
+        !drill_.doc.environment.map->empty();
+    const bool bot_order_wanted = angle_aids_.any() && has_map;
+    if (result().complete || result().playerDied || !bot_order_wanted) {
+        return false;
+    }
+
+    if (!route_session_ && !route_session_attempted_) {
+        route_session_attempted_ = true;
+        if (auto planner = cached_route_planner(
+                drill_.doc, collision_, projectiles_, bodies_, movement_, weapons_,
+                collision_path_.string())) {
+            route_session_.emplace(
+                std::move(planner), select_route_spawners(drill_.doc),
+                &collision_, &projectiles_);
+        }
+    }
+    if (!route_session_) {
+        return false;
+    }
+
+    // port: app/site/next/js/OkAdunfX.js:841,948 (Oy = 3 ms running, Dy = 8 ms otherwise) @91eb5be
+    constexpr double kRouteBudgetRunningMs = 3.0;
+    constexpr double kRouteBudgetIdleMs = 8.0;
+    route_session_->advance(running ? kRouteBudgetRunningMs : kRouteBudgetIdleMs);
+    return true;
+}
+
+void DrillSession::advance_angle_aids(const PlayerSettings& player, bool running)
+{
+    angle_aids_ = active_angle_aids(player);
+    (void)advance_route_session(running);
+}
+
+void DrillSession::apply_angle_aids(
+    IngameHudData& hud, const av::MapCamera& camera, float aspect)
+{
+    auto reset_aids = [&] {
+        hud.bot_order = {};
+        hud.order_total = 0;
+        hud.order_done = 0;
+        hud.height_tick.reset();
+        hud.guide_ndc.reset();
+        hud.guide_alpha = 0.f;
+        write_minimap_markers(hud.markers, false);
+    };
+
+    const bool has_map = drill_.doc.environment.map.has_value() &&
+        !drill_.doc.environment.map->empty();
+    const bool bot_order_wanted = angle_aids_.any() && has_map;
+    if (result().complete || result().playerDied || !bot_order_wanted || !route_session_) {
+        reset_aids();
+        return;
+    }
+
     const auto raw = av::map_forward(camera.yaw, camera.pitch);
     const Vec3 forward{raw[0], raw[1], raw[2]};
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
     const Vec3 right{std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
     const auto up = glm::cross(right, forward);
     const auto tan_y = std::tan(camera.fov_16_9 * radians / 2) * 9 / 16;
-    std::optional<Vec3> next;
-    double best_distance = std::numeric_limits<double>::infinity();
-    bool best_visible = false;
-    // shortcut: prioritize visible, then nearest live bots until the upstream
-    // route planner and its walkable grid are available in AimVal.
+
+    std::vector<RouteBotSnapshot> snapshots;
+    snapshots.reserve(bots().size());
+    DrillBodies::Shapes buffer;
     for (const auto& bot : bots()) {
-        if (!bot.alive || !bot.visible || !bot.body) continue;
-        DrillBodies::Shapes buffer;
-        const auto shapes = bodies_.place(*bot.body,
-            {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
-        const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
-        if (head == shapes.end()) continue;
-        const auto delta = head->center - eye;
-        const double distance = glm::length(delta);
-        if (distance <= .5) continue;
-        const auto hits = projectiles_.crossings(eye, delta / distance, distance);
-        const bool visible = std::ranges::none_of(hits, [](const SurfaceCrossing& hit) {
-            return hit.surface != ShotSurface::free && hit.surface != ShotSurface::ignored;
-        });
-        if ((visible && !best_visible) || (visible == best_visible && distance < best_distance)) {
-            next = delta;
-            best_visible = visible;
-            best_distance = distance;
+        RouteBotSnapshot snap;
+        snap.id = bot.id;
+        snap.spawnerId = std::string(bot.spawnerId);
+        snap.alive = bot.alive;
+        snap.visible = bot.visible;
+        if (bot.alive && bot.visible && bot.body) {
+            // port: app/site/next/js/OkAdunfX.js:39 (da simple pose sight sample points) @91eb5be
+            const auto shapes = bodies_.place(*bot.body,
+                {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+            const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
+            if (head != shapes.end()) {
+                snap.head = head->center;
+                if (bot.body->shape == BodyShape::sphere) {
+                    snap.sightPoints.push_back(head->center);
+                } else {
+                    const Vec3 feet = bot.position + bot.offset;
+                    const double dy = head->center.y - feet.y;
+                    const double chest_y = feet.y + dy * 0.72;
+                    const double horiz = std::hypot(head->center.x - eye.x, head->center.z - eye.z);
+                    const double sx = horiz > 1e-6 ? -(head->center.z - eye.z) / horiz : 1.0;
+                    const double sz = horiz > 1e-6 ? (head->center.x - eye.x) / horiz : 0.0;
+                    snap.sightPoints = {
+                        head->center,
+                        {feet.x, chest_y, feet.z},
+                        {feet.x, feet.y + dy * 0.5, feet.z},
+                        {feet.x, feet.y + dy * 0.2, feet.z},
+                        {feet.x + sx * 0.22, chest_y, feet.z + sz * 0.22},
+                        {feet.x - sx * 0.22, chest_y, feet.z - sz * 0.22},
+                    };
+                }
+            } else {
+                snap.visible = false;
+            }
+        }
+        snapshots.push_back(std::move(snap));
+    }
+
+    const auto route_out = route_session_->update(
+        result().time, round_.player().position, eye, forward, snapshots, projectiles_);
+
+    if (!route_out.ready) {
+        reset_aids();
+        return;
+    }
+
+    hud.bot_order = {};
+    hud.bot_order.ready = route_out.ready;
+    hud.bot_order.numbers_on = angle_aids_.kill_order;
+    hud.bot_order.total = route_out.total;
+    hud.bot_order.left = route_out.left;
+    hud.bot_order.next = route_out.nextOrder;
+    hud.bot_order.next_id = route_out.nextActorId;
+
+    // port: app/angle-aids.js:41-52 (drawPips) @91eb5be
+    if (route_out.ready && angle_aids_.kill_order) {
+        hud.order_total = kill_order_pips(
+            static_cast<std::uint64_t>(std::max(0, route_out.total)));
+        hud.order_done = hud.order_total > 0
+            ? static_cast<unsigned>(std::clamp(route_out.total - route_out.left, 0,
+                                               static_cast<int>(hud.order_total)))
+            : 0;
+    } else {
+        hud.order_total = 0;
+        hud.order_done = 0;
+    }
+
+    hud.height_tick.reset();
+    hud.guide_ndc.reset();
+    hud.guide_alpha = 0.f;
+    // port: app/site/next/js/OkAdunfX.js:841,948 (y() + aimLine gate) @91eb5be
+    if (route_out.ready && route_out.nextActorId && route_out.aim) {
+        const auto next_it = std::ranges::find(
+            snapshots, *route_out.nextActorId, &RouteBotSnapshot::id);
+        if (next_it != snapshots.end()) {
+            const Vec3 delta = next_it->head - eye;
+            const double depth = glm::dot(delta, forward);
+            const float safe_aspect = aspect > 0.f ? aspect : 1.f;
+            if (depth > 1e-6 && tan_y > 1e-6) {
+                const double x = glm::dot(delta, right);
+                const double y = glm::dot(delta, up);
+                const double cosine = std::cos(camera.roll);
+                const double sine = std::sin(camera.roll);
+                const float ndc_x = static_cast<float>(
+                    (x * cosine - y * sine) / (depth * tan_y * safe_aspect));
+                const float ndc_y = static_cast<float>((x * sine + y * cosine) / (depth * tan_y));
+                hud.bot_order.aim.shown = angle_aids_.height_tick;
+                hud.bot_order.aim.x = ndc_x;
+                hud.bot_order.aim.y = ndc_y;
+                hud.bot_order.aim.delta_m = route_out.aim->deltaM;
+                hud.bot_order.aim.dist_h = route_out.aim->distH;
+                if (angle_aids_.height_tick) {
+                    hud.height_tick = head_height_tick(
+                        route_out.aim->deltaM, route_out.aim->distH);
+                    hud.guide_ndc = std::array{ndc_x, ndc_y};
+                    hud.guide_alpha = static_cast<float>(
+                        .15 + .7 * std::min(1.0, std::abs(route_out.aim->deltaM)));
+                }
+            }
         }
     }
-    if (!next) return;
-    const auto depth = glm::dot(*next, forward);
-    if (depth <= 1e-6) return;
-    const double distance = std::hypot(next->x, next->z);
-    const double flat_forward = std::hypot(forward.x, forward.z);
-    if (flat_forward < 1e-6) return;
-    const double error = forward.y / flat_forward * distance - next->y;
-    hud.height_tick = head_height_tick(error, distance);
-    // app/site/next/js/OkAdunfX.js:540,841 at 91eb5be.
-    const double x = glm::dot(*next, right), y = glm::dot(*next, up);
-    const double cosine = std::cos(camera.roll), sine = std::sin(camera.roll);
-    hud.guide_ndc = std::array{float((x * cosine - y * sine) / (depth * tan_y * aspect)),
-                               float((x * sine + y * cosine) / (depth * tan_y))};
-    hud.guide_alpha = float(.15 + .7 * std::min(1.0, std::abs(error)));
+
+    write_minimap_markers(hud.markers, route_out.ready && angle_aids_.kill_order);
 }
 
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
 {
     if (!angle_aids_.wall_lines || result().complete || result().playerDied) return {};
+    const bool has_map = drill_.doc.environment.map.has_value() &&
+        !drill_.doc.environment.map->empty();
+    if (has_map) {
+        return route_session_ ? route_session_->head_lines() : nullptr;
+    }
+    if (blocks_.empty()) return {};
     auto feet = local_feet();
     const Vec3 floor_probe{feet[0], feet[1] + .1, feet[2]};
     const double floor_drop = collision_.floor_distance(
@@ -972,34 +1233,27 @@ std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
     const auto head = std::ranges::find(shapes, HitZone::head, &HitShape::zone);
     if (head == shapes.end()) return {};
     const double height = head->center.y;
-    // app/site/next/js/OkAdunfX.js:540,841 at 91eb5be.
-    // shortcut: section AimVal's terrain triangles near walkable floors. Replace
-    // this with upstream's sampled and joined wall runs when porting its route grid.
-    const auto add = [&](std::span<const Triangle> triangles) {
-        for (const auto& triangle : triangles) {
-            const Vec3 a = triangle[0], b = triangle[1], c = triangle[2];
-            const auto center = (a + b + c) / 3.0;
-            constexpr double cell = 32;
-            constexpr double reach = 48 + cell * .71;
-            const double cx = (std::floor(center.x / cell) + .5) * cell;
-            const double cz = (std::floor(center.z / cell) + .5) * cell;
-            if (std::hypot(cx - feet[0], cz - feet[2]) > reach) continue;
-            const auto surface = glm::cross(b - a, c - a);
-            const double length = glm::length(surface);
-            if (length < 1e-6 || std::abs(surface.y) > length * .35) continue;
-            const auto normal = glm::normalize(Vec3{surface.x, 0, surface.z});
-            for (const auto side : {normal, -normal}) {
-                const auto near_wall = center + side * .25;
-                const Vec3 origin{near_wall.x, std::max(near_wall.y, feet[1] + height), near_wall.z};
-                const double drop = collision_.floor_distance(origin, 6.0, movement_.capsule().walkableNormal);
-                if (drop >= 6.0) continue;
-                if (const auto line = slice_head_wall(triangle, origin.y - drop, height, side))
-                    lines->push_back(*line);
-            }
+    for (const auto& triangle : blocks_) {
+        const Vec3 a = triangle[0], b = triangle[1], c = triangle[2];
+        const auto center = (a + b + c) / 3.0;
+        constexpr double cell = 32;
+        constexpr double reach = 48 + cell * .71;
+        const double cx = (std::floor(center.x / cell) + .5) * cell;
+        const double cz = (std::floor(center.z / cell) + .5) * cell;
+        if (std::hypot(cx - feet[0], cz - feet[2]) > reach) continue;
+        const auto surface = glm::cross(b - a, c - a);
+        const double length = glm::length(surface);
+        if (length < 1e-6 || std::abs(surface.y) > length * .35) continue;
+        const auto normal = glm::normalize(Vec3{surface.x, 0, surface.z});
+        for (const auto side : {normal, -normal}) {
+            const auto near_wall = center + side * .25;
+            const Vec3 origin{near_wall.x, std::max(near_wall.y, feet[1] + height), near_wall.z};
+            const double drop = collision_.floor_distance(origin, 6.0, movement_.capsule().walkableNormal);
+            if (drop >= 6.0) continue;
+            if (const auto line = slice_head_wall(triangle, origin.y - drop, height, side))
+                lines->push_back(*line);
         }
-    };
-    add(collision_.terrain_triangles());
-    add(blocks_);
+    }
     head_wall_lines_ = std::move(lines);
     return head_wall_lines_;
 }
@@ -1040,6 +1294,7 @@ SessionPresentation DrillSession::presentation() const
     }
     const double dur = df.doc.rules.duration;
     h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
+    h.waves = r.wave_state();
     h.left_score = static_cast<int>(r.result().kills);
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)
@@ -1093,13 +1348,9 @@ SessionPresentation DrillSession::presentation() const
         h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
                           av.chamberWeapon == "tourdeforce", false, "X"};
     }
-    for (const auto& bot : bots()) {
-        if (bot.alive) {
-            h.markers.push_back({static_cast<float>(bot.position.x + bot.offset.x),
-                                 static_cast<float>(bot.position.z + bot.offset.z),
-                                 true});
-        }
-    }
+    const bool show_minimap_order = route_session_ && route_session_->ready() &&
+        angle_aids_.kill_order && !result().complete && !result().playerDied;
+    write_minimap_markers(h.markers, show_minimap_order);
     return out;
 }
 

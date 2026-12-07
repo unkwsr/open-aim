@@ -32,6 +32,7 @@
 #include <fstream>
 #include <functional>
 #include <future>
+#include <glm/geometric.hpp>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -71,6 +72,7 @@ struct Frame {
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
     std::vector<av::sim::DrillFlashThrow> flash_throws;
+    std::vector<CloudburstVisual> clouds;
     av::sim::DrillBlind blind;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::vector<DrillHitBurst> bursts;
@@ -453,7 +455,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto data = root / "data";
         const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
         map = std::make_unique<av::StaticMap>(renderer.device(), map_pack(root, options.map),
-                                              map_sky(root, options.map));
+                                              map_sky(root));
         loaded_map.clear();
         for (const wchar_t ch : options.map) loaded_map.push_back(static_cast<char>(ch));
         free_camera.emplace(data, binds, pose.camera);
@@ -526,7 +528,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
             agent_shadow_mode = static_cast<av::AgentShadowMode>(
                 std::clamp(menus->settings().agent_shadows, 0, 1));
         }
-        scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
+        const auto layout = render_scale_layout(renderer.width(), renderer.height(),
+            menus ? menus->settings().render_scale : render_scale_default);
+        // port: app/site/next/js/Dc2Dm9E6.js:2 (renderSize) @91eb5be. The 3D
+        // scene draws at the scaled size and finish upscales it to the full back
+        // buffer, so the HUD, crosshair and menus below stay at native size.
+        scene.reset(renderer.device(), layout.scene_width, layout.scene_height, video.samples, aa == 1);
         video.samples = 1;
         const av::agents::GroundShadows* agent_shadows = nullptr;
         if (drill_draw) {
@@ -557,22 +564,23 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.blood_impacts, frame.effects_epoch,
                              frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
                                                    : std::span<const HeadWallLine>{},
-                             frame.player_floor);
+                             frame.player_floor, frame.clouds);
         };
         if (map) {
-            map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
-                                   renderer.height(), frame.map_camera, map_environment,
+            map_stats = map->draw(renderer.context(), scene.target(), layout.scene_width,
+                                   layout.scene_height, frame.map_camera, map_environment,
                                    video, options.pvs && video.map_culling, -1,
                                    drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{},
                                    agent_shadows);
         } else if (drill_draw) {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
-            draw_shapes(scene.target(), nullptr, renderer.width(), renderer.height());
+            draw_shapes(scene.target(), nullptr, layout.scene_width, layout.scene_height);
         } else {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
-            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target());
+            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target(),
+                                    layout.scene_width, layout.scene_height);
         }
         if (frame.viewmodel && frame.hud.scope == 0) {
             auto weapon = frame.weapon;
@@ -581,8 +589,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (map && video.valorant_lighting) {
                 weapon.map_lighting = map->viewmodel_lighting(frame.map_camera, map_environment, video);
             }
-            frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
-                                  renderer.height(), weapon);
+            frame.viewmodel->draw(renderer.context(), scene.target(), layout.scene_width,
+                                  layout.scene_height, weapon);
         }
         scene.finish(renderer.context(), renderer.target(), frame.fade);
         if (crosshair && !frame.combat_report && frame.fade == 0) {
@@ -617,8 +625,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
+        // S42 performance counter: player choice, shown only while a round runs.
+        const int frame_meter = menus ? menus->settings().performance_counter : 1;
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
-                     frame.network_stats, frame.damage_angle);
+                     frame.network_stats, frame.damage_angle, frame_meter,
+                     frame.ingame_hud.active);
         if (match_overlay_visible) {
             menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
         }
@@ -1240,7 +1251,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     map_preload_name = hinted_map;
                     map_preload = std::async(std::launch::async, [&, map_id] {
                         return std::make_unique<av::StaticMap>(renderer.device(),
-                            map_pack(root, map_id), map_sky(root, map_id));
+                            map_pack(root, map_id), map_sky(root));
                     });
                 }
                 connecting = std::async(std::launch::async, connect_room, root, menus->room_request,
@@ -1282,7 +1293,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             }
                             if (!map || loaded_map != connection.map) {
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
+                                    map_pack(root, map_id), map_sky(root));
                                 loaded_map = connection.map;
                             }
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
@@ -1393,7 +1404,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 const auto pose = map_poses(root / "data", map_id,
                                                             settings.fov_16_9).front();
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
+                                    map_pack(root, map_id), map_sky(root));
                                 loaded_map.clear();
                                 for (const wchar_t ch : map_id) loaded_map.push_back(static_cast<char>(ch));
                                 map_environment = pose.environment;
@@ -1498,6 +1509,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     menus->error(error.what());
                 }
             }
+            if (drill && !drill->result().complete && !drill->result().playerDied &&
+                action != MenuAction::finish && action != MenuAction::leave) {
+                drill->advance_angle_aids(menus->settings(), false);
+            }
             continue;
         }
         Frame frame{id};
@@ -1518,6 +1533,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         frame.trace.record(FrameStep::drain);
+        input.set_smooth_aim(player_settings().smooth_aim);
         const auto& raw = input.drain(options.capture && !match_overlay);
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
@@ -1653,6 +1669,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
+            if (!drill->result().complete && !drill->result().playerDied) {
+                drill->advance_angle_aids(player_settings(), true);
+            }
             drill->apply_angle_aids(presentation->hud, frame.map_camera,
                                     float(renderer.width()) / float(renderer.height()));
             frame.head_wall_lines = drill->head_wall_lines();
@@ -1665,6 +1684,31 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
+            const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
+            const auto& cloud = drill->round().ability_state().cloudburst;
+            const auto& cloud_rules = drill->round().cloudburst_rules();
+            const auto cloud_tick = static_cast<std::int64_t>(drill->round().tick());
+            if (cloud.phase == 2) {
+                const double age = (cloud_tick - cloud.since + alpha) * av::sim::tick_seconds;
+                const auto f = av::map_forward(frame.map_camera.yaw, frame.map_camera.pitch);
+                const av::sim::Vec3 forward{f[0], f[1], f[2]};
+                const auto right = glm::normalize(glm::cross(forward, av::sim::Vec3{0, 1, 0}));
+                const auto up = glm::cross(right, forward);
+                const auto offset = (right * -.28 + up * -.22) * std::max(0.0, 1 - age / .2);
+                frame.clouds.push_back({cloud.position + cloud.velocity * (alpha * av::sim::tick_seconds)
+                                        + offset, .12, age, 0, true});
+            }
+            for (const auto& zone : cloud.zones) {
+                const auto age = cloud_tick - zone.bornTick;
+                if (zone.bornTick < 0) continue;
+                const auto scale = av::sim::cloudburst_scale(cloud_rules, age);
+                if (scale <= .002) continue;
+                const double seconds = age * av::sim::tick_seconds;
+                const double tele = (age - (cloud_rules.lifeTicks - cloud_rules.telegraphTicks))
+                    * av::sim::tick_seconds;
+                frame.clouds.push_back({zone.position, cloud_rules.radius * scale, seconds,
+                                        tele > 0 ? .5 + .5 * std::sin(tele * 26) : 0, false});
+            }
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
@@ -1681,7 +1725,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                              : std::string_view{},
                             bot.body->weaponPose == "ads"};
                         agent.outline_color =
-                            static_cast<unsigned>(menus->settings().enemy_highlight);
+                            static_cast<unsigned>(player_settings().enemy_highlight);
+                        agent.xray = xray_id && bot.id == *xray_id;
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
                         continue;
@@ -1772,7 +1817,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             terrain = load_online_terrain(root, staged_online_name);
                             staged_online_pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
                             staged_online_map = std::make_unique<av::StaticMap>(renderer.device(),
-                                map_pack(root, map_id), map_sky(root, map_id));
+                                map_pack(root, map_id), map_sky(root));
                         }, [&] {
                             const auto update = av::monotonic_ns();
                             online->step({}, menus->settings(), settings,

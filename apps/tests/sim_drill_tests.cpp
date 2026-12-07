@@ -259,6 +259,186 @@ TEST_CASE("Drill rounds end early when no spawner can produce another target")
     CHECK(round.result().killLog.size() == 1);
 }
 
+TEST_CASE("Wave groups start advance and clear while non-wave bots spawn")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5);
+    auto free = sphere_actor("free");
+    RespawnBehavior never;
+    never.mode = "never";
+    free.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(free);
+    file.doc.spawners.push_back(fixed_spawner("free-spawner", free, {3, 1, -8}));
+    for (const auto* id : {"first", "second"}) {
+        auto actor = sphere_actor(id);
+        actor.leaveAfter = 0.1;
+        file.doc.actors.push_back(actor);
+    }
+    using nlohmann::json;
+    file.doc.extras["dispatchers"] = json::array({
+        {{"id", "d1"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "first"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}},
+        {{"id", "d2"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "second"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}}
+    });
+    file.doc.extras["waves"] = {{"order", "sequence"}, {"first", 0.2}, {"gap", {0.1, 0.1}},
+        {"count", 2}, {"endRound", true}, {"plans", json::array({
+            {{"bots", json::array({{{"d", "d1"}, {"at", 0}}})}},
+            {{"bots", json::array({{{"d", "d2"}, {"at", 0}}})}}
+        })}};
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool sawFree = false, sawFirst = false, sawSecond = false;
+    double firstTime = 0, secondTime = 0;
+    while (!round.result().complete && round.tick() < 640) {
+        round.step({});
+        for (const auto& spawn : round.spawns()) {
+            if (spawn.templateId == "free") sawFree = true;
+            if (spawn.templateId == "first") { sawFirst = true; firstTime = round.result().time; }
+            if (spawn.templateId == "second") { sawSecond = true; secondTime = round.result().time; }
+        }
+        if (round.result().time < 0.2) CHECK_FALSE(sawFirst);
+        if (sawSecond) CHECK(sawFirst);
+    }
+    CHECK(sawFree);
+    CHECK(sawFirst);
+    CHECK(sawSecond);
+    CHECK(secondTime >= firstTime + 0.2);
+    CHECK(round.result().complete);
+    CHECK(round.result().endReason == "cleared");
+}
+
+TEST_CASE("Wave trade waits for its group target")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5);
+    file.doc.actors.push_back(sphere_actor("target"));
+    file.doc.actors.push_back(sphere_actor("trader"));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                  resources.weapons, world.collision, world.projectiles);
+    const auto eye = probe.pose().eye;
+    using nlohmann::json;
+    const json at = {{"x", eye.x}, {"y", eye.y}, {"z", eye.z - 8}};
+    file.doc.extras["dispatchers"] = json::array({
+        {{"id", "d1"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "target"}, {"at", at}}})}},
+        {{"id", "d2"}, {"wave", true}, {"interval", {0, 0}}, {"spawnDelay", {0, 0}},
+         {"afterKill", {"target"}}, {"tradeD", "d1"},
+         {"routes", json::array({{{"templateId", "trader"}, {"at", at}}})}}
+    });
+    file.doc.extras["waves"] = {{"order", "sequence"}, {"first", 0}, {"count", 1},
+        {"endRound", true}, {"plans", json::array({{{"bots", json::array({
+            {{"d", "d1"}, {"at", 0}}, {{"d", "d2"}, {"at", 0}}
+        })}}})}};
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool sawTarget = false, sawTrader = false;
+    while (!round.result().complete && round.tick() < 640) {
+        DrillInput input;
+        input.fire = sawTarget && round.tick() % 2 == 0;
+        round.step(input);
+        for (const auto& spawn : round.spawns()) {
+            if (spawn.templateId == "target") sawTarget = true;
+            if (spawn.templateId == "trader") {
+                CHECK(round.result().kills >= 1);
+                sawTrader = true;
+            }
+        }
+    }
+    CHECK(sawTarget);
+    CHECK(sawTrader);
+    CHECK(round.result().endReason == "cleared");
+}
+
+TEST_CASE("Wave rusher walks its route once and clears")
+{
+    const test::DrillResources resources;
+    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT)
+        / "apps/tests/fixtures/studio/drills/range-waves.json";
+    auto drill = av::read_json(path);
+    drill["round"]["waves"]["first"] = 0;
+    drill["round"]["waves"]["waves"].erase(1);
+    drill["items"].erase(1);
+    auto& bot = drill["items"][0];
+    bot["move"] = "patrol";
+    bot["route"] = nlohmann::json::array({
+        {{"x", -2}, {"y", 0}, {"z", -4}}, {{"x", -1}, {"y", 0}, {"z", -4}}});
+    DrillFile file;
+    file.doc = compile(drill).doc;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool spawned = false, moved = false;
+    double startX = 0;
+    int appearances = 0;
+    while (!round.result().complete && round.tick() < 1280) {
+        round.step({});
+        appearances += static_cast<int>(round.spawns().size());
+        if (!round.bots().empty()) {
+            if (!spawned) { spawned = true; startX = round.bots()[0].position.x; }
+            moved |= round.bots()[0].position.x > startX + 0.1;
+        }
+    }
+    CHECK(spawned);
+    CHECK(moved);
+    CHECK(appearances == 1);
+    CHECK(round.result().complete);
+    CHECK(round.result().endReason == "cleared");
+    REQUIRE(round.wave_state());
+    CHECK(round.wave_state()->phase == DrillWaves::Phase::done);
+}
+
+TEST_CASE("All shipped wave drills advance through their plans")
+{
+    const test::DrillResources resources;
+    const auto scenarios = test::upstream() / "scenarios";
+    REQUIRE(std::filesystem::is_directory(scenarios));
+    std::vector<DrillFile> drills;
+    int scanned = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(scenarios)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+        ++scanned;
+        auto file = load_drill(entry.path());
+        if (file.doc.extras.contains("waves")) drills.push_back(std::move(file));
+    }
+    CHECK(scanned > 0);
+    // The pinned corpus has no wave scenes; exercise the Creator fixture too.
+    const auto fixture = av::read_json(test::root / "apps/tests/fixtures/studio/drills/range-waves.json");
+    drills.push_back(parse_drill(export_scenario(fixture), "wave-fixture"));
+    for (auto& file : drills) {
+        auto& waves = file.doc.extras["waves"];
+        if (!waves.contains("plans") || !waves["plans"].is_array() || waves["plans"].empty()) continue;
+        const int count = static_cast<int>(waves["plans"].size());
+        waves["order"] = "sequence";
+        waves["first"] = 0;
+        waves["gap"] = {0, 0};
+        waves["count"] = count;
+        waves["endRound"] = true;
+        for (auto& plan : waves["plans"]) {
+            plan["gap"] = 0;
+            for (auto& bot : plan["bots"]) bot["at"] = 0;
+        }
+        for (auto& actor : file.doc.actors) actor.leaveAfter = 0.05;
+        file.doc.rules.duration = 60;
+        file.doc.rules.playerDeath.reset();
+        file.doc.environment.map.reset();
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 5});
+        std::set<int> visited;
+        while (!round.result().complete && round.tick() < 7680) {
+            round.step({});
+            const auto state = round.wave_state();
+            if (state && state->phase == DrillWaves::Phase::live) visited.insert(state->wave);
+        }
+        CHECK(round.result().complete);
+        CHECK(round.result().endReason == "cleared");
+        for (const auto& plan : waves["plans"]) CHECK(visited.contains(plan.value("w", 1)));
+    }
+}
+
 TEST_CASE("Drill rounds pick one player start from the seed")
 {
     const test::DrillResources resources;
@@ -308,6 +488,56 @@ TEST_CASE("Smoke props hide a shooter from the player")
             round.step({});
             shots += round.tick() > 256 ? round.enemy_shots().size() : 0;
         }
+        return shots;
+    };
+    CHECK(count_shots(false) > 0);
+    CHECK(count_shots(true) == 0);
+}
+
+TEST_CASE("Cloudburst blocks a shooter sight line")
+{
+    const test::DrillResources resources;
+    const auto count_shots = [&](bool cast) {
+        auto file = base_drill(4);
+        file.doc.rules.playerMovable = true;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.1, 0.1};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("only", actor, {0, 0, -10});
+        node.faceTarget = true;
+        file.doc.spawners.push_back(node);
+        SceneBlock shelf;
+        shelf.id = "shelf";
+        shelf.position = {0, 2.1, -3};
+        shelf.size = {10, .2, .1};
+        shelf.color = "#888888";
+        shelf.bulletCollidable = true;
+        file.doc.blocks.push_back(shelf);
+        SceneBlock floor;
+        floor.id = "floor";
+        floor.position = {0, -.5, 0};
+        floor.size = {40, 1, 40};
+        floor.color = "#888888";
+        floor.collidable = true;
+        floor.bulletCollidable = true;
+        file.doc.blocks.push_back(floor);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        std::size_t shots = 0;
+        while (!round.result().complete && round.tick() < 300) {
+            DrillInput input;
+            input.ability1 = cast && round.tick() == 0;
+            round.step(input);
+            if (round.tick() > 128 && round.tick() < 280) shots += round.enemy_shots().size();
+        }
+        if (cast) CHECK(round.ability_state().cloudburst.zones[0].bornTick >= 0);
         return shots;
     };
     CHECK(count_shots(false) > 0);

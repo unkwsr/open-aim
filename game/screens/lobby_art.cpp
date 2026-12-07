@@ -1071,6 +1071,13 @@ std::string ensure_tool_icon_png(
     } else if (key == "chev-up") {
         cv.draw_line(6 * sc, 15 * sc, 12 * sc, 9 * sc, 2.f, ink);
         cv.draw_line(12 * sc, 9 * sc, 18 * sc, 15 * sc, 2.f, ink);
+    } else if (key == "grip") {
+        const Rgba grip_col{0x4a, 0x51, 0x60, 255};
+        for (int row = 0; row < 3; ++row) {
+            const float cy = (6.f + row * 6.f) * sc;
+            cv.fill_circle(8.f * sc, cy, 1.6f * sc, grip_col);
+            cv.fill_circle(16.f * sc, cy, 1.6f * sc, grip_col);
+        }
     } else {
         cv.draw_line(6 * sc, 9 * sc, 12 * sc, 15 * sc, 2.f, ink);
         cv.draw_line(12 * sc, 15 * sc, 18 * sc, 9 * sc, 2.f, ink);

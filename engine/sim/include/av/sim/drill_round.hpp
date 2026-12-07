@@ -210,18 +210,32 @@ struct DrillResult {
 };
 
 struct DrillInput {
+    unsigned meleeSwingCount = 3;
     MovementInput movement;
     bool fire = false;
     bool reload = false;
     bool alternate = false;
+    bool inspect = false;
+    bool inspectHeld = false;
+    bool naruKami = false;
+    bool kuronamiMelee = false;
     std::optional<int> zoom;
     // M8 ability actions. Presses are edges; glide is the held jump button.
     bool ability1 = false; // C
+    bool ability1Held = false;
     bool ability2 = false; // Q
     bool ability3 = false; // E
     bool ultimate = false; // X
     bool glide = false;
     bool weaponSelect = false; // 1, 2 or 3 pressed.
+};
+
+// port: app/site/next/js/CnrSARj_.js:14 @91eb5be
+struct DrillWaves {
+    enum class Phase { gap, live, done } phase = Phase::gap;
+    double next = 0;
+    int wave = 1, waves = 1, group = 1, groups = 1, play = 1, plays = 1, round = 1;
+    bool first = true;
 };
 
 struct DrillOptions {
@@ -255,6 +269,7 @@ public:
     [[nodiscard]] std::uint32_t equip_count() const;
     [[nodiscard]] MovementPose pose() const;
     [[nodiscard]] const DrillResult& result() const;
+    [[nodiscard]] std::optional<DrillWaves> wave_state() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;
@@ -269,6 +284,7 @@ public:
     [[nodiscard]] const FlashRules& flash_rules() const;
     [[nodiscard]] const AbilityView& abilities() const;
     [[nodiscard]] const AbilityState& ability_state() const;
+    [[nodiscard]] const CloudburstRules& cloudburst_rules() const;
     [[nodiscard]] std::span<const AbilityEvent> ability_events() const;
 
 private:
@@ -276,9 +292,21 @@ private:
     std::unique_ptr<State> state_;
 };
 
+struct DrillMapWorlds {
+    CollisionWorld collision;
+    ProjectileWorld projectiles;
+    ProjectileWorld ground;
+};
+
 [[nodiscard]] std::vector<Triangle> drill_blocks(const SceneDoc& doc, bool projectiles);
 [[nodiscard]] ProjectileWorld drill_ground(const std::filesystem::path& collision,
                                            std::span<const Triangle> blocks,
                                            double walkableNormal);
+// Loads collision, projectile, and bot ground worlds from a map sidecar in one GLB pass.
+[[nodiscard]] DrillMapWorlds load_drill_map_worlds(
+    const std::filesystem::path& collisionPath,
+    std::span<const Triangle> blocks,
+    std::span<const Triangle> projectileBlocks,
+    double walkableNormal);
 
 }

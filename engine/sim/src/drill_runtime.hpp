@@ -469,7 +469,8 @@ struct Dispatcher {
     SceneRange interval, spawnDelay;
     std::optional<SceneRange> killDelay;
     int maxAlive, total;
-    bool face, repeat;
+    bool face, repeat, wave = false;
+    std::string tradeDispatcher;
     int emitted = 0, current = -1, remaining = 0;
     double nextAt = -1;
     std::vector<int> bag;
@@ -480,9 +481,10 @@ std::vector<Dispatcher> make_dispatchers(const SceneDoc& doc, Random random);
 std::optional<std::uint64_t> targets_total(const SceneDoc& doc,
                                            const std::vector<Dispatcher>& dispatchers);
 bool targets_exhausted(const std::vector<Bot>& bots, const std::vector<Spawner>& spawners,
-                       const std::vector<Dispatcher>& dispatchers);
+                       const std::vector<Dispatcher>& dispatchers, bool skipWaves = false);
 void spawn_bots(std::vector<Bot>& bots, std::vector<Spawner>& spawners,
                 std::vector<Dispatcher>& dispatchers, std::uint32_t& lastId,
-                std::vector<DrillSpawn>& events, const Frame& frame);
+                std::vector<DrillSpawn>& events, const Frame& frame,
+                const std::vector<std::string>& armedWaves = {});
 
 }

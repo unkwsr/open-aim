@@ -177,6 +177,9 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
     auto references = bank.references();
     references.push_back("aim-audio/arcane/manifest.json");
     references.push_back("aim-audio/primordium-vandal/timelines.json");
+    for (const auto& manifest : av::audio::Bank::melee_manifests()) {
+        references.push_back(manifest);
+    }
     unsigned copied = 0;
     for (const auto& reference : references) {
         checkpoint();
@@ -192,6 +195,10 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
         }
         const auto destination = packs / "audio" / relative;
         fs::create_directories(destination.parent_path());
+        if ((reference.starts_with("aim-audio/jett/") ||
+             reference.starts_with("aim-audio/neon/")) && fs::exists(destination)) {
+            continue;
+        }
         if (*source == destination) {
             continue;
         }
@@ -200,11 +207,38 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
             assets::read_asset_bytes(*source) == assets::read_asset_bytes(destination)) {
             continue;
         }
-        if (fs::copy_file(*source, destination, fs::copy_options::overwrite_existing)) {
+        const bool ability = reference.starts_with("aim-audio/jett/") ||
+                             reference.starts_with("aim-audio/neon/");
+        if (fs::copy_file(*source, destination, ability ? fs::copy_options::skip_existing
+                                                       : fs::copy_options::overwrite_existing)) {
             ++copied;
         }
     }
     std::cout << "Imported " << copied << " audio files\n";
+}
+
+void import_cloudburst(const fs::path& root, const fs::path& packs)
+{
+    const av::audio::Bank bank(root);
+    const auto layers = av::FileLayers::from_content(root);
+    for (const auto* name : {"equip-smoke", "smoke-throw", "smoke-flight", "smoke-form", "smoke-loop"}) {
+        const std::string path = std::string("aim-audio/jett/") + name + ".wav";
+        const auto destination = packs / "audio" / path;
+        if (fs::exists(destination)) continue;
+        const auto source = bank.resolve(path);
+        if (!source) throw std::runtime_error("Missing Cloudburst audio: " + path);
+        fs::create_directories(destination.parent_path());
+        fs::copy_file(*source, destination, fs::copy_options::skip_existing);
+    }
+    for (const auto* name : {"puff", "wind"}) {
+        const std::string path = std::string("local/jett-smoke/") + name + ".png";
+        const auto destination = packs / "effects" / path;
+        if (fs::exists(destination)) continue;
+        const auto source = layers.resolve(path);
+        if (!source) throw std::runtime_error("Missing Cloudburst texture: " + path);
+        fs::create_directories(destination.parent_path());
+        fs::copy_file(*source, destination, fs::copy_options::skip_existing);
+    }
 }
 
 bool import_registry_skins(const fs::path& root, const fs::path& packs, const Sources& sources,
@@ -256,11 +290,11 @@ int run(int argc, char** argv)
     const bool takes_dir = command == "--agent-rig";
     if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
             command != "--verify" && command != "--audio" && command != "--skins" &&
-            command != "--sights") ||
+            command != "--sights" && command != "--cloudburst") ||
         (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
                      "--skins | --sights | --agents | --agent <id> | --agent-rig <dir> | "
-                     "--audio | --verify\n";
+                     "--audio | --cloudburst | --verify\n";
         return 2;
     }
 
@@ -270,6 +304,10 @@ int run(int argc, char** argv)
     const Sources sources(root);
     if (command == "--sights") {
         import_sights(packs, sources, checkpoint);
+        return 0;
+    }
+    if (command == "--cloudburst") {
+        import_cloudburst(root, packs);
         return 0;
     }
     if (command == "--audio") {
@@ -327,6 +365,7 @@ int run(int argc, char** argv)
         import(sources.map(id), pack_path(packs, "maps", id), &maps[id]);
     } else if (command == "--all") {
         import_audio(root, packs, checkpoint);
+        import_cloudburst(root, packs);
         const auto viewmodel_catalog = root / "data" / "viewmodels.json";
         const auto viewmodels = fs::is_regular_file(viewmodel_catalog)
             ? av::read_json(viewmodel_catalog).get<std::set<std::string>>()

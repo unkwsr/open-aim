@@ -10,6 +10,9 @@
 .es-raised     { background-color: #171b23; }
 .es-raised-2   { background-color: #1e232d; }
 .es-scrim      { background-color: rgba(9, 11, 15, 0.84); }
+/* openVaim 1.5.0 Interface: Performance (app/theme-esports.css:1378-1392). */
+body.es-ui-performance.es-scrim,
+body.es-ui-performance .es-scrim { background-color: #0e1117; }
 .es-line       { border-color: #272d39; }
 .es-line-2     { border-color: #343b4a; }
 .es-text       { color: #f4f5f7; }
@@ -17,6 +20,7 @@
 .es-muted      { color: #9aa1ae; }
 .es-dim        { color: #6b7280; }
 .es-red        { color: #ff4655; }
+.es-playlist-track { color: #1c2027; }
 .es-red-bg     { background-color: #ff4655; }
 .es-red-line   { border-color: #ff4655; }
 .es-red-left   { border-left-width: 3px; border-left-color: #ff4655; }

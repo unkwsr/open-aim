@@ -1,14 +1,35 @@
 #pragma once
 
 #include "av/sim/collision.hpp"
+#include "av/sim/route_planner.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 #include <glm/geometric.hpp>
 
 namespace aimval {
+
+struct BotOrderAimHud {
+    bool shown{};
+    float x{};
+    float y{};
+    double delta_m{};
+    double dist_h{};
+};
+
+struct BotOrderHud {
+    bool ready{};
+    bool numbers_on{};
+    int total{};
+    int left{};
+    int next{};
+    std::optional<std::uint32_t> next_id;
+    BotOrderAimHud aim{};
+};
 
 struct HeightTick {
     float offset;
@@ -30,10 +51,7 @@ struct HeightTick {
     return total >= 2 && total <= 12 ? static_cast<unsigned>(total) : 0;
 }
 
-struct HeadWallLine {
-    av::sim::Vec3 start, end;
-    double floor;
-};
+using HeadWallLine = av::sim::HeadWallLine;
 
 // app/site/next/js/OkAdunfX.js:841 at 91eb5be. Limit guides to near-vertical
 // surfaces and offset the line toward the floor sample to clear the wall depth.
@@ -50,7 +68,7 @@ struct HeadWallLine {
         ends[count++] = a + (b - a) * ((height - a.y) / (b.y - a.y)) + normal * .06;
     }
     if (count != 2 || glm::length(ends[1] - ends[0]) < .02) return {};
-    return HeadWallLine{ends[0], ends[1], floor};
+    return HeadWallLine{ends[0], ends[1], floor, floor};
 }
 
 }

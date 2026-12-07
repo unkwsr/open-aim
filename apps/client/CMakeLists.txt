@@ -19,12 +19,14 @@ target_sources(aimval PRIVATE menus.cpp menu_settings.cpp)
 target_sources(aimval PRIVATE
     ../../game/screens/player_screens.cpp
     ../../game/screens/screen_lobby.cpp
+    ../../game/screens/screen_playlist.cpp
     ../../game/screens/lobby_art.cpp
     ../../game/screens/screen_settings.cpp
     ../../game/screens/screen_collection.cpp
     ../../game/screens/screen_creator.cpp
     ../../game/screens/screen_duel_setups.cpp
     ../../game/screens/creator_map.cpp
+    ../../game/screens/creator_detailed.cpp
     ../../game/screens/i18n.cpp
     ../../game/screens/ui_preferences.cpp
     ../../game/screens/sens_tools.cpp

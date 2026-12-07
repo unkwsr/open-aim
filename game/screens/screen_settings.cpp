@@ -25,10 +25,10 @@ constexpr std::array<const char*, 7> settings_tabs{
     "Sensitivity", "Crosshair", "Keybinds", "Video", "Audio", "Language", "Import"
 };
 
-constexpr std::array<std::pair<const char*, const char*>, 27> keybind_actions{{
+constexpr std::array<std::pair<const char*, const char*>, 28> keybind_actions{{
     {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
     {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
-    {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+    {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
     {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
     {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
     {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
@@ -170,12 +170,21 @@ void PlayerScreens::update_settings()
     };
 
     const auto toggle_row = [&](std::string_view action, std::string_view field,
-                                std::string_view label, bool on) {
+                                std::string_view label, bool on,
+                                std::optional<VideoChoice> choice = std::nullopt) {
+        std::string label_html;
+        if (choice && video_choice_requires_restart(*choice)) {
+            label_html = std::format(
+                "<div class='st-row-text'><span class='st-row-label es-text'>{}</span>"
+                "<span class='st-restart-tag es-amber'>{}</span></div>",
+                t(label), t("Restart required"));
+        } else {
+            label_html = std::format("<span class='st-row-label es-text'>{}</span>", t(label));
+        }
         return std::format(
-            "<div class='st-row es-panel es-line'>"
-            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-row es-panel es-line'>{}"
             "<div class='st-ctrl'><button action='{}' field='{}' class='st-toggle es-control {}'>{}</button></div></div>",
-            t(label), markup(action), markup(field), on ? "es-red-wash" : "",
+            label_html, markup(action), markup(field), on ? "es-red-wash" : "",
             t(on ? "On" : "Off"));
     };
 
@@ -206,6 +215,15 @@ void PlayerScreens::update_settings()
             t("ADS mode"),
             menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Toggle"),
             !menus_.settings_.ads_toggle ? "es-red-wash" : "", t("Hold"));
+        if (menus_.settings_.ads_toggle) {
+            body += std::format(
+                "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>{}</span>"
+                "<div class='st-seg'><button action='sens-scope-zoom' index='0' class='es-control {}'>{}</button>"
+                "<button action='sens-scope-zoom' index='1' class='es-control {}'>{}</button></div></div>",
+                t("2x zoom (toggle scope)"),
+                !menus_.settings_.scope_zoom_key_only ? "es-red-wash" : "", t("Second click"),
+                menus_.settings_.scope_zoom_key_only ? "es-red-wash" : "", t("2x key only"));
+        }
         body += num_row("dpi", "Mouse DPI",
                         std::format("{}", menus_.settings_.dpi),
                         std::format("{}", menus_.settings_.dpi), -100, 100);
@@ -536,6 +554,11 @@ void PlayerScreens::update_settings()
         body += "</div>";
     } else if (active_tab == 3) {
         body += std::format("<h2 class='st-section-title'>{}</h2>", t("Video"));
+        if (video_restart_pending(menus_.startup_settings_, menus_.settings_)) {
+            body += std::format(
+                "<div class='st-restart-banner es-panel es-line es-amber'>{}</div>",
+                t("Restart required to apply these video changes."));
+        }
         body += std::format(
             "<div class='st-row es-panel es-line'>"
             "<span class='st-row-label es-text'>{}</span>"
@@ -546,21 +569,74 @@ void PlayerScreens::update_settings()
             t("Menu interface"),
             menus_.use_rml_ ? "es-red-wash" : "",
             !menus_.use_rml_ ? "es-red-wash" : "");
+
+        const auto video_label = [&](const char* label, VideoChoice choice, const char* hint = nullptr) {
+            const bool restart = video_choice_requires_restart(choice);
+            if (!restart && !hint) {
+                return std::format("<span class='st-row-label es-text'>{}</span>", t(label));
+            }
+            std::string out = std::format(
+                "<div class='st-row-text'><span class='st-row-label es-text'>{}</span>", t(label));
+            if (restart) {
+                out += std::format("<span class='st-restart-tag es-amber'>{}</span>",
+                                   t("Restart required"));
+            }
+            if (hint) {
+                out += std::format("<span class='st-row-sub es-muted'>{}</span>", t(hint));
+            }
+            out += "</div>";
+            return out;
+        };
+
+        // port: app/video-settings.js:8-48 and app/site/next/js/BiMsX6Xn.js:19 @ 91eb5be
+        const auto active_preset = effective_graphics_preset(menus_.settings_);
+        body += "<div class='st-row es-panel es-line'>" +
+                video_label("Graphics preset", VideoChoice::graphics_preset,
+                            "Compatibility sets sun shadows off, anti-aliasing off, 2 nearest map lamps, map culling on, and Interface Performance.") +
+                "<div class='st-seg'>";
+        constexpr std::array<std::pair<GraphicsPreset, const char*>, 4> preset_items{{
+            {GraphicsPreset::compat, "Compatibility"},
+            {GraphicsPreset::performance, "Performance"},
+            {GraphicsPreset::balanced, "Balanced"},
+            {GraphicsPreset::quality, "Quality"},
+        }};
+        for (size_t i = 0; i < preset_items.size(); ++i) {
+            const auto [preset_id, preset_label] = preset_items[i];
+            body += std::format(
+                "<button action='vid-preset' index='{}' class='es-control {}'>{}</button>",
+                i, active_preset == preset_id ? "es-red-wash" : "", t(preset_label));
+        }
+        body += "</div></div>";
+
+        // port: app/interface-mode.js:11-56 and app/video-settings.js:23 @ 91eb5be
         body += std::format(
-            "<div class='st-row es-panel es-line'>"
-            "<span class='st-row-label es-text'>{}</span>"
-            "<div class='st-seg'>"
+            "<div class='st-row es-panel es-line'>{}<div class='st-seg'>"
+            "<button action='vid-interface' index='0' class='es-control {}'>{}</button>"
+            "<button action='vid-interface' index='1' class='es-control {}'>{}</button>"
+            "</div></div>",
+            video_label("Interface", VideoChoice::interface_mode,
+                        "Enhanced: full panel look. Performance: solid panels and fewer effects."),
+            menus_.settings_.interface_mode == InterfaceMode::enhanced ? "es-red-wash" : "",
+            t("Enhanced"),
+            menus_.settings_.interface_mode == InterfaceMode::performance ? "es-red-wash" : "",
+            t("Performance"));
+
+        body += std::format(
+            "<div class='st-row es-panel es-line'>{}<div class='st-seg'>"
             "<button action='vid-display' index='0' class='es-control {}'>{}</button>"
             "<button action='vid-display' index='1' class='es-control {}'>{}</button>"
             "</div></div>",
-            t("Display mode"),
+            video_label("Display mode", VideoChoice::display_mode),
             menus_.settings_.borderless ? "es-red-wash" : "", t("Borderless"),
             !menus_.settings_.borderless ? "es-red-wash" : "", t("Windowed"));
 
         const auto video_choices = [&](const char* label, const char* action, int selected,
-                                       const auto& choices, const auto& values) {
-            body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
-                    t(label) + "</span><div class='st-seg'>";
+                                       const auto& choices, const auto& values,
+                                       std::optional<VideoChoice> choice = std::nullopt) {
+            body += "<div class='st-row es-panel es-line'>" +
+                    (choice ? video_label(label, *choice)
+                            : std::format("<span class='st-row-label es-text'>{}</span>", t(label))) +
+                    "<div class='st-seg'>";
             for (size_t i = 0; i < choices.size(); ++i) {
                 body += std::format(
                     "<button action='{}' index='{}' class='es-control {}'>{}</button>",
@@ -569,16 +645,42 @@ void PlayerScreens::update_settings()
             body += "</div></div>";
         };
         video_choices("Anti-Aliasing", "vid-aa", menus_.settings_.anti_aliasing,
-                      std::array{"None", "FXAA", "MSAA 2x", "MSAA 4x"}, std::array{0, 1, 2, 3});
+                      std::array{"None", "FXAA", "MSAA 2x", "MSAA 4x"}, std::array{0, 1, 2, 3},
+                      VideoChoice::anti_aliasing);
+        // openVaim 1.5.0 3d-render-scale-v1, Dc2Dm9E6.js:2. The labels are the
+        // options' "Render N%" values; the hint carries the current render size.
+        int render_scale_index = 2;
+        for (std::size_t i = 0; i < render_scale_options.size(); ++i) {
+            if (valid_render_scale(menus_.settings_.render_scale) &&
+                render_scale_options[i] == menus_.settings_.render_scale) {
+                render_scale_index = static_cast<int>(i);
+            }
+        }
+        video_choices("3D render scale", "vid-render-scale", render_scale_index,
+                      std::array{"50%", "75%", "100%", "125%"}, std::array{0, 1, 2, 3});
+        RECT client{};
+        GetClientRect(static_cast<HWND>(menus_.window_), &client);
+        const unsigned client_width = client.right > 0 ? static_cast<unsigned>(client.right) : 0;
+        const unsigned client_height = client.bottom > 0 ? static_cast<unsigned>(client.bottom) : 0;
+        const auto scale_layout = render_scale_layout(client_width, client_height,
+                                                      menus_.settings_.render_scale);
+        body += std::format(
+            "<div class='st-row-note es-text'>{}</div>",
+            t(client_width ? render_scale_hint(scale_layout.scene_width, scale_layout.scene_height)
+                           : render_scale_hint(0, 0)));
         // openVaim 1.5.0 potato-split-v1 (app/video-settings.js:24-43, 123-145).
         video_choices("Map lamps", "vid-lamps", menus_.settings_.few_map_lamps ? 1 : 0,
-                      std::array{"All", "2 nearest"}, std::array{0, 1});
+                      std::array{"All", "2 nearest"}, std::array{0, 1},
+                      VideoChoice::map_lamps);
         video_choices("Map textures", "vid-map-textures",
                       menus_.settings_.flat_map_textures ? 1 : 0,
-                      std::array{"Normal", "Flat"}, std::array{0, 1});
-        body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows);
+                      std::array{"Normal", "Flat"}, std::array{0, 1},
+                      VideoChoice::map_textures);
+        body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows,
+                           VideoChoice::sun_shadows);
         body += toggle_row("vid-map-culling", "", "Map culling", menus_.settings_.map_culling);
         body += toggle_row("vid-bot-ragdoll", "", "Bot ragdoll", menus_.settings_.bot_ragdoll);
+        body += toggle_row("vid-smooth-aim", "", "Smooth aim", menus_.settings_.smooth_aim);
         video_choices("Anisotropic Filtering", "vid-af", menus_.settings_.anisotropic_filtering,
                       std::array{"Off", "2x", "4x", "8x", "16x"}, std::array{1, 2, 4, 8, 16});
         body += toggle_row("vid-shadow-cascades", "", "Cascaded sun shadows",
@@ -595,8 +697,9 @@ void PlayerScreens::update_settings()
                       std::array{"Off", "Blob"}, std::array{0, 1});
 
         const int monitor_count = std::max(1, GetSystemMetrics(SM_CMONITORS));
-        body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
-                t("Monitor") + "</span><div class='st-seg'>";
+        body += "<div class='st-row es-panel es-line'>" +
+                video_label("Monitor", VideoChoice::monitor) +
+                "<div class='st-seg'>";
         for (int m = 1; m <= monitor_count; ++m) {
             body += std::format(
                 "<button action='vid-monitor' index='{}' class='es-control {}'>{}</button>",
@@ -612,8 +715,9 @@ void PlayerScreens::update_settings()
         body += num_row("cap", "FPS cap (0 for unlimited)",
                         menus_.settings_.cap == 0 ? tr("Unlimited") : std::format("{}", menus_.settings_.cap),
                         std::format("{}", menus_.settings_.cap), -60, 60);
-        body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
-                t("FPS presets") + "</span><div class='st-seg'>";
+        body += "<div class='st-row es-panel es-line'>" +
+                video_label("FPS presets", VideoChoice::fps_cap) +
+                "<div class='st-seg'>";
         for (int preset : {0, 144, 240, 360, 480}) {
             body += std::format(
                 "<button action='vid-cap' index='{}' class='es-control {}'>{}</button>",
@@ -621,6 +725,12 @@ void PlayerScreens::update_settings()
                 preset == 0 ? t("Unlimited") : std::to_string(preset));
         }
         body += "</div></div>";
+
+        // openVaim 1.5.0 Performance counter (app/video-settings.js:83-86,
+        // app/frame-meter.js:29-36 at 91eb5be).
+        video_choices("Performance counter", "vid-performance-counter",
+                      std::clamp(menus_.settings_.performance_counter, 0, 2),
+                      std::array{"Off", "On", "On + details"}, std::array{0, 1, 2});
 
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Enemy highlight color") + "</span><div class='st-seg'>";
@@ -634,8 +744,9 @@ void PlayerScreens::update_settings()
         body += "</div></div>";
 
         if (reflex_available_) {
-            body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
-                    t("NVIDIA Reflex") + "</span><div class='st-seg'>";
+            body += "<div class='st-row es-panel es-line'>" +
+                    video_label("NVIDIA Reflex", VideoChoice::reflex) +
+                    "<div class='st-seg'>";
             const std::array<const char*, 3> reflex_labels{"Off", "On", "On + boost"};
             for (int r = 0; r < 3; ++r) {
                 body += std::format(
@@ -646,13 +757,11 @@ void PlayerScreens::update_settings()
         }
 
         body += std::format(
-            "<div class='st-row es-panel es-line'>"
-            "<span class='st-row-label es-text'>{}</span>"
-            "<div class='st-seg'>"
+            "<div class='st-row es-panel es-line'>{}<div class='st-seg'>"
             "<button action='vid-pipeline' index='1' class='es-control {}'>{}</button>"
             "<button action='vid-pipeline' index='0' class='es-control {}'>{}</button>"
             "</div></div>",
-            t("Pipeline"),
+            video_label("Pipeline", VideoChoice::pipeline),
             menus_.settings_.threaded ? "es-red-wash" : "", t("VALORANT"),
             !menus_.settings_.threaded ? "es-red-wash" : "", t("Lowest latency"));
         body += toggle_row("vid-killbanner", "", "Kill banner",
@@ -733,10 +842,11 @@ void PlayerScreens::update_settings()
                            menus_.settings_.kayo_arms);
         body += toggle_row("vid-valorant-lighting", "", "Valorant lighting",
                            menus_.settings_.valorant_lighting);
-        body += toggle_row("vid-skybox", "", "Skybox",
-                           menus_.settings_.skybox);
+        // port: app/video-settings.js:101-105 @91eb5be.
+        video_choices("Sky background", "vid-skybox", menus_.settings_.skybox ? 1 : 0,
+                      std::array{"Original", "Autumn Field"}, std::array{0, 1});
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
-                            t("Display and pipeline changes require restart."));
+                            t("Display mode, Monitor, FPS cap, NVIDIA Reflex, Pipeline, Anti-aliasing, Map lamps, and Sun shadows changes require restart."));
         body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Network buffering") + "</span><div class='st-seg'>";
@@ -752,6 +862,19 @@ void PlayerScreens::update_settings()
         video_choices("Shooting error graph", "vid-shot-graph", int(menus_.settings_.shot_graph),
                       std::array{"Off", "Graph", "Graph + numbers"}, std::array{0, 1, 2});
         body += "<h2 class='st-section-title st-section-gap'>" + t("Pre-aim aids") + "</h2>";
+        body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
+                t("Preset") + "</span><div class='st-seg'>";
+        constexpr std::array<std::pair<const char*, const char*>, 4> aid_presets{
+            {{"off", "Off"}, {"easy", "Easy mode"}, {"hard", "Hard mode"}, {"all", "All on"}}};
+        for (const auto& [key, label] : aid_presets) {
+            const auto preset = angle_aids_preset(key);
+            const bool active = menus_.settings_.easy_angle_aids == preset.easy &&
+                                menus_.settings_.angle_aids == preset.other;
+            body += std::format(
+                "<button action='aid-preset' field='{}' class='es-control {}'>{}</button>",
+                key, active ? "es-red-wash" : "", t(label));
+        }
+        body += "</div></div>";
         body += "<div class='st-tracer-grid'>";
         for (const bool easy : {true, false}) {
             const auto& aids = easy ? menus_.settings_.easy_angle_aids : menus_.settings_.angle_aids;
@@ -760,6 +883,7 @@ void PlayerScreens::update_settings()
                 t(easy ? "Easy drills" : "Other drills") + "</h3>";
             body += toggle_row("aid-order", group, "Kill order", aids.kill_order);
             body += toggle_row("aid-height", group, "Crosshair guide line", aids.height_tick);
+            body += toggle_row("aid-xray", group, "Next bot through walls", aids.next_bot_xray);
             body += toggle_row("aid-walls", group, "Head-height wall lines", aids.wall_lines);
             body += "</div>";
         }
@@ -893,10 +1017,19 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     const std::string field = element->GetAttribute<Rml::String>("field", {});
     auto& s = menus_.settings_;
 
-    if (action == "aid-order" || action == "aid-height" || action == "aid-walls") {
+    if (action == "aid-preset") {
+        const auto preset = angle_aids_preset(field);
+        s.easy_angle_aids = preset.easy;
+        s.angle_aids = preset.other;
+        menus_.save();
+        return true;
+    }
+    if (action == "aid-order" || action == "aid-height" || action == "aid-xray" || action == "aid-walls") {
         auto& aids = field == "easy" ? s.easy_angle_aids : s.angle_aids;
-        auto& value = action == "aid-order" ? aids.kill_order
-                    : action == "aid-height" ? aids.height_tick : aids.wall_lines;
+        auto& value = action == "aid-order"  ? aids.kill_order
+                    : action == "aid-height" ? aids.height_tick
+                    : action == "aid-xray"   ? aids.next_bot_xray
+                                             : aids.wall_lines;
         value = !value;
         menus_.save();
         return true;
@@ -1007,6 +1140,11 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
+    if (action == "sens-scope-zoom" && (index == 0 || index == 1)) {
+        s.scope_zoom_key_only = (index == 1);
+        menus_.save();
+        return true;
+    }
     if (action == "sens-crouch-mode" && (index == 0 || index == 1)) {
         s.crouch_toggle = (index == 1);
         menus_.save();
@@ -1087,6 +1225,18 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save_menu_backend();
         return true;
     }
+    if (action == "vid-preset" && index >= 0 && index <= 3) {
+        constexpr std::array presets{GraphicsPreset::compat, GraphicsPreset::performance,
+                                     GraphicsPreset::balanced, GraphicsPreset::quality};
+        apply_graphics_preset(s, presets[index]);
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-interface" && (index == 0 || index == 1)) {
+        s.interface_mode = index == 1 ? InterfaceMode::performance : InterfaceMode::enhanced;
+        menus_.save();
+        return true;
+    }
     if (action == "vid-display" && (index == 0 || index == 1)) {
         s.borderless = (index == 0);
         menus_.save();
@@ -1112,6 +1262,12 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
+    if (action == "vid-render-scale" && index >= 0 &&
+        index < static_cast<int>(render_scale_options.size())) {
+        s.render_scale = render_scale_options[static_cast<std::size_t>(index)];
+        menus_.save();
+        return true;
+    }
     if (action == "vid-lamps" && (index == 0 || index == 1)) {
         s.few_map_lamps = index == 1;
         menus_.save();
@@ -1134,6 +1290,16 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-bot-ragdoll") {
         s.bot_ragdoll = !s.bot_ragdoll;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-smooth-aim") {
+        s.smooth_aim = !s.smooth_aim;
+        menus_.save();
+        return true;
+    }
+    if (action == "vid-performance-counter" && index >= 0 && index <= 2) {
+        s.performance_counter = index;
         menus_.save();
         return true;
     }
@@ -1177,8 +1343,8 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
-    if (action == "vid-skybox") {
-        s.skybox = !s.skybox;
+    if (action == "vid-skybox" && (index == 0 || index == 1)) {
+        s.skybox = index == 1;
         menus_.save();
         return true;
     }

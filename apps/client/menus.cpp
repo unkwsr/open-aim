@@ -224,7 +224,7 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
              PlayerSettings settings, Screen initial, int initial_tab, bool use_rml,
              std::optional<std::string> movement_ruleset)
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
-      default_settings_(settings_),
+      default_settings_(settings_), startup_settings_(settings_),
       session_movement_ruleset_(std::move(movement_ruleset)),
       ui_prefs_path_(ui_preferences_path(path_)),
       ui_prefs_(load_ui_preferences(ui_prefs_path_)), screen_(initial),
@@ -246,6 +246,14 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     if (capture_duel_summary_fixture) {
         duel_summary_ = duel_summary_fixture();
+    }
+    if (lobby_capture_view_mode == "playlist-result") {
+        result_.seconds = 42.3;
+        result_.score = 1850.0;
+        result_.hit_rate = 0.64;
+        result_.kills = 18;
+        result_.end_reason = "cleared";
+        result_.rank = 4;
     }
     if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
             return settings_.duel_weapon == "random-" + tier.first ||
@@ -710,7 +718,7 @@ void Menus::keybinds()
     constexpr std::pair<const char*, const char*> actions[]{
         {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
         {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
-        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
         {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
         {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
         {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},

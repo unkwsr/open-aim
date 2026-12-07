@@ -146,6 +146,34 @@ input.text {
     min-width: 130px;
     flex-shrink: 0;
 }
+.st-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 130px;
+    flex-shrink: 1;
+}
+.st-row-sub {
+    font-size: 11px;
+}
+.st-restart-tag {
+    font-size: 11px;
+    font-weight: bold;
+}
+.st-restart-banner {
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border-width: 1px;
+    font-size: 12px;
+    font-weight: bold;
+}
+/* openVaim 1.5.0 3d-render-scale-v1: the setting hint sits under its row. */
+.st-row-note {
+    font-size: 11px;
+    opacity: 0.65;
+    margin: 0 0 8px 14px;
+    line-height: 1.35;
+}
 .st-ctrl {
     display: flex;
     align-items: center;
