@@ -50,6 +50,8 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S29 | Neon movement foley and online ability audio | done on sync; Duel wire does not carry ability state yet |
 | S30 | Angle aids route planner and minimap order | planner on sync (S30a, 5c0145d); S30b wiring and S30c time slicing and cache merged (5a2f3d6) |
 | S32 | Route test time back under 300 s, one planner advance per frame | merged into sync (2637a77) |
+| S33 | Naru Kami kunai form switch | Hydrogen running (Agy Ryan) |
+| S34 | Duel ability state wire, research note only | Hydrogen running (Agy Ryan); protocol change goes to Ryan first |
 | S31 | Playlists layout 1:1 on port/s12 (rows, plural labels, between rounds card and ring) | done; S12 with S28 and S31 merged into sync (7eca679) |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
