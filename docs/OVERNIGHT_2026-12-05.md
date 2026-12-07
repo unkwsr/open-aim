@@ -57,6 +57,12 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S38 | Next bot x-ray | merged into sync (3c3c9ce) |
 | S39 | Drill waves | Terra high running (Codex Ryan) |
 | S40 | Jett Cloudburst | Terra high running (Codex Sysco) |
+| S41 | Route grid head lines | Hydrogen running (Agy Ryan) |
+| S42 | Performance counter | DeepSeek V4.1 Flash high running |
+| S43 | 3D render scale | DeepSeek V4.1 Flash high running |
+| S44 | Interface mode and Compatibility preset | Hydrogen running (Agy Bambooz) |
+| S45 | Creator Detailed view and minimap aspect | Terra high running (Codex Ryan) |
+| S46 | Sky background | Terra high running (Codex Sysco; Codex Jimmy offers only Luna) |
 | S34 | Duel ability state wire, research note only | note on sync (b708b04, docs/S34_DUEL_ABILITY_WIRE.md); AV13 change waits on Ryan |
 | S31 | Playlists layout 1:1 on port/s12 (rows, plural labels, between rounds card and ring) | done; S12 with S28 and S31 merged into sync (7eca679) |
 
