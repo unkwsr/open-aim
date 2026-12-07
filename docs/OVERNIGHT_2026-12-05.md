@@ -46,7 +46,9 @@ Ryan's goal: finish the 1:1 openVaim rewrite, cheap. Workers are local Qwen4 (Op
 | S25 | Knife combo and heavy attacks | done on sync; attack2 and heavy root numbers against upstream and captures wait for the game guard; Naru kunai form switch not wired |
 | S26 | Scope 2x key only mode | done on sync; settings row capture waits for the game guard |
 | S27 | Jett and Neon ability sounds | done on sync; Neon movement foley, Cloudburst and online ability audio open |
-| S28 | Playlist countdown arc on port/s12 | Terra running (Ryan account) |
+| S28 | Playlist countdown arc on port/s12 | done on port/s12 (697946d); merges with S12 after captures |
+| S29 | Neon movement foley and online ability audio | done on sync; Duel wire does not carry ability state yet |
+| S30 | Angle aids route planner and minimap order | Hydrogen running in stages (Terra stopped without code) |
 
 Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and ziplines, Target Workshop, death animations) wait until the queue above shows how Qwen4 does.
 
@@ -111,3 +113,5 @@ Hard rows (Jett, Neon, Chamber traces, Reyna, Iso, Raze, round replay, ropes and
 - S25 (GPT-6.1 Terra): ec95060 carries combo and heavy melee events but hardcodes three swings. A finish pass stopped on the game guard with no edits; a code only pass is porting the per skin swing count (OkAdunfX.js:948, seven for Xenohunter) and montage indexing.
 - S25 (GPT-6.1 Terra, code only pass): per skin swing counts from OkAdunfX.js:948 (3 default, 4 for the listed karambits, fan, Prime Kunai and Naru katana, 5 for VCT 2026 Sigil, 7 for Xenohunter), the 0.5 s light and 1 s heavy intervals with the 0.25 s combo window, and montage indexing by combo from DXHU7cEs.js:5. Merged into sync at d0c5112 (sim_weapons test conflict with S26: kept both). dev-fast 21 of 21 without the installer tests.
 - S27 (GPT-6.1 Terra): Jett cues from jett.mjs 59 to 72 (Tailwind prime and dash, Updraft, Blade Storm equip and re-equip, throw plus burst layers) and Neon cues from neon.mjs 63 to 76 (High Gear equip, two sprint loop layers, four slide layers) hang on the sim ability events; the importer adds 35 new wav files under content/audio/aim-audio/jett and neon (hash checked against upstream; shared sync content now 424 files). Chamber has no upstream audio module. Merged into sync at 3e3911b; dev-fast 21 of 21 without the installer tests. When sync lands on main, main's content needs the knife.pack, sights and these ability wav imports.
+- S29 (Terra WIP b6832d3, stopped on the Sysco usage limit; finished by Gemini 4 Hydrogen at Ryan's request): Neon foley groups and levels from neon.mjs 10 to 14 and the 0.29 s step clock at 0.6 times run speed (58 to 84), replacing ordinary steps and landings during High Gear; online rounds play local and remote ability cues and foley from a replicated ability state, which the AV12 wire does not fill yet (M8 Duel ability networking). New foley wav files in shared content (450 files). Merged into sync at f4d0001; dev-fast 21 of 21 without the installer tests.
+- S30 (Terra): stopped with no code; upstream's planner is one 47 KB minified line (OkAdunfX.js:841: collision grid, visibility sampling, beam search, replanning). Restarted on Hydrogen in four committed stages.
