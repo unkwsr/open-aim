@@ -1087,6 +1087,7 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
     auto* target = renderer.target();
     renderer.context()->OMSetRenderTargets(1, &target, nullptr);
     if (screen == Screen::creator) {
+        layout_creator_map();
         position_creator_hunter_line();
     }
     ui_.render(int(renderer.width()), int(renderer.height()));

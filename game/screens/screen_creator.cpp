@@ -313,7 +313,7 @@ void PlayerScreens::creator_project(double x, double z, double& left, double& to
     const double depth = std::max(0.01, bounds[3] - bounds[2]);
     const double u = (x - bounds[0]) / width;
     const double v = (z - bounds[2]) / depth;
-    // The minimap fills the stage; markers use the same stretch.
+    // Markers and the image share the fitted world-space rectangle.
     left = u * 100.0;
     top = v * 100.0;
 }
@@ -886,6 +886,23 @@ void PlayerScreens::update_creator()
     }
 }
 
+void PlayerScreens::layout_creator_map()
+{
+    auto* stage = document_->GetElementById("creator-map");
+    if (!stage) return;
+    const auto bounds = creator_world_bounds();
+    const auto rect = creator_map_fit(stage->GetClientWidth(), stage->GetClientHeight(),
+        bounds[1] - bounds[0], bounds[3] - bounds[2]);
+    for (const auto* id : {"creator-map-img", "creator-markers"}) {
+        if (auto* element = document_->GetElementById(id)) {
+            element->SetProperty("left", std::format("{:.3f}px", rect[0]));
+            element->SetProperty("top", std::format("{:.3f}px", rect[1]));
+            element->SetProperty("width", std::format("{:.3f}px", rect[2]));
+            element->SetProperty("height", std::format("{:.3f}px", rect[3]));
+        }
+    }
+}
+
 bool PlayerScreens::creator_pointer(Rml::Event& event, double& x, double& z) const
 {
     auto* canvas = document_ ? document_->GetElementById("creator-markers") : nullptr;
@@ -895,6 +912,7 @@ bool PlayerScreens::creator_pointer(Rml::Event& event, double& x, double& z) con
     const auto offset = canvas->GetAbsoluteOffset();
     const double u = (event.GetParameter("mouse_x", 0.0f) - offset.x) / canvas->GetClientWidth();
     const double v = (event.GetParameter("mouse_y", 0.0f) - offset.y) / canvas->GetClientHeight();
+    if (u < 0 || u > 1 || v < 0 || v > 1) return false;
     creator_unproject(u * 100.0, v * 100.0, x, z);
     return true;
 }

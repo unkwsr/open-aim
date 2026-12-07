@@ -18,6 +18,20 @@
 #include <Windows.h>
 #include <objbase.h>
 
+TEST_CASE("Creator minimap fits its world aspect at different stage sizes")
+{
+    for (const auto [width, height] : {std::pair{1200.0, 600.0}, std::pair{600.0, 1200.0},
+             std::pair{800.0, 800.0}}) {
+        const auto fit = aimval::creator_map_fit(width, height, 80, 40);
+        CHECK(fit[2] / fit[3] == doctest::Approx(2.0));
+        CHECK(fit[0] * 2 + fit[2] == doctest::Approx(width));
+        CHECK(fit[1] * 2 + fit[3] == doctest::Approx(height));
+        CHECK(fit[2] <= width);
+        CHECK(fit[3] <= height);
+    }
+    CHECK(aimval::creator_map_fit(0, 1, 1, 1)[2] == 0);
+}
+
 TEST_CASE("Creator map backdrop is a PNG and refreshes when stale")
 {
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

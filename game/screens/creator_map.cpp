@@ -24,6 +24,20 @@
 #include <wrl/client.h>
 
 namespace aimval {
+
+std::array<double, 4> creator_map_fit(double stage_width, double stage_height,
+    double world_width, double world_depth)
+{
+    if (stage_width <= 0 || stage_height <= 0 || world_width <= 0 || world_depth <= 0) {
+        return {0, 0, 0, 0};
+    }
+    // port: app/studio/studio.js:983-998, 1687-1694 @91eb5be.
+    const double scale = std::min(stage_width / world_width, stage_height / world_depth) * 0.94;
+    const double width = world_width * scale;
+    const double height = world_depth * scale;
+    return {(stage_width - width) / 2, (stage_height - height) / 2, width, height};
+}
+
 namespace {
 
 namespace fs = std::filesystem;

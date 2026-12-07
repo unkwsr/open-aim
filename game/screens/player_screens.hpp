@@ -110,6 +110,7 @@ private:
     void creator_project(double x, double z, double& left, double& top) const;
     void creator_unproject(double left, double top, double& x, double& z) const;
     bool creator_pointer(Rml::Event& event, double& x, double& z) const;
+    void layout_creator_map();
     void position_creator_hunter_line();
     [[nodiscard]] double creator_x() const;
     [[nodiscard]] double creator_z() const;

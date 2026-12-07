@@ -5,6 +5,7 @@
 #include "av/sim/studio.hpp"
 
 #include <filesystem>
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -34,6 +35,8 @@ struct CreatorMap {
 [[nodiscard]] std::filesystem::path creator_folder();
 [[nodiscard]] CreatorMap load_creator_map(const std::filesystem::path& data, std::string_view map_id);
 [[nodiscard]] std::string creator_map_image(const std::filesystem::path& data, std::string_view map_id);
+[[nodiscard]] std::array<double, 4> creator_map_fit(double stage_width, double stage_height,
+    double world_width, double world_depth);
 [[nodiscard]] nlohmann::json export_creator_scenario(const av::FileLayers& layers,
     const av::sim::StudioDrill& drill);
 
