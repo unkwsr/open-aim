@@ -2,15 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <queue>
 #include <unordered_map>
 
 namespace av::sim {
 namespace {
 
-// Upstream constants from app/site/next/js/OkAdunfX.js:841 (offsets 17498..17676)
+// Upstream constants from app/site/next/js/OkAdunfX.js:841 (offsets 17498..17676, 22463..22604)
 // and BiMsX6Xn.js:48,66 at 91eb5be.
 constexpr double kCellSize = 0.5;          // mr
 constexpr double kGridPhase = 0.173;       // bi
@@ -32,9 +34,157 @@ constexpr double kRopeBaseSeconds = 0.6;   // ny
 constexpr double kSqrt2 = 1.4142135623730950488;
 const double kWalkableMinNy = std::cos(44.765 * std::numbers::pi / 180.0); // br
 
+// Constants from hy(...) (OkAdunfX.js:841, offsets 22463..22604) at 91eb5be.
+constexpr double kSightMaxRange = 90.0;    // qv
+constexpr double kRegionScanRadius = 30.0; // Zv
+constexpr double kBoundsPadXZ = 8.0;       // Bo
+constexpr double kBoundsPadUp = 3.0;       // Qv
+constexpr double kBoundsPadDown = 5.0;     // Jv
+constexpr double kMaxDrop = 4.5;           // ey
+constexpr double kJumpSeconds = 0.45;      // ty
+constexpr double kStepUpExtra = 0.05;      // Td + 0.05
+constexpr double kStepHeight = 0.45;       // Td
+constexpr double kMaxJumpUp = 1.1;         // Math.min(1.1, a.jumpHeight)
+constexpr double kChestRatio = 0.72;       // sy
+constexpr double kHipRatio = 0.5;          // oy
+constexpr double kShinRatio = 0.2;         // ay
+constexpr double kShoulderOffset = 0.22;   // Ho
+constexpr double kSightMargin = 0.03;      // Lf (OkAdunfX.js:39)
+constexpr double kGroundSnapUp = 2.5;      // eO (BiMsX6Xn.js:4248 db)
+constexpr double kGroundSnapDown = 4.0;    // tO (BiMsX6Xn.js:4248 db)
+
 int js_round(double v)
 {
     return static_cast<int>(std::floor(v + 0.5));
+}
+
+Vec3 to_vec3(const ScenePoint& p)
+{
+    return {p.x, p.y, p.z};
+}
+
+template <class BehaviorT>
+const BehaviorT* find_behavior(const SceneActor& actor)
+{
+    for (const auto& b : actor.behaviors) {
+        if (const auto* ptr = b.as<BehaviorT>()) {
+            return ptr;
+        }
+    }
+    return nullptr;
+}
+
+const SceneActor* find_actor(const SceneDoc& doc, std::string_view id)
+{
+    for (const auto& actor : doc.actors) {
+        if (actor.id == id) {
+            return &actor;
+        }
+    }
+    return nullptr;
+}
+
+// Port: app/site/next/js/BiMsX6Xn.js:4231 (mh) & CnrSARj_.js:26 (pI) at 91eb5be.
+struct UpstreamRng {
+    std::uint32_t seed = 0;
+    std::uint32_t state = 0;
+
+    explicit UpstreamRng(std::uint32_t s) : seed(s), state(s) {}
+
+    double next()
+    {
+        state += 1831565813u;
+        std::uint32_t r = (state ^ (state >> 15)) * (state | 1u);
+        r ^= r + (r ^ (r >> 7)) * (r | 61u);
+        return static_cast<double>(r ^ (r >> 14)) / 4294967296.0;
+    }
+
+    UpstreamRng fork(std::uint32_t salt) const
+    {
+        return UpstreamRng{(seed ^ salt) * 2654435761u ^ (salt << 16)};
+    }
+};
+
+// Port: app/site/next/js/OkAdunfX.js:841 (cy, offsets 23054..23278) at 91eb5be.
+Vec3 spawner_feet(const SceneSpawner& spawner, const SceneActor& actor,
+                  const CollisionWorld& collision)
+{
+    if (const auto* cross = find_behavior<CrossBehavior>(actor)) {
+        if (!cross->waypoints.empty()) {
+            return to_vec3(cross->waypoints.front());
+        }
+    }
+    Vec3 pos = to_vec3(spawner.position);
+    if (spawner.groundSnap.value_or(false)) {
+        const Vec3 probe{pos.x, pos.y + kGroundSnapUp, pos.z};
+        if (const auto hit = collision.ray_hit(
+                probe, {0.0, -1.0, 0.0}, kGroundSnapUp + kGroundSnapDown, kWalkableMinNy)) {
+            pos.y = probe.y - *hit;
+        }
+    }
+    return pos;
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (uy, offsets 23279..23558) at 91eb5be.
+std::vector<Vec3> strafe_lanes(const SceneSpawner& spawner, const SceneActor& actor, Vec3 feet)
+{
+    if (actor.body.shape != BodyShape::humanoid) {
+        return {};
+    }
+    const auto* strafe = find_behavior<StrafeBehavior>(actor);
+    if (!strafe) {
+        return {};
+    }
+    const double half = std::max(strafe->travel.min, strafe->travel.max) / 2.0;
+    if (!(half > 0.3)) {
+        return {};
+    }
+    const double rotY = spawner.rotationY.value_or(0.0);
+    const double c = std::cos(rotY);
+    const double s = -std::sin(rotY);
+    return {
+        {feet.x + c * half, feet.y, feet.z + s * half},
+        {feet.x - c * half, feet.y, feet.z - s * half},
+    };
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (_i, offsets 24174..24515) at 91eb5be.
+ReverseField reverse_dijkstra(const RouteGrid& grid, std::span<const int> seeds)
+{
+    const int n = grid.count();
+    ReverseField field;
+    field.dist.assign(n, std::numeric_limits<double>::infinity());
+    field.next.assign(n, -1);
+
+    struct Entry {
+        double cost;
+        int node;
+        bool operator>(const Entry& other) const noexcept { return cost > other.cost; }
+    };
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;
+    for (const int seed : seeds) {
+        if (seed >= 0 && seed < n) {
+            field.dist[seed] = 0.0;
+            heap.push({0.0, seed});
+        }
+    }
+    while (!heap.empty()) {
+        const auto [curDist, node] = heap.top();
+        heap.pop();
+        if (curDist > field.dist[node]) {
+            continue;
+        }
+        for (int e = grid.revStart[node]; e < grid.revStart[node + 1]; ++e) {
+            const int from = grid.revFrom[e];
+            const double nextDist = curDist + grid.revCost[e];
+            if (nextDist < field.dist[from]) {
+                field.dist[from] = nextDist;
+                field.next[from] = node;
+                heap.push({nextDist, from});
+            }
+        }
+    }
+    return field;
 }
 
 } // namespace
@@ -491,6 +641,239 @@ std::optional<RouteGrid> build_route_grid(
         }
     }
     return grid;
+}
+
+// Port: app/site/next/js/CnrSARj_.js:26 (pI, salt VI = 24301) at 91eb5be.
+std::optional<std::unordered_set<std::string>> select_route_spawners(
+    const SceneDoc& doc, std::optional<std::uint32_t> seedOverride)
+{
+    if (!doc.rules.spawnerPick) {
+        return std::nullopt;
+    }
+    const auto& pick = *doc.rules.spawnerPick;
+    const std::unordered_set<std::string_view> poolSet(pick.pool.begin(), pick.pool.end());
+    std::unordered_set<std::string> selected;
+    std::vector<std::string> candidates;
+    for (const auto& spawner : doc.spawners) {
+        if (poolSet.contains(spawner.id)) {
+            candidates.push_back(spawner.id);
+        } else {
+            selected.insert(spawner.id);
+        }
+    }
+    const std::size_t count = std::min(
+        candidates.size(), static_cast<std::size_t>(std::max<std::int64_t>(0, pick.count)));
+    const std::uint32_t seed = seedOverride.value_or(static_cast<std::uint32_t>(doc.meta.seed));
+    auto rng = UpstreamRng(seed).fork(24301u);
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t swapIdx = i + static_cast<std::size_t>(
+            std::floor(rng.next() * static_cast<double>(candidates.size() - i)));
+        std::swap(candidates[i], candidates[swapIdx]);
+        selected.insert(candidates[i]);
+    }
+    return selected;
+}
+
+RoutePlanner::RoutePlanner(
+    const ProjectileWorld& projectiles, RouteGrid grid,
+    std::vector<RouteTarget> targets, double eyeHeight, int beamWidth)
+    : projectiles_(&projectiles),
+      grid_(std::move(grid)),
+      targets_(std::move(targets)),
+      eyeHeight_(eyeHeight),
+      beamWidth_(std::max(1, beamWidth)),
+      seenCache_(static_cast<std::size_t>(grid_.count()), 0),
+      testedCache_(static_cast<std::size_t>(grid_.count()), 0),
+      fields_(targets_.size())
+{
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (hy setup + E(m), offsets 24697..25990) at 91eb5be.
+std::optional<RoutePlanner> RoutePlanner::create(
+    const SceneDoc& doc, const CollisionWorld& collision,
+    const ProjectileWorld& projectiles, const DrillBodies& bodies,
+    const MovementRules& movement, const WeaponRules& weapons, int beamWidth)
+{
+    std::vector<RouteTarget> targets;
+    DrillBodies::Shapes shapeBuffer;
+    for (const auto& spawner : doc.spawners) {
+        const SceneActor* actor = find_actor(doc, spawner.actorTemplateId);
+        if (!actor || spawner.maxAlive < 1) {
+            continue;
+        }
+        const Vec3 feet = spawner_feet(spawner, *actor, collision);
+        Vec3 head = feet;
+        if (actor->body.shape != BodyShape::sphere) {
+            const auto placed = bodies.place(actor->body, {feet, 0.0, 1.0, 0.0}, shapeBuffer);
+            const auto it = std::ranges::find(placed, HitZone::head, &HitShape::zone);
+            if (it != placed.end()) {
+                head.y = it->center.y;
+            }
+        }
+        const double height = head.y - feet.y;
+        RouteTarget target;
+        target.spawnerId = spawner.id;
+        target.index = static_cast<int>(targets.size());
+        target.feet = feet;
+        target.head = head;
+        target.chestY = feet.y + height * kChestRatio;
+        target.hipY = feet.y + height * kHipRatio;
+        target.shinY = feet.y + height * kShinRatio;
+        target.lanes = strafe_lanes(spawner, *actor, feet);
+        targets.push_back(std::move(target));
+    }
+    if (targets.empty()) {
+        return std::nullopt;
+    }
+
+    const Vec3 startPos = to_vec3(doc.playerSpawn.position);
+    RouteBounds bounds{
+        startPos.x, startPos.x, startPos.y, startPos.y, startPos.z, startPos.z};
+    for (const auto& t : targets) {
+        bounds.minX = std::min(bounds.minX, t.feet.x);
+        bounds.maxX = std::max(bounds.maxX, t.feet.x);
+        bounds.minY = std::min(bounds.minY, t.feet.y);
+        bounds.maxY = std::max(bounds.maxY, t.feet.y);
+        bounds.minZ = std::min(bounds.minZ, t.feet.z);
+        bounds.maxZ = std::max(bounds.maxZ, t.feet.z);
+    }
+    bounds.minX -= kBoundsPadXZ;
+    bounds.maxX += kBoundsPadXZ;
+    bounds.minY -= kBoundsPadDown;
+    bounds.maxY += kBoundsPadUp;
+    bounds.minZ -= kBoundsPadXZ;
+    bounds.maxZ += kBoundsPadXZ;
+
+    const auto& moveDoc = movement.document();
+    const double eyeHeight = moveDoc.at("eye").at("stand").get<double>();
+    const auto& jumpDoc = moveDoc.at("jump");
+    const double jumpHeight = jumpDoc.at("height").get<double>();
+    const double halfJump = jumpDoc.at("duration").get<double>() / 2.0;
+    const double gravity = 2.0 * jumpHeight / (halfJump * halfJump);
+    const double runSpeed = weapons.weapon(doc.rules.weapon).runSpeed;
+
+    RouteGridOptions opts;
+    opts.bounds = bounds;
+    opts.stepUp = kStepHeight + kStepUpExtra;
+    opts.jumpUp = std::min(kMaxJumpUp, jumpHeight);
+    opts.maxDrop = kMaxDrop;
+    opts.runSpeed = runSpeed;
+    opts.gravity = gravity;
+    opts.jumpSeconds = kJumpSeconds;
+    opts.links = build_rope_links(collision.ropes());
+
+    auto grid = build_route_grid(collision, startPos, opts);
+    if (!grid) {
+        return std::nullopt;
+    }
+
+    for (auto& t : targets) {
+        t.root = grid->nearest(t.feet, 1.2, 0.8, 1.4);
+        if (t.root < 0) {
+            t.root = grid->nearest(t.feet, 6.0, 2.0, 6.0);
+        }
+        if (t.root < 0) {
+            t.root = grid->closest(t.feet);
+        }
+    }
+
+    return RoutePlanner(projectiles, std::move(*grid), std::move(targets), eyeHeight, beamWidth);
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (w(B), offsets 26100..26700) at 91eb5be.
+bool RoutePlanner::can_see(Vec3 eye, const RouteTarget& target)
+{
+    const Vec3 delta = target.head - eye;
+    if (std::hypot(delta.x, delta.y, delta.z) > kSightMaxRange) {
+        return false;
+    }
+    auto check = [&](Vec3 pt) {
+        sightRays_ += 1;
+        return projectiles_->sight_clear(eye, pt, kSightMargin);
+    };
+    const Vec3& feet = target.feet;
+    if (check(target.head) || check({feet.x, target.chestY, feet.z})) {
+        return true;
+    }
+    const double horiz = std::hypot(delta.x, delta.z);
+    const double sx = horiz > 1e-6 ? -delta.z / horiz : 1.0;
+    const double sz = horiz > 1e-6 ? delta.x / horiz : 0.0;
+    if (check({feet.x + sx * kShoulderOffset, target.chestY, feet.z + sz * kShoulderOffset})
+        || check({feet.x - sx * kShoulderOffset, target.chestY, feet.z - sz * kShoulderOffset})
+        || check({feet.x, target.hipY, feet.z})
+        || check({feet.x, target.shinY, feet.z})) {
+        return true;
+    }
+    const double headDy = target.head.y - feet.y;
+    const double chestDy = target.chestY - feet.y;
+    for (const Vec3& lane : target.lanes) {
+        if (check({lane.x, lane.y + headDy, lane.z})
+            || check({lane.x, lane.y + chestDy, lane.z})) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (O(B, V, ae), offsets 26700..27100) at 91eb5be.
+std::uint32_t RoutePlanner::visible_mask(int node, std::uint32_t mask)
+{
+    std::uint32_t todo = mask & ~testedCache_[node];
+    if (todo != 0u) {
+        if (testedCache_[node] == 0u) {
+            seenNodes_ += 1;
+        }
+        const Vec3 eye{grid_.x[node], grid_.y[node] + eyeHeight_, grid_.z[node]};
+        while (todo != 0u) {
+            const std::uint32_t lsb = todo & (~todo + 1u);
+            todo ^= lsb;
+            const int idx = std::countr_zero(lsb);
+            if (can_see(eye, targets_[idx])) {
+                seenCache_[node] |= lsb;
+            }
+            testedCache_[node] |= lsb;
+        }
+    }
+    return seenCache_[node] & mask;
+}
+
+// Port: app/site/next/js/OkAdunfX.js:841 (D(B, V), offsets 28000..28500) at 91eb5be.
+const ReverseField& RoutePlanner::target_field(int targetIndex)
+{
+    if (fields_[targetIndex]) {
+        return *fields_[targetIndex];
+    }
+    const RouteTarget& target = targets_[targetIndex];
+    const std::uint32_t bit = 1u << target.index;
+    if (target.root >= 0 && visible_mask(target.root, bit) != 0u) {
+        const std::array<int, 1> seed{target.root};
+        fields_[targetIndex] = reverse_dijkstra(grid_, seed);
+        return *fields_[targetIndex];
+    }
+    regionScans_ += 1;
+    std::vector<int> seeds;
+    for (const bool nearPass : {true, false}) {
+        for (int n = 0; n < grid_.count(); ++n) {
+            const double dist = std::hypot(
+                grid_.x[n] - target.feet.x,
+                grid_.y[n] - target.feet.y,
+                grid_.z[n] - target.feet.z);
+            if ((dist <= kRegionScanRadius) != nearPass) {
+                continue;
+            }
+            if (visible_mask(n, bit) != 0u) {
+                seeds.push_back(n);
+            }
+        }
+        if (!seeds.empty()) {
+            break;
+        }
+    }
+    if (seeds.empty() && target.root >= 0) {
+        seeds.push_back(target.root);
+    }
+    fields_[targetIndex] = reverse_dijkstra(grid_, seeds);
+    return *fields_[targetIndex];
 }
 
 } // namespace av::sim

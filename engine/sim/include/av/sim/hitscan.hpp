@@ -14,6 +14,7 @@ enum class ShotSurface : std::uint8_t {
 struct ProjectileTriangle {
     Triangle vertices;
     ShotSurface surface;
+    bool isVolume = false;
 };
 
 struct SurfaceCrossing {
@@ -33,6 +34,9 @@ public:
     [[nodiscard]] std::size_t triangle_count() const { return triangles_.size(); }
     [[nodiscard]] std::vector<SurfaceCrossing> crossings(Vec3 origin, Vec3 direction,
                                                         double limit) const;
+    // Fast sight-line check matching upstream Fs(...) (OkAdunfX.js:39 at 91eb5be),
+    // skipping projectile volume triangles (sightSkip).
+    [[nodiscard]] bool sight_clear(Vec3 from, Vec3 to, double margin = 0.03) const;
 
 private:
     struct Node {

@@ -163,3 +163,124 @@ TEST_CASE("Route grid builds multi-level graph and rope links on shipped maps")
             " multiLevelCols=", multiLevelColumns);
     CHECK(multiLevelColumns > 0);
 }
+
+TEST_CASE("Route planner visibility sampling checks head, shoulders, strafe lanes, and corner peeks")
+{
+    std::vector<Triangle> pawnTris;
+    std::vector<ProjectileTriangle> projTris;
+    auto addWall = [&](float x0, float x1, float z0, float z1, float y0, float y1, bool volume = false) {
+        std::vector<Triangle> box;
+        add_quad(box, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0});
+        add_quad(box, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1});
+        add_quad(box, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0});
+        add_quad(box, {x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1});
+        for (const auto& t : box) {
+            if (!volume) {
+                pawnTris.push_back(t);
+            }
+            projTris.push_back({t, volume ? ShotSurface::free : ShotSurface::concrete, volume});
+        }
+    };
+    add_floor(pawnTris, -6.f, 6.f, -12.f, 4.f, 0.f);
+    // Wall from x=-6 to x=1 at z=-4 blocks direct LOS from start (0,0,2) to bot A (-3,0,-8).
+    addWall(-6.f, 1.f, -4.2f, -3.8f, 0.f, 3.f);
+    // Thin pillar at (2.5, -5) blocks center of bot B (3, 0, -8) from (3, 1.75, 2)?
+    // Actually narrow pillar width 0.2m at x in [2.9, 3.1], z in [-5.1, -4.9] blocks head/chest center
+    // while shoulder offset (0.22 m) sees around it.
+    addWall(2.9f, 3.1f, -5.1f, -4.9f, 0.f, 3.f);
+    // Projectile volume (sightSkip) across z=-2 should NOT block sight.
+    addWall(-6.f, 6.f, -2.05f, -1.95f, 0.f, 3.f, true);
+
+    const CollisionWorld collision(pawnTris);
+    const ProjectileWorld projectiles(projTris);
+    const test::DrillResources res;
+
+    SceneDoc doc;
+    doc.rules.weapon = "vandal";
+    doc.playerSpawn.position = {0.0, 0.0, 2.0};
+
+    SceneActor standActor;
+    standActor.id = "bot-stand";
+    standActor.body.shape = BodyShape::humanoid;
+    standActor.body.weapon = "vandal";
+    doc.actors.push_back(standActor);
+
+    SceneActor strafeActor = standActor;
+    strafeActor.id = "bot-strafe";
+    StrafeBehavior sb;
+    sb.travel = {2.0, 2.0};
+    strafeActor.behaviors.push_back(Behavior{BehaviorKind::strafe, sb});
+    doc.actors.push_back(strafeActor);
+
+    SceneSpawner spCorner;
+    spCorner.id = "sp-corner";
+    spCorner.actorTemplateId = "bot-stand";
+    spCorner.position = {-3.0, 0.0, -8.0};
+    doc.spawners.push_back(spCorner);
+
+    SceneSpawner spPillar;
+    spPillar.id = "sp-pillar";
+    spPillar.actorTemplateId = "bot-stand";
+    spPillar.position = {3.0, 0.0, -8.0};
+    doc.spawners.push_back(spPillar);
+
+    SceneSpawner spStrafe;
+    spStrafe.id = "sp-strafe";
+    spStrafe.actorTemplateId = "bot-strafe";
+    spStrafe.position = {-3.0, 0.0, -10.0};
+    spStrafe.rotationY = 0.0;
+    doc.spawners.push_back(spStrafe);
+
+    auto planner = RoutePlanner::create(
+        doc, collision, projectiles, res.bodies, res.movement, res.weapons);
+    REQUIRE(planner.has_value());
+    REQUIRE(planner->targets().size() == 3);
+
+    const int startNode = planner->grid().start;
+    // sp-corner is occluded from start, sp-pillar is visible via shoulder sample,
+    // and sightSkip volume at z=-2 does not block sp-pillar.
+    const std::uint32_t visAtStart = planner->visible_mask(startNode, 0b111u);
+    CHECK((visAtStart & (1u << 0)) == 0u);
+    CHECK((visAtStart & (1u << 1)) != 0u);
+
+    const int raysAfterFirst = planner->stats().sightRays;
+    CHECK(planner->visible_mask(startNode, 0b111u) == visAtStart);
+    CHECK(planner->stats().sightRays == raysAfterFirst);
+
+    // Reverse Dijkstra for sp-corner finds finite distance from start (must walk around wall at x>1).
+    const auto& cornerField = planner->target_field(0);
+    CHECK(std::isfinite(cornerField.dist[startNode]));
+    CHECK(cornerField.dist[startNode] > 0.0);
+    // Strafe target at (-3, 0, -10) with +-1m travel reaches x=-2, still occluded until x>1,
+    // verify lane sample points were created.
+    CHECK(planner->targets()[2].lanes.size() == 2);
+}
+
+TEST_CASE("Route planner visibility sampling works on shipped Ascent drill")
+{
+    const auto ascentPath = test::upstream() / "app/site/aim-maps/ascent.collision.json";
+    if (!std::filesystem::is_regular_file(ascentPath)) {
+        MESSAGE("Skipping shipped drill visibility test without upstream data");
+        return;
+    }
+    const auto drill = load_drill(test::upstream() / "scenarios/ascent-a-main-attack-pre-aim-easy.json");
+    const auto collision = CollisionWorld::load(ascentPath);
+    const auto projectiles = ProjectileWorld::load_map(ascentPath);
+    const test::DrillResources res;
+
+    auto planner = RoutePlanner::create(
+        drill.doc, collision, projectiles, res.bodies, res.movement, res.weapons);
+    REQUIRE(planner.has_value());
+    REQUIRE(planner->targets().size() >= 10);
+
+    const int startNode = planner->grid().start;
+    int reachable = 0;
+    for (int i = 0; i < static_cast<int>(planner->targets().size()); ++i) {
+        const auto& field = planner->target_field(i);
+        if (std::isfinite(field.dist[startNode])) {
+            ++reachable;
+        }
+    }
+    CHECK(reachable == static_cast<int>(planner->targets().size()));
+    CHECK(planner->stats().sightRays > 0);
+}
