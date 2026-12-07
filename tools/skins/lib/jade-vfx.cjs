@@ -184,7 +184,7 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
   const { peakAtFractionOfInspectClip, rampFraction } = jade.glow.inspect;
   const descriptor = { skin: id, idleBones: jade.floats.map(f => f.bone),
     materialMotion: { rise: [0.17, 0.27], fall: [0.3, 0.5], amplitude: [0.55, 1],
-      gap: [0.13, 0.47], inspectWindow: [peakAtFractionOfInspectClip, rampFraction] },
+      gap: [2.5, 7], inspectWindow: [peakAtFractionOfInspectClip, rampFraction] },
     levels: { base: [], vfx: Object.keys(effects) }, effects };
   if (descriptorPath) {
     const formatted = JSON.stringify(descriptor, null, 2)
