@@ -92,6 +92,10 @@ public:
               bool preload = false, bool stock_actions = false);
     // port: app/fan-audio.js:19-30,56-60 @91eb5be
     [[nodiscard]] static std::string melee_pack(std::string_view skin);
+    // Clip names for a melee pack, read from media/<pack>/actions.json (app/fan-audio.js:33-35).
+    [[nodiscard]] std::vector<std::string> melee_clip_names(std::string_view pack) const;
+    // The actions.json manifest paths the audio importer must copy beside each pack's clips.
+    [[nodiscard]] static std::vector<std::string> melee_manifests();
     [[nodiscard]] unsigned melee_attack_count(std::string_view pack) const;
     [[nodiscard]] static std::string melee_action_name(std::string_view pack, bool transform,
                                                        bool inspect, bool heavy, unsigned combo,
