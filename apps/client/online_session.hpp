@@ -73,6 +73,15 @@ public:
     [[nodiscard]] std::string_view start_weapon() const { return loadout_.start_weapon(); }
     [[nodiscard]] std::string_view slot_weapon(int slot) const;
     void set_opponent_name(std::string name) { opponent_name_ = std::move(name); }
+    struct ReplicatedAbilityState {
+        av::sim::AbilityState state{};
+        av::sim::AbilityView view{};
+        std::vector<av::sim::AbilityEvent> events;
+        bool shot{false};
+        bool alternate{false};
+        unsigned pellets{1};
+    };
+    void set_replicated_ability(std::size_t seat, ReplicatedAbilityState ability);
     [[nodiscard]] std::optional<double> opponent_death_age() const;
     [[nodiscard]] const std::optional<av::net::KillEvent>& death_kill() const { return death_kill_; }
     [[nodiscard]] std::string skin_key(int slot) const;
@@ -233,6 +242,7 @@ private:
     bool kayo_arms_{true};
     float capture_fire_seconds_{-1.f};
     float capture_reload_seconds_{-1.f};
+    std::array<ReplicatedAbilityState, av::net::roomCapacity> replicated_abilities_{};
 };
 
 }

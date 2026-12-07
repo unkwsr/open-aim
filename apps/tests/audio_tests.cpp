@@ -51,7 +51,7 @@ TEST_CASE("Ability audio catalog contains the upstream clips")
 {
     const auto references = av::audio::ability_references();
     const std::set<std::string> unique(references.begin(), references.end());
-    CHECK(references.size() == 36);
+    CHECK(references.size() == 63);
     CHECK(unique.size() == references.size());
     const av::audio::Bank bank(test::root);
     const auto all = bank.references();
@@ -132,6 +132,162 @@ TEST_CASE("Ability audio follows Jett and Neon simulation events once")
     if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
 }
 
+TEST_CASE("Neon foley follows movement transitions and step clock")
+{
+    aimval::DrillAudio audio(test::root, false);
+    AbilityState state;
+    state.enabled = state.highGear = true;
+    state.agent = AgentId::neon;
+    AbilityView view;
+    PlayerState player;
+    player.grounded = true;
+    player.velocity.x = 5.4;
+    const auto count = [&](std::string_view group) {
+        unsigned total = 0;
+        const auto prefix = std::string("aim-audio/neon/") + std::string(group) + "-";
+        for (const auto& [path, n] : audio.ability_requested)
+            if (path.starts_with(prefix)) total += n;
+        return total;
+    };
+    for (unsigned tick = 1; tick <= 37; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 0);
+    audio.neon_foley(state, view, player, 38);
+    audio.neon_foley(state, view, player, 38);
+    CHECK(count("run") == 1);
+    // Below 0.6 * 5.4 (3.24 m/s) or crouched decays the step clock without firing.
+    player.velocity.x = 3.2;
+    for (unsigned tick = 39; tick <= 80; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 1);
+    player.velocity.x = 5.4;
+    player.crouchAmount = 1.0;
+    for (unsigned tick = 81; tick <= 125; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("run") == 1);
+    player.crouchAmount = 0.0;
+    view.sprinting = true;
+    for (unsigned tick = 126; tick <= 163; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("sprint") == 1);
+    player.grounded = false;
+    audio.neon_foley(state, view, player, 164);
+    CHECK(count("jump") == 1);
+    CHECK(count("air") == 1);
+    player.grounded = true;
+    audio.neon_foley(state, view, player, 165);
+    CHECK(count("land") == 1);
+    view.sliding = true;
+    for (unsigned tick = 166; tick <= 240; ++tick) audio.neon_foley(state, view, player, tick);
+    CHECK(count("sprint") == 1);
+    state.highGear = false;
+    audio.neon_foley(state, view, player, 241);
+    CHECK(count("jump") == 1);
+    if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
+}
+
+TEST_CASE("Remote ability audio plays spatialized Jett and Neon cues and foley independently")
+{
+    aimval::DrillAudio audio(test::root, false);
+    MovementPose listener;
+    listener.eye = {0, 1.6, 0};
+    listener.view = {0, 0};
+    audio.listen(listener);
+
+    AbilityState local_state;
+    local_state.enabled = local_state.highGear = true;
+    local_state.agent = AgentId::neon;
+    AbilityView local_view;
+    local_view.sprinting = true;
+    PlayerState local_player;
+    local_player.grounded = true;
+    local_player.velocity.x = 5.4;
+
+    AbilityState remote_state;
+    remote_state.enabled = true;
+    remote_state.agent = AgentId::jett;
+    AbilityView remote_view;
+    PlayerState remote_player;
+    remote_player.position = {4, 0, -6};
+    remote_player.grounded = true;
+    remote_player.velocity.x = 5.4;
+
+    const auto count_remote = [&](std::string_view prefix) {
+        unsigned total = 0;
+        for (const auto& [path, n] : audio.remote_ability_requested)
+            if (path.starts_with(std::string("aim-audio/") + std::string(prefix))) total += n;
+        return total;
+    };
+    const auto played_remote = [&](std::string_view prefix) {
+        unsigned total = 0;
+        for (const auto& [path, n] : audio.remote_ability_played)
+            if (path.starts_with(std::string("aim-audio/") + std::string(prefix))) total += n;
+        return total;
+    };
+
+    std::vector<AbilityEvent> events;
+    events.push_back({AbilityEventType::accepted, AbilitySlot::e});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 1, remote_player, false, false, 1);
+    audio.remote_ability_step(2, remote_state, remote_view, events, 1, remote_player, false, false, 1);
+    events.clear();
+    remote_state.tailwindPhase = 3;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "dash"});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 2, remote_player, false, false, 1);
+    events.clear();
+    remote_state.bladestormActive = true;
+    events.push_back({AbilityEventType::swap, AbilitySlot::x, 0, "equip"});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 3, remote_player, false, false, 1);
+    events.clear();
+    audio.remote_ability_step(2, remote_state, remote_view, events, 4, remote_player, true, true, 4);
+    CHECK(count_remote("jett/prime") == 1);
+    CHECK(count_remote("jett/dash") == 1);
+    CHECK(count_remote("jett/equip") == 1);
+    CHECK(count_remote("jett/throw") == 1);
+    CHECK(count_remote("jett/burst-4") == 1);
+    CHECK(count_remote("jett/burst-last") == 1);
+
+    // Switch remote actor to Neon High Gear while local Neon runs its own independent clock.
+    remote_state = {};
+    remote_state.enabled = remote_state.highGear = true;
+    remote_state.agent = AgentId::neon;
+    events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "high-gear"});
+    audio.remote_ability_step(2, remote_state, remote_view, events, 5, remote_player, false, false, 1);
+    events.clear();
+    audio.ability_step(local_state, local_view, events, 5, false, false, 1);
+    audio.neon_foley(local_state, local_view, local_player, 5);
+
+    remote_view.sprinting = true;
+    for (unsigned tick = 6; tick <= 43; ++tick) {
+        audio.remote_ability_step(2, remote_state, remote_view, events, tick, remote_player,
+                                  false, false, 1);
+    }
+    remote_player.grounded = false;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 44, remote_player, false, false, 1);
+    remote_player.grounded = true;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 45, remote_player, false, false, 1);
+    remote_view.sprinting = false;
+    remote_view.sliding = true;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 46, remote_player, false, false, 1);
+    CHECK(count_remote("neon/equip") == 1);
+    CHECK(count_remote("neon/bar-1") == 1);
+    CHECK(count_remote("neon/bar-2") == 1);
+    CHECK(count_remote("neon/sprint-") == 1);
+    CHECK(count_remote("neon/jump-") == 1);
+    CHECK(count_remote("neon/air-") == 1);
+    CHECK(count_remote("neon/land-") == 1);
+    CHECK(count_remote("neon/slide-") >= 4);
+    if (have_upstream()) {
+        CHECK(played_remote("neon/sprint-") == 1);
+        CHECK(played_remote("neon/jump-") == 1);
+        CHECK(played_remote("neon/land-") == 1);
+    }
+
+    // Beyond the 52.5 m movement range, remote cues are requested but muted before mixer playback.
+    const auto played_before = played_remote("neon/jump-");
+    remote_view.sliding = false;
+    remote_player.position = {0, 0, -60};
+    remote_player.grounded = false;
+    audio.remote_ability_step(2, remote_state, remote_view, events, 47, remote_player, false, false, 1);
+    CHECK(count_remote("neon/jump-") == 2);
+    CHECK(played_remote("neon/jump-") == played_before);
+}
+
 TEST_CASE("Ability audio follows live drill ticks")
 {
     DrillFile file;
@@ -171,6 +327,15 @@ TEST_CASE("Ability audio follows live drill ticks")
         CHECK(get("slide-concrete-1") == (t >= 100 ? 1 : 0));
         CHECK(get("slide-skid-1") == (t >= 100 ? 1 : 0));
     }
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::step)] == 0);
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::land)] == 0);
+    unsigned neon_steps = 0;
+    for (const auto& [path, n] : audio.ability_requested) {
+        if (path.starts_with("aim-audio/neon/run-") || path.starts_with("aim-audio/neon/sprint-"))
+            neon_steps += n;
+    }
+    CHECK(neon_steps > 0);
+    if (have_upstream()) CHECK(audio.ability_played == audio.ability_requested);
 }
 
 TEST_CASE("Jett audio follows live drill events and shots")
