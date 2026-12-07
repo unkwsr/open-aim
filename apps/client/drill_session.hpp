@@ -258,6 +258,7 @@ public:
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
+    void advance_angle_aids(const PlayerSettings&, bool running = false);
     void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect, bool running = true);
     [[nodiscard]] av::sim::RouteSession* route_session() noexcept
     {
@@ -317,6 +318,8 @@ private:
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
+    AngleAidSettings active_angle_aids(const PlayerSettings&) const;
+    bool advance_route_session(bool running);
     AngleAidSettings angle_aids_;
     bool used_unranked_aids_{};
     std::optional<av::sim::RouteSession> route_session_;

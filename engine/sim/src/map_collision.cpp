@@ -4,10 +4,8 @@
 #include "collision_math.hpp"
 #include "terrain_load.hpp"
 
-#include <mutex>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 namespace av::sim {
@@ -139,42 +137,11 @@ CollisionWorld CollisionWorld::load_map(const std::filesystem::path& file,
 CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
                                     std::span<const Triangle> blocks, bool withArt)
 {
-    auto mtime = [](const std::filesystem::path& p) -> std::int64_t {
-        std::error_code ec;
-        const auto t = std::filesystem::last_write_time(p, ec);
-        return ec ? -1 : t.time_since_epoch().count();
-    };
-    std::error_code ec;
-    const auto canon = std::filesystem::weakly_canonical(file, ec);
-    const std::string stemPath = (ec ? file : canon).string();
-    const std::string filename = file.filename().string();
-    constexpr std::string_view suffix = ".collision.json";
-    const auto stem = filename.ends_with(suffix)
-        ? file.parent_path() / filename.substr(0, filename.size() - suffix.size())
-        : file;
-    auto glbPath = stem;
-    glbPath += ".glb";
-    auto ropePath = stem;
-    ropePath += ".ropes.json";
-    const std::string cacheKey = stemPath + "|" + std::to_string(mtime(file)) + "|"
-        + (withArt ? std::to_string(mtime(glbPath)) : std::string("noart")) + "|"
-        + std::to_string(mtime(ropePath));
-
-    static std::mutex mapCacheMutex;
-    static std::unordered_map<std::string, std::shared_ptr<const MapTerrain>> mapCache;
-    {
-        std::lock_guard<std::mutex> lock(mapCacheMutex);
-        if (const auto it = mapCache.find(cacheKey); it != mapCache.end()) {
-            CollisionWorld world(blocks);
-            world.map_ = it->second;
-            return world;
-        }
-    }
-
     const auto doc = read_json(file);
     if (doc.at("space") != "studio-m") {
         throw std::runtime_error("Unsupported map collision space in " + file.string());
     }
+    CollisionWorld world(blocks);
     std::vector<Triangle> terrain;
     for (const auto& set : doc.value("walkSets", std::vector<std::string>{"pawn"})) {
         expand_set(doc, set, [&](std::vector<Triangle> triangles, const auto&) {
@@ -184,9 +151,17 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
     if (withArt) {
         const double clearance = std::max(0.2, doc.value("slopeClearanceUp", 0.35));
         const double margin = std::max(0.0, doc.value("slopeEdgeMargin", 0.1));
-        terrain = filter_terrain_art_cached(file, doc, terrain, clearance, margin);
+        auto art = load_terrain_art(file, doc);
+        terrain = filter_terrain_art(terrain, std::move(art.triangles), art.surfaces,
+                                     clearance, margin);
     }
-    auto builtMap = std::make_shared<MapTerrain>();
+    auto ropePath = file;
+    constexpr std::string_view suffix = ".collision.json";
+    const auto name = file.filename().string();
+    if (name.ends_with(suffix)) {
+        ropePath = file.parent_path()
+            / (name.substr(0, name.size() - suffix.size()) + ".ropes.json");
+    }
     if (std::filesystem::exists(ropePath)) {
         const auto ropeDoc = read_json(ropePath);
         if (ropeDoc.contains("ropes") && ropeDoc["ropes"].is_array()) {
@@ -205,12 +180,12 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
                     rope.runSpeed = entry["tuning"].value("runSpeed", 675.0);
                 }
                 if (rope.points.size() >= 2) {
-                    builtMap->ropes.push_back(std::move(rope));
+                    world.ropes_.push_back(std::move(rope));
                 }
             }
         }
     }
-    builtMap->terrain = Tree(std::move(terrain));
+    world.terrain_ = Tree(std::move(terrain));
 
     for (const auto& set : doc.value("killSets", std::vector<std::string>{})) {
         expand_set(doc, set, [&](std::vector<Triangle> triangles, const auto&) {
@@ -226,23 +201,17 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
                     }
                 }
             }
-            builtMap->killVolumes.push_back({bounds, std::move(triangles)});
+            world.killVolumes_.push_back({bounds, std::move(triangles)});
         });
     }
-    {
-        std::lock_guard<std::mutex> lock(mapCacheMutex);
-        auto [it, _] = mapCache.emplace(cacheKey, std::move(builtMap));
-        CollisionWorld world(blocks);
-        world.map_ = it->second;
-        return world;
-    }
+    return world;
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42223-42269) @f74986c
 bool CollisionWorld::in_kill_volume(Vec3 feet) const
 {
     constexpr Vec3 ray{0.2873, 0.9219, 0.2601};
-    for (const auto& volume : map_->killVolumes) {
+    for (const auto& volume : killVolumes_) {
         const auto& [min, max] = volume.bounds;
         if (feet.x < min.x || feet.y < min.y || feet.z < min.z
             || feet.x > max.x || feet.y > max.y || feet.z > max.z) {

@@ -4,7 +4,6 @@
 
 #include <glm/gtc/quaternion.hpp>
 #include <limits>
-#include <memory>
 
 namespace av::sim {
 
@@ -32,10 +31,7 @@ public:
     // Loads the authored projectile volumes and, when present, the sibling map art.
     [[nodiscard]] static ProjectileWorld load_map(const std::filesystem::path& collision,
                                                   std::span<const Triangle> blocks = {});
-    [[nodiscard]] std::size_t triangle_count() const
-    {
-        return blocks_.triangles.size() + map_->triangles.size();
-    }
+    [[nodiscard]] std::size_t triangle_count() const { return triangles_.size(); }
     [[nodiscard]] std::vector<SurfaceCrossing> crossings(Vec3 origin, Vec3 direction,
                                                         double limit) const;
     // Fast sight-line check matching upstream Fs(...) (OkAdunfX.js:39 at 91eb5be),
@@ -43,24 +39,15 @@ public:
     [[nodiscard]] bool sight_clear(Vec3 from, Vec3 to, double margin = 0.03) const;
 
 private:
-    friend ProjectileWorld drill_ground(const std::filesystem::path& collision,
-                                        std::span<const Triangle> blocks,
-                                        double walkableNormal);
     struct Node {
         Vec3 low, high;
         std::uint32_t first, last, right;
     };
-    struct Data {
-        std::vector<ProjectileTriangle> triangles;
-        std::vector<std::uint32_t> order;
-        std::vector<Node> nodes;
-        void init(std::span<const ProjectileTriangle> source);
-        void build(std::uint32_t first, std::uint32_t last, std::span<const Vec3> centroids);
-    };
-    static const std::shared_ptr<const Data>& empty_data();
+    void build(std::uint32_t first, std::uint32_t last);
 
-    Data blocks_;
-    std::shared_ptr<const Data> map_;
+    std::vector<ProjectileTriangle> triangles_;
+    std::vector<std::uint32_t> order_;
+    std::vector<Node> nodes_;
 };
 
 enum class HitShapeKind { sphere, capsule, box };

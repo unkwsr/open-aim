@@ -480,10 +480,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     shot_effects_.set_headshot_effect(player.headshot_effect);
     shot_effects_.set_tracer_settings(player.tracers);
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
-    const bool easy = drill_.source.ends_with("-easy.json");
-    angle_aids_ = drill_.item.type == DrillType::aim
-        ? (easy ? player.easy_angle_aids : player.angle_aids) : AngleAidSettings{};
-    used_unranked_aids_ |= !easy && angle_aids_.any();
+    angle_aids_ = active_angle_aids(player);
+    used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
@@ -941,26 +939,23 @@ void DrillSession::write_minimap_markers(std::vector<MinimapMarker>& markers, bo
     }
 }
 
-void DrillSession::apply_angle_aids(
-    IngameHudData& hud, const av::MapCamera& camera, float aspect, bool running)
+AngleAidSettings DrillSession::active_angle_aids(const PlayerSettings& player) const
 {
-    auto reset_aids = [&] {
-        hud.bot_order = {};
-        hud.order_total = 0;
-        hud.order_done = 0;
-        hud.height_tick.reset();
-        hud.guide_ndc.reset();
-        hud.guide_alpha = 0.f;
-        write_minimap_markers(hud.markers, false);
-    };
+    if (drill_.item.type != DrillType::aim) {
+        return {};
+    }
+    const bool easy = drill_.source.ends_with("-easy.json");
+    return easy ? player.easy_angle_aids : player.angle_aids;
+}
 
+bool DrillSession::advance_route_session(bool running)
+{
     // port: app/site/next/js/OkAdunfX.js:948,950 (botOrderWanted = ds && ut !== null) @91eb5be
     const bool has_map = drill_.doc.environment.map.has_value() &&
         !drill_.doc.environment.map->empty();
     const bool bot_order_wanted = angle_aids_.any() && has_map;
     if (result().complete || result().playerDied || !bot_order_wanted) {
-        reset_aids();
-        return;
+        return false;
     }
 
     if (!route_session_ && !route_session_attempted_) {
@@ -974,14 +969,39 @@ void DrillSession::apply_angle_aids(
         }
     }
     if (!route_session_) {
-        reset_aids();
-        return;
+        return false;
     }
 
     // port: app/site/next/js/OkAdunfX.js:841,948 (Oy = 3 ms running, Dy = 8 ms otherwise) @91eb5be
     constexpr double kRouteBudgetRunningMs = 3.0;
     constexpr double kRouteBudgetIdleMs = 8.0;
     route_session_->advance(running ? kRouteBudgetRunningMs : kRouteBudgetIdleMs);
+    return true;
+}
+
+void DrillSession::advance_angle_aids(const PlayerSettings& player, bool running)
+{
+    angle_aids_ = active_angle_aids(player);
+    (void)advance_route_session(running);
+}
+
+void DrillSession::apply_angle_aids(
+    IngameHudData& hud, const av::MapCamera& camera, float aspect, bool running)
+{
+    auto reset_aids = [&] {
+        hud.bot_order = {};
+        hud.order_total = 0;
+        hud.order_done = 0;
+        hud.height_tick.reset();
+        hud.guide_ndc.reset();
+        hud.guide_alpha = 0.f;
+        write_minimap_markers(hud.markers, false);
+    };
+
+    if (!advance_route_session(running)) {
+        reset_aids();
+        return;
+    }
 
     const auto raw = av::map_forward(camera.yaw, camera.pitch);
     const Vec3 forward{raw[0], raw[1], raw[2]};

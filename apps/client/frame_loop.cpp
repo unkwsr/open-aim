@@ -1032,6 +1032,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 action = menus->draw(renderer, settings.fov_16_9, latency.available());
                 update_audio_volume();
+                if (drill && !drill->result().complete && !drill->result().playerDied) {
+                    drill->advance_angle_aids(menus->settings(), false);
+                }
                 if (std::exchange(duel_smoke_begin, false)) {
                     menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
                     if (duel_smoke_host) {

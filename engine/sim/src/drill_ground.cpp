@@ -3,8 +3,6 @@
 
 #include <av/core/json.hpp>
 #include <glm/geometric.hpp>
-#include <mutex>
-#include <unordered_map>
 
 namespace av::sim {
 
@@ -12,54 +10,8 @@ namespace av::sim {
 ProjectileWorld drill_ground(const std::filesystem::path& collision,
                              std::span<const Triangle> blocks, double walkableNormal)
 {
-    const auto add = [&](std::vector<ProjectileTriangle>& floors, Triangle triangle) {
-        const auto normal = glm::cross(Vec3(triangle[1]) - Vec3(triangle[0]),
-                                       Vec3(triangle[2]) - Vec3(triangle[0]));
-        const double length = glm::length(normal);
-        if (length <= 0 || std::abs(normal.y) < length * walkableNormal) {
-            return;
-        }
-        if (normal.y < 0) {
-            std::swap(triangle[1], triangle[2]);
-        }
-        floors.push_back({triangle, ShotSurface::impenetrable});
-    };
-    std::vector<ProjectileTriangle> blockFloors;
-    blockFloors.reserve(blocks.size());
-    for (const auto& block : blocks) {
-        add(blockFloors, block);
-    }
-    if (collision.empty()) {
-        return ProjectileWorld(blockFloors);
-    }
-
-    auto mtime = [](const std::filesystem::path& p) -> std::int64_t {
-        std::error_code ec;
-        const auto t = std::filesystem::last_write_time(p, ec);
-        return ec ? -1 : t.time_since_epoch().count();
-    };
-    std::error_code ec;
-    const auto canon = std::filesystem::weakly_canonical(collision, ec);
-    const std::string stemPath = (ec ? collision : canon).string();
-    constexpr std::string_view suffix = ".collision.json";
-    const auto filename = collision.filename().string();
-    const auto glb = filename.ends_with(suffix)
-        ? collision.parent_path() / (filename.substr(0, filename.size() - suffix.size()) + ".glb")
-        : collision;
-    const std::string key = stemPath + "|" + std::to_string(mtime(collision)) + "|"
-        + std::to_string(mtime(glb)) + "|" + std::to_string(walkableNormal);
-
-    static std::mutex cacheMutex;
-    static std::unordered_map<std::string, std::shared_ptr<const ProjectileWorld::Data>> cache;
-    std::shared_ptr<const ProjectileWorld::Data> sharedMap;
-    {
-        std::lock_guard<std::mutex> lock(cacheMutex);
-        if (const auto it = cache.find(key); it != cache.end()) {
-            sharedMap = it->second;
-        }
-    }
-    if (!sharedMap) {
-        std::vector<Triangle> terrain;
+    std::vector<Triangle> terrain;
+    if (!collision.empty()) {
         const auto doc = av::read_json(collision);
         if (doc.at("space") != "studio-m") {
             throw std::runtime_error("Unsupported bot collision space " + collision.string());
@@ -98,23 +50,30 @@ ProjectileWorld drill_ground(const std::filesystem::path& collision,
         }
         const double clearance = std::max(0.2, doc.value("slopeClearanceUp", 0.35));
         const double margin = std::max(0.0, doc.value("slopeEdgeMargin", 0.1));
-        terrain = filter_terrain_art_cached(collision, doc, terrain, clearance, margin);
-        std::vector<ProjectileTriangle> mapFloors;
-        mapFloors.reserve(terrain.size());
-        for (const auto& triangle : terrain) {
-            add(mapFloors, triangle);
-        }
-        auto built = std::make_shared<ProjectileWorld::Data>();
-        built->init(mapFloors);
-        std::lock_guard<std::mutex> lock(cacheMutex);
-        auto [it, _] = cache.emplace(key, std::move(built));
-        sharedMap = it->second;
+        auto art = load_terrain_art(collision, doc);
+        terrain = filter_terrain_art(terrain, std::move(art.triangles), art.surfaces,
+                                     clearance, margin);
     }
-
-    ProjectileWorld world;
-    world.blocks_.init(blockFloors);
-    world.map_ = std::move(sharedMap);
-    return world;
+    std::vector<ProjectileTriangle> floors;
+    const auto add = [&](Triangle triangle) {
+        const auto normal = glm::cross(Vec3(triangle[1]) - Vec3(triangle[0]),
+                                       Vec3(triangle[2]) - Vec3(triangle[0]));
+        const double length = glm::length(normal);
+        if (length <= 0 || std::abs(normal.y) < length * walkableNormal) {
+            return;
+        }
+        if (normal.y < 0) {
+            std::swap(triangle[1], triangle[2]);
+        }
+        floors.push_back({triangle, ShotSurface::impenetrable});
+    };
+    for (const auto& block : blocks) {
+        add(block);
+    }
+    for (const auto& triangle : terrain) {
+        add(triangle);
+    }
+    return ProjectileWorld(floors);
 }
 
 }

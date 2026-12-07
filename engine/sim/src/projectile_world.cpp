@@ -4,10 +4,8 @@
 #include "terrain_load.hpp"
 
 #include <algorithm>
-#include <mutex>
 #include <numeric>
 #include <stdexcept>
-#include <unordered_map>
 
 namespace av::sim {
 namespace {
@@ -144,20 +142,12 @@ std::vector<ShotSurface> volume_surfaces(const std::filesystem::path& path, cons
 
 }
 
-const std::shared_ptr<const ProjectileWorld::Data>& ProjectileWorld::empty_data()
+ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
 {
-    static const std::shared_ptr<const Data> empty = std::make_shared<Data>();
-    return empty;
-}
-
-void ProjectileWorld::Data::init(std::span<const ProjectileTriangle> source)
-{
-    if (source.size() > std::numeric_limits<std::uint32_t>::max() / 2) {
+    if (triangles.size() > std::numeric_limits<std::uint32_t>::max() / 2) {
         throw std::invalid_argument("Projectile BVH exceeds 32-bit capacity");
     }
-    triangles.clear();
-    triangles.reserve(source.size());
-    for (const auto& triangle : source) {
+    for (const auto& triangle : triangles) {
         if (triangle.surface == ShotSurface::ignored) {
             continue;
         }
@@ -167,27 +157,13 @@ void ProjectileWorld::Data::init(std::span<const ProjectileTriangle> source)
             })) {
             throw std::invalid_argument("Invalid projectile triangle");
         }
-        triangles.push_back(triangle);
+        triangles_.push_back(triangle);
     }
-    order.resize(triangles.size());
-    std::iota(order.begin(), order.end(), 0u);
-    nodes.clear();
-    if (!order.empty()) {
-        std::vector<Vec3> centroids;
-        centroids.reserve(triangles.size());
-        for (const auto& tri : triangles) {
-            const auto& v = tri.vertices;
-            centroids.push_back((Vec3(v[0]) + Vec3(v[1]) + Vec3(v[2])) / 3.0);
-        }
-        nodes.reserve(triangles.size() / 2 + 1);
-        build(0, static_cast<std::uint32_t>(order.size()), centroids);
+    order_.resize(triangles_.size());
+    std::iota(order_.begin(), order_.end(), 0u);
+    if (!order_.empty()) {
+        build(0, static_cast<std::uint32_t>(order_.size()));
     }
-}
-
-ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
-    : map_(empty_data())
-{
-    blocks_.init(triangles);
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42340-42369),
@@ -195,59 +171,31 @@ ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
 ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
                                          std::span<const Triangle> blocks)
 {
-    std::vector<ProjectileTriangle> blockTriangles;
-    blockTriangles.reserve(blocks.size());
-    for (const auto& block : blocks) {
-        blockTriangles.push_back({block, ShotSurface::impenetrable});
-    }
-
-    auto mtime = [](const std::filesystem::path& p) -> std::int64_t {
-        std::error_code ec;
-        const auto t = std::filesystem::last_write_time(p, ec);
-        return ec ? -1 : t.time_since_epoch().count();
-    };
-    std::error_code ec;
-    const auto canon = std::filesystem::weakly_canonical(path, ec);
-    const std::string stemPath = (ec ? path : canon).string();
-    constexpr std::string_view suffix = ".collision.json";
-    const auto filename = path.filename().string();
-    const auto stem = filename.ends_with(suffix)
-        ? path.parent_path() / filename.substr(0, filename.size() - suffix.size())
-        : path;
-    auto artPath = stem;
-    artPath += ".glb";
-    auto surfacePath = stem;
-    surfacePath += ".surfaces.json";
-    const std::string cacheKey = stemPath + "|" + std::to_string(mtime(path)) + "|"
-        + std::to_string(mtime(artPath)) + "|" + std::to_string(mtime(surfacePath));
-
-    static std::mutex cacheMutex;
-    static std::unordered_map<std::string, std::shared_ptr<const Data>> cache;
-    {
-        std::lock_guard<std::mutex> lock(cacheMutex);
-        if (const auto it = cache.find(cacheKey); it != cache.end()) {
-            ProjectileWorld world;
-            world.blocks_.init(blockTriangles);
-            world.map_ = it->second;
-            return world;
-        }
-    }
-
     const auto map = read_json(path);
     if (map.at("space") != "studio-m") {
         throw std::runtime_error("Unsupported projectile collision space in " + path.string());
     }
+    constexpr std::string_view suffix = ".collision.json";
+    const auto filename = path.filename().string();
     if (!filename.ends_with(suffix)) {
         throw std::invalid_argument("Expected a .collision.json projectile sidecar");
     }
+    const auto stem = path.parent_path() / filename.substr(0, filename.size() - suffix.size());
+    auto artPath = stem;
+    artPath += ".glb";
+    auto surfacePath = stem;
+    surfacePath += ".surfaces.json";
     std::vector<ProjectileTriangle> geometry;
+    for (const auto& block : blocks) {
+        geometry.push_back({block, ShotSurface::impenetrable});
+    }
     if (std::filesystem::exists(artPath)) {
-        const auto art = load_terrain_art_cached(path, map);
-        geometry.reserve(art->triangles.size());
-        for (std::size_t i = 0; i < art->triangles.size(); ++i) {
-            const auto surface = art->surfaces.empty() ? ShotSurface::concrete
-                : static_cast<ShotSurface>(art->surfaces[i]);
-            geometry.push_back({art->triangles[i], surface});
+        const auto art = load_terrain_art(path, map);
+        geometry.reserve(geometry.size() + art.triangles.size());
+        for (std::size_t i = 0; i < art.triangles.size(); ++i) {
+            const auto surface = art.surfaces.empty() ? ShotSurface::concrete
+                : static_cast<ShotSurface>(art.surfaces[i]);
+            geometry.push_back({art.triangles[i], surface});
         }
     } else {
         for (const auto& set : map.value("walkSets", std::vector<std::string>{"pawn", "greybox"})) {
@@ -261,43 +209,24 @@ ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
         const auto surfaces = volume_surfaces(surfacePath, map, projectile);
         append_collision_set(geometry, map, projectile, surfaces, true);
     }
-    auto builtMap = std::make_shared<Data>();
-    builtMap->init(geometry);
-    std::shared_ptr<const Data> sharedMap;
-    {
-        std::lock_guard<std::mutex> lock(cacheMutex);
-        auto [it, _] = cache.emplace(cacheKey, std::move(builtMap));
-        sharedMap = it->second;
-    }
-    ProjectileWorld world;
-    world.blocks_.init(blockTriangles);
-    world.map_ = std::move(sharedMap);
-    return world;
+    return ProjectileWorld(geometry);
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 3579-3634) @f74986c
-void ProjectileWorld::Data::build(std::uint32_t first, std::uint32_t last,
-                                  std::span<const Vec3> centroids)
+void ProjectileWorld::build(std::uint32_t first, std::uint32_t last)
 {
-    const ProjectileTriangle* triPtr = triangles.data();
-    std::uint32_t* orderPtr = order.data();
-    const Vec3* centPtr = centroids.data();
-    Node node{triPtr[orderPtr[first]].vertices[0], triPtr[orderPtr[first]].vertices[0],
+    Node node{triangles_[order_[first]].vertices[0], triangles_[order_[first]].vertices[0],
               first, last, 0};
     for (auto i = first; i < last; ++i) {
-        const auto& verts = triPtr[orderPtr[i]].vertices;
-        for (int corner = 0; corner < 3; ++corner) {
-            const Vec3 point(verts[corner]);
-            node.low.x = std::min(node.low.x, point.x);
-            node.low.y = std::min(node.low.y, point.y);
-            node.low.z = std::min(node.low.z, point.z);
-            node.high.x = std::max(node.high.x, point.x);
-            node.high.y = std::max(node.high.y, point.y);
-            node.high.z = std::max(node.high.z, point.z);
+        for (const Vec3 point : triangles_[order_[i]].vertices) {
+            for (int axis = 0; axis < 3; ++axis) {
+                node.low[axis] = std::min(node.low[axis], point[axis]);
+                node.high[axis] = std::max(node.high[axis], point[axis]);
+            }
         }
     }
-    const auto index = nodes.size();
-    nodes.push_back(node);
+    const auto index = nodes_.size();
+    nodes_.push_back(node);
     if (last - first <= 4) {
         return;
     }
@@ -305,22 +234,18 @@ void ProjectileWorld::Data::build(std::uint32_t first, std::uint32_t last,
     const int axis = width.x > width.y ? (width.x > width.z ? 0 : 2)
                                       : (width.y > width.z ? 1 : 2);
     const double midpoint = (node.low[axis] + node.high[axis]) / 2;
-    std::uint32_t split = first;
-    std::uint32_t right = last;
-    while (split < right) {
-        if (centPtr[orderPtr[split]][axis] < midpoint) {
-            ++split;
-        } else {
-            --right;
-            std::swap(orderPtr[split], orderPtr[right]);
-        }
-    }
+    const auto middle = std::partition(order_.begin() + first, order_.begin() + last,
+        [&](std::uint32_t id) {
+            const auto& v = triangles_[id].vertices;
+            return (static_cast<double>(v[0][axis]) + v[1][axis] + v[2][axis]) / 3 < midpoint;
+        });
+    auto split = static_cast<std::uint32_t>(middle - order_.begin());
     if (split == first || split == last) {
         split = first + (last - first) / 2;
     }
-    build(first, split, centroids);
-    nodes[index].right = static_cast<std::uint32_t>(nodes.size());
-    build(split, last, centroids);
+    build(first, split);
+    nodes_[index].right = static_cast<std::uint32_t>(nodes_.size());
+    build(split, last);
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 3897-3985) @f74986c
@@ -328,38 +253,33 @@ std::vector<SurfaceCrossing> ProjectileWorld::crossings(Vec3 origin, Vec3 direct
                                                        double limit) const
 {
     std::vector<SurfaceCrossing> result;
-    const auto traverse = [&](const Data& data, std::uint32_t indexOffset) {
-        if (data.nodes.empty()) {
-            return;
+    if (nodes_.empty()) {
+        return result;
+    }
+    std::array<std::uint32_t, 128> pending;
+    std::size_t size = 0;
+    pending[size++] = 0;
+    while (size > 0) {
+        const auto index = pending[--size];
+        const auto& node = nodes_[index];
+        if (!intersects_bounds(origin, direction, node.low, node.high, limit)) {
+            continue;
         }
-        std::array<std::uint32_t, 128> pending;
-        std::size_t size = 0;
-        pending[size++] = 0;
-        while (size > 0) {
-            const auto index = pending[--size];
-            const auto& node = data.nodes[index];
-            if (!intersects_bounds(origin, direction, node.low, node.high, limit)) {
-                continue;
+        if (node.right != 0) {
+            if (size + 2 > pending.size()) {
+                throw std::runtime_error("Projectile BVH traversal stack overflow");
             }
-            if (node.right != 0) {
-                if (size + 2 > pending.size()) {
-                    throw std::runtime_error("Projectile BVH traversal stack overflow");
-                }
-                pending[size++] = index + 1;
-                pending[size++] = node.right;
-            } else {
-                for (auto i = node.first; i < node.last; ++i) {
-                    const auto id = data.order[i];
-                    if (auto hit = intersect_triangle(
-                            origin, direction, limit, data.triangles[id], indexOffset + id)) {
-                        result.push_back(*hit);
-                    }
+            pending[size++] = index + 1;
+            pending[size++] = node.right;
+        } else {
+            for (auto i = node.first; i < node.last; ++i) {
+                const auto id = order_[i];
+                if (auto hit = intersect_triangle(origin, direction, limit, triangles_[id], id)) {
+                    result.push_back(*hit);
                 }
             }
         }
-    };
-    traverse(blocks_, 0u);
-    traverse(*map_, static_cast<std::uint32_t>(blocks_.triangles.size()));
+    }
     std::ranges::sort(result, [](const SurfaceCrossing& a, const SurfaceCrossing& b) {
         return a.distance < b.distance || (a.distance == b.distance && a.triangle < b.triangle);
     });
@@ -372,44 +292,38 @@ bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
     const Vec3 delta = to - from;
     const double length = std::sqrt(collision_math::square_length(delta));
     const double limit = length - margin;
-    if (limit <= 0.0 || (blocks_.nodes.empty() && map_->nodes.empty())) {
+    if (limit <= 0.0 || nodes_.empty()) {
         return true;
     }
     const Vec3 direction = delta / length;
-    const auto clear = [&](const Data& data) {
-        if (data.nodes.empty()) {
-            return true;
+    std::array<std::uint32_t, 128> pending{};
+    std::size_t size = 0;
+    pending[size++] = 0;
+    while (size > 0) {
+        const auto index = pending[--size];
+        const auto& node = nodes_[index];
+        if (!intersects_bounds(from, direction, node.low, node.high, limit)) {
+            continue;
         }
-        std::array<std::uint32_t, 128> pending{};
-        std::size_t size = 0;
-        pending[size++] = 0;
-        while (size > 0) {
-            const auto index = pending[--size];
-            const auto& node = data.nodes[index];
-            if (!intersects_bounds(from, direction, node.low, node.high, limit)) {
-                continue;
+        if (node.right != 0) {
+            if (size + 2 > pending.size()) {
+                throw std::runtime_error("Projectile BVH traversal stack overflow");
             }
-            if (node.right != 0) {
-                if (size + 2 > pending.size()) {
-                    throw std::runtime_error("Projectile BVH traversal stack overflow");
+            pending[size++] = index + 1;
+            pending[size++] = node.right;
+        } else {
+            for (auto i = node.first; i < node.last; ++i) {
+                const auto& tri = triangles_[order_[i]];
+                if (tri.isVolume) {
+                    continue;
                 }
-                pending[size++] = index + 1;
-                pending[size++] = node.right;
-            } else {
-                for (auto i = node.first; i < node.last; ++i) {
-                    const auto& tri = data.triangles[data.order[i]];
-                    if (tri.isVolume) {
-                        continue;
-                    }
-                    if (intersect_triangle(from, direction, limit, tri, data.order[i])) {
-                        return false;
-                    }
+                if (intersect_triangle(from, direction, limit, tri, order_[i])) {
+                    return false;
                 }
             }
         }
-        return true;
-    };
-    return clear(blocks_) && clear(*map_);
+    }
+    return true;
 }
 
 }

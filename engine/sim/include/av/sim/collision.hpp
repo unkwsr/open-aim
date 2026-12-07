@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -61,9 +60,9 @@ public:
         double minAbsNy = -std::numeric_limits<double>::infinity()) const;
     [[nodiscard]] bool ray_blocked(Vec3 origin, Vec3 direction, double maxDistance) const;
     [[nodiscard]] bool overlaps_capsule(Vec3 center, double radius, double halfSegment) const;
-    [[nodiscard]] std::span<const MapRope> ropes() const { return map_->ropes; }
+    [[nodiscard]] std::span<const MapRope> ropes() const { return ropes_; }
     [[nodiscard]] std::size_t triangle_count() const;
-    [[nodiscard]] std::span<const Triangle> terrain_triangles() const { return map_->terrain.triangles; }
+    [[nodiscard]] std::span<const Triangle> terrain_triangles() const { return terrain_.triangles; }
 
 private:
     static CollisionWorld load(const std::filesystem::path& file,
@@ -113,15 +112,10 @@ private:
     CollisionResult depenetrate(Vec3 center, const Capsule& capsule) const;
     CollisionResult snap_down(Vec3 center, const Capsule& capsule, double reach) const;
 
-    struct MapTerrain {
-        Tree terrain{std::vector<Triangle>{}};
-        std::vector<KillVolume> killVolumes;
-        std::vector<MapRope> ropes;
-    };
-    static const std::shared_ptr<const MapTerrain>& empty_map();
-
     Tree blocks_;
-    std::shared_ptr<const MapTerrain> map_;
+    Tree terrain_;
+    std::vector<KillVolume> killVolumes_;
+    std::vector<MapRope> ropes_;
 };
 
 }

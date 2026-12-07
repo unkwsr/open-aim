@@ -613,6 +613,31 @@ TEST_CASE("Route planner cache reuses planner on matching key and invalidates on
         modDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
     CHECK(p4 != nullptr);
     CHECK(p4 != p3);
+
+    SceneDoc spawnDoc = modDoc;
+    spawnDoc.playerSpawn.position.x += 1.0;
+    auto p5 = cached_route_planner(
+        spawnDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p5 != nullptr);
+    CHECK(p5 != p4);
+
+    SceneDoc spawnerDoc = spawnDoc;
+    spawnerDoc.spawners[0].position.z -= 1.0;
+    auto p6 = cached_route_planner(
+        spawnerDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p6 != nullptr);
+    CHECK(p6 != p5);
+
+    SceneDoc blockDoc = spawnerDoc;
+    SceneBlock block;
+    block.shape = BlockShape::box;
+    block.position = {0.0, 0.5, -2.0};
+    block.size = {1.0, 1.0, 1.0};
+    blockDoc.blocks.push_back(block);
+    auto p7 = cached_route_planner(
+        blockDoc, collision, projectiles, res.bodies, res.movement, res.weapons, "terrain-b");
+    CHECK(p7 != nullptr);
+    CHECK(p7 != p6);
 }
 
 TEST_CASE("Route session 3 ms budget slice returns promptly and leaves ready false on shipped map")

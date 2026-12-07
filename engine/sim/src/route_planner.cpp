@@ -1611,13 +1611,13 @@ std::optional<std::uint32_t> RoutePlanner::try_visible_mask(
 {
     std::uint32_t todo = mask & ~testedCache_[node];
     if (todo != 0u) {
-        if (testedCache_[node] == 0u) {
-            seenNodes_ += 1;
-        }
         const Vec3 eye{grid_.x[node], grid_.y[node] + eyeHeight_, grid_.z[node]};
         while (todo != 0u) {
             if (timed_out(deadline)) {
                 return std::nullopt;
+            }
+            if (testedCache_[node] == 0u) {
+                seenNodes_ += 1;
             }
             const std::uint32_t lsb = todo & (~todo + 1u);
             todo ^= lsb;
