@@ -45,6 +45,8 @@ struct Options {
     std::optional<float> pitch_degrees;
     // Output size for --shot; 2560x1440 when unset.
     std::optional<std::array<unsigned, 2>> shot_size;
+    // Dev aid for --shot: a JSON timeline of viewmodel events rendered as numbered PNG frames.
+    std::optional<std::filesystem::path> sequence;
     bool pvs{true};
     bool d3d_debug{};
     std::optional<Screen> menu_capture;
