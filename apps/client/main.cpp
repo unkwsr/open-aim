@@ -108,6 +108,8 @@ Options parse(int argc, wchar_t** argv)
             result.weapon_view.left_handed = true;
         } else if (flag == L"--crosshair") {
             result.crosshair = std::filesystem::path(arg());
+        } else if (flag == L"--sequence") {
+            result.sequence = std::filesystem::path(arg());
         } else if (flag == L"--agent-shot") {
             result.agent_shot = std::filesystem::path(arg());
         } else if (flag == L"--eye") {
@@ -310,6 +312,10 @@ Options parse(int argc, wchar_t** argv)
     }
     if (result.switch_test && !result.play_test) {
         throw std::runtime_error("--switch-test requires --play-test");
+    }
+    if (result.sequence && (result.map_mode != MapMode::shot || result.agent_shot ||
+                            result.viewmodel_state)) {
+        throw std::runtime_error("--sequence requires --shot without --agent-shot or --state");
     }
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
