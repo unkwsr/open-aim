@@ -95,6 +95,27 @@ TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
         shot.fire_burst_span = shot.fire_interval_seconds = .1f;
         shot.fire_burst_index = 1;
         if (!first_only) check(shot, reference.second_shot);
+        if (std::string_view(reference.id) == "knife") {
+            shot.seconds = shot.fire_seconds = 1.f / 30.f;
+            shot.melee_combo = 0;
+            model.prepare(shot);
+            const auto first = model.muzzle_view_position();
+            REQUIRE(first);
+            shot.melee_combo = 1;
+            model.prepare(shot);
+            const auto second = model.muzzle_view_position();
+            REQUIRE(second);
+            CHECK(*first != *second);
+            shot.melee_combo = 2;
+            model.prepare(shot);
+            REQUIRE(model.muzzle_view_position());
+            CHECK(*model.muzzle_view_position() == *first);
+            shot.melee_heavy = true;
+            model.prepare(shot);
+            REQUIRE(model.muzzle_view_position());
+            CHECK(*model.muzzle_view_position() != *first);
+            CHECK(*model.muzzle_view_position() != *second);
+        }
         if (std::string_view(reference.id) == "bandit") {
             av::ViewmodelInput movement;
             movement.forward_speed = 4.f;
@@ -760,7 +781,9 @@ TEST_CASE("melee montage pick prefers inspect, then heavy, then the attack combo
     CHECK(select_montage(true, true) == Montage::inspect);
     CHECK(select_montage(true, false) == Montage::inspect);
     CHECK(select_montage(false, true) == Montage::heavy);
-    CHECK(select_montage(false, false) == Montage::attack);
+    CHECK(select_montage(false, false, 0) == Montage::attack1);
+    CHECK(select_montage(false, false, 1) == Montage::attack2);
+    CHECK(select_montage(false, false, 2) == Montage::attack1);
 }
 
 TEST_CASE("melee inspect weights follow the base knife blend seconds")

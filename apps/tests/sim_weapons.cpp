@@ -19,6 +19,35 @@ const WeaponRules& rules()
 
 }
 
+TEST_CASE("Melee events follow upstream light combo and heavy cadence")
+{
+    const auto& knife = rules().weapon("melee");
+    auto state = equip_weapon(knife);
+    ShotRandom random(1);
+    WeaponInput input;
+    input.fire = true;
+    const auto step = [&] { (void)step_weapon(state, knife, input, PlayerState{}, {}, random); };
+    step();
+    CHECK(state.melee.tick == 1);
+    CHECK(state.melee.combo == 0);
+    for (int i = 0; i < 63; ++i) step();
+    CHECK(state.melee.tick == 1);
+    step();
+    CHECK(state.melee.combo == 1);
+    for (int i = 0; i < 64; ++i) step();
+    CHECK(state.melee.combo == 2);
+    input.alternate = true;
+    for (int i = 0; i < 64; ++i) step();
+    CHECK(state.melee.heavy);
+    const auto heavy_tick = state.melee.tick;
+    input.alternate = false;
+    for (int i = 0; i < 127; ++i) step();
+    CHECK(state.melee.tick == heavy_tick);
+    step();
+    CHECK_FALSE(state.melee.heavy);
+    CHECK(state.melee.combo == 0);
+}
+
 TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
 {
     const auto& vandal = rules().weapon("vandal");

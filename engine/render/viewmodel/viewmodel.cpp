@@ -814,6 +814,8 @@ struct Viewmodel::Impl {
     std::optional<FpGraph> locomotion;
     std::optional<MeleeMontage> melee_inspect;
     std::optional<MeleeMontage> melee_attack;
+    std::optional<MeleeMontage> melee_attack2;
+    std::optional<MeleeMontage> melee_heavy;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -1010,6 +1012,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             };
             load_montage("inspect", melee_inspect);
             load_montage("attack1", melee_attack);
+            load_montage("attack2", melee_attack2);
+            load_montage("heavy", melee_heavy);
         }
     }
 
@@ -1260,9 +1264,11 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_equip) {
             apply_equip(g, *gun_equip, input.equip_seconds);
         }
-    } else if (melee_inspecting || (is_melee && melee_attack && input.fire_seconds >= 0.f &&
-                                   input.fire_seconds < melee_attack->duration)) {
-        const auto& montage = melee_inspecting ? *melee_inspect : *melee_attack;
+    } else if (const auto& selected = input.melee_heavy ? melee_heavy :
+                   input.melee_combo % 2 ? melee_attack2 : melee_attack;
+               melee_inspecting || (is_melee && selected && input.fire_seconds >= 0.f &&
+                                    input.fire_seconds < selected->duration)) {
+        const auto& montage = melee_inspecting ? *melee_inspect : *selected;
         const float elapsed = melee_inspecting ? input.inspect_seconds : input.fire_seconds;
         const auto weight = av::melee::montage_weight(elapsed,
             montage.duration, montage.blend_in, montage.blend_out, montage.looping);

@@ -770,6 +770,16 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
                        const WeaponState& current, double alpha, const WeaponDefinition& weapon)
 {
     const auto render_tick = current.tick - 1 + alpha;
+    if (weapon.id == "melee") {
+        const auto& event = current.melee.tick > render_tick ? previous.melee : current.melee;
+        if (event.tick >= 0) {
+            view.fire_tick = event.tick;
+            view.fire_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
+            view.melee_combo = event.combo;
+            view.melee_heavy = event.heavy;
+        }
+        return;
+    }
     const auto& shots = current.viewmodel_burst.last_tick > render_tick
         ? previous.viewmodel_burst : current.viewmodel_burst;
     if (shots.last_tick < 0) {

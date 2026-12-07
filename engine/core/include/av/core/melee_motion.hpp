@@ -48,15 +48,15 @@ namespace av::melee {
     return {};
 }
 
-enum class Montage { attack, heavy, inspect };
+enum class Montage { attack1, attack2, heavy, inspect };
 
 // port: app/site/next/js/DXHU7cEs.js:5 (bp, montage pick) @91eb5be
-[[nodiscard]] inline Montage select_montage(bool inspect, bool heavy) noexcept
+[[nodiscard]] inline Montage select_montage(bool inspect, bool heavy, unsigned combo = 0) noexcept
 {
     if (inspect) {
         return Montage::inspect;
     }
-    return heavy ? Montage::heavy : Montage::attack;
+    return heavy ? Montage::heavy : combo % 2 ? Montage::attack2 : Montage::attack1;
 }
 
 // Port: app/site/next/js/DXHU7cEs.js:5 (bq, montage weight) @91eb5be
