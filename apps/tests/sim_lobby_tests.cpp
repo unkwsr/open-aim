@@ -23,6 +23,15 @@ fs::path lobby_scratch(const char* name)
 
 } // namespace
 
+TEST_CASE("Lobby launch picker opens only on the first normal load")
+{
+    CHECK(av::sim::lobby_launch_picker(true, ""));
+    CHECK_FALSE(av::sim::lobby_launch_picker(false, ""));
+    for (const auto* view : {"lobby", "lobby-picker", "lobby-stats", "playlists", "playlist-edit"}) {
+        CHECK_FALSE(av::sim::lobby_launch_picker(true, view));
+    }
+}
+
 TEST_CASE("Hours played enforces 1800s cap, excludes incomplete runs, and seeds from DrillHistory")
 {
     const fs::path dir = lobby_scratch("hours-played");
