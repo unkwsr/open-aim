@@ -1,4 +1,5 @@
 #include "drill_runtime.hpp"
+#include "weapon_model.hpp"
 
 #include <av/sim/drill_shuffle.hpp>
 
@@ -88,6 +89,31 @@ Vec3 direction(ViewAngles view)
 
 }
 
+// A lethal enemy shot held back by lethal grace, applied a moment later.
+struct HeldShot {
+    std::uint32_t botId = 0;
+    std::uint64_t bornTick = 0;
+    std::int64_t tick = 0;
+    DrillEnemyShot shot;
+};
+
+// port: app/site/next/js/CnrSARj_.js:12-14 @91eb5be
+struct WaveState {
+    json config, plans = json::array();
+    Random rng;
+    int index = -1, started = 0;
+    bool live = false, over = false;
+    double nextAt = 0, startAt = 0;
+    std::vector<int> bag;
+    struct Entry {
+        std::string id;
+        double at = 0;
+        int left = 1;
+        bool armed = false, pending = true, came = false;
+    };
+    std::vector<Entry> entries;
+};
+
 struct DrillRound::State {
     const DrillBodies& bodies;
     const MovementRules& movement;
@@ -114,10 +140,12 @@ struct DrillRound::State {
     DrillResult result;
     std::vector<Spawner> spawners;
     std::vector<Dispatcher> dispatchers;
+    std::optional<WaveState> waves;
     std::vector<Bot> actors;
     std::vector<DrillBot> views;
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
+    std::vector<HeldShot> heldShots;
     std::vector<DrillHit> hits;
     std::vector<DrillFlash> flashes;
     std::vector<DrillFlashThrow> flashThrows;
@@ -133,6 +161,7 @@ struct DrillRound::State {
     double health, armor, armorMax, armorAbsorb, armorPool, armorReserve;
     bool tracking, trackingZones, botSmokes;
     std::vector<PropSmoke> propSmokes;
+    std::size_t sceneSmokeCount = 0;
     std::array<double, 3> killPoints;
     double reactionBonus, quickReaction, slowReaction, trackingPoints, trackingBody;
     double expiredPenalty;
@@ -140,6 +169,8 @@ struct DrillRound::State {
     // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
     MoveDodgeState moveDodgeState;
     MoveDodgeRules moveDodgeRules;
+    MirrorHistory mirrorHistory;
+    HunterSharedState hunterState;
 
     State(DrillFile file, const std::filesystem::path& drillRules,
           const DrillBodies& bodyRules, const MovementRules& movementRules,
@@ -171,6 +202,7 @@ struct DrillRound::State {
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;
+        ability.cloudburst.charges = abilityRules.jett.cloudburst.maxCharges;
         ability.headhunterAmmo = weapons.weapon(
             abilityRules.chamber.headhunterWeapon).magazineSize;
         ability.tourdeforceAmmo = weapons.weapon(
@@ -184,8 +216,21 @@ struct DrillRound::State {
         const Random round{seed(options)};
         spawners = make_spawners(drill.doc, round);
         dispatchers = make_dispatchers(drill.doc, round);
+        if (const auto it = drill.doc.extras.find("waves"); it != drill.doc.extras.end()
+            && it->is_object() && it->contains("plans") && (*it)["plans"].is_array()) {
+            waves.emplace();
+            waves->config = *it;
+            waves->rng = round.fork(57005);
+            waves->nextAt = std::max(0.0, it->value("first", 0.0));
+            for (const auto& plan : (*it)["plans"]) {
+                if (plan.is_object() && plan.contains("bots") && plan["bots"].is_array()
+                    && !plan["bots"].empty()) waves->plans.push_back(plan);
+            }
+            waves->over = waves->plans.empty();
+        }
         result.targetsTotal = targets_total(drill.doc, dispatchers);
         propSmokes = make_prop_smokes(drill.doc, rules);
+        sceneSmokeCount = propSmokes.size();
         botSmokes = !propSmokes.empty()
             || std::ranges::any_of(drill.doc.actors, [](const SceneActor& actor) {
             return std::ranges::any_of(actor.behaviors, [](const Behavior& entry) {
@@ -284,6 +329,11 @@ struct DrillRound::State {
         ability.chamberActive = false;
         weapon = baseWeapon;
         gun = baseGun;
+        if (weapon->id == "melee") {
+            // port: app/site/next/js/OkAdunfX.js:852,948 (Ur clears melee events, reset to katana) @91eb5be
+            gun.naru = {av::melee::NaruForm::katana, -1, true};
+            gun.melee = {};
+        }
         gun.tick = tick;
         gun.equipReadyTick = tick + static_cast<std::int64_t>(
             std::ceil(baseWeapon->equipReadySeconds * tick_rate - 1e-9));
@@ -386,6 +436,13 @@ struct DrillRound::State {
         if (weapon->id == "melee") state.viewmodel_burst = {};
         state.equipReadyTick = tick + std::max<std::int64_t>(0,
             std::llround(readySeconds * tick_rate));
+        if (weapon->id == "melee") {
+            // port: app/site/next/js/OkAdunfX.js:852,948 (Ur clears melee events, reset to katana) @91eb5be
+            state.naru = {av::melee::NaruForm::katana, -1, true};
+            state.melee = {};
+        } else {
+            state.naru.was_melee = false;
+        }
         gun = state;
         ++equipCount;
         stage_pending_events(before);
@@ -407,9 +464,7 @@ struct DrillRound::State {
             if (!bot.visible || !bot.alive) {
                 continue;
             }
-            const DrillBodies::Pose pose{bot.position + bot.offset, bot.yaw, bot.scale,
-                                         bot.crouch};
-            const auto boxes = bodies.place(*bot.body, pose, shapes[i]);
+            const auto boxes = bodies.place(*bot.body, bot_pose(bot), shapes[i]);
             targets.push_back({bot.id, boxes, bot.body->shape == BodyShape::humanoid});
         }
     }
@@ -437,21 +492,163 @@ struct DrillRound::State {
         }
         result.killLog.push_back({bot.view.id, killMisses, reactionTicks});
         lastKill = tick;
-        if (drill.doc.rules.healOnKill.value_or(false)) {
-            const auto amount = drill.doc.rules.extras.value("healAmount", tuning.health);
-            health = std::min(tuning.health, health + amount);
-            if (amount >= tuning.health) {
+    }
+
+    // port: app/site/next/js/BiMsX6Xn.js T5 and CnrSARj_.js __aimKRFlush @91eb5be
+    void apply_kill_refill()
+    {
+        const auto& scene = drill.doc.rules;
+        const bool healOnKill = scene.healOnKill.value_or(false);
+        const double ha = scene.extras.value("healAmount", 0.0);
+        const bool part = ha > 0.0 && ha < tuning.health;
+        const bool hp = healOnKill;
+        const bool sh = scene.shieldOnKill.has_value()
+            ? *scene.shieldOnKill
+            : (hp && !part);
+        if (hp) {
+            health = part ? std::min(tuning.health, std::max(0.0, health) + ha)
+                          : tuning.health;
+        }
+        if (sh && armorMax > 0) {
+            const double sa = scene.shieldAmount.value_or(0.0);
+            if (sa > 0.0 && sa < armorMax) {
+                armor = std::min(armorMax, std::max(0.0, armor) + sa);
+            } else {
                 armor = armorMax;
+                if (armorReserve > 0) {
+                    armorPool = armorReserve;
+                }
             }
         }
+    }
+
+    void flush_kill_refills(int count)
+    {
+        if (count <= 0) {
+            return;
+        }
+        const auto& scene = drill.doc.rules;
+        if (!scene.healOnKill.value_or(false) && !scene.shieldOnKill.value_or(false)) {
+            return;
+        }
+        if (scene.playerDeath == "endRound" && health <= 0) {
+            return;
+        }
+        for (int i = 0; i < count; ++i) {
+            apply_kill_refill();
+        }
+    }
+
+    // port: app/site/next/js/CnrSARj_.js:12-14 @91eb5be
+    void step_waves(const Frame& frame)
+    {
+        if (!waves || waves->over) return;
+        auto& w = *waves;
+        const auto size = static_cast<int>(w.plans.size());
+        const auto order = w.config.value("order", std::string{});
+        if (!w.live) {
+            if (frame.elapsed < w.nextAt) return;
+            int pick = 0;
+            if (size > 1 && order == "sequence") {
+                pick = (w.index + 1) % size;
+            } else if (size > 1 && order == "weighted") {
+                double total = 0;
+                for (const auto& plan : w.plans) total += std::max(0.0, plan.value("weight", 0.0));
+                if (total <= 0) pick = static_cast<int>(w.rng.index(size));
+                else {
+                    double value = w.rng.next() * total;
+                    pick = size - 1;
+                    for (int i = 0; i < size; ++i) {
+                        value -= std::max(0.0, w.plans[i].value("weight", 0.0));
+                        if (value < 0) { pick = i; break; }
+                    }
+                }
+            } else if (size > 1) {
+                if (w.bag.empty()) {
+                    for (int i = 0; i < size; ++i) w.bag.push_back(i);
+                    for (int i = size - 1; i > 0; --i)
+                        std::swap(w.bag[i], w.bag[w.rng.index(i + 1)]);
+                    if (w.bag.front() == w.index)
+                        std::swap(w.bag.front(), w.bag[1 + w.rng.index(size - 1)]);
+                }
+                pick = w.bag.front();
+                w.bag.erase(w.bag.begin());
+            }
+            w.index = pick;
+            ++w.started;
+            w.live = true;
+            w.startAt = frame.elapsed;
+            w.entries.clear();
+            const auto& plan = w.plans[pick];
+            for (const auto& row : plan["bots"]) {
+                if (!row.is_object() || !row.contains("d") || !row["d"].is_string()) continue;
+                const auto id = row["d"].get<std::string>();
+                w.entries.push_back({id, std::max(0.0, row.value("at", 0.0)),
+                    std::max(1, row.value("n", 1))});
+                const auto d = std::ranges::find(dispatchers, id, &Dispatcher::id);
+                if (d != dispatchers.end() && !d->gate.afterKill.empty()) {
+                    d->gate.killSeen = frame.tick;
+                    d->gate.initialized = true;
+                    d->gate.killWait = row.value("free", false) || row.value("first", false)
+                        ? std::optional(frame.elapsed) : std::nullopt;
+                }
+            }
+            if (w.started > 1 && plan.value("refill", true)) {
+                if (w.config.value("hp", false)) {
+                    const double amount = w.config.value("hpAmount", 0.0);
+                    if (amount > 0 && amount < 100) health = std::min(tuning.health, std::max(0.0, health) + amount);
+                    // port: app/site/next/js/BiMsX6Xn.js T5 @91eb5be, non-kill heal
+                    else { health = tuning.health; armor = armorMax; }
+                }
+                if (w.config.value("ammo", false) && drill.doc.rules.limitedAmmo.value_or(false)) {
+                    gun.magazine = weapon->magazineSize;
+                    gun.reloadEndTick = 0;
+                }
+            }
+        }
+        for (auto& entry : w.entries) {
+            if (entry.pending && frame.elapsed >= w.startAt + entry.at) {
+                entry.pending = false;
+                entry.armed = true;
+            }
+        }
+        const auto belongs = [&](const Bot& bot) {
+            return std::ranges::any_of(w.entries, [&](const auto& e) { return e.id == bot.view.spawnerId; });
+        };
+        const double limit = w.config.value("limit", 0.0);
+        const bool timeout = limit > 0 && frame.elapsed >= w.startAt + limit;
+        if (timeout) {
+            for (auto& bot : actors) if (bot.view.alive && belongs(bot)) {
+                bot.view.alive = bot.view.visible = false;
+                bot.expiredTick = frame.tick;
+                bot.leaveAt = -1;
+            }
+        }
+        const bool pending = std::ranges::any_of(w.entries, [](const auto& e) { return e.pending || e.armed; });
+        const bool alive = std::ranges::any_of(actors, [&](const auto& bot) { return bot.view.alive && belongs(bot); });
+        if (!timeout && (pending || alive)) return;
+        w.live = false;
+        const int count = std::max(0, w.config.value("count", 0));
+        if (count && w.started >= count) { w.over = true; return; }
+        double lo = 0, hi = 0;
+        const auto& next = w.plans[(w.index + 1) % size];
+        if (order == "sequence" && next.contains("gap") && next["gap"].is_number()) {
+            lo = hi = next["gap"].get<double>();
+        } else if (w.config.contains("gap") && w.config["gap"].is_array() && w.config["gap"].size() >= 2) {
+            lo = w.config["gap"][0].get<double>(); hi = w.config["gap"][1].get<double>();
+        } else if (w.config.contains("gap") && w.config["gap"].is_number()) {
+            lo = hi = w.config["gap"].get<double>();
+        }
+        lo = std::max(0.0, lo); hi = std::max(lo, hi);
+        w.nextAt = frame.elapsed + (hi > lo ? w.rng.range({lo, hi}) : lo);
     }
 
     // port: app/site/next/js/CnrSARj_.js (beautified 2653-2678) @f74986c
     void player_shot(const WeaponShot& shot)
     {
         ++result.shots;
-        result.shootingErrors.push_back({static_cast<std::uint64_t>(tick),
-                                        gun.movementError, shot.firingDegrees});
+        result.shootingErrors.push_back(DrillResult::ErrorSample::from_shot(
+            static_cast<std::uint64_t>(tick), shot));
         resolved = resolve_weapon_shot(projectiles, weapons, *weapon, shot, targets);
         const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
         for (const auto& pellet : resolved.pellets) {
@@ -459,14 +656,29 @@ struct DrillRound::State {
                 if (!hit.actor || !hit.zone) {
                     return;
                 }
+                // Ported from open-aim/app/site/next/js/index.uPZ7wDgX.js @ 91eb5be (rules.headshotOnly).
+                if (drill.doc.rules.extras.value("headshotOnly", false) && *hit.zone != HitZone::head) {
+                    return;
+                }
                 const auto bot = std::ranges::find_if(actors, [&](const Bot& item) {
                     return item.view.id == *hit.actor;
                 });
-                hits.push_back({*hit.actor, *hit.zone, hit.damage});
+                double dealt = hit.damage;
+                if (bot != actors.end() && bot->actor->dotBody.value_or(false)) {
+                    if (shot.buckyAlternate && &pellet == &resolved.pellets.front()
+                        && pellet.first && &hit == &*pellet.first && weapon->model) {
+                        dealt = weapon->model->altDamage[static_cast<std::size_t>(HitZone::body)]
+                            * hit.wallMultiplier;
+                    } else {
+                        dealt = weapon_damage(*weapon, HitZone::body, hit.distance)
+                            * hit.wallMultiplier;
+                    }
+                }
+                hits.push_back({*hit.actor, *hit.zone, dealt});
                 if (bot == actors.end() || !bot->view.alive || invincible) {
                     return;
                 }
-                bot->view.health -= hit.damage;
+                bot->view.health -= dealt;
                 if (bot->view.health <= 0) {
                     killed(*bot);
                     refill_weapon_on_kill(gun, *weapon, shot);
@@ -505,8 +717,99 @@ struct DrillRound::State {
 
     // port: app/site/next/js/BiMsX6Xn.js (beautified 6821-6873) @f74986c
     // port: app/site/next/js/CnrSARj_.js (beautified 2713-2795) @f74986c
+    // openVaim 1.5.0 post-kill-grace-v1: CnrSARj_.js __aimPKOn. A kill opens a window
+    // (rules.postKillGrace seconds, default 1, false turns it off) where a shot that
+    // would kill the player misses instead.
+    [[nodiscard]] bool post_kill_grace() const
+    {
+        const auto& value = drill.doc.rules.extras.value("postKillGrace", nlohmann::json(1.0));
+        if (!value.is_number() && !value.is_boolean()) return post_kill_window(1.0);
+        if (value.is_boolean()) return value.get<bool>() && post_kill_window(1.0);
+        return post_kill_window(value.get<double>());
+    }
+
+    [[nodiscard]] bool post_kill_window(double seconds) const
+    {
+        const auto window = static_cast<std::int64_t>(std::llround(seconds * 128));
+        return window > 0 && lastKill >= 0 && tick >= lastKill && tick - lastKill <= window;
+    }
+
+    // Armor first, then health; returns the damage dealt.
+    double take_damage(double raw)
+    {
+        const double absorbed = std::min(armor, raw * armorAbsorb);
+        const double lost = std::min(health, raw - absorbed);
+        armor -= absorbed;
+        health -= lost;
+        if (absorbed + lost > 0) {
+            lastHurt = tick;
+        }
+        return absorbed + lost;
+    }
+
+    void record_enemy_shot(DrillEnemyShot shot)
+    {
+        shot.healthAfter = health;
+        ++result.enemyShotsFaced;
+        if (shot.hit) {
+            ++result.enemyShotsHit;
+            result.damageTaken += shot.damage;
+        }
+        enemyShots.push_back(std::move(shot));
+        if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
+            result.playerDied = result.complete = true;
+        }
+    }
+
+    // Rush mimic bots (replay copy 1) skip move-dodge and lethal grace upstream.
+    static bool mimic(const Bot& bot)
+    {
+        return std::ranges::any_of(bot.actor->behaviors, [](const auto& behavior) {
+            const auto* replay = behavior.template as<ReplayBehavior>();
+            return replay && replay->extras.value("copy", 0) == 1;
+        });
+    }
+
+    static DrillEnemyShot traded_miss(DrillEnemyShot shot, int traded)
+    {
+        shot.hit = false;
+        shot.damage = 0;
+        shot.traded = traded;
+        return shot;
+    }
+
+    // openVaim 1.5.0 lethal-grace-v1: CnrSARj_.js hB queue. A held lethal shot lands
+    // 0.15 s later unless its bot died or respawned, or post-kill grace started.
+    void apply_held_shots()
+    {
+        const auto hold = static_cast<std::int64_t>(std::llround(0.15 * 128));
+        std::vector<HeldShot> waiting;
+        for (auto& held : heldShots) {
+            if (held.tick > tick) continue;
+            if (tick - held.tick < hold) {
+                waiting.push_back(std::move(held));
+                continue;
+            }
+            const auto bot = std::ranges::find_if(actors, [&](const Bot& b) {
+                return b.view.id == held.botId;
+            });
+            if (bot == actors.end() || !bot->view.alive || bot->view.bornTick != held.bornTick) {
+                record_enemy_shot(traded_miss(std::move(held.shot), 1));
+            } else if (post_kill_grace()) {
+                record_enemy_shot(traded_miss(std::move(held.shot), 2));
+            } else {
+                held.shot.damage = take_damage(held.shot.damage);
+                record_enemy_shot(std::move(held.shot));
+            }
+        }
+        heldShots = std::move(waiting);
+    }
+
     void apply_enemy_shots(Vec3 eye)
     {
+        apply_held_shots();
+        const auto lethalGrace = drill.doc.rules.extras.value("lethalGrace", nlohmann::json(true));
+        const bool lethalGraceOn = !(lethalGrace.is_boolean() && !lethalGrace.get<bool>());
         for (auto& bot : actors) {
             if (!bot.pendingShot) {
                 continue;
@@ -518,9 +821,9 @@ struct DrillRound::State {
             }
             const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
             
-            // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
-            // Move-dodge check before wall collision.
-            if (shot.hit && moveDodgeRules.enabled) {
+            // port: app/site/next/js/CnrSARj_.js (beautified 3163-3180, 12030-12311, openVaim 1.5.0)
+            // Move-dodge check before wall collision (skipped for rush mimic bots).
+            if (shot.hit && moveDodgeRules.enabled && !mimic(bot)) {
                 double aimErrorDeg = 2.8;
                 for (const auto& behavior : bot.actor->behaviors) {
                     if (const auto* shooter = behavior.as<ShooterBehavior>()) {
@@ -565,28 +868,25 @@ struct DrillRound::State {
                     }
                     shot.trace = std::move(wall);
                 }
-                const double absorbed = std::min(armor, shot.damage * armorAbsorb);
-                const double lost = std::min(health, shot.damage - absorbed);
-                armor -= absorbed;
-                health -= lost;
-                shot.damage = absorbed + lost;
-                if (shot.damage > 0) {
-                    lastHurt = tick;
-                }
             }
             if (!shot.trace) {
                 shot.trace = hitscan(projectiles, weapons, botWeapon, shot.origin, shot.direction, {});
             }
-            shot.healthAfter = health;
-            ++result.enemyShotsFaced;
+            if (shot.hit && shot.damage > 0 && lethalGraceOn && health > 0 && !mimic(bot)) {
+                const double absorbed = std::min(armor, shot.damage * armorAbsorb);
+                if (shot.damage - absorbed >= health) {
+                    if (post_kill_grace()) {
+                        record_enemy_shot(traded_miss(std::move(shot), 2));
+                    } else {
+                        heldShots.push_back({bot.view.id, bot.view.bornTick, tick, std::move(shot)});
+                    }
+                    continue;
+                }
+            }
             if (shot.hit) {
-                ++result.enemyShotsHit;
-                result.damageTaken += shot.damage;
+                shot.damage = take_damage(shot.damage);
             }
-            enemyShots.push_back(std::move(shot));
-            if (health <= 0 && drill.doc.rules.playerDeath == "endRound") {
-                result.playerDied = result.complete = true;
-            }
+            record_enemy_shot(std::move(shot));
         }
         if (armorPool > 0 && lastHurt >= 0
             && (tick - lastHurt) * tick_seconds >= tuning.regenDelay) {
@@ -723,8 +1023,42 @@ struct DrillRound::State {
             }
         }
         const auto eye = movement.interpolate(player, player, 1).eye;
+        if (ability.enabled && ability.agent == AgentId::jett) {
+            const auto& cb = abilityRules.jett.cloudburst;
+            const auto sceneJett = scene.extras.value("jett", nlohmann::json::object());
+            const bool defaultCloudburst = scene.playerMovable && scene.weapon != "melee";
+            if (sceneJett.is_object() ? sceneJett.value("cloudburst", defaultCloudburst)
+                                      : defaultCloudburst) {
+                const int previousPhase = ability.cloudburst.phase;
+                const ViewAngles cloudAim{player.view.yaw + gun.shotRecoil.yaw,
+                                          player.view.pitch + gun.shotRecoil.pitch};
+                step_cloudburst(ability.cloudburst, cb, abilityRules.jett.unlimited, tick,
+                                input.ability1, input.ability1Held, eye, cloudAim,
+                                tuning.gravity, projectiles);
+                if (previousPhase == 0 && ability.cloudburst.phase == 1) {
+                    abilityEvents.push_back({AbilityEventType::accepted, AbilitySlot::c, 0,
+                                             "cloudburst"});
+                }
+                if (previousPhase == 2 && ability.cloudburst.phase == 0) {
+                    abilityEvents.push_back({AbilityEventType::end, AbilitySlot::c, 0,
+                                             "cloudburst"});
+                }
+                abilityStep.blockFire |= tick < ability.cloudburst.blockUntil;
+            }
+        }
+        propSmokes.resize(sceneSmokeCount);
+        const auto& cb = abilityRules.jett.cloudburst;
+        for (const auto& zone : ability.cloudburst.zones) {
+            if (zone.bornTick < 0 || tick - zone.bornTick >= cb.lifeTicks) continue;
+            propSmokes.push_back({zone.position, zone.bornTick,
+                {cb.expandTicks, cb.lifeTicks, 0, cb.telegraphTicks, cb.radius, true,
+                 cb.expandCurve, cb.contractCurve}});
+        }
+        const bool hasSmokes = botSmokes || propSmokes.size() > sceneSmokeCount;
+        mirrorHistory.write(player, tick);
         Frame frame{tick, tick * tick_seconds, eye, tuning, collision,
-                    projectiles, botGround, weapons, {}, botSmokes, propSmokes};
+                    projectiles, botGround, weapons, {}, hasSmokes, propSmokes,
+                    &mirrorHistory, player.view.yaw, &hunterState};
 
         spawns.clear();
         enemyShots.clear();
@@ -732,13 +1066,83 @@ struct DrillRound::State {
         flashes.clear();
         flashThrows.clear();
         resolved.pellets.clear();
-        spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame);
+        step_waves(frame);
+        std::vector<std::string> armedWaves;
+        if (waves && waves->live && !waves->over) {
+            auto& entries = waves->entries;
+            const auto alive = [&](std::string_view id) {
+                return std::ranges::any_of(actors, [&](const Bot& b) {
+                    return b.view.alive && b.view.spawnerId == id;
+                });
+            };
+            for (auto& e : entries) {
+                if (!e.armed) continue;
+                const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
+                if (d == dispatchers.end() || d->gate.afterKill.empty() || d->tradeDispatcher.empty()
+                    || d->gate.killWait) continue;
+                const auto target = std::ranges::find(entries, d->tradeDispatcher, &WaveState::Entry::id);
+                if (target == entries.end() || target->armed || target->pending || alive(target->id)
+                    || alive(e.id)) continue;
+                const bool unseenKill = std::ranges::any_of(actors, [&](const Bot& b) {
+                    return b.killedTick > d->gate.killSeen && std::ranges::find(
+                        d->gate.afterKill, b.view.templateId) != d->gate.afterKill.end();
+                });
+                if (!unseenKill) e.armed = false;
+            }
+            const bool pending = std::ranges::any_of(entries, [](const auto& e) { return e.pending; });
+            const bool anyAlive = std::ranges::any_of(entries, [&](const auto& e) { return alive(e.id); });
+            if (!pending && !anyAlive) {
+                Dispatcher* first = nullptr;
+                Dispatcher* fresh = nullptr;
+                bool stuck = true;
+                for (const auto& e : entries) {
+                    if (!e.armed) continue;
+                    const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
+                    if (d == dispatchers.end() || d->gate.afterKill.empty() || d->gate.killWait
+                        || std::ranges::any_of(actors, [&](const Bot& b) {
+                            return std::ranges::find(d->gate.afterKill, b.view.templateId)
+                                != d->gate.afterKill.end() && (b.view.alive || b.killedTick > d->gate.killSeen);
+                        })) { stuck = false; break; }
+                    if (!first) first = &*d;
+                    if (!fresh && !e.came) fresh = &*d;
+                }
+                if (stuck && (fresh || first)) (fresh ? fresh : first)->gate.killWait = frame.elapsed;
+            }
+            for (const auto& e : entries) if (e.armed) armedWaves.push_back(e.id);
+        }
+        std::vector<int> emitted;
+        emitted.reserve(dispatchers.size());
+        for (const auto& d : dispatchers) emitted.push_back(d.emitted);
+        spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame, armedWaves);
+        if (waves && waves->live) {
+            for (std::size_t i = 0; i < dispatchers.size(); ++i) {
+                if (!dispatchers[i].wave || dispatchers[i].emitted == emitted[i]) continue;
+                const auto e = std::ranges::find(waves->entries, dispatchers[i].id, &WaveState::Entry::id);
+                if (e != waves->entries.end()) {
+                    e->came = true;
+                    if (--e->left <= 0) e->armed = false;
+                }
+            }
+        }
         frame.actors = actors;
         for (auto& bot : actors) {
             update_bot(bot, frame);
-            expired += bot.expiredTick == tick;
         }
         resolve_flashes(frame, eye, projectiles);
+        // port: app/site/next/js/CnrSARj_.js leave-after-v1 @91eb5be, after flash resolution
+        // and before the expired events.
+        for (auto& bot : actors) {
+            const bool timed_out = bot.actor->leaveAfter && *bot.actor->leaveAfter > 0.0
+                && (frame.tick - static_cast<std::int64_t>(bot.view.bornTick)) * tick_seconds
+                    >= *bot.actor->leaveAfter - 1e-9;
+            const bool left_early = bot.leaveAt >= 0.0 && frame.elapsed >= bot.leaveAt - 1e-9;
+            if (bot.view.alive && (timed_out || left_early)) {
+                bot.view.alive = bot.view.visible = false;
+                bot.expiredTick = frame.tick;
+                bot.leaveAt = -1;
+            }
+            expired += bot.expiredTick == tick;
+        }
         for (const auto& bot : actors) {
             // Keep the throw visible for a moment past the pop so the client can draw the
             // burst, even when the player turned away from it.
@@ -752,9 +1156,14 @@ struct DrillRound::State {
         }
 
         WeaponInput fire;
+        fire.meleeSwingCount = input.meleeSwingCount;
         fire.fire = input.fire && !abilityStep.blockFire;
         fire.reload = input.reload;
         fire.alternate = input.alternate && !abilityStep.blockFire;
+        fire.inspect = input.inspect && !abilityStep.blockFire;
+        fire.inspectHeld = input.inspectHeld;
+        fire.naruKami = input.naruKami;
+        fire.kuronamiMelee = input.kuronamiMelee;
         fire.holdFire = scene.fireMode == "hold";
         fire.limitedAmmo = scene.limitedAmmo.value_or(false)
             || (abilityWeaponActive && abilityWeaponId == abilityRules.jett.bladestormWeapon);
@@ -784,6 +1193,7 @@ struct DrillRound::State {
             coverage += weight;
         }
         if (shot) {
+            hunterState.playerShotTick = tick;
             player_shot(*shot);
         }
         if (abilityWeaponActive) {
@@ -806,6 +1216,7 @@ struct DrillRound::State {
             ability.blades = gun.magazine;
         }
         apply_enemy_shots(eye);
+        flush_kill_refills(static_cast<int>(result.kills - killsBefore));
 
         views.clear();
         for (const auto& bot : actors) {
@@ -814,7 +1225,15 @@ struct DrillRound::State {
         result.time = frame.elapsed;
         result.expired = expired;
         result.healthLeft = health;
-        const bool cleared = targets_exhausted(actors, spawners, dispatchers);
+        const bool waveAlive = waves && std::ranges::any_of(actors, [&](const Bot& b) {
+            return b.view.alive && std::ranges::any_of(dispatchers, [&](const Dispatcher& d) {
+                return d.wave && d.id == b.view.spawnerId;
+            });
+        });
+        const bool cleared = waves
+            ? (waves->over && !waveAlive && (waves->config.value("endRound", false)
+                || targets_exhausted(actors, spawners, dispatchers, true)))
+            : targets_exhausted(actors, spawners, dispatchers);
         result.complete |= frame.elapsed >= scene.duration || cleared;
         if (result.complete) {
             result.endReason = cleared ? "cleared" : result.playerDied ? "died" : "time";
@@ -827,6 +1246,7 @@ struct DrillRound::State {
                        * trackingPoints)
             : std::max(0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
         abilityView = ability_view(ability, abilityRules, tick);
+        abilityView.fireBlocked |= tick < ability.cloudburst.blockUntil;
         abilityView.abilityWeapon = abilityWeaponActive ? std::string_view(abilityWeaponId)
                                                        : std::string_view{};
         abilityView.chamberWeapon = ability.chamberActive ? abilityView.abilityWeapon
@@ -860,6 +1280,24 @@ MovementPose DrillRound::pose() const
     return state_->movement.interpolate(state_->player, state_->player, 1);
 }
 const DrillResult& DrillRound::result() const { return state_->result; }
+std::optional<DrillWaves> DrillRound::wave_state() const
+{
+    if (!state_->waves || state_->waves->plans.empty()) return std::nullopt;
+    const auto& w = *state_->waves;
+    const auto size = static_cast<int>(w.plans.size());
+    const bool nextSequence = !w.live && !w.over && w.config.value("order", std::string{}) == "sequence";
+    const int index = nextSequence ? (w.index + 1) % size : std::max(0, w.index);
+    const auto& p = w.plans[index];
+    DrillWaves result;
+    result.phase = w.over ? DrillWaves::Phase::done : w.live ? DrillWaves::Phase::live : DrillWaves::Phase::gap;
+    result.next = w.live || w.over ? 0 : std::max(0.0, std::round((w.nextAt - state_->result.time) * 10) / 10);
+    result.wave = p.value("w", 1); result.waves = w.config.value("total", 1);
+    result.group = p.value("g", 1); result.groups = p.value("gs", 1);
+    result.play = p.value("pl", 1); result.plays = p.value("pls", 1);
+    result.round = std::max(0, w.started - 1) / size + 1;
+    result.first = w.started == 0;
+    return result;
+}
 std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
 std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }
 std::span<const DrillEnemyShot> DrillRound::enemy_shots() const { return state_->enemyShots; }
@@ -877,6 +1315,7 @@ const DrillBlind& DrillRound::blind() const { return state_->blind; }
 const FlashRules& DrillRound::flash_rules() const { return state_->tuning.flash; }
 const AbilityView& DrillRound::abilities() const { return state_->abilityView; }
 const AbilityState& DrillRound::ability_state() const { return state_->ability; }
+const CloudburstRules& DrillRound::cloudburst_rules() const { return state_->abilityRules.jett.cloudburst; }
 std::span<const AbilityEvent> DrillRound::ability_events() const
 {
     return state_->abilityEvents;

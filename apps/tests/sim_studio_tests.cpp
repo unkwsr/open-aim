@@ -500,6 +500,27 @@ TEST_CASE("Creator import keeps peek spots, runner spots and random peeks stable
     }
 }
 
+TEST_CASE("Creator preserves weighted flash peeks")
+{
+    auto drill = av::sim::new_drill();
+    auto bot = av::sim::new_bot("peek", point(0, 0, -3));
+    bot["peekStrafe"] = "random";
+    bot["flash"]["on"] = true;
+    bot["flash"]["chance"] = 75;
+    bot["flash"]["agent"] = "breach";
+    bot["flash"]["target"] = {{"x", 2}, {"z", -4}};
+    drill["items"].push_back(bot);
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto scene = av::sim::parse_drill(av::sim::export_scenario(drill), "flash");
+        REQUIRE(scene.doc.extras["dispatchers"][0]["routes"].size() == 8);
+        drill = av::sim::import_drill(scene);
+        CHECK(drill["items"][0]["peekStrafe"] == "random");
+        CHECK(drill["items"][0]["flash"]["on"] == true);
+        CHECK(drill["items"][0]["flash"]["chance"] == 75);
+        CHECK(drill["items"][0]["flash"]["agent"] == "breach");
+    }
+}
+
 TEST_CASE("Creator import round trips every shipped creator scenario")
 {
     // The same loop as tools/studio/roundtrip.mjs, reduced to the structure of
@@ -516,7 +537,8 @@ TEST_CASE("Creator import round trips every shipped creator scenario")
                    .size()
             && count(doc["actors"]) == original.doc.actors.size();
     };
-    for (const auto* name : {"creator-haven-a-long-hold", "creator-icebox-hold-site",
+    for (const auto* name : {"creator-fracture-drill-300-hp-tracking",
+             "creator-fracture-drill-hold-a-site", "creator-haven-a-long-hold", "creator-icebox-hold-site",
              "creator-sunset-drill-top-mid-holding"}) {
         CAPTURE(name);
         const auto scenario = std::filesystem::path(AV_UPSTREAM_DIR) / "scenarios"
@@ -709,6 +731,79 @@ TEST_CASE("Creator zone samples keep points apart and follow the map floor")
     }
 }
 
+TEST_CASE("Duel strafe settings and legs")
+{
+    // Port: app/studio/strafe.js strafeSettings @v1.5.0 duel branch.
+    auto drill = av::sim::new_drill();
+    auto bot = av::sim::new_bot("strafe", point(0, 0, -4));
+    bot["unpredictable"] = "duel";
+    bot["width"] = 3.0;
+    drill["items"].push_back(bot);
+
+    const auto compiled = av::sim::compile(drill);
+    REQUIRE(compiled.doc.actors.size() == 1);
+    REQUIRE(compiled.doc.actors[0].behaviors.size() >= 1);
+
+    // Find the strafe behavior and verify duel fields are present.
+    const av::sim::StrafeBehavior* strafe = nullptr;
+    for (const auto& behavior : compiled.doc.actors[0].behaviors) {
+        if (const auto* data = behavior.as<av::sim::StrafeBehavior>()) {
+            strafe = data;
+            break;
+        }
+    }
+    REQUIRE(strafe != nullptr);
+
+    // Duel settings: speed [speed, speed], dwell [.08, .3], travel [round2(width*.5), round2(width)]
+    CHECK(strafe->speed.min == strafe->speed.max);
+    REQUIRE(strafe->dwell.has_value());
+    CHECK(strafe->dwell->min == 0.08);
+    CHECK(strafe->dwell->max == 0.3);
+    CHECK(strafe->travel.min == 1.5); // round2(3.0 * 0.5)
+    CHECK(strafe->travel.max == 3.0);
+
+    // Burst and hold must be present for duel.
+    REQUIRE(strafe->burst.has_value());
+    REQUIRE(strafe->hold.has_value());
+    const auto& burst = *strafe->burst;
+    const auto& hold = *strafe->hold;
+
+    // Burst: [.45, 2, 5, round2(min(.35,width*.3)), round2(min(.8,width*.5)), .02, .1]
+    REQUIRE(burst.size() == 7);
+    CHECK(burst[0] == 0.45); // chance to start burst
+    CHECK(burst[1] == 2);    // min taps
+    CHECK(burst[2] == 5);    // max taps
+    CHECK(burst[3] == 0.35); // round2(min(0.35, width*0.3)) = round2(min(0.35, 0.9))
+    CHECK(burst[4] == 0.8);  // round2(min(0.8, width*0.5)) = round2(min(0.8, 1.5))
+    CHECK(burst[5] == 0.02); // tap pause min
+    CHECK(burst[6] == 0.1);  // tap pause max
+
+    // Hold: [.2, .45, 1.1]
+    REQUIRE(hold.size() == 3);
+    CHECK(hold[0] == 0.2); // chance to hold
+    CHECK(hold[1] == 0.45); // min hold duration
+    CHECK(hold[2] == 1.1);  // max hold duration
+
+    // Verify the duel fields serialize correctly through JSON.
+    const auto doc_json = av::sim::to_json(compiled.doc);
+    REQUIRE(doc_json.contains("actors"));
+    const auto& actor = doc_json["actors"][0];
+    REQUIRE(actor.contains("behaviors"));
+    bool found_strafe = false;
+    for (const auto& behavior : actor["behaviors"]) {
+        if (behavior["kind"] == "strafe") {
+            found_strafe = true;
+            CHECK(behavior.contains("burst"));
+            CHECK(behavior.contains("hold"));
+            REQUIRE(behavior["burst"].is_array());
+            REQUIRE(behavior["hold"].is_array());
+            CHECK(behavior["burst"].size() == 7);
+            CHECK(behavior["hold"].size() == 3);
+        }
+    }
+    CHECK(found_strafe);
+}
+
 
 TEST_CASE("Scene shuffle matches upstream for a fixed drill code")
 {
@@ -735,4 +830,410 @@ TEST_CASE("Scene shuffle matches upstream for a fixed drill code")
         REQUIRE(doc.actors[i].body.weapon.has_value());
         CHECK(*doc.actors[i].body.weapon == weapons[i]);
     }
+}
+
+TEST_CASE("Creator S11a compiles and round trips Mirror, leaveAfter, HP, Dot and shield refill")
+{
+    StudioDrill drill = av::sim::new_drill("range");
+    drill["start"] = {{"x", 0}, {"y", 0}, {"z", 8}, {"facing", 0}};
+    drill["round"]["heal"] = false;
+    drill["round"]["shield"] = true;
+    drill["round"]["shieldAmt"] = 25;
+
+    auto mirror = av::sim::new_bot("mirror", point(2, 0, -6));
+    CHECK(av::sim::item_name(drill, mirror) == "Mirror 0");
+    CHECK(mirror.at("mirrorSide") == "same");
+    CHECK(mirror.at("mirrorDepth") == "toward");
+    CHECK(mirror.at("mirrorDelay") == 0);
+    CHECK(mirror.at("mirrorReach") == 1);
+    mirror["mirrorSide"] = "flip";
+    mirror["mirrorDepth"] = "away";
+    mirror["mirrorDelay"] = 0.25;
+    mirror["mirrorReach"] = 1.5;
+    mirror["hp"] = 1000;
+    mirror["leaveAfter"] = 2;
+
+    auto dot = av::sim::new_dot(point(-2, 0, -6));
+    CHECK(dot.at("dotHp") == 150);
+    dot["dotColor"] = "#00FFAA";
+    dot["leaveAfter"] = 45; // clamped to 30 at compile
+
+    auto box = av::sim::new_block("box", point(1, 0, -6));
+    box["w"] = 1.0;
+    box["d"] = 2.0;
+    box["h"] = 2.0;
+
+    drill["items"].push_back(mirror);
+    drill["items"].push_back(dot);
+    drill["items"].push_back(box);
+
+    av::sim::normalize(drill);
+    CHECK(av::sim::item_name(drill, drill["items"][0]) == "Mirror 1");
+
+    const auto compiled = av::sim::compile(drill);
+    CHECK_FALSE(compiled.doc.rules.healOnKill.value_or(false));
+    CHECK(compiled.doc.rules.shieldOnKill == true);
+    CHECK(compiled.doc.rules.shieldAmount == doctest::Approx(25.0));
+
+    REQUIRE(compiled.doc.actors.size() == 2);
+    const auto& mirrorActor = compiled.doc.actors[0];
+    CHECK(mirrorActor.health == doctest::Approx(1000.0));
+    CHECK(mirrorActor.leaveAfter == doctest::Approx(2.0));
+
+    const av::sim::ReplayBehavior* replay = nullptr;
+    for (const auto& behavior : mirrorActor.behaviors) {
+        if (const auto* r = behavior.as<av::sim::ReplayBehavior>()) {
+            replay = r;
+        }
+    }
+    REQUIRE(replay != nullptr);
+    CHECK(replay->live.value_or(0) == 1);
+    CHECK(replay->tx == doctest::Approx(-0.141));
+    CHECK(replay->tz == doctest::Approx(0.99));
+    CHECK(replay->side == -1);
+    CHECK(replay->depth == 1);
+    CHECK(replay->lag == doctest::Approx(0.25));
+    CHECK(replay->reach == doctest::Approx(1.5));
+    CHECK(replay->maxSpeed == doctest::Approx(14.0));
+    CHECK(replay->solids.size() == 6);
+    CHECK(replay->bounds.size() == 4);
+    REQUIRE(replay->gridKey.has_value());
+    CHECK(replay->gridKey->starts_with("range:"));
+
+    const auto& dotActor = compiled.doc.actors[1];
+    CHECK(dotActor.dotBody.value_or(false));
+    CHECK(dotActor.color == "#00ffaa");
+    CHECK(dotActor.health == doctest::Approx(150.0));
+    CHECK(dotActor.leaveAfter == doctest::Approx(30.0));
+
+    // SceneDoc JSON round trip preserves every new S11a field.
+    const auto docJson = av::sim::to_json(compiled.doc);
+    const auto reparsed = av::sim::parse_scene_doc(docJson, "s11a-roundtrip");
+    CHECK(reparsed.rules.shieldOnKill == true);
+    CHECK(reparsed.rules.shieldAmount == doctest::Approx(25.0));
+    REQUIRE(reparsed.actors.size() == 2);
+    CHECK(reparsed.actors[0].leaveAfter == doctest::Approx(2.0));
+    CHECK(reparsed.actors[1].dotBody == true);
+    const av::sim::ReplayBehavior* parsedReplay = nullptr;
+    for (const auto& behavior : reparsed.actors[0].behaviors) {
+        if (const auto* r = behavior.as<av::sim::ReplayBehavior>()) {
+            parsedReplay = r;
+        }
+    }
+    REQUIRE(parsedReplay != nullptr);
+    CHECK(parsedReplay->live == 1);
+    CHECK(parsedReplay->side == -1);
+    CHECK(parsedReplay->depth == 1);
+    CHECK(parsedReplay->lag == doctest::Approx(0.25));
+    CHECK(parsedReplay->reach == doctest::Approx(1.5));
+    CHECK(parsedReplay->maxSpeed == doctest::Approx(14.0));
+    CHECK(parsedReplay->solids == replay->solids);
+    CHECK(parsedReplay->bounds == replay->bounds);
+    CHECK(parsedReplay->gridKey == replay->gridKey);
+
+    // Creator import round trip recovers Mirror and shield settings.
+    const auto reimported = av::sim::import_drill(
+        av::sim::parse_drill(av::sim::export_scenario(drill), "s11a-roundtrip.json"));
+    CHECK(reimported.at("round").at("shield") == true);
+    CHECK(reimported.at("round").at("shieldAmt") == doctest::Approx(25.0));
+    std::vector<nlohmann::json> bots;
+    for (const auto& item : reimported.at("items")) {
+        if (item.value("kind", "") == "bot") {
+            bots.push_back(item);
+        }
+    }
+    REQUIRE(bots.size() == 2);
+    const auto& importedMirror = bots.at(0);
+    CHECK(importedMirror.at("move") == "mirror");
+    CHECK(importedMirror.at("mirrorSide") == "flip");
+    CHECK(importedMirror.at("mirrorDepth") == "away");
+    CHECK(importedMirror.at("mirrorDelay") == doctest::Approx(0.25));
+    CHECK(importedMirror.at("mirrorReach") == doctest::Approx(1.5));
+    CHECK(importedMirror.at("hp") == 1000);
+    CHECK(importedMirror.at("leaveAfter") == doctest::Approx(2.0));
+    CHECK(bots.at(1).at("dotHp") == 150);
+    CHECK(bots.at(1).at("dotColor") == "#00ffaa");
+
+    // Existing dot without dotHp compiles to 1 HP; legacy heal without shield enables shieldOnKill.
+    StudioDrill legacy = av::sim::new_drill("range");
+    legacy["round"]["heal"] = true;
+    auto oldDot = av::sim::new_dot(point(0, 0, -4));
+    oldDot.erase("dotHp");
+    legacy["items"].push_back(oldDot);
+    const auto legacyCompiled = av::sim::compile(legacy);
+    CHECK(legacyCompiled.doc.rules.shieldOnKill == true);
+    CHECK(legacyCompiled.doc.actors[0].health == doctest::Approx(1.0));
+    CHECK(legacyCompiled.doc.actors[0].dotBody.value_or(false));
+
+    // Explicit shield = false with heal = true keeps shieldOnKill = false.
+    legacy["round"]["shield"] = false;
+    const auto noShieldCompiled = av::sim::compile(legacy);
+    CHECK(noShieldCompiled.doc.rules.healOnKill == true);
+    CHECK(noShieldCompiled.doc.rules.shieldOnKill == false);
+}
+
+TEST_CASE("Boxyard drill loads with 19 solid crates and 5 starts")
+{
+    const auto scenario =
+        std::filesystem::path(AV_UPSTREAM_DIR) / "scenarios" / "aim-rush-boxyard.json";
+    if (!std::filesystem::exists(scenario)) {
+        MESSAGE("skipping: upstream scenario missing");
+        return;
+    }
+    const auto drill = av::sim::load_drill(scenario);
+    CHECK_FALSE(drill.item.mapId.has_value());
+    CHECK_FALSE(drill.doc.environment.map.has_value());
+    CHECK(drill.doc.environment.studioArenaSize == doctest::Approx(40.0));
+    CHECK(drill.doc.playerSpawns.size() == 4);
+    REQUIRE(drill.doc.blocks.size() == 24);
+
+    int crates = 0;
+    for (const auto& block : drill.doc.blocks) {
+        CHECK(block.collidable);
+        CHECK(block.stops_bullets());
+        if (block.id.starts_with("block-")) {
+            ++crates;
+            CHECK(block.surfaceStyle == "crates");
+        }
+    }
+    CHECK(crates == 19);
+    CHECK(drill.doc.blocks.front().surfaceStyle == "crates-floor");
+    CHECK(drill.doc.blocks.at(1).surfaceStyle == "crates-wall");
+
+    const auto movement_tris = av::sim::drill_blocks(drill.doc, false);
+    const auto bullet_tris = av::sim::drill_blocks(drill.doc, true);
+    CHECK(movement_tris.size() == 24 * 12);
+    CHECK(bullet_tris.size() == 24 * 12);
+}
+
+TEST_CASE("Boxyard Creator drill compiles and round trips arena fields")
+{
+    auto boxyard = av::sim::boxyard_drill();
+    CHECK(boxyard.at("place") == "range");
+    CHECK(boxyard.at("arena").at("x0") == -18);
+    CHECK(boxyard.at("arena").at("x1") == 18);
+    CHECK(boxyard.at("arena").at("z0") == -20);
+    CHECK(boxyard.at("arena").at("z1") == 20);
+    CHECK(boxyard.at("arenaWallHeight") == 4);
+    CHECK(boxyard.at("arenaTheme") == "light");
+    CHECK(boxyard.at("floorSurface") == "crates");
+    CHECK(boxyard.at("wallSurface") == "crates");
+    CHECK(boxyard.at("floorTileScale") == doctest::Approx(2.4));
+    CHECK(boxyard.at("items").size() == 19);
+    CHECK(boxyard.at("start").at("spots").size() == 4);
+
+    const auto compiled_empty = av::sim::compile(boxyard);
+    REQUIRE(compiled_empty.doc.blocks.size() == 24);
+    CHECK(compiled_empty.doc.blocks.at(0).surfaceStyle == "crates-floor");
+    CHECK(compiled_empty.doc.blocks.at(1).surfaceStyle == "crates-wall");
+    CHECK(compiled_empty.doc.blocks.at(5).surfaceStyle == "crates");
+    CHECK(compiled_empty.doc.blocks.at(5).color == "#b96508");
+
+    boxyard["items"].push_back(av::sim::new_bot("still", {0.0, 0.0, 0.0}));
+    const auto exported = av::sim::export_scenario(boxyard);
+    const auto parsed = av::sim::parse_drill(exported, "creator-boxyard.json");
+    REQUIRE(parsed.doc.blocks.size() == 24);
+    CHECK(parsed.doc.environment.studioArenaSize == doctest::Approx(40.0));
+    CHECK(parsed.doc.playerSpawns.size() == 4);
+    CHECK(parsed.doc.blocks.at(0).surfaceStyle == "crates-floor");
+    CHECK(parsed.doc.blocks.at(1).surfaceStyle == "crates-wall");
+    CHECK(parsed.doc.blocks.at(5).surfaceStyle == "crates");
+    CHECK(parsed.doc.blocks.at(5).color == "#b96508");
+
+    const auto imported = av::sim::import_drill(parsed);
+    CHECK(imported.at("arena").at("x0") == -18);
+    CHECK(imported.at("arena").at("x1") == 18);
+    CHECK(imported.at("arena").at("z0") == -20);
+    CHECK(imported.at("arena").at("z1") == 20);
+    CHECK(imported.at("arenaWallHeight") == 4);
+    CHECK(imported.at("arenaTheme") == "light");
+    CHECK(imported.at("floorSurface") == "crates");
+    CHECK(imported.at("wallSurface") == "crates");
+    CHECK(imported.at("floorTileScale") == doctest::Approx(2.4));
+    CHECK(imported.at("items").size() == 20);
+
+    const auto recompiled = av::sim::compile(imported);
+    CHECK(av::sim::to_json(recompiled.doc).at("blocks") ==
+          av::sim::to_json(parsed.doc).at("blocks"));
+}
+
+TEST_CASE("Creator Hunter v1 and v2 round trip, toHunter2 and walk grid")
+{
+    auto freshHunter = av::sim::new_bot("hunter", point(5, 0, -10));
+    CHECK(freshHunter.at("shoots") == "gold");
+    CHECK(freshHunter.at("hunterV") == 2);
+    CHECK(av::sim::is_hunter2(freshHunter));
+
+    StudioDrill drill = av::sim::new_drill("range");
+    drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+
+    // Hunter v1 (wide peek once with jigglePeek, crouch pose, custom stopAt and line)
+    auto v1Peek = av::sim::new_bot("hunter", point(6, 0, -12));
+    v1Peek["hunterV"] = 1;
+    v1Peek["hunterFight"] = "peek";
+    v1Peek["hunterJiggle2"] = "jiggle";
+    v1Peek["hunterPose"] = "crouch";
+    v1Peek["hunterLine"] = {{"a", {{"x", -4.0}, {"z", 2.0}}}, {"b", {{"x", 4.0}, {"z", 2.0}}}};
+    v1Peek["hunterStop"] = {{"x", 2.5}, {"z", -3.5}};
+    CHECK_FALSE(av::sim::is_hunter2(v1Peek));
+
+    // Hunter v1 (swing + A-D, custom holdRange and jiggle)
+    auto v1Ad = av::sim::new_bot("hunter", point(-6, 0, -12));
+    v1Ad["hunterV"] = 1;
+    v1Ad["hunterFight"] = true;
+    v1Ad["hunterHold"] = 14;
+    v1Ad["hunterJiggle"] = 1.25;
+    v1Ad["hunterPose"] = "jump";
+
+    // Hunter v1 (run in)
+    auto v1Rush = av::sim::new_bot("hunter", point(0, 0, -16));
+    v1Rush["hunterV"] = 1;
+    v1Rush["hunterFight"] = "rush";
+
+    // Hunter v2 with custom dots, vias, moves, after, fights, chaos
+    auto v2 = av::sim::new_bot("hunter", point(4, 0, -14));
+    v2["hunterDots"] = {{{"x", 1.5}, {"z", -2.0}}, {{"x", -1.5}, {"z", -3.0}}};
+    v2["hunterVias"] = {{{"x", 3.0}, {"z", -8.0}}};
+    v2["hunterMoves"] = {"wide", "jump"};
+    v2["hunterAfter"] = {"repeek", "push"};
+    v2["hunterFights"] = {"ad", "crouch"};
+    v2["hunterChaos"] = 35;
+
+    drill["items"].push_back(v1Peek);
+    drill["items"].push_back(v1Ad);
+    drill["items"].push_back(v1Rush);
+    drill["items"].push_back(v2);
+
+    const auto exported = av::sim::export_scenario(drill);
+    const auto reparsed = av::sim::parse_drill(exported, "s11b-hunter-roundtrip.json");
+    const auto docJson = av::sim::to_json(reparsed.doc);
+    const auto reparsed2 = av::sim::parse_scene_doc(docJson, "s11b-hunter-reparse");
+    REQUIRE(reparsed2.actors.size() == 4);
+
+    auto getReplay = [](const av::sim::SceneActor& actor) {
+        const av::sim::ReplayBehavior* out = nullptr;
+        for (const auto& b : actor.behaviors) {
+            if (const auto* r = b.as<av::sim::ReplayBehavior>()) {
+                out = r;
+            }
+        }
+        return out;
+    };
+
+    const auto* rPeek = getReplay(reparsed2.actors[0]);
+    REQUIRE(rPeek != nullptr);
+    CHECK(rPeek->live == 2);
+    CHECK_FALSE(rPeek->hv.has_value());
+    CHECK(rPeek->fight == 2);
+    CHECK(rPeek->jigglePeek == "jiggle");
+    CHECK(rPeek->pose == "crouch");
+    REQUIRE(rPeek->stopAt.has_value());
+    CHECK(rPeek->stopAt->x == doctest::Approx(2.5));
+    CHECK(rPeek->stopAt->z == doctest::Approx(-3.5));
+    REQUIRE(rPeek->peekA.has_value());
+    REQUIRE(rPeek->peekB.has_value());
+
+    const auto* rRush = getReplay(reparsed2.actors[2]);
+    REQUIRE(rRush != nullptr);
+    CHECK(rRush->fight == 3);
+    CHECK(rRush->leakRange == doctest::Approx(1.3));
+    CHECK(rRush->closeRange == doctest::Approx(0.9));
+
+    const auto* rV2 = getReplay(reparsed2.actors[3]);
+    REQUIRE(rV2 != nullptr);
+    CHECK(rV2->live == 2);
+    CHECK(rV2->hv == 2);
+    CHECK(rV2->dots.size() == 2);
+    CHECK(rV2->vias.size() == 1);
+    CHECK(rV2->moves == std::vector<std::string>{"wide", "jump"});
+    CHECK(rV2->after == std::vector<std::string>{"repeek", "push"});
+    CHECK(rV2->fights == std::vector<std::string>{"ad", "crouch"});
+    CHECK(rV2->chaos == doctest::Approx(0.35));
+
+    // Creator import recovers both v1 and v2 Hunters faithfully.
+    const auto imported = av::sim::import_drill(reparsed);
+    REQUIRE(imported.at("items").size() == 4);
+    const auto& impPeek = imported["items"][0];
+    CHECK(impPeek.at("move") == "hunter");
+    CHECK(impPeek.at("hunterV") == 1);
+    CHECK(impPeek.at("hunterFight") == "peek");
+    CHECK(impPeek.at("hunterJiggle2") == "jiggle");
+    CHECK(impPeek.at("hunterPose") == "crouch");
+    CHECK(impPeek.at("hunterStop").at("x") == doctest::Approx(2.5));
+    CHECK(impPeek.at("hunterLine").is_object());
+
+    const auto& impAd = imported["items"][1];
+    CHECK(impAd.at("hunterV") == 1);
+    CHECK(impAd.at("hunterFight") == true);
+    CHECK(impAd.at("hunterHold") == doctest::Approx(14.0));
+    CHECK(impAd.at("hunterJiggle") == doctest::Approx(1.25));
+    CHECK(impAd.at("hunterPose") == "jump");
+
+    const auto& impRush = imported["items"][2];
+    CHECK(impRush.at("hunterFight") == "rush");
+
+    const auto& impV2 = imported["items"][3];
+    CHECK(impV2.at("move") == "hunter");
+    CHECK(impV2.at("hunterV") == 2);
+    CHECK(impV2.at("hunterDots").size() == 2);
+    CHECK(impV2.at("hunterVias").size() == 1);
+    CHECK(impV2.at("hunterMoves") == nlohmann::json::array({"wide", "jump"}));
+    CHECK(impV2.at("hunterAfter") == nlohmann::json::array({"repeek", "push"}));
+    CHECK(impV2.at("hunterFights") == nlohmann::json::array({"ad", "crouch"}));
+    CHECK(impV2.at("hunterChaos") == 35);
+
+    // to_hunter2 preserves v1 stop spot and fight style.
+    StudioDrill switched = v1Peek;
+    av::sim::to_hunter2(switched);
+    CHECK(av::sim::is_hunter2(switched));
+    CHECK(switched.at("hunterDots").size() == 1);
+    CHECK(switched.at("hunterDots")[0].at("x") == doctest::Approx(2.5));
+    CHECK(switched.at("hunterMoves") == nlohmann::json::array({"jiggle"}));
+    CHECK(switched.at("hunterAfter") == nlohmann::json::array({"hold"}));
+    CHECK(switched.at("hunterFights") == nlohmann::json::array({"crouch"}));
+
+    // Walk grid compile + packWalk + unpackWalk + walkFloor on a two-level sloped map.
+    StudioDrill mapDrill = av::sim::new_drill("canyon");
+    mapDrill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 4.0}, {"facing", 0.0}};
+    auto mapHunter = av::sim::new_bot("hunter", point(0, 0, -4));
+    mapDrill["items"].push_back(mapHunter);
+    av::sim::StudioLevels levels;
+    levels.at = [](double x, double z) -> std::vector<double> {
+        // Sloped ramp from z = 4 (y = 0) down to z = -4 (y = -0.8), blocked outside |x| > 5 or |z| > 8.
+        if (std::abs(x) > 5.0 || std::abs(z) > 8.0) {
+            return {};
+        }
+        // Gap simulating a waist/chest wall segment around (0, 0).
+        if (std::abs(x) < 1.0 && std::abs(z) < 0.6) {
+            return {};
+        }
+        return {std::round((z - 4.0) * 0.1 * 100.0) / 100.0};
+    };
+    const auto grid = av::sim::hunter_map_grid(mapDrill, mapHunter, levels);
+    REQUIRE(grid.has_value());
+    CHECK(grid->cells > 20);
+    const auto packed = av::sim::pack_walk(*grid);
+    const auto unpacked = av::sim::unpack_walk(packed);
+    CHECK(unpacked.w == grid->w);
+    CHECK(unpacked.h == grid->h);
+    const auto floorStart = av::sim::walk_floor(unpacked, 0.0, 3.0);
+    REQUIRE(floorStart.has_value());
+    CHECK(*floorStart == doctest::Approx(-0.1).epsilon(0.05));
+    CHECK_FALSE(av::sim::walk_floor(unpacked, 0.0, 0.0).has_value());
+
+    const auto compiledWalk = av::sim::compile(mapDrill, 1, {}, levels);
+    const auto* rMap = getReplay(compiledWalk.doc.actors[0]);
+    REQUIRE(rMap != nullptr);
+    REQUIRE(rMap->walk.has_value());
+    REQUIRE(rMap->gridKey.has_value());
+    CHECK(rMap->gridKey->find(":w") != std::string::npos);
+
+    // Creator Play uses the exported scenario, not the direct compile result.
+    const auto exportedMap = av::sim::export_scenario(mapDrill, 1, {}, levels);
+    const auto parsedMap = av::sim::parse_scene_doc(exportedMap["scene"]["doc"], "hunter-map-export");
+    const auto* exportedReplay = getReplay(parsedMap.actors[0]);
+    REQUIRE(exportedReplay != nullptr);
+    REQUIRE(exportedReplay->walk.has_value());
+    REQUIRE(exportedReplay->gridKey.has_value());
+    CHECK(exportedReplay->gridKey->find(":w") != std::string::npos);
 }

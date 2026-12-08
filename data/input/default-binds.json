@@ -9,6 +9,7 @@
   "use": [70],
   "fire": [1],
   "ads": [2],
+  "adsZoom2": [0, 0],
   "reload": [82],
   "equipPrimary": [49],
   "equipSecondary": [50],

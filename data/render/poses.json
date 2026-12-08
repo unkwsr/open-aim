@@ -1068,9 +1068,9 @@
       {
         "source": "icebox-b-attack-pre-aim.json",
         "eye": [
-          -7,
+          -11,
           2.76,
-          2
+          4
         ],
         "yaw": 0,
         "pitch": 0,
@@ -1377,9 +1377,9 @@
       {
         "source": "creator-pearl-drill-b.json",
         "eye": [
-          -41.9,
-          6.75,
-          -24
+          -34.3,
+          7.76,
+          -26.3
         ],
         "yaw": 0,
         "pitch": 0,
@@ -1491,9 +1491,9 @@
       {
         "source": "creator-pearl-drill-b.json",
         "eye": [
-          -41.9,
-          6.75,
-          -24
+          -34.3,
+          7.76,
+          -26.3
         ],
         "yaw": 0.5235987755982988,
         "pitch": 0,
@@ -2119,6 +2119,774 @@
           "keyLightIntensity": 2.2,
           "fogEnabled": false,
           "map": "plummet"
+        }
+      }
+    ],
+    "aimrush1": [
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 3.142,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 3.6655987755982986,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 2.618401224401701,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 4.189197551196598,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 2.094802448803402,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 4.712796326794896,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 1.5712036732051033,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 5.236395102393195,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 1.0476048976068046,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      },
+      {
+        "source": "aim-rush-layout-1.json",
+        "eye": [
+          -0.2,
+          1.75,
+          -10.57
+        ],
+        "yaw": 5.759993877991494,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush1"
+        }
+      }
+    ],
+    "aimrush2": [
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 3.142,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 3.6655987755982986,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 2.618401224401701,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 4.189197551196598,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 2.094802448803402,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 4.712796326794896,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 1.5712036732051033,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 5.236395102393195,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 1.0476048976068046,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      },
+      {
+        "source": "aim-rush-layout-2.json",
+        "eye": [
+          -0.41,
+          1.75,
+          -12.2
+        ],
+        "yaw": 5.759993877991494,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "aimrush2"
+        }
+      }
+    ],
+    "canyon": [
+      {
+        "source": "creator-fracture-drill-a.json",
+        "eye": [
+          8.91,
+          7.11,
+          -42.16
+        ],
+        "yaw": 0,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-300-hp-tracking.json",
+        "eye": [
+          -56.08,
+          7.25,
+          -64.8
+        ],
+        "yaw": 3.63,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-a-dish.json",
+        "eye": [
+          7.2,
+          5.73,
+          -131
+        ],
+        "yaw": 4.66,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-b-arcade.json",
+        "eye": [
+          -31.07,
+          5.75,
+          -117.77
+        ],
+        "yaw": 3.142,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-b.json",
+        "eye": [
+          -39.83,
+          4.75,
+          -44.08
+        ],
+        "yaw": 0.593,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-hold-a-site.json",
+        "eye": [
+          39.5,
+          7.25,
+          -85.5
+        ],
+        "yaw": 2.758,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-a.json",
+        "eye": [
+          8.91,
+          7.11,
+          -42.16
+        ],
+        "yaw": 0.5235987755982988,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-300-hp-tracking.json",
+        "eye": [
+          -56.08,
+          7.25,
+          -64.8
+        ],
+        "yaw": 4.153598775598299,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-a-dish.json",
+        "eye": [
+          7.2,
+          5.73,
+          -131
+        ],
+        "yaw": 5.183598775598299,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      },
+      {
+        "source": "creator-fracture-drill-b-arcade.json",
+        "eye": [
+          -31.07,
+          5.75,
+          -117.77
+        ],
+        "yaw": 3.6655987755982986,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#111820",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 2,
+          "keyLightIntensity": 3,
+          "fogEnabled": false,
+          "map": "canyon"
+        }
+      }
+    ],
+    "fastreflex": [
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 1.571,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 2.094598775598299,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 1.047401224401701,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 2.6181975511965976,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 0.5238024488034023,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 3.1417963267948963,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 0.00020367320510339404,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 3.6653951023931954,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": -0.5233951023931953,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
+        }
+      },
+      {
+        "source": "fast-aim-reflex-rush.json",
+        "eye": [
+          0.05,
+          1.75,
+          0.05
+        ],
+        "yaw": 4.188993877991495,
+        "pitch": 0,
+        "environment": {
+          "skyColor": "#102b35",
+          "fogNear": 14,
+          "fogFar": 33,
+          "ambientIntensity": 0.85,
+          "keyLightIntensity": 1.2,
+          "fogEnabled": false,
+          "map": "fastreflex"
         }
       }
     ]

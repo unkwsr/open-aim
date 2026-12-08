@@ -146,6 +146,34 @@ input.text {
     min-width: 130px;
     flex-shrink: 0;
 }
+.st-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 130px;
+    flex-shrink: 1;
+}
+.st-row-sub {
+    font-size: 11px;
+}
+.st-restart-tag {
+    font-size: 11px;
+    font-weight: bold;
+}
+.st-restart-banner {
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border-width: 1px;
+    font-size: 12px;
+    font-weight: bold;
+}
+/* openVaim 1.5.0 3d-render-scale-v1: the setting hint sits under its row. */
+.st-row-note {
+    font-size: 11px;
+    opacity: 0.65;
+    margin: 0 0 8px 14px;
+    line-height: 1.35;
+}
 .st-ctrl {
     display: flex;
     align-items: center;
@@ -194,6 +222,44 @@ input.text {
     width: 16px;
     height: 16px;
     margin-top: 8px;
+}
+.st-tracer-heading {
+    display: block;
+    width: 100%;
+    text-align: left;
+    box-sizing: border-box;
+    height: 42px;
+    line-height: 40px;
+    margin-bottom: 6px;
+}
+.st-tracer-settings {
+    padding: 10px;
+    margin-bottom: 8px;
+}
+.st-tracer-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.st-tracer-column {
+    flex: 1 1 300px;
+    padding: 8px;
+}
+.st-tracer-settings h3, .st-tracer-settings h4 {
+    font-size: 17dp;
+    margin: 8px 0;
+}
+.st-tracer-column select {
+    min-width: 128px;
+    padding: 6px 8px;
+}
+.st-tracer-column .st-row-label {
+    min-width: 0;
+}
+.st-tracer-value {
+    min-width: 56px;
+    text-align: right;
 }
 .st-seg {
     display: flex;

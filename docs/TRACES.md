@@ -215,7 +215,7 @@ The second shot has hip-fire spread after scope release.
 | shot-sheriff | 96 | 159.5 damage, 0.25 degree first-shot spread |
 | shot-operator | 359 | 255 damage, zero scoped spread, 5 degree miss spread |
 | drill-respawn | 193 | Fixed spawner in the test arena with 1 HP. The target dies on tick 33 and returns with the same ID at tick 144. |
-| drill-shooter | 320 | Shooter from Ascent A Main easy in the test arena. 14 enemy shots with hits and misses. |
+| drill-shooter | 320 | Shooter from Ascent A Main easy in the test arena, recorded on 1.5.0 (faster reaction). 18 enemy shots with hits and misses. |
 | drill-cross | 480 | Ascent dock hold vs flashes hard. Two dispatches and movement along the crossing routes. |
 | drill-strafe | 300 | The strafing template and its spawner from Ascent B retake from CT hard. |
 | drill-replay | 300 | The first replay template and its spawner from Creator Ascent mid hold snipers. |

@@ -133,6 +133,15 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         add_skin(melee, {base_id + "-mvp", "VCT 2026 Sigil", "vct-2026-sigil",
                          std::string(label) + " MVP", ""});
     }
+    // port: open-aim app/collection.js:100-103 (naru-kami-v1) @91eb5be
+    for (const auto& item : {
+             SkinItem{"naru-kami", "Kuronami Naru-Kami", "naru-kami", "Standard", "#2d6cff"},
+             SkinItem{"naru-kami-purple", "Kuronami Naru-Kami", "naru-kami", "Purple", "#5b4bd6"},
+             SkinItem{"naru-kami-white", "Kuronami Naru-Kami", "naru-kami", "White", "#d9e2f2"},
+             SkinItem{"naru-kami-black", "Kuronami Naru-Kami", "naru-kami", "Black", "#20232b"},
+         }) {
+        add_skin(melee, item);
+    }
     catalog.weapons.push_back(std::move(melee));
 
     // Merge local / VFX registry skins from data/skins/registry.json (e.g. Prelude to Chaos Vandal).

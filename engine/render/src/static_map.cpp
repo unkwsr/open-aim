@@ -3,6 +3,7 @@
 
 #include "av/assets/image.hpp"
 #include "av/assets/map_visual.hpp"
+#include "av/core/log.hpp"
 #include "agents/ground_shadows.hpp"
 #include "map_data.hpp"
 #include "map_pvs.hpp"
@@ -102,9 +103,17 @@ public:
         desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
         ComPtr<ID3D11Texture2D> decoded;
         require(device_->CreateTexture2D(&desc, nullptr, &decoded), "Create decoded small texture");
-        const DXGI_FORMAT source = texture.format == F::bc7 ? DXGI_FORMAT_BC7_UNORM :
-            texture.format == F::bc5 ? DXGI_FORMAT_BC5_UNORM : DXGI_FORMAT_BC4_UNORM;
-        const UINT block = texture.format == F::bc4 ? 8 : 16;
+        DXGI_FORMAT source = DXGI_FORMAT_UNKNOWN;
+        switch (texture.format) {
+        case F::bc1: source = DXGI_FORMAT_BC1_UNORM; break;
+        case F::bc3: source = DXGI_FORMAT_BC3_UNORM; break;
+        case F::bc4: source = DXGI_FORMAT_BC4_UNORM; break;
+        case F::bc5: source = DXGI_FORMAT_BC5_UNORM; break;
+        case F::bc7: source = DXGI_FORMAT_BC7_UNORM; break;
+        case F::rgba8:
+            throw std::runtime_error("SmallDecoder expects a block-compressed texture format");
+        }
+        const UINT block = (texture.format == F::bc1 || texture.format == F::bc4) ? 8 : 16;
         context_->IASetInputLayout(nullptr);
         context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context_->VSSetShader(vertex_, nullptr, 0);
@@ -183,6 +192,8 @@ ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Text
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     switch (texture.format) {
     case F::rgba8: desc.Format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : color_format; break;
+    case F::bc1: desc.Format = srgb ? DXGI_FORMAT_BC1_UNORM_SRGB : DXGI_FORMAT_BC1_UNORM; break;
+    case F::bc3: desc.Format = srgb ? DXGI_FORMAT_BC3_UNORM_SRGB : DXGI_FORMAT_BC3_UNORM; break;
     case F::bc7: desc.Format = srgb ? DXGI_FORMAT_BC7_UNORM_SRGB : DXGI_FORMAT_BC7_UNORM; break;
     case F::bc5: desc.Format = DXGI_FORMAT_BC5_UNORM; break;
     case F::bc4: desc.Format = DXGI_FORMAT_BC4_UNORM; break;
@@ -190,7 +201,8 @@ ComPtr<ID3D11ShaderResourceView> upload(ID3D11Device* device, const assets::Text
     std::vector<D3D11_SUBRESOURCE_DATA> data;
     for (const auto& mip : texture.mips) {
         const UINT pitch = texture.format == F::rgba8 ? mip.width * 4 :
-            ((mip.width + 3) / 4) * (texture.format == F::bc4 ? 8 : 16);
+            ((mip.width + 3) / 4) *
+                ((texture.format == F::bc1 || texture.format == F::bc4) ? 8 : 16);
         data.push_back({mip.bytes.data(), pitch, 0});
     }
     ComPtr<ID3D11Texture2D> resource;
@@ -410,20 +422,27 @@ XMMATRIX camera_view_matrix(const MapCamera& camera)
 
 template<std::size_t N>
 unsigned collect_local_lights(const Lighting& lights, const Float3& eye,
-                              std::array<const Light*, N>& out)
+                              std::array<const Light*, N>& out,
+                              unsigned limit = N, bool spots = true)
 {
     using Scored = std::pair<float, const Light*>;
     std::array<Scored, N> ranked{};
+    const auto end = ranked.begin() + static_cast<std::ptrdiff_t>(
+        std::min<std::size_t>(limit, N));
     for (const auto& light : lights.locals) {
+        if (light.spot && !spots) {
+            continue;
+        }
         const float x = light.position[0] - eye[0];
         const float y = light.position[1] - eye[1];
         const float z = light.position[2] - eye[2];
         const float d2 = x * x + y * y + z * z;
         if (d2 <= light.radius * light.radius) {
             const float score = light.intensity / std::max(1.0f, d2);
-            const auto pos = std::ranges::find_if(ranked, [&](const auto& c) { return score > c.first; });
-            if (pos != ranked.end()) {
-                std::move_backward(pos, ranked.end() - 1, ranked.end());
+            const auto pos = std::ranges::find_if(ranked.begin(), end,
+                [&](const auto& c) { return score > c.first; });
+            if (pos != end) {
+                std::move_backward(pos, end - 1, end);
                 *pos = {score, &light};
             }
         }
@@ -438,17 +457,22 @@ unsigned collect_local_lights(const Lighting& lights, const Float3& eye,
 }
 
 // openVaim app/site/next/js/BiMsX6Xn.js:4164 (f74986c), dL local light slots.
-void select_local_lights(FrameConstants& frame, const Lighting& lights, const Float3& eye)
+// 1.5.0 aim-map-lamps-v1 "2 nearest" keeps 2 point lights and no spots
+// (app/site/local/potato.mjs:8,12).
+void select_local_lights(FrameConstants& frame, const Lighting& lights, const Float3& eye,
+                         unsigned point_limit = 10, unsigned spot_limit = 4)
 {
     using Scored = std::pair<float, const Light*>;
     std::array<Scored, 10> points{};
     std::array<Scored, 4> spots{};
-    const auto insert = [](auto& slots, float score, const Light& light) {
-        const auto position = std::ranges::find_if(slots, [&](const auto& current) {
+    const auto insert = [](auto& slots, unsigned limit, float score, const Light& light) {
+        const auto end = slots.begin() + static_cast<std::ptrdiff_t>(
+            std::min<std::size_t>(limit, slots.size()));
+        const auto position = std::ranges::find_if(slots.begin(), end, [&](const auto& current) {
             return score > current.first;
         });
-        if (position != slots.end()) {
-            std::move_backward(position, slots.end() - 1, slots.end());
+        if (position != end) {
+            std::move_backward(position, end - 1, end);
             *position = {score, &light};
         }
     };
@@ -460,9 +484,9 @@ void select_local_lights(FrameConstants& frame, const Lighting& lights, const Fl
         if (d2 <= light.radius * light.radius) {
             const float score = light.intensity / std::max(1.0f, d2);
             if (light.spot) {
-                insert(spots, score, light);
+                insert(spots, spot_limit, score, light);
             } else {
-                insert(points, score, light);
+                insert(points, point_limit, score, light);
             }
         }
     }
@@ -715,9 +739,15 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         layers = {upload_material(dev, *grass, true), upload_material(dev, *grass_normal, false)};
     }
     if (!sky.path.empty()) {
-        const auto texture = assets::decode_image(assets::read_asset_bytes(sky.path),
-            sky.path.filename().string(), assets::ImageUsage::color);
-        sky_texture = upload(dev, texture, true);
+        std::optional<assets::Texture> texture;
+        try {
+            texture = assets::decode_image(assets::read_asset_bytes(sky.path),
+                sky.path.filename().string(), assets::ImageUsage::color);
+        } catch (const std::exception&) {
+            // port: app/site/local/sky-background.mjs:30-34 @91eb5be.
+            log(LogLevel::warning, "Sky image could not load; using the original sky.");
+        }
+        if (texture) sky_texture = upload(dev, *texture, true);
     }
     std::map<std::pair<unsigned, int>, unsigned> lookup;
     std::map<std::pair<unsigned, int>, unsigned> visual_lookup;
@@ -1339,7 +1369,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     XMStoreFloat4(&v, camera_up * tan_y);
     constants.camera_up = {v.x, v.y, v.z, v.w};
     constants.camera_forward = extend(direction);
-    select_local_lights(constants, m.lighting, camera.eye);
+    select_local_lights(constants, m.lighting, camera.eye, video.point_lamps,
+                        video.spot_lamps);
     ShadowConstants shadow{};
     shadow.shadow_matrix = m.shadow_matrix;
     shadow.sun_direction = constants.sun_direction;
@@ -1417,6 +1448,9 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     shadow_views[0] = m.shadow_view.Get();
     context->UpdateSubresource(m.shadow_constants.Get(), 0, nullptr, &shadow, 0, 0);
     constants.lighting_params[0] = m.valorant_lighting ? 1.0f : 0.0f;
+    // openVaim 1.5.0 map-style-v1 (app/site/local/map-style.mjs:11): flat
+    // samples only the 1x1 mip; alpha-tested and blended surfaces keep detail.
+    constants.lighting_params[2] = video.flat_textures ? 1.0f : 0.0f;
     const float peak_tint = std::max({m.sky.tint[0], m.sky.tint[1], m.sky.tint[2]});
     constants.sky_params = {
         m.sky.projection == SkyProjection::hemisphere ? 1.0f : 0.0f,
@@ -1619,7 +1653,8 @@ ViewmodelLighting StaticMap::viewmodel_lighting(const MapCamera& camera,
         result.shadow_sampler = m.shadow_sampler.Get();
     }
     std::array<const Light*, 4> nearby{};
-    result.local_count = collect_local_lights(m.lighting, camera.eye, nearby);
+    result.local_count = collect_local_lights(m.lighting, camera.eye, nearby,
+        std::min(video.point_lamps, 4u), video.spot_lamps > 0);
     for (unsigned i = 0; i < result.local_count; ++i) {
         const auto* light = nearby[i];
         auto& dst = result.locals[i];

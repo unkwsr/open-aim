@@ -1,4 +1,5 @@
 #include "av/net/duels.hpp"
+#include "av/net/map_assets.hpp"
 #include "av/net/moves.hpp"
 #include "av/sim/scene_doc.hpp"
 
@@ -441,7 +442,7 @@ public:
         if (seat == 0 && command == DuelControl::changeMap) {
             if (map == "random" && state_.phase != loading && !finished() && requestedMap_.empty()) {
                 std::vector<std::string_view> choices;
-                for (const auto id : sim::upstream_map_ids()) {
+                for (const auto id : duel_map_ids()) {
                     if (id != state_.map) choices.push_back(id);
                 }
                 if (!choices.empty()) {

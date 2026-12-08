@@ -5,7 +5,7 @@
     <link type="text/rcss" href="player.rcss"/>
     <link type="text/rcss" href="creator.rcss"/>
 </head>
-<body class="es-bg es-text es-head">
+<body class="creator-screen es-bg es-text es-head">
     <div class="bar es-chrome es-red-bottom">
         <div class="brand">
             <h1 id="creator-title">Creator</h1>
@@ -36,6 +36,7 @@
                 <input id="creator-note" class="text creator-note" type="text" field="creator:note"/>
             </div>
             <div id="creator-map" action="creator-map" class="creator-map es-raised es-line">
+                <creatordetail id="creator-detail" class="creator-detail"/>
                 <img id="creator-map-img" class="creator-map-img"/>
                 <div id="creator-markers" class="creator-markers"></div>
             </div>

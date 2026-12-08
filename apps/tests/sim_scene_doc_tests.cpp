@@ -379,7 +379,7 @@ TEST_CASE("Summary carries type, map and behavior kinds")
     CHECK(std::is_sorted(kinds.begin(), kinds.end()));
 }
 
-TEST_CASE("The map id list is the eleven upstream maps")
+TEST_CASE("The map id list is the fifteen upstream maps")
 {
     auto ids = av::sim::upstream_map_ids();
     std::vector<std::string> sorted;
@@ -389,15 +389,20 @@ TEST_CASE("The map id list is the eleven upstream maps")
     std::sort(sorted.begin(), sorted.end());
     const std::vector<std::string> expected{
         "ascent", "bonsai", "duality", "jam", "juliett", "pitt", "plummet", "port", "rook",
-        "triad", "infinity"};
+        "triad", "infinity", "aimrush1", "aimrush2", "fastreflex", "canyon"};
     auto expectedSorted = expected;
     std::sort(expectedSorted.begin(), expectedSorted.end());
     CHECK(sorted == expectedSorted);
     CHECK(av::sim::is_upstream_map("infinity"));
+    CHECK_FALSE(av::sim::is_upstream_map("boxyard"));
     CHECK_FALSE(av::sim::is_upstream_map(""));
+    const auto maps_json = av::read_json(
+        std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/maps.json").at("maps");
+    CHECK_FALSE(maps_json.contains("boxyard"));
+    CHECK(maps_json.size() == 15);
 }
 
-TEST_CASE("All 104 upstream drills load")
+TEST_CASE("All 119 upstream drills load")
 {
     const auto directory = upstream_scenarios();
     if (!fs::is_directory(directory)) {
@@ -411,7 +416,7 @@ TEST_CASE("All 104 upstream drills load")
         }
     }
     std::sort(files.begin(), files.end());
-    REQUIRE(files.size() == 104);
+    REQUIRE(files.size() == 119);
 
     std::map<std::string, int> types;
     int spawners = 0;
@@ -435,8 +440,9 @@ TEST_CASE("All 104 upstream drills load")
             CHECK(av::sim::is_upstream_map(*drill.doc.environment.map));
         }
     }
-    CHECK(types["aim"] == 87);
-    CHECK(types["hold"] == 14);
+    CHECK(types["aim"] == 93);
+    CHECK(types["basic"] == 4);
+    CHECK(types["hold"] == 19);
     CHECK(types["flash"] == 2);
     CHECK(types["moment"] == 1);
     CHECK(spawners > 0);

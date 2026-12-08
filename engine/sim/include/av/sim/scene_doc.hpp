@@ -24,6 +24,30 @@ struct ScenePoint {
     double z = 0.0;
 };
 
+struct ScenePoint2 {
+    double x = 0.0;
+    double z = 0.0;
+};
+
+struct HunterLeakBox {
+    double x = 0.0;
+    double z = 0.0;
+    double h = 0.0;
+};
+
+// Compressed walkable floor grid emitted by Studio for map-aware Hunter bots.
+struct HunterWalkGrid {
+    double x0 = 0.0;
+    double z0 = 0.0;
+    double c = 0.5;
+    int w = 0;
+    int h = 0;
+    double base = 0.0;
+    double q = 0.02;
+    std::string runs;
+    std::string ys;
+};
+
 // Upstream writes random draws as a two element [min, max] array and samples
 // uniformly between the ends (never a fixed value).
 struct SceneRange {
@@ -290,12 +314,14 @@ struct StrafeBehavior {
     SceneRange travel;
     std::optional<SceneRange> dwell;
     std::optional<std::vector<double>> tap; // [chance, distance m, amount]
+    std::optional<std::vector<double>> burst; // duel: chance, min/max taps, step range, pause range
+    std::optional<std::vector<double>> hold; // duel: chance, min/max hold seconds
     bool counterStrafe = false;
     nlohmann::json extras = nlohmann::json::object();
 };
 
-// replay: a recorded run. frames hold six numbers per sample (x, y, z and three
-// more), smokes hold four numbers per smoke (seconds, x, y, z).
+// replay: a recorded run or live mirror behavior. frames hold six numbers per
+// sample (x, y, z and three more), smokes hold four numbers per smoke (seconds, x, y, z).
 struct ReplayBehavior {
     double hz = 0.0;
     std::string playback; // "loop", "pingpong" or "once"
@@ -306,6 +332,45 @@ struct ReplayBehavior {
     std::optional<double> delay;
     std::vector<double> frames;
     std::vector<double> smokes;
+    std::optional<int> live;
+    std::optional<double> tx;
+    std::optional<double> tz;
+    std::optional<double> side;
+    std::optional<double> depth;
+    std::optional<double> lag;
+    std::optional<double> reach;
+    std::optional<double> maxSpeed;
+    std::vector<double> solids; // [cx, cz, halfX, halfZ, cos, sin, ...]
+    std::vector<double> bounds; // [x0, x1, z0, z1]
+    std::optional<std::string> gridKey;
+    // Hunter v1 / v2 fields (live == 2).
+    std::optional<int> hv;
+    std::optional<std::string> hid;
+    std::optional<double> runSpeed;
+    std::optional<double> holdRange;
+    std::optional<double> closeRange;
+    std::optional<double> jiggle;
+    std::optional<int> fight; // 1 = A-D + push, 2 = wide peek once, 3 = run in
+    std::optional<double> leakRange;
+    std::optional<HunterLeakBox> leakBox;
+    std::optional<ScenePoint2> peekFrom;
+    std::optional<ScenePoint2> peekDir;
+    std::optional<double> peekDist;
+    std::optional<ScenePoint2> peekA;
+    std::optional<ScenePoint2> peekB;
+    std::optional<std::string> jigglePeek; // "jiggle" or "random"
+    std::optional<std::string> pose; // "crouch", "jump" or "random"
+    std::optional<double> jumpHeight;
+    std::optional<ScenePoint2> stopAt;
+    std::optional<double> accel;
+    std::optional<double> keep;
+    std::vector<ScenePoint2> dots;
+    std::vector<ScenePoint2> vias;
+    std::vector<std::string> moves;
+    std::vector<std::string> after;
+    std::vector<std::string> fights;
+    std::optional<double> chaos;
+    std::optional<HunterWalkGrid> walk;
     nlohmann::json extras = nlohmann::json::object();
 };
 
@@ -360,6 +425,8 @@ struct SceneActor {
     std::optional<double> health;
     std::optional<double> armor;
     std::optional<bool> hitSlow;
+    std::optional<double> leaveAfter;
+    std::optional<bool> dotBody;
     std::optional<ActorStudioCrouch> studioCrouch;
     std::vector<Behavior> behaviors;
     nlohmann::json extras = nlohmann::json::object();
@@ -383,6 +450,8 @@ struct SceneRules {
     std::optional<std::string> playerDeath; // "endRound"
     std::optional<SpawnerPick> spawnerPick;
     std::optional<bool> healOnKill;
+    std::optional<bool> shieldOnKill;
+    std::optional<double> shieldAmount;
     std::optional<bool> limitedAmmo;
     std::optional<SceneMoment> moment;
     std::optional<std::string> agent; // "jett", "neon" or "chamber" scene override.

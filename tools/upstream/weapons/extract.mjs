@@ -30,6 +30,178 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const REGEX_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'typeof', 'void', 'delete', 'in',
+  'instanceof', 'new', 'else', 'yield', 'await', 'export', 'default', 'do',
+]);
+
+// Marks byte offsets at module top level (brace/bracket/paren depth 0), so minified names
+// reused as locals inside later functions (e.g. `for (let gx = 0; ...)`) do not collide.
+function computeTopLevelMask(text) {
+  const n = text.length;
+  const mask = new Uint8Array(n);
+  let depth = 0;
+  const templateBraceDepths = [];
+  let canStartRegex = true;
+  let i = 0;
+  while (i < n) {
+    const c = text.charCodeAt(i);
+    if (c === 32 || c === 9 || c === 13 || c === 10) {
+      if (depth === 0) mask[i] = 1;
+      i += 1;
+      continue;
+    }
+    if (c === 47 && text.charCodeAt(i + 1) === 47) {
+      while (i < n && text.charCodeAt(i) !== 10) i += 1;
+      continue;
+    }
+    if (c === 47 && text.charCodeAt(i + 1) === 42) {
+      i += 2;
+      while (i + 1 < n && !(text.charCodeAt(i) === 42 && text.charCodeAt(i + 1) === 47)) i += 1;
+      i += 2;
+      continue;
+    }
+    if (c === 39 || c === 34) {
+      const q = c;
+      i += 1;
+      while (i < n) {
+        const ch = text.charCodeAt(i);
+        if (ch === 92) {
+          i += 2;
+          continue;
+        }
+        i += 1;
+        if (ch === q) break;
+      }
+      canStartRegex = false;
+      continue;
+    }
+    if (c === 96) {
+      i += 1;
+      while (i < n) {
+        const ch = text.charCodeAt(i);
+        if (ch === 92) {
+          i += 2;
+          continue;
+        }
+        if (ch === 36 && text.charCodeAt(i + 1) === 123) {
+          templateBraceDepths.push(depth);
+          depth += 1;
+          i += 2;
+          canStartRegex = true;
+          break;
+        }
+        i += 1;
+        if (ch === 96) {
+          canStartRegex = false;
+          break;
+        }
+      }
+      continue;
+    }
+    if (c === 47 && canStartRegex) {
+      i += 1;
+      let inClass = false;
+      while (i < n) {
+        const ch = text.charCodeAt(i);
+        if (ch === 92) {
+          i += 2;
+          continue;
+        }
+        if (ch === 91) inClass = true;
+        else if (ch === 93) inClass = false;
+        else if (ch === 47 && !inClass) {
+          i += 1;
+          break;
+        } else if (ch === 10) break;
+        i += 1;
+      }
+      while (i < n && /[a-z]/i.test(text[i])) i += 1;
+      canStartRegex = false;
+      continue;
+    }
+    if (depth === 0) mask[i] = 1;
+    if (c === 123 || c === 40 || c === 91) {
+      depth += 1;
+      canStartRegex = true;
+      i += 1;
+      continue;
+    }
+    if (c === 125 || c === 41 || c === 93) {
+      depth = Math.max(0, depth - 1);
+      if (
+        c === 125 &&
+        templateBraceDepths.length > 0 &&
+        depth === templateBraceDepths[templateBraceDepths.length - 1]
+      ) {
+        templateBraceDepths.pop();
+        i += 1;
+        while (i < n) {
+          const ch = text.charCodeAt(i);
+          if (ch === 92) {
+            i += 2;
+            continue;
+          }
+          if (ch === 36 && text.charCodeAt(i + 1) === 123) {
+            templateBraceDepths.push(depth);
+            depth += 1;
+            i += 2;
+            canStartRegex = true;
+            break;
+          }
+          i += 1;
+          if (ch === 96) {
+            canStartRegex = false;
+            break;
+          }
+        }
+        continue;
+      }
+      canStartRegex = false;
+      i += 1;
+      continue;
+    }
+    if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36) {
+      const start = i;
+      i += 1;
+      while (i < n) {
+        const ch = text.charCodeAt(i);
+        if (
+          (ch >= 65 && ch <= 90) ||
+          (ch >= 97 && ch <= 122) ||
+          (ch >= 48 && ch <= 57) ||
+          ch === 95 ||
+          ch === 36
+        ) {
+          if (depth === 0) mask[i] = 1;
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      canStartRegex = REGEX_KEYWORDS.has(text.slice(start, i));
+      continue;
+    }
+    if (c >= 48 && c <= 57) {
+      i += 1;
+      while (i < n && /[0-9A-Za-z._]/.test(text[i])) i += 1;
+      canStartRegex = false;
+      continue;
+    }
+    if (
+      (c === 43 && text.charCodeAt(i + 1) === 43) ||
+      (c === 45 && text.charCodeAt(i + 1) === 45)
+    ) {
+      i += 2;
+      canStartRegex = false;
+      continue;
+    }
+    canStartRegex = true;
+    i += 1;
+  }
+  return mask;
+}
+
 // ---------------------------------------------------------------- expression plumbing
 
 function parseAt(text, index, resolve) {
@@ -38,14 +210,20 @@ function parseAt(text, index, resolve) {
 
 // Every `name = <expression>` in the bundle is a candidate. Parsing all of them and keeping
 // the distinct values is what makes an ambiguous anchor loud instead of quietly wrong.
-function candidates(text, name, resolve) {
+function candidates(text, name, resolve, topLevelMask = null) {
   const pattern = new RegExp(`(?<![A-Za-z0-9_$.])${escape(name)}\\s*=(?!=)`, 'g');
   const found = [];
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     const start = match.index + match[0].length;
     try {
       const parsed = parseAt(text, start, resolve);
-      found.push({ name, value: parsed.value, start, end: parsed.end });
+      found.push({
+        name,
+        value: parsed.value,
+        start,
+        end: parsed.end,
+        topLevel: topLevelMask ? topLevelMask[match.index] === 1 : true,
+      });
     } catch (error) {
       if (!(error instanceof ExpressionError)) throw error;
       if (process.env.AIMVAL_DEBUG_ANCHOR === name) {
@@ -98,6 +276,7 @@ function findTable(text, label, name, test, resolve, rediscover) {
 function makeResolver(text, active) {
   const cache = new Map();
   const attempts = new Map();
+  const topLevelMask = computeTopLevelMask(text);
   let parses = 0;
   const resolve = (name) => {
     if (cache.has(name)) return cache.get(name).value;
@@ -109,7 +288,9 @@ function makeResolver(text, active) {
     let found = attempts.get(name);
     if (!found) {
       try {
-        found = candidates(text, name, resolve).filter((entry) => entry.value !== undefined);
+        found = candidates(text, name, resolve, topLevelMask).filter(
+          (entry) => entry.value !== undefined,
+        );
       } finally {
         active.delete(name);
       }
@@ -117,8 +298,15 @@ function makeResolver(text, active) {
     } else {
       active.delete(name);
     }
-    const unique = new Map();
+    let unique = new Map();
     for (const entry of found) unique.set(canonical(entry.value), entry);
+    if (unique.size > 1) {
+      const top = found.filter((entry) => entry.topLevel);
+      if (top.length > 0) {
+        unique = new Map();
+        for (const entry of top) unique.set(canonical(entry.value), entry);
+      }
+    }
     if (unique.size !== 1) {
       throw new ExpressionError(
         `identifier ${name} resolves to ${unique.size} values (${[...unique.keys()].map((v) => v.slice(0, 40)).join(' | ')})`,

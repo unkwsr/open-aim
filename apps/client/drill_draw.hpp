@@ -6,10 +6,19 @@
 #include "agents/ground_shadows.hpp"
 #include "src/ssao_targets.hpp"
 #include "drill_session.hpp"
+#include "impact_emitters.hpp"
 
+#include <array>
+#include <optional>
 #include <unordered_map>
 
 namespace aimval {
+
+struct CloudburstVisual {
+    av::sim::Vec3 position{};
+    double radius = 0, age = 0, telegraph = 0;
+    bool ball = false;
+};
 
 [[nodiscard]] av::sim::Vec3 tracer_world_start(
     const av::MapCamera& camera, float viewmodel_fov_degrees,
@@ -24,6 +33,8 @@ public:
         agents_.reset();
         agents_.set_map(map);
         resolved_tracers_.clear();
+        cloud_trail_.clear();
+        clear_blood_emitters();
     }
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
                          float viewmodel_fov_degrees,
@@ -40,11 +51,16 @@ public:
               std::span<const av::sim::DrillFlashThrow>,
               const av::sim::FlashRules&, const av::sim::DrillBlind&,
               std::span<const DrillHitBurst>, unsigned anisotropy = 1, bool ssao = true,
-              bool map_shadows_bound = false);
+              bool map_shadows_bound = false,
+              std::span<const DrillBloodImpact> blood_impacts = {},
+              std::uint64_t effects_epoch = 0,
+              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
+              std::span<const CloudburstVisual> clouds = {});
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
                     double amount);
+    [[nodiscard]] std::size_t blood_live_count() const;
 
 private:
     void draw_geometry(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
@@ -53,6 +69,14 @@ private:
     void draw_bursts(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                      unsigned width, unsigned height, const av::MapCamera&, double seconds,
                      std::span<const DrillHitBurst>);
+    void clear_blood_emitters();
+    void update_blood_emitters(double seconds, const av::MapCamera&,
+                               std::span<const DrillBloodImpact>, std::uint64_t effects_epoch);
+    void draw_blood_emitters(ID3D11DeviceContext*, ID3D11RenderTargetView*,
+                             ID3D11DepthStencilView*, unsigned width, unsigned height,
+                             const av::MapCamera&);
+    void draw_clouds(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+                     unsigned, unsigned, const av::MapCamera&, std::span<const CloudburstVisual>);
     struct Vertex {
         std::array<float, 3> position;
         std::array<float, 4> color;
@@ -64,6 +88,26 @@ private:
     struct SpriteConstants {
         std::array<std::array<float, 4>, 4> camera;
         std::array<float, 4> uv;
+    };
+    struct EmitterBatchVertex {
+        float corner[2];
+        float c[3];
+        float ax[3];
+        float ay[3];
+        float p[4];
+        float g[4];
+        float k[4];
+        float t[4];
+        float x[2];
+    };
+    struct EmitterConstants {
+        std::array<std::array<float, 4>, 4> view_projection;
+    };
+    struct EmitterBatchSet {
+        std::optional<ImpactEmitters> sim;
+        std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, ImpactEmitters::NT> textures;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> vertex_buffer;
+        std::vector<EmitterBatchVertex> cpu_vertices;
     };
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::agents::Renderer agents_;
@@ -84,9 +128,17 @@ private:
     Microsoft::WRL::ComPtr<ID3D11BlendState> effect_blend_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> effect_depth_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> cloud_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> cloud_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> cloud_layout_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> cloud_vertices_, cloud_constants_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> cloud_sampler_;
+    std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, 2> cloud_textures_;
+    unsigned cloud_vertex_count_{};
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
     std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
+    std::vector<av::sim::Vec3> cloud_trail_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
     // Headshot impact atlas: upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c.
     Microsoft::WRL::ComPtr<ID3D11VertexShader> burst_vs_;
@@ -99,6 +151,18 @@ private:
     unsigned burst_capacity_{};
     unsigned burst_frames_{18}, burst_columns_{6}, burst_rows_{3};
     float burst_life_{.18f}, burst_size_{1.656f}, burst_contact_{.84375f}, burst_lift_{.025f};
+    // Batched VALORANT blood impact emitters (openVaim 1.5.0 valHeadshotRenderer).
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> emitter_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> emitter_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> emitter_layout_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> emitter_indices_, emitter_constants_;
+    Microsoft::WRL::ComPtr<ID3D11BlendState> emitter_blend_;
+    EmitterBatchSet blood_headshot_, blood_body_, blood_leg_;
+    std::vector<DrillHitBurst> fallback_bursts_, merged_bursts_;
+    std::mt19937 fallback_random_{1};
+    int fallback_previous_burst_{-1};
+    std::uint64_t last_blood_impact_id_{};
+    std::uint64_t last_effects_epoch_{};
 };
 
 }

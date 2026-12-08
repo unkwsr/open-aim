@@ -1,7 +1,12 @@
 #pragma once
 
+#include "player_settings.hpp"
+#include "shot_error_graph.hpp"
+#include "angle_aids.hpp"
+
 #include "av/core/file_layers.hpp"
 #include "av/sim/abilities.hpp"
+#include "av/sim/drill_round.hpp"
 
 #include <array>
 #include <algorithm>
@@ -24,6 +29,7 @@ struct MinimapMarker {
     float x{};
     float z{};
     bool enemy{true};
+    int order{}; // 1-based kill order from RouteSession; 0 when unset.
 };
 
 struct MinimapPulse {
@@ -80,6 +86,11 @@ struct WeaponSlotHud {
     std::string keybind;
     bool equipped{};
 };
+
+struct WaveHudText {
+    std::string label, value, sub;
+};
+[[nodiscard]] WaveHudText wave_hud_text(const av::sim::DrillWaves& waves);
 struct AbilityBarLayout {
     float row_left;
     float pitch;
@@ -115,6 +126,13 @@ struct AbilityBarLayout {
 struct IngameHudData {
     bool active{};
     bool dead{};
+    ShotGraphMode shot_graph_mode{};
+    ShotErrorGraph shot_errors;
+    BotOrderHud bot_order;
+    unsigned order_total{}, order_done{};
+    std::optional<HeightTick> height_tick;
+    std::optional<std::array<float, 2>> guide_ndc;
+    float guide_alpha{};
     std::string map_id;
     float player_x{};
     float player_z{};
@@ -132,6 +150,7 @@ struct IngameHudData {
     bool is_melee{};
 
     double timer_seconds{};
+    std::optional<av::sim::DrillWaves> waves;
     int left_score{};
     int right_score{};
     bool show_scores{};

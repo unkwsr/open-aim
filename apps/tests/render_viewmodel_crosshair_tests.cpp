@@ -25,4 +25,6 @@ TEST_CASE("rendered crosshair uses imported ADS and error settings")
     CHECK(result[2].bounds[1] == -22);
     CHECK(result[2].color[3] == doctest::Approx(.4f));
     CHECK(result[2].color[1] == doctest::Approx(128.f / 255));
+    CHECK(av::sniper_scope(L"warden"));
+    CHECK_FALSE(av::sniper_scope(L"bandit"));
 }

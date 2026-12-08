@@ -13,6 +13,8 @@
 #include <filesystem>
 #include <iostream>
 #include <ranges>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace {
@@ -123,12 +125,17 @@ TEST_CASE("map PVS never culls a visible batch at sampled positions" * doctest::
         std::cout << "Skipped map PVS test: no hardware D3D11 adapter\n";
         return;
     }
+    // openVaim 1.5.0 ships these maps with a null PVS bake, so there is nothing to compare.
+    const std::set<std::string> unbaked{"aimrush1", "aimrush2", "fastreflex"};
     unsigned hidden_total = 0;
     for (const auto& [id, info] : maps.items()) {
         CAPTURE(id);
         const auto pack = content / (id + ".pack");
         REQUIRE_MESSAGE(fs::is_regular_file(pack), "missing map pack " << pack.string());
         const auto eyes = av::sample_pvs_eyes(pack, sampled_eyes);
+        if (eyes.empty() && unbaked.contains(id)) {
+            continue;
+        }
         CHECK(eyes.size() >= sampled_eyes / 2);
         av::StaticMap map(output.device.Get(), pack);
         const av::MapEnvironment environment;

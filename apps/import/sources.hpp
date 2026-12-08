@@ -45,6 +45,10 @@ public:
     [[nodiscard]] bool has_skin3p(const std::string& id) const;
     // Local-only extracted mesh staging: tools/agents/import-kayo-rig.cjs writes these blobs.
     [[nodiscard]] Inputs staged_agent(const std::filesystem::path& folder) const;
+    // Collection sight device packs (content/sights/<id>.pack). Every file a routed device
+    // needs is copied into its own pack so the renderer never reads the upstream folder.
+    [[nodiscard]] std::set<std::string> sights() const;
+    [[nodiscard]] Inputs sight(const std::string& id) const;
 
 private:
     [[nodiscard]] std::set<std::string> names(const std::string& folder) const;

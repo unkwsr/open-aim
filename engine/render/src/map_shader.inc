@@ -270,10 +270,15 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
 
 float4 shade(Pixel input, bool front, bool masked) {
     bool valorant = lightingParams.x != 0;
+    // openVaim 1.5.0 map-style-v1: flat map surfaces sample only the 1x1 mip.
+    // Cutout and blended surfaces keep their textures, as upstream does.
+    bool flat = lightingParams.z > 0 && !masked && flags.y == 0;
     float3 sampledAlbedo = 1;
     float4 color = baseColor * input.color;
     if (flags.x & 1) {
-        float4 sampled = albedo.Sample(colorSampler, uv_for(input, 0));
+        float2 uv = uv_for(input, 0);
+        float4 sampled = flat ? albedo.SampleLevel(colorSampler, uv, 16)
+                              : albedo.Sample(colorSampler, uv);
         color *= sampled;
         sampledAlbedo = sampled.rgb;
     }
@@ -299,14 +304,16 @@ float4 shade(Pixel input, bool front, bool masked) {
         normal = valorant
             ? surface_normal(input, geometric, uv, bump, maps[1].scaleOffset.xy, maps[1].rotationUv.xyz)
             : mapped_normal(input, geometric, uv, bump);
-    } else if (valorant && (flags.x & 1) && flags.y == 0 && !masked) {
+    } else if (valorant && (flags.x & 1) && flags.y == 0 && !masked && !flat) {
         normal = wall_detail(input, geometric, sampledAlbedo);
         color.rgb = baseColor.rgb * input.color.rgb * sampledAlbedo;
     }
     if (flags.x & 64) {
         float2 uv = input.uv * 4;
         float blend = saturate(1 - input.color.r);
-        color.rgb = lerp(color.rgb, layerColor.Sample(linearWrap, uv).rgb, blend);
+        color.rgb = lerp(color.rgb, flat
+            ? layerColor.SampleLevel(linearWrap, uv, 16).rgb
+            : layerColor.Sample(linearWrap, uv).rgb, blend);
         float3 bump = layerNormal.Sample(linearWrap, uv).xyz * 2 - 1;
         if (valorant) {
             bump.xy *= surface.z;

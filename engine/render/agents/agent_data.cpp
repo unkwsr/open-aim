@@ -659,8 +659,8 @@ namespace {
 std::string_view base_weapon(std::string_view id)
 {
     constexpr std::string_view known[] = {
-        "vandal", "phantom", "operator", "guardian", "bulldog", "spectre", "stinger",
-        "sheriff", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
+        "vandal", "phantom", "operator", "warden", "guardian", "bulldog", "spectre", "stinger",
+        "sheriff", "bandit", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
         "bucky", "judge", "frenzy", "shorty"
     };
     for (const auto weapon : known) {

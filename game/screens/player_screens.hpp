@@ -1,24 +1,38 @@
 #pragma once
 
 #include "av/ui/rml_context.hpp"
+#include "av/sim/lobby_data.hpp"
+#include "av/sim/playlist.hpp"
 #include "av/sim/studio.hpp"
 #include "collection_catalog.hpp"
 #include "creator_map.hpp"
 #include "i18n.hpp"
+#include "lobby_art.hpp"
 #include "menus.hpp"
 #include "valorant_preview.hpp"
 
 #include <RmlUi/Core/EventListener.h>
 
 #include <optional>
+#include <chrono>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace Rml { class ElementDocument; }
 
 namespace aimval {
 
+class CreatorDetailed;
+void register_creator_detail_element();
+
 bool has_imgui_preference(const std::filesystem::path& settings);
+
+// S12 (Playlists) seam: disabled until S12 merges into sync/1.5.0.
+struct LobbyPlaylistsHook {
+    bool enabled = false;
+    int count = 0;
+};
 
 class PlayerScreens final : private Rml::EventListener {
 public:
@@ -42,7 +56,22 @@ private:
     void handle_input_commit(Rml::Element* element, bool blur_only);
 
     void update_content();
+    void lobby_load_state();
     void update_lobby();
+    void update_playlists();
+    bool handle_playlist_action(const std::string& action, Rml::Element* element);
+    bool handle_playlist_input(Rml::Element* element, bool commit);
+    void handle_playlist_drag(Rml::Event& event);
+    void launch_playlist_round();
+    void advance_playlist();
+    void update_playlist_results();
+    std::string playlist_drill_thumb(const av::sim::LobbyDrillEntry& entry);
+    static void ensure_playlist_elements_registered();
+    void sync_lobby_launch_config();
+    bool handle_lobby_action(const std::string& action, Rml::Element* element);
+    bool handle_lobby_input(Rml::Element* element, bool commit_or_enter);
+    bool handle_lobby_keydown(Rml::Event& event);
+    void handle_lobby_hover(Rml::Element* element);
     void initialize_duel_panel();
     void update_duel_panel();
     void change_duel_panel_control(Rml::Element&);
@@ -65,6 +94,7 @@ private:
     bool handle_agent_action(const std::string& action, Rml::Element* element);
     bool handle_creator_action(const std::string& action, Rml::Element* element);
     void handle_creator_map(Rml::Event& event);
+    void handle_creator_hunter_drag(Rml::Event& event);
     bool handle_duel_setup_action(const std::string&, Rml::Element*, Rml::Event*);
     void load_duel_setups(std::string map);
     bool handle_creator_field(const std::string& field, const std::string& raw);
@@ -76,6 +106,7 @@ private:
     void creator_import();
     void creator_import_run();
     void creator_add_bot(std::string_view move);
+    void creator_remember_top();
     void creator_ensure_wave();
     [[nodiscard]] std::string creator_view_markup();
     [[nodiscard]] std::string creator_items_markup();
@@ -83,6 +114,11 @@ private:
     [[nodiscard]] std::array<double, 4> creator_world_bounds() const;
     void creator_project(double x, double z, double& left, double& top) const;
     void creator_unproject(double left, double top, double& x, double& z) const;
+    bool creator_pointer(Rml::Event& event, double& x, double& z) const;
+    void layout_creator_map();
+    void draw_creator_detailed(const av::D3D11Renderer& renderer);
+    bool handle_creator_detailed_event(Rml::Event& event);
+    void position_creator_hunter_line();
     [[nodiscard]] double creator_x() const;
     [[nodiscard]] double creator_z() const;
 
@@ -106,6 +142,52 @@ private:
     std::string room_status_;
     std::filesystem::path data_;
 
+    // S13 Training lobby state
+    LobbyPlaylistsHook lobby_playlists_;
+    std::vector<av::sim::Playlist> playlists_;
+    std::vector<av::sim::DrillHistory::RunSummary> playlist_drill_runs_;
+    nlohmann::json playlist_runs_ = nlohmann::json::array();
+    std::string playlist_selected_;
+    std::string playlist_run_id_;
+    std::string playlist_pick_map_;
+    bool playlist_editing_{};
+    bool playlist_picking_{};
+    bool playlist_delete_pending_{};
+    int playlist_drag_index_{-1};
+    bool playlist_running_{};
+    bool playlist_paused_{};
+    bool playlist_recorded_{};
+    bool playlist_summary_{};
+    bool playlist_auto_{};
+    bool playlist_card_hidden_{};
+    std::optional<double> playlist_prior_best_;
+    std::vector<av::sim::PlaylistItem> playlist_queue_;
+    std::vector<std::vector<std::optional<double>>> playlist_scores_;
+    std::size_t playlist_index_{};
+    int playlist_round_{};
+    std::chrono::steady_clock::time_point playlist_started_;
+    std::chrono::steady_clock::time_point playlist_deadline_;
+    av::sim::LobbyPicks lobby_picks_;
+    av::sim::HoursPlayed lobby_hours_;
+    av::sim::DrillTweaksMap lobby_tweaks_;
+    av::sim::AimRushMap lobby_aim_rush_;
+    av::sim::DrillLoadoutMap lobby_loadouts_;
+    av::sim::EnemyRankMap lobby_ranks_;
+    std::string lobby_menu_;        // "", "map", "sort", "gun"
+    std::string lobby_search_;
+    std::string lobby_hovered_map_;
+    bool lobby_full_map_{};
+    bool lobby_stats_open_{};
+    bool lobby_duels_open_{};
+    bool lobby_renaming_{};
+    bool lobby_state_loaded_{};
+    bool lobby_update_runs_cache_{true};
+    std::vector<av::sim::LobbyDrillEntry> lobby_entries_;
+    std::map<std::string, av::sim::LobbyDrillEntry> lobby_by_code_;
+    std::vector<av::sim::LobbyDrillGroup> lobby_groups_;
+    std::unordered_map<std::string, av::sim::DrillFile> lobby_scene_cache_;
+    std::vector<av::sim::DrillHistory::RunSummary> lobby_capture_runs_;
+
     I18nCatalog i18n_;
     CollectionCatalog catalog_;
     double fov_{103.0};
@@ -113,6 +195,7 @@ private:
 
     // Sensitivity tools & numeric inline-edit state
     std::string num_edit_field_;
+    bool tracer_controls_open_{};
     bool suppress_blur_commit_{};
     double sens_other_value_{1.2};
     std::string sens_other_game_{"cs2"};
@@ -144,9 +227,23 @@ private:
     bool creator_loaded_{};
     bool creator_export_ok_{};
     bool creator_detailed_{};
+    std::shared_ptr<CreatorDetailed> creator_detail_scene_;
+    av::sim::StudioLevels creator_detail_levels_;
+    std::string creator_detail_place_;
+    std::array<double, 3> creator_orbit_target_{};
+    double creator_orbit_yaw_{}, creator_orbit_pitch_{0.6981317008}, creator_orbit_distance_{26};
+    double creator_drag_x_{}, creator_drag_y_{};
+    double creator_camera_travel_{};
+    int creator_camera_drag_{-1};
+    unsigned creator_fly_keys_{};
+    std::chrono::steady_clock::time_point creator_fly_last_{};
     std::string creator_place_loaded_;
     int creator_selected_{-1};
-    double creator_cursor_x_{0.0};
+    bool creator_hunter_dragging_{};
+    av::sim::ScenePoint2 creator_hunter_drag_from_{};
+    std::array<av::sim::ScenePoint, 2> creator_hunter_drag_line_{};
+    double creator_cursor_x_{0.0}, creator_cursor_y_{0.0};
+    bool creator_cursor_top_{};
     double creator_cursor_z_{-2.0};
     CreatorMap duel_map_;
     nlohmann::json duel_drafts_, duel_approved_;

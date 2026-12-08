@@ -227,13 +227,14 @@ double firing_error(const SprayState& state, const FireModel& model, unsigned st
 
 ViewAngles spray_recoil(const SprayState& state)
 {
-    return {weapon_interpolation(state.yaw) * weapon_interpolation(state.yawSign)
+    // openVaim 1.5.0 recoil-mirror-v1: yaw is negated.
+    return {-weapon_interpolation(state.yaw) * weapon_interpolation(state.yawSign)
                 * state.yawScale.value * radians,
             weapon_interpolation(state.pitch) * state.pitchScale.value * radians};
 }
 
-// port: app/site/next/js/BiMsX6Xn.js (beautified 6144-6169) @f74986c
-ViewAngles camera_recoil(const SprayState& state, const FireModel& model)
+// port: app/site/next/js/BiMsX6Xn.js:48 (l5) @91eb5be
+ViewAngles camera_recoil(const SprayState& state, const FireModel& model, bool ads)
 {
     const auto recoil = spray_recoil(state);
     double pitch = 0;
@@ -241,7 +242,8 @@ ViewAngles camera_recoil(const SprayState& state, const FireModel& model)
     if (state.progress.target != 0) {
         const double t = fraction(state.progress);
         const double p = state.pitch.target * state.pitchScale.value;
-        const double y = state.yaw.target * weapon_interpolation(state.yawSign)
+        // openVaim 1.5.0 recoil-mirror-v1: yaw is negated.
+        const double y = -state.yaw.target * weapon_interpolation(state.yawSign)
             * state.yawScale.value;
         // Some profiles specify a minimum greater than the maximum (Sheriff is 8 and 6).
         pitch = (p >= 0 ? 1 : -1)
@@ -251,8 +253,10 @@ ViewAngles camera_recoil(const SprayState& state, const FireModel& model)
             * std::max(std::min(std::abs(y), model.yawMaxPop), model.yawMinPop)
             * sample_weapon_curve(model.yawPop, t);
     }
-    return {recoil.yaw * model.yawFollow + yaw * radians,
-            recoil.pitch * model.pitchFollow + pitch * radians};
+    const double yawFollow = ads && model.adsYawFollow ? *model.adsYawFollow : model.yawFollow;
+    const double pitchFollow = ads && model.adsPitchFollow ? *model.adsPitchFollow : model.pitchFollow;
+    return {recoil.yaw * yawFollow + yaw * radians,
+            recoil.pitch * pitchFollow + pitch * radians};
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 8300-8316) @f74986c

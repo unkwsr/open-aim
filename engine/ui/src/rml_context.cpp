@@ -22,6 +22,40 @@ class FrameClock final : public Rml::SystemInterface {
 public:
     double GetElapsedTime() override { return double(time_) / 1'000'000'000; }
 
+    void SetClipboardText(const Rml::String& text) override
+    {
+        const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, nullptr, 0);
+        if (!size || !OpenClipboard(nullptr)) return;
+        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(size) * sizeof(wchar_t));
+        if (memory) {
+            if (auto* data = static_cast<wchar_t*>(GlobalLock(memory))) {
+                MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, data, size);
+                GlobalUnlock(memory);
+                if (EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory)) memory = nullptr;
+            }
+            if (memory) GlobalFree(memory);
+        }
+        CloseClipboard();
+    }
+
+    void GetClipboardText(Rml::String& text) override
+    {
+        if (!OpenClipboard(nullptr)) return;
+        if (const auto memory = GetClipboardData(CF_UNICODETEXT)) {
+            if (const auto* data = static_cast<const wchar_t*>(GlobalLock(memory))) {
+                const int size = WideCharToMultiByte(CP_UTF8, 0, data, -1, nullptr, 0, nullptr, nullptr);
+                if (size > 0) {
+                    std::string result(static_cast<std::size_t>(size), '\0');
+                    WideCharToMultiByte(CP_UTF8, 0, data, -1, result.data(), size, nullptr, nullptr);
+                    result.pop_back();
+                    text = std::move(result);
+                }
+                GlobalUnlock(memory);
+            }
+        }
+        CloseClipboard();
+    }
+
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
         log(type <= Rml::Log::LT_ERROR ? LogLevel::error : LogLevel::warning, message);
@@ -65,8 +99,14 @@ public:
         if (size && size < MAX_PATH) {
             fonts_ = std::filesystem::path(windows) / "Fonts";
         }
+        if (const auto* cache = _wgetenv(L"AIMVAL_LOBBY_CACHE"); cache && *cache) {
+            lobby_cache_ = cache;
+        }
         if (const auto* appdata = _wgetenv(L"APPDATA"); appdata && *appdata) {
             creator_ = std::filesystem::path(appdata) / "AimVal" / "creator";
+            if (lobby_cache_.empty()) {
+                lobby_cache_ = std::filesystem::path(appdata) / "AimVal" / "lobby-cache";
+            }
         }
     }
 
@@ -84,6 +124,13 @@ public:
         // folder, not in the read-only data layers.
         if (key.string().starts_with("creator/") && !creator_.empty()) {
             const auto path = creator_ / key.string().substr(8);
+            std::error_code error;
+            if (std::filesystem::is_regular_file(path, error)) {
+                return path;
+            }
+        }
+        if (key.string().starts_with("lobby-cache/") && !lobby_cache_.empty()) {
+            const auto path = lobby_cache_ / key.string().substr(12);
             std::error_code error;
             if (std::filesystem::is_regular_file(path, error)) {
                 return path;
@@ -143,6 +190,7 @@ private:
     std::vector<FileLayers> content_;
     std::filesystem::path fonts_;
     std::filesystem::path creator_;
+    std::filesystem::path lobby_cache_;
 };
 
 Rml::Input::KeyIdentifier key_id(std::uintptr_t key)

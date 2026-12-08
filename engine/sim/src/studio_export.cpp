@@ -3,6 +3,7 @@
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <ctime>
 #include <map>
@@ -267,7 +268,8 @@ std::string slug(std::string value)
 
 } // namespace
 
-nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t seed)
+nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t seed,
+                                   const StudioFloor& floor_at, const StudioLevels* levels)
 {
     // Port: tools/export-studio-drills.mjs @f74986c.
     StudioDrill drill = source;
@@ -288,7 +290,7 @@ nlohmann::json export_scenario_impl(const StudioDrill& source, std::uint64_t see
         }
     }
     std::string type;
-    json doc = compile_doc_json(drill, seed, type);
+    json doc = compile_doc_json(drill, seed, type, floor_at, levels);
     // Game check equivalent: the same parser the client uses must accept it.
     (void)parse_scene_doc(doc, std::string("creator-export"));
 
@@ -633,7 +635,59 @@ StudioDrill import_drill_impl(const DrillFile& file)
         drill["createTime"] = file.item.createTime;
     }
     if (file.doc.environment.studioArenaSize) {
-        drill["arenaSize"] = *file.doc.environment.studioArenaSize / 2.0;
+        drill["arenaSize"] = *file.doc.environment.studioArenaSize;
+    }
+    if (!file.doc.environment.map) {
+        const auto block_surface = [](const SceneBlock& block) -> std::string {
+            if (block.surfaceStyle && block.surfaceStyle->starts_with("crates")) {
+                return "crates";
+            }
+            if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
+                return "industrial";
+            }
+            if (block.surface) {
+                return *block.surface == "plain" ? "plain" : "tile";
+            }
+            return "plain";
+        };
+        const SceneBlock* ground = nullptr;
+        const SceneBlock* wall = nullptr;
+        for (const auto& block : file.doc.blocks) {
+            if (block.id == "ground") {
+                ground = &block;
+            } else if (!wall && block.id.starts_with("arena-")) {
+                wall = &block;
+            }
+        }
+        if (ground) {
+            const double x0 = ground->position.x - ground->size.x / 2.0;
+            const double x1 = ground->position.x + ground->size.x / 2.0;
+            const double z0 = ground->position.z - ground->size.z / 2.0;
+            const double z1 = ground->position.z + ground->size.z / 2.0;
+            if (std::abs(x0 + x1) > 1e-6 || std::abs(z0 + z1) > 1e-6
+                || std::abs(ground->size.x - ground->size.z) > 1e-6) {
+                drill["arena"] = json{{"x0", x0}, {"x1", x1}, {"z0", z0}, {"z1", z1}};
+            } else {
+                drill["arenaSize"] = ground->size.x;
+            }
+            drill["floorSurface"] = block_surface(*ground);
+            if (ground->surfaceScale) {
+                drill["floorTileScale"] = *ground->surfaceScale;
+            }
+        }
+        if (wall) {
+            drill["arenaWallHeight"] = wall->size.y;
+            const auto wall_surf = block_surface(*wall);
+            drill["wallSurface"] = wall_surf;
+            if (wall->surfaceScale && wall_surf != "crates") {
+                drill["wallTileScale"] = *wall->surfaceScale;
+            }
+        }
+        const auto& sky = file.doc.environment.skyColor;
+        if (sky == "#c1c5cb" || sky == "#a4bac4"
+            || (ground && (ground->color == "#c6c8cc" || ground->surfaceStyle == "crates-floor"))) {
+            drill["arenaTheme"] = "light";
+        }
     }
     drill["start"] = json{{"x", file.doc.playerSpawn.position.x},
         {"y", file.doc.playerSpawn.position.y}, {"z", file.doc.playerSpawn.position.z},
@@ -657,12 +711,23 @@ StudioDrill import_drill_impl(const DrillFile& file)
     if (file.doc.rules.moment && file.doc.rules.moment->parSeconds) {
         round["par"] = *file.doc.rules.moment->parSeconds;
     }
+    bool partial_heal = false;
     if (file.doc.rules.healOnKill.value_or(false)) {
         round["heal"] = true;
         if (const auto amount = file.doc.rules.extras.find("healAmount");
             amount != file.doc.rules.extras.end() && amount->is_number()) {
-            round["healHp"] = amount->get<double>();
+            const double ha = amount->get<double>();
+            round["healHp"] = ha;
+            partial_heal = ha > 0.0 && ha < 100.0;
         }
+    }
+    if (file.doc.rules.shieldOnKill.has_value()) {
+        round["shield"] = *file.doc.rules.shieldOnKill;
+        if (*file.doc.rules.shieldOnKill && file.doc.rules.shieldAmount.has_value()) {
+            round["shieldAmt"] = *file.doc.rules.shieldAmount;
+        }
+    } else if (file.doc.rules.healOnKill.value_or(false)) {
+        round["shield"] = !partial_heal;
     }
     if (file.doc.extras.contains("dispatchers") && file.doc.extras["dispatchers"].is_array()
         && !file.doc.extras["dispatchers"].empty()) {
@@ -686,13 +751,18 @@ StudioDrill import_drill_impl(const DrillFile& file)
     // industrial tile style survive a re-export; without this an industrial
     // #48606d block came back as the default #202024 wall color.
     const auto keep_surface = [](const SceneBlock& block, json& item) {
-        if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
+        if (block.surfaceStyle && block.surfaceStyle->starts_with("crates")) {
+            item["surface"] = "crates";
+        } else if (block.surfaceStyle && block.surfaceStyle->starts_with("industrial")) {
             item["surface"] = "industrial";
         } else if (block.surface) {
             item["surface"] = *block.surface == "plain" ? "plain" : "tile";
         }
         if (block.surfaceScale) {
             item["surfaceScale"] = *block.surfaceScale;
+        }
+        if (!block.color.empty()) {
+            item["surfaceColor"] = block.color;
         }
     };
     for (const auto& block : file.doc.blocks) {
@@ -788,6 +858,18 @@ StudioDrill import_drill_impl(const DrillFile& file)
             move = "patrol";
         } else if (actor.name.starts_with("Copycat")) {
             move = "copycat";
+        } else if (actor.name.starts_with("Mirror")) {
+            move = "mirror";
+        } else if (actor.name.starts_with("Hunter")) {
+            move = "hunter";
+        } else if (const auto* replay = behavior_named(actor, "replay")) {
+            if (const auto* data = replay->as<ReplayBehavior>(); data) {
+                if (data->live == 1) {
+                    move = "mirror";
+                } else if (data->live == 2) {
+                    move = "hunter";
+                }
+            }
         }
         json bot = dot ? new_dot(ScenePoint{at.value("x", 0.0), at.value("y", 0.0), at.value("z", 0.0)})
                        : new_bot(move, ScenePoint{at.value("x", 0.0), at.value("y", 0.0),
@@ -795,7 +877,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
         bot["look"] = actor.body.look.value_or("phoenix");
         bot["weapon"] = actor.body.weapon.value_or("");
         bot["crouch"] = actor.body.motion == "crouch";
-        bot["hp"] = actor.health.value_or(150.0);
+        if (dot) {
+            bot["dotHp"] = actor.health.value_or(1.0);
+        } else {
+            bot["hp"] = actor.health.value_or(150.0);
+        }
+        if (actor.leaveAfter && *actor.leaveAfter > 0.0) {
+            bot["leaveAfter"] = *actor.leaveAfter;
+        }
         if (actor.hitSlow.value_or(false)) {
             bot["hitSlow"] = true;
         }
@@ -810,6 +899,20 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (dot) {
             bot["dotSize"] = dot_size_from_radius(actor.body.radius.value_or(0.2));
             bot["dotHeight"] = std::max(0.2, at.value("y", 0.0) - at.value("floor", 0.0));
+            const auto color = to_lower(actor.color);
+            const bool hex = color.size() == 7 && color.front() == '#'
+                && std::all_of(color.begin() + 1, color.end(),
+                    [](unsigned char ch) { return std::isxdigit(ch) != 0; });
+            std::string default_target =
+                text(drill, "arenaTheme", "charcoal") == "light" ? "#000000" : "#ffffff";
+            if (drill.contains("arenaColors") && drill["arenaColors"].is_object()
+                && drill["arenaColors"].contains("target")
+                && drill["arenaColors"]["target"].is_string()) {
+                default_target = to_lower(drill["arenaColors"]["target"].get<std::string>());
+            }
+            if (hex && color != default_target) {
+                bot["dotColor"] = color;
+            }
         }
         // shooter rank from the reaction and error
         if (const auto* shooter = behavior_named(actor, "shooter")) {
@@ -871,6 +974,18 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
                 bot["backAfter"] = data->killDelay ? data->killDelay->min : 1.5;
                 bot["back"] = data->respawn;
+                if (!data->flashStops.empty()) {
+                    const auto& stop = data->flashStops.front();
+                    bot["flash"]["on"] = true;
+                    bot["flash"]["agent"] = stop.agent.value_or("phoenix");
+                    bot["flash"]["curve"] = stop.curve.value_or("right");
+                    bot["flash"]["wait"] = stop.wait;
+                    bot["flash"]["target"] = json{{"x", stop.target.x}, {"z", stop.target.z}};
+                    const auto index = static_cast<std::size_t>(stop.at);
+                    if (index < data->waypoints.size()) {
+                        bot["flash"]["height"] = round2(stop.target.y - data->waypoints[index].y);
+                    }
+                }
             }
         } else if (const auto* path = behavior_named(actor, "path")) {
             if (const auto* data = path->as<PathBehavior>()) {
@@ -910,9 +1025,119 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
             }
         }
-        // copycat track: reverse copycatFrames
+        // mirror or copycat replay behavior
         if (const auto* replay = behavior_named(actor, "replay")) {
-            if (const auto* data = replay->as<ReplayBehavior>()) {
+            if (const auto* data = replay->as<ReplayBehavior>(); data && data->live == 1) {
+                bot["mirrorSide"] = data->side.value_or(1.0) < 0.0 ? "flip" : "same";
+                bot["mirrorDepth"] = data->depth.value_or(-1.0) > 0.0 ? "away" : "toward";
+                bot["mirrorDelay"] = data->lag.value_or(0.0);
+                bot["mirrorReach"] = data->reach.value_or(1.0);
+                if (const auto* again = behavior_named(actor, "respawn")) {
+                    if (const auto* respawn = again->as<RespawnBehavior>()) {
+                        bot["back"] = respawn->respawns();
+                        if (respawn->respawns()) {
+                            bot["backAfter"] = respawn->delay.min;
+                        }
+                    }
+                }
+            } else if (const auto* data = replay->as<ReplayBehavior>();
+                       data && data->live == 2) {
+                auto pt2_arr = [](const std::vector<ScenePoint2>& pts) {
+                    json arr = json::array();
+                    for (const auto& pt : pts) {
+                        arr.push_back(json{{"x", pt.x}, {"z", pt.z}});
+                    }
+                    return arr;
+                };
+                if (data->runSpeed) {
+                    const double scale = std::max(0.75, std::min(3.0, *data->runSpeed / 5.4));
+                    const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;
+                    if (std::abs(scale - fallback) > 1e-9) {
+                        bot["speedScale"] = scale;
+                    }
+                }
+                if (data->hv == 2) {
+                    bot["hunterV"] = 2;
+                    bot["hunterDots"] = pt2_arr(data->dots);
+                    bot["hunterVias"] = pt2_arr(data->vias);
+                    if (!data->moves.empty()) {
+                        bot["hunterMoves"] = data->moves;
+                    }
+                    if (!data->after.empty()) {
+                        bot["hunterAfter"] = data->after;
+                    }
+                    if (!data->fights.empty()) {
+                        bot["hunterFights"] = data->fights;
+                    }
+                    if (data->chaos) {
+                        bot["hunterChaos"] = static_cast<long>(js_round(*data->chaos * 100.0));
+                    }
+                } else {
+                    bot["hunterV"] = 1;
+                    if (data->holdRange) {
+                        bot["hunterHold"] = *data->holdRange;
+                    }
+                    if (data->jiggle) {
+                        bot["hunterJiggle"] = *data->jiggle;
+                    }
+                    if (data->fight == 3) {
+                        bot["hunterFight"] = "rush";
+                    } else if (data->fight == 2) {
+                        bot["hunterFight"] = "peek";
+                        if (data->peekDist) {
+                            bot["hunterPeek"] = *data->peekDist;
+                        }
+                        if (data->peekA && data->peekB) {
+                            const double f = file.doc.playerSpawn.yaw;
+                            const double dx = -std::sin(f);
+                            const double dz = -std::cos(f);
+                            const double pd = data->peekDist.value_or(5.0);
+                            const double cx = file.doc.playerSpawn.position.x + dx * pd;
+                            const double cz = file.doc.playerSpawn.position.z + dz * pd;
+                            const double def_ax = round2(cx + dz * 6.0);
+                            const double def_az = round2(cz - dx * 6.0);
+                            const double def_bx = round2(cx - dz * 6.0);
+                            const double def_bz = round2(cz + dx * 6.0);
+                            const bool matches_default =
+                                (std::abs(data->peekA->x - def_ax) < 0.02
+                                    && std::abs(data->peekA->z - def_az) < 0.02
+                                    && std::abs(data->peekB->x - def_bx) < 0.02
+                                    && std::abs(data->peekB->z - def_bz) < 0.02)
+                                || (std::abs(data->peekA->x - def_bx) < 0.02
+                                    && std::abs(data->peekA->z - def_bz) < 0.02
+                                    && std::abs(data->peekB->x - def_ax) < 0.02
+                                    && std::abs(data->peekB->z - def_az) < 0.02);
+                            if (!matches_default) {
+                                bot["hunterLine"] = json{
+                                    {"a", json{{"x", data->peekA->x}, {"z", data->peekA->z}}},
+                                    {"b", json{{"x", data->peekB->x}, {"z", data->peekB->z}}}};
+                            }
+                        }
+                        if (data->jigglePeek) {
+                            bot["hunterJiggle2"] = *data->jigglePeek;
+                        }
+                    } else if (data->fight == 1) {
+                        bot["hunterFight"] = true;
+                    } else {
+                        bot["hunterFight"] = false;
+                    }
+                    if (data->pose) {
+                        bot["hunterPose"] = *data->pose;
+                    }
+                    if (data->stopAt) {
+                        bot["hunterStop"] =
+                            json{{"x", data->stopAt->x}, {"z", data->stopAt->z}};
+                    }
+                }
+                if (const auto* again = behavior_named(actor, "respawn")) {
+                    if (const auto* respawn = again->as<RespawnBehavior>()) {
+                        bot["back"] = respawn->respawns();
+                        if (respawn->respawns()) {
+                            bot["backAfter"] = respawn->delay.min;
+                        }
+                    }
+                }
+            } else if (const auto* data = replay->as<ReplayBehavior>()) {
                 const double bx = bot.value("x", 0.0);
                 const double by = bot.value("y", 0.0);
                 const double bz = bot.value("z", 0.0);
@@ -1107,8 +1332,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
         // the bot). A copycat's spawner keeps the recording's own height, so its
         // position is the bot's y and subtracting 0.3 there moved every track up
         // one 0.3 m step per pass.
+        const bool dot = actor->body.shape == BodyShape::sphere && actor->name.starts_with("Dot");
         const double feet = round2(spawner.position.y
-            - (spawner.groundSnap.value_or(true) ? 0.3 : 0.0));
+            - (dot ? 0.2 : spawner.groundSnap.value_or(true) ? 0.3 : 0.0));
         const json at = json{{"x", spawner.position.x}, {"y", feet},
             {"z", spawner.position.z}, {"floor", feet}};
         json bot = make_bot(*actor, at);
@@ -1124,7 +1350,16 @@ StudioDrill import_drill_impl(const DrillFile& file)
             bot["zone"] = json{{"on", true}, {"w", spawner.size.x}, {"d", spawner.size.z},
                 {"turn", 0}};
         }
-        add_bot(std::move(bot), {actor});
+        const auto index = add_bot(std::move(bot), {actor});
+        if (!spawner.afterKill.empty()) {
+            json waiting{{"index", index}, {"after", spawner.afterKill},
+                {"min", spawner.spawnDelay.min}, {"max", spawner.spawnDelay.max}};
+            if (spawner.afterKillFirst) {
+                waiting["first"] = json::array({spawner.afterKillFirst->min,
+                    spawner.afterKillFirst->max});
+            }
+            trade_waiting.push_back(std::move(waiting));
+        }
     }
 
     // Upstream gives a bot with random spots (or a random strafe-or-hold peek)
@@ -1157,7 +1392,15 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (actors.empty()) {
                 continue;
             }
-            const bool per_bot = names.size() == 1 && text(dispatcher, "name") != "One at a time";
+            const bool is_shared = text(dispatcher, "name") == "One at a time";
+            const bool per_bot = names.size() == 1;
+            if (is_shared && per_bot) {
+                if (shared) {
+                    throw std::runtime_error(
+                        "Creator import: more than one shared dispatch queue is not represented");
+                }
+                shared = &dispatcher;
+            }
             if (!per_bot) {
                 if (shared) {
                     throw std::runtime_error(
@@ -1188,6 +1431,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     "Creator import: a per-bot dispatcher with several alive is not represented");
             }
             const SceneActor* base = actors.front();
+            for (const auto* actor : actors) {
+                const auto* cross = behavior_named(*actor, "cross");
+                const auto* data = cross ? cross->as<CrossBehavior>() : nullptr;
+                if (data && !data->flashStops.empty()) {
+                    base = actor;
+                    break;
+                }
+            }
             std::string move = "still";
             if (base->name.starts_with("Strafer")) {
                 move = "strafe";
@@ -1199,6 +1450,18 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 move = "patrol";
             } else if (base->name.starts_with("Copycat")) {
                 move = "copycat";
+            } else if (base->name.starts_with("Mirror")) {
+                move = "mirror";
+            } else if (base->name.starts_with("Hunter")) {
+                move = "hunter";
+            } else if (const auto* replay = behavior_named(*base, "replay")) {
+                if (const auto* data = replay->as<ReplayBehavior>(); data) {
+                    if (data->live == 1) {
+                        move = "mirror";
+                    } else if (data->live == 2) {
+                        move = "hunter";
+                    }
+                }
             }
             json bot = make_bot(*base, route_at(dispatcher["routes"].front(), *base));
             // One spot per place the bot shows up. A peeker's two modes (strafe
@@ -1208,6 +1471,8 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 json point;
                 std::size_t strafes = 0;
                 std::size_t holds = 0;
+                std::size_t flashes = 0;
+                std::size_t no_flashes = 0;
             };
             std::vector<Spot> spots;
             const auto spot_key = [](const json& point) {
@@ -1257,12 +1522,17 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
                 const auto key = spot_key(point);
                 const bool strafe = move == "peek" && cross_strafes(*actor);
+                const auto* cross = behavior_named(*actor, "cross");
+                const auto* cross_data = cross ? cross->as<CrossBehavior>() : nullptr;
+                const bool flashes = cross_data && !cross_data->flashStops.empty();
                 const auto found = spot_index.find(key);
                 if (found == spot_index.end()) {
                     spot_index[key] = spots.size();
-                    spots.push_back({point, strafe ? 1u : 0u, strafe ? 0u : 1u});
+                    spots.push_back({point, strafe ? 1u : 0u, strafe ? 0u : 1u,
+                        flashes ? 1u : 0u, flashes ? 0u : 1u});
                 } else {
                     Spot& spot = spots[found->second];
+                    flashes ? ++spot.flashes : ++spot.no_flashes;
                     if (strafe) {
                         ++spot.strafes;
                     } else {
@@ -1290,13 +1560,29 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bool strafes = false;
                 bool holds = false;
                 for (const auto& spot : spots) {
-                    if (spot.strafes > 1 || spot.holds > 1) {
+                    const auto modes = (spot.strafes > 0 ? 1u : 0u) + (spot.holds > 0 ? 1u : 0u);
+                    const auto variants = (spot.strafes + spot.holds) / modes;
+                    const auto& first = spots.front();
+                    if ((spot.strafes && spot.strafes != variants)
+                        || (spot.holds && spot.holds != variants)
+                        || (variants != 1 && variants != 2 && variants != 4)
+                        || (variants > 1 && (!spot.flashes || !spot.no_flashes))
+                        || spot.flashes * (first.flashes + first.no_flashes)
+                            != first.flashes * (spot.flashes + spot.no_flashes)) {
                         throw std::runtime_error(
                             "Creator import: a peeker repeats one mode at a spot, which the "
                             "Creator cannot represent");
                     }
                     strafes = strafes || spot.strafes > 0;
                     holds = holds || spot.holds > 0;
+                }
+                const auto& first = spots.front();
+                if (first.flashes && first.no_flashes) {
+                    const auto chance = 100 * first.flashes / (first.flashes + first.no_flashes);
+                    if (chance != 25 && chance != 50 && chance != 75) {
+                        throw std::runtime_error("Creator import: unsupported flash chance");
+                    }
+                    bot["flash"]["chance"] = chance;
                 }
                 if (strafes && holds) {
                     bool mixed = false;
@@ -1418,6 +1704,13 @@ StudioDrill import_drill_impl(const DrillFile& file)
 nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed)
 {
     return studio_detail::export_scenario_impl(drill, seed);
+}
+
+nlohmann::json export_scenario(const StudioDrill& drill, std::uint64_t seed,
+                               const StudioFloor& floor_at, const StudioLevels& levels)
+{
+    return studio_detail::export_scenario_impl(drill, seed, floor_at,
+                                                levels.at ? &levels : nullptr);
 }
 
 std::string export_file_name(const StudioDrill& drill)

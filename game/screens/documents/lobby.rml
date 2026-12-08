@@ -1,18 +1,21 @@
 <rml>
 <head>
-    <title>Valorant Training</title>
+    <title>VALORANT Training</title>
     <link type="text/rcss" href="/ui/theme.rcss"/>
     <link type="text/rcss" href="duel_lobby.rcss"/>
     <link type="text/rcss" href="player.rcss"/>
+    <link type="text/rcss" href="lobby.rcss"/>
 </head>
 <body class="lobby-screen es-bg es-text es-head">
-    <!-- openVaim app/theme-esports.css:267-866 and app/lobby-bar.js:275-305 @ f74986c5 -->
+    <!-- S13 VALORANT Training lobby layout; open-aim/app/match-lobby.js @ 91eb5be -->
     <div class="bar es-chrome es-red-bottom">
         <div class="brand">
             <img id="brand-logo" class="brand-logo"/>
-            <h1 id="brand-title">Valorant Training</h1>
+            <h1 id="brand-title">VALORANT Training</h1>
         </div>
         <div class="toolbar">
+            <span id="ml-hours" class="ml-hours-pill es-raised es-line es-soft">Played 0 min</span>
+            <button id="btn-duels-drawer" action="ml-toggle-duels" class="es-control">Duels</button>
             <button id="quick-start" action="quick-start" class="es-primary">Quick start</button>
             <button id="nav-creator" action="creator" class="es-control">Creator</button>
             <button id="nav-online" action="online" class="es-control">Online</button>
@@ -22,59 +25,124 @@
             <button id="nav-quit" action="quit" class="es-control">Quit</button>
         </div>
     </div>
-    <div class="content">
-        <div class="drill-library">
-            <div id="error" class="error-banner es-red-2"></div>
-            <div id="maps" class="maps"></div>
-            <div class="filters">
-                <div id="types" class="filter-group"></div>
-                <button id="favorites" action="favorites" class="es-control">Favorites</button>
-                <div class="rank-picker">
-                    <span id="rank-label" class="rank-label es-muted">Enemy rank</span>
-                    <button id="rank-prev" action="rank-prev" class="rank-step es-control">&lt;</button>
-                    <button id="rank" action="rank" class="rank-pill es-control"></button>
-                    <button id="rank-next" action="rank-next" class="rank-step es-control">&gt;</button>
+
+    <div class="ml-shell es-bg">
+        <div id="ml-side" class="ml-side es-bg es-line">
+            <button id="ml-banner" action="ml-toggle-map" class="ml-banner">
+                <img id="ml-banner-img" class="ml-banner-img"/>
+                <span id="ml-banner-change" class="ml-banner-ch es-soft es-line-2">Change map</span>
+                <div class="ml-banner-who">
+                    <img id="ml-banner-icon" class="ml-banner-icon"/>
+                    <span id="ml-banner-name" class="ml-banner-name es-text">All maps</span>
+                    <span id="ml-banner-count" class="ml-banner-count es-soft">0 drills</span>
+                </div>
+            </button>
+
+            <div id="ml-tabs" class="ml-tabs"></div>
+            <div id="ml-list" class="ml-list"></div>
+
+            <div class="ml-under es-bg es-line">
+                <div class="ml-search">
+                    <img id="ml-search-ic" class="ml-search-ic"/>
+                    <input id="ml-search-input" type="text" class="ml-search-input es-text" placeholder="Search drills"/>
+                    <button id="ml-search-clear" action="ml-search-clear" class="ml-search-clear es-muted">Clear</button>
+                </div>
+                <div id="ml-sort-wrap" class="ml-sort-wrap">
+                    <button id="ml-sort-btn" action="ml-toggle-sort" class="ml-sort-btn es-control">
+                        <span id="ml-sort-label">Recommended</span>
+                        <img id="ml-sort-chev" class="ml-sort-chev"/>
+                    </button>
+                    <div id="ml-sort-menu" class="ml-sort-menu es-panel es-line hidden"></div>
                 </div>
             </div>
-            <div id="drills" class="drills"></div>
         </div>
-        <div id="duels" class="es-panel es-line">
+
+        <div id="ml-stage" class="ml-stage es-bg">
+            <div id="error" class="error-banner es-red-2"></div>
+            <div class="ml-plan-area es-bg">
+                <img id="ml-plan-img" class="ml-plan-img"/>
+                <div id="playlist-stage" class="playlist-stage hidden"></div>
+                <div id="ml-gun-popup" class="ml-guns es-panel es-line es-red-top hidden"></div>
+            </div>
+
+            <div id="ml-foot" class="ml-foot es-bg es-line">
+                <div class="ml-who">
+                    <div id="ml-title-row" class="ml-title-row">
+                        <h1 id="ml-title" class="es-text">Ascent</h1>
+                    </div>
+                    <div id="ml-facts" class="ml-facts es-muted"></div>
+                </div>
+
+                <div id="ml-act" class="ml-act">
+                    <div id="ml-vers" class="ml-vers"></div>
+                    <div id="ml-tweaks" class="ml-tweaks"></div>
+                    <button id="ml-gun-btn" action="ml-toggle-gun" class="ml-gun-btn es-text"></button>
+                    <div id="ml-rank-step" class="ml-step"></div>
+                    <button id="ml-go" action="ml-start" class="ml-go es-primary">
+                        <img id="ml-go-ic" class="ml-go-ic"/>
+                        <span id="ml-go-label">Start training</span>
+                    </button>
+                </div>
+            </div>
+            <div id="playlist-foot" class="ml-foot es-bg es-line hidden"></div>
+        </div>
+
+        <div id="ml-picker" class="ml-picker es-bg hidden">
+            <img id="ml-scene-img" class="ml-scene-img"/>
+            <div id="ml-fan" class="ml-fan">
+                <button id="ml-fan-head" action="ml-toggle-map" class="ml-fanhead es-text">
+                    <img id="ml-fan-head-bg" class="ml-band-bg"/>
+                    <span>Pick a map</span>
+                </button>
+                <div id="ml-fan-list" class="ml-fan-list"></div>
+            </div>
+            <img id="ml-fan-edge" class="ml-fan-edge"/>
+            <div id="ml-scene-head" class="ml-scene-head">
+                <h2 id="ml-scene-title" class="ml-scene-title es-text">All maps</h2>
+                <span id="ml-scene-count" class="ml-scene-count es-soft">0 drills</span>
+            </div>
+        </div>
+
+        <div id="ml-stats" class="ml-stats hidden">
+            <div action="ml-stats-close" class="ml-stats-scrim es-scrim"></div>
+            <div id="ml-stats-pan" class="ml-stats-pan es-chrome es-line"></div>
+        </div>
+
+        <div id="duels" class="ml-duels-drawer es-panel es-line hidden">
             <section class="duel-panel-section">
-                <h2>Duels</h2>
+                <div class="duel-panel-heading">
+                    <h2>Duels</h2>
+                    <button id="duels-close" action="ml-toggle-duels" class="es-quiet">Close</button>
+                </div>
                 <label for="panel-map">Map</label>
                 <select id="panel-map" class="es-control"></select>
                 <label for="panel-weapon">Weapon</label>
                 <select id="panel-weapon" class="es-control"></select>
-                <label for="panel-bot-rank">Bot rank</label>
+                <label for="panel-bot-rank">Solo bot rank</label>
                 <select id="panel-bot-rank" class="es-control"></select>
                 <div class="duel-panel-actions">
-                    <button action="panel-host" class="es-primary">Host duel</button>
-                    <button action="panel-solo" class="es-control">Solo duel</button>
-                </div>
-                <label for="panel-code">Room code</label>
-                <div class="duel-panel-actions duel-code-actions">
-                    <input id="panel-code" class="es-input" type="text" maxlength="32"/>
-                    <button action="panel-join" class="es-control">Join</button>
+                    <button action="panel-host" class="es-primary">Host</button>
+                    <button action="panel-solo" class="es-control">Play solo</button>
                 </div>
             </section>
-            <section class="duel-panel-section es-line">
+            <section class="duel-panel-section">
                 <div class="duel-panel-heading">
                     <h2>Open lobbies</h2>
-                    <button action="panel-refresh" class="es-control">Refresh</button>
+                    <button action="panel-refresh" class="es-quiet">Refresh</button>
                 </div>
-                <div id="panel-lobbies"></div>
+                <div class="duel-panel-actions duel-code-actions">
+                    <input id="panel-code" type="text" class="es-input" maxlength="24"/>
+                    <button action="panel-join" class="es-control">Join</button>
+                </div>
+                <div id="panel-lobbies" class="duel-panel-list"></div>
             </section>
-            <section class="duel-panel-section es-line">
-                <h2>Stats</h2>
-                <div id="panel-stats"></div>
+            <section class="duel-panel-section">
+                <h2>Duel stats</h2>
+                <div id="panel-stats" class="duel-panel-stats"></div>
             </section>
-            <section class="duel-panel-section es-line">
-                <h2>History</h2>
-                <div id="panel-history"></div>
-            </section>
-            <section class="duel-panel-section es-line">
-                <h2>Leaderboard</h2>
-                <div id="panel-leaderboard"></div>
+            <section class="duel-panel-section">
+                <h2>Duel history</h2>
+                <div id="panel-history" class="duel-panel-history"></div>
             </section>
         </div>
     </div>

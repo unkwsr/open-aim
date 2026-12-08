@@ -1,3 +1,4 @@
+#include "drill_hunter.hpp"
 #include "drill_runtime.hpp"
 
 #include <algorithm>
@@ -276,12 +277,58 @@ Vec3 strafe_axis(const Bot& bot)
     return {std::cos(bot.homeYaw), 0, -std::sin(bot.homeYaw)};
 }
 
+// port: app/studio/strafe.js duelStep @v1.5.0 (game cb, tools/patch-duel-strafe.cjs).
+// Keeps the exact draw order: burst start check, tap step range, one leg-speed draw.
+void duel_step(Bot& bot, const StrafeBehavior& strafe)
+{
+    const auto& burst = *strafe.burst;
+    if (!(bot.duelBurst > 0) && !bot.duelTapLeg && bot.rng.next() < burst[0]) {
+        bot.duelBurst = static_cast<int>(burst[1] + std::floor(bot.rng.next() * (burst[2] - burst[1] + 1)));
+    }
+    if (bot.duelBurst > 0) {
+        --bot.duelBurst;
+        bot.duelTapLeg = true;
+        const double half = strafe.travel.max / 2;
+        const double step = bot.rng.range({burst[3], burst[4]});
+        double point = bot.strafePoint + bot.strafeDirection * step;
+        if (std::abs(point) > half) {
+            bot.strafeDirection *= -1;
+            point = bot.strafePoint + bot.strafeDirection * step;
+        }
+        bot.strafePoint = std::clamp(point, -half, half);
+        bot.strafeCap = bot.rng.range(strafe.speed); // the game draws the leg speed here
+        return;
+    }
+    bot.duelTapLeg = false;
+    bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
+    bot.strafeCap = bot.rng.range(strafe.speed);
+}
+
+// port: app/studio/strafe.js duelPause @v1.5.0 (game SN).
+double duel_pause(Bot& bot, const StrafeBehavior& strafe)
+{
+    if (bot.duelTapLeg && strafe.burst) {
+        return bot.rng.range({(*strafe.burst)[5], (*strafe.burst)[6]});
+    }
+    if (strafe.hold && bot.rng.next() < (*strafe.hold)[0]) {
+        return bot.rng.range({(*strafe.hold)[1], (*strafe.hold)[2]});
+    }
+    return bot.rng.range(strafe.dwell.value_or(SceneRange{}));
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 47180-47286) @f74986c
 void strafe_plan(Bot& bot, const StrafeBehavior& strafe)
 {
     if (!strafe.counterStrafe) {
         bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
         bot.rng.range(strafe.speed);
+        return;
+    }
+    if (strafe.burst && strafe.burst->size() >= 7) {
+        duel_step(bot, strafe);
+        bot.strafe = {};
+        bot.strafe.index = 1;
+        bot.strafeWaiting = false;
         return;
     }
     const auto& tap = strafe.tap;
@@ -340,7 +387,10 @@ void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
     follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
     if (bot.strafe.finished) {
         bot.strafeWaiting = true;
-        bot.strafe.pauseUntil = frame.elapsed + bot.rng.range(strafe.dwell.value_or(SceneRange{}));
+        const double pause = strafe.burst && strafe.burst->size() >= 7
+            ? duel_pause(bot, strafe)
+            : bot.rng.range(strafe.dwell.value_or(SceneRange{}));
+        bot.strafe.pauseUntil = frame.elapsed + pause;
     }
 }
 
@@ -382,14 +432,119 @@ void place_replay(Bot& bot, const ReplayBehavior& replay)
     const auto flag = [&](std::size_t channel) {
         return replay.frames[first * 6 + channel] == 1 || replay.frames[next * 6 + channel] == 1;
     };
+    const bool back = replay.playback == "pingpong" && length > 0
+        && std::fmod(std::max(0.0, bot.replayClock), 2 * length) > length;
     bot.view.position = {value(0), value(1), value(2)};
     bot.view.crouch = std::clamp(value(3), 0.0, 1.0);
     bot.replayFire = replay.fireWhen != "mine" || flag(4);
     bot.replayAir = flag(5);
+    bot.replayVy = next > first
+        ? (replay.frames[next * 6 + 1] - replay.frames[first * 6 + 1]) * replay.hz
+            * (back ? -1.0 : 1.0)
+        : 0.0;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js aimMirrorInit/aimMirrorCollide/aimMirrorUpdate @91eb5be
+void restart_mirror(Bot& bot, const ReplayBehavior& replay)
+{
+    bot.replayClock = 0;
+    bot.replayPrevious = 0;
+    bot.replayBorn = bot.view.bornTick;
+    bot.replayAir = false;
+    bot.replayFire = true;
+    bot.mirrorAt = -1;
+    bot.mirrorAx = 0;
+    bot.mirrorAz = 0;
+    bot.mirrorOx = 0;
+    bot.mirrorOz = 0;
+    bot.mirrorHasOrigin = false;
+    bot.mirrorVy = 0;
+    if (replay.frames.size() >= 3) {
+        bot.view.position = {replay.frames[0], replay.frames[1], replay.frames[2]};
+    }
+    bot.crouchBorn = bot.view.bornTick;
+    bot.view.crouch = 0;
+    bot.crouchLow = false;
+    bot.crouchNext = never;
+    bot.crouchEnd = never;
+}
+
+void update_mirror(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
+{
+    if (!frame.mirror) {
+        return;
+    }
+    const std::int64_t tick = frame.tick;
+    const auto& cur = frame.mirror->samples[static_cast<std::size_t>(tick) & (MirrorHistory::capacity - 1)];
+    if (cur.tick != tick) {
+        return;
+    }
+    if (bot.mirrorAt < 0) {
+        bot.mirrorAt = tick;
+        bot.mirrorAx = cur.x;
+        bot.mirrorAz = cur.z;
+        bot.mirrorOx = bot.view.position.x;
+        bot.mirrorOz = bot.view.position.z;
+        bot.mirrorHasOrigin = true;
+    }
+    const std::int64_t lag = std::clamp<std::int64_t>(
+        std::llround(replay.lag.value_or(0.0) / tick_seconds), 0,
+        static_cast<std::int64_t>(MirrorHistory::capacity - 2));
+    std::int64_t k = std::max(bot.mirrorAt, tick - lag);
+    const auto* sample = &frame.mirror->samples[static_cast<std::size_t>(k) & (MirrorHistory::capacity - 1)];
+    if (sample->tick != k) {
+        sample = &cur;
+    }
+    const double ox = bot.mirrorHasOrigin ? bot.mirrorOx
+        : (replay.frames.size() >= 1 ? replay.frames[0] : bot.view.position.x);
+    const double oy = replay.frames.size() >= 2 ? replay.frames[1] : bot.view.position.y;
+    const double oz = bot.mirrorHasOrigin ? bot.mirrorOz
+        : (replay.frames.size() >= 3 ? replay.frames[2] : bot.view.position.z);
+    const double tx = replay.tx.value_or(0.0);
+    const double tz = replay.tz.value_or(1.0);
+    const double sx = -tz;
+    const double sz = tx;
+    const double dx = sample->x - bot.mirrorAx;
+    const double dz = sample->z - bot.mirrorAz;
+    const double dS = (dx * sx + dz * sz) * replay.side.value_or(1.0);
+    const double dT = (dx * tx + dz * tz) * replay.depth.value_or(-1.0);
+    const double reach = replay.reach.value_or(1.0);
+    const double gx = ox + (sx * dS + tx * dT) * reach;
+    const double gz = oz + (sz * dS + tz * dT) * reach;
+    double mx = gx - bot.view.position.x;
+    double mz = gz - bot.view.position.z;
+    const double len = std::hypot(mx, mz);
+    const double step = replay.maxSpeed.value_or(14.0) * tick_seconds * bot.speedScale;
+    if (len > step && len > 0.0) {
+        mx *= step / len;
+        mz *= step / len;
+    }
+    double outX = 0;
+    double outZ = 0;
+    mirror_collide(replay, bot.view.position.x + mx, bot.view.position.z + mz, outX, outZ);
+    const double upHeight = std::max(0.0, sample->y - sample->groundY);
+    const double y = oy + upHeight;
+    bot.mirrorVy = (y - bot.view.position.y) / tick_seconds;
+    bot.view.position = {outX, y, outZ};
+    bot.replayAir = sample->air && upHeight > 0.02;
+    const double c = std::clamp(sample->crouch, 0.0, 1.0);
+    bot.crouchBorn = bot.view.bornTick;
+    bot.view.crouch = c;
+    bot.crouchLow = c > 0.5;
+    bot.crouchNext = never;
+    bot.crouchEnd = never;
 }
 
 void restart_replay(Bot& bot, const ReplayBehavior& replay)
 {
+    if (replay.live == 1) {
+        restart_mirror(bot, replay);
+        return;
+    }
+    if (replay.live == 2) {
+        restart_hunter(bot, replay);
+        return;
+    }
     const double length = replay_length(replay);
     const double start = replay.randomStart && length > 0 ? bot.rng.range({0, length}) : 0;
     bot.replayClock = start - std::max(0.0, replay.delay.value_or(0));
@@ -532,6 +687,8 @@ void initialize(Bot& bot, const Frame& frame)
             restart_replay(bot, *replay);
         } else if (const auto* strafe = behavior.as<StrafeBehavior>()) {
             bot.strafeDirection = bot.rng.next() < 0.5 ? -1 : 1;
+            bot.duelBurst = 0;
+            bot.duelTapLeg = false;
             strafe_plan(bot, *strafe);
         } else if (const auto* jump = behavior.as<JumpBehavior>()) {
             bot.jumpAt = frame.elapsed + bot.rng.range(jump->interval);
@@ -569,6 +726,14 @@ void update_bot(Bot& bot, const Frame& frame)
             if (bot.replayBorn != bot.view.bornTick) {
                 restart_replay(bot, *replay);
             }
+            if (replay->live == 1) {
+                update_mirror(bot, *replay, frame);
+                continue;
+            }
+            if (replay->live == 2) {
+                update_hunter(bot, *replay, frame);
+                continue;
+            }
             place_replay(bot, *replay);
             replay_smokes(bot, *replay, frame);
             bot.replayPrevious = bot.replayClock;
@@ -577,6 +742,75 @@ void update_bot(Bot& bot, const Frame& frame)
             }
         }
     }
+    const bool airborne = bot.path.airborne || bot.cross.airborne || bot.replayAir || bot.jumpStart >= 0;
+    if (bot.airBorn != bot.view.bornTick) {
+        bot.airBorn = bot.view.bornTick;
+        bot.view.airPhase = 0;
+        bot.view.airTime = 0;
+    }
+    if (!bot.view.alive) {
+        bot.view.airPhase = 0;
+        bot.view.airTime = 0;
+    } else if (airborne) {
+        if (bot.view.airPhase == 1 || bot.view.airPhase == 2) {
+            bot.view.airTime += tick_seconds;
+            if (bot.view.airPhase == 1 && (bot.view.airTime >= 2.5
+                || (bot.view.airTime >= 0.4 && bot.replayAir && bot.replayVy < -1.0))) {
+                bot.view.airPhase = 2;
+                bot.view.airTime = 0;
+            }
+        } else {
+            const bool rising = bot.jumpStart >= 0
+                || (bot.path.airborne && bot.path.vertical > 0.5)
+                || (bot.cross.airborne && bot.cross.vertical > 0.5)
+                || (bot.replayAir && bot.replayVy > 0.5);
+            bot.view.airPhase = rising ? 1 : 2;
+            bot.view.airTime = 0;
+        }
+    } else if (bot.view.airPhase == 1 || bot.view.airPhase == 2) {
+        bot.view.airPhase = 3;
+        bot.view.airTime = 0;
+    } else if (bot.view.airPhase == 3) {
+        bot.view.airTime += tick_seconds;
+        if (bot.view.airTime >= (bot.moving ? 0.3 : 0.66)) {
+            bot.view.airPhase = 0;
+            bot.view.airTime = 0;
+        }
+    }
+
+    const Vec3 walkPos = bot.view.position + bot.view.offset;
+    if (bot.walkBorn != bot.view.bornTick) {
+        bot.walkBorn = bot.view.bornTick;
+        bot.walkLastX = walkPos.x;
+        bot.walkLastZ = walkPos.z;
+        bot.view.walkVelocity = {};
+        bot.view.hasWalkVelocity = false;
+        bot.view.walkTime = static_cast<double>(bot.view.id) * 0.37;
+        bot.walkRate = 1.0;
+    } else {
+        const double k = std::min(1.0, tick_seconds * 14.0);
+        const double vx = (walkPos.x - bot.walkLastX) / tick_seconds;
+        const double vz = (walkPos.z - bot.walkLastZ) / tick_seconds;
+        const double sp = std::hypot(vx, vz);
+        const bool isReplay = std::ranges::any_of(bot.actor->behaviors, [](const auto& b) {
+            return b.template as<ReplayBehavior>() != nullptr;
+        });
+        const double lim = isReplay ? 40.0 : 20.0;
+        if (sp < lim) {
+            bot.view.walkVelocity.x += (vx - bot.view.walkVelocity.x) * k;
+            bot.view.walkVelocity.z += (vz - bot.view.walkVelocity.z) * k;
+        } else {
+            bot.view.walkVelocity = {};
+        }
+        bot.view.hasWalkVelocity = true;
+        const double nat = bot.view.crouch >= 1.0 ? 1.62 : bot.view.poseRunning ? 5.4 : 2.97;
+        const double want = bot.moving ? std::clamp(sp / nat, 0.1, 1.5) : 1.0;
+        bot.walkRate += (want - bot.walkRate) * std::min(1.0, tick_seconds * 60.0);
+        bot.view.walkTime += tick_seconds * bot.walkRate;
+        bot.walkLastX = walkPos.x;
+        bot.walkLastZ = walkPos.z;
+    }
+
     if (bot.snap && bot.view.alive) {
         auto probe = bot.view.position + bot.view.offset;
         probe.y = bot.view.position.y;
@@ -586,7 +820,9 @@ void update_bot(Bot& bot, const Frame& frame)
         }
     }
     const auto moved = bot.view.position + bot.view.offset - old;
+    const bool wasMoving = bot.moving;
     bot.moving = std::hypot(moved.x, moved.z) > frame.settings.movingThreshold * tick_seconds;
+    bot.view.poseMoving = bot.moving;
     if (bot.tagType >= 0 && !bot.path.airborne && !bot.cross.airborne
         && !bot.replayAir && bot.jumpStart < 0) {
         bot.tagTime += tick_seconds;
@@ -596,8 +832,37 @@ void update_bot(Bot& bot, const Frame& frame)
     }
     const auto& body = bot.actor->body;
     bot.view.armed = bot.magazine >= 0;
-    bot.view.airborne = bot.path.airborne || bot.cross.airborne || bot.replayAir || bot.jumpStart >= 0;
+    bot.view.airborne = airborne;
     bot.view.reloading = bot.reloadTick >= 0;
+    if (body.shape == BodyShape::humanoid) {
+        const double runThreshold = (bot.view.poseRunning ? 3.8 : 4.4) * tick_seconds;
+        bot.view.poseRunning = std::hypot(moved.x, moved.z) >= runThreshold;
+    } else {
+        bot.view.poseRunning = false;
+    }
+    if (body.shape == BodyShape::humanoid && bot.moving) {
+        const double len = std::hypot(moved.x, moved.z);
+        if (len > 0.0) {
+            const double sn = std::sin(bot.view.yaw);
+            const double cs = std::cos(bot.view.yaw);
+            const double fwd = (moved.x * sn + moved.z * cs) / len;
+            const double right = (moved.z * sn - moved.x * cs) / len;
+            const auto comp = [&](std::string_view d) {
+                return d == "forward" ? fwd : d == "back" ? -fwd : d == "right" ? right : -right;
+            };
+            if (!wasMoving || comp(bot.view.moveDir) <= 0.573576436351046) {
+                std::string_view best = "forward";
+                for (std::string_view cand : {"right", "left", "back"}) {
+                    if (comp(cand) > comp(best)) {
+                        best = cand;
+                    }
+                }
+                bot.view.moveDir = best;
+            }
+        }
+    } else {
+        bot.view.moveDir = "forward";
+    }
     if (bot.view.armed) {
         const auto run = frame.weapons.weapon(body.weapon.value_or("vandal")).runSpeed;
         const auto walk = .6 * run;
@@ -607,7 +872,7 @@ void update_bot(Bot& bot, const Frame& frame)
     }
 }
 
-// port: app/site/next/js/CnrSARj_.js (beautified 3300-3343) @f74986c
+// port: app/site/next/js/CnrSARj_.js (1005-1022, 3300-3343) @91eb5be
 void update_facing(Bot& bot, const Frame& frame)
 {
     if (!bot.face) {
@@ -621,7 +886,7 @@ void update_facing(Bot& bot, const Frame& frame)
         return;
     }
     const bool engaged = bot.readyTick >= 0;
-    if (bot.moving && !engaged) {
+    if (bot.moving && !engaged && !bot.hunt) {
         bot.heldYaw = bot.heldYaw.value_or(bot.view.yaw);
     } else {
         bot.heldYaw.reset();
@@ -630,19 +895,40 @@ void update_facing(Bot& bot, const Frame& frame)
     const double diff = goal - bot.view.yaw;
     const double angle = std::atan2(std::sin(diff), std::cos(diff));
     const auto& s = frame.settings;
-    const double rate = engaged ? s.engagedTurnRate : s.idleTurnRate;
-    const double ease = engaged ? s.engagedTurnEase : s.idleTurnEase;
+    const double rate = bot.hunt ? 25.132741228718345 : (engaged ? s.engagedTurnRate : s.idleTurnRate);
+    const double ease = (engaged || bot.hunt) ? s.engagedTurnEase : s.idleTurnEase;
     const double cap = std::min(rate * tick_seconds,
                                 std::abs(angle) * (1 - std::exp(-ease * tick_seconds)));
     const auto position = bot.view.position + bot.view.offset;
     const auto moved = position - bot.lastFacingPosition.value_or(position);
     bot.lastFacingPosition = position;
-    if (std::abs(angle) < s.turnEpsilon || !bot.view.visible
-        || std::hypot(moved.x, moved.z) > s.turnJump) {
+    const bool jumped = std::hypot(moved.x, moved.z) > s.turnJump;
+    if (std::abs(angle) < s.turnEpsilon || !bot.view.visible || jumped) {
         bot.view.yaw = goal;
     } else {
         const double turn = bot.view.yaw + std::copysign(cap, angle);
         bot.view.yaw = std::atan2(std::sin(turn), std::cos(turn));
+    }
+
+    constexpr double pitchMax = 1.0471975511965976; // pi / 3
+    const double dx = frame.eye.x - position.x;
+    const double dz = frame.eye.z - position.z;
+    const double dy = frame.eye.y - (position.y + (1.85 - 0.43 * bot.view.crouch) * bot.view.scale);
+    const double pitchGoal = std::clamp(std::atan2(dy, std::hypot(dx, dz)), -pitchMax, pitchMax);
+    const bool holdPitch = bot.moving && !engaged;
+    const bool snapPitch = !bot.view.visible || jumped;
+    if (!bot.hasPitch || snapPitch) {
+        bot.view.pitch = pitchGoal;
+        bot.hasPitch = true;
+    } else if (!holdPitch) {
+        const double pitchDiff = pitchGoal - bot.view.pitch;
+        if (std::abs(pitchDiff) < s.turnEpsilon) {
+            bot.view.pitch = pitchGoal;
+        } else {
+            const double pitchCap = std::min(rate * tick_seconds,
+                std::abs(pitchDiff) * (1 - std::exp(-ease * tick_seconds)));
+            bot.view.pitch += std::copysign(pitchCap, pitchDiff);
+        }
     }
 }
 

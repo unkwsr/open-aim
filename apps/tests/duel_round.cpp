@@ -17,7 +17,14 @@ using namespace av;
 
 TEST_CASE("Network map catalog includes every Duel draft map")
 {
-    for (const auto id : sim::upstream_map_ids()) {
+    const auto ids = net::duel_map_ids();
+    CHECK(ids.size() >= 11);
+    for (const auto id : {"ascent", "bonsai", "duality", "infinity", "jam", "juliett", "pitt",
+                          "plummet", "port", "rook", "triad"}) {
+        CHECK(net::is_duel_map(id));
+    }
+    CHECK_FALSE(net::is_duel_map("boxyard"));
+    for (const auto id : ids) {
         CAPTURE(id);
         const auto assets = net::map_assets(id);
         REQUIRE(assets);
@@ -1644,7 +1651,7 @@ int check_duel_drafts_cli(std::string_view mapFilter)
     int total = 0;
     int passed = 0;
     int failed = 0;
-    for (const auto id : sim::upstream_map_ids()) {
+    for (const auto id : net::duel_map_ids()) {
         if (!mapFilter.empty() && id != mapFilter) continue;
         const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
         const auto doc = read_json(draftFile);
@@ -1685,7 +1692,7 @@ int fix_duel_drafts_cli(std::string_view mapFilter)
     int fixedCount = 0;
     int unfixedCount = 0;
 
-    for (const auto id : sim::upstream_map_ids()) {
+    for (const auto id : net::duel_map_ids()) {
         if (!mapFilter.empty() && id != mapFilter) continue;
         const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
         nlohmann::ordered_json doc;
@@ -1774,7 +1781,7 @@ TEST_CASE("All 143 draft duel scenes pass C++ spawn validation")
     int total = 0;
     int passed = 0;
     std::vector<std::string> failures;
-    for (const auto id : sim::upstream_map_ids()) {
+    for (const auto id : net::duel_map_ids()) {
         const auto draftFile = root / "data/duels" / (std::string(id) + ".draft.json");
         const auto doc = read_json(draftFile);
         const auto& setups = doc.at("setups");

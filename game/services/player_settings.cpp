@@ -44,6 +44,49 @@ void read_range(const json& doc, const char* key, T& value, T low, T high)
     }
 }
 
+void read_tracer_look(const json& doc, TracerLook& look)
+{
+    read(doc, "enabled", look.enabled);
+    std::string color;
+    read(doc, "color", color);
+    if (valid_tracer_color(color)) look.color = color;
+    for (const auto& range : tracer_ranges) {
+        const auto it = doc.find(range.key);
+        if (it != doc.end() && it->is_number() && std::isfinite(it->get<double>())) {
+            look.*range.value = std::clamp(it->get<double>(), range.min, range.max);
+        }
+    }
+    read_range(doc, "frequency", look.frequency, 1, 10);
+    read(doc, "random", look.random);
+}
+
+void read_angle_aids(const json& doc, AngleAidSettings& aids)
+{
+    read(doc, "killOrder", aids.kill_order);
+    read(doc, "aimLine", aids.height_tick);
+    read(doc, "headLines", aids.wall_lines);
+    read(doc, "nextBotXray", aids.next_bot_xray);
+}
+
+json write_angle_aids(const AngleAidSettings& aids)
+{
+    return {{"killOrder", aids.kill_order}, {"aimLine", aids.height_tick},
+            {"headLines", aids.wall_lines}, {"nextBotXray", aids.next_bot_xray}};
+}
+
+json write_tracer_look(const TracerLook& look, bool shooter)
+{
+    json doc{{"enabled", look.enabled}, {"color", look.color}};
+    for (const auto& range : tracer_ranges) {
+        if (shooter || range.value != &TracerLook::chance) doc[range.key] = look.*range.value;
+    }
+    if (shooter) {
+        doc["frequency"] = look.frequency;
+        doc["random"] = look.random;
+    }
+    return doc;
+}
+
 }
 
 fs::path player_settings_path()
@@ -92,14 +135,51 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "borderless", value.borderless);
     read(doc, "show_network_rtt", value.show_network_rtt);
     read(doc, "show_packet_loss", value.show_packet_loss);
+    std::string graph_mode;
+    read(doc, "shootingErrorGraph", graph_mode);
+    const auto graph = std::ranges::find(shot_graph_mode_names, graph_mode);
+    if (graph != shot_graph_mode_names.end()) {
+        value.shot_graph = static_cast<ShotGraphMode>(graph - shot_graph_mode_names.begin());
+    }
+    if (const auto aids = doc.find("angleAids"); aids != doc.end()) {
+        if (const auto easy = aids->find("easy"); easy != aids->end())
+            read_angle_aids(*easy, value.easy_angle_aids);
+        if (const auto other = aids->find("other"); other != aids->end())
+            read_angle_aids(*other, value.angle_aids);
+    }
     read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
+    read(doc, "scope_zoom_key_only", value.scope_zoom_key_only);
     read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
+    if (const auto it = doc.find("bulletTracers"); it != doc.end() && it->is_object()) {
+        read(*it, "enabled", value.tracers.enabled);
+        std::string mode;
+        read(*it, "mode", mode);
+        value.tracers.custom = mode == "custom";
+        if (const auto player = it->find("player"); player != it->end())
+            read_tracer_look(*player, value.tracers.player);
+        if (const auto enemy = it->find("enemy"); enemy != it->end())
+            read_tracer_look(*enemy, value.tracers.enemy);
+        if (const auto skins = it->find("skins"); skins != it->end()) {
+            for (std::size_t i = 0; i < value.tracers.skins.size(); ++i) {
+                if (const auto skin = skins->find(tracer_skins[i].id); skin != skins->end())
+                    read_tracer_look(*skin, value.tracers.skins[i]);
+            }
+        }
+    }
+    if (const auto it = doc.find("headshotEffect"); it != doc.end() && it->is_string()) {
+        value.headshot_effect = parse_headshot_effect(it->get_ref<const std::string&>());
+    }
     read(doc, "valorant_lighting", value.valorant_lighting);
-    read(doc, "skybox", value.skybox);
+    // port: app/video-settings.js:101-105 @91eb5be; retain old Skybox choices once.
+    if (const auto it = doc.find(sky_background_key); it != doc.end()) {
+        if (it->is_string()) value.skybox = it->get_ref<const std::string&>() != "original";
+    } else {
+        read(doc, "skybox", value.skybox);
+    }
     if (const auto viewmodel = doc.find("viewmodel");
         viewmodel != doc.end() && viewmodel->is_object()) {
         read(*viewmodel, "kayo_arms", value.kayo_arms);
@@ -120,6 +200,76 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
             }
         }
         value.agent_shadows = std::clamp(value.agent_shadows, 0, 1);
+        std::string lamps;
+        read(*video, "map_lamps", lamps);
+        if (lamps == "few") {
+            value.few_map_lamps = true;
+        } else if (lamps == "all") {
+            value.few_map_lamps = false;
+        }
+        std::string textures;
+        read(*video, "map_textures", textures);
+        if (textures == "flat") {
+            value.flat_map_textures = true;
+        } else if (textures == "normal") {
+            value.flat_map_textures = false;
+        }
+        read(*video, "map_culling", value.map_culling);
+        read(*video, "bot_ragdoll", value.bot_ragdoll);
+        read(*video, "sun_shadows", value.sun_shadows);
+        read(*video, "smooth_aim", value.smooth_aim);
+        std::string ui_mode;
+        read(*video, "interface_mode", ui_mode);
+        if (ui_mode == "performance" || ui_mode == "enhanced") {
+            value.interface_mode = parse_interface_mode(ui_mode);
+        }
+        std::string preset;
+        read(*video, "graphics_preset", preset);
+        if (const auto parsed = parse_graphics_preset(preset)) {
+            value.graphics_preset = *parsed;
+        }
+        if (const auto prev = video->find("compat_prev"); prev != video->end() && prev->is_object()) {
+            CompatPrevious cp;
+            read(*prev, "map_culling", cp.map_culling);
+            std::string prev_ui;
+            read(*prev, "interface_mode", prev_ui);
+            if (prev_ui == "performance" || prev_ui == "enhanced") {
+                cp.interface_mode = parse_interface_mode(prev_ui);
+            }
+            read_range(*prev, "anti_aliasing", cp.anti_aliasing, 0, 3);
+            read(*prev, "few_map_lamps", cp.few_map_lamps);
+            value.compat_prev = cp;
+        }
+        double render_scale = value.render_scale;
+        read_range(*video, "render_scale", render_scale, .25, 2.);
+        value.render_scale = valid_render_scale(render_scale) ? render_scale : render_scale_default;
+        std::string counter;
+        read(*video, "performance_counter", counter);
+        if (const auto choice = std::ranges::find(performance_counter_names, counter);
+            choice != performance_counter_names.end()) {
+            value.performance_counter = static_cast<int>(choice - performance_counter_names.begin());
+        }
+        value.performance_counter = std::clamp(value.performance_counter, 0, 2);
+    }
+    // An old Potato save becomes the separate choices once, as upstream
+    // video-settings.js:40-43 migrates aim-potato-v1.
+    bool potato = false;
+    read(doc, "potato", potato);
+    if (!potato) {
+        read(doc, "potatoMode", potato);
+    }
+    if (!potato) {
+        if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
+            read(*video, "potato", potato);
+        }
+    }
+    if (potato) {
+        const auto split = video_split_from_potato(video_split_settings(value));
+        value.few_map_lamps = split.few_map_lamps;
+        value.map_culling = split.map_culling;
+        value.sun_shadows = split.sun_shadows;
+        value.anti_aliasing = 0;
+        value.interface_mode = InterfaceMode::performance;
     }
     read(doc, "favorites", value.favorites);
     if (const auto it = doc.find("crosshair"); it != doc.end() && it->is_object()) {
@@ -142,6 +292,36 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
 void save_player_settings(const fs::path& path, const PlayerSettings& value)
 {
     const auto shadow_mode = static_cast<unsigned>(value.agent_shadows);
+    json tracer_skins_json = json::object();
+    for (std::size_t i = 0; i < value.tracers.skins.size(); ++i)
+        tracer_skins_json[tracer_skins[i].id] = write_tracer_look(value.tracers.skins[i], false);
+    json video_json{
+        {"shadow_cascades", value.shadow_cascades},
+        {"ssao", value.ssao},
+        {"map_vfx", value.map_vfx},
+        {"map_vfx_density", value.map_vfx_density},
+        {"map_lamps", value.few_map_lamps ? "few" : "all"},
+        {"map_textures", value.flat_map_textures ? "flat" : "normal"},
+        {"map_culling", value.map_culling},
+        {"bot_ragdoll", value.bot_ragdoll},
+        {"sun_shadows", value.sun_shadows},
+        {"smooth_aim", value.smooth_aim},
+        {"render_scale", value.render_scale},
+        {"performance_counter", performance_counter_names[
+            static_cast<std::size_t>(std::clamp(value.performance_counter, 0, 2))]},
+        {"interface_mode", interface_mode_name(value.interface_mode)},
+        {"graphics_preset", graphics_preset_name(effective_graphics_preset(value))},
+        {"agent_shadows", shadow_mode < agent_shadow_names.size()
+            ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}
+    };
+    if (value.compat_prev) {
+        video_json["compat_prev"] = {
+            {"map_culling", value.compat_prev->map_culling},
+            {"interface_mode", interface_mode_name(value.compat_prev->interface_mode)},
+            {"anti_aliasing", value.compat_prev->anti_aliasing},
+            {"few_map_lamps", value.compat_prev->few_map_lamps},
+        };
+    }
     const json doc{
         {"sensitivity", value.sensitivity}, {"ads", value.ads}, {"scope", value.scope},
         {"dpi", value.dpi}, {"monitor", value.monitor}, {"cap", value.cap},
@@ -149,20 +329,27 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"maxFpsBackground", value.max_fps_background},
         {"reflex", value.reflex}, {"borderless", value.borderless},
         {"show_network_rtt", value.show_network_rtt}, {"show_packet_loss", value.show_packet_loss},
+        {"shootingErrorGraph", shot_graph_mode_names[static_cast<std::size_t>(value.shot_graph)]},
+        {"angleAids", {{"easy", write_angle_aids(value.easy_angle_aids)},
+                       {"other", write_angle_aids(value.angle_aids)}}},
         {"network_buffering", value.network_buffering},
         {"anti_aliasing", value.anti_aliasing},
         {"anisotropic_filtering", value.anisotropic_filtering},
         {"valorant_lighting", value.valorant_lighting},
-        {"skybox", value.skybox},
+        {std::string(sky_background_key), value.skybox ? "autumn" : "original"},
         {"viewmodel", {{"kayo_arms", value.kayo_arms}}},
-        {"video", {{"shadow_cascades", value.shadow_cascades}, {"ssao", value.ssao},
-                   {"map_vfx", value.map_vfx}, {"map_vfx_density", value.map_vfx_density},
-                   {"agent_shadows", shadow_mode < agent_shadow_names.size()
-                       ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}}},
+        {"video", std::move(video_json)},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
+        {"scope_zoom_key_only", value.scope_zoom_key_only},
         {"crouch_toggle", value.crouch_toggle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
+        {"bulletTracers", {{"enabled", value.tracers.enabled},
+                           {"mode", value.tracers.custom ? "custom" : "original"},
+                           {"player", write_tracer_look(value.tracers.player, true)},
+                           {"enemy", write_tracer_look(value.tracers.enemy, true)},
+                           {"skins", std::move(tracer_skins_json)}}},
+        {"headshotEffect", headshot_effect_name(value.headshot_effect)},
         {"volume", value.volume}, {"rank", value.rank},
         {"announcerVolume", value.announcer_volume},
         {"duelMap", value.duel_map}, {"duelWeapon", value.duel_weapon},

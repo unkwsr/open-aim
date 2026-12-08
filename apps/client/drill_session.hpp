@@ -5,6 +5,8 @@
 #include "av/input/raw_input.hpp"
 #include "av/net/combat_loadout.hpp"
 #include "av/sim/drill_history.hpp"
+#include "av/sim/lobby_data.hpp"
+#include "av/sim/route_planner.hpp"
 #include "combat_report.hpp"
 #include "crosshair.hpp"
 #include "ingame_hud.hpp"
@@ -50,7 +52,8 @@ public:
     };
 
     DrillLoadout(const av::sim::WeaponRules& weapons, const DrillLoadoutRules& rules,
-                 const std::string& start);
+                 const std::string& start, const std::string& secondary_override = {},
+                 const std::string& primary_override = {});
 
     [[nodiscard]] int active() const { return active_; }
     [[nodiscard]] const std::string& active_weapon() const;
@@ -81,6 +84,7 @@ struct DrillTracer {
     std::uint64_t id{};
     av::sim::Vec3 start, end;
     double seconds;
+    std::optional<TracerLook> look;
 };
 
 struct DrillDecal {
@@ -97,6 +101,49 @@ struct DrillHitBurst {
     bool headshot = true;
 };
 
+struct DrillBloodImpact {
+    std::uint64_t id{};
+    av::sim::Vec3 point;
+    std::optional<av::sim::Vec3> direction;
+    av::sim::HitZone zone{av::sim::HitZone::head};
+    double seconds{};
+};
+
+enum class ImpactRoute {
+    blood_headshot,
+    blood_body,
+    blood_leg,
+    headshot_flipbook,
+    native_burst,
+};
+
+// Upstream app/site/next/js/OkAdunfX.js:4681-4703 (valHeadshotRenderer spawn routing).
+[[nodiscard]] inline constexpr ImpactRoute route_impact_effect(
+    HeadshotEffect effect, av::sim::HitZone zone, bool human,
+    bool blood_head_ready = true, bool blood_body_ready = true,
+    bool blood_leg_ready = true, bool flipbook_ready = true) noexcept
+{
+    if (zone == av::sim::HitZone::head) {
+        if (effect == HeadshotEffect::blood && blood_head_ready) {
+            return ImpactRoute::blood_headshot;
+        }
+        if (flipbook_ready) {
+            return ImpactRoute::headshot_flipbook;
+        }
+        return ImpactRoute::native_burst;
+    }
+    if (effect == HeadshotEffect::blood && human) {
+        if (zone == av::sim::HitZone::legs) {
+            if (blood_leg_ready) {
+                return ImpactRoute::blood_leg;
+            }
+        } else if (blood_body_ready) {
+            return ImpactRoute::blood_body;
+        }
+    }
+    return ImpactRoute::native_burst;
+}
+
 // One entry per kill the round recorded, for the bottom center kill banner.
 struct DrillKillEvent {
     double seconds;
@@ -107,30 +154,48 @@ struct DrillKillEvent {
 
 class DrillShotEffects {
 public:
+    DrillShotEffects();
     static constexpr double tracer_lifetime = .10;
     static constexpr double impact_flash_lifetime = .075;
     static constexpr std::size_t max_decals = 64;
 
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
+    void set_headshot_effect(HeadshotEffect effect) { headshot_effect_ = effect; }
+    void set_tracer_settings(const TracerSettings&);
+    [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds,
-             bool predicted = false);
-    void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction);
-    void add_remote(const av::sim::PelletResult&, double seconds);
+             bool predicted = false, std::span<const av::sim::DrillBot> bots = {},
+             std::string_view weapon = {}, std::string_view skin = {});
+    void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction,
+                           bool enemy = true);
+    void add_remote(const av::sim::PelletResult&, double seconds, std::uint32_t shooter = 0);
     void confirm_hit(av::sim::Vec3 point, bool headshot, double seconds);
+    void confirm_hit(av::sim::Vec3 point, av::sim::HitZone zone,
+                     std::optional<av::sim::Vec3> direction, bool human, double seconds);
     void damage_from(av::sim::Vec3 origin, double seconds);
     [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
     [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return bursts_; }
+    [[nodiscard]] std::span<const DrillBloodImpact> blood_impacts() const { return blood_impacts_; }
+    [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
 private:
+    bool tracer_selected(bool enemy, std::string key, std::optional<std::uint32_t> seed = {});
+    void add_tracer(DrillTracer);
+    TracerSettings tracer_settings_;
+    std::unordered_map<std::string, std::uint32_t> tracer_counts_;
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
+    std::vector<DrillBloodImpact> blood_impacts_;
     std::uint64_t next_tracer_id_{1};
+    std::uint64_t next_blood_impact_id_{1};
+    std::uint64_t clear_epoch_{};
+    HeadshotEffect headshot_effect_{HeadshotEffect::flash};
     std::mt19937 burst_random_{1};
     unsigned burst_variants_{1}, max_bursts_{24};
     double burst_life_{.18};
@@ -159,12 +224,29 @@ struct SessionPresentation {
     std::uint32_t killer_id{};
 };
 
+struct DrillLaunchOptions {
+    std::string start_weapon;
+    std::string secondary_weapon;
+    std::string primary_weapon;
+    std::optional<std::string> rank_id;
+    std::optional<av::sim::DrillTweaks> tweaks;
+    std::optional<av::sim::AimRushPick> aim_rush;
+};
+
 class DrillSession {
 public:
     DrillSession(const std::filesystem::path& root, const Drill& drill, int rank,
-                 std::string agent = "jett", std::string movement_ruleset = "valorant");
+                 std::string agent = "jett", std::string movement_ruleset = "valorant",
+                 DrillLaunchOptions launch = {});
+    DrillSession(const std::filesystem::path& root, av::sim::DrillFile drill, int rank,
+                 av::sim::CollisionWorld collision, av::sim::ProjectileWorld projectiles,
+                 av::sim::ProjectileWorld ground, std::string agent = "jett",
+                 std::string movement_ruleset = "valorant",
+                 DrillLaunchOptions launch = {});
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
+    void set_headshot_effect(HeadshotEffect effect) { shot_effects_.set_headshot_effect(effect); }
+    void set_tracer_skins(std::array<std::string, 3> skins) { tracer_skins_ = std::move(skins); }
     void advance(double elapsed, DrillAudio* audio);
     void resume();
     [[nodiscard]] double alpha() const;
@@ -181,6 +263,29 @@ public:
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
+    void advance_angle_aids(const PlayerSettings&, bool running = false);
+    void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);
+    [[nodiscard]] const AngleAidSettings& angle_aids() const noexcept { return angle_aids_; }
+    // port: app/site/next/js/OkAdunfX.js:948 (next-bot-xray-v1) @91eb5be
+    [[nodiscard]] std::optional<std::uint32_t> next_bot_xray_id(
+        const BotOrderHud& order) const noexcept
+    {
+        if (!angle_aids_.next_bot_xray || result().complete || result().playerDied) {
+            return std::nullopt;
+        }
+        return order.next_id;
+    }
+    [[nodiscard]] av::sim::RouteSession* route_session() noexcept
+    {
+        return route_session_ ? &*route_session_ : nullptr;
+    }
+    [[nodiscard]] const av::sim::RouteSession* route_session() const noexcept
+    {
+        return route_session_ ? &*route_session_ : nullptr;
+    }
+    [[nodiscard]] const av::sim::CollisionWorld& collision() const noexcept { return collision_; }
+    [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines();
+    [[nodiscard]] bool used_unranked_aids() const { return used_unranked_aids_; }
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
     [[nodiscard]] const av::sim::DrillBodies& bodies() const { return bodies_; }
     [[nodiscard]] std::span<const av::sim::DrillBot> bots() const { return round_.bots(); }
@@ -219,6 +324,17 @@ public:
     [[nodiscard]] int magazine() const { return round_.weapon_state().magazine; }
 
 private:
+    struct InitState;
+    static InitState make_client_init_state(
+        const std::filesystem::path& root, const Drill& drill,
+        const std::string& movement_ruleset, const DrillLaunchOptions& launch);
+    static InitState make_synthetic_init_state(
+        const std::filesystem::path& root, av::sim::DrillFile drill,
+        av::sim::CollisionWorld collision, av::sim::ProjectileWorld projectiles,
+        av::sim::ProjectileWorld ground, const std::string& movement_ruleset,
+        const DrillLaunchOptions& launch);
+    DrillSession(InitState, const std::filesystem::path& root, int rank,
+                 std::string agent, const DrillLaunchOptions& launch);
     std::filesystem::path rules_;
     av::sim::DrillFile drill_;
     av::sim::DrillBodies bodies_;
@@ -228,6 +344,15 @@ private:
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
+    AngleAidSettings active_angle_aids(const PlayerSettings&) const;
+    bool advance_route_session(bool running);
+    AngleAidSettings angle_aids_;
+    bool used_unranked_aids_{};
+    std::optional<av::sim::RouteSession> route_session_;
+    bool route_session_attempted_{};
+    std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines_;
+    std::array<double, 3> wall_lines_view_{};
+    void write_minimap_markers(std::vector<MinimapMarker>& markers, bool with_order) const;
     std::string agent_;
     av::sim::DrillRound round_;
     DrillLoadout loadout_;
@@ -236,6 +361,7 @@ private:
     std::optional<double> inspect_start_;
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
+    std::array<std::string, 3> tracer_skins_;
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
     CombatReport combat_report_;
     std::uint32_t killer_id_{};
@@ -252,7 +378,8 @@ private:
     av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
-    bool jump_{}, reload_{}, alternate_{}, click_{}, release_fire_{}, ads_held_{};
+    bool jump_{}, reload_{}, alternate_{}, inspect_{}, click_{}, release_fire_{}, ads_held_{}, zoom2_held_{};
+    double scope_opened_at_{-1e9};
     bool crouch_last_pressed_{}, crouch_toggled_{};
     std::array<bool, 5> ability_edge_{}; // C, Q, E, X, weapon select.
     std::uint64_t previous_shots_{};

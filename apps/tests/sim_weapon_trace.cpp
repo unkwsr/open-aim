@@ -1,4 +1,5 @@
 #include "av/core/json.hpp"
+#include "av/sim/drill_body.hpp"
 #include "av/sim/hitscan.hpp"
 
 #include <algorithm>
@@ -44,23 +45,49 @@ std::string_view zone_name(HitZone zone)
     throw std::runtime_error("Unknown hit zone");
 }
 
-// Stationary pose for the actor in tools/trace/scenarios.mjs 42-66.
-// port: app/site/next/js/BiMsX6Xn.js (beautified 7451-7466, 8107-8174, 8221-8265) @f74986c
-std::array<HitShape, 3> standing_head(Vec3 anchor)
+DrillBodies::Pose trace_bot_pose(const json& bot)
 {
-    const glm::dquat rotation{0.0315714031457901, 0.0036685827653855085,
-                              0.07682441920042038, -0.9965379238128662};
-    return {{
-        {HitShapeKind::capsule, HitZone::head,
-         anchor + Vec3{0.00839997362345457, 1.8706998825073242, 0.01709999516606331},
-         rotation, 0.1147, 0.03},
-        {HitShapeKind::capsule, HitZone::head,
-         anchor + Vec3{0.007299973163753748, 1.8970999717712402, -0.023600004613399506},
-         rotation, 0.1122, 0.025},
-        {HitShapeKind::sphere, HitZone::head,
-         anchor + Vec3{0.0059999730437994, 1.9120999574661255, 0.0038999971002340317},
-         {}, 0.12},
-    }};
+    DrillBodies::Pose pose;
+    pose.position = vec(bot.at("position"));
+    if (bot.contains("offset")) {
+        pose.position += vec(bot.at("offset"));
+    }
+    if (bot.contains("facingYaw")) {
+        pose.yaw = bot.at("facingYaw").get<double>();
+    } else if (bot.contains("yaw")) {
+        pose.yaw = bot.at("yaw").get<double>();
+    }
+    pose.scale = bot.value("scale", 1.0);
+    pose.pitch = bot.value("facingPitch", 0.0);
+    pose.moving = bot.value("moving", false);
+    pose.running = bot.value("running", false);
+    if (bot.contains("moveDir") && bot.at("moveDir").is_string()) {
+        const auto dir = bot.at("moveDir").get<std::string>();
+        if (dir == "backward") pose.moveDir = "backward";
+        else if (dir == "left") pose.moveDir = "left";
+        else if (dir == "right") pose.moveDir = "right";
+        else pose.moveDir = "forward";
+    }
+    if (bot.contains("behavior") && bot.at("behavior").is_object()) {
+        const auto& behavior = bot.at("behavior");
+        if (behavior.contains("studioCrouch") && behavior.at("studioCrouch").is_object()) {
+            pose.crouch = behavior.at("studioCrouch").value("amount", 0.0);
+        }
+        if (behavior.contains("walkPose") && behavior.at("walkPose").is_object()) {
+            const auto& walk = behavior.at("walkPose");
+            pose.walkTime = walk.value("time", 0.0);
+            if (walk.contains("vx") && walk.contains("vz")) {
+                pose.velocity = {walk.at("vx").get<double>(), 0.0, walk.at("vz").get<double>()};
+                pose.hasVelocity = true;
+            }
+        }
+        if (behavior.contains("airAnim") && behavior.at("airAnim").is_object()) {
+            const auto& air = behavior.at("airAnim");
+            pose.airPhase = air.value("phase", 0);
+            pose.airTime = air.value("t", 0.0);
+        }
+    }
+    return pose;
 }
 
 struct ShotComparison {
@@ -137,6 +164,7 @@ int replay_weapon_trace(const fs::path& tape)
     const auto data = fs::path(AV_TEST_SOURCE_ROOT) / "data/rulesets";
     const auto rules = WeaponRules::load(data / "upstream-weapons.json", data / "upstream.json");
     const auto movement = MovementRules::load(data / "upstream.json");
+    const auto bodies = DrillBodies::load(data / "upstream-drills.json");
     const auto& weapon = rules.weapon(name.substr(std::string_view("shot-").size()));
 
     // The traces retain only the arena's ground plane, 40 x 45 m at y = 0.
@@ -146,8 +174,11 @@ int replay_weapon_trace(const fs::path& tape)
     const std::array geometry{ProjectileTriangle{floor[0], ShotSurface::impenetrable},
                               ProjectileTriangle{floor[1], ShotSurface::impenetrable}};
     const ProjectileWorld projectileWorld(geometry);
-    const auto shapes = standing_head({0, 0, -8});
-    const std::array actors{ShotTarget{1, shapes}};
+    ActorBody actorBody;
+    actorBody.shape = BodyShape::humanoid;
+    actorBody.headSize = 1;
+    actorBody.weapon = "vandal";
+    DrillBodies::Shapes targetShapes;
     PlayerState player;
     auto state = equip_weapon(weapon);
     ShotRandom random(traceSeed);
@@ -189,6 +220,12 @@ int replay_weapon_trace(const fs::path& tape)
         const auto& expected = row.at("shots");
         comparison.compare("shotCount", expected.size(), shot.has_value() ? 1 : 0);
         if (shot && !expected.empty()) {
+            DrillBodies::Pose targetPose{{0, 0, -8}};
+            if (row.contains("bots") && row.at("bots").is_array() && !row.at("bots").empty()) {
+                targetPose = trace_bot_pose(row.at("bots").at(0));
+            }
+            const auto placed = bodies.place(actorBody, targetPose, targetShapes);
+            const std::array actors{ShotTarget{1, placed}};
             compare_shot(comparison, expected.front(), *shot,
                          resolve_weapon_shot(projectileWorld, rules, weapon, *shot, actors));
             ++shots;

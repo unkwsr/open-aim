@@ -33,6 +33,7 @@ add_library(av_core STATIC
     engine/core/src/assert.cpp
     engine/core/src/clock.cpp
     engine/core/src/file_layers.cpp
+    engine/core/src/glb.cpp
     engine/core/src/json.cpp
     engine/core/src/log.cpp
     engine/core/src/rng.cpp
@@ -40,7 +41,11 @@ add_library(av_core STATIC
 target_include_directories(av_core PUBLIC engine/core/include)
 target_link_libraries(av_core PUBLIC glm::glm nlohmann_json::nlohmann_json simdjson::simdjson)
 aimval_module(sim engine/sim av_core)
-target_sources(av_sim PRIVATE engine/sim/src/collision.cpp engine/sim/src/map_collision.cpp)
+target_sources(av_sim PRIVATE
+    engine/sim/src/collision.cpp
+    engine/sim/src/map_collision.cpp
+    engine/sim/src/route_planner.cpp
+)
 target_sources(av_sim PRIVATE engine/sim/src/movement.cpp engine/sim/src/movement_rules.cpp)
 target_sources(av_sim PRIVATE
     engine/sim/src/weapons.cpp engine/sim/src/weapon_rules.cpp engine/sim/src/weapon_spray.cpp)
@@ -54,6 +59,9 @@ target_sources(av_sim PRIVATE
     engine/sim/src/drill_flash.cpp
     engine/sim/src/drill_ground.cpp
     engine/sim/src/drill_history.cpp
+    engine/sim/src/drill_hunter.cpp
+    engine/sim/src/lobby_data.cpp
+    engine/sim/src/playlist.cpp
     engine/sim/src/drill_rank.cpp
     engine/sim/src/drill_round.cpp
     engine/sim/src/drill_shuffle.cpp
@@ -163,6 +171,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/viewmodel/rig.cpp
         engine/render/viewmodel/fpgraph.cpp
         engine/render/viewmodel/procedural.cpp
+        engine/render/viewmodel/naru_kami_fx.cpp
         engine/render/viewmodel/viewmodel.cpp
         engine/render/vfx/descriptor.cpp
         engine/render/vfx/system.cpp

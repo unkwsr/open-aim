@@ -1,7 +1,11 @@
 #include "av/sim/collision.hpp"
+#include "av/sim/studio.hpp"
 #include "collision_math.hpp"
 
+#include <glm/vec2.hpp>
+
 #include <limits>
+#include <memory>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
@@ -137,6 +141,117 @@ std::size_t CollisionWorld::triangle_count() const
     return blocks_.triangles.size() + terrain_.triangles.size();
 }
 
+// Port: app/studio/map-data.js:54-70, 90-104, 396-439, 518-548, 574-576 @91eb5be.
+StudioLevels CollisionWorld::studio_levels(std::vector<Triangle> walls,
+    std::vector<Triangle> solids, std::vector<Triangle> volumes, std::vector<Triangle> nav)
+{
+    constexpr double navLift = 0.07;
+    const auto isFloor = [](const Triangle& tri) {
+        const Vec3 face = cross(Vec3(tri[1]) - Vec3(tri[0]), Vec3(tri[2]) - Vec3(tri[0]));
+        return face.y > 0.55 * std::sqrt(square_length(face));
+    };
+    const auto tooLarge = [](const Triangle& t) {
+        const auto cells = [](float a, float b, float c) {
+            return std::floor(std::max({a, b, c}) / 2.0)
+                - std::floor(std::min({a, b, c}) / 2.0) + 1.0;
+        };
+        return cells(t[0].x, t[1].x, t[2].x) * cells(t[0].z, t[1].z, t[2].z) > 4000;
+    };
+    const auto surfaces = [isFloor](const Tree& tree, double x, double z) {
+        std::vector<std::pair<double, bool>> hits;
+        tree.traverse([&](const Bounds& b) {
+            return b.min.x <= x && x <= b.max.x && b.min.z <= z && z <= b.max.z;
+        }, [&](const Triangle& tri) {
+            const Vec3 a(tri[0]), b(tri[1]), c(tri[2]);
+            const Vec3 normal = cross(b - a, c - a);
+            if (std::abs(normal.y) >= 1e-9) {
+                const Vec3 fromC{x - c.x, 0, z - c.z};
+                const double u = cross(fromC, b - c).y / normal.y;
+                const double v = cross(a - c, fromC).y / normal.y;
+                const double w = 1 - u - v;
+                if (std::min({u, v, w}) >= -1e-6) {
+                    hits.emplace_back(u * a.y + v * b.y + w * c.y, isFloor(tri));
+                }
+            }
+            return false;
+        });
+        std::ranges::sort(hits);
+        return hits;
+    };
+
+    std::erase_if(nav, tooLarge);
+    auto navTree = std::make_shared<Tree>(std::move(nav));
+    static constexpr std::array nearRing{
+        glm::dvec2{0, 0}, glm::dvec2{1.5, 0}, glm::dvec2{-1.5, 0},
+        glm::dvec2{0, 1.5}, glm::dvec2{0, -1.5}, glm::dvec2{3, 0}, glm::dvec2{-3, 0},
+        glm::dvec2{0, 3}, glm::dvec2{0, -3}, glm::dvec2{2.1, 2.1},
+        glm::dvec2{-2.1, 2.1}, glm::dvec2{2.1, -2.1}, glm::dvec2{-2.1, -2.1}};
+    for (auto& t : volumes) {
+        if (isFloor(t)) {
+            const Vec3 a(t[0]), b(t[1]), c(t[2]), center = (a + b + c) / 3.0;
+            const double highest = std::max({a.y, b.y, c.y});
+            const double span = std::max({std::abs(a.x - b.x), std::abs(a.x - c.x),
+                                          std::abs(a.z - b.z), std::abs(a.z - c.z)});
+            const bool nearNav = span < 60 && std::ranges::any_of(nearRing, [&](const auto& off) {
+                return std::ranges::any_of(surfaces(*navTree, center.x + off.x, center.z + off.y),
+                    [&](const auto& hit) {
+                        const double diff = highest - (hit.first - navLift);
+                        return diff > -0.5 && diff <= 6.0;
+                    });
+            });
+            if (!nearNav) {
+                // Still a ceiling for the headroom test.
+                std::swap(t[1], t[2]);
+            }
+        }
+        solids.push_back(t);
+    }
+    std::erase_if(solids, tooLarge);
+    std::erase_if(walls, [&](const Triangle& tri) { return isFloor(tri) || tooLarge(tri); });
+    auto solidTree = std::make_shared<Tree>(std::move(solids));
+    auto wallTree = std::make_shared<Tree>(std::move(walls));
+    return {
+        [surfaces, navTree, solidTree](double x, double z) {
+            std::vector<double> levels;
+            for (const auto& [y, floor] : surfaces(*navTree, x, z)) {
+                levels.push_back(y - navLift);
+            }
+            const auto hits = surfaces(*solidTree, x, z);
+            for (const auto& [y, floor] : hits) {
+                if (!floor) {
+                    continue;
+                }
+                const auto above = std::ranges::upper_bound(hits, y + 0.05, {},
+                    &std::pair<double, bool>::first);
+                if (above == hits.end() || above->first - y >= 1.9) {
+                    levels.push_back(y);
+                }
+            }
+            std::ranges::sort(levels);
+            std::vector<double> merged;
+            for (const double y : levels) {
+                const double rounded = std::floor(y * 100 + 0.5) / 100;
+                if (merged.empty() || rounded - merged.back() > 0.4) {
+                    merged.push_back(rounded);
+                } else {
+                    merged.back() = rounded;
+                }
+            }
+            return merged;
+        },
+        [wallTree](double ax, double ay, double az, double bx, double by, double bz) {
+            const Vec3 a{ax, ay, az}, b{bx, by, bz};
+            return wallTree->traverse([&](const Bounds& bound) {
+                return bound.min.x <= std::max(ax, bx) && bound.max.x >= std::min(ax, bx)
+                    && bound.min.y <= std::max(ay, by) && bound.max.y >= std::min(ay, by)
+                    && bound.min.z <= std::max(az, bz) && bound.max.z >= std::min(az, bz);
+            }, [&](const Triangle& tri) {
+                const double t = collision_math::ray_triangle(a, b - a, tri, 1e-12);
+                return t >= 0 && t <= 1;
+            });
+        }};
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 4306-4481) @f74986c
 bool CollisionWorld::query_capsule(Vec3 center, double radius, double halfSegment,
                                     Contacts* contacts, std::size_t& count) const
@@ -201,6 +316,108 @@ double CollisionWorld::floor_hit(Vec3 origin, double reach, double minNormal) co
     blocks_.traverse(overlaps, visit);
     terrain_.traverse(overlaps, visit);
     return reach;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js:48 (Al / ls raycast) @91eb5be
+std::optional<double> CollisionWorld::ray_hit(Vec3 origin, Vec3 direction, double maxDistance,
+                                              double minAbsNy) const
+{
+    const bool vertical = direction.x == 0.0 && direction.z == 0.0;
+    double bestT = maxDistance;
+    bool hit = false;
+    const auto overlaps = [&](const Bounds& b) {
+        if (vertical) {
+            if (!(b.min.x < origin.x && origin.x < b.max.x
+                  && b.min.z < origin.z && origin.z < b.max.z)) {
+                return false;
+            }
+            if (direction.y == 0.0) {
+                return false;
+            }
+            const double invY = 1.0 / direction.y;
+            const double g0 = (b.min.y - origin.y) * invY;
+            const double g1 = (b.max.y - origin.y) * invY;
+            const double enter = std::min(g0, g1);
+            const double exit = std::max(g0, g1);
+            return exit >= std::max(enter, 0.0) && enter < bestT;
+        }
+        double enter = 0.0;
+        double exit = bestT;
+        for (int axis = 0; axis < 3; ++axis) {
+            if (direction[axis] == 0.0) {
+                if (origin[axis] < b.min[axis] || origin[axis] > b.max[axis]) {
+                    return false;
+                }
+                continue;
+            }
+            const double inv = 1.0 / direction[axis];
+            const double t0 = (b.min[axis] - origin[axis]) * inv;
+            const double t1 = (b.max[axis] - origin[axis]) * inv;
+            enter = std::max(enter, std::min(t0, t1));
+            exit = std::min(exit, std::max(t0, t1));
+            if (exit < enter) {
+                return false;
+            }
+        }
+        return exit >= std::max(enter, 0.0) && enter < bestT;
+    };
+    const auto visit = [&](const Triangle& tri) {
+        const double t = collision_math::ray_triangle(origin, direction, tri, 1e-12);
+        if (t <= 1e-7 || t >= bestT) {
+            return false;
+        }
+        if (minAbsNy > -std::numeric_limits<double>::infinity()) {
+            const Vec3 a(tri[0]);
+            const Vec3 face = cross(Vec3(tri[1]) - a, Vec3(tri[2]) - a);
+            const double length = std::sqrt(square_length(face));
+            if (length < 1e-18 || std::abs(face.y) / length < minAbsNy) {
+                return false;
+            }
+        }
+        bestT = t;
+        hit = true;
+        return false;
+    };
+    blocks_.traverse(overlaps, visit);
+    terrain_.traverse(overlaps, visit);
+    return hit ? std::optional(bestT) : std::nullopt;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js:48 (Al early-out wall check) @91eb5be
+bool CollisionWorld::ray_blocked(Vec3 origin, Vec3 direction, double maxDistance) const
+{
+    const auto overlaps = [&](const Bounds& b) {
+        double enter = 0.0;
+        double exit = maxDistance;
+        for (int axis = 0; axis < 3; ++axis) {
+            if (direction[axis] == 0.0) {
+                if (origin[axis] < b.min[axis] || origin[axis] > b.max[axis]) {
+                    return false;
+                }
+                continue;
+            }
+            const double inv = 1.0 / direction[axis];
+            const double t0 = (b.min[axis] - origin[axis]) * inv;
+            const double t1 = (b.max[axis] - origin[axis]) * inv;
+            enter = std::max(enter, std::min(t0, t1));
+            exit = std::min(exit, std::max(t0, t1));
+            if (exit < enter) {
+                return false;
+            }
+        }
+        return exit >= std::max(enter, 0.0) && enter < maxDistance;
+    };
+    const auto visit = [&](const Triangle& tri) {
+        const double t = collision_math::ray_triangle(origin, direction, tri, 1e-12);
+        return t > 1e-7 && t < maxDistance;
+    };
+    return blocks_.traverse(overlaps, visit) || terrain_.traverse(overlaps, visit);
+}
+
+bool CollisionWorld::overlaps_capsule(Vec3 center, double radius, double halfSegment) const
+{
+    std::size_t unused = 0;
+    return query_capsule(center, radius, halfSegment, nullptr, unused);
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 4523-4569) @f74986c

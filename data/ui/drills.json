@@ -5,7 +5,13 @@
     "name": "Easy-Abyss - A Main, pre-aim",
     "map": "infinity",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 45532,
+    "sort": 0,
+    "description": "Route through A Main onto site. Some bots spawn at random.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "bcc026278b45c206",
@@ -13,7 +19,13 @@
     "name": "Hard-Abyss - A Main, pre-aim",
     "map": "infinity",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 618830,
+    "sort": 0,
+    "description": "Some bots spawn at random, one on the upper-floor corner. Bots shoot fast.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "becafa3cd2560b03",
@@ -21,7 +33,13 @@
     "name": "Hard-Abyss - B Main cliff route, pre-aim",
     "map": "infinity",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 373362,
+    "sort": 0,
+    "description": "Check corners. Bots shoot well.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "10d043eea1794c53",
@@ -29,7 +47,13 @@
     "name": "Easy-Abyss - B Main to site, pre-aim",
     "map": "infinity",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 26916,
+    "sort": 0,
+    "description": "Route onto the site. Check the corners.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "c0002648f8a2d1e4",
@@ -37,7 +61,13 @@
     "name": "Easy-Abyss - Mid to B, pre-aim",
     "map": "infinity",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 21834,
+    "sort": 0,
+    "description": "Some spots are random. Route through Mid to B.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "5e7181a5a97d2a8e",
@@ -45,7 +75,13 @@
     "name": "Hard-Abyss - Mid to B, pre-aim",
     "map": "infinity",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 227263,
+    "sort": 0,
+    "description": "Bot spots change every round, off-angles included. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "8bc169307d5a99cd",
@@ -53,7 +89,13 @@
     "name": "Easy-Ascent - A Main attack, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 146683,
+    "sort": 0,
+    "description": "Same spots as the Hard version. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "87a361b2c17e0042",
@@ -61,15 +103,13 @@
     "name": "Hard-Ascent - A Main attack, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "1b597bb63a48bf26",
-    "file": "ascent-a-retake-pre-aim-easy.json",
-    "name": "Easy-Ascent - A retake, pre-aim",
-    "map": "ascent",
-    "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 962831,
+    "sort": 0,
+    "description": "60 seconds. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "1a1342d870923895",
@@ -77,7 +117,13 @@
     "name": "Hard-Ascent - B Main attack",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 641597,
+    "sort": 0,
+    "description": "150 health, 30 seconds. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 30,
+    "trackNoFire": false
   },
   {
     "id": "e61b0a6469c91bd9",
@@ -85,7 +131,13 @@
     "name": "Easy-Ascent - B Main attack, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 120085,
+    "sort": 0,
+    "description": "Same spots as the Hard version. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "391210d7bf192c0b",
@@ -93,7 +145,13 @@
     "name": "Hard-Ascent - B Main attack, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 684014,
+    "sort": 0,
+    "description": "60 seconds. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "49c858ec2fa5ae29",
@@ -101,7 +159,13 @@
     "name": "Easy-Ascent - B retake from CT, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 27333,
+    "sort": 0,
+    "description": "15 bots at random spots, including two off-angles you can't pre-aim. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "19c5ea522465b282",
@@ -109,7 +173,13 @@
     "name": "Hard-Ascent - B retake from CT, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 330133,
+    "sort": 0,
+    "description": "15 bots at random spots. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "54145a349a983de4",
@@ -117,7 +187,13 @@
     "name": "Easy-Ascent - B retake from Mid, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 74414,
+    "sort": 0,
+    "description": "Retake B site through Mid. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "c935a7a37b985842",
@@ -125,7 +201,13 @@
     "name": "Hard-Ascent - B retake from Mid, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 1266036,
+    "sort": 0,
+    "description": "18 bots at random spots. Bots shoot faster. Watch crossfires and corners.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "d5a8557a5d9537e3",
@@ -133,7 +215,13 @@
     "name": "Hard-Ascent - Dock hold vs. flashes",
     "map": "ascent",
     "type": "flash",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 86551,
+    "sort": 0,
+    "description": "Hold the dock angles while bots flash and swing. Catch as many of them as you can through the flashes.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "b840a9b06efea122",
@@ -141,7 +229,13 @@
     "name": "Easy-Ascent - Mid to A Short, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 305983,
+    "sort": 0,
+    "description": "Route from Mid up to A Short. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "24b56fc3bc3b6f89",
@@ -149,7 +243,13 @@
     "name": "Hard-Ascent - Mid to A Short, pre-aim",
     "map": "ascent",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 1946435,
+    "sort": 0,
+    "description": "Bots shoot back, and you have limited health.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "9da50a5d6e9f75a6",
@@ -157,7 +257,13 @@
     "name": "Easy-Bind - A attack through A Short",
     "map": "duality",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 352,
+    "sort": 0,
+    "description": "Attack from A Short to the A site entrance. Check the box by the Showers entrance. There are 15 bots at randomized positions.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "a5f55fd4b78ff0f1",
@@ -165,7 +271,13 @@
     "name": "Hard-Bind - A attack through A Short",
     "map": "duality",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 2521,
+    "sort": 0,
+    "description": "15 bots spawn at randomized positions. Advance to A site without entering Lamps.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "34bc05fc77508a79",
@@ -173,7 +285,13 @@
     "name": "Easy-Bind - A attack through Showers",
     "map": "duality",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 360,
+    "sort": 0,
+    "description": "Go through Showers to the A site entrance. There are 17 bots at randomized positions.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "0663496eae588ad2",
@@ -181,7 +299,13 @@
     "name": "Hard-Bind - A attack through Showers",
     "map": "duality",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 4443,
+    "sort": 0,
+    "description": "17 bots spawn at randomized positions and fire back.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "901ae2e9901e0828",
@@ -189,7 +313,13 @@
     "name": "Easy-Corrode - A Main attack, pre-aim",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 8156,
+    "sort": 0,
+    "description": "Enter the corner from A Main, without going through A Short. Always spawns 15 bots at random positions.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "7cdde140321c07dd",
@@ -197,7 +327,13 @@
     "name": "Hard-Corrode - A Main attack, pre-aim",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 92923,
+    "sort": 0,
+    "description": "Follow the route around the A corner. Watch the crossfire from A Short and the corner. Always spawns 15 bots.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "4813a4333b9e69c9",
@@ -205,7 +341,13 @@
     "name": "Easy-Corrode - A split through Mid, pre-aim",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 4928,
+    "sort": 0,
+    "description": "A total of 20 bots spawn at random positions.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "9a8227e19409af93",
@@ -213,7 +355,13 @@
     "name": "Hard-Corrode - A split through Mid, pre-aim",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 86789,
+    "sort": 0,
+    "description": "A total of 20 bots spawn at random positions and shoot quickly. Check the corners.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "1a8c351fd8b269c7",
@@ -221,7 +369,13 @@
     "name": "Easy-Corrode - B attack from Mid",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 385,
+    "sort": 0,
+    "description": "19 bots at randomized positions to help you learn the route.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "f9b26b6cc3b9ac7b",
@@ -229,7 +383,13 @@
     "name": "Hard-Corrode - B attack from Mid",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 5449,
+    "sort": 0,
+    "description": "19 bots fire back quickly. Check corners and crossfires on the route from Mid through B Short to the B site entrance.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "0e62efa6521a28b5",
@@ -237,7 +397,13 @@
     "name": "Easy-Corrode - B Main attack, pre-aim",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 11752,
+    "sort": 0,
+    "description": "Sixteen bots spawn at random positions. Pre-aim points are closely spaced; check the high ground.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "74984ecaccc098f7",
@@ -245,287 +411,13 @@
     "name": "Hard-Corrode - B Main attack, pre-aim",
     "map": "rook",
     "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "a3739c3c564e4f59",
-    "file": "creator-ascent-drill-miss-and-its-gone.json",
-    "name": "Ascent drill miss and its gone",
-    "map": "ascent",
-    "type": "aim",
-    "weapon": "operator"
-  },
-  {
-    "id": "d91e59534def4218",
-    "file": "creator-ascent-drill.json",
-    "name": "Ascent drill",
-    "map": "ascent",
-    "type": "moment",
-    "weapon": "vandal"
-  },
-  {
-    "id": "9cf512171468e50f",
-    "file": "creator-ascent-mid-hold-snipers.json",
-    "name": "Ascent MID HOLD SNIPERS",
-    "map": "ascent",
-    "type": "hold",
-    "weapon": "operator"
-  },
-  {
-    "id": "36ecb7f9d49f052a",
-    "file": "creator-bind-drill-b-pre-aim.json",
-    "name": "Bind drill b pre aim",
-    "map": "duality",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "13db4b071c80c7c7",
-    "file": "creator-bind-drill-mid-to-b.json",
-    "name": "Bind drill MID TO B",
-    "map": "duality",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "7495fd101ae3bdf1",
-    "file": "creator-haven-a-long-hold.json",
-    "name": "Haven A long HOLD",
-    "map": "triad",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "a0eabce7d9360791",
-    "file": "creator-haven-c-holding-immortal-op.json",
-    "name": "Haven C HOLDING IMMORTAL OP",
-    "map": "triad",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "4197c50212e874f1",
-    "file": "creator-haven-mid-window-peekers.json",
-    "name": "Haven mid window peekers",
-    "map": "triad",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "fe3d754fd25c37d1",
-    "file": "creator-icebox-drill-a-pre-aim.json",
-    "name": "Icebox drill A PRE AIM",
-    "map": "port",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "a2e2559855580291",
-    "file": "creator-icebox-drill-b-pre-aim-2.json",
-    "name": "Icebox drill B PRE AIM 2",
-    "map": "port",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "f759aee0c2371d94",
-    "file": "creator-icebox-drill-b-pre-aim.json",
-    "name": "Icebox drill B PRE AIM",
-    "map": "port",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "fe8b1eeba462f3bd",
-    "file": "creator-icebox-hold-site.json",
-    "name": "Icebox HOLD SITE",
-    "map": "port",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "89d81a46dc1e4352",
-    "file": "creator-icebox-mid-to-a.json",
-    "name": "Icebox mid to a",
-    "map": "port",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "b52ce9f67b57be86",
-    "file": "creator-lotus-c-hold-long-againt-op.json",
-    "name": "Lotus C HOLD LONG AGAINT OP",
-    "map": "jam",
-    "type": "hold",
-    "weapon": "operator"
-  },
-  {
-    "id": "4d3463ed551be971",
-    "file": "creator-pearl-drill-a.json",
-    "name": "Pearl drill A",
-    "map": "pitt",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "47ef9984f3c96e96",
-    "file": "creator-pearl-drill-b.json",
-    "name": "Pearl drill B",
-    "map": "pitt",
-    "type": "aim",
-    "weapon": "phantom"
-  },
-  {
-    "id": "891be5d04b309a89",
-    "file": "creator-pearl-drill-mid-to-a.json",
-    "name": "Pearl drill mid to a",
-    "map": "pitt",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "376ddd3c727bef50",
-    "file": "creator-pearl-drill-mid-to-b.json",
-    "name": "Pearl drill MID TO B",
-    "map": "pitt",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "ba57eaef9806416c",
-    "file": "creator-pearl-hold-a.json",
-    "name": "Pearl hold a",
-    "map": "pitt",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "65780d893975285c",
-    "file": "creator-pearl-hold-b.json",
-    "name": "pearl hold b",
-    "map": "pitt",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "1071e62347b16dcb",
-    "file": "creator-sunset-a-pre-aim.json",
-    "name": "Sunset A PRE AIM",
-    "map": "juliett",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "99b1250865c04b3e",
-    "file": "creator-sunset-a-v2.json",
-    "name": "SUNSET A V2",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "ba7444ba1ace1c6e",
-    "file": "creator-sunset-a.json",
-    "name": "Sunset A",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "ecd82f5bf93ce11b",
-    "file": "creator-sunset-b-retake-from-def-flashes.json",
-    "name": "SUNSET B RETAKE FROM DEf flashes",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "084eab03089c6bfa",
-    "file": "creator-sunset-b-retake-from-defender.json",
-    "name": "SUNSET B RETAKE FROM DEFENDER",
-    "map": "juliett",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "e2170ffc15b47deb",
-    "file": "creator-sunset-drill-b-site-easy-hard.json",
-    "name": "Sunset drill b site easy-hard",
-    "map": "juliett",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "0831f3a05a93ade7",
-    "file": "creator-sunset-drill-mid-clear-from-a.json",
-    "name": "Sunset drill mid clear from a",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "810e008e5da7d1f7",
-    "file": "creator-sunset-drill-mid-to-garage-to-b.json",
-    "name": "Sunset drill MID TO GARAGE TO B",
-    "map": "juliett",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "363d1273ad930ab9",
-    "file": "creator-sunset-drill-retake-2.json",
-    "name": "Sunset drill RETAKE 2",
-    "map": "juliett",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "d0c1a179fe759965",
-    "file": "creator-sunset-drill-retake-a-from-short.json",
-    "name": "Sunset drill RETAKE A FROM SHORT",
-    "map": "juliett",
-    "type": "aim",
-    "weapon": "vandal"
-  },
-  {
-    "id": "495941d35d9239d8",
-    "file": "creator-sunset-drill-top-mid-holding.json",
-    "name": "Sunset drill top mid holding",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "619b9be17396cd6e",
-    "file": "creator-sunset-hold-site-b.json",
-    "name": "Sunset hold site B",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "f39e3d384b4c914d",
-    "file": "creator-sunset-hold-site.json",
-    "name": "Sunset hold site",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "05b7da6c9f364aac",
-    "file": "creator-sunset-lower-mid-hold-against-peekers.json",
-    "name": "Sunset LOWER MID HOLD AGAINST PEEKERS",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
-  },
-  {
-    "id": "453dc8365b6c993c",
-    "file": "creator-sunset-peekers-strafer-easy.json",
-    "name": "SUNSET PEEKERS STRAFER EASY",
-    "map": "juliett",
-    "type": "hold",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 91997,
+    "sort": 0,
+    "description": "Always spawns 16 bots. They shoot quickly, making this difficult. Watch firing angles at different heights.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "46029355cfd99cf1",
@@ -533,7 +425,13 @@
     "name": "Easy-Haven - A Long attack, pre-aim",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 42049,
+    "sort": 0,
+    "description": "Route from A Long onto A site. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
   },
   {
     "id": "afcbc73b0048afcc",
@@ -541,7 +439,13 @@
     "name": "Hard-Haven - A Long attack, pre-aim",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 327600,
+    "sort": 0,
+    "description": "Same route and bots as the Easy version. Bots shoot back; clear the angles one at a time.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "935efd2987c64ad4",
@@ -549,7 +453,13 @@
     "name": "Hard-Haven - A Long attack, pre-aim (random)",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 700705,
+    "sort": 0,
+    "description": "Bots shoot faster. 15 bots at random spots.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "17b1d2dfe79fd055",
@@ -557,7 +467,13 @@
     "name": "Easy-Haven - A Short attack, pre-aim",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 45407,
+    "sort": 0,
+    "description": "A Short only. Bots don't shoot. Basic angles.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "f4dd449a25c0afdf",
@@ -565,7 +481,13 @@
     "name": "Hard-Haven - A Short attack, pre-aim",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 401698,
+    "sort": 0,
+    "description": "A Short only. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "95db7dec27f4fb1c",
@@ -573,7 +495,13 @@
     "name": "Easy-Haven - A site hold vs. flashes",
     "map": "triad",
     "type": "flash",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 382660,
+    "sort": 0,
+    "description": "Hold A site while the attackers flash in.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "6973bd707a594514",
@@ -581,7 +509,13 @@
     "name": "Easy-Haven - C Long attack",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 36884,
+    "sort": 0,
+    "description": "Bots don't move or shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "03fb06bc6f0cfd56",
@@ -589,7 +523,13 @@
     "name": "Hard-Haven - C Long attack",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 353329,
+    "sort": 0,
+    "description": "Bots shoot back. Watch the crossfires. Fixed spots.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "275f856ff0aadc98",
@@ -597,7 +537,13 @@
     "name": "Easy-Haven - Mid to Garage attack, pre-aim",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 51326,
+    "sort": 0,
+    "description": "Route from Mid through Garage to C site. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
   },
   {
     "id": "0d98806d4c5493c2",
@@ -605,7 +551,13 @@
     "name": "Hard-Haven - Mid to Garage attack, pre-aim",
     "map": "triad",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 1358921,
+    "sort": 0,
+    "description": "20 bots, random from fixed spots, with crossfires. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "1ceb0b5173a1e0b1",
@@ -613,7 +565,13 @@
     "name": "Icebox - B attack, pre-aim",
     "map": "port",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 0,
+    "description": "Push from B main through Yellow onto B site. 10 static bots on the common angles: Yellow, site, Snowman, Back site and Hall.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "789f9e6dc075e747",
@@ -621,7 +579,13 @@
     "name": "Easy-Lotus - A Main attack",
     "map": "jam",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 60029,
+    "sort": 0,
+    "description": "Route from A Main onto A site. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "e759f847c60c90e5",
@@ -629,7 +593,13 @@
     "name": "Hard-Lotus - A Main attack",
     "map": "jam",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 499454,
+    "sort": 0,
+    "description": "Bots spawn at random spots and shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "8493fc74ca8b261b",
@@ -637,7 +607,13 @@
     "name": "Easy-Lotus - B attack, pre-aim",
     "map": "jam",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 26394,
+    "sort": 0,
+    "description": "Few bots, but lots of crossfire angles.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "35e58d677b59c90e",
@@ -645,7 +621,13 @@
     "name": "Hard-Lotus - B attack, pre-aim",
     "map": "jam",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 387449,
+    "sort": 0,
+    "description": "Same spots as the Easy version. Crouching and swinging bots shoot faster.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "cea517f28f2a6503",
@@ -653,7 +635,13 @@
     "name": "Easy-Lotus - C Main attack, pre-aim",
     "map": "jam",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 35914,
+    "sort": 0,
+    "description": "Standard pre-aim spots. Watch the corners. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "e141b0dd0d7c5a65",
@@ -661,7 +649,13 @@
     "name": "Hard-Lotus - C Main attack, pre-aim",
     "map": "jam",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 395598,
+    "sort": 0,
+    "description": "Watch the route and the crossfires. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "42892b6f8794298d",
@@ -669,7 +663,13 @@
     "name": "Easy-Split - A Main attack, pre-aim",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 63537,
+    "sort": 0,
+    "description": "Route from A Main onto A site. Bots don't move or shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "0a18b502eae99be7",
@@ -677,7 +677,13 @@
     "name": "Hard-Split - A Main attack, pre-aim",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 422767,
+    "sort": 0,
+    "description": "Same route as the Easy version. Bots shoot back, and dying ends the round.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "426e2f8fa5e244b7",
@@ -685,7 +691,13 @@
     "name": "Easy-Split - A retake from CT",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 6361,
+    "sort": 0,
+    "description": "13 bots at random spots. Retake A site from CT.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "8439ab50a708a5b8",
@@ -693,7 +705,13 @@
     "name": "Hard-Split - A retake from CT",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 86741,
+    "sort": 0,
+    "description": "13 bots at random spots. Watch the crossfires. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "bb7624010563ab6b",
@@ -701,7 +719,13 @@
     "name": "Hard-Split - A site hold",
     "map": "bonsai",
     "type": "hold",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 75243,
+    "sort": 0,
+    "description": "Hold A site against the attack.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "68251fbac9876edd",
@@ -709,7 +733,13 @@
     "name": "Easy-Split - B Main attack, pre-aim",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 39863,
+    "sort": 0,
+    "description": "Learn the route and the bot spots. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "a4ae10756361597b",
@@ -717,7 +747,13 @@
     "name": "Hard-Split - B Main attack, pre-aim",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 288486,
+    "sort": 0,
+    "description": "Same route and bots as the Easy version. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "2bca4991b2ec434d",
@@ -725,7 +761,13 @@
     "name": "Easy-Split - B retake from CT",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 5544,
+    "sort": 0,
+    "description": "Three routes, 15 bots at random spots.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "334c7b11c93f400f",
@@ -733,7 +775,13 @@
     "name": "Hard-Split - B retake from CT",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 74530,
+    "sort": 0,
+    "description": "15 bots at random spots. Bots shoot faster; watch the crossfires.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "1260bffea8d85b5d",
@@ -741,7 +789,13 @@
     "name": "Easy-Split - B retake via Heaven",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 12661,
+    "sort": 0,
+    "description": "15 bots at random spots. Retake B site through Heaven.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "aa03a3989083b77f",
@@ -749,7 +803,13 @@
     "name": "Hard-Split - B retake via Heaven",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 259630,
+    "sort": 0,
+    "description": "15 bots at random spots. Route from Heaven to site, dead ends included; clear carefully. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "1802435f5c7bd36c",
@@ -757,7 +817,13 @@
     "name": "Easy-Split - B retake via the ramp",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 5452,
+    "sort": 0,
+    "description": "18 bots, random from fixed spots.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "80444d4551b0ebcc",
@@ -765,7 +831,13 @@
     "name": "Hard-Split - B retake via the ramp",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 68516,
+    "sort": 0,
+    "description": "18 bots, random from fixed spots. Bots shoot faster; watch crossfires.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
   },
   {
     "id": "ec10162a4e006ddc",
@@ -773,7 +845,13 @@
     "name": "Easy-Split - Mid to B Heaven, pre-aim",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 50672,
+    "sort": 0,
+    "description": "Route from Mid up to B Heaven. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "ea526db79d7c6ba9",
@@ -781,7 +859,13 @@
     "name": "Hard-Split - Mid to B Heaven, pre-aim",
     "map": "bonsai",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 1179928,
+    "sort": 0,
+    "description": "Same bots as the Easy version. Bots shoot back, and dying restarts the round.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "b212f6540b47679a",
@@ -789,7 +873,13 @@
     "name": "Easy-Summit - A Main attack, pre-aim",
     "map": "plummet",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 53378,
+    "sort": 0,
+    "description": "Some bots move. Route from A Main to the front of CT.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "ba9af09e219369fd",
@@ -797,7 +887,13 @@
     "name": "Hard-Summit - A Main attack, pre-aim",
     "map": "plummet",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 447543,
+    "sort": 0,
+    "description": "Bots shoot back; crouching and moving bots shoot faster. 15 random spots plus 3 moving bots.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "b69de2b10b5cfc06",
@@ -805,7 +901,13 @@
     "name": "Hard-Summit - B Main attack (bots shoot)",
     "map": "plummet",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 348214,
+    "sort": 0,
+    "description": "Bots shoot back, and some of them move. Keep moving.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "75551c4e540ca4e8",
@@ -813,7 +915,13 @@
     "name": "Easy-Summit - B Main attack",
     "map": "plummet",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 36084,
+    "sort": 0,
+    "description": "Attack route to B site. A few bots move.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "fdb3a73e5a32b2d9",
@@ -821,7 +929,13 @@
     "name": "Easy-Summit - Mid to B, pre-aim",
     "map": "plummet",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 49923,
+    "sort": 0,
+    "description": "From Mid to B with fixed spots and one moving bot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
   },
   {
     "id": "ff81533277dc43c8",
@@ -829,6 +943,726 @@
     "name": "Hard-Summit - Mid to B, pre-aim",
     "map": "plummet",
     "type": "aim",
-    "weapon": "vandal"
+    "weapon": "vandal",
+    "playCount": 604458,
+    "sort": 0,
+    "description": "20 bots at random spots, plus moving bots on fixed spawns.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "1b597bb63a48bf26",
+    "file": "ascent-a-retake-pre-aim-easy.json",
+    "name": "Easy-Ascent - A retake, pre-aim",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 153341,
+    "sort": 1,
+    "description": "Pure pre-aim route for an A site retake.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "a3739c3c564e4f59",
+    "file": "creator-ascent-drill-miss-and-its-gone.json",
+    "name": "Ascent drill miss and its gone",
+    "map": "ascent",
+    "type": "aim",
+    "weapon": "operator",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Bots keep coming from all spots until time runs out. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "d91e59534def4218",
+    "file": "creator-ascent-drill.json",
+    "name": "Ascent HOLD A SITE",
+    "map": "ascent",
+    "type": "moment",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "9cf512171468e50f",
+    "file": "creator-ascent-mid-hold-snipers.json",
+    "name": "Ascent MID HOLD SNIPERS",
+    "map": "ascent",
+    "type": "hold",
+    "weapon": "operator",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
+  },
+  {
+    "id": "36ecb7f9d49f052a",
+    "file": "creator-bind-drill-b-pre-aim.json",
+    "name": "Bind drill b pre aim",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "15 of 23 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "13db4b071c80c7c7",
+    "file": "creator-bind-drill-mid-to-b.json",
+    "name": "Bind drill MID TO B",
+    "map": "duality",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "19 of 28 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "fd212701b0aeb0db",
+    "file": "creator-fracture-drill-300-hp-tracking.json",
+    "name": "Fracture drill 300 hp - tracking",
+    "map": "canyon",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "e37c280e7d000472",
+    "file": "creator-fracture-drill-a-dish.json",
+    "name": "Fracture drill A Dish",
+    "map": "canyon",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "16 of 32 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "2e05f7001200e024",
+    "file": "creator-fracture-drill-a.json",
+    "name": "Fracture drill A",
+    "map": "canyon",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "22 of 44 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "f1ca08d1b9fba539",
+    "file": "creator-fracture-drill-b-arcade.json",
+    "name": "Fracture drill B Arcade",
+    "map": "canyon",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "17 of 34 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
+  },
+  {
+    "id": "660a108603a5476b",
+    "file": "creator-fracture-drill-b.json",
+    "name": "Fracture drill B",
+    "map": "canyon",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "14 of 28 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 1800,
+    "trackNoFire": false
+  },
+  {
+    "id": "563e94e1c9633c8e",
+    "file": "creator-fracture-drill-hold-a-site.json",
+    "name": "Fracture drill HOLD A SITE",
+    "map": "canyon",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "7495fd101ae3bdf1",
+    "file": "creator-haven-a-long-hold.json",
+    "name": "Haven A long HOLD",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "a0eabce7d9360791",
+    "file": "creator-haven-c-holding-immortal-op.json",
+    "name": "Haven C HOLDING IMMORTAL OP",
+    "map": "triad",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "4197c50212e874f1",
+    "file": "creator-haven-mid-window-peekers.json",
+    "name": "Haven mid window peekers",
+    "map": "triad",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "One enemy, comes back after each kill. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "fe3d754fd25c37d1",
+    "file": "creator-icebox-drill-a-pre-aim.json",
+    "name": "Icebox drill A PRE AIM",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "22 of 33 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "a2e2559855580291",
+    "file": "creator-icebox-drill-b-pre-aim-2.json",
+    "name": "Icebox drill B PRE AIM 2",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "18 of 27 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "f759aee0c2371d94",
+    "file": "creator-icebox-drill-b-pre-aim.json",
+    "name": "Icebox drill B PRE AIM",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "17 of 25 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "fe8b1eeba462f3bd",
+    "file": "creator-icebox-hold-site.json",
+    "name": "Icebox HOLD SITE",
+    "map": "port",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "89d81a46dc1e4352",
+    "file": "creator-icebox-mid-to-a.json",
+    "name": "Icebox mid to a",
+    "map": "port",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "17 of 25 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "b52ce9f67b57be86",
+    "file": "creator-lotus-c-hold-long-againt-op.json",
+    "name": "Lotus C HOLD LONG AGAINT OP",
+    "map": "jam",
+    "type": "hold",
+    "weapon": "operator",
+    "playCount": 0,
+    "sort": 1,
+    "description": "One enemy, comes back after each kill. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "4d3463ed551be971",
+    "file": "creator-pearl-drill-a.json",
+    "name": "Pearl drill A",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "14 of 21 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "47ef9984f3c96e96",
+    "file": "creator-pearl-drill-b.json",
+    "name": "Pearl drill B",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "phantom",
+    "playCount": 0,
+    "sort": 1,
+    "description": "14 of 21 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "891be5d04b309a89",
+    "file": "creator-pearl-drill-mid-to-a.json",
+    "name": "Pearl drill mid to a",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "25 of 37 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "376ddd3c727bef50",
+    "file": "creator-pearl-drill-mid-to-b.json",
+    "name": "Pearl drill MID TO B",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "20 of 30 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "ba57eaef9806416c",
+    "file": "creator-pearl-hold-a.json",
+    "name": "Pearl hold a",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "65780d893975285c",
+    "file": "creator-pearl-hold-b.json",
+    "name": "pearl hold b",
+    "map": "pitt",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "1071e62347b16dcb",
+    "file": "creator-sunset-a-pre-aim.json",
+    "name": "Sunset A PRE AIM",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "13 of 19 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "99b1250865c04b3e",
+    "file": "creator-sunset-a-v2.json",
+    "name": "SUNSET A V2",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "13 of 20 spots each round, new spots every round. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "ba7444ba1ace1c6e",
+    "file": "creator-sunset-a.json",
+    "name": "Sunset A",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "12 of 18 spots each round, new spots every round. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "ecd82f5bf93ce11b",
+    "file": "creator-sunset-b-retake-from-def-flashes.json",
+    "name": "SUNSET B RETAKE FROM DEf flashes",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "15 of 23 spots each round, new spots every round. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "084eab03089c6bfa",
+    "file": "creator-sunset-b-retake-from-defender.json",
+    "name": "SUNSET B RETAKE FROM DEFENDER",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "19 of 29 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "e2170ffc15b47deb",
+    "file": "creator-sunset-drill-b-site-easy-hard.json",
+    "name": "Sunset drill b site easy-hard",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "SUNSET B SITE EASY-HARD 17 of 26 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "0831f3a05a93ade7",
+    "file": "creator-sunset-drill-mid-clear-from-a.json",
+    "name": "Sunset drill mid clear from a",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "12 of 18 spots each round, new spots every round. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "810e008e5da7d1f7",
+    "file": "creator-sunset-drill-mid-to-garage-to-b.json",
+    "name": "Sunset drill MID TO GARAGE TO B",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "16 of 24 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "363d1273ad930ab9",
+    "file": "creator-sunset-drill-retake-2.json",
+    "name": "Sunset drill RETAKE 2",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "9 of 13 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "d0c1a179fe759965",
+    "file": "creator-sunset-drill-retake-a-from-short.json",
+    "name": "Sunset drill RETAKE A FROM SHORT",
+    "map": "juliett",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "11 of 16 spots each round, new spots every round. Bots don't shoot.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "495941d35d9239d8",
+    "file": "creator-sunset-drill-top-mid-holding.json",
+    "name": "Sunset drill top mid holding",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "One enemy, comes back after each kill. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "619b9be17396cd6e",
+    "file": "creator-sunset-hold-site-b.json",
+    "name": "Sunset hold site B",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "f39e3d384b4c914d",
+    "file": "creator-sunset-hold-site.json",
+    "name": "Sunset hold site",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "Trades: kill one and the next swings in. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 90,
+    "trackNoFire": false
+  },
+  {
+    "id": "05b7da6c9f364aac",
+    "file": "creator-sunset-lower-mid-hold-against-peekers.json",
+    "name": "Sunset LOWER MID HOLD AGAINST PEEKERS",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "One enemy, comes back after each kill. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": false
+  },
+  {
+    "id": "453dc8365b6c993c",
+    "file": "creator-sunset-peekers-strafer-easy.json",
+    "name": "SUNSET PEEKERS STRAFER EASY",
+    "map": "juliett",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 1,
+    "description": "8 of 12 spots each round, new spots every round. Bots shoot back.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "a17a005000000110",
+    "file": "aim-rush-layout-1.json",
+    "name": "Aim Rush - Layout 1",
+    "map": "aimrush1",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 91,
+    "description": "5 bots (Sova and Jett, Phantoms and Vandals) rush you. Pick the rank you play against on the card. Kill them all, the next round starts 2 s later. Rounds repeat for 5 minutes; one life.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
+  },
+  {
+    "id": "a17a005000000120",
+    "file": "aim-rush-layout-2.json",
+    "name": "Aim Rush - Layout 2",
+    "map": "aimrush2",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 91,
+    "description": "5 bots (Sova and Jett, Phantoms and Vandals) rush you. Pick the rank you play against on the card. Kill them all, the next round starts 2 s later. Rounds repeat for 5 minutes; one life.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
+  },
+  {
+    "id": "a17a0060000001c0",
+    "file": "iso-ult-kill-contract.json",
+    "name": "ISO ULT - Kill Contract duel",
+    "map": "",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 92,
+    "description": "Iso pulled you into his Kill Contract. One cover each side (he has two and starts with his shield up), the covers drop 4.3 s in, 13 s to win or you both die. Duels run back to back; pick the rank you play against on the card.",
+    "buyMenu": true,
+    "duration": 600,
+    "trackNoFire": false
+  },
+  {
+    "id": "fa57a1ef00000002",
+    "file": "fast-aim-reflex-rush.json",
+    "name": "Aim Reflex - Rush",
+    "map": "fastreflex",
+    "type": "aim",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 93,
+    "description": "8 bots run at you from every side and come right back when you kill them. They never shoot; one that reaches you leaves and returns elsewhere. Turn fast, flick, keep the arena clear. 2 minutes.",
+    "buyMenu": true,
+    "duration": 120,
+    "trackNoFire": false
+  },
+  {
+    "id": "a17a0070000001c1",
+    "file": "raze-intercept-double-satchel.json",
+    "name": "COUNTER RAZE ULT",
+    "map": "",
+    "type": "hold",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 95,
+    "description": "Play as Reyna. Kill Raze in the air: she flies out from behind one of eight cover walls with a double satchel, her Showstopper coming up. Shoot her down before she fires her rocket, that is the goal. If she gets the rocket off, kill her and Dismiss (E by default) through it to still count. Keep your crosshair on the middle dot until it turns green to start; leaving it early sends her to another wall. Attempts repeat where you stand, with health, ammo and charges restored.",
+    "buyMenu": true,
+    "duration": 600,
+    "trackNoFire": false
+  },
+  {
+    "id": "a17a008000000120",
+    "file": "aim-rush-boxyard.json",
+    "name": "Aim Rush - Boxyard",
+    "map": "",
+    "type": "basic",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 96,
+    "description": "5 bots (Sova and Jett, Phantoms and Vandals) rush you. Pick the rank you play against on the card. Open yard: crate clusters, head-height cover and one long lane on the right. Random start each Play; bots never appear in your view. Kill them all, the next round starts 2 s later. Rounds repeat for 5 minutes; one life.",
+    "buyMenu": true,
+    "duration": 300,
+    "trackNoFire": false
+  },
+  {
+    "id": "b07c4a1e8d2f0612",
+    "file": "bot-tracking.json",
+    "name": "BOT TRACKING",
+    "map": "",
+    "type": "basic",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 97,
+    "description": "Pure tracking. A training bot runs side to side in a 7 m lane 8 m away: it runs 1-2 s, stops for a moment, then turns around. Track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = time on the head x 2 + time on the body (in ms). You stand still with no gun, only your crosshair.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": true
+  },
+  {
+    "id": "b07c4a1e8d2f0613",
+    "file": "bot-tracking-360.json",
+    "name": "BOT TRACKING 360",
+    "map": "",
+    "type": "basic",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 98,
+    "description": "Pure tracking, all round you. A training bot runs circles round you 6 m away: it runs 1-2 s, stops for a moment, then runs on, sometimes the other way. Track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = time on the head x 2 + time on the body (in ms). You stand still in the middle with no gun, only your crosshair.",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": true
+  },
+  {
+    "id": "b07c4a1e8d2f0614",
+    "file": "air-tracking.json",
+    "name": "AIR TRACKING",
+    "map": "",
+    "type": "basic",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 99,
+    "description": "Air tracking. A training bot bunny-hops round the arena at 9-12 m/s, curving in the air, and jump pads throw it high. Move and jump freely and track it for 60 s: only time with left mouse HELD and the crosshair on it counts. Score = % of the round on the bot (head time counts double, max 100).",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": true
   }
 ]

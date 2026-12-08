@@ -75,11 +75,20 @@ public:
     [[nodiscard]] std::string_view remote_start_weapon() const { return remote_primary_weapon_; }
     [[nodiscard]] std::string_view remote_slot_weapon(int slot) const;
     void set_opponent_name(std::string name) { opponent_name_ = std::move(name); }
+    struct ReplicatedAbilityState {
+        av::sim::AbilityState state{};
+        av::sim::AbilityView view{};
+        std::vector<av::sim::AbilityEvent> events;
+        bool shot{false};
+        bool alternate{false};
+        unsigned pellets{1};
+    };
+    void set_replicated_ability(std::size_t seat, ReplicatedAbilityState ability);
     [[nodiscard]] std::optional<double> opponent_death_age() const;
     [[nodiscard]] const std::optional<av::net::KillEvent>& death_kill() const { return death_kill_; }
     [[nodiscard]] std::string skin_key(int slot) const;
     [[nodiscard]] std::string viewmodel_weapon(int slot) const;
-    void set_skins(av::net::SlotSkins skins) { client_.set_skins(std::move(skins)); }
+    void set_skins(av::net::SlotSkins skins) { tracer_skins_ = skins; client_.set_skins(std::move(skins)); }
     [[nodiscard]] int active_slot() const { return loadout_.active(); }
     [[nodiscard]] int magazine() const { return gun_.magazine; }
     [[nodiscard]] int reserve() const { return loadout_.weapon().reserveAmmo; }
@@ -166,6 +175,8 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     DrillShotEffects shot_effects_;
+    ShotErrorGraph shot_errors_;
+    av::net::SlotSkins tracer_skins_;
     CombatParticipantReport combat_participant_;
     std::optional<av::net::KillEvent> death_kill_;
     std::array<std::optional<av::net::Tick>, 2> dead_since_;
@@ -227,12 +238,16 @@ private:
     };
     std::optional<SlotRequest> desired_slot_;
     int desired_zoom_{};
+    double scope_opened_at_{-1e9};
     std::uint32_t swaps_{};
+    // Melee inspect event start in tick seconds; -1 when nothing is being inspected.
+    double melee_inspect_start_{-1};
     bool jump_{}, click_{}, reload_{}, alternate_{}, walk_held_{}, crouch_held_{};
     bool crouch_last_pressed_{}, crouch_toggled_{};
     bool kayo_arms_{true};
     float capture_fire_seconds_{-1.f};
     float capture_reload_seconds_{-1.f};
+    std::array<ReplicatedAbilityState, av::net::roomCapacity> replicated_abilities_{};
 };
 
 }
