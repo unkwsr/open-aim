@@ -273,7 +273,7 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     verify_doc("ui/screens/pause.rml", {"pause-title", "btn-agent", "btn-settings"});
     verify_doc("ui/screens/match_overlay.rml",
                {"match-overlay-title", "btn-overlay-resume", "btn-overlay-settings",
-                "btn-overlay-leave"});
+                "btn-overlay-leave", "overlay-map-controls", "overlay-map", "btn-overlay-map"});
     verify_doc("ui/screens/buy_menu.rml", {"buy-title", "buy-close", "buy-groups"});
     {
         auto* overlay = ui.context().LoadDocument("ui/screens/match_overlay.rml");
@@ -283,15 +283,20 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
         auto* resume = overlay->GetElementById("btn-overlay-resume");
         auto* settings = overlay->GetElementById("btn-overlay-settings");
         auto* leave = overlay->GetElementById("btn-overlay-leave");
+        auto* switch_map = overlay->GetElementById("btn-overlay-map");
         REQUIRE(resume);
         REQUIRE(settings);
         REQUIRE(leave);
+        REQUIRE(switch_map);
         CHECK(resume->GetAttribute<Rml::String>("action", {}) == "overlay-resume");
         CHECK(settings->GetAttribute<Rml::String>("action", {}) == "overlay-settings");
         CHECK(leave->GetAttribute<Rml::String>("action", {}) == "overlay-leave");
+        CHECK(switch_map->GetAttribute<Rml::String>("action", {}) == "overlay-map");
+        CHECK(switch_map->GetInnerRML() == "Switch map");
         const auto height = resume->GetBox().GetSize(Rml::BoxArea::Border).y;
         CHECK(settings->GetBox().GetSize(Rml::BoxArea::Border).y == height);
         CHECK(leave->GetBox().GetSize(Rml::BoxArea::Border).y == height);
+        CHECK(switch_map->GetBox().GetSize(Rml::BoxArea::Border).y == height);
         overlay->Close();
     }
     verify_doc("ui/screens/duel_summary.rml",

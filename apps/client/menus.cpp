@@ -602,19 +602,51 @@ void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
     if (controls.host) {
         if (ImGui::Button(controls.paused ? "Resume match" : "Pause match", {260, 36}))
             request_match_overlay(controls.paused ? MatchOverlayAction::unpause : MatchOverlayAction::pause);
-        if (ImGui::BeginCombo("Map", match_map_selection_ == "random"
-                                     ? "Random" : map_name(match_map_selection_))) {
-            if (ImGui::Selectable("Random", match_map_selection_ == "random"))
+    }
+    if (controls.host || controls.map_picker) {
+        const bool can_switch = controls.host || !controls.available_maps.empty();
+        if (controls.host) {
+            if (match_map_selection_ != "random" &&
+                (match_map_selection_ == controls.map ||
+                 !av::sim::is_upstream_map(match_map_selection_))) {
                 match_map_selection_ = "random";
-            for (const auto id : av::sim::upstream_map_ids()) {
-                if (id != controls.map && ImGui::Selectable(map_name(std::string(id)),
-                                                             match_map_selection_ == id))
-                    match_map_selection_ = id;
+            }
+        } else if (can_switch) {
+            if (std::ranges::find(controls.available_maps, match_map_selection_) ==
+                controls.available_maps.end()) {
+                match_map_selection_ = controls.available_maps.front();
+            }
+        } else {
+            match_map_selection_ = controls.map;
+        }
+        const std::string preview = controls.host && match_map_selection_ == "random"
+            ? "Random"
+            : (match_map_selection_.empty() ? "Arena" : map_name(match_map_selection_));
+        if (ImGui::BeginCombo("Map", preview.c_str())) {
+            if (controls.host) {
+                if (ImGui::Selectable("Random", match_map_selection_ == "random"))
+                    match_map_selection_ = "random";
+                for (const auto id : av::sim::upstream_map_ids()) {
+                    if (id != controls.map && ImGui::Selectable(map_name(std::string(id)),
+                                                                 match_map_selection_ == id))
+                        match_map_selection_ = id;
+                }
+            } else if (can_switch) {
+                for (const auto& id : controls.available_maps) {
+                    if (ImGui::Selectable(map_name(id), match_map_selection_ == id))
+                        match_map_selection_ = id;
+                }
+            } else {
+                ImGui::Selectable(preview.c_str(), true);
             }
             ImGui::EndCombo();
         }
-        if (ImGui::Button("Change map", {260, 36}))
+        ImGui::BeginDisabled(!can_switch);
+        if (ImGui::Button("Switch map", {260, 36}))
             request_match_overlay(MatchOverlayAction::change_map, match_map_selection_);
+        ImGui::EndDisabled();
+    }
+    if (controls.host) {
         if (ImGui::Button("Back to lobby", {260, 36}))
             request_match_overlay(MatchOverlayAction::back_to_lobby);
         if (ImGui::Button("End session", {260, 36}))

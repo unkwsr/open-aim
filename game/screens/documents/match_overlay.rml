@@ -34,10 +34,12 @@
             </select>
             <button action="overlay-flag" class="es-control">Flag scene</button>
         </div>
+        <div id="overlay-map-controls" class="pause-actions">
+            <select id="overlay-map" class="es-control"></select>
+            <button id="btn-overlay-map" action="overlay-map" class="es-control">Switch map</button>
+        </div>
         <div id="overlay-host" class="pause-actions">
             <button id="overlay-pause" action="overlay-pause" class="es-control">Pause match</button>
-            <select id="overlay-map" class="es-control"></select>
-            <button action="overlay-map" class="es-control">Change map</button>
             <button action="overlay-lobby" class="es-control">Back to lobby</button>
             <button action="overlay-end" class="es-exit">End session</button>
         </div>

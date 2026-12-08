@@ -37,7 +37,9 @@ struct MatchOverlayRequest {
 
 struct MatchOverlayControls {
     bool host{}, paused{}, duel{};
+    bool map_picker{}, allow_random_map{};
     std::string map, status;
+    std::vector<std::string> available_maps;
     bool operator==(const MatchOverlayControls&) const = default;
 };
 
