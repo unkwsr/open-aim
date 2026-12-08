@@ -143,10 +143,10 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
       location: ue(point(jade.anchors.tipGlowBladeRoot)).map(tidy) },
     'gem-halo': { ...idle, ...glow(extent(10), [0.15, 0.45, 1]), bone: 'Float_2',
       location: ue(gem.map((v, i) => v - gemHead[i])).map(tidy),
-      pulse: [0.5, 0.8 * 0.535, 0.8 * 0.235] },
+      pulse: [1, 0.8 * 0.535, 0.8 * 0.235] },
     motes: { ...idle, type: 'mesh', mesh: 'motes',
       matrix: affine(weaponOrigin([0, 0, 0]), weaponDirection), color: energy(2),
-      additive: true, extent: [extent(1.6), extent(1.6)], moteLoop: 2, moteOffset: [1.2, 0.6, 6] }
+      additive: true, extent: [extent(0.96), extent(0.96)], moteLoop: 2, moteOffset: [1.2, 0.6, 6] }
   };
   for (const row of jade.swipes) {
     const [group] = /^FX_(Equip|Inspect|Attack1|Alt)_/.exec(row.name).slice(1);
@@ -166,10 +166,19 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
         scaleCurve: [[0, 0], [1 / 3, 1.5], [2 / 3, 0.8], [1, 1]] };
       continue;
     }
+    if (row.name === 'FX_Alt_EdgeHighlight') {
+      effects[row.name] = { type: 'beam', bone: 'Root', axis: 'y', location: [-0.8, -25, -6.5],
+        extent: [7, 100], pivot: 0, jitter: 0, ...timing,
+        fade: { in: [0, 0.03], out: [0.06, 0.15] }, additive: true, fadeWithLife: false,
+        color: { rgb: [10, 16, 10], lut: highlightLut, rampFloor: false, rampLayer: 1 },
+        layers: [mask('glow', { scale: [0.35, 1], clip: true }), mask('lead', { clamp: true })] };
+      continue;
+    }
     const mesh = path.basename(row.mesh, '.glb');
     meshes[mesh] = { file: path.join(work, row.mesh) };
     const matrix = arms ? affine(cm(localOrigin), v => apply(row.matrix, v, 0))
       : affine(weaponOrigin(localOrigin), v => weaponDirection(apply(row.matrix, v, 0)));
+    if (group === 'Attack1') matrix[2][3] = tidy(matrix[2][3] - 18);
     assert(materials[row.material], row.material);
     effects[row.name] = { type: 'mesh', bone, ...(arms ? { arms } : {}), mesh, matrix,
       ...timing, ...materials[row.material] };
@@ -177,14 +186,18 @@ function buildJadeVfx({ jade, work, output, id, point, direction, descriptorPath
   assert.equal(Object.keys(effects).length, 3 + jade.swipes.length);
   // Pulse gains are half the Blender values: Ryan found the idle and inspect glow too bright.
   effects['jade-emission'] = {
-    type: 'material', group: 'M_Jade', base: 0.3, idleGain: 1.25, inspectGain: 2, smoothInspect: true
+    type: 'material', group: 'M_Jade', base: 0.3, idleGain: 1.25, inspectGain: 2, equipGain: 2,
+    smoothInspect: true
   };
-  effects['gem-emission'] = { type: 'material', group: 'M_Ball', base: 2, idleGain: 1.5, inspectGain: 2 };
+  effects['gem-emission'] = {
+    type: 'material', group: 'M_Ball', base: 2, idleGain: 1.5, inspectGain: 2, equipGain: 1.5
+  };
   effects['gold-emission'] = { type: 'material', group: 'M_Gold', base: 1.4 };
   const { peakAtFractionOfInspectClip, rampFraction } = jade.glow.inspect;
   const descriptor = { skin: id, idleBones: jade.floats.map(f => f.bone),
     materialMotion: { rise: [0.17, 0.27], fall: [0.3, 0.5], amplitude: [0.55, 1],
-      gap: [2.5, 7], inspectWindow: [peakAtFractionOfInspectClip, rampFraction] },
+      gap: [2.5, 7], inspectWindow: [peakAtFractionOfInspectClip, rampFraction],
+      equipGlow: [0.15, 0.65] },
     levels: { base: [], vfx: Object.keys(effects) }, effects };
   if (descriptorPath) {
     const formatted = JSON.stringify(descriptor, null, 2)

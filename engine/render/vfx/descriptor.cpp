@@ -130,11 +130,11 @@ Kind kind(const std::string& name)
 
 }
 
-float MaterialEffect::strength(float idle_pulse, float inspect_triangle) const
+float MaterialEffect::strength(float idle_pulse, float inspect_triangle, float equip_glow) const
 {
     const auto inspect = smooth_inspect ? glm::smoothstep(0.f, 1.f, inspect_triangle)
                                         : inspect_triangle;
-    return base + idle_gain * idle_pulse + inspect_gain * inspect;
+    return base + idle_gain * idle_pulse + inspect_gain * inspect + equip_gain * equip_glow;
 }
 
 float MaterialMotion::inspect_triangle(float progress) const
@@ -142,6 +142,23 @@ float MaterialMotion::inspect_triangle(float progress) const
     return progress >= 0 && inspect_window.y > 0
         ? std::max(0.f, 1.f - std::abs(progress - inspect_window.x) / inspect_window.y)
         : 0.f;
+}
+
+float MaterialMotion::equip_envelope(float post_equip_seconds) const
+{
+    if (post_equip_seconds < 0.f || equip_glow.x + equip_glow.y <= 0.f) {
+        return 0.f;
+    }
+    if (post_equip_seconds < equip_glow.x) {
+        return equip_glow.x > 0.f
+            ? glm::smoothstep(0.f, equip_glow.x, post_equip_seconds)
+            : 1.f;
+    }
+    const float fall_elapsed = post_equip_seconds - equip_glow.x;
+    if (equip_glow.y <= 0.f || fall_elapsed >= equip_glow.y) {
+        return 0.f;
+    }
+    return 1.f - glm::smoothstep(0.f, equip_glow.y, fall_elapsed);
 }
 
 std::optional<SkinEntry> find_skin(const json& registry, std::string_view id)
@@ -192,7 +209,7 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         const auto& motion = document.at("materialMotion");
         result.material_motion = {vec2(motion, "rise", {0, 0}), vec2(motion, "fall", {0, 0}),
             vec2(motion, "amplitude", {0, 0}), vec2(motion, "gap", {0, 0}),
-            vec2(motion, "inspectWindow", {0, 0})};
+            vec2(motion, "inspectWindow", {0, 0}), vec2(motion, "equipGlow", {0, 0})};
     }
     if (document.contains("bloom")) {
         const auto& bloom = document.at("bloom");
@@ -219,7 +236,7 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         if (effect.kind == Kind::material) {
             effect.material = {spec.at("group").get<std::string>(), read(spec, "base", 0.f),
                 read(spec, "idleGain", 0.f), read(spec, "inspectGain", 0.f),
-                read(spec, "smoothInspect", false)};
+                read(spec, "equipGain", 0.f), read(spec, "smoothInspect", false)};
             result.effects.push_back(std::move(effect));
             continue;
         }

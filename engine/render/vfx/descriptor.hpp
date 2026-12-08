@@ -25,8 +25,10 @@ struct MaterialEffect {
     float base{};
     float idle_gain{};
     float inspect_gain{};
+    float equip_gain{};
     bool smooth_inspect{};
-    [[nodiscard]] float strength(float idle_pulse, float inspect_triangle) const;
+    [[nodiscard]] float strength(float idle_pulse, float inspect_triangle,
+                                 float equip_glow = 0.f) const;
 };
 
 struct MaterialMotion {
@@ -35,7 +37,9 @@ struct MaterialMotion {
     glm::vec2 amplitude{0};
     glm::vec2 gap{0};
     glm::vec2 inspect_window{0}; // Peak and ramp as fractions of the inspect clip.
+    glm::vec2 equip_glow{0};     // Rise and fall in seconds after equip finishes.
     [[nodiscard]] float inspect_triangle(float progress) const;
+    [[nodiscard]] float equip_envelope(float post_equip_seconds) const;
 };
 
 // How an effect picks its color. `rgb` is the particle's peak color (HDR, linear). A LUT reads a

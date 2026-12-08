@@ -197,12 +197,19 @@ TEST_CASE("vfx Jade sword has independent light and heavy swipe timelines")
     CHECK(attack.arms);
     CHECK(attack.bone == "CameraSocket");
     CHECK(attack.delay == doctest::Approx(0.15));
-    CHECK(av::vfx::local_matrix(attack)[3].z == doctest::Approx(-3));
+    CHECK(av::vfx::local_matrix(attack)[3].z == doctest::Approx(-21));
     const auto& alt = find("FX_Alt_A2");
     CHECK(alt.on_heavy_fire);
     CHECK_FALSE(alt.on_fire);
     CHECK(alt.delay == doctest::Approx(1.05));
+    const auto& edge = find("FX_Alt_EdgeHighlight");
+    CHECK(edge.on_heavy_fire);
+    CHECK(edge.kind == av::vfx::Kind::beam);
+    CHECK(edge.axis == "y");
+    CHECK(edge.jitter == doctest::Approx(0));
+    CHECK(find("gem-halo").pulse.x == doctest::Approx(1));
     CHECK(find("motes").mote_loop == doctest::Approx(2));
+    CHECK(find("motes").extent.x == doctest::Approx(1.962384f));
 }
 
 TEST_CASE("vfx Jade body and gem use different inspect curves and share the idle pulse")
@@ -230,8 +237,16 @@ TEST_CASE("vfx Jade body and gem use different inspect curves and share the idle
     CHECK(gem.strength(0, peak) == doctest::Approx(4));
     CHECK(body.strength(0.8f, 0) == doctest::Approx(1.3));
     CHECK(gem.strength(0.8f, 0) == doctest::Approx(3.2));
+    CHECK(jade.material_motion.equip_envelope(-0.1f) == doctest::Approx(0));
+    CHECK(jade.material_motion.equip_envelope(0.f) == doctest::Approx(0));
+    const float equip_peak = jade.material_motion.equip_envelope(0.15f);
+    CHECK(equip_peak == doctest::Approx(1));
+    CHECK(body.strength(0, 0, equip_peak) > body.base);
+    CHECK(jade.material_motion.equip_envelope(0.45f) > 0.f);
+    CHECK(jade.material_motion.equip_envelope(0.45f) < 1.f);
+    CHECK(jade.material_motion.equip_envelope(0.85f) == doctest::Approx(0));
     CHECK(std::ranges::find(jade.effects, "laser", &av::vfx::Effect::name) == jade.effects.end());
-    CHECK(gold.strength(1, 1) == doctest::Approx(1.4));
+    CHECK(gold.strength(1, 1, 1) == doctest::Approx(1.4));
 }
 
 TEST_CASE("vfx registry finds the Prelude to Chaos chromas")

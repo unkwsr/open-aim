@@ -1219,6 +1219,7 @@ struct Viewmodel::Impl {
         float ads{};
         float inspect_progress{-1};
         float inspect_seconds{-1};
+        float post_equip_seconds{-1};
         bool idle{};
         bool sight_visible{};
         bool sight_open{};
@@ -1304,6 +1305,7 @@ struct Viewmodel::Impl {
     FpGraphState graph_state;
     GunMotionTuning tuning;
     MeleeAirborneState melee_airborne;
+    float breath_blend{0.f};
     float last_seconds{-1.f};
     std::unordered_map<std::string, Clip> clips;
     std::optional<FpGraph> graph;
@@ -1880,7 +1882,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool native_frame = input.native_graph_frame && graph && ik.wgo >= 0 &&
         !is_melee && !equip && !reload && !inspect;
     if (native_frame && !ads_pose.empty()) blend_pose(a, ads_pose, ads);
-    const float dt = (last_seconds >= 0.f && input.seconds >= last_seconds)
+    const bool first_frame = last_seconds < 0.f || input.seconds < last_seconds;
+    const float dt = !first_frame
         ? std::min(0.1f, input.seconds - last_seconds) : 0.f;
     last_seconds = input.seconds;
     const float raw_speed = std::hypot(input.forward_speed, input.right_speed);
@@ -1934,6 +1937,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const char* arms_fire = alt_fire ? "armsFireAlt" : "armsFire";
     const char* gun_fire = alt_fire ? "gunFireAlt" : "gunFire";
     const bool swing = playing(arms_fire, gun_fire, input.fire_seconds);
+    const auto* selected_melee = input.melee_heavy ?
+        active_heavy :
+        (active_attacks->empty() ? nullptr :
+            &(*active_attacks)[input.melee_combo % active_attacks->size()]);
+    const bool melee_swinging = !reload && !equip && !alt_fire && !melee_inspecting &&
+        is_melee && selected_melee && input.fire_seconds >= 0.f &&
+        input.fire_seconds < selected_melee->duration;
     if (reload) {
         sample("armsReload", input.reload_seconds, false, a);
         sample("gunReload", input.reload_seconds, false, g);
@@ -1947,13 +1957,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     } else if (alt_fire && swing) {
         sample(arms_fire, fire_time(arms_fire), false, a);
         sample(gun_fire, fire_time(gun_fire), false, g);
-    } else if (const auto* selected = input.melee_heavy ?
-                   active_heavy :
-                   (active_attacks->empty() ? nullptr :
-                       &(*active_attacks)[input.melee_combo % active_attacks->size()]);
-               melee_inspecting || (is_melee && selected && input.fire_seconds >= 0.f &&
-                                    input.fire_seconds < selected->duration)) {
-        const auto& montage = melee_inspecting ? *active_inspect : *selected;
+    } else if (melee_inspecting || melee_swinging) {
+        const auto& montage = melee_inspecting ? *active_inspect : *selected_melee;
         const float elapsed = melee_inspecting ? input.inspect_seconds : input.fire_seconds;
         const auto weight = av::melee::montage_weight(elapsed,
             montage.duration, montage.blend_in, montage.blend_out, montage.looping);
@@ -2036,8 +2041,28 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         rig_motion = fallback_rig_motion(movement_pivot, punch_pivot, lean, lower, 1.f - ads,
                                          fallback_envelope, input.fire_burst_index);
     }
+    const auto clip_seconds = [](const std::optional<PackedClip>& clip) {
+        return clip && clip->rate > 0.f ? clip->tracks.duration / clip->rate : 0.f;
+    };
+    const float equip_duration = std::max(clip_seconds(arm_equip), clip_seconds(gun_equip));
+    const bool active_gunfire = !is_melee && input.fire_seconds >= 0.f &&
+        (recoil.kick_alpha > 0.f || fallback_envelope > 0.f);
     EvaluatedPose pose;
-    pose.idle = !equip && !reload && !inspect && !swing && !gun_firing;
+    pose.idle = !equip && !reload && !inspect && !swing && !gun_firing &&
+        !melee_swinging && !active_gunfire;
+    if (pose.idle && equip_duration > 0.f && input.equip_seconds >= equip_duration &&
+        !shot_since_equip) {
+        pose.post_equip_seconds = input.equip_seconds - equip_duration;
+    }
+    const float breath_target = pose.idle
+        ? std::clamp(1.f - moving, 0.f, 1.f) * std::clamp(1.f - ads, 0.f, 1.f)
+        : 0.f;
+    if (first_frame || input.warmup_seconds > 0.f) {
+        breath_blend = breath_target;
+    } else if (dt > 0.f) {
+        const float tau = breath_target > breath_blend ? 0.25f : 0.08f;
+        breath_blend += (breath_target - breath_blend) * (1.f - std::exp(-dt / tau));
+    }
     pose.inspect_seconds = inspect || inspect_clip == clips.end() ? input.inspect_seconds : -1.f;
     if (inspect && inspect_clip != clips.end()) {
         pose.inspect_progress = input.inspect_seconds / inspect_clip->second.duration;
@@ -2069,8 +2094,15 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
           glm::rotate(glm::mat4{1}, melee_airborne.pitch(), {1.f, 0.f, 0.f})
         : glm::mat4{1};
+    const auto breath = procedural_idle_breathing(input.seconds, breath_blend);
+    const auto gun_pivot = glm::vec3(offset * camera * glm::vec4(movement_pivot, 1.f));
+    const glm::quat breath_q{glm::radians(
+        glm::vec3{breath.pitch_deg, breath.yaw_deg, breath.roll_deg})};
+    glm::mat4 breath_xform = glm::mat4_cast(breath_q);
+    breath_xform[3] = glm::vec4(
+        gun_pivot - breath_q * gun_pivot + breath.translation_rig, 1.f);
     pose.mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
-        melee_xform * offset * camera * rig_motion;
+        melee_xform * breath_xform * offset * camera * rig_motion;
     const int gun_bone = native_frame ? ik.wgo : attach_bone;
     pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
     pose.ads = ads;
@@ -2130,7 +2162,10 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     const auto& kaw = pose.kaw;
     const auto& gw = pose.gw;
     const auto& mount = pose.mount;
-    if (effects) effects->update_materials(input.seconds, pose.idle, pose.inspect_progress);
+    if (effects) {
+        effects->update_materials(input.seconds, pose.idle, pose.inspect_progress,
+                                  pose.post_equip_seconds);
+    }
     const auto group_emission = [&](const Mesh& m, const Group& group) {
         glm::vec4 emission = group.material.emissive;
         if (effects && !m.arms) {

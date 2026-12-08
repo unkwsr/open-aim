@@ -635,7 +635,7 @@ std::string Bank::melee_pack(std::string_view skin)
     if (skin == "xenohunter-knife") {
         return "melee-xenohunter";
     }
-    if (skin == "champions-2024-blade") {
+    if (skin == "champions-2024-blade" || skin == "champions-2024-jade-sword") {
         return "melee-champions-2024";
     }
     if (skin == "damascus-karambit" || skin == "champions-2021-karambit-mvp") {

@@ -142,6 +142,8 @@ struct RecoilKickResult {
 [[nodiscard]] ProceduralOffset procedural_lower(float speed_mps, float run_speed_mps,
                                                 bool zoomable, float ads);
 
+[[nodiscard]] ProceduralOffset procedural_idle_breathing(float seconds, float blend);
+
 [[nodiscard]] RecoilKickResult procedural_recoil_kick(float fire_seconds, float recoil_pitch_deg,
                                                       float recoil_yaw_deg, float firing_error_deg,
                                                       std::int64_t fire_tick, bool left_handed,
