@@ -146,7 +146,8 @@ void prepare_root(const fs::path& root) {
     const auto marker = root / L".aimval-install";
     if (!fs::exists(marker)) {
         for (const auto& entry : fs::directory_iterator(root)) {
-            if (entry.path().filename() != L".lock") {
+            const auto name = entry.path().filename();
+            if (name != L".lock" && name != L"dev-access.json") {
                 throw std::runtime_error("Choose an empty install folder.");
             }
         }
@@ -304,7 +305,7 @@ void obtain_one(const Options& options, DownloadSession& session, const Download
                                  credit(written);
                                  batch.emit();
                              },
-                             &cancel, pause);
+                             &cancel, pause, blob ? std::wstring_view{} : dev_access_header(options));
         }
         if (!matches(partial, file, blob)) {
             fs::remove(partial);
@@ -350,6 +351,8 @@ void obtain_batch(const Options& options, const std::vector<DownloadItem>& items
                     try {
                         if (update.cancelled) throw std::runtime_error("Update cancelled.");
                         obtain_one(options, session, *item, batch, cancel, pause, update, headless);
+                    } catch (const HttpAccessDenied&) {
+                        throw;
                     } catch (const std::exception& error) {
                         throw std::runtime_error(item->file->path + ": " + error.what());
                     }
@@ -393,7 +396,8 @@ Manifest fetch(const Options& options, const UpdatePause& pause, std::string_vie
     const auto get = [&](std::wstring_view name) {
         fs::remove(partial);
         DownloadSession session;
-        session.download(options.server + std::wstring(name), options.key, partial, {}, nullptr, pause);
+        session.download(options.server + std::wstring(name), options.key, partial, {}, nullptr,
+                         pause, dev_access_header(options));
         auto bytes = read(partial);
         fs::remove(partial);
         return bytes;
@@ -518,8 +522,42 @@ bool UpdateControl::pause_for_valorant(bool headless) {
     return game_running;
 }
 
+std::wstring load_dev_access_code(const fs::path& root) {
+    const auto path = root / L"dev-access.json";
+    if (!fs::exists(path)) return {};
+    try {
+        const auto json = Json::parse(read(path));
+        const auto code = json.value("code", std::string{});
+        if (code.empty() || code.find_first_of("\r\n") != code.npos || code.find('\0') != code.npos) {
+            return {};
+        }
+        return wide(code);
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+void save_dev_access_code(const fs::path& root, std::wstring_view code) {
+    if (code.empty() || code.find_first_of(L"\r\n") != code.npos ||
+        code.find(L'\0') != code.npos) {
+        throw std::runtime_error("Invalid dev access code.");
+    }
+    fs::create_directories(root);
+    write(root / L"dev-access.json", Json{{"code", utf8(code)}});
+}
+
+void clear_dev_access_code(const fs::path& root) {
+    std::error_code ignored;
+    fs::remove(root / L"dev-access.json", ignored);
+}
+
+std::wstring_view dev_access_header(const Options& options) {
+    return options.channel == "dev" ? std::wstring_view(options.dev_access) : std::wstring_view{};
+}
+
 bool apply_release(const Options& options, const Progress& progress, UpdateControl* control,
                    std::string_view verification_key) {
+    try {
     UpdateControl headless;
     auto& update = control ? *control : headless;
     if (update.coexistence_watch.empty() && !options.coexistence_watch.empty()) {
@@ -760,6 +798,22 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         fs::remove(previous, error);
     }
     return restart;
+    } catch (const HttpAccessDenied& denied) {
+        if (options.channel == "dev" && denied.status == 403) {
+            clear_dev_access_code(options.root);
+            const auto settings_path = options.root / L"launcher.json";
+            if (fs::exists(settings_path)) {
+                try {
+                    auto settings = Json::parse(read(settings_path));
+                    settings["channel"] = "live";
+                    write(settings_path, settings);
+                } catch (const std::exception&) {
+                }
+            }
+            throw DevAccessDeniedError("Access code changed. Enter the new code.");
+        }
+        throw;
+    }
 }
 
 void play(const Options& options) {

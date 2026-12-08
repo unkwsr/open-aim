@@ -9,6 +9,7 @@ struct Options {
     std::wstring server = L"https://bambooz.dev/aimval/";
     std::string channel = "live";
     std::wstring key;
+    std::wstring dev_access;
     std::wstring invite;
     std::string updates;
     // True for aimval://updates and aimval://updates/<version>. A bare updates link has an
@@ -80,6 +81,15 @@ bool forward_launcher_request(const Options& options);
 // True when a duplicate launcher process must exit and let the open window handle the launch.
 // False for headless channel work and uninstall, which keep their own process.
 bool hand_off_launcher_request(const Options& options);
+struct DevAccessDeniedError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+std::wstring load_dev_access_code(const std::filesystem::path& root);
+void save_dev_access_code(const std::filesystem::path& root, std::wstring_view code);
+void clear_dev_access_code(const std::filesystem::path& root);
+std::wstring_view dev_access_header(const Options& options);
+
 bool apply_release(const Options& options, const Progress& progress,
                    UpdateControl* control = nullptr,
                    std::string_view verification_key = public_key());

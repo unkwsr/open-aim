@@ -23,6 +23,7 @@ enum Id { channel = 101, primary, repair, folder, key, desktop, notes, version, 
 struct Result {
     std::wstring error;
     bool restart{};
+    bool dev_access_denied{};
 };
 
 struct Update {
@@ -40,6 +41,211 @@ void fill(HDC dc, const RECT& rect, COLORREF color) {
     const auto brush = CreateSolidBrush(color);
     FillRect(dc, &rect, brush);
     DeleteObject(brush);
+}
+
+std::wstring trim_whitespace(std::wstring_view text) {
+    const auto first = text.find_first_not_of(L" \t\r\n");
+    if (first == text.npos) return {};
+    const auto last = text.find_last_not_of(L" \t\r\n");
+    return std::wstring(text.substr(first, last - first + 1));
+}
+
+struct PromptState {
+    HWND hwnd{};
+    HWND edit{};
+    HWND ok{};
+    HFONT body{};
+    HBRUSH raised{CreateSolidBrush(theme::raised)};
+    HBRUSH background{CreateSolidBrush(theme::background)};
+    UINT dpi{96};
+    std::wstring code;
+    bool done{};
+
+    ~PromptState() {
+        if (body) DeleteObject(body);
+        DeleteObject(raised);
+        DeleteObject(background);
+    }
+
+    int px(int number) const { return MulDiv(number, dpi, 96); }
+};
+
+LRESULT CALLBACK prompt_edit_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR,
+                                  DWORD_PTR state) {
+    if (msg == WM_KEYDOWN && wp == VK_RETURN) {
+        SendMessageW(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), 0);
+        return 0;
+    }
+    if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
+        SendMessageW(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), 0);
+        return 0;
+    }
+    if (msg == WM_CHAR && (wp == L'\r' || wp == L'\n')) return 0;
+    if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS) {
+        InvalidateRect(GetParent(hwnd), nullptr, FALSE);
+    }
+    (void)state;
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK prompt_button_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR,
+                                    DWORD_PTR) {
+    if (msg == WM_MOUSEMOVE) {
+        TRACKMOUSEEVENT tracking{sizeof(tracking), TME_LEAVE, hwnd};
+        TrackMouseEvent(&tracking);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    } else if (msg == WM_MOUSELEAVE) {
+        InvalidateRect(hwnd, nullptr, FALSE);
+    } else if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS) {
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK prompt_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE) {
+        auto* state = static_cast<PromptState*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
+        state->hwnd = hwnd;
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
+    }
+    auto* state = reinterpret_cast<PromptState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (!state) return DefWindowProcW(hwnd, msg, wp, lp);
+    switch (msg) {
+    case WM_PAINT: {
+        PAINTSTRUCT paint{};
+        const auto dc = BeginPaint(hwnd, &paint);
+        RECT rect{};
+        GetClientRect(hwnd, &rect);
+        fill(dc, rect, theme::background);
+        fill(dc, {0, 0, rect.right, state->px(3)}, theme::accent);
+        SetBkMode(dc, TRANSPARENT);
+        SelectObject(dc, state->body);
+        SetTextColor(dc, theme::muted);
+        const wchar_t* label = L"Dev access code";
+        TextOutW(dc, state->px(20), state->px(18), label, lstrlenW(label));
+        const RECT box{state->px(20), state->px(44), state->px(340), state->px(82)};
+        fill(dc, box, GetFocus() == state->edit ? theme::accent_hover : theme::border);
+        fill(dc, {box.left + 1, box.top + 1, box.right - 1, box.bottom - 1}, theme::raised);
+        EndPaint(hwnd, &paint);
+        return 0;
+    }
+    case WM_CTLCOLOREDIT: {
+        const auto dc = reinterpret_cast<HDC>(wp);
+        SetBkColor(dc, theme::raised);
+        SetTextColor(dc, theme::text);
+        return reinterpret_cast<LRESULT>(state->raised);
+    }
+    case WM_DRAWITEM: {
+        const auto& item = *reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+        auto rect = item.rcItem;
+        const auto dc = item.hDC;
+        const bool focused = (item.itemState & ODS_FOCUS) != 0;
+        const bool pressed = (item.itemState & ODS_SELECTED) != 0;
+        POINT cursor{};
+        bool hovered = false;
+        if (GetCursorPos(&cursor)) {
+            ScreenToClient(item.hwndItem, &cursor);
+            hovered = PtInRect(&rect, cursor) != 0;
+        }
+        const auto color = pressed ? theme::pressed : hovered ? theme::accent_hover : theme::accent;
+        fill(dc, rect, focused ? theme::accent_hover : theme::border);
+        InflateRect(&rect, -1, -1);
+        fill(dc, rect, color);
+        SetBkMode(dc, TRANSPARENT);
+        SelectObject(dc, state->body);
+        SetTextColor(dc, pressed ? theme::text : theme::background);
+        const auto caption = value(item.hwndItem);
+        DrawTextW(dc, caption.c_str(), -1, &rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_CENTER);
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            const auto entered = trim_whitespace(value(state->edit));
+            if (entered.empty()) {
+                SetFocus(state->edit);
+                return 0;
+            }
+            state->code = entered;
+            state->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (LOWORD(wp) == IDCANCEL) {
+            state->code.clear();
+            state->done = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        state->code.clear();
+        state->done = true;
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+std::wstring prompt_dev_access_code(HWND parent, UINT dpi) {
+    const auto instance = GetModuleHandleW(nullptr);
+    constexpr wchar_t class_name[] = L"AimValDevAccessPrompt";
+    WNDCLASSW wc{};
+    if (!GetClassInfoW(instance, class_name, &wc)) {
+        wc.hInstance = instance;
+        wc.lpszClassName = class_name;
+        wc.lpfnWndProc = prompt_proc;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        if (!RegisterClassW(&wc)) return {};
+    }
+    PromptState state;
+    state.dpi = dpi;
+    constexpr DWORD flags = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+    RECT rect{0, 0, state.px(360), state.px(146)};
+    AdjustWindowRectExForDpi(&rect, flags, FALSE, 0, dpi);
+    const int width = rect.right - rect.left;
+    const int height = rect.bottom - rect.top;
+    RECT parent_rect{};
+    GetWindowRect(parent, &parent_rect);
+    const int x = parent_rect.left + ((parent_rect.right - parent_rect.left) - width) / 2;
+    const int y = parent_rect.top + ((parent_rect.bottom - parent_rect.top) - height) / 2;
+    const auto hwnd = CreateWindowExW(0, class_name, L"Dev access code", flags,
+        x, y, width, height, parent, nullptr, instance, &state);
+    if (!hwnd) return {};
+    const BOOL dark = TRUE;
+    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
+    state.body = CreateFontW(-state.px(theme::body), 0, 0, 0, FW_NORMAL, 0, 0, 0,
+                             DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, theme::face);
+    state.edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+        0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(201)), instance, nullptr);
+    state.ok = CreateWindowExW(0, L"BUTTON", L"OK",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_DEFPUSHBUTTON,
+        0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDOK)), instance, nullptr);
+    SendMessageW(state.edit, WM_SETFONT, WPARAM(state.body), 1);
+    SendMessageW(state.ok, WM_SETFONT, WPARAM(state.body), 1);
+    const auto dc = GetDC(hwnd);
+    const auto previous = SelectObject(dc, state.body);
+    TEXTMETRICW metrics{};
+    GetTextMetricsW(dc, &metrics);
+    SelectObject(dc, previous);
+    ReleaseDC(hwnd, dc);
+    const int inset = (state.px(38) - metrics.tmHeight) / 2;
+    MoveWindow(state.edit, state.px(31), state.px(44) + inset, state.px(298), metrics.tmHeight, TRUE);
+    MoveWindow(state.ok, state.px(244), state.px(96), state.px(96), state.px(34), TRUE);
+    SetWindowSubclass(state.edit, prompt_edit_proc, 1, reinterpret_cast<DWORD_PTR>(&state));
+    SetWindowSubclass(state.ok, prompt_button_proc, 1, reinterpret_cast<DWORD_PTR>(&state));
+    EnableWindow(parent, FALSE);
+    ShowWindow(hwnd, SW_SHOW);
+    SetFocus(state.edit);
+    MSG message{};
+    while (!state.done && GetMessageW(&message, nullptr, 0, 0) > 0) {
+        if (!IsDialogMessageW(hwnd, &message)) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    EnableWindow(parent, TRUE);
+    SetForegroundWindow(parent);
+    return state.code;
 }
 
 struct Window {
@@ -274,6 +480,24 @@ struct Window {
             options.key = value(control(key));
             options.desktop = shortcut;
         }
+        if (options.channel == "dev" && options.dev_access.empty() && !options.test) {
+            const auto code = prompt_dev_access_code(hwnd, dpi);
+            if (code.empty()) {
+                SendMessageW(control(channel), CB_SETCURSEL, 0, 0);
+                options.channel = "live";
+                if (const auto item = control(dev_check)) ShowWindow(item, SW_HIDE);
+                return;
+            }
+            options.dev_access = code;
+            try {
+                save_dev_access_code(options.root, code);
+            } catch (const std::exception& problem) {
+                error = true;
+                SetWindowTextW(control(status), wide(problem.what()).c_str());
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return;
+            }
+        }
         if (worker.joinable()) worker.join();
         busy = true;
         pending_join = !options.invite.empty();
@@ -298,6 +522,9 @@ struct Window {
                     auto update = std::make_unique<Update>(std::move(text), amount);
                     if (PostMessageW(hwnd, refresh, 0, LPARAM(update.get()))) update.release();
                 }, &update_control, verification_key);
+            } catch (const DevAccessDeniedError& problem) {
+                result->dev_access_denied = true;
+                result->error = wide(problem.what());
             } catch (const std::exception& problem) {
                 result->error = wide(problem.what());
             }
@@ -334,7 +561,13 @@ struct Window {
                 result.error = wide(problem.what());
             }
         }
-        if (!setup && (pending_join || options.play)) {
+        if (result.dev_access_denied) {
+            options.dev_access.clear();
+            options.channel = "live";
+            SendMessageW(control(channel), CB_SETCURSEL, 0, 0);
+            if (const auto item = control(dev_check)) ShowWindow(item, SW_HIDE);
+        }
+        if (!setup && !result.dev_access_denied && (pending_join || options.play)) {
             try {
                 if (!options.invite.empty()) {
                     const auto problem = play_invite();
