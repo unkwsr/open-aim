@@ -71,6 +71,8 @@ struct Options {
     std::optional<std::wstring> host_pipe;
     // The host's top-level window; ours becomes its owned window (one taskbar button).
     std::uintptr_t owner_hwnd{};
+    // The host's AppUserModelID, so any window of ours groups with the host's taskbar entry.
+    std::optional<std::wstring> app_id;
 };
 
 struct Settings {

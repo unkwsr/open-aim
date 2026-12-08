@@ -398,6 +398,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
     enum class HostPhase { idle, loading, ready, playing, paused };
     HostPhase host_phase = HostPhase::idle;
     bool host_shutdown = false;
+    // Set once the shown round window has had the foreground; losing it afterwards (Alt+Tab,
+    // a click on another monitor) pauses like Escape, because an owned window always stays
+    // above its owner and would cover the host's window otherwise.
+    bool host_had_focus = false;
+    const char* host_pause_reason = "escape";
+    nlohmann::json host_pause_detail = nlohmann::json::object();
     const HWND host_owner = reinterpret_cast<HWND>(options.owner_hwnd);
     if (options.host_pipe) {
         host.emplace(*options.host_pipe);
@@ -431,9 +437,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
         SetFocus(self);
         if (attach) AttachThreadInput(me, front, FALSE);
     };
-    const auto host_hide = [&] {
+    // give_focus: hand the foreground to the host (Escape, round end). Not after a focus loss:
+    // the player went somewhere else on purpose.
+    const auto host_hide = [&](bool give_focus = true) {
         ShowWindow(window.handle(), SW_HIDE);
-        if (host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
+        if (give_focus && host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
     };
     av::RoundPriority priority;
     av::ViewAngles view;
@@ -1034,10 +1042,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
             return MenuAction::none;
         }
         if (host_phase == HostPhase::playing && menus->screen() == Screen::pause) {
-            // Escape in the round: freeze and hand the pause menu to the host.
-            host_hide();
+            // Escape or focus loss in the round: freeze and hand the pause menu to the host.
+            host_hide(std::string_view(host_pause_reason) != "focus");
             host_phase = HostPhase::paused;
-            host->send("paused");
+            auto paused = host_pause_detail;
+            paused["reason"] = host_pause_reason;
+            host->send("paused", std::move(paused));
+            host_pause_detail = nlohmann::json::object();
         }
         auto message = host->poll();
         if (!message) return MenuAction::none;
@@ -1104,6 +1115,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             host_show();
             host_phase = HostPhase::playing;
+            host_had_focus = false;
+            host_pause_reason = "escape";
             return MenuAction::resume;
         }
         if (type == "quit-round") {
@@ -1822,7 +1835,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         const bool flow_pause = options.menu_flow &&
             ((flow_step == 1 && id == 7) || (flow_step == 2 && id == 13));
-        if (flow_pause || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+        bool host_focus_lost = false;
+        if (host && host_phase == HostPhase::playing) {
+            if (window.focused()) {
+                host_had_focus = true;
+            } else if (host_had_focus) {
+                host_focus_lost = true;
+                host_pause_reason = "focus";
+                // Which window took the foreground, for diagnosing unexpected pauses.
+                const HWND front = GetForegroundWindow();
+                DWORD front_pid = 0;
+                GetWindowThreadProcessId(front, &front_pid);
+                wchar_t cls[96]{};
+                GetClassNameW(front, cls, 96);
+                std::string cls8;
+                for (const wchar_t* c = cls; *c; ++c) cls8.push_back(*c < 128 ? char(*c) : '?');
+                host_pause_detail = {{"foregroundClass", cls8},
+                                     {"foregroundIsOwner", front == host_owner},
+                                     {"foregroundPid", front_pid},
+                                     {"ownPid", GetCurrentProcessId()},
+                                     {"minimized", IsIconic(window.handle()) != 0},
+                                     {"secondsPlaying", drill ? drill->result().time : 0.0}};
+            }
+        }
+        if (flow_pause || host_focus_lost || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
             return !awaiting_escape_release && edge.down &&
                 std::ranges::find(exit_keys, edge.key) != exit_keys.end();
         })) {

@@ -8,6 +8,7 @@
 #include "player_data.hpp"
 
 #include <shellapi.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -314,6 +315,11 @@ Options parse(int argc, wchar_t** argv)
         } else if (flag == L"--host-pipe") {
             result.host_pipe = std::wstring(arg());
             if (result.host_pipe->empty()) throw std::runtime_error("--host-pipe needs a name");
+        } else if (flag == L"--app-id") {
+            result.app_id = std::wstring(arg());
+            if (result.app_id->empty() || result.app_id->size() > 128) {
+                throw std::runtime_error("--app-id must be 1 to 128 characters");
+            }
         } else if (flag == L"--owner-hwnd") {
             const auto value = std::wstring(arg());
             std::size_t used{};
@@ -481,8 +487,8 @@ Options parse(int argc, wchar_t** argv)
         }
         result.capture = false;
     }
-    if (result.owner_hwnd && !result.host_pipe) {
-        throw std::runtime_error("--owner-hwnd requires --host-pipe");
+    if ((result.owner_hwnd || result.app_id) && !result.host_pipe) {
+        throw std::runtime_error("--owner-hwnd and --app-id require --host-pipe");
     }
     if (result.host_pipe) {
         if (result.smoke || result.latency_report || result.map_mode != MapMode::none ||
@@ -625,6 +631,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         auto options = aimval::parse(argc, argv.get());
         if (options.script) {
             av::set_capture_log_errors(true);
+        }
+        if (options.app_id) {
+            // Must happen before any window exists.
+            (void)SetCurrentProcessExplicitAppUserModelID(options.app_id->c_str());
         }
         wchar_t menu_backend[2]{};
         if (GetEnvironmentVariableW(L"AIMVAL_RML_UI", menu_backend, 2) == 1) {
