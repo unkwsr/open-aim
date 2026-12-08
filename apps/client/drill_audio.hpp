@@ -25,6 +25,7 @@ public:
               bool suppress_land = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
+    void set_feedback_sounds(bool hit_sound, bool kill_sound);
     void set_announcer_volume(float volume);
     bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);
@@ -54,12 +55,15 @@ public:
     std::map<std::string, unsigned, std::less<>> melee_played;
     // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
     std::uint64_t equip_cues{};
+    bool hit_sound_{true};
+    bool kill_sound_{true};
 
 private:
     struct AbilityTracker {
         std::uint64_t ability_tick = UINT64_MAX;
         std::uint64_t foley_tick = UINT64_MAX;
         bool first_blade_equip = true, sprinting = false, sliding = false;
+        bool reyna_devour_loop = false, reyna_dismiss_loop = false, iso_aura_loop = false;
         int previous_tailwind = 0;
         double neon_step_time = 0;
         bool neon_airborne = false;
@@ -111,7 +115,7 @@ private:
     bool trace_enabled_{};
     AbilityTracker local_ability_{};
     std::map<std::uint64_t, AbilityTracker> remote_abilities_;
-    std::array<unsigned, 25> ability_variants_{};
+    std::array<unsigned, 51> ability_variants_{};
 };
 
 }

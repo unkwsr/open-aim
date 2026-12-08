@@ -22,6 +22,7 @@
 
 struct ImGuiContext;
 struct ImFont;
+struct ImDrawList;
 
 namespace aimval {
 
@@ -47,9 +48,13 @@ struct AbilitySlotHud {
     bool active{};
     bool primed{};
     std::string key{"C"};
+    // web-hud-v1: ring fill, 0..1 (web .al-jett-ring / .nh-ring --p: the Tailwind / High Gear
+    // equip progress). < 0 draws no ring; nothing fills it yet (see TEAM.md Requests).
+    float progress{-1.f};
+    bool progress_warn{}; // ring drawn #ffb35c instead of #d6ecff (Tailwind's last 3 s)
 };
 
-enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot };
+enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze };
 
 struct HudPortrait {
     HudPortraitKind kind{HudPortraitKind::none};
@@ -62,6 +67,9 @@ struct HudPortrait {
     case av::sim::AgentId::jett: return HudPortraitKind::jett;
     case av::sim::AgentId::neon: return HudPortraitKind::neon;
     case av::sim::AgentId::chamber: return HudPortraitKind::chamber;
+    case av::sim::AgentId::reyna: return HudPortraitKind::reyna;
+    case av::sim::AgentId::iso: return HudPortraitKind::iso;
+    case av::sim::AgentId::raze: return HudPortraitKind::raze;
     case av::sim::AgentId::none: return HudPortraitKind::none;
     }
     return HudPortraitKind::none;
@@ -123,6 +131,33 @@ struct AbilityBarLayout {
             bottom - (legacy ? 64.f : 28.f) * scale};
 }
 
+// buy-menu-v1: the web BuyMenu (OkAdunfX.js sx, 1116x677 stage) with the esports shop look
+// (original/app/theme-esports.css buy-menu-v1). Stage px = CSS px, scaled to fit the window.
+struct BuyMenuHud {
+    std::string weapon;        // Gun in use ("In use" chip).
+    std::string armor;         // light / heavy / regen, empty for none ("Equipped" chip).
+    std::string original_gun;  // The drill's own gun ("Default" chip).
+    std::string original_armor;
+    std::string hovered;       // Tile under the cursor; the details panel shows it.
+    std::string key_label{"B"};
+    std::string notice;        // Red footer line (a refused buy).
+};
+
+struct BuyMenuTile {
+    std::string_view id;
+    bool gear{};
+    float x{}, y{}, w{}, h{}; // Stage px.
+};
+
+struct BuyMenuStage {
+    float left{}, top{}, scale{1.f}; // Screen px of the stage's top-left corner and its scale.
+};
+
+[[nodiscard]] const std::vector<BuyMenuTile>& buy_menu_tiles();
+[[nodiscard]] BuyMenuStage buy_menu_stage(unsigned width, unsigned height);
+// Tile id under a client-area point, empty when none.
+[[nodiscard]] std::string_view buy_menu_hit(unsigned width, unsigned height, float x, float y);
+
 struct IngameHudData {
     bool active{};
     bool dead{};
@@ -148,6 +183,31 @@ struct IngameHudData {
     int magazine{};
     int reserve{};
     bool is_melee{};
+    // hud-parity-v1 (web AmmoReadout / VitalsReadout).
+    int magazine_size{};          // 0 = unknown; low-ammo colour then falls back to <= 5.
+    float reload_progress{-1.f};  // 0..1 while reloading, < 0 otherwise.
+    std::optional<float> damage_arc_yaw; // Radians, 0 = ahead, + = right; frozen at the hit.
+    float damage_arc_opacity{};
+
+    // web-hud-v1: the web round's HUD (team/web-hud-css.txt). Filled in frame_loop.cpp.
+    struct WebMinimap {
+        int size{190};       // al-display-settings-v1 minimapSize (140..320 CSS px)
+        double zoom{1.5};    // minimapZoom (1..5)
+        bool rotates{false}; // minimapRotates
+        bool centered{true}; // minimapCentered
+        bool vision_cones{true}; // minimapVisionCones
+        bool region_names{true}; // minimapRegionNames
+    };
+    struct WebChips {        // HudScoreboard: Score / Time / Hit rate, or tracking chips.
+        bool tracking{};
+        long long score{};
+        std::uint64_t hits{}, shots{};
+        int coverage{}, smoothness{};
+    };
+    WebMinimap web_minimap;
+    std::optional<WebChips> web_chips; // Drills only.
+    bool threat{true};   // Web shows health/armour only when a bot can shoot (Bs).
+    bool hit_flash{};    // HP turns red for 0.18 s after a hit (is-hit).
 
     double timer_seconds{};
     std::optional<av::sim::DrillWaves> waves;
@@ -160,11 +220,30 @@ struct IngameHudData {
     av::sim::AgentId agent{av::sim::AgentId::none};
     bool abilities_enabled{};
     std::array<AbilitySlotHud, 4> abilities;
+    // agent-kits-v1: Reyna HUD state (reyna-hud.mjs).
+    int reyna_orbs{};
+    float reyna_soonest_orb{};
+    float reyna_dismiss_seconds{};
+    double reyna_overheal{};
+    // agent-kits-v1: Iso Double Tap HUD state (iso-hud.mjs).
+    float iso_focus_seconds{};
+    float iso_focus_total{12.f};
+    bool iso_shield{};
+    int iso_orbs{};
+    // agent-kits-v1: Raze Blast Pack / Showstopper HUD state.
+    float raze_ult_seconds{};
+    bool raze_satchel_active{};
 
     // Top to bottom: melee, secondary, primary (empty slots omitted).
     std::vector<WeaponSlotHud> weapons;
     double hud_time_seconds{};
     double last_slot_change_seconds{-10.0};
+
+    std::optional<BuyMenuHud> buy_menu; // buy-menu-v1: drawn over everything when set.
+
+    // web-hud-v1: the arena hint under the minimap, ".al-arena-tag" (theme): e.g.
+    // "N change agent · B buy menu". Empty draws nothing.
+    std::string arena_tag;
 };
 
 // In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center
@@ -203,6 +282,27 @@ private:
                      float angle_rad = 0.f, bool flip_x = false);
     void draw_minimap(ID3D11DeviceContext*, unsigned width, unsigned height,
                       const IngameHudData&, float scale);
+    // web-hud-v1: the web round's HUD layout (default). AIMVAL_HUD_STYLE=valorant keeps the old one.
+    void draw_web(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width, unsigned height,
+                  const IngameHudData&);
+    void draw_web_minimap_image(ID3D11DeviceContext*, unsigned width, unsigned height,
+                                const IngameHudData&, float left, float top, float size);
+
+    ImFont* font_web_{};
+    // buy-menu-v1
+    struct BuyStats {
+        std::string name;
+        double rate{}, reload{}, run{};
+        int magazine{}, pellets{1};
+        std::vector<std::array<double, 5>> ranges; // start, end, head, body, legs
+    };
+    struct BuyArmor {
+        double points{}, absorb{}, pool{};
+    };
+    void load_buy_data();
+    void draw_buy_menu(ImDrawList*, float width, float height, const BuyMenuHud&);
+    std::unordered_map<std::string, BuyStats> buy_stats_;
+    std::unordered_map<std::string, BuyArmor> buy_armor_;
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     std::filesystem::path root_;
@@ -238,14 +338,16 @@ private:
     Sprite armor_shield_fill_;
     Sprite healthbar_;
     Sprite armor_icon_;
-    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot.
-    std::array<Sprite, 5> portraits_;
+    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot, 5=reyna, 6=iso, 7=raze.
+    std::array<Sprite, 8> portraits_;
+    // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..5 = faces/<agent>.png.
+    std::array<Sprite, 6> minimap_faces_;
     Sprite weapon_ornament_;
     std::unordered_map<std::string, Sprite> weapon_icons_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
-    // Indexed by [agent: 0=jett, 1=neon, 2=chamber][slot: 0=C, 1=Q, 2=E, 3=X].
-    std::array<std::array<Sprite, 4>, 3> ability_icons_;
+    // Indexed by [agent: 0=jett, 1=neon, 2=chamber, 3=reyna, 4=iso, 5=raze][slot: 0=C, 1=Q, 2=E, 3=X].
+    std::array<std::array<Sprite, 4>, 6> ability_icons_;
 
     std::string loaded_map_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> map_srv_;

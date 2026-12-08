@@ -67,6 +67,13 @@ struct ViewmodelInput {
     bool tint_enabled{true};
     // A/B switch for KAY/O 1P arms model in Duels.
     bool kayo_arms_enabled{true};
+    // agent-kits-v1: hide gun while Reyna/Iso/Raze ability hands are busy.
+    bool hidden{false};
+    // agent-kits-v1: 1P ability arm clips (reyna-kit, iso-kit, raze-kit).
+    std::string ability_kit;
+    std::string ability_clip;
+    float ability_clip_time{0.f};
+    float ability_clip_weight{0.f};
 };
 
 class Viewmodel {

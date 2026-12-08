@@ -1237,3 +1237,57 @@ TEST_CASE("Creator Hunter v1 and v2 round trip, toHunter2 and walk grid")
     REQUIRE(exportedReplay->gridKey.has_value());
     CHECK(exportedReplay->gridKey->find(":w") != std::string::npos);
 }
+
+TEST_CASE("Creator patrol bot with random spots produces usable point routes")
+{
+    StudioDrill drill = av::sim::new_drill();
+    auto rusher = av::sim::new_bot("patrol", point(-3, 0, -2));
+    rusher["spots"] = nlohmann::json::array({
+        nlohmann::json{{"x", 0}, {"y", 0}, {"z", -4},
+            {"route", nlohmann::json::array({
+                nlohmann::json{{"x", 0}, {"y", 0}, {"z", -4}, {"wait", 0}},
+                nlohmann::json{{"x", 0}, {"y", 0}, {"z", 1}, {"wait", 1}}})}},
+        nlohmann::json{{"x", 4}, {"y", 0}, {"z", -3},
+            {"route", nlohmann::json::array({
+                nlohmann::json{{"x", 4}, {"y", 0}, {"z", -3}, {"wait", 0}},
+                nlohmann::json{{"x", 2}, {"y", 0}, {"z", 2}, {"wait", 0.5}}})}},
+    });
+    drill["items"].push_back(rusher);
+
+    const auto compiled = av::sim::compile(drill);
+    REQUIRE(compiled.doc.extras.contains("dispatchers"));
+    REQUIRE(compiled.doc.extras["dispatchers"].size() == 1);
+    const auto& routes = compiled.doc.extras["dispatchers"][0]["routes"];
+    REQUIRE(routes.size() == 3);
+
+    for (const auto& route : routes) {
+        CHECK(route.value("point", false));
+        REQUIRE(route.contains("at"));
+        const auto tid = route.at("templateId").get<std::string>();
+        const auto actorIt = std::ranges::find(compiled.doc.actors, tid, &av::sim::SceneActor::id);
+        REQUIRE(actorIt != compiled.doc.actors.end());
+        const av::sim::PathBehavior* path = nullptr;
+        for (const auto& entry : actorIt->behaviors) {
+            if (const auto* p = entry.as<av::sim::PathBehavior>()) {
+                path = p;
+                break;
+            }
+        }
+        REQUIRE(path != nullptr);
+        REQUIRE_FALSE(path->waypoints.empty());
+        CHECK(route["at"].at("x").get<double>() == doctest::Approx(path->waypoints[0].x));
+        CHECK(route["at"].at("y").get<double>() == doctest::Approx(path->waypoints[0].y));
+        CHECK(route["at"].at("z").get<double>() == doctest::Approx(path->waypoints[0].z));
+    }
+
+    const auto dispatchers = av::sim::drill_detail::make_dispatchers(
+        compiled.doc, av::sim::drill_detail::Random{1});
+    REQUIRE(dispatchers.size() == 1);
+    REQUIRE(dispatchers[0].routes.size() == 3);
+    for (std::size_t i = 0; i < dispatchers[0].routes.size(); ++i) {
+        CHECK(dispatchers[0].routes[i].point);
+        CHECK(dispatchers[0].routes[i].position.x == doctest::Approx(routes[i]["at"].at("x").get<double>()));
+        CHECK(dispatchers[0].routes[i].position.y == doctest::Approx(routes[i]["at"].at("y").get<double>()));
+        CHECK(dispatchers[0].routes[i].position.z == doctest::Approx(routes[i]["at"].at("z").get<double>()));
+    }
+}

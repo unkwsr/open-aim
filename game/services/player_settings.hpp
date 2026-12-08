@@ -18,10 +18,10 @@ inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers"};
 inline constexpr std::array performance_counter_names{"off", "on", "details"};
 
 struct AngleAidSettings {
-    bool kill_order{}, height_tick{}, wall_lines{}, next_bot_xray{};
+    bool kill_order{}, height_tick{}, wall_lines{}, next_bot_xray{}, minimap_bots{};
     [[nodiscard]] bool any() const
     {
-        return kill_order || height_tick || wall_lines || next_bot_xray;
+        return kill_order || height_tick || wall_lines || next_bot_xray || minimap_bots;
     }
     [[nodiscard]] bool operator==(const AngleAidSettings&) const = default;
 };
@@ -35,9 +35,9 @@ struct AngleAidPresets {
 // port: app/site/next/js/OkAdunfX.js:950 (rs, ao, Vi, Wi) @91eb5be
 [[nodiscard]] inline constexpr AngleAidPresets angle_aids_preset(std::string_view preset) noexcept
 {
-    constexpr AngleAidSettings all_off{false, false, false, false};
-    constexpr AngleAidSettings all_on{true, true, true, true};
-    constexpr AngleAidSettings easy_default{true, true, true, false};
+    constexpr AngleAidSettings all_off{false, false, false, false, false};
+    constexpr AngleAidSettings all_on{true, true, true, true, true};
+    constexpr AngleAidSettings easy_default{true, true, true, false, true};
     if (preset == "off") return {all_off, all_off};
     if (preset == "all") return {all_on, all_on};
     if (preset == "hard") return {all_off, all_on};
@@ -107,6 +107,31 @@ struct PlayerSettings {
     // Mouse wheel cycles through the held weapon slots.
     bool scroll_cycle{false};
     bool left_handed{false};
+    // al-display-settings-v1.viewModelFov (web default t_=70, slider 60..130).
+    float viewmodel_fov{70};
+    // brief-6: al-display-settings-v1 invertMouseY, defaultToWalk, viewModel.
+    bool invert_mouse_y{false};
+    bool default_to_walk{false};
+    bool viewmodel_visible{true};
+    // brief-6: effects & flash settings.
+    std::string bullet_holes{"game"};
+    std::string bullet_hole_tint{"#ffff00"};
+    float bullet_hole_scale{1.f};
+    float bullet_hole_seconds{2.f};
+    bool hit_bursts{true};
+    bool target_pulse{true};
+    std::optional<std::string> ball_color;
+    std::string flash_look{"full"};
+    float flash_soft_luma{0.4f};
+    // brief-6: minimap & audio feedback settings.
+    int minimap_size{190};
+    float minimap_zoom{1.5f};
+    bool minimap_rotates{false};
+    bool minimap_centered{true};
+    bool minimap_vision_cones{true};
+    bool minimap_region_names{true};
+    bool hit_sound{true};
+    bool kill_sound{true};
     bool killBanner{true};
     TracerSettings tracers;
     HeadshotEffect headshot_effect{HeadshotEffect::flash};
@@ -124,6 +149,11 @@ struct PlayerSettings {
     std::filesystem::path profile_directory;
     // 0 = Red (Default), 1 = Purple (Tritanopia), 2 = Yellow (Deuteranopia), 3 = Yellow (Protanopia).
     int enemy_highlight{};
+    bool enemy_highlight_enabled{true};
+    float enemy_highlight_width{1.f};
+    float enemy_highlight_strength{1.f};
+    bool enemy_highlight_far_widen{true};
+    std::optional<std::string> enemy_highlight_hex;
     std::vector<std::string> favorites;
     nlohmann::json crosshair = nlohmann::json::object();
     nlohmann::json binds = nlohmann::json::object();

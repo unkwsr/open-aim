@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <glm/geometric.hpp>
+#include <numbers>
 
 namespace av::sim::drill_detail {
 namespace {
@@ -37,7 +38,7 @@ double stop_distance(double speed, double cap, const Settings& settings)
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44189-44335) @f74986c
 void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, double cap,
             bool loop, std::size_t stop, bool brakeAtStop, bool runThrough,
-            bool terrain, const Frame& frame)
+            bool terrain, const Frame& frame, bool forceBrake = false)
 {
     if (state.finished || route.size() < 2) {
         return;
@@ -50,7 +51,7 @@ void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, doub
     const double base = state.speed;
     const double braking = route_speed(base, cap, 0, settings);
     double speed = route_speed(base, cap, 1, settings);
-    if (bot.combatHold) {
+    if (bot.combatHold || forceBrake) {
         speed = braking;
     } else if (last && brakeAtStop && distance < stop_distance(speed, cap, settings)) {
         double low = std::min(speed, braking);
@@ -353,11 +354,290 @@ void strafe_plan(Bot& bot, const StrafeBehavior& strafe)
     bot.strafeWaiting = false;
 }
 
+// port: app/site/next/js/BiMsX6Xn.js wN (bot-airhop-v1, bot-orbit-v1, bot-tracking-v1) @91eb5be
+void airhop_step(Bot& bot, const nlohmann::json& H, const Frame& frame)
+{
+    constexpr double dt = tick_seconds;
+    const double G = H.value("gravity", 18.0);
+    const double hv = H.value("hopVy", 5.2);
+    const auto& speedArr = H.at("speed");
+    const double speedMin = speedArr.at(0).get<double>();
+    const double speedMax = speedArr.at(1).get<double>();
+    const double padVy = H.value("padVy", 14.0);
+    const double padSpeed = H.value("padSpeed", 7.0);
+    const double padChance = H.value("padChance", 0.15);
+    const double box = H.at("box").get<double>();
+
+    auto& s = bot.airHop;
+    if (!s.active) {
+        const double a = bot.rng.next() * 6.283;
+        s.active = true;
+        s.x = bot.view.position.x;
+        s.z = bot.view.position.z;
+        s.y = 0.0;
+        s.vx = std::cos(a) * speedMin;
+        s.vz = std::sin(a) * speedMin;
+        s.vy = 0.0;
+        s.turn = 0.0;
+        s.hasPad = false;
+        s.since = 0.0;
+    }
+    const double sp = std::hypot(s.vx, s.vz);
+    s.since += dt;
+    if (s.y <= 0.0 && s.vy <= 0.0) {
+        bool launched = false;
+        if (const auto it = H.find("pads"); it != H.end() && it->is_array()) {
+            for (const auto& p : *it) {
+                const double px = p.at(0).get<double>();
+                const double pz = p.at(1).get<double>();
+                if (std::hypot(px - s.x, pz - s.z) < 1.3) {
+                    const double a = std::atan2(-s.z, -s.x) + (bot.rng.next() - 0.5) * 2.2;
+                    s.vx = std::cos(a) * padSpeed;
+                    s.vz = std::sin(a) * padSpeed;
+                    s.vy = padVy;
+                    s.turn = 0.0;
+                    s.hasPad = false;
+                    launched = true;
+                    break;
+                }
+            }
+        }
+        if (!launched) {
+            if (!s.hasPad && bot.rng.next() < padChance) {
+                if (const auto it = H.find("pads"); it != H.end() && it->is_array()) {
+                    double bd = 1e9;
+                    for (const auto& p : *it) {
+                        const double px = p.at(0).get<double>();
+                        const double pz = p.at(1).get<double>();
+                        const double d = std::hypot(px - s.x, pz - s.z);
+                        if (d > 3.0 && d < bd) {
+                            bd = d;
+                            s.hasPad = true;
+                            s.padX = px;
+                            s.padZ = pz;
+                        }
+                    }
+                }
+            }
+            if (s.hasPad) {
+                const double dx = s.padX - s.x;
+                const double dz = s.padZ - s.z;
+                const double d = std::hypot(dx, dz) > 0.0 ? std::hypot(dx, dz) : 1.0;
+                const double hops = std::max(1.0, std::round(d / 6.0));
+                const double v = std::min(speedMax, d / hops / (2.0 * hv / G));
+                s.vx = dx / d * v;
+                s.vz = dz / d * v;
+                s.turn = 0.0;
+            } else {
+                const double w = std::max(speedMin, std::min(speedMax, sp + 1.2));
+                if (sp > 0.1) {
+                    s.vx *= w / sp;
+                    s.vz *= w / sp;
+                }
+                if (bot.rng.next() < 0.45) {
+                    s.turn = (bot.rng.next() < 0.5 ? -1.0 : 1.0) * (0.8 + bot.rng.next() * 1.6);
+                }
+            }
+            s.vy = hv;
+        }
+    } else if (!s.hasPad && s.turn != 0.0) {
+        const double a = s.turn * dt;
+        const double c = std::cos(a);
+        const double q = std::sin(a);
+        const double x = s.vx * c - s.vz * q;
+        s.vz = s.vx * q + s.vz * c;
+        s.vx = x;
+    }
+    const double edge = box - 2.5;
+    if (!s.hasPad && (std::abs(s.x) > edge || std::abs(s.z) > edge)) {
+        double d = std::atan2(-s.z, -s.x) - std::atan2(s.vz, s.vx);
+        d = std::atan2(std::sin(d), std::cos(d));
+        s.turn = (d > 0.0 ? 1.0 : (d < 0.0 ? -1.0 : 0.0)) * 3.2;
+    }
+    s.vy -= G * dt;
+    double nx = s.x + s.vx * dt;
+    double nz = s.z + s.vz * dt;
+    const double ny = s.y + s.vy * dt;
+    if (const auto it = H.find("avoid"); it != H.end() && it->is_array()) {
+        for (const auto& c : *it) {
+            if (ny >= c.at("h").get<double>()) {
+                continue;
+            }
+            const double cx = c.at("x").get<double>();
+            const double cz = c.at("z").get<double>();
+            const double cr = c.at("r").get<double>();
+            const double dx = nx - cx;
+            const double dz = nz - cz;
+            const double d = std::hypot(dx, dz);
+            if (d < cr + 0.45) {
+                const double denom = d > 0.0 ? d : 1.0;
+                const double ux = dx / denom;
+                const double uz = dz / denom;
+                const double k = s.vx * ux + s.vz * uz;
+                if (k < 0.0) {
+                    s.vx -= 2.0 * k * ux;
+                    s.vz -= 2.0 * k * uz;
+                }
+                nx = cx + ux * (cr + 0.45);
+                nz = cz + uz * (cr + 0.45);
+                s.hasPad = false;
+            }
+        }
+    }
+    if (const auto it = H.find("avoidRect"); it != H.end() && it->is_array()) {
+        for (const auto& q : *it) {
+            if (ny >= q.at("h").get<double>()) {
+                continue;
+            }
+            const double x0 = q.at("x0").get<double>() - 0.45;
+            const double x1 = q.at("x1").get<double>() + 0.45;
+            const double z0 = q.at("z0").get<double>() - 0.45;
+            const double z1 = q.at("z1").get<double>() + 0.45;
+            if (nx > x0 && nx < x1 && nz > z0 && nz < z1) {
+                const double ex = std::min(nx - x0, x1 - nx);
+                const double ez = std::min(nz - z0, z1 - nz);
+                if (ex < ez) {
+                    s.vx = -s.vx;
+                    nx = s.x;
+                } else {
+                    s.vz = -s.vz;
+                    nz = s.z;
+                }
+                s.hasPad = false;
+            }
+        }
+    }
+    s.x = std::clamp(nx, -box, box);
+    s.z = std::clamp(nz, -box, box);
+    s.y = ny;
+    if (s.y <= 0.0 && s.vy < 0.0) {
+        s.y = 0.0;
+        s.vy = 0.0;
+    }
+    bot.view.position.x = s.x;
+    bot.view.position.z = s.z;
+    bot.view.offset.y += s.y;
+    bot.strafe.speed = std::hypot(s.vx, s.vz);
+    const bool air = s.y > 0.02 || s.vy > 0.0;
+    bot.jumpStart = air ? (bot.jumpStart >= 0.0 ? bot.jumpStart : frame.elapsed) : never;
+}
+
+void orbit_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& G, const Frame& frame)
+{
+    const double R = G.at("radius").get<double>();
+    const double cx = G.at("center").at("x").get<double>();
+    const double cz = G.at("center").at("z").get<double>();
+    const SceneRange moveRng{G.at("move").at(0).get<double>(), G.at("move").at(1).get<double>()};
+    const SceneRange stopRng{G.at("stop").at(0).get<double>(), G.at("stop").at(1).get<double>()};
+    const double flip = G.value("flip", 0.5);
+
+    const auto arc = [&] {
+        const double a0 = std::atan2(bot.view.position.z - cz, bot.view.position.x - cx);
+        const double L = strafe.speed.max * (moveRng.max + 0.6) / R;
+        const int k = std::max(2, static_cast<int>(std::ceil(L / 0.12)));
+        bot.orbitWaypoints.clear();
+        bot.orbitWaypoints.reserve(static_cast<std::size_t>(k + 1));
+        bot.orbitWaypoints.push_back({bot.view.position.x, bot.view.position.y, bot.view.position.z});
+        for (int j = 1; j <= k; ++j) {
+            const double a = a0 + bot.strafeDirection * L * static_cast<double>(j) / static_cast<double>(k);
+            bot.orbitWaypoints.push_back({cx + R * std::cos(a), bot.view.position.y, cz + R * std::sin(a)});
+        }
+        bot.strafe.index = 1;
+        bot.strafe.finished = false;
+        bot.strafeCap = strafe.speed.max;
+    };
+
+    if (bot.stopGoPhase == Bot::StopGoPhase::none) {
+        bot.stopGoPhase = Bot::StopGoPhase::move;
+        if (bot.strafeDirection == 0.0) {
+            bot.strafeDirection = 1.0;
+        }
+        bot.stopGoUntil = frame.elapsed + bot.rng.range(moveRng);
+        arc();
+    }
+    if (bot.stopGoPhase == Bot::StopGoPhase::move && frame.elapsed >= bot.stopGoUntil) {
+        bot.stopGoPhase = Bot::StopGoPhase::stop;
+        bot.stopGoUntil = frame.elapsed + bot.rng.range(stopRng);
+    } else if (bot.stopGoPhase == Bot::StopGoPhase::stop && frame.elapsed >= bot.stopGoUntil) {
+        bot.stopGoPhase = Bot::StopGoPhase::move;
+        bot.stopGoUntil = frame.elapsed + bot.rng.range(moveRng);
+        if (bot.rng.next() < flip) {
+            bot.strafeDirection = -bot.strafeDirection;
+        }
+        arc();
+    }
+    if (bot.stopGoPhase == Bot::StopGoPhase::move && bot.strafe.finished) {
+        arc();
+    }
+    follow(bot, bot.strafe, bot.orbitWaypoints, bot.strafeCap, false,
+           bot.orbitWaypoints.size(), false, false, false, frame,
+           bot.stopGoPhase == Bot::StopGoPhase::stop);
+}
+
+void stop_go_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& G, const Frame& frame)
+{
+    const double h = strafe.travel.max / 2.0;
+    const SceneRange moveRng{G.at("move").at(0).get<double>(), G.at("move").at(1).get<double>()};
+    const SceneRange stopRng{G.at("stop").at(0).get<double>(), G.at("stop").at(1).get<double>()};
+    const auto go = [&] {
+        bot.strafePoint = bot.strafeDirection * h;
+        bot.strafe.index = 1;
+        bot.strafe.finished = false;
+        bot.strafeCap = strafe.speed.max;
+    };
+    if (bot.stopGoPhase == Bot::StopGoPhase::none) {
+        bot.stopGoPhase = Bot::StopGoPhase::move;
+        bot.stopGoUntil = frame.elapsed + bot.rng.range(moveRng);
+        go();
+    }
+    if (bot.stopGoPhase == Bot::StopGoPhase::move && frame.elapsed >= bot.stopGoUntil) {
+        bot.stopGoPhase = Bot::StopGoPhase::stop;
+        bot.stopGoUntil = frame.elapsed + bot.rng.range(stopRng);
+    } else if (bot.stopGoPhase == Bot::StopGoPhase::stop && frame.elapsed >= bot.stopGoUntil) {
+        bot.stopGoPhase = Bot::StopGoPhase::move;
+        bot.stopGoUntil = frame.elapsed + bot.rng.range(moveRng);
+        bot.strafeDirection = -bot.strafeDirection;
+        go();
+    }
+    if (bot.stopGoPhase == Bot::StopGoPhase::move && bot.strafe.finished) {
+        bot.strafeDirection = -bot.strafeDirection;
+        go();
+        bot.strafe.speed = 0.0;
+    }
+    const auto axis = strafe_axis(bot);
+    const auto target = bot.view.home + axis * bot.strafePoint;
+    const std::array<ScenePoint, 2> points{{
+        {bot.view.home.x, bot.view.position.y, bot.view.home.z},
+        {target.x, bot.view.position.y, target.z}
+    }};
+    if (bot.stopGoPhase == Bot::StopGoPhase::stop) {
+        if (!bot.strafe.finished) {
+            follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), false, false, false, frame, true);
+        }
+        return;
+    }
+    follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
+}
+
 void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
 {
     if (!bot.view.alive) {
         bot.strafe.speed = 0;
         return;
+    }
+    if (strafe.counterStrafe) {
+        if (const auto it = strafe.extras.find("airHop"); it != strafe.extras.end() && it->is_object()) {
+            airhop_step(bot, *it, frame);
+            return;
+        }
+        if (const auto it = strafe.extras.find("orbit"); it != strafe.extras.end() && it->is_object()) {
+            orbit_step(bot, strafe, *it, frame);
+            return;
+        }
+        if (const auto it = strafe.extras.find("stopGo"); it != strafe.extras.end() && it->is_object()) {
+            stop_go_step(bot, strafe, *it, frame);
+            return;
+        }
     }
     const auto axis = strafe_axis(bot);
     if (!strafe.counterStrafe) {
@@ -643,6 +923,57 @@ void jump_step(Bot& bot, const JumpBehavior& jump, const Frame& frame)
     }
 }
 
+// port: app/site/next/js/BiMsX6Xn.js DN, Qb (D_iGclxB.js ss) @91eb5be
+void sway_step(Bot& bot, const SwayBehavior& sway, const Frame& frame)
+{
+    constexpr double golden = 1.6180339887498949; // (1 + sqrt(5)) / 2
+    constexpr double legacySpeed = 1.8;
+    const double freq = sway.unit == "hz" ? sway.frequency
+                                          : sway.frequency * legacySpeed / (2.0 * std::numbers::pi);
+    const double r = 2.0 * std::numbers::pi * freq * frame.elapsed;
+    const Vec3 axis = strafe_axis(bot);
+    const double a = std::sin(r + bot.swayPhase) * sway.amplitude.x;
+    bot.view.offset.x += a * axis.x;
+    bot.view.offset.z += a * axis.z;
+    bot.view.offset.y += std::sin(r / golden + bot.swayPhase + std::numbers::pi / 2.0)
+        * sway.amplitude.y;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js sN, O0 @91eb5be
+double decay_scale(const DecayBehavior& decay, double elapsed)
+{
+    constexpr double minStart = 0.08;
+    if (elapsed <= 0.0) {
+        return minStart;
+    }
+    if (elapsed >= decay.lifetime) {
+        return 0.0;
+    }
+    if (decay.growTime > 0.0 && elapsed < decay.growTime) {
+        return minStart + (1.0 - minStart) * (elapsed / decay.growTime);
+    }
+    const double span = std::max(1e-6, decay.lifetime - decay.growTime);
+    const double frac = std::min(1.0, std::max(0.0, (elapsed - decay.growTime) / span));
+    return 1.0 - (1.0 - decay.minScale) * frac;
+}
+
+void decay_step(Bot& bot, const DecayBehavior& decay, const Frame& frame)
+{
+    if (!bot.view.alive) {
+        return;
+    }
+    const double age = static_cast<double>(
+        static_cast<std::int64_t>(frame.tick) - static_cast<std::int64_t>(bot.view.bornTick))
+        * tick_seconds;
+    if (age >= decay.lifetime) {
+        bot.view.alive = bot.view.visible = false;
+        bot.view.scale = 0.0;
+        bot.expiredTick = frame.tick;
+        return;
+    }
+    bot.view.scale = decay_scale(decay, age);
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44931-44957) @f74986c
 void respawn_step(Bot& bot, const RespawnBehavior& respawn, const Frame& frame)
 {
@@ -695,6 +1026,14 @@ void initialize(Bot& bot, const Frame& frame)
             bot.jumpStart = never;
         } else if (behavior.as<PathBehavior>()) {
             bot.path = {};
+        } else if (behavior.as<SwayBehavior>()) {
+            bot.swayPhase = bot.rng.next() * 2.0 * std::numbers::pi;
+        } else if (const auto* decay = behavior.as<DecayBehavior>()) {
+            bot.expiredTick = -1;
+            const double age = std::max(0.0,
+                static_cast<double>(static_cast<std::int64_t>(frame.tick)
+                    - static_cast<std::int64_t>(bot.view.bornTick)) * tick_seconds);
+            bot.view.scale = decay_scale(*decay, age);
         }
     }
 }
@@ -720,6 +1059,10 @@ void update_bot(Bot& bot, const Frame& frame)
             strafe_step(bot, *strafe, frame);
         } else if (const auto* jump = behavior.as<JumpBehavior>()) {
             jump_step(bot, *jump, frame);
+        } else if (const auto* sway = behavior.as<SwayBehavior>()) {
+            sway_step(bot, *sway, frame);
+        } else if (const auto* decay = behavior.as<DecayBehavior>()) {
+            decay_step(bot, *decay, frame);
         } else if (const auto* shooter = behavior.as<ShooterBehavior>()) {
             update_shooter(bot, *shooter, frame);
         } else if (const auto* replay = behavior.as<ReplayBehavior>(); replay && bot.view.alive) {

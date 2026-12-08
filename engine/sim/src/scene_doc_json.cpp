@@ -318,6 +318,22 @@ json behavior_json(const Behavior& behavior)
         }
         return merge_extras(std::move(object), jump.extras);
     }
+    case BehaviorKind::sway: {
+        const auto& sway = std::get<SwayBehavior>(behavior.data);
+        object["amplitude"] = json{{"x", sway.amplitude.x}, {"y", sway.amplitude.y}};
+        object["frequency"] = sway.frequency;
+        if (sway.unit) {
+            object["unit"] = *sway.unit;
+        }
+        return merge_extras(std::move(object), sway.extras);
+    }
+    case BehaviorKind::decay: {
+        const auto& decay = std::get<DecayBehavior>(behavior.data);
+        object["lifetime"] = decay.lifetime;
+        object["growTime"] = decay.growTime;
+        object["minScale"] = decay.minScale;
+        return merge_extras(std::move(object), decay.extras);
+    }
     }
     return object;
 }

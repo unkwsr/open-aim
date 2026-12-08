@@ -1,6 +1,8 @@
 #include "drill_runtime.hpp"
+#include "drill_record.hpp"
 #include "weapon_model.hpp"
 
+#include <map>
 #include <av/sim/drill_shuffle.hpp>
 
 #include <algorithm>
@@ -135,6 +137,12 @@ struct DrillRound::State {
     std::vector<AbilityEvent> pendingAbilityEvents;
     std::string abilityWeaponId;
     bool abilityWeaponActive = false;
+    struct PendingEquip {
+        std::string id;
+        WeaponState state;
+        double readySeconds = 0;
+    };
+    std::optional<PendingEquip> pendingEquip;
     ShotRandom random;
     PlayerState player;
     DrillResult result;
@@ -148,19 +156,48 @@ struct DrillRound::State {
     std::vector<DrillEnemyShot> enemyShots;
     std::vector<HeldShot> heldShots;
     std::vector<DrillHit> hits;
+    // round-record-v1
+    record::Recorder recorder;
+    std::vector<std::uint32_t> tickKills;
+    DrillBodies::Shapes recordShapes{};
     std::vector<DrillFlash> flashes;
     std::vector<DrillFlashThrow> flashThrows;
     DrillBlind blind;
     ResolvedShot resolved;
     std::vector<DrillBodies::Shapes> shapes;
     std::vector<ShotTarget> targets;
+    // presented-hit-v1 (port: app/site/local/presented-hitboxes.mjs): bot hit shapes as they were
+    // before this tick moved the bots, i.e. the frame on screen when the click came in.
+    struct PresentedTarget {
+        std::uint32_t id{};
+        std::uint64_t bornTick{};
+        bool humanoid{};
+        std::size_t count{};
+        DrillBodies::Shapes shapes{};
+    };
+    std::vector<PresentedTarget> presented;
+    std::int64_t presentedTick = -1;
     std::int64_t tick = 0, lastKill = -1, lastHurt = -1;
     std::uint32_t equipCount = 0;
     std::uint32_t lastId = 0;
     std::size_t misses = 0, expired = 0;
     double killScore = 0, reactionScore = 0, coverage = 0;
     double health, armor, armorMax, armorAbsorb, armorPool, armorReserve;
-    bool tracking, trackingZones, botSmokes;
+    std::map<std::string, std::array<double, 3>, std::less<>> armorTable; // kind -> points, absorb, pool
+    std::string armorKind;
+
+    // port: app/site/next/js/BiMsX6Xn.js (w5: armorKind, armor = points, armorPool = pool) @buy-menu-v1
+    bool buy_armor(std::string_view kind)
+    {
+        const auto it = armorTable.find(kind);
+        if (it == armorTable.end()) return false;
+        armorKind = std::string(kind);
+        armor = armorMax = it->second[0];
+        armorAbsorb = it->second[1];
+        armorPool = armorReserve = it->second[2];
+        return true;
+    }
+    bool tracking, trackingZones, trackPct, trackMs, botSmokes;
     std::vector<PropSmoke> propSmokes;
     std::size_t sceneSmokeCount = 0;
     std::array<double, 3> killPoints;
@@ -198,7 +235,9 @@ struct DrillRound::State {
         const auto agentKey = agent_name(ability.agent);
         const bool sceneOptIn = !melee && scene.playerMovable
             || scene.extras.contains(agentKey) && !scene.extras.at(agentKey).is_null();
-        const bool kitEnabled = ability.agent == AgentId::chamber ? !melee : sceneOptIn;
+        const bool kitEnabled = (ability.agent == AgentId::chamber
+            || ability.agent == AgentId::reyna || ability.agent == AgentId::iso
+            || ability.agent == AgentId::raze) ? !melee : sceneOptIn;
         ability.enabled = abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
@@ -208,6 +247,10 @@ struct DrillRound::State {
             abilityRules.chamber.headhunterWeapon).magazineSize;
         ability.tourdeforceAmmo = weapons.weapon(
             abilityRules.chamber.tourdeforceWeapon).magazineSize;
+        ability.reCharges = abilityRules.reyna.devourCharges;
+        ability.reHealth = tuning.health;
+        ability.isoCharges = abilityRules.iso.charges;
+        ability.rzCharges = abilityRules.raze.charges;
         apply_rank(drill, rules, options, result);
         // port: app/drill-shuffle.js (v1.5.0) Creator-to-lobby scene shuffle @f74986c
         const std::string* share = drill.item.shareCode.empty() ? nullptr : &drill.item.shareCode;
@@ -243,7 +286,12 @@ struct DrillRound::State {
         player.view.yaw = drill.doc.playerSpawn.yaw;
         const auto& score = rules.at("scoring");
         tracking = drill.doc.rules.scoring == "tracking";
-        trackingZones = drill.doc.rules.extras.value("trackingZones", false);
+        trackingZones = tracking && drill.doc.rules.extras.value("trackingZones", false);
+        trackPct = tracking && drill.doc.rules.extras.value("trackPct", false);
+        trackMs = tracking && drill.doc.rules.extras.value("trackMs", false);
+        result.trackingZones = trackingZones;
+        result.trackPct = trackPct;
+        result.trackMs = trackMs;
         killPoints = score.at("killPoints");
         reactionBonus = score.at("reactionBonus");
         quickReaction = score.at("quickReaction");
@@ -255,6 +303,11 @@ struct DrillRound::State {
         // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
         moveDodgeRules = move_dodge_rules(drill.doc.rules.extras);
         const auto kind = drill.doc.rules.extras.value("startArmor", std::string("heavy"));
+        // buy-menu-v1: keep the armor table so the buy menu can swap kinds mid-round.
+        for (const auto& [name, row] : rules.at("combat").at("armor").items()) {
+            armorTable[name] = row.get<std::array<double, 3>>();
+        }
+        armorKind = kind == "none" ? std::string() : kind;
         const std::array<double, 3> armorSettings = kind == "none" ? std::array<double, 3>{}
             : rules.at("combat").at("armor").at(kind).get<std::array<double, 3>>();
         armor = armorMax = armorSettings[0];
@@ -417,6 +470,11 @@ struct DrillRound::State {
     // port: app/site/next/js/CnrSARj_.js (switch request and equipTick) @f74986c
     void equip(std::string_view id, WeaponState state, double readySeconds)
     {
+        // agent-kits-v1: reyna-switch-mid-dismiss-v1 (CnrSARj_.js:20850,22519).
+        if (ability.enabled && ability.agent == AgentId::reyna && reyna_hands_busy(ability, tick)) {
+            pendingEquip = PendingEquip{std::string(id), state, readySeconds};
+            return;
+        }
         const auto before = abilityEvents.size();
         // A slot switch while an ability weapon is out returns the held gun and then
         // applies the requested slot, so the player's choice wins over the restore.
@@ -456,6 +514,21 @@ struct DrillRound::State {
         stage_pending_events(before);
     }
 
+    void snapshot_presented()
+    {
+        presented.clear();
+        for (const auto& actor : actors) {
+            const auto& bot = actor.view;
+            if (!bot.visible || !bot.alive) continue;
+            auto& entry = presented.emplace_back();
+            entry.id = bot.id;
+            entry.bornTick = bot.bornTick;
+            entry.humanoid = bot.body->shape == BodyShape::humanoid;
+            entry.count = bodies.place(*bot.body, bot_pose(bot), entry.shapes).size();
+        }
+        presentedTick = tick;
+    }
+
     void make_targets()
     {
         shapes.resize(actors.size());
@@ -464,6 +537,17 @@ struct DrillRound::State {
             const auto& bot = actors[i].view;
             if (!bot.visible || !bot.alive) {
                 continue;
+            }
+            if (presentedTick == tick) {
+                // Same bot (id and spawn) as on screen: test the shown pose; damage stays live.
+                const auto shown = std::ranges::find_if(presented, [&](const PresentedTarget& t) {
+                    return t.id == bot.id && t.bornTick == bot.bornTick;
+                });
+                if (shown != presented.end()) {
+                    targets.push_back({bot.id, std::span<const HitShape>(shown->shapes.data(), shown->count),
+                                       shown->humanoid});
+                    continue;
+                }
             }
             const auto boxes = bodies.place(*bot.body, bot_pose(bot), shapes[i]);
             targets.push_back({bot.id, boxes, bot.body->shape == BodyShape::humanoid});
@@ -477,6 +561,10 @@ struct DrillRound::State {
         bot.tagType = -1;
         bot.killedTick = tick;
         ++result.kills;
+        tickKills.push_back(bot.view.id);
+        recorder.out.kills.push_back({tick, bot.view.id, std::string(bot.view.templateId),
+            std::ranges::any_of(hits, [&](const DrillHit& h) { return h.id == bot.view.id && h.zone == HitZone::head; }),
+            bot.view.position.x + bot.view.offset.x, bot.view.position.z + bot.view.offset.z});
         std::optional<std::int64_t> reactionTicks;
         killScore += killPoints[std::min<std::size_t>(misses, killPoints.size() - 1)];
         const auto killMisses = static_cast<std::uint64_t>(misses);
@@ -493,6 +581,10 @@ struct DrillRound::State {
         }
         result.killLog.push_back({bot.view.id, killMisses, reactionTicks});
         lastKill = tick;
+        if (ability.enabled && ability.agent == AgentId::reyna) {
+            reyna_on_kill(ability, abilityRules, bot.view.id,
+                          bot.view.position + bot.view.offset, tick, abilityEvents);
+        }
     }
 
     // port: app/site/next/js/BiMsX6Xn.js T5 and CnrSARj_.js __aimKRFlush @91eb5be
@@ -738,12 +830,22 @@ struct DrillRound::State {
     // Armor first, then health; returns the damage dealt.
     double take_damage(double raw)
     {
+        if (ability.enabled && ability.agent == AgentId::reyna && reyna_protected(ability, tick)) {
+            return 0.0;
+        }
+        if (ability.enabled && ability.agent == AgentId::iso && iso_absorb(ability, tick, raw)) {
+            abilityEvents.push_back({AbilityEventType::end, AbilitySlot::e, 0, "isoShieldBreak"});
+            return 0.0;
+        }
         const double absorbed = std::min(armor, raw * armorAbsorb);
         const double lost = std::min(health, raw - absorbed);
         armor -= absorbed;
         health -= lost;
         if (absorbed + lost > 0) {
             lastHurt = tick;
+            if (ability.enabled && ability.agent == AgentId::reyna) {
+                reyna_damage(ability, abilityRules, absorbed + lost, health, tick);
+            }
         }
         return absorbed + lost;
     }
@@ -944,6 +1046,61 @@ struct DrillRound::State {
         }
     }
 
+    // round-record-v1: one recorder tick (drill_record.hpp).
+    record::Tick record_input(Vec3 eye, bool shot)
+    {
+        record::Tick t;
+        t.tick = tick;
+        t.view = player.view;
+        t.eye = eye;
+        t.feet = player.position;
+        t.blind = blind.active(tick * tick_seconds);
+        t.dead = health <= 0;
+        t.bots = views;
+        t.shot = shot;
+        if (shot) {
+            for (const auto& pellet : resolved.pellets) {
+                if (pellet.first && pellet.first->actor) { t.hitActor = pellet.first->actor; break; }
+            }
+        }
+        t.kills = tickKills;
+        return t;
+    }
+
+    void record_tick(const Frame&, Vec3 eye, bool shot)
+    {
+        if (!recorder.head) {
+            recorder.trackingDrill = tracking;
+            recorder.pawn = &collision; recorder.sight = &projectiles; recorder.player = &player; recorder.gun = &gun; recorder.enemyShots = &enemyShots;
+            recorder.head = [this](const DrillBot& bot) {
+                record::Head head{bot.position + bot.offset + Vec3{0, 1.6 * bot.scale, 0}, 0.12 * bot.scale};
+                if (!bot.body) return head;
+                const auto shapes = bodies.place(*bot.body, bot_pose(bot), recordShapes);
+                bool found = false;
+                for (const auto& shape : shapes) {
+                    if (shape.zone == HitZone::head && (!found || shape.radius > head.radius)) {
+                        head = {shape.center, shape.radius};
+                        found = true;
+                    }
+                }
+                if (!found && !shapes.empty()) head = {shapes.front().center, shapes.front().radius};
+                return head;
+            };
+            recorder.sightClear = [this](Vec3 from, Vec3 to) { return projectiles.sight_clear(from, to); };
+        }
+        recorder.observe(record_input(eye, shot));
+        if (result.playerDied && !recorder.out.killerId) {
+            for (const auto& s : enemyShots) {
+                if (s.damage > 0 && s.healthAfter <= 0) recorder.out.killerId = s.id;
+            }
+            if (recorder.out.killerId) {
+                for (const auto& b : actors) {
+                    if (b.view.id == *recorder.out.killerId) recorder.out.killerTemplate = std::string(b.view.templateId);
+                }
+            }
+        }
+    }
+
     void step(const DrillInput& input)
     {
         if (result.complete) {
@@ -976,16 +1133,107 @@ struct DrillRound::State {
         actions.weaponKeyPressed = input.weaponSelect;
         actions.fireHeld = input.fire;
         const bool previousGrounded = player.grounded;
+        // port: app/site/next/js/CnrSARj_.js (air-tracking-v2 jump pads) @91eb5be
+        if (movable && player.grounded) {
+            if (const auto it = scene.extras.find("jumpPads");
+                it != scene.extras.end() && it->is_array()) {
+                for (const auto& p : *it) {
+                    const double px = p.value("x", 0.0);
+                    const double py = p.value("y", 0.0);
+                    const double pz = p.value("z", 0.0);
+                    const double pr = p.value("r", 0.0);
+                    if (std::hypot(player.position.x - px, player.position.z - pz) < pr
+                        && player.position.y < py + 0.4) {
+                        const double vx = player.velocity.x;
+                        const double vz = player.velocity.z;
+                        const double s = std::hypot(vx, vz);
+                        const double push = p.value("push", 0.0);
+                        const double k = s > 0.5 ? push / s : 0.0;
+                        player.velocity.x = vx + vx * k;
+                        player.velocity.y = p.value("vy", 0.0);
+                        player.velocity.z = vz + vz * k;
+                        player.grounded = false;
+                        break;
+                    }
+                }
+            }
+        }
         // port: app/site/next/js/CnrSARj_.js (__aimGlideFloor) @f74986c
         // The ray runs only while glide is held, the player is airborne and falling. On the
         // first tick after walking off a ledge the vertical velocity is exactly 0, so the
         // distance is unlimited that tick.
         const bool glideFloorRay = actions.glideHeld && !player.grounded
             && player.velocity.y < 0;
-        auto abilityStep = ability_before_movement(ability, abilityRules, tick, actions, move,
-            player, previousGrounded, player.hitWall, player.wallNormal,
-            glideFloorRay ? floor_distance() : std::numeric_limits<double>::infinity(),
-            weapon->runSpeed);
+        AbilityStep abilityStep;
+        ability.reHealth = health;
+        std::optional<RazeMoveMods> razeMods;
+        if (ability.enabled && ability.agent == AgentId::reyna) {
+            const Vec3 preEye = movement.interpolate(player, player, 1).eye;
+            step_reyna(ability, abilityRules, tick, actions.qPressed, actions.ePressed, preEye,
+                       [this](Vec3 a, Vec3 b) { return projectiles.sight_clear(a, b); },
+                       health, abilityStep.events);
+            if (pendingEquip && !reyna_hands_busy(ability, tick)
+                && ability.reDismissUntil != tick) {
+                const auto prevReady = gun.equipReadyTick;
+                const bool silentReequip = ability.reEquipFastAt == tick;
+                auto req = std::move(*pendingEquip);
+                pendingEquip.reset();
+                equip(req.id, req.state, req.readySeconds);
+                if (silentReequip) {
+                    gun.equipReadyTick = prevReady;
+                }
+            }
+            const auto mod = reyna_movement(ability, abilityRules, tick);
+            abilityStep.runSpeedMultiplier = mod.speed;
+            abilityStep.accelMultiplier = mod.acceleration;
+            abilityStep.blockFire = reyna_fire_blocked(ability, abilityRules, tick);
+        } else if (ability.enabled && ability.agent == AgentId::raze) {
+            player.view = move.view;
+            if (actions.weaponKeyPressed) {
+                (void)raze_holster(ability);
+            }
+            const Vec3 preEye = movement.interpolate(player, player, 1).eye;
+            const auto rayFn = [this](Vec3 from, Vec3 dir, double len) -> std::optional<RazeRayHit> {
+                for (const auto& c : projectiles.crossings(from, dir, len)) {
+                    if (c.entering && c.surface != ShotSurface::ignored && c.surface != ShotSurface::free) {
+                        return RazeRayHit{c.distance, c.normal};
+                    }
+                }
+                return std::nullopt;
+            };
+            const auto hurtFn = [this](Vec3 from, double radius, double inner, double maxDmg, double minDmg) {
+                for (auto& bot : actors) {
+                    if (!bot.view.alive) continue;
+                    const Vec3 feet = bot.view.position + bot.view.offset;
+                    const double seg = abilityRules.raze.capsuleHalf - abilityRules.raze.capsuleRadius;
+                    const double cy = feet.y + abilityRules.raze.capsuleHalf;
+                    const double dy = std::max(0.0, std::abs(from.y - cy) - seg);
+                    const double d = std::max(0.0, std::hypot(from.x - feet.x, dy, from.z - feet.z)
+                                                   - abilityRules.raze.capsuleRadius);
+                    if (d > radius) continue;
+                    const double u = radius > inner ? std::clamp((d - inner) / (radius - inner), 0.0, 1.0) : 0.0;
+                    const double dmg = maxDmg + (minDmg - maxDmg) * u;
+                    if (dmg <= 0) continue;
+                    bot.view.health -= dmg;
+                    if (bot.view.health <= 0) {
+                        killed(bot);
+                    }
+                }
+            };
+            step_raze(ability, abilityRules, tick, actions.qPressed, actions.xPressed,
+                      actions.fireHeld, scene.limitedAmmo.value_or(false), player, preEye,
+                      rayFn, hurtFn, abilityStep.events);
+            razeMods = raze_mods(ability, abilityRules, tick);
+            abilityStep.blockFire = raze_hands_busy(ability, abilityRules, tick);
+            if (abilityStep.blockFire && weapon->runSpeed > 0) {
+                abilityStep.runSpeedOverride = abilityRules.raze.runSpeed;
+            }
+        } else {
+            abilityStep = ability_before_movement(ability, abilityRules, tick, actions, move,
+                player, previousGrounded, player.hitWall, player.wallNormal,
+                glideFloorRay ? floor_distance() : std::numeric_limits<double>::infinity(),
+                weapon->runSpeed);
+        }
         apply_ability_weapon(abilityStep.weapon);
         for (const auto& event : abilityStep.events) {
             abilityEvents.push_back(event);
@@ -1001,6 +1249,15 @@ struct DrillRound::State {
             modifiers.weaponRunSpeed = abilityStep.runSpeedOverride;
         }
         modifiers.weaponRunSpeed *= abilityStep.runSpeedMultiplier;
+        modifiers.accelMultiplier = abilityStep.accelMultiplier;
+        modifiers.hardSpeedCap = ability.enabled && ability.agent == AgentId::reyna
+            && reyna_protected(ability, tick); // reyna-dismiss-cap-v1
+        if (razeMods) {
+            modifiers.accelMultiplier *= razeMods->accel;
+            modifiers.frictionMultiplier = razeMods->friction;
+            modifiers.brakingMultiplier = razeMods->braking;
+            modifiers.aboveMaxDecayOverride = razeMods->decay;
+        }
         modifiers.gravityScale = abilityStep.gravityScale;
         modifiers.forceVelocity = abilityStep.forceSlide;
         modifiers.glide = abilityStep.glide;
@@ -1033,6 +1290,7 @@ struct DrillRound::State {
             }
         }
         const auto eye = movement.interpolate(player, player, 1).eye;
+        // upstream-pick-a89394b: Jett Cloudburst (C).
         if (ability.enabled && ability.agent == AgentId::jett) {
             const auto& cb = abilityRules.jett.cloudburst;
             const auto sceneJett = scene.extras.value("jett", nlohmann::json::object());
@@ -1073,6 +1331,7 @@ struct DrillRound::State {
         spawns.clear();
         enemyShots.clear();
         hits.clear();
+        tickKills.clear();
         flashes.clear();
         flashThrows.clear();
         resolved.pellets.clear();
@@ -1135,6 +1394,7 @@ struct DrillRound::State {
             }
         }
         frame.actors = actors;
+        if (input.fire || input.alternate) snapshot_presented();
         for (auto& bot : actors) {
             update_bot(bot, frame);
         }
@@ -1186,21 +1446,28 @@ struct DrillRound::State {
             make_targets();
         }
         if (tracking && input.fire) {
+            ++recorder.out.frames;
             const ViewAngles aim{player.view.yaw + gun.shotRecoil.yaw,
                                  player.view.pitch + gun.shotRecoil.pitch};
             const auto ray = direction(aim);
             double nearest = std::numeric_limits<double>::infinity();
-            double weight = 0;
+            HitZone hitZone = HitZone::body;
             for (const auto& target : targets) {
                 for (const auto& shape : target.shapes) {
                     const auto distance = ray_hit_shape(eye, ray, shape);
                     if (distance && *distance < nearest) {
                         nearest = *distance;
-                        weight = trackingZones && shape.zone != HitZone::head ? trackingBody : 1;
+                        hitZone = shape.zone;
                     }
                 }
             }
-            coverage += weight;
+            if (std::isfinite(nearest)) {
+                ++result.covered;
+                if (trackingZones && hitZone == HitZone::head) {
+                    ++result.coveredHead;
+                }
+                coverage += trackingZones && hitZone != HitZone::head ? trackingBody : 1.0;
+            }
         }
         if (shot) {
             hunterState.playerShotTick = tick;
@@ -1225,6 +1492,48 @@ struct DrillRound::State {
         } else if (ability.bladestormActive && !abilityRules.jett.unlimited) {
             ability.blades = gun.magazine;
         }
+        if (ability.enabled && ability.agent == AgentId::iso) {
+            std::vector<IsoShotRay> isoShots;
+            if (shot && shot->pelletCount > 0) {
+                IsoShotRay r;
+                r.origin = shot->origin;
+                r.direction = shot->pellets[0].direction;
+                r.hitActor = !hits.empty();
+                if (!r.hitActor) {
+                    for (const auto& c : projectiles.crossings(r.origin, r.direction, 200.0)) {
+                        if (c.entering && c.surface != ShotSurface::ignored && c.surface != ShotSurface::free) {
+                            r.hasHitPoint = true;
+                            r.hitPoint = r.origin + r.direction * c.distance;
+                            break;
+                        }
+                    }
+                }
+                isoShots.push_back(r);
+            }
+            std::vector<IsoKillTarget> isoKills;
+            for (const auto kid : this->tickKills) {
+                if (const auto it = std::ranges::find_if(actors, [&](const Bot& b) { return b.view.id == kid; });
+                    it != actors.end()) {
+                    isoKills.push_back({kid, it->view.position + it->view.offset});
+                }
+            }
+            const auto orbOnly = iso_after_tick(
+                ability, abilityRules, tick, isoShots, isoKills, eye,
+                [this](Vec3 a, Vec3 b) { return projectiles.sight_clear(a, b); },
+                [this](Vec3 from, Vec3 dir, double len) -> std::optional<double> {
+                    for (const auto& c : projectiles.crossings(from, dir, len)) {
+                        if (c.entering && c.surface != ShotSurface::ignored && c.surface != ShotSurface::free) {
+                            return c.distance;
+                        }
+                    }
+                    return std::nullopt;
+                },
+                abilityEvents);
+            if (!orbOnly.empty()) {
+                if (result.shots > 0) --result.shots;
+                if (misses > 0) --misses;
+            }
+        }
         apply_enemy_shots(eye);
         flush_kill_refills(static_cast<int>(result.kills - killsBefore));
 
@@ -1234,6 +1543,7 @@ struct DrillRound::State {
         }
         result.time = frame.elapsed;
         result.expired = expired;
+        record_tick(frame, eye, shot.has_value());
         result.healthLeft = health;
         const bool waveAlive = waves && std::ranges::any_of(actors, [&](const Bot& b) {
             return b.view.alive && std::ranges::any_of(dispatchers, [&](const Dispatcher& d) {
@@ -1251,10 +1561,28 @@ struct DrillRound::State {
                 result.stars = moment_stars(drill.doc.rules.moment->parSeconds, result);
             }
         }
-        result.score = tracking
-            ? std::round(std::clamp(coverage * tick_seconds / scene.duration, 0.0, 1.0)
-                       * trackingPoints)
-            : std::max(0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
+        // port: app/site/next/js/OkAdunfX.js Dc() @91eb5be
+        if (tracking) {
+            if (trackPct) {
+                result.score = std::min(100.0, std::round(
+                    static_cast<double>(result.covered + result.coveredHead) * tick_seconds
+                    / std::max(0.001, scene.duration) * 100.0));
+            } else if (trackMs) {
+                const double head = static_cast<double>(result.coveredHead);
+                const double body = static_cast<double>(result.covered - result.coveredHead);
+                result.score = std::round((head * 2.0 + body) * tick_seconds * 1000.0);
+            } else {
+                result.score = std::round(
+                    std::clamp(coverage * tick_seconds / scene.duration, 0.0, 1.0)
+                    * trackingPoints);
+            }
+        } else {
+            result.score = std::max(
+                0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
+        }
+        if (result.complete) {
+            recorder.finish(record_input(eye, shot.has_value()));
+        }
         abilityView = ability_view(ability, abilityRules, tick);
         abilityView.fireBlocked |= tick < ability.cloudburst.blockUntil;
         abilityView.abilityWeapon = abilityWeaponActive ? std::string_view(abilityWeaponId)
@@ -1290,6 +1618,7 @@ MovementPose DrillRound::pose() const
     return state_->movement.interpolate(state_->player, state_->player, 1);
 }
 const DrillResult& DrillRound::result() const { return state_->result; }
+const DrillRecord& DrillRound::record() const { return state_->recorder.out; }
 std::optional<DrillWaves> DrillRound::wave_state() const
 {
     if (!state_->waves || state_->waves->plans.empty()) return std::nullopt;
@@ -1317,6 +1646,8 @@ std::optional<double> DrillRound::armor() const
     return state_->armorMax > 0 ? std::optional(state_->armor) : std::nullopt;
 }
 double DrillRound::armor_max() const { return state_->armorMax; }
+bool DrillRound::buy_armor(std::string_view kind) { return state_->buy_armor(kind); }
+std::string_view DrillRound::armor_kind() const { return state_->armorKind; }
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }

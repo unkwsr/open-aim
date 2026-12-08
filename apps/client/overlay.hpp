@@ -187,6 +187,9 @@ private:
     int frame_meter_mode_{1};
     double metrics_clock_ms_{};
     bool minimap_{};
+    // web-hud-v1: web compact frame meter (.aim-frame-meter.is-compact) uses Segoe UI 400/600.
+    ImFont* web_label_font_{};
+    ImFont* web_value_font_{};
     std::vector<float> history_;
     unsigned next_{};
     unsigned count_{};

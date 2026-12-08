@@ -62,11 +62,19 @@ struct Options {
     bool rml_ui{true};
     // Scripted 2, 3, 1 slot test through the play harness; never the real keyboard.
     bool switch_test{};
+    std::optional<std::filesystem::path> script;
+    std::optional<std::array<unsigned, 2>> script_size;
     std::optional<PlayerSettings> player;
     // Session-only override for drills and Creator play; never written to settings.
     std::optional<std::string> movement_ruleset;
     std::filesystem::path settings_file;
     std::optional<std::string> language;
+    // Round-only mode: the host app owns all menus and sends rounds over this pipe.
+    std::optional<std::wstring> host_pipe;
+    // The host's top-level window; ours becomes its owned window (one taskbar button).
+    std::uintptr_t owner_hwnd{};
+    // The host's AppUserModelID, so any window of ours groups with the host's taskbar entry.
+    std::optional<std::wstring> app_id;
 };
 
 struct Settings {

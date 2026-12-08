@@ -1,6 +1,7 @@
 #include "weapon_model.hpp"
 #include "av/core/json.hpp"
 
+#include <unordered_map>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -142,6 +143,17 @@ WeaponDefinition read_weapon(const json& source, const json& shared, const json&
     // port: app/site/aim-viewmodel/<weapon>.equip.json readySeconds @f74986c
     if (const auto& equip = source.at("viewmodelEquip"); !equip.is_null()) {
         weapon.equipReadySeconds = equip.at("readySeconds");
+    }
+    // web-equip-v1: the web game's own draw seconds (CnrSARj_.js AP, used by wC) win over the
+    // older viewmodel data (classic/ghost/shorty were 1.0, operator 1.0, marshal had none).
+    static const std::unordered_map<std::string_view, double> web_draw_seconds{
+        {"bladestorm", 1.02}, {"tourdeforce", .6}, {"headhunter", .3}, {"vandal", 1}, {"phantom", 1},
+        {"bulldog", 1}, {"classic", .75}, {"sheriff", 1}, {"operator", 1.5}, {"ares", 1.25},
+        {"spectre", .75}, {"stinger", .75}, {"odin", 1.25}, {"frenzy", 1}, {"ghost", .75},
+        {"guardian", 1}, {"warden", 1}, {"bandit", .75}, {"marshal", 1.25}, {"outlaw", 1.25},
+        {"shorty", .75}, {"bucky", 1}, {"judge", 1}, {"melee", .6}};
+    if (const auto it = web_draw_seconds.find(weapon.id); it != web_draw_seconds.end()) {
+        weapon.equipReadySeconds = it->second;
     }
     if (!weapon.canFire) {
         return weapon;

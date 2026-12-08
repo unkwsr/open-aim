@@ -385,4 +385,43 @@ bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
     return true;
 }
 
+// preaim-native-v1: port of OkAdunfX.js Cr (ls on the projectile mesh, sight volumes skipped).
+std::optional<SurfaceCrossing> ProjectileWorld::first_sight_hit(Vec3 origin, Vec3 direction,
+                                                                double limit) const
+{
+    std::optional<SurfaceCrossing> best;
+    if (nodes_.empty()) {
+        return best;
+    }
+    std::array<std::uint32_t, 128> pending{};
+    std::size_t size = 0;
+    pending[size++] = 0;
+    while (size > 0) {
+        const auto index = pending[--size];
+        const auto& node = nodes_[index];
+        if (!intersects_bounds(origin, direction, node.low, node.high, limit)) {
+            continue;
+        }
+        if (node.right != 0) {
+            if (size + 2 > pending.size()) {
+                throw std::runtime_error("Projectile BVH traversal stack overflow");
+            }
+            pending[size++] = index + 1;
+            pending[size++] = node.right;
+        } else {
+            for (auto i = node.first; i < node.last; ++i) {
+                const auto& tri = triangles_[order_[i]];
+                if (tri.isVolume) {
+                    continue;
+                }
+                if (auto hit = intersect_triangle(origin, direction, limit, tri, order_[i])) {
+                    limit = hit->distance;
+                    best = hit;
+                }
+            }
+        }
+    }
+    return best;
+}
+
 }

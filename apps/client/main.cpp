@@ -1,12 +1,14 @@
 #include "client.hpp"
 #include "av/render/scene_target.hpp"
 #include "map_offscreen.hpp"
+#include "scene_script.hpp"
 
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
 #include "player_data.hpp"
 
 #include <shellapi.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -206,6 +208,8 @@ Options parse(int argc, wchar_t** argv)
             result.play_test_fixed_step = true;
         } else if (flag == L"--switch-test") {
             result.switch_test = true;
+        } else if (flag == L"--script") {
+            result.script = std::filesystem::path(arg());
         } else if (flag == L"--lang") {
             result.language = std::filesystem::path(arg()).string();
         } else if (flag == L"--menu-screen") {
@@ -310,6 +314,19 @@ Options parse(int argc, wchar_t** argv)
             result.smoke = true;
         } else if (flag == L"--latency-report") {
             result.latency_report = true;
+        } else if (flag == L"--host-pipe") {
+            result.host_pipe = std::wstring(arg());
+            if (result.host_pipe->empty()) throw std::runtime_error("--host-pipe needs a name");
+        } else if (flag == L"--app-id") {
+            result.app_id = std::wstring(arg());
+            if (result.app_id->empty() || result.app_id->size() > 128) {
+                throw std::runtime_error("--app-id must be 1 to 128 characters");
+            }
+        } else if (flag == L"--owner-hwnd") {
+            const auto value = std::wstring(arg());
+            std::size_t used{};
+            result.owner_hwnd = static_cast<std::uintptr_t>(std::stoull(value, &used, 0));
+            if (used != value.size()) throw std::runtime_error("--owner-hwnd expects a number");
         } else {
             throw std::runtime_error("Unknown command line option");
         }
@@ -323,6 +340,26 @@ Options parse(int argc, wchar_t** argv)
     if (result.sequence && (result.map_mode != MapMode::shot || result.agent_shot ||
                             result.viewmodel_state)) {
         throw std::runtime_error("--sequence requires --shot without --agent-shot or --state");
+    }
+    if (result.script) {
+        if (!result.play_test || !result.output) {
+            throw std::runtime_error("--script requires --play-test and --out");
+        }
+        if (result.switch_test || result.smoke) {
+            throw std::runtime_error("--script cannot be combined with --switch-test or --smoke");
+        }
+        result.play_test_fixed_step = true;
+        const auto loaded_script = load_scene_script(*result.script);
+        result.script_size = loaded_script.size;
+        auto out_dir = *result.output;
+        if (out_dir.extension() == L".json") {
+            out_dir = out_dir.parent_path();
+        } else {
+            result.output = out_dir / "report.json";
+        }
+        if (!out_dir.empty()) {
+            std::filesystem::create_directories(out_dir);
+        }
     }
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
@@ -457,6 +494,26 @@ Options parse(int argc, wchar_t** argv)
         }
         result.capture = false;
     }
+    if ((result.owner_hwnd || result.app_id) && !result.host_pipe) {
+        throw std::runtime_error("--owner-hwnd and --app-id require --host-pipe");
+    }
+    if (result.host_pipe) {
+        if (result.smoke || result.latency_report || result.map_mode != MapMode::none ||
+            result.menu_capture || result.menu_flow || result.play_test || result.join_code ||
+            result.duel_preview || solo || duel_smoke || result.script || result.death_shot) {
+            throw std::runtime_error("--host-pipe requires its own session");
+        }
+        // Menus stay constructed (they hold settings and the drill list) but are never drawn.
+        result.use_menus = true;
+        result.capture = true;
+        result.window.borderless = true;
+        result.window.hidden = true;
+        result.window.no_activate = false;
+        // Moved onto the owner window's monitor each time the round is shown.
+        if (!monitor_specified) result.window.monitor = 1;
+        result.frames = 0;
+        return result;
+    }
     const bool non_menu_mode = result.smoke || result.latency_report ||
                                result.map_mode != MapMode::none;
     const int menu_argc = argc - static_cast<int>(result.kayo_arms.has_value());
@@ -475,7 +532,12 @@ Options parse(int argc, wchar_t** argv)
         result.capture = false;
         result.window.borderless = true;
         result.window.no_activate = true;
-        result.window.monitor.reset();
+        if (result.script) {
+            result.window.hidden = true;
+            if (!monitor_specified) result.window.monitor = 1;
+        } else if (!monitor_specified) {
+            result.window.monitor.reset();
+        }
         if (!result.output) {
             throw std::runtime_error("--play-test requires --out <report.json>");
         }
@@ -574,6 +636,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             throw std::runtime_error("CommandLineToArgvW failed");
         }
         auto options = aimval::parse(argc, argv.get());
+        if (options.script) {
+            av::set_capture_log_errors(true);
+        }
+        if (options.app_id) {
+            // Must happen before any window exists.
+            (void)SetCurrentProcessExplicitAppUserModelID(options.app_id->c_str());
+        }
         wchar_t menu_backend[2]{};
         if (GetEnvironmentVariableW(L"AIMVAL_RML_UI", menu_backend, 2) == 1) {
             if (menu_backend[0] == L'0') {
@@ -620,7 +689,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                     ? aimval::load_player_settings(capture_settings, defaults) : defaults;
             } else {
                 options.settings_file = aimval::player_settings_path();
-                try {
+                // The host keeps its own player data; round-only mode makes no AimVal backups.
+                if (!options.host_pipe) try {
                     // Runs before settings, history and Creator state open for this process.
                     const auto backup =
                         aimval::create_player_backup(aimval::player_data_root(), "launch");
@@ -635,7 +705,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.player = aimval::load_player_settings(options.settings_file, defaults);
                 const auto& player = *options.player;
                 const int count = GetSystemMetrics(SM_CMONITORS);
-                if (!solo && ((!options.join_code && !options.duel_preview) || options.capture)) {
+                if (!solo && !options.host_pipe &&
+                    ((!options.join_code && !options.duel_preview) || options.capture)) {
                     options.window.monitor = player.monitor <= count ? player.monitor : 1;
                     options.window.borderless = player.borderless;
                 }
@@ -662,10 +733,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                                   report.at("marker_order_ok") != true)) {
             return 1;
         }
-        if (options.play_test && !options.smoke && !options.switch_test &&
+        if (options.play_test && !options.smoke && !options.switch_test && !options.script &&
             (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||
              (!options.death_shot && report.at("drill").at("hits") == 0) ||
              report.at("drill").at("record_saved") != true)) {
+            return 1;
+        }
+        if (options.script && report.at("marker_order_ok") != true) {
             return 1;
         }
         if (options.switch_test &&

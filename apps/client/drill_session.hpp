@@ -67,6 +67,11 @@ public:
     [[nodiscard]] double ready_seconds() const;
     // Store the live state in the active slot. An empty or current slot returns nothing.
     [[nodiscard]] std::optional<Selection> select(int slot, const av::sim::WeaponState& live);
+    // buy-menu-v1 (port: app/site/local/weapon-loadout.mjs buy, CnrSARj_.js rB): the bought gun
+    // takes its own slot (sidearm = 2, else 1) with a fresh magazine and becomes active.
+    // Nothing for melee, an unknown gun, or the gun that slot already holds.
+    [[nodiscard]] std::optional<Selection> buy(const std::string& weapon,
+                                               const av::sim::WeaponState& live);
 
 private:
     struct Slot {
@@ -91,14 +96,20 @@ struct DrillDecal {
     av::sim::WallImpact impact;
     double seconds;
     bool predicted = false;
+    std::optional<av::sim::Vec3> tint;
+    float scale = 1.f;
+    double lifetime = 0.0; // <= 0 keeps decals up to max_decals (default DrillShotEffects behavior).
 };
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
 struct DrillHitBurst {
+    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom, cloud_ball, cloud_zone };
     av::sim::Vec3 point;
     unsigned variant;
     double seconds;
     bool headshot = true;
+    Kind kind = Kind::hit;
+    float scale = 1.f;
 };
 
 struct DrillBloodImpact {
@@ -164,7 +175,11 @@ public:
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
     void set_headshot_effect(HeadshotEffect effect) { headshot_effect_ = effect; }
+    void set_bullet_holes(std::string_view mode, std::string_view tint, float scale, float seconds);
+    void set_hit_bursts(bool enabled) { hit_bursts_ = enabled; }
     void set_tracer_settings(const TracerSettings&);
+    void set_ability_vfx(const av::sim::AbilityView& av, const av::sim::AbilityState& as,
+                         const av::sim::CloudburstRules& cb, std::int64_t tick, double seconds);
     [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
@@ -181,7 +196,7 @@ public:
     [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
-    [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return bursts_; }
+    [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return combined_bursts_; }
     [[nodiscard]] std::span<const DrillBloodImpact> blood_impacts() const { return blood_impacts_; }
     [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
@@ -193,11 +208,18 @@ private:
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
+    std::vector<DrillHitBurst> ability_bursts_;
+    std::vector<DrillHitBurst> combined_bursts_;
     std::vector<DrillBloodImpact> blood_impacts_;
     std::uint64_t next_tracer_id_{1};
     std::uint64_t next_blood_impact_id_{1};
     std::uint64_t clear_epoch_{};
     HeadshotEffect headshot_effect_{HeadshotEffect::flash};
+    std::string bullet_holes_{"game"};
+    std::optional<av::sim::Vec3> bullet_hole_tint_;
+    float bullet_hole_scale_{1.f};
+    double bullet_hole_seconds_{0.0};
+    bool hit_bursts_{true};
     std::mt19937 burst_random_{1};
     unsigned burst_variants_{1}, max_bursts_{24};
     double burst_life_{.18};
@@ -233,6 +255,8 @@ struct DrillLaunchOptions {
     std::optional<std::string> rank_id;
     std::optional<av::sim::DrillTweaks> tweaks;
     std::optional<av::sim::AimRushPick> aim_rush;
+    // Play the scene's own enemy rank (host rounds: the host already applied it).
+    bool scene_rank = false;
 };
 
 class DrillSession {
@@ -313,6 +337,10 @@ public:
     [[nodiscard]] int active_slot() const { return loadout_.active(); }
     [[nodiscard]] const std::string& active_weapon() const { return loadout_.active_weapon(); }
     [[nodiscard]] const std::string& slot_weapon(int slot) const { return loadout_.weapon(slot); }
+    // buy-menu-v1: a gun id (into its slot, equipped) or an armor kind (light, heavy, regen).
+    // Applied at once; the caller only buys while the round is frozen by the buy menu.
+    bool buy(const std::string& id);
+    [[nodiscard]] std::string_view armor_kind() const { return round_.armor_kind(); }
     [[nodiscard]] std::string skin_key() const { return loadout_.skin_key(); }
     [[nodiscard]] std::string skin_key(int slot) const { return loadout_.skin_key(slot); }
     [[nodiscard]] std::string viewmodel_weapon() const { return loadout_.viewmodel_weapon(); }
@@ -364,6 +392,8 @@ private:
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
+    float viewmodel_fov_{70};
+    bool viewmodel_visible_{true};
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
     CombatReport combat_report_;
     std::uint32_t killer_id_{};

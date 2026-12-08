@@ -448,3 +448,38 @@ TEST_CASE("All 119 upstream drills load")
     CHECK(spawners > 0);
     CHECK(actors > 0);
 }
+
+TEST_CASE("Scene doc parses and round-trips sway and decay behaviors")
+{
+    auto file = fixture();
+    file["scene"]["doc"]["actors"][0]["behaviors"] = json::array({
+        {{"kind", "sway"}, {"amplitude", {{"x", 0.5}, {"y", 0.2}}}, {"frequency", 0.35},
+         {"unit", "hz"}},
+        {{"kind", "decay"}, {"lifetime", 2.5}, {"growTime", 0.08}, {"minScale", 0.55}},
+    });
+    const auto drill = av::sim::parse_drill(file, "sway-decay.json");
+    REQUIRE(drill.doc.actors[0].behaviors.size() == 2);
+    const auto* sway = drill.doc.actors[0].behaviors[0].as<av::sim::SwayBehavior>();
+    REQUIRE(sway != nullptr);
+    CHECK(sway->amplitude.x == doctest::Approx(0.5));
+    CHECK(sway->amplitude.y == doctest::Approx(0.2));
+    CHECK(sway->frequency == doctest::Approx(0.35));
+    CHECK(sway->unit == "hz");
+
+    const auto* decay = drill.doc.actors[0].behaviors[1].as<av::sim::DecayBehavior>();
+    REQUIRE(decay != nullptr);
+    CHECK(decay->lifetime == doctest::Approx(2.5));
+    CHECK(decay->growTime == doctest::Approx(0.08));
+    CHECK(decay->minScale == doctest::Approx(0.55));
+
+    const auto dumped = av::sim::to_json(drill.doc);
+    const auto reloaded = av::sim::parse_scene_doc(dumped, "sway-decay.json");
+    REQUIRE(reloaded.actors[0].behaviors.size() == 2);
+    CHECK(reloaded.actors[0].behaviors[0].kind == av::sim::BehaviorKind::sway);
+    CHECK(reloaded.actors[0].behaviors[1].kind == av::sim::BehaviorKind::decay);
+
+    auto badUnit = file;
+    badUnit["scene"]["doc"]["actors"][0]["behaviors"][0]["unit"] = "rad";
+    check_error(badUnit, "bad-sway.json", "scene.doc.actors[0].behaviors[0].unit",
+        "unsupported sway unit");
+}

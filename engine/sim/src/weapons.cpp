@@ -195,7 +195,11 @@ WeaponState equip_weapon(const WeaponDefinition& weapon)
 // OkAdunfX.js (beautified 13079-13105) @f74986c
 void update_weapon_zoom(WeaponState& state, const WeaponDefinition& weapon, std::optional<int> level)
 {
-    if (level && (*level <= 0 || state.tick + 1 > state.zoomUnlockTick)) {
+    // web-equip-v1: no ADS while the draw clip plays (OkAdunfX.js setEquipZoomBlocked).
+    const bool equipping = state.tick < state.equipReadyTick;
+    if (equipping) {
+        state.zoomLevel = 0;
+    } else if (level && (*level <= 0 || state.tick + 1 > state.zoomUnlockTick)) {
         state.zoomLevel = std::clamp(*level, 0, static_cast<int>(weapon.levels.size()));
     }
     const bool ads = state.zoomLevel > 0;
@@ -318,8 +322,8 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     }
     state.naru.was_melee = false;
     const auto& model = *weapon.model;
-    // port: app/site/next/js/CnrSARj_.js (equipTick) and aim-viewmodel equip readySeconds @f74986c
-    // The draw clip drives the pose only; firing waits for readySeconds after a switch.
+    // port: app/site/next/js/CnrSARj_.js (wC: equipTick + AP draw seconds) - fire, reload and
+    // knife wait for the draw after a switch or buy; ADS too (update_weapon_zoom).
     const bool equipping = state.tick < state.equipReadyTick;
     const bool finiteAmmo = input.limitedAmmo || model.knifeBurst;
     const auto reload = [&] {

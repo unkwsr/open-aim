@@ -203,7 +203,7 @@ TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
     REQUIRE(secondary);
     CHECK(secondary->weapon == "classic");
     CHECK(secondary->state.magazine == weapons.weapon("classic").magazineSize);
-    CHECK(secondary->readySeconds == doctest::Approx(1));
+    CHECK(secondary->readySeconds == doctest::Approx(.75)); // web-equip-v1: web Classic draw
 
     auto classic = secondary->state;
     classic.magazine = 3;
@@ -275,7 +275,7 @@ TEST_CASE("Playfix drill session switches on bind edges, gates fire and cues onc
     session.advance(tick_seconds, &audio);
     CHECK(session.active_slot() == static_cast<int>(DrillWeaponSlot::secondary));
     CHECK(session.active_weapon() == "classic");
-    CHECK(session.weapon_ready_seconds() == doctest::Approx(1));
+    CHECK(session.weapon_ready_seconds() == doctest::Approx(.75)); // web-equip-v1
     CHECK(audio.equip_cues == 1);
 
     av::InputSample hold;
@@ -1745,4 +1745,60 @@ TEST_CASE("Switch map loads the new map with the same drill config and fails cle
     CHECK_THROWS((void)map_pack(source, L"nonexistent-map"));
     CHECK(loaded_map == "duality");
     CHECK(static_cast<bool>(current_map));
+}
+
+// preaim-native-v1: crosshair height vs a wall 10 m ahead (port of OkAdunfX.js Vc/Zf).
+#include "drill_preaim.hpp"
+
+TEST_CASE("Pre-aim crosshair height: wall ahead is ok level, high up, low down")
+{
+    using glm::vec3;
+    const std::vector<Triangle> floor{{vec3{-50, 0, -50}, vec3{50, 0, -50}, vec3{50, 0, 50}},
+                                      {vec3{-50, 0, -50}, vec3{50, 0, 50}, vec3{-50, 0, 50}}};
+    const std::vector<Triangle> wall{{vec3{-50, 0, -10}, vec3{50, 0, -10}, vec3{50, 10, -10}},
+                                     {vec3{-50, 0, -10}, vec3{50, 10, -10}, vec3{-50, 10, -10}}};
+    std::vector<Triangle> all = floor;
+    all.insert(all.end(), wall.begin(), wall.end());
+    std::vector<ProjectileTriangle> shots;
+    for (const auto& t : all) shots.push_back({t, ShotSurface::concrete});
+    const CollisionWorld pawn(all);
+    const ProjectileWorld sight(shots);
+    preaim::Tracker tracker;
+    tracker.pawn = &pawn;
+    tracker.sight = &sight;
+    tracker.standHead = 1.6;
+    tracker.standHeadKnown = true;
+    const Vec3 eye{0, 1.6, 0};
+    const auto at = [&](double pitchDeg) {
+        return tracker.crosshair_height(eye, preaim::direction(0, pitchDeg / preaim::kDeg), 0);
+    };
+    const auto level = at(0);
+    CHECK(level.surface == preaim::Height::wall);
+    CHECK(!level.tooClose);
+    CHECK(!level.guessed);
+    CHECK(level.delta == doctest::Approx(0).epsilon(0.01));
+    CHECK(at(5).delta == doctest::Approx(std::tan(5 / preaim::kDeg) * 10).epsilon(0.02));
+    CHECK(at(-5).delta == doctest::Approx(-std::tan(5 / preaim::kDeg) * 10).epsilon(0.02));
+    CHECK(at(50).surface == preaim::Height::sky); // over the 10 m wall
+}
+
+TEST_CASE("Map worlds: restarting on the same map reuses the loaded collision (restart-fast-v1)")
+{
+    const auto file = source.parent_path() / "original/app/site/aim-maps/jam.collision.json";
+    if (!fs::is_regular_file(file)) {
+        MESSAGE("Skipping map worlds cache test without original/ map files");
+        return;
+    }
+    const auto timed = [&] {
+        const auto start = std::chrono::steady_clock::now();
+        auto worlds = av::sim::load_drill_map_worlds(file, {}, {}, 0.7);
+        const double ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        return std::pair{std::move(worlds), ms};
+    };
+    const auto [first, firstMs] = timed();
+    const auto [second, secondMs] = timed();
+    MESSAGE("jam map worlds: first " << firstMs << " ms, same map again " << secondMs << " ms");
+    CHECK(second.collision.triangle_count() == first.collision.triangle_count());
+    CHECK(secondMs * 3 < firstMs);
 }

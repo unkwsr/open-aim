@@ -218,6 +218,27 @@ std::optional<DrillLoadout::Selection> DrillLoadout::select(int slot,
                      rules_.ready_seconds(slot, definition)};
 }
 
+std::optional<DrillLoadout::Selection> DrillLoadout::buy(const std::string& weapon,
+                                                        const WeaponState& live)
+{
+    const int slot = rules_.slot_for(weapon);
+    if (slot == static_cast<int>(DrillWeaponSlot::melee) || slots_[slot].weapon == weapon) {
+        return std::nullopt;
+    }
+    const WeaponDefinition* definition = nullptr;
+    try {
+        definition = &weapons_->weapon(weapon);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    if (!definition->canFire) return std::nullopt;
+    slots_[active_].state = live;
+    slots_[slot].weapon = weapon;
+    slots_[slot].state = equip_weapon(*definition);
+    active_ = slot;
+    return Selection{slot, weapon, slots_[slot].state, rules_.ready_seconds(slot, *definition)};
+}
+
 DrillShotEffects::DrillShotEffects() : clear_epoch_(next_effects_epoch.fetch_add(1)) {}
 
 void DrillShotEffects::configure(const nlohmann::json& headshot)
@@ -228,10 +249,31 @@ void DrillShotEffects::configure(const nlohmann::json& headshot)
     max_bursts_ = std::max(1u, headshot.value("maxLive", 24u));
 }
 
+void DrillShotEffects::set_bullet_holes(
+    std::string_view mode, std::string_view tint, float scale, float seconds)
+{
+    bullet_holes_ = (mode == "off" || mode == "tinted") ? std::string(mode) : "game";
+    bullet_hole_scale_ = std::clamp(scale, 0.5f, 2.0f);
+    bullet_hole_seconds_ = std::clamp(static_cast<double>(seconds), 0.5, 5.0);
+    bullet_hole_tint_.reset();
+    if (bullet_holes_ == "tinted" && tint.size() == 7 && tint[0] == '#') {
+        unsigned rgb = 0;
+        const auto [ptr, ec] = std::from_chars(tint.data() + 1, tint.data() + 7, rgb, 16);
+        if (ec == std::errc{} && ptr == tint.data() + 7) {
+            bullet_hole_tint_ = Vec3{
+                static_cast<double>((rgb >> 16) & 0xffu) / 255.0,
+                static_cast<double>((rgb >> 8) & 0xffu) / 255.0,
+                static_cast<double>(rgb & 0xffu) / 255.0,
+            };
+        }
+    }
+}
+
 void DrillShotEffects::expire(double seconds)
 {
     std::erase_if(decals_, [seconds](const DrillDecal& decal) {
-        return decal.predicted && seconds - decal.seconds >= impact_flash_lifetime;
+        if (decal.predicted) return seconds - decal.seconds >= impact_flash_lifetime;
+        return decal.lifetime > 0.0 && seconds - decal.seconds >= decal.lifetime;
     });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
         return seconds - tracer.seconds >= (tracer.look ? tracer.look->lifetime : tracer_lifetime);
@@ -262,6 +304,60 @@ void DrillShotEffects::set_tracer_settings(const TracerSettings& settings)
         tracer_counts_.clear();
     }
     tracer_settings_ = settings;
+}
+
+void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
+                                       const av::sim::AbilityState& as,
+                                       const av::sim::CloudburstRules& cb,
+                                       std::int64_t tick, double seconds)
+{
+    ability_bursts_.clear();
+    if (av.agent == av::sim::AgentId::jett) {
+        if (as.cloudburst.phase == 2) {
+            ability_bursts_.push_back({as.cloudburst.position, 0, seconds, false,
+                                       DrillHitBurst::Kind::cloud_ball, 0.24f});
+        }
+        for (const auto& zone : as.cloudburst.zones) {
+            if (zone.bornTick < 0) continue;
+            const double scale = av::sim::cloudburst_scale(cb, tick - zone.bornTick);
+            if (scale <= 0.002) continue;
+            ability_bursts_.push_back({zone.position, 0, seconds, false,
+                                       DrillHitBurst::Kind::cloud_zone,
+                                       static_cast<float>(cb.radius * scale)});
+        }
+    }
+    for (const auto& orb : av.reynaOrbs) {
+        ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
+                                   DrillHitBurst::Kind::reyna_orb, 1.f});
+    }
+    if (av.reynaDevouring) {
+        ability_bursts_.push_back({av.reynaHealPos, 0, seconds, false,
+                                   DrillHitBurst::Kind::reyna_beam, 1.f});
+    }
+    for (const auto& orb : av.isoOrbs) {
+        ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
+                                   DrillHitBurst::Kind::iso_orb, 1.f});
+    }
+    if (av.razeSatchelPos) {
+        ability_bursts_.push_back({*av.razeSatchelPos, 0, seconds, false,
+                                   DrillHitBurst::Kind::raze_satchel, 1.f});
+    }
+    if (av.razeRocketPos) {
+        ability_bursts_.push_back({*av.razeRocketPos, 0, seconds, false,
+                                   DrillHitBurst::Kind::raze_rocket, 1.f});
+    }
+    if (av.razeSatchelBoomPos && av.razeSatchelBoomTick >= 0) {
+        ability_bursts_.push_back({*av.razeSatchelBoomPos, 0,
+                                   static_cast<double>(av.razeSatchelBoomTick) * av::sim::tick_seconds,
+                                   false, DrillHitBurst::Kind::raze_boom, 1.5f});
+    }
+    if (av.razeRocketBoomPos && av.razeRocketBoomTick >= 0) {
+        ability_bursts_.push_back({*av.razeRocketBoomPos, 0,
+                                   static_cast<double>(av.razeRocketBoomTick) * av::sim::tick_seconds,
+                                   false, DrillHitBurst::Kind::raze_boom, 2.5f});
+    }
+    combined_bursts_ = bursts_;
+    combined_bursts_.insert(combined_bursts_.end(), ability_bursts_.begin(), ability_bursts_.end());
 }
 
 bool DrillShotEffects::tracer_selected(bool enemy, std::string key,
@@ -320,11 +416,14 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
         if (draw_tracer)
             add_tracer({next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look});
-        for (const auto& impact : pellet.holes) {
-            if (decals_.size() == max_decals) {
-                decals_.erase(decals_.begin());
+        if (bullet_holes_ != "off") {
+            for (const auto& impact : pellet.holes) {
+                if (decals_.size() == max_decals) {
+                    decals_.erase(decals_.begin());
+                }
+                decals_.push_back({impact, seconds, predicted, bullet_hole_tint_,
+                                   bullet_hole_scale_, bullet_hole_seconds_});
             }
-            decals_.push_back({impact, seconds, predicted});
         }
         if (!predicted && pellet.first) {
             spawn_hit(*pellet.first, pellet.direction);
@@ -352,10 +451,11 @@ void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double 
         const auto end = shot.contact ? impact : origin + direction * (look ? 200.0 : 100.0);
         add_tracer({0, origin, end, seconds, look});
     }
-    if (shot.contact && glm::dot(normal, normal) > 1e-6) {
+    if (bullet_holes_ != "off" && shot.contact && glm::dot(normal, normal) > 1e-6) {
         if (decals_.size() == max_decals) decals_.erase(decals_.begin());
         // The predicted spark already covered the immediate flash when this is our shot.
-        decals_.push_back({{impact, normal}, seconds - (own_prediction ? impact_flash_lifetime : 0)});
+        decals_.push_back({{impact, normal}, seconds - (own_prediction ? impact_flash_lifetime : 0),
+                           false, bullet_hole_tint_, bullet_hole_scale_, bullet_hole_seconds_});
     }
 }
 
@@ -367,9 +467,12 @@ void DrillShotEffects::add_remote(const PelletResult& shot, double seconds, std:
             shot.origin + shot.direction * (look ? 200.0 : std::min(shot.range, 100.0));
         add_tracer({0, shot.origin, end, seconds, look});
     }
-    for (const auto& contact : shot.holes) {
-        if (decals_.size() == max_decals) decals_.erase(decals_.begin());
-        decals_.push_back({contact, seconds});
+    if (bullet_holes_ != "off") {
+        for (const auto& contact : shot.holes) {
+            if (decals_.size() == max_decals) decals_.erase(decals_.begin());
+            decals_.push_back({contact, seconds, false, bullet_hole_tint_,
+                               bullet_hole_scale_, bullet_hole_seconds_});
+        }
     }
 }
 
@@ -393,6 +496,7 @@ void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
 void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3> direction,
                                    bool human, double seconds)
 {
+    if (!hit_bursts_) return;
     const ImpactRoute route = route_impact_effect(headshot_effect_, zone, human);
     if (route == ImpactRoute::blood_headshot || route == ImpactRoute::blood_body ||
         route == ImpactRoute::blood_leg) {
@@ -516,8 +620,9 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       agent_(std::move(agent)),
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_,
-             {.rank = (launch.rank_id && !launch.rank_id->empty())
-                          ? *launch.rank_id : std::string(rank_ids.at(rank)),
+             {.rank = launch.scene_rank ? std::nullopt
+                      : std::optional<std::string>((launch.rank_id && !launch.rank_id->empty())
+                          ? *launch.rank_id : std::string(rank_ids.at(rank))),
               .botGround = &ground_,
               .agent = av::sim::agent_from_string(agent_)}),
       loadout_(weapons_, DrillLoadoutRules::load(rules_ / "player-loadout.json"),
@@ -563,7 +668,12 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                                const Settings& settings)
 {
     shot_effects_.set_headshot_effect(player.headshot_effect);
+    shot_effects_.set_bullet_holes(player.bullet_holes, player.bullet_hole_tint,
+                                  player.bullet_hole_scale, player.bullet_hole_seconds);
+    shot_effects_.set_hit_bursts(player.hit_bursts);
     shot_effects_.set_tracer_settings(player.tracers);
+    viewmodel_fov_ = player.viewmodel_fov; // OkAdunfX.js:853 Ue.setFovHorizontal(viewModelFov)
+    viewmodel_visible_ = player.viewmodel_visible; // OkAdunfX.js:853 !viewModel -> hide viewmodel
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     angle_aids_ = active_angle_aids(player);
     used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
@@ -695,7 +805,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         }
     }
     view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
-                     settings.pitch_limit, zoom);
+                     settings.pitch_limit, zoom, player.invert_mouse_y);
     aim_spring_.configure(weapon().id);
     if (last_spring_yaw_ && last_spring_pitch_) {
         // Upstream feeds the spring -yaw (AdsSession yawDeg): a turn to the right is negative.
@@ -708,12 +818,32 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.movement.view = {view_.yaw * radians, view_.pitch * radians};
     intent_.movement.forward = int(pressed("moveForward")) - int(pressed("moveBack"));
     intent_.movement.strafe = int(pressed("moveRight")) - int(pressed("moveLeft"));
-    intent_.movement.walk = pressed("walk");
+    intent_.movement.walk = player.default_to_walk ? !pressed("walk") : pressed("walk");
     intent_.movement.crouch = pressed("crouch");
     intent_.fire = pressed("fire");
     intent_.inspectHeld = pressed("inspect");
-    intent_.glide = pressed("jump");
+    intent_.glide = binds.contains("glide") ? pressed("glide") : pressed("jump");
     intent_.ability1Held = pressed("ability1");
+}
+
+bool DrillSession::buy(const std::string& id)
+{
+    if (id == "light" || id == "heavy" || id == "regen") return round_.buy_armor(id);
+    for (int slot = 0; slot < 2; ++slot) {
+        if (loadout_.weapon(slot) == id) {
+            // Already carried: switch to it (the web refuses this buy with "Detained").
+            if (slot != loadout_.active()) pending_slot_ = slot;
+            return true;
+        }
+    }
+    round_.cancel_ability_weapon();
+    auto selection = loadout_.buy(id, round_.weapon_state());
+    if (!selection) return false;
+    pending_slot_.reset();
+    round_.equip(selection->weapon, selection->state, selection->readySeconds);
+    equip_start_ = result().time;
+    equip_ready_ = equip_start_ + selection->readySeconds;
+    return true;
 }
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
@@ -858,6 +988,9 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
     }
     shot_effects_.expire(result().time);
+    shot_effects_.set_ability_vfx(round_.abilities(), round_.ability_state(),
+                                  round_.cloudburst_rules(),
+                                  static_cast<std::int64_t>(round_.tick()), result().time);
 }
 
 double DrillSession::alpha() const
@@ -944,7 +1077,83 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         std::lerp(previous_.velocity.z, current_player.velocity.z, interp),
     };
     av::ViewmodelInput model;
+    model.fov_horizontal = viewmodel_fov_;
     const double seconds = std::lerp(previous_time_, result().time, interp);
+    const auto av = round_.abilities();
+    // agent-kits-v1: port DXHU7cEs.js __aimReynaClip / __aimIsoClip / __aimRazeClip.
+    if (av.agent == av::sim::AgentId::reyna) {
+        constexpr double inSec = 0.08, outSec = 0.15;
+        double bestAt = -1.0;
+        auto pick = [&](std::int64_t atTick, std::string name, double clipLen) {
+            if (atTick < 0) return;
+            const double at = static_cast<double>(atTick) * av::sim::tick_seconds;
+            const double t = seconds - at;
+            if (t < 0 || t >= clipLen + outSec || at <= bestAt) return;
+            bestAt = at;
+            const double w = std::min({1.0, t / inSec, t < clipLen ? 1.0 : 1.0 - (t - clipLen) / outSec});
+            model.ability_kit = "reyna-kit";
+            model.ability_clip = std::move(name);
+            model.ability_clip_time = static_cast<float>(std::min(t, clipLen));
+            model.ability_clip_weight = static_cast<float>(std::clamp(w, 0.0, 1.0));
+        };
+        pick(av.reynaDevourAt, "devour", 0.90);
+        if (av.reynaDismissAt >= 0 && av.reynaDismissUntil > av.reynaDismissAt) {
+            const double at = static_cast<double>(av.reynaDismissAt) * av::sim::tick_seconds;
+            const double until = static_cast<double>(av.reynaDismissUntil) * av::sim::tick_seconds;
+            if (seconds >= at && seconds < until && at > bestAt) {
+                bestAt = at;
+                const double t = seconds - at;
+                model.ability_kit = "reyna-kit";
+                model.ability_clip = "dismiss";
+                model.ability_clip_time = static_cast<float>(t);
+                model.ability_clip_weight = static_cast<float>(std::min(1.0, t / inSec));
+            } else if (seconds >= until) {
+                pick(av.reynaDismissUntil, "dismissEnd", 0.65041);
+            }
+        }
+    } else if (av.agent == av::sim::AgentId::iso && av.isoCastAt >= 0) {
+        const double t = seconds - static_cast<double>(av.isoCastAt) * av::sim::tick_seconds;
+        constexpr double len = 1.1, outSec = 0.15;
+        if (t >= 0 && t < len + outSec) {
+            model.ability_kit = "iso-kit";
+            model.ability_clip = "cast";
+            model.ability_clip_time = static_cast<float>(std::min(t, len));
+            model.ability_clip_weight = static_cast<float>(t < len ? 1.0 : 1.0 - (t - len) / outSec);
+        }
+    } else if (av.agent == av::sim::AgentId::raze) {
+        if (av.razeFireAt >= 0 && seconds >= static_cast<double>(av.razeFireAt) * av::sim::tick_seconds) {
+            const double t = seconds - static_cast<double>(av.razeFireAt) * av::sim::tick_seconds;
+            model.ability_kit = "raze-kit";
+            model.ability_clip = "fire";
+            model.ability_clip_time = static_cast<float>(std::min(t, 0.81699));
+            model.ability_clip_weight = 1.f;
+        } else if (av.razeEquipAt >= 0
+                   && seconds >= static_cast<double>(av.razeEquipAt) * av::sim::tick_seconds) {
+            const double t = seconds - static_cast<double>(av.razeEquipAt) * av::sim::tick_seconds;
+            const double eqLen = av.razeQuick ? 0.48387 : 1.90014;
+            model.ability_kit = "raze-kit";
+            if (t < eqLen) {
+                model.ability_clip = av.razeQuick ? "quick" : "equip";
+                model.ability_clip_time = static_cast<float>(t);
+            } else {
+                model.ability_clip = "idle";
+                model.ability_clip_time = static_cast<float>(t - eqLen);
+            }
+            model.ability_clip_weight = 1.f;
+        } else if (av.razeThrowAt >= 0) {
+            const double t = seconds - static_cast<double>(av.razeThrowAt) * av::sim::tick_seconds;
+            constexpr double len = 0.7352833, outSec = 0.15;
+            if (t >= 0 && t < len + outSec) {
+                model.ability_kit = "raze-kit";
+                model.ability_clip = "throw";
+                model.ability_clip_time = static_cast<float>(
+                    t < 0.23529412 ? t * 0.85 : std::min(0.5, 0.2 + (t - 0.23529412) * 0.6));
+                model.ability_clip_weight = static_cast<float>(t < len ? 1.0 : 1.0 - (t - len) / outSec);
+            }
+        }
+    }
+    model.hidden = !viewmodel_visible_ || (model.ability_kit.empty()
+        && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy));
     model.seconds = static_cast<float>(seconds);
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
     model.equip_seconds = static_cast<float>(std::max(0.0, seconds - equip_start_));
@@ -1234,6 +1443,9 @@ void DrillSession::apply_angle_aids(
 
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
 {
+    // Upstream never draws the head-height wall lines: OkAdunfX.js gates headLines() with
+    // `Ln&&!1&&...`, so they are always off there. Match it.
+    if (true) return {};
     if (!angle_aids_.wall_lines || result().complete || result().playerDied) return {};
     const bool has_map = drill_.doc.environment.map.has_value() &&
         !drill_.doc.environment.map->empty();
@@ -1353,18 +1565,23 @@ SessionPresentation DrillSession::presentation() const
         });
     }
     if (av.agent == av::sim::AgentId::jett) {
-        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[0] = {as.cloudburst.charges, round_.cloudburst_rules().maxCharges,
+                          av.enabled && as.cloudburst.charges > 0,
+                          as.cloudburst.phase != 0, false, "C"};
         h.abilities[1] = {as.updraftCharges, 1, av.enabled && as.updraftCharges > 0,
                           av.updraftActive, false, "Q"};
         h.abilities[2] = {as.tailwindCharges, 1, av.enabled && as.tailwindCharges > 0,
                           av.tailwindDashing, av.tailwindPrimed, "E"};
         h.abilities[3] = {av.blades, 5, av.enabled && av.blades > 0,
                           av.bladestormActive, false, "X"};
+        h.abilities[2].progress = av.tailwindRing; // ability-ring-v1
+        h.abilities[2].progress_warn = av.tailwindRingWarn;
     } else if (av.agent == av::sim::AgentId::neon) {
         h.abilities[0] = {0, 1, false, false, false, "C"};
         h.abilities[1] = {0, 1, false, false, false, "Q"};
         h.abilities[2] = {1, 1, av.enabled, av.highGear || av.sprinting, av.sliding, "E"};
         h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.abilities[2].progress = av.highGearRing; // ability-ring-v1
     } else if (av.agent == av::sim::AgentId::chamber) {
         h.abilities[0] = {0, 1, false, false, false, "C"};
         h.abilities[1] = {as.headhunterAmmo, 8, av.enabled && as.headhunterAmmo > 0,
@@ -1372,10 +1589,50 @@ SessionPresentation DrillSession::presentation() const
         h.abilities[2] = {0, 1, false, false, false, "E"};
         h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
                           av.chamberWeapon == "tourdeforce", false, "X"};
+    } else if (av.agent == av::sim::AgentId::reyna) {
+        // agent-kits-v1: reyna-hud.mjs (Q Devour, E Dismiss).
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {av.reynaCharges, 2,
+                          av.enabled && av.reynaCharges > 0 && av.reynaOrbCount > 0,
+                          av.reynaDevouring, false, "Q"};
+        h.abilities[2] = {1, 1,
+                          av.enabled && av.reynaOrbCount > 0 && !av.reynaDismissing,
+                          av.reynaDismissing, false, "E"};
+        h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.reyna_orbs = av.reynaOrbCount;
+        h.reyna_soonest_orb = av.reynaSoonestOrbSeconds;
+        h.reyna_dismiss_seconds = av.reynaDismissSeconds;
+        h.reyna_overheal = av.reynaOverheal;
+    } else if (av.agent == av::sim::AgentId::iso) {
+        // agent-kits-v1: iso-hud.mjs (E Double Tap).
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {0, 1, false, false, false, "Q"};
+        h.abilities[2] = {av.isoCharges, 1, av.enabled && av.isoCharges > 0 && av.isoFocusSeconds <= 0.f,
+                          av.isoFocusSeconds > 0.f, false, "E"};
+        h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.iso_focus_seconds = av.isoFocusSeconds;
+        h.iso_focus_total = av.isoFocusTotalSeconds;
+        h.iso_shield = av.isoShield;
+        h.iso_orbs = av.isoOrbCount;
+    } else if (av.agent == av::sim::AgentId::raze) {
+        // agent-kits-v1: raze-kit.mjs (Q Blast Pack, X Showstopper).
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {av.razeCharges, 2, av.enabled && (av.razeCharges > 0 || av.razeSatchelActive),
+                          av.razeSatchelActive, av.razeSatchelArmed, "Q"};
+        h.abilities[2] = {0, 1, false, false, false, "E"};
+        h.abilities[3] = {av.razeUltUsed ? 0 : 1, 1, av.enabled && !av.razeUltUsed,
+                          av.razeLauncher || av.razeUltSeconds > 0.f, false, "X"};
+        h.raze_ult_seconds = av.razeUltSeconds;
+        h.raze_satchel_active = av.razeSatchelActive;
     }
-    const bool show_minimap_order = route_session_ && route_session_->ready() &&
-        angle_aids_.kill_order && !result().complete && !result().playerDied;
-    write_minimap_markers(h.markers, show_minimap_order);
+    const bool show_minimap_bots = drill_.item.type != DrillType::aim || angle_aids_.minimap_bots;
+    if (show_minimap_bots) {
+        const bool show_minimap_order = route_session_ && route_session_->ready() &&
+            angle_aids_.kill_order && !result().complete && !result().playerDied;
+        write_minimap_markers(h.markers, show_minimap_order);
+    } else {
+        h.markers.clear();
+    }
     return out;
 }
 

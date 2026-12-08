@@ -314,9 +314,15 @@ BehaviorKind parse_behavior_kind(
     if (text == "respawn") {
         return BehaviorKind::respawn;
     }
+    if (text == "sway") {
+        return BehaviorKind::sway;
+    }
+    if (text == "decay") {
+        return BehaviorKind::decay;
+    }
     fail(drill, path,
         "unknown behavior kind \"" + std::string(text)
-            + "\" (AimVal reads replay, strafe, jump, path, cross, shooter and respawn)");
+            + "\" (AimVal reads replay, strafe, jump, path, cross, shooter, respawn, sway and decay)");
 }
 
 void require_size_positive(const ScenePoint& size, std::string_view drill, const std::string& path)
@@ -1057,6 +1063,40 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
         behavior.data = std::move(jump);
         break;
     }
+    case BehaviorKind::sway: {
+        SwayBehavior sway;
+        const auto& ampObj = require_object(
+            require_member(object, "amplitude", drill, path), drill, path + ".amplitude");
+        sway.amplitude.x = require_number(
+            require_member(ampObj, "x", drill, path + ".amplitude"), drill, path + ".amplitude.x");
+        sway.amplitude.y = require_number(
+            require_member(ampObj, "y", drill, path + ".amplitude"), drill, path + ".amplitude.y");
+        sway.frequency = require_number(
+            require_member(object, "frequency", drill, path), drill, path + ".frequency");
+        if (const auto* unit = optional_member(object, "unit")) {
+            sway.unit = require_string(*unit, drill, path + ".unit");
+            if (*sway.unit != "hz") {
+                fail(drill, path + ".unit", "unsupported sway unit (expected \"hz\")");
+            }
+        }
+        sway.extras = extras_of(object, {"kind", "amplitude", "frequency", "unit"});
+        behavior.data = std::move(sway);
+        break;
+    }
+    case BehaviorKind::decay: {
+        DecayBehavior decay;
+        decay.lifetime = require_number(
+            require_member(object, "lifetime", drill, path), drill, path + ".lifetime");
+        if (const auto* growTime = optional_member(object, "growTime")) {
+            decay.growTime = require_number(*growTime, drill, path + ".growTime");
+        }
+        if (const auto* minScale = optional_member(object, "minScale")) {
+            decay.minScale = require_number(*minScale, drill, path + ".minScale");
+        }
+        decay.extras = extras_of(object, {"kind", "lifetime", "growTime", "minScale"});
+        behavior.data = std::move(decay);
+        break;
+    }
     }
     return behavior;
 }
@@ -1325,6 +1365,10 @@ std::string_view to_string(BehaviorKind kind)
         return "shooter";
     case BehaviorKind::respawn:
         return "respawn";
+    case BehaviorKind::sway:
+        return "sway";
+    case BehaviorKind::decay:
+        return "decay";
     }
     return "respawn";
 }

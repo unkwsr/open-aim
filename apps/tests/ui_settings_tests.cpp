@@ -932,3 +932,66 @@ TEST_CASE("Map-specific drills do not offer other maps in the match overlay")
     CHECK(local_free[0] == "duality");
     CHECK(local_free[1] == "triad");
 }
+
+TEST_CASE("Brief 6 player settings round-trip and sky background")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "brief6-settings/settings.json";
+    PlayerSettings s;
+    s.invert_mouse_y = true;
+    s.default_to_walk = true;
+    s.viewmodel_visible = false;
+    s.bullet_holes = "tinted";
+    s.bullet_hole_tint = "#00ff88";
+    s.bullet_hole_scale = 1.6f;
+    s.bullet_hole_seconds = 4.0f;
+    s.hit_bursts = false;
+    s.target_pulse = false;
+    s.ball_color = "#ff55aa";
+    s.flash_look = "soft";
+    s.flash_soft_luma = 0.25f;
+    s.enemy_highlight_enabled = false;
+    s.enemy_highlight_width = 1.5f;
+    s.enemy_highlight_strength = 0.6f;
+    s.enemy_highlight_far_widen = false;
+    s.enemy_highlight_hex = "#33ccff";
+    s.minimap_size = 250;
+    s.minimap_zoom = 2.5f;
+    s.minimap_rotates = true;
+    s.minimap_centered = false;
+    s.minimap_vision_cones = false;
+    s.minimap_region_names = false;
+    s.angle_aids.minimap_bots = true;
+    s.hit_sound = false;
+    s.kill_sound = false;
+    s.skybox = false;
+
+    save_player_settings(path, s);
+    const auto loaded = load_player_settings(path, {});
+    CHECK(loaded.invert_mouse_y);
+    CHECK(loaded.default_to_walk);
+    CHECK_FALSE(loaded.viewmodel_visible);
+    CHECK(loaded.bullet_holes == "tinted");
+    CHECK(loaded.bullet_hole_tint == "#00ff88");
+    CHECK(loaded.bullet_hole_scale == doctest::Approx(1.6f));
+    CHECK(loaded.bullet_hole_seconds == doctest::Approx(4.0f));
+    CHECK_FALSE(loaded.hit_bursts);
+    CHECK_FALSE(loaded.target_pulse);
+    CHECK(loaded.ball_color == std::optional<std::string>("#ff55aa"));
+    CHECK(loaded.flash_look == "soft");
+    CHECK(loaded.flash_soft_luma == doctest::Approx(0.25f));
+    CHECK_FALSE(loaded.enemy_highlight_enabled);
+    CHECK(loaded.enemy_highlight_width == doctest::Approx(1.5f));
+    CHECK(loaded.enemy_highlight_strength == doctest::Approx(0.6f));
+    CHECK_FALSE(loaded.enemy_highlight_far_widen);
+    CHECK(loaded.enemy_highlight_hex == std::optional<std::string>("#33ccff"));
+    CHECK(loaded.minimap_size == 250);
+    CHECK(loaded.minimap_zoom == doctest::Approx(2.5f));
+    CHECK(loaded.minimap_rotates);
+    CHECK_FALSE(loaded.minimap_centered);
+    CHECK_FALSE(loaded.minimap_vision_cones);
+    CHECK_FALSE(loaded.minimap_region_names);
+    CHECK(loaded.angle_aids.minimap_bots);
+    CHECK_FALSE(loaded.hit_sound);
+    CHECK_FALSE(loaded.kill_sound);
+    CHECK_FALSE(loaded.skybox);
+}

@@ -66,12 +66,14 @@ void read_angle_aids(const json& doc, AngleAidSettings& aids)
     read(doc, "aimLine", aids.height_tick);
     read(doc, "headLines", aids.wall_lines);
     read(doc, "nextBotXray", aids.next_bot_xray);
+    read(doc, "minimapBots", aids.minimap_bots);
 }
 
 json write_angle_aids(const AngleAidSettings& aids)
 {
     return {{"killOrder", aids.kill_order}, {"aimLine", aids.height_tick},
-            {"headLines", aids.wall_lines}, {"nextBotXray", aids.next_bot_xray}};
+            {"headLines", aids.wall_lines}, {"nextBotXray", aids.next_bot_xray},
+            {"minimapBots", aids.minimap_bots}};
 }
 
 json write_tracer_look(const TracerLook& look, bool shooter)
@@ -130,6 +132,14 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     }
     read(doc, "kayoTint", value.kayo_tint);
     read_range(doc, "enemy_highlight", value.enemy_highlight, 0, 3);
+    read(doc, "enemy_highlight_enabled", value.enemy_highlight_enabled);
+    read_range(doc, "enemy_highlight_width", value.enemy_highlight_width, 0.5f, 2.0f);
+    read_range(doc, "enemy_highlight_strength", value.enemy_highlight_strength, 0.0f, 1.0f);
+    read(doc, "enemy_highlight_far_widen", value.enemy_highlight_far_widen);
+    if (const auto it = doc.find("enemy_highlight_hex"); it != doc.end()) {
+        if (it->is_string()) value.enemy_highlight_hex = it->get<std::string>();
+        else if (it->is_null()) value.enemy_highlight_hex.reset();
+    }
     read_range(doc, "volume", value.volume, 0.f, 1.f);
     read_range(doc, "announcerVolume", value.announcer_volume, 0.f, 1.f);
     read(doc, "borderless", value.borderless);
@@ -155,6 +165,37 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "scroll_jump", value.scroll_jump, 0, 3);
     read(doc, "scroll_cycle", value.scroll_cycle);
     read(doc, "left_handed", value.left_handed);
+    read(doc, "viewmodel_fov", value.viewmodel_fov);
+    if (!(value.viewmodel_fov >= 60.f && value.viewmodel_fov <= 130.f)) value.viewmodel_fov = 70.f;
+    read(doc, "invert_mouse_y", value.invert_mouse_y);
+    read(doc, "default_to_walk", value.default_to_walk);
+    read(doc, "viewmodel_visible", value.viewmodel_visible);
+    read(doc, "bullet_holes", value.bullet_holes);
+    if (value.bullet_holes != "off" && value.bullet_holes != "game" && value.bullet_holes != "tinted") {
+        value.bullet_holes = "game";
+    }
+    read(doc, "bullet_hole_tint", value.bullet_hole_tint);
+    read_range(doc, "bullet_hole_scale", value.bullet_hole_scale, 0.5f, 2.0f);
+    read_range(doc, "bullet_hole_seconds", value.bullet_hole_seconds, 0.5f, 5.0f);
+    read(doc, "hit_bursts", value.hit_bursts);
+    read(doc, "target_pulse", value.target_pulse);
+    if (const auto it = doc.find("ball_color"); it != doc.end()) {
+        if (it->is_string()) value.ball_color = it->get<std::string>();
+        else if (it->is_null()) value.ball_color.reset();
+    }
+    read(doc, "flash_look", value.flash_look);
+    if (value.flash_look != "full" && value.flash_look != "soft" && value.flash_look != "flat") {
+        value.flash_look = "full";
+    }
+    read_range(doc, "flash_soft_luma", value.flash_soft_luma, 0.1f, 0.65f);
+    read_range(doc, "minimap_size", value.minimap_size, 140, 320);
+    read_range(doc, "minimap_zoom", value.minimap_zoom, 1.0f, 5.0f);
+    read(doc, "minimap_rotates", value.minimap_rotates);
+    read(doc, "minimap_centered", value.minimap_centered);
+    read(doc, "minimap_vision_cones", value.minimap_vision_cones);
+    read(doc, "minimap_region_names", value.minimap_region_names);
+    read(doc, "hit_sound", value.hit_sound);
+    read(doc, "kill_sound", value.kill_sound);
     read(doc, "killBanner", value.killBanner);
     if (const auto it = doc.find("bulletTracers"); it != doc.end() && it->is_object()) {
         read(*it, "enabled", value.tracers.enabled);
@@ -346,6 +387,27 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"crouch_toggle", value.crouch_toggle},
         {"scroll_jump", value.scroll_jump}, {"scroll_cycle", value.scroll_cycle},
         {"left_handed", value.left_handed},
+        {"viewmodel_fov", value.viewmodel_fov},
+        {"invert_mouse_y", value.invert_mouse_y},
+        {"default_to_walk", value.default_to_walk},
+        {"viewmodel_visible", value.viewmodel_visible},
+        {"bullet_holes", value.bullet_holes},
+        {"bullet_hole_tint", value.bullet_hole_tint},
+        {"bullet_hole_scale", value.bullet_hole_scale},
+        {"bullet_hole_seconds", value.bullet_hole_seconds},
+        {"hit_bursts", value.hit_bursts},
+        {"target_pulse", value.target_pulse},
+        {"ball_color", value.ball_color ? json(*value.ball_color) : json(nullptr)},
+        {"flash_look", value.flash_look},
+        {"flash_soft_luma", value.flash_soft_luma},
+        {"minimap_size", value.minimap_size},
+        {"minimap_zoom", value.minimap_zoom},
+        {"minimap_rotates", value.minimap_rotates},
+        {"minimap_centered", value.minimap_centered},
+        {"minimap_vision_cones", value.minimap_vision_cones},
+        {"minimap_region_names", value.minimap_region_names},
+        {"hit_sound", value.hit_sound},
+        {"kill_sound", value.kill_sound},
         {"killBanner", value.killBanner},
         {"bulletTracers", {{"enabled", value.tracers.enabled},
                            {"mode", value.tracers.custom ? "custom" : "original"},
@@ -361,6 +423,11 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"movementRuleset", value.movement_ruleset},
         {"kayoTint", value.kayo_tint},
         {"enemy_highlight", value.enemy_highlight},
+        {"enemy_highlight_enabled", value.enemy_highlight_enabled},
+        {"enemy_highlight_width", value.enemy_highlight_width},
+        {"enemy_highlight_strength", value.enemy_highlight_strength},
+        {"enemy_highlight_far_widen", value.enemy_highlight_far_widen},
+        {"enemy_highlight_hex", value.enemy_highlight_hex ? json(*value.enemy_highlight_hex) : json(nullptr)},
         {"favorites", value.favorites}, {"crosshair", value.crosshair}, {"binds", value.binds},
     };
     save_player_json(path, doc);

@@ -147,6 +147,12 @@ public:
         return movement_ruleset_for_session(settings_, session_movement_ruleset_);
     }
     const UiPreferences& ui_prefs() const { return ui_prefs_; }
+    // Round-only mode: the host app's settings for this session. Never saved.
+    void use_host_settings(PlayerSettings settings, UiPreferences prefs)
+    {
+        settings_ = std::move(settings);
+        ui_prefs_ = std::move(prefs);
+    }
     const CombatReport& combat_report() const { return combat_report_; }
     void set_combat_report(CombatReport value) { combat_report_ = std::move(value); }
     void duel_summary(av::sim::DuelSessionSummary value) { duel_summary_ = std::move(value); }
