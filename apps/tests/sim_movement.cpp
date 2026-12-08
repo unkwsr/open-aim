@@ -17,7 +17,6 @@ using namespace av::sim;
 namespace fs = std::filesystem;
 
 const auto upstreamRules = fs::path(AV_TEST_SOURCE) / "data/rulesets/upstream.json";
-const auto valorantRules = fs::path(AV_TEST_SOURCE) / "data/rulesets/valorant.json";
 
 CollisionWorld flat_world()
 {
@@ -46,6 +45,15 @@ PlayerState run_from_rest(const MovementRules& rules, int ticks, const Collision
     return player;
 }
 
+MovementRules provisional_calibration()
+{
+    auto doc = MovementRules::load(upstreamRules).document();
+    doc["base"]["accel"] = 40.0;
+    doc["base"]["braking"] = 25.0;
+    doc["minFrictionWhileMoving"] = false;
+    return MovementRules::from_json(doc);
+}
+
 }
 
 TEST_CASE("Fixed ticks carry fractional time and cap backlogs")
@@ -59,6 +67,27 @@ TEST_CASE("Fixed ticks carry fractional time and cap backlogs")
     CHECK(timer.alpha() == 0.75);
     timer.reset();
     CHECK(timer.alpha() == 0);
+}
+
+TEST_CASE("Player clips against humanoid blockers")
+{
+    const auto rules = MovementRules::load(upstreamRules);
+    const auto world = flat_world();
+    const std::array blockers{MovementBlocker{{0, 0, -1}, 1}};
+    MovementModifiers modifiers{rules.weapon_run_speed("vandal")};
+    modifiers.blockers = blockers;
+    MovementInput input;
+    input.forward = 1;
+    PlayerState player;
+    for (int i = 0; i < 128; ++i) rules.step(player, input, world, modifiers);
+    CHECK(player.position.z >= doctest::Approx(-.38).epsilon(.001));
+    CHECK(std::abs(player.velocity.z) < .001);
+    PlayerState above;
+    above.position.y = 3;
+    above.position.z = -.3;
+    above.grounded = false;
+    for (int i = 0; i < 16; ++i) rules.step(above, input, world, modifiers);
+    CHECK(above.position.z < -.38);
 }
 
 TEST_CASE("Packed player input uses the movement step and camera interpolation")
@@ -158,10 +187,10 @@ TEST_CASE("Releasing WASD follows the pinned run stopping curve")
     }
 }
 
-TEST_CASE("Valorant ruleset reaches the Vandal run speed on the calibrated ramp")
+TEST_CASE("Custom calibration reaches the Vandal run speed on the calibrated ramp")
 {
     const auto upstream = MovementRules::load(upstreamRules);
-    const auto rules = MovementRules::load(upstreamRules, valorantRules);
+    const auto rules = provisional_calibration();
     for (const auto weapon : {"melee", "bladestorm", "classic", "spectre", "stinger", "frenzy",
                               "ghost", "bandit", "vandal", "phantom", "bulldog", "headhunter",
                               "sheriff", "guardian", "warden", "marshal", "outlaw", "shorty",
@@ -213,9 +242,9 @@ TEST_CASE("Valorant ruleset reaches the Vandal run speed on the calibrated ramp"
     CHECK(ground_speed(croucher) == doctest::Approx(0.35 * vandal).epsilon(1e-12));
 }
 
-TEST_CASE("Valorant passive release and counter-strafe stop on the calibrated ticks")
+TEST_CASE("Custom calibration passive release and counter-strafe stop on the calibrated ticks")
 {
-    const auto rules = MovementRules::load(upstreamRules, valorantRules);
+    const auto rules = provisional_calibration();
     const auto world = flat_world();
     const double vandal = rules.weapon_run_speed("vandal");
     const MovementModifiers modifiers{vandal};
@@ -252,9 +281,9 @@ TEST_CASE("Valorant passive release and counter-strafe stop on the calibrated ti
           == doctest::Approx(39.0625).epsilon(1e-12));
 }
 
-TEST_CASE("Valorant edge peek reaches 3 m/s inside the first 150 ms")
+TEST_CASE("Custom calibration edge peek reaches 3 m/s inside the first 150 ms")
 {
-    const auto rules = MovementRules::load(upstreamRules, valorantRules);
+    const auto rules = provisional_calibration();
     const auto world = flat_world();
     const double vandal = rules.weapon_run_speed("vandal");
     const MovementModifiers modifiers{vandal};
@@ -282,9 +311,9 @@ TEST_CASE("Valorant edge peek reaches 3 m/s inside the first 150 ms")
     CHECK(distance == doctest::Approx(1.1660).epsilon(1e-3));
 }
 
-TEST_CASE("Valorant min friction switch keeps the upstream floor by default")
+TEST_CASE("Custom calibration min friction switch keeps the upstream floor by default")
 {
-    const auto valorant = MovementRules::load(upstreamRules, valorantRules);
+    const auto valorant = provisional_calibration();
     const auto world = flat_world();
     const fs::path dir = AV_TEST_SCRATCH;
     fs::create_directories(dir);
@@ -383,20 +412,21 @@ TEST_CASE("Movement overrides inherit omitted nested keys and weapon speeds")
     CHECK(rules.interpolate(player, player, 1).eye.y == doctest::Approx(1.35));
 }
 
-TEST_CASE("Named movement rulesets select upstream or the Valorant calibration")
+TEST_CASE("Named movement rulesets match upstream movement")
 {
     const auto rulesets = fs::path(AV_TEST_SOURCE) / "data/rulesets";
     const auto valorant = MovementRules::load_ruleset(rulesets, "valorant");
     const auto upstream = MovementRules::load_ruleset(rulesets, "upstream");
-    CHECK_FALSE(valorant.min_friction_while_moving());
+    CHECK(valorant.min_friction_while_moving());
     CHECK(upstream.min_friction_while_moving());
-    CHECK(valorant.document().at("base").at("accel").get<double>() == 40.0);
+    CHECK(valorant.document().at("base").at("accel").get<double>() == 36.75);
     CHECK(upstream.document().at("base").at("accel").get<double>() == 36.75);
+    CHECK(valorant.document().at("base") == upstream.document().at("base"));
 
     const auto world = flat_world();
     const auto valorantRamp = run_from_rest(valorant, 16, world);
     const auto upstreamRamp = run_from_rest(upstream, 16, world);
-    CHECK(ground_speed(valorantRamp) > ground_speed(upstreamRamp));
+    CHECK(ground_speed(valorantRamp) == doctest::Approx(ground_speed(upstreamRamp)));
     CHECK_THROWS_AS(static_cast<void>(MovementRules::load_ruleset(rulesets, "bogus")),
                     std::invalid_argument);
 }

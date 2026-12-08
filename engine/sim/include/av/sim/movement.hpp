@@ -72,6 +72,11 @@ struct GlideForce {
     double response = 0;
 };
 
+struct MovementBlocker {
+    Vec3 position;
+    double scale;
+};
+
 struct MovementModifiers {
     double weaponRunSpeed;
     double zoomMoveRatio = 1;
@@ -80,6 +85,7 @@ struct MovementModifiers {
     double gravityScale = 1;
     bool forceVelocity = false;
     GlideForce glide;
+    std::span<const MovementBlocker> blockers;
 };
 
 class MovementRules {

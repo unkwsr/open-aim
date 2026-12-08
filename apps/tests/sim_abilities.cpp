@@ -53,6 +53,7 @@ TEST_CASE("Ability rules load the pinned upstream timings")
     CHECK(rules.jett.tailwind.primedTicks == 960);
     CHECK(rules.jett.tailwind.dashStateTicks == 58);
     CHECK(rules.jett.tailwind.forceTicks == 58);
+    CHECK(rules.jett.tailwind.gain == doctest::Approx(1.0));
     CHECK(rules.jett.updraft.recoverySeconds == doctest::Approx(0.6));
     CHECK(rules.neon.equipSeconds == doctest::Approx(0.6));
     CHECK(rules.neon.slideSpeed == doctest::Approx(12));

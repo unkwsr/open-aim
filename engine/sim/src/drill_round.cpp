@@ -142,6 +142,7 @@ struct DrillRound::State {
     std::vector<Dispatcher> dispatchers;
     std::optional<WaveState> waves;
     std::vector<Bot> actors;
+    std::vector<MovementBlocker> blockers;
     std::vector<DrillBot> views;
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
@@ -1003,6 +1004,15 @@ struct DrillRound::State {
         modifiers.gravityScale = abilityStep.gravityScale;
         modifiers.forceVelocity = abilityStep.forceSlide;
         modifiers.glide = abilityStep.glide;
+        // port: CnrSARj_.js:47 (bot-collision-v1) @91eb5be.
+        blockers.clear();
+        for (const auto& actor : actors) {
+            const auto& bot = actor.view;
+            if (bot.alive && bot.visible && bot.body && bot.body->shape == BodyShape::humanoid) {
+                blockers.push_back({bot.position + bot.offset, bot.scale});
+            }
+        }
+        modifiers.blockers = blockers;
         movement.step(player, move, collision, modifiers);
         
         // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c

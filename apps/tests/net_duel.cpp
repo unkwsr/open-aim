@@ -157,15 +157,16 @@ TEST_CASE("Duel bots finish 30 deterministic network rounds at 40 ms and 2 perce
     CHECK(first == second);
 }
 
-TEST_CASE("Network movement rules carry the Valorant calibration for client and server")
+TEST_CASE("Network movement rules match upstream for client and server")
 {
     const auto data = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data";
     const auto network = network_movement_rules();
     const auto valorant = sim::MovementRules::load_ruleset(data / "rulesets", "valorant");
     const auto upstream = sim::MovementRules::load_ruleset(data / "rulesets", "upstream");
-    CHECK_FALSE(network.min_friction_while_moving());
-    CHECK_FALSE(valorant.min_friction_while_moving());
+    CHECK(network.min_friction_while_moving());
+    CHECK(valorant.min_friction_while_moving());
     CHECK(upstream.min_friction_while_moving());
+    CHECK(network.document().at("base") == upstream.document().at("base"));
 
     const std::array<sim::Triangle, 2> floor{{
         {{{-30, 0, -30}, {-30, 0, 30}, {30, 0, -30}}},
@@ -183,7 +184,7 @@ TEST_CASE("Network movement rules carry the Valorant calibration for client and 
         return std::hypot(player.velocity.x, player.velocity.z);
     };
     CHECK(ramp_speed(network) == doctest::Approx(ramp_speed(valorant)));
-    CHECK(ramp_speed(network) > ramp_speed(upstream));
+    CHECK(ramp_speed(network) == doctest::Approx(ramp_speed(upstream)));
 }
 
 TEST_CASE("Duel wide and jiggle peek stay smooth without jumps and match shared LOS minimap")

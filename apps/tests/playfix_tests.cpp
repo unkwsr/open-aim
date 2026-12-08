@@ -239,7 +239,7 @@ TEST_CASE("Playfix drill sessions take the selected movement ruleset")
                           "jett", "valorant");
     DrillSession upstream(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1,
                           "jett", "upstream");
-    CHECK_FALSE(valorant.movement().min_friction_while_moving());
+    CHECK(valorant.movement().min_friction_while_moving());
     CHECK(upstream.movement().min_friction_while_moving());
     CHECK_THROWS_AS(DrillSession(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1,
                                  "jett", "bogus"),

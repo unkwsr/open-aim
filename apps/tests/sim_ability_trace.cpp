@@ -352,9 +352,11 @@ void write_all(const std::filesystem::path& directory)
         out << json{{"schema", "aimval-ability-trace-v1"}, {"scenario", scenario.name},
                     {"agent", agent_name(scenario.agent)}, {"ticks", scenario.ticks},
                     {"seed", 8675309},
-                    {"source", "app/site/local/jett-kit.mjs, jett-glide.mjs, "
-                               "jett-movement-tuning.mjs, neon-kit.mjs, chamber-kit.mjs and "
-                               "app/site/next/js/CnrSARj_.js @f74986c"}}.dump() << '\n';
+                    {"source", scenario.name == "jett-dash-wall"
+                        ? "AimVal self-check; dash gain from app/site/local/jett-movement-tuning.mjs:7 @91eb5be"
+                        : "app/site/local/jett-kit.mjs, jett-glide.mjs, "
+                          "jett-movement-tuning.mjs, neon-kit.mjs, chamber-kit.mjs and "
+                          "app/site/next/js/CnrSARj_.js @f74986c"}}.dump() << '\n';
         for (int tick = 1; tick <= scenario.ticks; ++tick) {
             const auto input = input_at(scenario, tick);
             runner.round.step(input);

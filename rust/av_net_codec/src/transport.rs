@@ -6,7 +6,7 @@ use subtle::ConstantTimeEq;
 pub const MAX_DATAGRAM: usize = 1024;
 pub const TICK_RATE: u64 = 128;
 pub const COOKIE_PERIOD: u64 = TICK_RATE * 4;
-pub const GAME_UDP_VERSION: &[u8] = b"AV13";
+pub const GAME_UDP_VERSION: &[u8] = b"AV14";
 pub const ADMIN_PROTOCOL_VERSION: &[u8] = b"AV3";
 pub const SEALED_OVERHEAD: usize = 4 + 1 + 3 * 8 + 16;
 pub const MAX_SEALED_BODY: usize = MAX_DATAGRAM - SEALED_OVERHEAD;

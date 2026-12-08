@@ -128,8 +128,7 @@ MovementMap load_movement_map(const std::filesystem::path& root, const MapAssets
 
 sim::MovementRules network_movement_rules()
 {
-    // The server and every client compile the same calibration in, so the room
-    // can never split its movement math. Online Duels use the VALORANT overlay.
+    // The server and every client compile the same movement rules.
     auto doc = nlohmann::json::parse(movementRulesJson);
     doc.update(nlohmann::json::parse(movementOverridesJson), true);
     return sim::MovementRules::from_json(doc);

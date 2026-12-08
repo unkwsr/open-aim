@@ -4,7 +4,7 @@
     "weaponRunSpeeds": "app/site/next/js/BiMsX6Xn.js (beautified 3218-3532) @f74986c",
     "crouch, eye, capsule": "app/site/next/js/BiMsX6Xn.js (beautified 2964-2978, 4482-4496, 6527-6533) @f74986c",
     "look": "app/site/next/js/BiMsX6Xn.js (beautified 1482, 6527-6573) @f74986c",
-    "abilities.jett": "app/site/local/jett-kit.mjs, jett-glide.mjs, jett-movement-tuning.mjs; app/site/next/js/CnrSARj_.js (SA, UA constants and EP/IP/PP) @f74986c",
+    "abilities.jett": "app/site/local/jett-kit.mjs, jett-glide.mjs; app/site/next/js/CnrSARj_.js (SA, UA constants and EP/IP/PP) @f74986c; app/site/local/jett-movement-tuning.mjs:7 @91eb5be",
     "abilities.neon": "app/site/local/neon-kit.mjs (neonTuning, stepNeon) @f74986c",
     "abilities.chamber": "app/site/local/chamber-kit.mjs, weapon-loadout.mjs; app/site/next/js/CnrSARj_.js (chamber-kit-v1) @f74986c"
   },
@@ -101,7 +101,7 @@
         "minAngleToStopDeg": 50,
         "maxCharges": 1,
         "killsToRecharge": 2,
-        "gain": 0.945,
+        "gain": 1.0,
         "speedCurve": [[0, 0.6], [0.7, 0.6], [1.3, 0.7]]
       },
       "updraft": {
