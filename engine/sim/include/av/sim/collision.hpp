@@ -4,15 +4,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include <glm/vec3.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace av::sim {
 
 using Vec3 = glm::dvec3;
 using Triangle = std::array<glm::vec3, 3>;
+struct StudioLevels;
+struct TerrainArt;
+struct DrillMapWorlds;
+
+struct MapRope {
+    std::vector<Vec3> points;
+    double runSpeed = 675.0;
+};
 
 struct Capsule {
     double radius;
@@ -37,6 +48,7 @@ public:
     // Loads the collision sidecar and sibling GLB, with optional surface and rope sidecars.
     [[nodiscard]] static CollisionWorld load_map(const std::filesystem::path& file,
                                                  std::span<const Triangle> blocks = {});
+    [[nodiscard]] static StudioLevels load_studio_levels(const std::filesystem::path& file);
 
     [[nodiscard]] CollisionResult move(Vec3 center, Vec3 displacement, const Capsule& capsule,
                                        bool snapToGround) const;
@@ -46,11 +58,23 @@ public:
         return floor_hit(origin, reach, minNormal);
     }
     [[nodiscard]] bool in_kill_volume(Vec3 feet) const;
+    [[nodiscard]] std::optional<double> ray_hit(
+        Vec3 origin, Vec3 direction, double maxDistance,
+        double minAbsNy = -std::numeric_limits<double>::infinity()) const;
+    [[nodiscard]] bool ray_blocked(Vec3 origin, Vec3 direction, double maxDistance) const;
+    [[nodiscard]] bool overlaps_capsule(Vec3 center, double radius, double halfSegment) const;
+    [[nodiscard]] std::span<const MapRope> ropes() const { return ropes_; }
     [[nodiscard]] std::size_t triangle_count() const;
+    [[nodiscard]] std::span<const Triangle> terrain_triangles() const { return terrain_.triangles; }
 
 private:
+    friend DrillMapWorlds load_drill_map_worlds(
+        const std::filesystem::path&, std::span<const Triangle>,
+        std::span<const Triangle>, double);
     static CollisionWorld load(const std::filesystem::path& file,
                                std::span<const Triangle> blocks, bool withArt);
+    static CollisionWorld load(const std::filesystem::path& file, const nlohmann::json& doc,
+                               std::span<const Triangle> blocks, const TerrainArt* art);
 
     struct Bounds {
         // The extrema come from stored float vertices. Comparisons promote them to double.
@@ -73,6 +97,8 @@ private:
         std::vector<std::uint32_t> order;
         std::vector<Node> nodes;
     };
+    static StudioLevels studio_levels(std::vector<Triangle> walls, std::vector<Triangle> solids,
+                                      std::vector<Triangle> volumes, std::vector<Triangle> nav);
     struct KillVolume {
         Bounds bounds;
         std::vector<Triangle> triangles;
@@ -97,6 +123,7 @@ private:
     Tree blocks_;
     Tree terrain_;
     std::vector<KillVolume> killVolumes_;
+    std::vector<MapRope> ropes_;
 };
 
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "av/input/mouse_retimer.hpp"
 #include "av/platform/window.hpp"
 
 #include <array>
@@ -50,6 +51,11 @@ public:
 
     [[nodiscard]] const InputSample& sample() const noexcept { return sample_; }
 
+    // openVaim 1.5.0 Smooth aim (mouse-retime-v1). Off by default; when on, the
+    // drained mouse counts are spread over the frame span with a short delay.
+    void set_smooth_aim(bool enabled) noexcept { retimer_.set_enabled(enabled); }
+    [[nodiscard]] bool smooth_aim() const noexcept { return retimer_.enabled(); }
+
 private:
     static LRESULT CALLBACK window_message(HWND window, UINT message, WPARAM state,
                                            LPARAM data, UINT_PTR id, DWORD_PTR self);
@@ -61,6 +67,7 @@ private:
     InputSample sample_;
     alignas(RAWINPUT) std::array<std::byte, 64 * 1024> buffer_{};
     detail::MouseClip clip_;
+    MouseRetimer retimer_;
     unsigned hidden_{};
     bool captured_{};
 };

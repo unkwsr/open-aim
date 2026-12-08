@@ -1,8 +1,10 @@
 #pragma once
 
+#include "av/core/melee_motion.hpp"
 #include "av/sim/movement.hpp"
 
 #include <array>
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -28,6 +30,24 @@ struct ZoomLevel {
 };
 
 struct WeaponDefinition;
+
+// tools/patch-scope-zoom2.cjs:35 and app/site/next/js/OkAdunfX.js:540 @91eb5be.
+[[nodiscard]] inline int scope_click_zoom(int current, int levels, bool key_only,
+                                          double now, double& opened_at)
+{
+    if (levels <= 0) return 0;
+    if (!key_only && current == 1 && levels > 1 && now - opened_at < .2) return current;
+    const int next = key_only ? (current > 0 ? 0 : 1) : (current + 1) % (levels + 1);
+    if (next == 1) opened_at = now;
+    return next;
+}
+
+[[nodiscard]] inline int scope_second_zoom(int current, int levels, bool toggle)
+{
+    if (levels <= 0) return 0;
+    const int target = std::min(2, levels);
+    return toggle && current == target ? 0 : target;
+}
 
 class WeaponRules {
 public:
@@ -112,10 +132,31 @@ struct WeaponShotBurst {
     bool heavy{};
 };
 
+struct MeleeEvent {
+    std::int64_t tick{-1};
+    std::int64_t light_tick{std::numeric_limits<std::int64_t>::lowest() / 2};
+    std::int64_t heavy_tick{std::numeric_limits<std::int64_t>::lowest() / 2};
+    unsigned combo{};
+    bool heavy{};
+    bool inspect{};
+    bool transform{};
+    av::melee::NaruForm from{av::melee::NaruForm::katana};
+    av::melee::NaruForm form{av::melee::NaruForm::katana};
+};
+
+// port: app/site/next/js/OkAdunfX.js:948 (window.__aimNaru) @91eb5be
+struct NaruKamiState {
+    av::melee::NaruForm form{av::melee::NaruForm::katana};
+    std::int64_t committed_tick{-1};
+    bool was_melee{false};
+};
+
 struct WeaponState {
     std::int64_t tick = 0;
     std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
     WeaponShotBurst viewmodel_burst;
+    MeleeEvent melee;
+    NaruKamiState naru;
     std::int64_t reloadEndTick = 0;
     std::int64_t zoomUnlockTick = 0;
     std::int64_t equipReadyTick = 0; // Firing waits for this tick after an equip.
@@ -142,9 +183,14 @@ struct WeaponState {
 };
 
 struct WeaponInput {
+    unsigned meleeSwingCount = 3;
     bool fire = false;
     bool reload = false;
     bool alternate = false; // Edge.
+    bool inspect = false; // Edge.
+    bool inspectHeld = false;
+    bool naruKami = false;
+    bool kuronamiMelee = false;
     bool holdFire = true;
     bool limitedAmmo = true; // Upstream drills can opt into unlimited ammo.
     bool perfectAccuracy = false;

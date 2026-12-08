@@ -1,4 +1,5 @@
 #include "av/sim/collision.hpp"
+#include "av/sim/studio.hpp"
 #include "av/core/json.hpp"
 #include "collision_math.hpp"
 #include "terrain_load.hpp"
@@ -50,8 +51,17 @@ std::vector<Triangle> expand_primitive(const json& primitive, const double* m)
     return triangles;
 }
 
+bool primitive_name_contains(const json& primitive, std::string_view filter)
+{
+    const auto name = primitive.value("name", std::string{});
+    return !std::ranges::search(name, filter, {}, [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    }).empty();
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42145-42215) @f74986c
-void expand_set(const json& doc, const std::string& name, auto&& consume)
+void expand_set(const json& doc, const std::string& name, auto&& consume,
+                std::string_view name_filter = {})
 {
     const auto& set = doc.at("sets").at(name);
     const auto prim = set.at("prim").get<std::vector<std::size_t>>();
@@ -62,15 +72,53 @@ void expand_set(const json& doc, const std::string& name, auto&& consume)
     }
     std::size_t count = 0;
     for (std::size_t i = 0; i < prim.size(); ++i) {
-        auto triangles = expand_primitive(doc.at("prims").at(prim[i]), matrices.data() + i * 12);
+        const auto& primitive = doc.at("prims").at(prim[i]);
+        if (!name_filter.empty() && !primitive_name_contains(primitive, name_filter)) {
+            count += primitive.at("tris").get<std::size_t>();
+            continue;
+        }
+        auto triangles = expand_primitive(primitive, matrices.data() + i * 12);
         count += triangles.size();
-        consume(std::move(triangles));
+        consume(std::move(triangles), primitive);
     }
     if (count != set.at("tris").get<std::size_t>()) {
         throw std::runtime_error("Collision triangle count mismatch in set " + name);
     }
 }
 
+}
+
+// Port: app/studio/map-data.js:81-111, 513-516 @91eb5be.
+StudioLevels CollisionWorld::load_studio_levels(const std::filesystem::path& file)
+{
+    const auto doc = read_json(file);
+    if (doc.at("space") != "studio-m") {
+        throw std::runtime_error("Unsupported map collision space in " + file.string());
+    }
+    std::vector<Triangle> walls, solids, volumes, nav;
+    const auto append = [](auto& dest, const auto& tris) {
+        dest.insert(dest.end(), tris.begin(), tris.end());
+    };
+    const auto& sets = doc.at("sets");
+    if (sets.contains("gameplay")) {
+        expand_set(doc, "gameplay", [&](const auto& tris, const auto&) { append(nav, tris); },
+                   "navmesh");
+    }
+    const auto addSolid = [&](const auto& tris, const json& primitive) {
+        append(!nav.empty() && primitive_name_contains(primitive, "volume") ? volumes : solids, tris);
+    };
+    for (const auto& set : doc.value("walkSets", std::vector<std::string>{"pawn"})) {
+        if (sets.contains(set)) {
+            expand_set(doc, set, [&](const auto& tris, const json& primitive) {
+                append(walls, tris);
+                addSolid(tris, primitive);
+            });
+        }
+    }
+    if (sets.contains("greybox")) {
+        expand_set(doc, "greybox", addSolid);
+    }
+    return studio_levels(std::move(walls), std::move(solids), std::move(volumes), std::move(nav));
 }
 
 CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
@@ -93,24 +141,66 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
     if (doc.at("space") != "studio-m") {
         throw std::runtime_error("Unsupported map collision space in " + file.string());
     }
+    std::optional<TerrainArt> art;
+    if (withArt) {
+        art = load_terrain_art(file, doc);
+    }
+    return load(file, doc, blocks, art ? &*art : nullptr);
+}
+
+CollisionWorld CollisionWorld::load(const std::filesystem::path& file, const json& doc,
+                                    std::span<const Triangle> blocks, const TerrainArt* art)
+{
+    if (doc.at("space") != "studio-m") {
+        throw std::runtime_error("Unsupported map collision space in " + file.string());
+    }
     CollisionWorld world(blocks);
     std::vector<Triangle> terrain;
     for (const auto& set : doc.value("walkSets", std::vector<std::string>{"pawn"})) {
-        expand_set(doc, set, [&](std::vector<Triangle> triangles) {
+        expand_set(doc, set, [&](std::vector<Triangle> triangles, const auto&) {
             terrain.insert(terrain.end(), triangles.begin(), triangles.end());
         });
     }
-    if (withArt) {
+    if (art) {
         const double clearance = std::max(0.2, doc.value("slopeClearanceUp", 0.35));
         const double margin = std::max(0.0, doc.value("slopeEdgeMargin", 0.1));
-        auto art = load_terrain_art(file, doc);
-        terrain = filter_terrain_art(terrain, std::move(art.triangles), art.surfaces,
+        terrain = filter_terrain_art(terrain, art->triangles, art->surfaces,
                                      clearance, margin);
+    }
+    auto ropePath = file;
+    constexpr std::string_view suffix = ".collision.json";
+    const auto name = file.filename().string();
+    if (name.ends_with(suffix)) {
+        ropePath = file.parent_path()
+            / (name.substr(0, name.size() - suffix.size()) + ".ropes.json");
+    }
+    if (std::filesystem::exists(ropePath)) {
+        const auto ropeDoc = read_json(ropePath);
+        if (ropeDoc.contains("ropes") && ropeDoc["ropes"].is_array()) {
+            for (const auto& entry : ropeDoc["ropes"]) {
+                if (!entry.contains("points") || !entry["points"].is_array()) {
+                    continue;
+                }
+                MapRope rope;
+                for (const auto& pt : entry["points"]) {
+                    if (pt.is_array() && pt.size() >= 3) {
+                        rope.points.push_back(
+                            {pt[0].get<double>(), pt[1].get<double>(), pt[2].get<double>()});
+                    }
+                }
+                if (entry.contains("tuning") && entry["tuning"].is_object()) {
+                    rope.runSpeed = entry["tuning"].value("runSpeed", 675.0);
+                }
+                if (rope.points.size() >= 2) {
+                    world.ropes_.push_back(std::move(rope));
+                }
+            }
+        }
     }
     world.terrain_ = Tree(std::move(terrain));
 
     for (const auto& set : doc.value("killSets", std::vector<std::string>{})) {
-        expand_set(doc, set, [&](std::vector<Triangle> triangles) {
+        expand_set(doc, set, [&](std::vector<Triangle> triangles, const auto&) {
             if (triangles.empty()) {
                 return;
             }

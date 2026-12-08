@@ -192,6 +192,8 @@ TEST_CASE("Collection catalog includes registry skins, melee, agents and UI pref
         CHECK(has_prelude_standard);
         CHECK(has_prelude_blue);
         CHECK(melee->skins.size() >= 5);
+        CHECK(std::ranges::any_of(
+            melee->skins, [](const aimval::SkinItem& s) { return s.id == "naru-kami"; }));
     } else {
         MESSAGE("Prelude and melee skin checks require the local content folder");
     }
@@ -269,6 +271,19 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
     verify_doc("ui/screens/collection.rml",
                {"col-title", "col-preview", "col-info", "col-tabs", "col-tiles"});
     verify_doc("ui/screens/agent_picker.rml", {"ap-title", "ap-close", "ap-list", "ap-hint"});
+    {
+        auto* picker = ui.context().LoadDocument("ui/screens/agent_picker.rml");
+        REQUIRE(picker);
+        picker->Show();
+        ui.render(1280, 720);
+        const auto enhanced_bg = picker->GetProperty<Rml::Colourb>("background-color");
+        CHECK(enhanced_bg.alpha < 255);
+        picker->SetClass("es-ui-performance", true);
+        ui.render(1280, 720);
+        const auto perf_bg = picker->GetProperty<Rml::Colourb>("background-color");
+        CHECK(perf_bg.alpha == 255);
+        picker->Close();
+    }
     verify_doc("ui/screens/lobby.rml", {"brand-title", "nav-collection", "nav-settings"});
     verify_doc("ui/screens/pause.rml", {"pause-title", "btn-agent", "btn-settings"});
     verify_doc("ui/screens/match_overlay.rml",

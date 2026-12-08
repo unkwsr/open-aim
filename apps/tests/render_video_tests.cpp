@@ -1,5 +1,6 @@
 #include "av/render/scene_target.hpp"
 #include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
 #include "agents/ground_shadows.hpp"
 #include "../client/drill_draw.hpp"
 #include "../../engine/render/src/map_vfx.hpp"
@@ -96,6 +97,29 @@ assets::Pack map_fixture(std::string_view id)
     fixture_blob(pack, id, "lights.json", R"({"lights":[],"fogs":[]})");
     return pack;
 }
+}
+
+TEST_CASE("Sky background leaves map lighting inputs unchanged")
+{
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "sky-lighting.pack";
+    std::filesystem::create_directories(path.parent_path());
+    assets::write_pack(path, map_fixture("sky-lighting"));
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    av::StaticMap map(device.Get(), path);
+    av::MapVideo video;
+    video.skybox = false;
+    const auto original = map.viewmodel_lighting({}, {}, video);
+    video.skybox = true;
+    const auto autumn = map.viewmodel_lighting({}, {}, video);
+    CHECK(original.sun_color == autumn.sun_color);
+    CHECK(original.sky_color == autumn.sky_color);
+    CHECK(original.sun_direction == autumn.sun_direction);
+    CHECK(original.local_count == autumn.local_count);
+    CHECK_NOTHROW(av::StaticMap(device.Get(), path,
+                                path.parent_path() / "missing-sky.jpg"));
 }
 
 TEST_CASE("Map VFX cards fade against scene depth and switch off at either sample count")
@@ -386,6 +410,46 @@ TEST_CASE("Arena SSAO darkens a junction and can be switched off again")
     CHECK(render(false) == baseline);
 }
 
+TEST_CASE("Cloudburst shader renders a visible zone")
+{
+    const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto textures = av::pack_root(root) / "effects/local/jett-smoke";
+    if (!std::filesystem::exists(textures / "puff.png") ||
+        !std::filesystem::exists(textures / "wind.png")) {
+        MESSAGE("Cloudburst masks are not imported");
+        return;
+    }
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    aimval::DrillDraw draw(device.Get(), root);
+    constexpr unsigned size = 32;
+    D3D11_TEXTURE2D_DESC desc{size, size, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> texture, staging;
+    ComPtr<ID3D11RenderTargetView> target;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &target)));
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+    constexpr float black[]{0, 0, 0, 1};
+    context->ClearRenderTargetView(target.Get(), black);
+    const std::array clouds{aimval::CloudburstVisual{{0, 0, -5}, 2, 1, 0, false}};
+    draw.draw(context.Get(), target.Get(), nullptr, size, size, {}, {}, {}, {}, 0,
+              {}, {}, {}, {}, {}, {}, {}, 1, false, false, {}, 0, {}, 0, clouds);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->CopyResource(staging.Get(), texture.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+    const auto* center = static_cast<const unsigned char*>(mapped.pData)
+        + size / 2 * mapped.RowPitch + size / 2 * 4;
+    CHECK(center[0] > 0);
+    context->Unmap(staging.Get(), 0);
+}
+
 TEST_CASE("Scene AA resolves all sample modes, resizes and switches FXAA live")
 {
     ComPtr<ID3D11Device> device;
@@ -472,6 +536,80 @@ TEST_CASE("Scene AA resolves all sample modes, resizes and switches FXAA live")
             INFO(message->pDescription);
             CHECK(message->Severity > D3D11_MESSAGE_SEVERITY_WARNING);
         }
+    }
+}
+
+TEST_CASE("Scene render scale upscales to the full back buffer")
+{
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr,
+                                   D3D11_CREATE_DEVICE_DEBUG, nullptr, 0, D3D11_SDK_VERSION,
+                                   &device, nullptr, &context);
+    if (FAILED(hr))
+    {
+        hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                               D3D11_SDK_VERSION, &device, nullptr, &context);
+    }
+    REQUIRE(SUCCEEDED(hr));
+    struct Fit
+    {
+        unsigned scene_width, scene_height, output_width, output_height;
+    };
+    for (const Fit fit : {Fit{16, 8, 32, 32}, Fit{24, 24, 32, 32}, Fit{64, 64, 32, 32}})
+    {
+        CAPTURE(fit.scene_width);
+        CAPTURE(fit.output_width);
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = fit.output_width;
+        desc.Height = fit.output_height;
+        desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+        ComPtr<ID3D11Texture2D> output;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &output)));
+        ComPtr<ID3D11RenderTargetView> target;
+        REQUIRE(SUCCEEDED(device->CreateRenderTargetView(output.Get(), nullptr, &target)));
+        unsigned width{}, height{};
+        av::target_extent(target.Get(), width, height);
+        CHECK(width == fit.output_width);
+        CHECK(height == fit.output_height);
+
+        av::SceneTarget scene;
+        scene.reset(device.Get(), fit.scene_width, fit.scene_height, 1, false);
+        const float color[]{.25f, .5f, .75f, 1};
+        context->ClearRenderTargetView(scene.target(), color);
+        const float black[]{0, 0, 0, 1};
+        context->ClearRenderTargetView(target.Get(), black);
+        scene.finish(context.Get(), target.Get());
+
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Texture2D> readback;
+        REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &readback)));
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(readback.Get(), output.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        const auto* base = static_cast<const unsigned char*>(mapped.pData);
+        const auto pixel = [&](unsigned x, unsigned y) {
+            return base + y * mapped.RowPitch + x * 4;
+        };
+        for (const auto [px, py] : {std::pair{0u, 0u},
+                                    std::pair{fit.output_width - 1, 0u},
+                                    std::pair{0u, fit.output_height - 1},
+                                    std::pair{fit.output_width - 1, fit.output_height - 1},
+                                    std::pair{fit.output_width / 2, fit.output_height / 2}})
+        {
+            CAPTURE(px);
+            CAPTURE(py);
+            const auto* value = pixel(px, py);
+            CHECK(std::abs(int(value[0]) - 64) <= 1);
+            CHECK(std::abs(int(value[1]) - 128) <= 1);
+            CHECK(std::abs(int(value[2]) - 191) <= 1);
+        }
+        context->Unmap(readback.Get(), 0);
     }
 }
 

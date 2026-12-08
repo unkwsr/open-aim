@@ -19,6 +19,7 @@
 
 #include "overlay.hpp"
 #include "../../game/screens/collection_catalog.hpp"
+#include "../../game/services/video_settings.hpp"
 
 #include <algorithm>
 #include <array>
@@ -31,6 +32,7 @@
 #include <fstream>
 #include <functional>
 #include <future>
+#include <glm/geometric.hpp>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -70,9 +72,12 @@ struct Frame {
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
     std::vector<av::sim::DrillFlashThrow> flash_throws;
+    std::vector<CloudburstVisual> clouds;
     av::sim::DrillBlind blind;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::vector<DrillHitBurst> bursts;
+    std::vector<DrillBloodImpact> blood_impacts;
+    std::uint64_t effects_epoch{};
     std::vector<DrillKillEvent> kills;
     std::string kill_skin;
     bool kill_banner{};
@@ -81,6 +86,8 @@ struct Frame {
     float fade{};
     std::optional<float> damage_angle;
     IngameHudData ingame_hud;
+    std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines;
+    double player_floor{};
     double drill_seconds{};
     unsigned visible_bots{};
     bool script_target{};
@@ -355,6 +362,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<av::Latency> latency_owner;
     const SIZE fixed_size = options.shot_size
         ? SIZE{static_cast<LONG>((*options.shot_size)[0]), static_cast<LONG>((*options.shot_size)[1])}
+        : options.menu_size
+            ? SIZE{static_cast<LONG>((*options.menu_size)[0]), static_cast<LONG>((*options.menu_size)[1])}
         : options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
@@ -446,7 +455,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto data = root / "data";
         const auto pose = map_poses(data, options.map, settings.fov_16_9).front();
         map = std::make_unique<av::StaticMap>(renderer.device(), map_pack(root, options.map),
-                                              map_sky(root, options.map));
+                                              map_sky(root));
         loaded_map.clear();
         for (const wchar_t ch : options.map) loaded_map.push_back(static_cast<char>(ch));
         free_camera.emplace(data, binds, pose.camera);
@@ -456,7 +465,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         view.pitch = pose.camera.pitch * degrees;
     }
     if (options.crosshair || map || viewmodel) {
-        crosshair.emplace(renderer.device(), av::executable_folder(), false);
+        crosshair.emplace(renderer.device(), av::executable_folder(),
+                          av::sniper_scope(options.viewmodel));
     }
 
     const auto marker = [&](Frame& frame, FrameStep step, LatencyMarker name) {
@@ -498,19 +508,32 @@ nlohmann::json run(const Options& options, const Settings& settings,
         auto video = options.map_video;
         auto agent_shadow_mode = av::AgentShadowMode::blob;
         const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
+        const auto split_effect = menus
+            ? video_split_effect(video_split_settings(menus->settings()))
+            : VideoSplitEffect{};
         if (menus) {
             video.samples = av::aa_samples(aa);
             video.anisotropy = menus->settings().anisotropic_filtering;
             video.valorant_lighting |= menus->settings().valorant_lighting;
             video.skybox = video.skybox && menus->settings().skybox;
+            video.shadows &= split_effect.sun_shadows;
             video.shadow_cascades &= menus->settings().shadow_cascades;
             video.ssao &= menus->settings().ssao;
             video.map_vfx &= menus->settings().map_vfx;
             video.map_vfx_density = menus->settings().map_vfx_density;
+            video.point_lamps = split_effect.point_lamps;
+            video.spot_lamps = split_effect.spot_lamps;
+            video.flat_textures = split_effect.flat_textures;
+            video.map_culling = split_effect.map_culling;
             agent_shadow_mode = static_cast<av::AgentShadowMode>(
                 std::clamp(menus->settings().agent_shadows, 0, 1));
         }
-        scene.reset(renderer.device(), renderer.width(), renderer.height(), video.samples, aa == 1);
+        const auto layout = render_scale_layout(renderer.width(), renderer.height(),
+            menus ? menus->settings().render_scale : render_scale_default);
+        // port: app/site/next/js/Dc2Dm9E6.js:2 (renderSize) @91eb5be. The 3D
+        // scene draws at the scaled size and finish upscales it to the full back
+        // buffer, so the HUD, crosshair and menus below stay at native size.
+        scene.reset(renderer.device(), layout.scene_width, layout.scene_height, video.samples, aa == 1);
         video.samples = 1;
         const av::agents::GroundShadows* agent_shadows = nullptr;
         if (drill_draw) {
@@ -537,22 +560,27 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy, video.ssao, map != nullptr);
+                             frame.bursts, video.anisotropy, video.ssao, map != nullptr,
+                             frame.blood_impacts, frame.effects_epoch,
+                             frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
+                                                   : std::span<const HeadWallLine>{},
+                             frame.player_floor, frame.clouds);
         };
         if (map) {
-            map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
-                                   renderer.height(), frame.map_camera, map_environment,
-                                   video, options.pvs, -1,
+            map_stats = map->draw(renderer.context(), scene.target(), layout.scene_width,
+                                   layout.scene_height, frame.map_camera, map_environment,
+                                   video, options.pvs && video.map_culling, -1,
                                    drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{},
                                    agent_shadows);
         } else if (drill_draw) {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
-            draw_shapes(scene.target(), nullptr, renderer.width(), renderer.height());
+            draw_shapes(scene.target(), nullptr, layout.scene_width, layout.scene_height);
         } else {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
-            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target());
+            renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target(),
+                                    layout.scene_width, layout.scene_height);
         }
         if (frame.viewmodel && frame.hud.scope == 0) {
             auto weapon = frame.weapon;
@@ -561,8 +589,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (map && video.valorant_lighting) {
                 weapon.map_lighting = map->viewmodel_lighting(frame.map_camera, map_environment, video);
             }
-            frame.viewmodel->draw(renderer.context(), scene.target(), renderer.width(),
-                                  renderer.height(), weapon);
+            frame.viewmodel->draw(renderer.context(), scene.target(), layout.scene_width,
+                                  layout.scene_height, weapon);
         }
         scene.finish(renderer.context(), renderer.target(), frame.fade);
         if (crosshair && !frame.combat_report && frame.fade == 0) {
@@ -597,8 +625,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               renderer.height(), frame.kills, frame.drill_seconds,
                               frame.kill_skin);
         }
+        // S42 performance counter: player choice, shown only while a round runs.
+        const int frame_meter = menus ? menus->settings().performance_counter : 1;
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
-                     frame.network_stats, frame.damage_angle);
+                     frame.network_stats, frame.damage_angle, frame_meter,
+                     frame.ingame_hud.active);
         if (match_overlay_visible) {
             menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
         }
@@ -807,10 +838,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else {
                 const auto history = options.play_test
                     ? options.output->parent_path() / "history" : std::filesystem::path();
-                menus->results(save_drill_result(run.id, result, history));
+                if (drill && drill->used_unranked_aids()) {
+                    auto unranked = result;
+                    unranked.rank = "unranked";
+                    menus->results(save_drill_result(run.id, unranked, history));
+                } else {
+                    menus->results(save_drill_result(run.id, result, history));
+                }
                 if (options.play_test) {
                     av::sim::DrillHistory reopened(history);
-                    record_saved = reopened.record(run.id, result.rank).has_value();
+                    record_saved = reopened.record(run.id, drill && drill->used_unranked_aids()
+                        ? "unranked" : result.rank).has_value();
                 }
             }
         } catch (const std::exception& error) {
@@ -1059,6 +1097,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         action = sequence[flow_step++];
                     }
                 }
+                if (options.menu_capture && options.output && menu_frames + 1 >= 2) {
+                    save_render_target_png(*options.output, renderer.device(),
+                                           renderer.context(), renderer.target());
+                    break;
+                }
                 (void)renderer.present(false);
             }
             if (options.play_test && drill && drill->result().complete && !options.smoke) {
@@ -1208,7 +1251,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     map_preload_name = hinted_map;
                     map_preload = std::async(std::launch::async, [&, map_id] {
                         return std::make_unique<av::StaticMap>(renderer.device(),
-                            map_pack(root, map_id), map_sky(root, map_id));
+                            map_pack(root, map_id), map_sky(root));
                     });
                 }
                 connecting = std::async(std::launch::async, connect_room, root, menus->room_request,
@@ -1250,7 +1293,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             }
                             if (!map || loaded_map != connection.map) {
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
+                                    map_pack(root, map_id), map_sky(root));
                                 loaded_map = connection.map;
                             }
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
@@ -1339,8 +1382,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     if (action == MenuAction::start) {
                         menus->draw_loading(renderer);
                         const auto chosen = menus->selected();
+                        const auto launch = menus->drill_launch_config();
+                        const auto effective_weapon_utf8 = !launch.start_weapon.empty()
+                            ? launch.start_weapon : chosen.weapon;
                         const auto map_id = std::wstring(chosen.map.begin(), chosen.map.end());
-                        const auto weapon = std::wstring(chosen.weapon.begin(), chosen.weapon.end());
+                        const auto weapon = std::wstring(
+                            effective_weapon_utf8.begin(), effective_weapon_utf8.end());
                         if (audio) audio->stop_ambience();
                         map.reset();
                         loaded_map.clear();
@@ -1349,7 +1396,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         viewmodel.reset();
                         drill_skin_status = {};
                         // A play test can read an isolated Collection selection beside its report.
-                        const auto equipped = active_ui_prefs().equipped_skin(chosen.weapon);
+                        const auto equipped = active_ui_prefs().equipped_skin(effective_weapon_utf8);
                         const auto selected = options.viewmodel.empty()
                             ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
                         load_off_window_thread([&] {
@@ -1357,7 +1404,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 const auto pose = map_poses(root / "data", map_id,
                                                             settings.fov_16_9).front();
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
+                                    map_pack(root, map_id), map_sky(root));
                                 loaded_map.clear();
                                 for (const wchar_t ch : map_id) loaded_map.push_back(static_cast<char>(ch));
                                 map_environment = pose.environment;
@@ -1403,11 +1450,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     if (action == MenuAction::start) {
                         const auto chosen = menus->selected();
+                        const auto launch = menus->drill_launch_config();
                         const int rank = menus->settings().rank;
+                        DrillLaunchOptions session_launch{
+                            launch.start_weapon,
+                            launch.secondary_weapon,
+                            launch.primary_weapon,
+                            launch.rank_id.empty() ? std::nullopt : std::optional(launch.rank_id),
+                            launch.tweaks,
+                            launch.aim_rush,
+                        };
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
-                                          menus->movement_ruleset());
+                                          menus->movement_ruleset(), std::move(session_launch));
                             preload_viewmodels(*drill);
+                            drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                             active_skin = drill_skin.id;
                             if (!drill_draw) {
                                 drill_draw.emplace(renderer.device(), root);
@@ -1452,6 +1509,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     menus->error(error.what());
                 }
             }
+            if (drill && !drill->result().complete && !drill->result().playerDied &&
+                action != MenuAction::finish && action != MenuAction::leave) {
+                drill->advance_angle_aids(menus->settings(), false);
+            }
             continue;
         }
         Frame frame{id};
@@ -1472,6 +1533,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         frame.trace.record(FrameStep::drain);
+        input.set_smooth_aim(player_settings().smooth_aim);
         const auto& raw = input.drain(options.capture && !match_overlay);
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
@@ -1607,6 +1669,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
             }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
+            if (!drill->result().complete && !drill->result().playerDied) {
+                drill->advance_angle_aids(player_settings(), true);
+            }
+            drill->apply_angle_aids(presentation->hud, frame.map_camera,
+                                    float(renderer.width()) / float(renderer.height()));
+            frame.head_wall_lines = drill->head_wall_lines();
+            frame.player_floor = drill->local_feet()[1];
             frame.weapon = drill->weapon_view(alpha);
 
             frame.script_target = drill->script_seeing_target();
@@ -1615,12 +1684,37 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
+            const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
+            const auto& cloud = drill->round().ability_state().cloudburst;
+            const auto& cloud_rules = drill->round().cloudburst_rules();
+            const auto cloud_tick = static_cast<std::int64_t>(drill->round().tick());
+            if (cloud.phase == 2) {
+                const double age = (cloud_tick - cloud.since + alpha) * av::sim::tick_seconds;
+                const auto f = av::map_forward(frame.map_camera.yaw, frame.map_camera.pitch);
+                const av::sim::Vec3 forward{f[0], f[1], f[2]};
+                const auto right = glm::normalize(glm::cross(forward, av::sim::Vec3{0, 1, 0}));
+                const auto up = glm::cross(right, forward);
+                const auto offset = (right * -.28 + up * -.22) * std::max(0.0, 1 - age / .2);
+                frame.clouds.push_back({cloud.position + cloud.velocity * (alpha * av::sim::tick_seconds)
+                                        + offset, .12, age, 0, true});
+            }
+            for (const auto& zone : cloud.zones) {
+                const auto age = cloud_tick - zone.bornTick;
+                if (zone.bornTick < 0) continue;
+                const auto scale = av::sim::cloudburst_scale(cloud_rules, age);
+                if (scale <= .002) continue;
+                const double seconds = age * av::sim::tick_seconds;
+                const double tele = (age - (cloud_rules.lifeTicks - cloud_rules.telegraphTicks))
+                    * av::sim::tick_seconds;
+                frame.clouds.push_back({zone.position, cloud_rules.radius * scale, seconds,
+                                        tele > 0 ? .5 + .5 * std::sin(tele * 26) : 0, false});
+            }
             for (const auto& bot : drill->bots()) {
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
                     av::sim::DrillBodies::Shapes buffer;
-                    const auto shapes = drill->bodies().place(*bot.body,
-                        {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch}, buffer);
+                    const auto shapes =
+                        drill->bodies().place(*bot.body, av::sim::bot_pose(bot), buffer);
                     if (bot.body->shape != av::sim::BodyShape::sphere && drill_draw->has_agents()) {
                         av::agents::Instance agent{bot.id, bot.bornTick,
                             glm::vec3(bot.position + bot.offset), float(bot.yaw),
@@ -1631,7 +1725,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                              : std::string_view{},
                             bot.body->weaponPose == "ads"};
                         agent.outline_color =
-                            static_cast<unsigned>(menus->settings().enemy_highlight);
+                            static_cast<unsigned>(player_settings().enemy_highlight);
+                        agent.xray = xray_id && bot.id == *xray_id;
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);
                         continue;
@@ -1722,7 +1817,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             terrain = load_online_terrain(root, staged_online_name);
                             staged_online_pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
                             staged_online_map = std::make_unique<av::StaticMap>(renderer.device(),
-                                map_pack(root, map_id), map_sky(root, map_id));
+                                map_pack(root, map_id), map_sky(root));
                         }, [&] {
                             const auto update = av::monotonic_ns();
                             online->step({}, menus->settings(), settings,
@@ -1844,6 +1939,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     place_agent_head(agent, shapes);
                     if (const auto death = online->opponent_death_age()) {
+                        // openVaim 1.5.0 bot-ragdoll-v1: Off removes the body
+                        // at the kill instead of playing the death motion.
+                        if (menus && !menus->settings().bot_ragdoll) {
+                            continue;
+                        }
                         const auto drop = static_cast<float>(std::clamp(*death / .36, 0., 1.));
                         agent.death_roll = drop * drop * 1.53f;
                         agent.outline = false;
@@ -1858,6 +1958,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
         } else {
             frame.weapon = options.weapon_view;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
+            if (options.weapon_view.ads > 0 && av::sniper_scope(options.viewmodel)) {
+                frame.hud.ads = true;
+                frame.hud.scope = options.weapon_view.ads;
+                frame.hud.warden_scope = options.viewmodel == L"warden";
+            }
         }
         frame.weapon.left_handed = left_handed;
         if (presentation) {
@@ -1868,6 +1973,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
+            if ((drill && !drill->result().complete) || (online && frame.room_ready && !p.combat_report))
+                frame.ingame_hud.shot_graph_mode = menus->settings().shot_graph;
             {
                 const auto& binds = menus->settings().binds;
                 const auto slot_for = [&](std::string_view wid) -> int {
@@ -1902,6 +2009,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 frame.tracers.assign(p.effects->tracers().begin(), p.effects->tracers().end());
                 frame.decals.assign(p.effects->decals().begin(), p.effects->decals().end());
                 frame.bursts.assign(p.effects->bursts().begin(), p.effects->bursts().end());
+                frame.blood_impacts.assign(p.effects->blood_impacts().begin(),
+                                           p.effects->blood_impacts().end());
+                frame.effects_epoch = p.effects->clear_epoch();
             }
             frame.kills.assign(p.kills.begin(), p.kills.end());
             frame.kill_banner = menus->settings().killBanner;

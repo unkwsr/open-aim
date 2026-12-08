@@ -2,6 +2,8 @@
 
 #include "av/assets/map_visual.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
+#include "av/core/sight.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -372,21 +374,23 @@ Inputs Sources::map(const std::string& id) const
     }
 
     const auto metadata = read_json(require(prefix + ".lightmaps.json").path);
-    const auto usage = metadata.value("encoding", "") == "packed-exponent-alpha-v1"
-                     ? ImageUsage::packed_lightmap : ImageUsage::linear;
-    for (const auto& atlas : metadata.at("atlases")) {
-        for (const auto* band : {"irr", "sh"}) {
-            const auto canonical = dir + atlas.at(band).get<std::string>();
-            auto source = resolve(canonical);
-            // Abyss metadata at f74986c names PNGs with alternate AVIF files.
-            if (!source && atlas.contains("avif") && atlas["avif"].contains(band)) {
-                source = resolve(dir + atlas["avif"].at(band).get<std::string>());
+    if (!metadata.is_null() && metadata.contains("atlases")) {
+        const auto usage = metadata.value("encoding", "") == "packed-exponent-alpha-v1"
+                         ? ImageUsage::packed_lightmap : ImageUsage::linear;
+        for (const auto& atlas : metadata.at("atlases")) {
+            for (const auto* band : {"irr", "sh"}) {
+                const auto canonical = dir + atlas.at(band).get<std::string>();
+                auto source = resolve(canonical);
+                // Abyss metadata at f74986c names PNGs with alternate AVIF files.
+                if (!source && atlas.contains("avif") && atlas["avif"].contains(band)) {
+                    source = resolve(dir + atlas["avif"].at(band).get<std::string>());
+                }
+                if (!source) {
+                    throw std::runtime_error("cannot resolve atlas " + canonical);
+                }
+                append(inputs, std::move(*source), canonical, usage,
+                       atlas.at("w").get<std::uint32_t>(), atlas.at("h").get<std::uint32_t>());
             }
-            if (!source) {
-                throw std::runtime_error("cannot resolve atlas " + canonical);
-            }
-            append(inputs, std::move(*source), canonical, usage,
-                   atlas.at("w").get<std::uint32_t>(), atlas.at("h").get<std::uint32_t>());
         }
     }
 
@@ -407,10 +411,34 @@ Inputs Sources::viewmodel(const std::string& id) const
     const std::string dir = "aim-viewmodel/";
     Inputs inputs;
     append(inputs, require(dir + id + ".json"));
-    append(inputs, require(dir + id + ".bin"));
+    // port: app/site/next/js/DXHU7cEs.js:22 (Naru Kami chromas share naru-kami.bin and .equip) @91eb5be
+    auto bin = resolve(dir + id + ".bin");
+    if (!bin && av::melee::is_naru_kami(id)) {
+        bin = resolve(dir + "naru-kami.bin");
+    }
+    append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
             append(inputs, require(dir + name));
+        }
+    }
+    if (av::melee::is_naru_kami(id) && id != "naru-kami") {
+        for (const auto* extension : {".equip.json", ".equip.bin"}) {
+            if (!resolve(dir + id + extension)) {
+                if (auto source = resolve(dir + "naru-kami" + extension)) {
+                    append(inputs, std::move(*source), dir + id + extension);
+                }
+            }
+        }
+    }
+    // port: app/site/next/js/DXHU7cEs.js:5 (Nt, melee motion pack) @91eb5be
+    // The montage manifest is a separate file from the viewmodel manifest. Pack it beside the
+    // viewmodel so the renderer can play the skin specific inspect without the upstream folder.
+    if (const auto stem = av::melee::motion_stem(id); !stem.empty()) {
+        for (const auto* extension : {".json", ".bin"}) {
+            if (auto source = resolve(dir + stem + extension)) {
+                append(inputs, std::move(*source));
+            }
         }
     }
 
@@ -459,6 +487,35 @@ bool Sources::has_skin3p(const std::string& id) const
     const std::string dir = "aim-skin3p/";
     return layers_.resolve(dir + id + ".json").has_value() &&
            layers_.resolve(dir + id + ".bin").has_value();
+}
+
+std::set<std::string> Sources::sights() const
+{
+    std::set<std::string> result;
+    for (const auto& pack : av::sight::device_packs()) {
+        if (std::ranges::all_of(pack.files, [&](const std::string& name) {
+                return layers_.resolve(name).has_value();
+            })) {
+            result.insert(pack.id);
+        }
+    }
+    return result;
+}
+
+Inputs Sources::sight(const std::string& id) const
+{
+    for (const auto& pack : av::sight::device_packs()) {
+        if (pack.id != id) {
+            continue;
+        }
+        Inputs inputs;
+        for (const auto& name : pack.files) {
+            append(inputs, require(name), name,
+                   is_image(name) ? std::optional{usage_for(name)} : std::nullopt);
+        }
+        return inputs;
+    }
+    throw std::runtime_error("unknown sight pack " + id);
 }
 
 std::set<std::string> Sources::viewmodels() const

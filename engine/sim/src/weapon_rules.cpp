@@ -67,6 +67,12 @@ FireModel read_fire(const json& source)
     const auto& yaw = source.at("yawDir");
     const auto& camera = source.at("cam");
     const auto& error = source.at("error");
+    const auto optional_double = [&](const char* key) -> std::optional<double> {
+        if (const auto it = camera.find(key); it != camera.end() && !it->is_null()) {
+            return it->get<double>();
+        }
+        return std::nullopt;
+    };
     return {
         read_channel(error), read_channel(source.at("pitch")), read_channel(source.at("yaw")),
         read_curve(error.value("adsCurve", json{})), read_curve(source.at("recovery")),
@@ -79,6 +85,7 @@ FireModel read_fire(const json& source)
         source.at("gunRecovery"), source.at("tapEff"), source.at("tapDeduct"),
         read_curve(camera.at("popPitch")), read_curve(camera.at("popYaw")),
         camera.at("followPitch"), camera.at("followYaw"),
+        optional_double("adsFollowPitch"), optional_double("adsFollowYaw"),
         camera.at("pitchMinPop"), camera.at("pitchMaxPop"),
         camera.at("yawMinPop"), camera.at("yawMaxPop"),
     };

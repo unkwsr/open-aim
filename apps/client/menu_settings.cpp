@@ -79,6 +79,14 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.ads_toggle = ads_mode == 0;
                 changed = true;
             }
+            if (settings_.ads_toggle) {
+                int scope_mode = settings_.scope_zoom_key_only ? 1 : 0;
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::Combo("2x zoom (toggle scope)", &scope_mode, "Second click\0" "2x key only\0")) {
+                    settings_.scope_zoom_key_only = scope_mode == 1;
+                    changed = true;
+                }
+            }
             changed |= slider("DPI note", settings_.dpi, 1, 100000, "%d");
             ImGui::Text("Horizontal FOV   %.1f° at 16:9", fov);
             if (split) {
@@ -141,7 +149,34 @@ void Menus::settings_page(double fov, bool reflex_available)
             if (ImGui::Checkbox("RmlUi menus", &use_rml_)) {
                 save_menu_backend();
             }
-            ImGui::TextDisabled("Display and pipeline changes require restart.");
+            if (video_restart_pending(startup_settings_, settings_)) {
+                ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.25f, 1.0f),
+                                   "Restart required to apply these video changes.");
+            } else {
+                ImGui::TextDisabled(
+                    "Display mode, Monitor, FPS cap, Reflex, Pipeline, Anti-aliasing, Map lamps, and Sun shadows changes require restart.");
+            }
+            const auto active_preset = effective_graphics_preset(settings_);
+            int preset_idx = active_preset == GraphicsPreset::compat ? 0
+                : active_preset == GraphicsPreset::performance ? 1
+                : active_preset == GraphicsPreset::balanced ? 2
+                : active_preset == GraphicsPreset::quality ? 3 : 4;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Graphics preset", &preset_idx,
+                             "Compatibility\0Performance\0Balanced\0Quality\0Custom\0") &&
+                preset_idx >= 0 && preset_idx <= 3) {
+                constexpr std::array presets{GraphicsPreset::compat, GraphicsPreset::performance,
+                                             GraphicsPreset::balanced, GraphicsPreset::quality};
+                apply_graphics_preset(settings_, presets[preset_idx]);
+                changed = true;
+            }
+            int ui_mode = settings_.interface_mode == InterfaceMode::performance ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Interface", &ui_mode, "Enhanced\0Performance\0")) {
+                settings_.interface_mode = ui_mode == 1 ? InterfaceMode::performance
+                                                        : InterfaceMode::enhanced;
+                changed = true;
+            }
             int display = !settings_.borderless;
             ImGui::SetNextItemWidth(260);
             if (ImGui::Combo("Display mode", &display, "Borderless\0Windowed\0")) {
@@ -151,6 +186,52 @@ void Menus::settings_page(double fov, bool reflex_available)
             ImGui::SetNextItemWidth(260);
             changed |= ImGui::Combo("Anti-Aliasing", &settings_.anti_aliasing,
                                     "None\0FXAA\0MSAA 2x\0MSAA 4x\0");
+            // openVaim 1.5.0 3d-render-scale-v1 (Dc2Dm9E6.js:2): the row, its
+            // "Render N%" labels and the renderSize hint.
+            {
+                int scale_index = 2;
+                for (std::size_t i = 0; i < render_scale_options.size(); ++i) {
+                    if (valid_render_scale(settings_.render_scale) &&
+                        render_scale_options[i] == settings_.render_scale) {
+                        scale_index = static_cast<int>(i);
+                    }
+                }
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::Combo("3D render scale", &scale_index,
+                                 "50%\0" "75%\0" "100%\0" "125%\0")) {
+                    settings_.render_scale = render_scale_options[static_cast<std::size_t>(scale_index)];
+                    changed = true;
+                }
+                if (ImGui::IsItemHovered()) {
+                    const auto layout = render_scale_layout(
+                        static_cast<unsigned>(ImGui::GetIO().DisplaySize.x),
+                        static_cast<unsigned>(ImGui::GetIO().DisplaySize.y), settings_.render_scale);
+                    ImGui::SetTooltip("%s", render_scale_hint(layout.scene_width, layout.scene_height).c_str());
+                }
+            }
+            int lamps = settings_.few_map_lamps ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Map lamps", &lamps, "All\0" "2 nearest\0")) {
+                settings_.few_map_lamps = lamps == 1;
+                changed = true;
+            }
+            int textures = settings_.flat_map_textures ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Map textures", &textures, "Normal\0Flat\0")) {
+                settings_.flat_map_textures = textures == 1;
+                changed = true;
+            }
+            changed |= ImGui::Checkbox("Sun shadows", &settings_.sun_shadows);
+            changed |= ImGui::Checkbox("Map culling", &settings_.map_culling);
+            changed |= ImGui::Checkbox("Bot ragdoll", &settings_.bot_ragdoll);
+            changed |= ImGui::Checkbox("Smooth aim", &settings_.smooth_aim);
+            int performance_counter = std::clamp(settings_.performance_counter, 0, 2);
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Performance counter", &performance_counter,
+                             "Off\0On\0On + details\0")) {
+                settings_.performance_counter = performance_counter;
+                changed = true;
+            }
             constexpr std::array filtering_values{1, 2, 4, 8, 16};
             int filtering = int(std::find(filtering_values.begin(), filtering_values.end(),
                                           settings_.anisotropic_filtering) - filtering_values.begin());
@@ -160,8 +241,18 @@ void Menus::settings_page(double fov, bool reflex_available)
                 changed = true;
             }
             changed |= ImGui::Checkbox("Valorant lighting", &settings_.valorant_lighting);
-            changed |= ImGui::Checkbox("Skybox", &settings_.skybox);
+            int sky = settings_.skybox ? 1 : 0;
+            if (ImGui::Combo("Sky background", &sky, "Original\0Autumn Field\0")) {
+                settings_.skybox = sky == 1;
+                changed = true;
+            }
             changed |= ImGui::Checkbox("KAY/O arms in Duels", &settings_.kayo_arms);
+            int headshot_fx = settings_.headshot_effect == HeadshotEffect::blood ? 1 : 0;
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Headshot effect", &headshot_fx, "Flash\0Blood\0")) {
+                settings_.headshot_effect = headshot_fx == 1 ? HeadshotEffect::blood : HeadshotEffect::flash;
+                changed = true;
+            }
             changed |= ImGui::Checkbox("Cascaded sun shadows", &settings_.shadow_cascades);
             changed |= ImGui::Checkbox("Ambient occlusion", &settings_.ssao);
             changed |= ImGui::Checkbox("Map effects", &settings_.map_vfx);

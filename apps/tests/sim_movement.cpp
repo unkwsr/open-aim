@@ -163,9 +163,9 @@ TEST_CASE("Valorant ruleset reaches the Vandal run speed on the calibrated ramp"
     const auto upstream = MovementRules::load(upstreamRules);
     const auto rules = MovementRules::load(upstreamRules, valorantRules);
     for (const auto weapon : {"melee", "bladestorm", "classic", "spectre", "stinger", "frenzy",
-                              "ghost", "vandal", "phantom", "bulldog", "headhunter", "sheriff",
-                              "guardian", "marshal", "outlaw", "shorty", "tourdeforce", "operator",
-                              "ares", "odin", "bucky", "judge"}) {
+                              "ghost", "bandit", "vandal", "phantom", "bulldog", "headhunter",
+                              "sheriff", "guardian", "warden", "marshal", "outlaw", "shorty",
+                              "tourdeforce", "operator", "ares", "odin", "bucky", "judge"}) {
         CHECK(rules.weapon_run_speed(weapon) == upstream.weapon_run_speed(weapon));
     }
     const double vandal = rules.weapon_run_speed("vandal");

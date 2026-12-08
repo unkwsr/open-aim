@@ -50,6 +50,7 @@ struct Options {
     bool pvs{true};
     bool d3d_debug{};
     std::optional<Screen> menu_capture;
+    std::optional<std::array<unsigned, 2>> menu_size;
     bool menu_flow{};
     std::optional<std::string> play_test;
     std::optional<std::string> join_code;

@@ -142,7 +142,7 @@ bool D3D11Renderer::tearing() const noexcept
 }
 
 void D3D11Renderer::draw_reference(double yaw, double pitch, double fov_16_9,
-                                  ID3D11RenderTargetView* target)
+                                  ID3D11RenderTargetView* target, unsigned width, unsigned height)
 {
     // A fixed world point makes mouse look visible before map rendering lands in M2.
     constexpr double radians = std::numbers::pi / 180;
@@ -154,16 +154,18 @@ void D3D11Renderer::draw_reference(double yaw, double pitch, double fov_16_9,
     if (depth <= 0) {
         return;
     }
+    const unsigned draw_width = width ? width : width_;
+    const unsigned draw_height = height ? height : height_;
     // Keep vertical FOV fixed when the aspect ratio changes.
     const double tan_half_y = std::tan(fov_16_9 * radians / 2) * 9 / 16;
-    const double tan_half_x = tan_half_y * width_ / height_;
+    const double tan_half_x = tan_half_y * draw_width / draw_height;
     const double ndc_x = x / (depth * tan_half_x);
     const double ndc_y = y / (depth * tan_half_y);
     if (std::abs(ndc_x) >= 1 || std::abs(ndc_y) >= 1) {
         return;
     }
-    const LONG px = static_cast<LONG>((1 + ndc_x) * width_ / 2);
-    const LONG py = static_cast<LONG>((1 - ndc_y) * height_ / 2);
+    const LONG px = static_cast<LONG>((1 + ndc_x) * draw_width / 2);
+    const LONG py = static_cast<LONG>((1 - ndc_y) * draw_height / 2);
     const D3D11_RECT lines[] = {
         {px - 8, py - 1, px + 9, py + 2},
         {px - 1, py - 8, px + 2, py + 9},

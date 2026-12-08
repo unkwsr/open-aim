@@ -30,7 +30,8 @@ public:
     void wait_for_frame() const;
     void clear(const float (&color)[4]);
     void draw_reference(double yaw, double pitch, double fov_16_9,
-                        ID3D11RenderTargetView* target = nullptr);
+                        ID3D11RenderTargetView* target = nullptr,
+                        unsigned width = 0, unsigned height = 0);
 
 private:
     void create_target();

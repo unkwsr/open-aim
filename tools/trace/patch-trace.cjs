@@ -25,12 +25,12 @@ function transform(file, source, workerTrace) {
         + 'globalThis.__aimTrace?.capture(je,Ae,Ze,_n,kc(Ae.player,Ae.player));');
       break;
     case "CnrSARj_.js":
-      rep("n.buckyAltShot=__aimBA?1:0;c.push(",
-        "n.buckyAltShot=__aimBA?1:0;const __aimTraceDamage=[];c.push(");
+      rep("n.buckyAltShot=__aimBA?1:0;n.aimShotTick=U;/* rush-mimic-v1 */n.aimShotN=(n.aimShotN??0)+1;kA&&(n.aimShotDir={x:kA.x,y:kA.y,z:kA.z});/* rush-mimic-aim-v1 */c.push(",
+        "n.buckyAltShot=__aimBA?1:0;n.aimShotTick=U;/* rush-mimic-v1 */n.aimShotN=(n.aimShotN??0)+1;kA&&(n.aimShotDir={x:kA.x,y:kA.y,z:kA.z});/* rush-mimic-aim-v1 */const __aimTraceDamage=[];c.push(");
       rep("...B?{firingDeg:b}:{}});",
         "...B?{firingDeg:b}:{},damage:__aimTraceDamage});");
-      rep("const y=N8(z);if(y!==null){const $=V.part??\"body\",IA=y-(V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);",
-        'const y=N8(z),$=V.part??"body",__aimDamage=(V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);'
+      rep('const y=N8(z);if(y!==null){const $=bA.get(z.templateId)?.dotBody===!0/* dot-body-hp-v1 */?"body":V.part??"body",IA=y-(V.__dmg!==void 0&&bA.get(z.templateId)?.dotBody===!0?V.__dmg/(V.part==="head"?2:1):V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);',
+        'const y=N8(z),$=bA.get(z.templateId)?.dotBody===!0/* dot-body-hp-v1 */?"body":V.part??"body",__aimDamage=(V.__dmg!==void 0&&bA.get(z.templateId)?.dotBody===!0?V.__dmg/(V.part==="head"?2:1):V.__dmg??_g(jA(),$,V.distance))*(V.wallbang??1);'
         + "__aimTraceDamage.push({actorId:z.id,zone:$,damage:__aimDamage,healthBefore:y});"
         + "if(y!==null){const IA=y-__aimDamage;");
       break;

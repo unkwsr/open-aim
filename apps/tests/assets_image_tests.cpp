@@ -149,3 +149,102 @@ TEST_CASE("native BC7 KTX2 preserves Zstandard-wrapped GPU blocks")
     CHECK_THROWS_WITH((void)assets::decode_ktx2(native, assets::ImageUsage::color),
                       doctest::Contains("native BC7 KTX2 mip range"));
 }
+
+namespace {
+
+std::vector<std::byte> build_native_ktx2(std::uint32_t vk_format, std::uint32_t width,
+                                         std::uint32_t height,
+                                         const std::vector<std::vector<std::uint8_t>>& mips)
+{
+    constexpr std::size_t header_size = 80;
+    const std::size_t index_size = 24 * mips.size();
+    const std::size_t data_offset = header_size + index_size;
+    std::vector<std::vector<std::byte>> compressed(mips.size());
+    std::vector<std::uint64_t> offsets(mips.size());
+    std::size_t cursor = data_offset;
+    for (std::size_t i = 0; i < mips.size(); ++i) {
+        compressed[i].resize(ZSTD_compressBound(mips[i].size()));
+        const auto size = ZSTD_compress(compressed[i].data(), compressed[i].size(),
+                                        mips[i].data(), mips[i].size(), 1);
+        REQUIRE_FALSE(ZSTD_isError(size));
+        compressed[i].resize(size);
+        offsets[i] = cursor;
+        cursor += size;
+    }
+
+    std::vector<std::byte> out(cursor);
+    const std::uint32_t header[]{
+        vk_format, 1, width, height, 0, 0, 1,
+        static_cast<std::uint32_t>(mips.size()), 2,
+        0, 0, 0, 0, 0, 0, 0, 0};
+    std::memcpy(out.data(), constant_ktx2, 12);
+    std::memcpy(out.data() + 12, header, sizeof(header));
+    for (std::size_t i = 0; i < mips.size(); ++i) {
+        const std::uint64_t index[]{offsets[i], compressed[i].size(), mips[i].size()};
+        std::memcpy(out.data() + header_size + i * 24, index, sizeof(index));
+        std::memcpy(out.data() + offsets[i], compressed[i].data(), compressed[i].size());
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> pattern_bytes(std::size_t count, std::uint8_t seed)
+{
+    std::vector<std::uint8_t> bytes(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        bytes[i] = static_cast<std::uint8_t>(seed + i * 7);
+    }
+    return bytes;
+}
+
+}
+
+TEST_CASE("native BC1 and BC3 KTX2 preserve mips, block bytes and sRGB usage")
+{
+    // BC1: 8 bytes per 4x4 block (8x8 -> 32 bytes, 4x4 -> 8 bytes).
+    const std::vector<std::vector<std::uint8_t>> bc1_mips{
+        pattern_bytes(32, 11),
+        pattern_bytes(8, 53),
+    };
+    const auto bc1_srgb = build_native_ktx2(134, 8, 8, bc1_mips);
+    const auto decoded_bc1 = assets::decode_ktx2(bc1_srgb, assets::ImageUsage::color);
+    CHECK(decoded_bc1.format == assets::TextureFormat::bc1);
+    CHECK(decoded_bc1.srgb);
+    REQUIRE(decoded_bc1.mips.size() == 2);
+    CHECK(decoded_bc1.mips[0].width == 8);
+    CHECK(decoded_bc1.mips[0].height == 8);
+    CHECK(decoded_bc1.mips[0].bytes == bc1_mips[0]);
+    CHECK(decoded_bc1.mips[1].width == 4);
+    CHECK(decoded_bc1.mips[1].height == 4);
+    CHECK(decoded_bc1.mips[1].bytes == bc1_mips[1]);
+
+    const auto bc1_unorm = build_native_ktx2(133, 8, 8, bc1_mips);
+    CHECK_FALSE(assets::decode_ktx2(bc1_unorm, assets::ImageUsage::linear).srgb);
+
+    auto bad_bc1 = build_native_ktx2(134, 8, 8, {pattern_bytes(32, 11), pattern_bytes(16, 53)});
+    CHECK_THROWS_WITH((void)assets::decode_ktx2(bad_bc1, assets::ImageUsage::color),
+                      doctest::Contains("native BC1 KTX2 mip range"));
+
+    // BC3: 16 bytes per 4x4 block (8x8 -> 64 bytes, 4x4 -> 16 bytes).
+    const std::vector<std::vector<std::uint8_t>> bc3_mips{
+        pattern_bytes(64, 29),
+        pattern_bytes(16, 97),
+    };
+    const auto bc3_srgb = build_native_ktx2(138, 8, 8, bc3_mips);
+    const auto decoded_bc3 = assets::decode_ktx2(bc3_srgb, assets::ImageUsage::color);
+    CHECK(decoded_bc3.format == assets::TextureFormat::bc3);
+    CHECK(decoded_bc3.srgb);
+    REQUIRE(decoded_bc3.mips.size() == 2);
+    CHECK(decoded_bc3.mips[0].width == 8);
+    CHECK(decoded_bc3.mips[0].height == 8);
+    CHECK(decoded_bc3.mips[0].bytes == bc3_mips[0]);
+    CHECK(decoded_bc3.mips[1].width == 4);
+    CHECK(decoded_bc3.mips[1].height == 4);
+    CHECK(decoded_bc3.mips[1].bytes == bc3_mips[1]);
+
+    const auto bc3_unorm = build_native_ktx2(137, 8, 8, bc3_mips);
+    CHECK_FALSE(assets::decode_ktx2(bc3_unorm, assets::ImageUsage::linear).srgb);
+
+    auto bad_bc3 = build_native_ktx2(138, 8, 8, {pattern_bytes(64, 29), pattern_bytes(8, 97)});
+    CHECK_THROWS_WITH((void)assets::decode_ktx2(bad_bc3, assets::ImageUsage::color),
+                      doctest::Contains("native BC3 KTX2 mip range"));
+}

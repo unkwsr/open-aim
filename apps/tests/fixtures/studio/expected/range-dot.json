@@ -118,6 +118,7 @@
     }
    ],
    "health": 1,
+   "dotBody": true,
    "studioTargetContrast": true
   },
   {
@@ -140,6 +141,7 @@
     }
    ],
    "health": 1,
+   "dotBody": true,
    "studioTargetContrast": true
   }
  ],

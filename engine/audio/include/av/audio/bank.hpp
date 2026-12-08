@@ -3,6 +3,7 @@
 #include "av/audio/mixer.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
 
 #include <array>
 #include <cstddef>
@@ -89,6 +90,20 @@ public:
     bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
               unsigned stage = 1, std::optional<glm::vec3> position = {}, SpatialMix mix = {},
               bool preload = false, bool stock_actions = false);
+    // port: app/fan-audio.js:19-30,56-60 @91eb5be
+    [[nodiscard]] static std::string melee_pack(std::string_view skin);
+    // Clip names for a melee pack, read from media/<pack>/actions.json (app/fan-audio.js:33-35).
+    [[nodiscard]] std::vector<std::string> melee_clip_names(std::string_view pack) const;
+    // The actions.json manifest paths the audio importer must copy beside each pack's clips.
+    [[nodiscard]] static std::vector<std::string> melee_manifests();
+    [[nodiscard]] unsigned melee_attack_count(std::string_view pack) const;
+    [[nodiscard]] static std::string melee_action_name(std::string_view pack, bool transform,
+                                                       bool inspect, bool heavy, unsigned combo,
+                                                       av::melee::NaruForm form,
+                                                       unsigned attack_count = 1);
+    bool play_melee(Mixer& mixer, std::string_view skin, bool transform, bool inspect,
+                    bool heavy, unsigned combo, av::melee::NaruForm form,
+                    bool preload = false, std::string* selected_clip = nullptr);
     [[nodiscard]] bool occlusion_enabled() const { return occlusion_enabled_; }
     [[nodiscard]] SpatialMix spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source,
                                          bool occluded, std::string_view weapon = {},

@@ -16,7 +16,7 @@ const root = path.resolve(here, "../..");
 const scratch = path.join(root, "build/upstream-app");
 const temp = path.join(root, "build/tmp/trace");
 const upstream = path.resolve(process.env.AIMVAL_UPSTREAM ?? path.join(root, ".upstream/open-aim"));
-const pinned = "f74986c5b731826985c9a325efd165d404b0d5b8";
+const pinned = "91eb5be6415a952ccb07fec2aa953f56569d221a";
 const port = 8123;
 
 function command(exe, args, options = {}) {

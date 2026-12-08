@@ -51,13 +51,28 @@ Overlay::~Overlay()
 
 void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
                    double frame_ms, std::int64_t dx, std::int64_t dy,
-                   const OverlayNetworkStats& network, std::optional<float> damage_angle)
+                   const OverlayNetworkStats& network, std::optional<float> damage_angle,
+                   int frame_meter, bool minimap)
 {
     auto* previous = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(context_);
     if (next_ == 0) {
         pc_ms_ = latency.stats().pc_ms;
     }
+    // port: app/frame-meter.js:32-58 @91eb5be. Switching the mode starts a fresh
+    // sample window, as setEnabled and setMode do upstream. Off records nothing.
+    if (frame_meter != frame_meter_mode_) {
+        frame_meter_mode_ = frame_meter;
+        metrics_.reset();
+        metrics_clock_ms_ = 0;
+    }
+    minimap_ = minimap;
+    const bool count_frames = frame_meter_mode_ != 0;
+    if (count_frames && std::isfinite(frame_ms) && frame_ms > 0) {
+        metrics_clock_ms_ += frame_ms;
+        metrics_.frame(metrics_clock_ms_);
+    }
+    const auto meter = count_frames ? metrics_.snapshot(metrics_clock_ms_) : std::nullopt;
     history_[next_] = static_cast<float>(frame_ms);
     next_ = (next_ + 1) % static_cast<unsigned>(history_.size());
     count_ = std::min(count_ + 1, static_cast<unsigned>(history_.size()));
@@ -91,7 +106,11 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
             font->CalcTextSizeA(size, FLT_MAX, 0, number.c_str()).x;
         return std::pair{label_width, total_width};
     };
-    const std::string fps_text = std::format("{}", fps_.update(frame_ms));
+    // port: app/frame-meter.js:47 @91eb5be. The counter shows completed game
+    // renders: one second for FPS and frame time, five seconds for the 1% low
+    // and the worst frame. It reads "--" until a second of frames exists.
+    const std::string fps_text = meter
+        ? std::format("{}", static_cast<long long>(std::llround(meter->fps))) : "--";
     const std::string rtt_text = network.rtt_ms ? std::format("{:.0f} ms", *network.rtt_ms) : "--";
     const std::string loss_text = network.packet_loss_percent
         ? std::format("{:.1f}%", *network.packet_loss_percent) : "--";
@@ -101,9 +120,11 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
                                                  : std::pair{0.f, 0.f};
     const auto room_w = !network.room_code.empty()
         ? measure("Room: ", network.room_code) : std::pair{0.f, 0.f};
+    const bool compact = frame_meter_mode_ == 1;
     const auto row = overlay_row_layout(
         {fps_w.second, rtt_w.second, loss_w.second},
-        network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, scale);
+        network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, scale,
+        compact);
     const auto draw_box = [&](const OverlayBox& box, float label_width,
                               const char* label, const std::string& number) {
         draw->AddRectFilled({box.x0, box.y0}, {box.x1, box.y1}, IM_COL32(15, 18, 18, 120));
@@ -111,10 +132,47 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         text(pos, IM_COL32(255, 255, 255, 255), label);
         text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
     };
-    draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
+    if (compact) draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
     if (row.rtt) draw_box(*row.rtt, rtt_w.first, "Network RTT: ", rtt_text);
     if (row.loss) draw_box(*row.loss, loss_w.first, "Packet loss: ", loss_text);
     if (row.room) draw_box(*row.room, room_w.first, "Room: ", network.room_code);
+    if (frame_meter_mode_ == 2) {
+        // port: app/frame-meter.js:9-17 and 49-50 @91eb5be. Details sit under the
+        // minimap (its box plus 64 px) and fall back to 16, 64 without one.
+        ImFont* small_font = io.Fonts->Fonts.empty() ? font : io.Fonts->Fonts[0];
+        const float small_size = 13.f * scale;
+        const std::string timing = !meter
+            ? std::string{"Measuring"}
+            : meter->low_ready
+                ? std::format("{:.2f} ms | 1% low {}", meter->frame_ms,
+                              static_cast<long long>(std::llround(meter->one_percent_low)))
+                : std::format("{:.2f} ms | 1% low measuring", meter->frame_ms);
+        const std::string worst = meter && meter->ready
+            ? std::format("Worst {:.2f} ms | last 5 s", meter->worst_ms) : std::string{};
+        const std::string headline = std::format("{} FPS", fps_text);
+        const float headline_w = font->CalcTextSizeA(size, FLT_MAX, 0, headline.c_str()).x;
+        const float timing_w = small_font->CalcTextSizeA(small_size, FLT_MAX, 0, timing.c_str()).x;
+        const float worst_w = worst.empty() ? 0.f
+            : small_font->CalcTextSizeA(small_size, FLT_MAX, 0, worst.c_str()).x;
+        const float pad = 8.f * scale;
+        const float line = small_size * 1.35f;
+        const float headline_h = size * 1.2f;
+        const float x = (minimap_ ? 12.f : 16.f) * scale;
+        const float y = (minimap_ ? 384.f : 64.f) * scale;
+        const float width = std::max({headline_w, timing_w, worst_w}) + pad * 2.f;
+        const float height = pad * 2.f + headline_h + line +
+            (worst.empty() ? 0.f : line);
+        draw->AddRectFilled({x, y}, {x + width, y + height}, IM_COL32(7, 21, 29, 232));
+        draw->AddRect({x, y}, {x + width, y + height}, IM_COL32(50, 96, 107, 255));
+        const ImU32 meter_text = IM_COL32(197, 231, 237, 255);
+        draw->AddText(font, size, {x + pad, y + pad}, meter_text, headline.c_str());
+        draw->AddText(small_font, small_size, {x + pad, y + pad + headline_h}, meter_text,
+                      timing.c_str());
+        if (!worst.empty()) {
+            draw->AddText(small_font, small_size, {x + pad, y + pad + headline_h + line},
+                          meter_text, worst.c_str());
+        }
+    }
 #ifdef AV_DEV_OVERLAY
     ImGui::SetNextWindowPos(ImVec2(304.f * scale, 40.f * scale));
     constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |

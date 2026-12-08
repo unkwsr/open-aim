@@ -44,7 +44,7 @@ struct Node {
 };
 
 enum class AlphaMode : std::uint8_t { opaque, mask, blend };
-enum class TextureFormat : std::uint8_t { rgba8, bc7, bc5, bc4 };
+enum class TextureFormat : std::uint8_t { rgba8, bc7, bc5, bc4, bc1, bc3 };
 
 struct TextureMip {
     std::uint32_t width{};

@@ -4,6 +4,7 @@
 
 #include "../installer_common/theme.hpp"
 #include "av/core/json.hpp"
+#include "av/net/map_assets.hpp"
 #include "av/platform/window.hpp"
 #include "av/render/d3d11_renderer.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -41,6 +42,7 @@ std::wstring duel_lobby_override;
 bool capture_duel_panel{};
 bool capture_combat_report_fixture{};
 bool capture_duel_summary_fixture{};
+std::string lobby_capture_view_mode;
 std::optional<std::array<int, 2>> menu_capture_size;
 
 ImVec4 ink(COLORREF value)
@@ -156,6 +158,16 @@ void Menus::configure_duel_summary_fixture(bool enabled)
     capture_duel_summary_fixture = enabled;
 }
 
+void Menus::configure_lobby_capture(std::string view)
+{
+    lobby_capture_view_mode = std::move(view);
+}
+
+std::string_view Menus::lobby_capture_view()
+{
+    return lobby_capture_view_mode;
+}
+
 namespace {
 
 av::sim::DuelSessionSummary duel_summary_fixture()
@@ -212,7 +224,7 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
              PlayerSettings settings, Screen initial, int initial_tab, bool use_rml,
              std::optional<std::string> movement_ruleset)
     : window_(window), path_(std::move(file)), settings_(std::move(settings)),
-      default_settings_(settings_),
+      default_settings_(settings_), startup_settings_(settings_),
       session_movement_ruleset_(std::move(movement_ruleset)),
       ui_prefs_path_(ui_preferences_path(path_)),
       ui_prefs_(load_ui_preferences(ui_prefs_path_)), screen_(initial),
@@ -226,7 +238,7 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
         duel_weapon_tiers_.emplace_back(tier.at("name").get<std::string>(),
                                        tier.at("weapons").get<std::vector<std::string>>());
     }
-    if (settings_.duel_map != "random" && !av::sim::is_upstream_map(settings_.duel_map)) {
+    if (settings_.duel_map != "random" && !av::net::is_duel_map(settings_.duel_map)) {
         settings_.duel_map = "ascent";
     }
     if (capture_combat_report_fixture) {
@@ -234,6 +246,14 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     if (capture_duel_summary_fixture) {
         duel_summary_ = duel_summary_fixture();
+    }
+    if (lobby_capture_view_mode == "playlist-result") {
+        result_.seconds = 42.3;
+        result_.score = 1850.0;
+        result_.hit_rate = 0.64;
+        result_.kills = 18;
+        result_.end_reason = "cleared";
+        result_.rank = 4;
     }
     if (!std::ranges::any_of(duel_weapon_tiers_, [&](const auto& tier) {
             return settings_.duel_weapon == "random-" + tier.first ||
@@ -243,10 +263,26 @@ Menus::Menus(const av::D3D11Renderer& renderer, void* window, std::filesystem::p
     }
     const auto catalog = av::read_json(data / "ui/drills.json");
     for (const auto& row : catalog) {
-        drills_.push_back({row.at("id"), row.at("name"), row.at("map"), row.at("type"),
-                           row.at("weapon"), row.at("file")});
+        drills_.push_back({
+            row.at("id"),
+            row.at("name"),
+            row.at("map"),
+            row.at("type"),
+            row.at("weapon"),
+            row.at("file"),
+            row.value("playCount", std::int64_t{0}),
+            row.value("sort", std::int64_t{0}),
+            row.value("description", std::string{}),
+            row.value("buyMenu", true),
+            row.value("duration", 0.0),
+            row.value("trackNoFire", false),
+            false,
+        });
     }
-    drills_.push_back({"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"});
+    drills_.push_back({
+        "aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json",
+        0, 9999, {}, true, 0.0, false, false
+    });
     catalog_size_ = drills_.size();
     refresh_creator_drills();
     maps_ = {"*", ""};
@@ -595,7 +631,7 @@ void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
                                      ? "Random" : map_name(match_map_selection_))) {
             if (ImGui::Selectable("Random", match_map_selection_ == "random"))
                 match_map_selection_ = "random";
-            for (const auto id : av::sim::upstream_map_ids()) {
+            for (const auto id : av::net::duel_map_ids()) {
                 if (id != controls.map && ImGui::Selectable(map_name(std::string(id)),
                                                              match_map_selection_ == id))
                     match_map_selection_ = id;
@@ -629,6 +665,7 @@ void Menus::select_drill(std::string_view file)
         throw std::runtime_error("Unknown drill file: " + std::string(file));
     }
     selected_ = static_cast<std::size_t>(found - drills_.begin());
+    lobby_selection_dirty_ = true;
 }
 
 void Menus::refresh_creator_drills()
@@ -645,9 +682,21 @@ void Menus::refresh_creator_drills()
         try {
             const auto drill = av::sim::load_drill(entry.path());
             std::string type = std::string(av::sim::to_string(drill.item.type));
-            drills_.push_back({drill.item.shareCode, drill.item.name,
-                drill.doc.environment.map.value_or(""), type, drill.doc.rules.weapon,
-                entry.path().filename().string()});
+            drills_.push_back({
+                drill.item.shareCode,
+                drill.item.name,
+                drill.doc.environment.map.value_or(""),
+                type,
+                drill.doc.rules.weapon,
+                entry.path().filename().string(),
+                0,
+                0,
+                drill.item.description,
+                drill.doc.rules.extras.value("buyMenu", true) && drill.doc.rules.weapon != "melee",
+                drill.doc.rules.duration,
+                drill.doc.rules.extras.value("trackNoFire", false),
+                true,
+            });
         } catch (const std::exception&) {
             // A half-written or hand-edited export does not hide the lobby.
             continue;
@@ -669,7 +718,7 @@ void Menus::keybinds()
     constexpr std::pair<const char*, const char*> actions[]{
         {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
         {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
-        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"reload", "Reload"}, {"use", "Use"},
+        {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
         {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
         {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
         {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
@@ -929,7 +978,7 @@ void Menus::draw_duel_lobby_settings()
     if (ImGui::BeginCombo("Map", map == "random" ? "Random" : map_name(map))) {
         if (ImGui::Selectable("Random", map == "random"))
             duel_lobby_settings({{"map", "random"}});
-        for (const auto id : av::sim::upstream_map_ids()) {
+        for (const auto id : av::net::duel_map_ids()) {
             if (ImGui::Selectable(map_name(std::string(id)), map == id))
                 duel_lobby_settings({{"map", id}});
         }
@@ -990,7 +1039,7 @@ MenuAction Menus::launch_panel_duel(bool solo)
     auto map = settings_.duel_map;
     auto weapon = settings_.duel_weapon;
     if (map == "random") {
-        const auto maps = av::sim::upstream_map_ids();
+        const auto maps = av::net::duel_map_ids();
         map = maps[std::uniform_int_distribution<std::size_t>(0, maps.size() - 1)(random)];
     }
     for (const auto& [tier, weapons] : duel_weapon_tiers_) {

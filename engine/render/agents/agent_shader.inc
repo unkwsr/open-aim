@@ -206,4 +206,21 @@ float4 ps_face(Pixel input) : SV_TARGET {
     color = environmentSky.w > 0 ? aces(color) : saturate(color);
     return float4(srgb(color), sampleColor.a);
 }
+
+// port: app/site/next/js/CnrSARj_.js:260 (next-bot-xray-v1) @91eb5be
+float4 ps_xray(Pixel input) : SV_TARGET {
+    float n2 = dot(input.normal, input.normal);
+    float3 normal = n2 > 1e-12 ? input.normal * rsqrt(n2) : float3(0, 1, 0);
+    float3 toEye = eye.xyz - input.world;
+    float v2 = dot(toEye, toEye);
+    float3 view = v2 > 1e-12 ? toEye * rsqrt(v2) : float3(0, 0, 1);
+    float edge = 1 - saturate(abs(dot(normal, view)));
+    float alpha = lerp(.16, .95, pow(max(edge, 0), 1.6));
+    float3 highlight = actorOptions.w > 0 ? outlineRgb.rgb :
+        lerp(float3(1, .0109601, 0), float3(1, .838799, .00091), saturate(actorOptions.z));
+    if (outlineRgb.w > 0) {
+        highlight = aces(highlight * actorOptions.w);
+    }
+    return float4(srgb(highlight), alpha);
+}
 )"

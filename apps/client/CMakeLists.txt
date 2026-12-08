@@ -1,6 +1,6 @@
 add_executable(aimval WIN32 main.cpp frame_loop.cpp)
 target_sources(aimval PRIVATE ../common/aimval.rc)
-target_sources(aimval PRIVATE map_session.cpp map_offscreen.cpp drill_session.cpp death_camera.cpp)
+target_sources(aimval PRIVATE map_session.cpp map_offscreen.cpp drill_session.cpp impact_emitters.cpp death_camera.cpp)
 target_link_libraries(aimval PRIVATE av_core av_platform av_input av_latency av_render av_sim av_assets shell32)
 target_sources(aimval PRIVATE drill_draw.cpp)
 target_sources(aimval PRIVATE kill_banner.cpp)
@@ -18,11 +18,15 @@ target_compile_definitions(aimval PRIVATE "$<$<CONFIG:Debug>:AV_DEV_OVERLAY>")
 target_sources(aimval PRIVATE menus.cpp menu_settings.cpp)
 target_sources(aimval PRIVATE
     ../../game/screens/player_screens.cpp
+    ../../game/screens/screen_lobby.cpp
+    ../../game/screens/screen_playlist.cpp
+    ../../game/screens/lobby_art.cpp
     ../../game/screens/screen_settings.cpp
     ../../game/screens/screen_collection.cpp
     ../../game/screens/screen_creator.cpp
     ../../game/screens/screen_duel_setups.cpp
     ../../game/screens/creator_map.cpp
+    ../../game/screens/creator_detailed.cpp
     ../../game/screens/i18n.cpp
     ../../game/screens/ui_preferences.cpp
     ../../game/screens/sens_tools.cpp

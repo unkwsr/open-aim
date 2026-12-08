@@ -3,6 +3,7 @@
 #include "av/sim/abilities.hpp"
 #include "av/sim/drill_body.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -22,7 +23,22 @@ struct DrillBot {
     bool visible = true;
     std::uint64_t bornTick = 0;
     bool armed = false, running = false, airborne = false, reloading = false;
+    double pitch = 0;
+    bool poseMoving = false, poseRunning = false;
+    std::string_view moveDir = "forward";
+    double walkTime = 0;
+    Vec3 walkVelocity{};
+    bool hasWalkVelocity = false;
+    int airPhase = 0;
+    double airTime = 0;
 };
+
+[[nodiscard]] inline DrillBodies::Pose bot_pose(const DrillBot& bot)
+{
+    return {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch, bot.pitch,
+            bot.walkTime, bot.poseMoving, bot.poseRunning, bot.walkVelocity,
+            bot.hasWalkVelocity, bot.moveDir, bot.airPhase, bot.airTime};
+}
 
 struct DrillSpawn {
     std::uint32_t id;
@@ -39,6 +55,9 @@ struct DrillEnemyShot {
     double healthAfter;
     Vec3 origin{}, direction{};
     std::optional<PelletResult> trace;
+    // Why a lethal shot missed: 1 the bot died or respawned while it was held,
+    // 2 post-kill grace (openVaim 1.5.0 lethal-grace-v1 "traded").
+    int traded = 0;
 };
 
 struct DrillHit {
@@ -173,6 +192,14 @@ struct DrillResult {
     struct ErrorSample {
         std::uint64_t tick;
         double movement, firing;
+
+        // app/shooting-error.js:30-38 at 91eb5be.
+        [[nodiscard]] static ErrorSample from_shot(std::uint64_t tick, const WeaponShot& shot)
+        {
+            const double total = std::max(0.0, shot.spreadDegrees);
+            const double firing = std::clamp(shot.firingDegrees, 0.0, total);
+            return {tick, total - firing, firing};
+        }
     };
     std::vector<ErrorSample> shootingErrors;
 
@@ -183,18 +210,32 @@ struct DrillResult {
 };
 
 struct DrillInput {
+    unsigned meleeSwingCount = 3;
     MovementInput movement;
     bool fire = false;
     bool reload = false;
     bool alternate = false;
+    bool inspect = false;
+    bool inspectHeld = false;
+    bool naruKami = false;
+    bool kuronamiMelee = false;
     std::optional<int> zoom;
     // M8 ability actions. Presses are edges; glide is the held jump button.
     bool ability1 = false; // C
+    bool ability1Held = false;
     bool ability2 = false; // Q
     bool ability3 = false; // E
     bool ultimate = false; // X
     bool glide = false;
     bool weaponSelect = false; // 1, 2 or 3 pressed.
+};
+
+// port: app/site/next/js/CnrSARj_.js:14 @91eb5be
+struct DrillWaves {
+    enum class Phase { gap, live, done } phase = Phase::gap;
+    double next = 0;
+    int wave = 1, waves = 1, group = 1, groups = 1, play = 1, plays = 1, round = 1;
+    bool first = true;
 };
 
 struct DrillOptions {
@@ -228,6 +269,7 @@ public:
     [[nodiscard]] std::uint32_t equip_count() const;
     [[nodiscard]] MovementPose pose() const;
     [[nodiscard]] const DrillResult& result() const;
+    [[nodiscard]] std::optional<DrillWaves> wave_state() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;
@@ -242,6 +284,7 @@ public:
     [[nodiscard]] const FlashRules& flash_rules() const;
     [[nodiscard]] const AbilityView& abilities() const;
     [[nodiscard]] const AbilityState& ability_state() const;
+    [[nodiscard]] const CloudburstRules& cloudburst_rules() const;
     [[nodiscard]] std::span<const AbilityEvent> ability_events() const;
 
 private:
@@ -249,9 +292,21 @@ private:
     std::unique_ptr<State> state_;
 };
 
+struct DrillMapWorlds {
+    CollisionWorld collision;
+    ProjectileWorld projectiles;
+    ProjectileWorld ground;
+};
+
 [[nodiscard]] std::vector<Triangle> drill_blocks(const SceneDoc& doc, bool projectiles);
 [[nodiscard]] ProjectileWorld drill_ground(const std::filesystem::path& collision,
                                            std::span<const Triangle> blocks,
                                            double walkableNormal);
+// Loads collision, projectile, and bot ground worlds from a map sidecar in one GLB pass.
+[[nodiscard]] DrillMapWorlds load_drill_map_worlds(
+    const std::filesystem::path& collisionPath,
+    std::span<const Triangle> blocks,
+    std::span<const Triangle> projectileBlocks,
+    double walkableNormal);
 
 }

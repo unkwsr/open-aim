@@ -132,7 +132,8 @@ inline std::string to_lower(std::string value)
 // export path can bump rules and dispatchers without re-parsing. `floor_at` is
 // upstream's optional map floor lookup; empty means the stored heights are used.
 [[nodiscard]] json compile_doc_json(const StudioDrill& drill, std::uint64_t seed,
-                                    std::string& type, const StudioFloor& floor_at = {});
+                                    std::string& type, const StudioFloor& floor_at = {},
+                                    const StudioLevels* levels = nullptr);
 
 // Upstream's ground(x, z, y): the map floor when there is a lookup, else y.
 inline double ground_at(const StudioFloor& floor_at, double x, double z, double y)
@@ -144,7 +145,9 @@ inline double ground_at(const StudioFloor& floor_at, double x, double z, double 
 }
 
 // tools/export-studio-drills.mjs @f74986c, and its file naming.
-[[nodiscard]] json export_scenario_impl(const StudioDrill& drill, std::uint64_t seed);
+[[nodiscard]] json export_scenario_impl(const StudioDrill& drill, std::uint64_t seed,
+                                        const StudioFloor& floor_at = {},
+                                        const StudioLevels* levels = nullptr);
 [[nodiscard]] std::string export_file_name_impl(const StudioDrill& drill);
 
 // Item constructors used while importing a shipped drill.

@@ -1,5 +1,7 @@
 #include "av/core/json.hpp"
 #include "av/sim/drill_history.hpp"
+#include "av/sim/studio.hpp"
+#include "drill_runtime.hpp"
 #include "sim_drill_fixture.hpp"
 
 #include <algorithm>
@@ -39,6 +41,76 @@ TEST_CASE("Drill bodies expose upstream sphere and humanoid hit zones")
     body.weapon = "vandal";
     shapes = bodies.place(body, {{0, 0, -8}}, buffer);
     CHECK(shapes[10].center != unarmed);
+}
+
+TEST_CASE("Drill bodies pose animated skeleton across crouch, walk, run, air, and pitch")
+{
+    const auto bodies = DrillBodies::load(
+        std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/upstream-drills.json");
+    DrillBodies::Shapes standBuf, crouchMidBuf, crouchBuf, walkBuf, walkStrafeBuf, runBuf, jumpBuf,
+        fallBuf, landBuf, pitchBuf;
+    ActorBody body;
+    body.shape = BodyShape::humanoid;
+    body.headSize = 1;
+    body.weapon = "vandal";
+
+    DrillBodies::Pose standPose{{0, 0, -8}};
+    standPose.walkTime = 0.62;
+    const auto stand = bodies.place(body, standPose, standBuf);
+    REQUIRE(stand.size() == 22);
+
+    auto crouchMidPose = standPose;
+    crouchMidPose.crouch = 0.5;
+    const auto crouchMid = bodies.place(body, crouchMidPose, crouchMidBuf);
+    auto crouchPose = standPose;
+    crouchPose.crouch = 1.0;
+    const auto crouch = bodies.place(body, crouchPose, crouchBuf);
+    CHECK(crouchMid[10].center.y < stand[10].center.y);
+    CHECK(crouch[10].center.y < crouchMid[10].center.y);
+
+    auto walkPose = standPose;
+    walkPose.moving = true;
+    walkPose.velocity = {0, 0, 3.0};
+    walkPose.hasVelocity = true;
+    walkPose.walkTime = 0.35;
+    const auto walk = bodies.place(body, walkPose, walkBuf);
+    CHECK(walk[2].center != stand[2].center);
+
+    auto walkStrafePose = walkPose;
+    walkStrafePose.velocity = {3.0, 0, 0};
+    walkStrafePose.moveDir = "right";
+    const auto walkStrafe = bodies.place(body, walkStrafePose, walkStrafeBuf);
+    CHECK(walkStrafe[2].center != walk[2].center);
+
+    auto runPose = walkPose;
+    runPose.running = true;
+    runPose.velocity = {0, 0, 5.4};
+    const auto run = bodies.place(body, runPose, runBuf);
+    CHECK(run[2].center != walk[2].center);
+
+    auto jumpPose = standPose;
+    jumpPose.airPhase = 1;
+    jumpPose.airTime = 0.15;
+    const auto jump = bodies.place(body, jumpPose, jumpBuf);
+    CHECK(jump[2].center != stand[2].center);
+
+    auto fallPose = standPose;
+    fallPose.airPhase = 2;
+    fallPose.airTime = 0.25;
+    const auto fall = bodies.place(body, fallPose, fallBuf);
+    CHECK(fall[2].center != jump[2].center);
+
+    auto landPose = standPose;
+    landPose.airPhase = 3;
+    landPose.airTime = 0.08;
+    const auto land = bodies.place(body, landPose, landBuf);
+    CHECK(land[10].center != stand[10].center);
+
+    auto pitchPose = standPose;
+    pitchPose.pitch = -0.35;
+    const auto pitched = bodies.place(body, pitchPose, pitchBuf);
+    CHECK(pitched[10].center != stand[10].center);
+    CHECK(pitched[2].center.y == doctest::Approx(stand[2].center.y).epsilon(1e-6));
 }
 
 TEST_CASE("Drill rounds honor seeded spawner picks, limits and duration")
@@ -187,6 +259,186 @@ TEST_CASE("Drill rounds end early when no spawner can produce another target")
     CHECK(round.result().killLog.size() == 1);
 }
 
+TEST_CASE("Wave groups start advance and clear while non-wave bots spawn")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5);
+    auto free = sphere_actor("free");
+    RespawnBehavior never;
+    never.mode = "never";
+    free.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(free);
+    file.doc.spawners.push_back(fixed_spawner("free-spawner", free, {3, 1, -8}));
+    for (const auto* id : {"first", "second"}) {
+        auto actor = sphere_actor(id);
+        actor.leaveAfter = 0.1;
+        file.doc.actors.push_back(actor);
+    }
+    using nlohmann::json;
+    file.doc.extras["dispatchers"] = json::array({
+        {{"id", "d1"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "first"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}},
+        {{"id", "d2"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "second"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}}
+    });
+    file.doc.extras["waves"] = {{"order", "sequence"}, {"first", 0.2}, {"gap", {0.1, 0.1}},
+        {"count", 2}, {"endRound", true}, {"plans", json::array({
+            {{"bots", json::array({{{"d", "d1"}, {"at", 0}}})}},
+            {{"bots", json::array({{{"d", "d2"}, {"at", 0}}})}}
+        })}};
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool sawFree = false, sawFirst = false, sawSecond = false;
+    double firstTime = 0, secondTime = 0;
+    while (!round.result().complete && round.tick() < 640) {
+        round.step({});
+        for (const auto& spawn : round.spawns()) {
+            if (spawn.templateId == "free") sawFree = true;
+            if (spawn.templateId == "first") { sawFirst = true; firstTime = round.result().time; }
+            if (spawn.templateId == "second") { sawSecond = true; secondTime = round.result().time; }
+        }
+        if (round.result().time < 0.2) CHECK_FALSE(sawFirst);
+        if (sawSecond) CHECK(sawFirst);
+    }
+    CHECK(sawFree);
+    CHECK(sawFirst);
+    CHECK(sawSecond);
+    CHECK(secondTime >= firstTime + 0.2);
+    CHECK(round.result().complete);
+    CHECK(round.result().endReason == "cleared");
+}
+
+TEST_CASE("Wave trade waits for its group target")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5);
+    file.doc.actors.push_back(sphere_actor("target"));
+    file.doc.actors.push_back(sphere_actor("trader"));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                  resources.weapons, world.collision, world.projectiles);
+    const auto eye = probe.pose().eye;
+    using nlohmann::json;
+    const json at = {{"x", eye.x}, {"y", eye.y}, {"z", eye.z - 8}};
+    file.doc.extras["dispatchers"] = json::array({
+        {{"id", "d1"}, {"wave", true}, {"interval", {0, 0}},
+         {"routes", json::array({{{"templateId", "target"}, {"at", at}}})}},
+        {{"id", "d2"}, {"wave", true}, {"interval", {0, 0}}, {"spawnDelay", {0, 0}},
+         {"afterKill", {"target"}}, {"tradeD", "d1"},
+         {"routes", json::array({{{"templateId", "trader"}, {"at", at}}})}}
+    });
+    file.doc.extras["waves"] = {{"order", "sequence"}, {"first", 0}, {"count", 1},
+        {"endRound", true}, {"plans", json::array({{{"bots", json::array({
+            {{"d", "d1"}, {"at", 0}}, {{"d", "d2"}, {"at", 0}}
+        })}}})}};
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool sawTarget = false, sawTrader = false;
+    while (!round.result().complete && round.tick() < 640) {
+        DrillInput input;
+        input.fire = sawTarget && round.tick() % 2 == 0;
+        round.step(input);
+        for (const auto& spawn : round.spawns()) {
+            if (spawn.templateId == "target") sawTarget = true;
+            if (spawn.templateId == "trader") {
+                CHECK(round.result().kills >= 1);
+                sawTrader = true;
+            }
+        }
+    }
+    CHECK(sawTarget);
+    CHECK(sawTrader);
+    CHECK(round.result().endReason == "cleared");
+}
+
+TEST_CASE("Wave rusher walks its route once and clears")
+{
+    const test::DrillResources resources;
+    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT)
+        / "apps/tests/fixtures/studio/drills/range-waves.json";
+    auto drill = av::read_json(path);
+    drill["round"]["waves"]["first"] = 0;
+    drill["round"]["waves"]["waves"].erase(1);
+    drill["items"].erase(1);
+    auto& bot = drill["items"][0];
+    bot["move"] = "patrol";
+    bot["route"] = nlohmann::json::array({
+        {{"x", -2}, {"y", 0}, {"z", -4}}, {{"x", -1}, {"y", 0}, {"z", -4}}});
+    DrillFile file;
+    file.doc = compile(drill).doc;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 5});
+    bool spawned = false, moved = false;
+    double startX = 0;
+    int appearances = 0;
+    while (!round.result().complete && round.tick() < 1280) {
+        round.step({});
+        appearances += static_cast<int>(round.spawns().size());
+        if (!round.bots().empty()) {
+            if (!spawned) { spawned = true; startX = round.bots()[0].position.x; }
+            moved |= round.bots()[0].position.x > startX + 0.1;
+        }
+    }
+    CHECK(spawned);
+    CHECK(moved);
+    CHECK(appearances == 1);
+    CHECK(round.result().complete);
+    CHECK(round.result().endReason == "cleared");
+    REQUIRE(round.wave_state());
+    CHECK(round.wave_state()->phase == DrillWaves::Phase::done);
+}
+
+TEST_CASE("All shipped wave drills advance through their plans")
+{
+    const test::DrillResources resources;
+    const auto scenarios = test::upstream() / "scenarios";
+    REQUIRE(std::filesystem::is_directory(scenarios));
+    std::vector<DrillFile> drills;
+    int scanned = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(scenarios)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+        ++scanned;
+        auto file = load_drill(entry.path());
+        if (file.doc.extras.contains("waves")) drills.push_back(std::move(file));
+    }
+    CHECK(scanned > 0);
+    // The pinned corpus has no wave scenes; exercise the Creator fixture too.
+    const auto fixture = av::read_json(test::root / "apps/tests/fixtures/studio/drills/range-waves.json");
+    drills.push_back(parse_drill(export_scenario(fixture), "wave-fixture"));
+    for (auto& file : drills) {
+        auto& waves = file.doc.extras["waves"];
+        if (!waves.contains("plans") || !waves["plans"].is_array() || waves["plans"].empty()) continue;
+        const int count = static_cast<int>(waves["plans"].size());
+        waves["order"] = "sequence";
+        waves["first"] = 0;
+        waves["gap"] = {0, 0};
+        waves["count"] = count;
+        waves["endRound"] = true;
+        for (auto& plan : waves["plans"]) {
+            plan["gap"] = 0;
+            for (auto& bot : plan["bots"]) bot["at"] = 0;
+        }
+        for (auto& actor : file.doc.actors) actor.leaveAfter = 0.05;
+        file.doc.rules.duration = 60;
+        file.doc.rules.playerDeath.reset();
+        file.doc.environment.map.reset();
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 5});
+        std::set<int> visited;
+        while (!round.result().complete && round.tick() < 7680) {
+            round.step({});
+            const auto state = round.wave_state();
+            if (state && state->phase == DrillWaves::Phase::live) visited.insert(state->wave);
+        }
+        CHECK(round.result().complete);
+        CHECK(round.result().endReason == "cleared");
+        for (const auto& plan : waves["plans"]) CHECK(visited.contains(plan.value("w", 1)));
+    }
+}
+
 TEST_CASE("Drill rounds pick one player start from the seed")
 {
     const test::DrillResources resources;
@@ -240,6 +492,106 @@ TEST_CASE("Smoke props hide a shooter from the player")
     };
     CHECK(count_shots(false) > 0);
     CHECK(count_shots(true) == 0);
+}
+
+TEST_CASE("Cloudburst blocks a shooter sight line")
+{
+    const test::DrillResources resources;
+    const auto count_shots = [&](bool cast) {
+        auto file = base_drill(4);
+        file.doc.rules.playerMovable = true;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.1, 0.1};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("only", actor, {0, 0, -10});
+        node.faceTarget = true;
+        file.doc.spawners.push_back(node);
+        SceneBlock shelf;
+        shelf.id = "shelf";
+        shelf.position = {0, 2.1, -3};
+        shelf.size = {10, .2, .1};
+        shelf.color = "#888888";
+        shelf.bulletCollidable = true;
+        file.doc.blocks.push_back(shelf);
+        SceneBlock floor;
+        floor.id = "floor";
+        floor.position = {0, -.5, 0};
+        floor.size = {40, 1, 40};
+        floor.color = "#888888";
+        floor.collidable = true;
+        floor.bulletCollidable = true;
+        file.doc.blocks.push_back(floor);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        std::size_t shots = 0;
+        while (!round.result().complete && round.tick() < 300) {
+            DrillInput input;
+            input.ability1 = cast && round.tick() == 0;
+            round.step(input);
+            if (round.tick() > 128 && round.tick() < 280) shots += round.enemy_shots().size();
+        }
+        if (cast) CHECK(round.ability_state().cloudburst.zones[0].bornTick >= 0);
+        return shots;
+    };
+    CHECK(count_shots(false) > 0);
+    CHECK(count_shots(true) == 0);
+}
+
+TEST_CASE("Lethal grace holds a killing shot for 0.15 seconds")
+{
+    // openVaim 1.5.0 lethal-grace-v1: a shot that would kill waits 19 ticks at 128 Hz.
+    const test::DrillResources resources;
+    struct Outcome {
+        std::int64_t deathTick = -1;
+        std::size_t recorded = 0, traded = 0;
+        DrillResult result;
+    };
+    const auto play = [&](bool grace) {
+        auto file = base_drill(20);
+        file.doc.rules.playerDeath = "endRound";
+        if (!grace) file.doc.rules.extras["lethalGrace"] = false;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.1, 0.1};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("only", actor, {0, 0, -10});
+        node.faceTarget = true;
+        file.doc.spawners.push_back(node);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        Outcome out;
+        while (!round.result().complete) {
+            round.step({});
+            for (const auto& shot : round.enemy_shots()) {
+                ++out.recorded;
+                out.traded += shot.traded != 0;
+            }
+        }
+        if (round.result().playerDied) out.deathTick = round.tick();
+        out.result = round.result();
+        return out;
+    };
+    const auto held = play(true);
+    const auto off = play(false);
+    REQUIRE(off.deathTick > 0);
+    REQUIRE(held.deathTick > 0);
+    CHECK(held.deathTick - off.deathTick == 19);
+    CHECK(held.traded == 0);
+    CHECK(held.recorded == held.result.enemyShotsFaced);
+    CHECK(off.recorded == off.result.enemyShotsFaced);
 }
 
 TEST_CASE("Drill rounds accept every enemy rank and report it")
@@ -706,4 +1058,528 @@ TEST_CASE("Duel history adds D13 columns to a v1 table without losing rows")
     }
     std::filesystem::remove(path / "drills.sqlite3");
     std::filesystem::remove(path);
+}
+
+TEST_CASE("Mirror bot copies player movement with side, depth, delay, reach and solids")
+{
+    const test::DrillResources resources;
+    const auto run_mirror = [&](int side, int depth, double lag, double reach,
+                                std::optional<std::vector<double>> solids,
+                                double strafe, double forward, int steps) {
+        auto file = base_drill(10);
+        file.doc.rules.playerMovable = true;
+        file.doc.playerSpawn.position = {0, 0, 8};
+        file.doc.playerSpawn.yaw = 0;
+        auto actor = sphere_actor("mirror");
+        actor.body.shape = BodyShape::humanoid;
+        av::sim::ReplayBehavior replay;
+        replay.live = 1;
+        replay.tx = 0.0;
+        replay.tz = 1.0;
+        replay.side = side;
+        replay.depth = depth;
+        replay.lag = lag;
+        replay.reach = reach;
+        replay.maxSpeed = 14.0;
+        replay.solids = solids.value_or(std::vector<double>{});
+        replay.bounds = std::vector<double>{-20.0, 20.0, -20.0, 20.0};
+        actor.behaviors.push_back({av::sim::BehaviorKind::replay, replay});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -6}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 11});
+        DrillInput input;
+        input.movement.strafe = strafe;
+        input.movement.forward = forward;
+        for (int i = 0; i < steps; ++i) {
+            round.step(input);
+        }
+        REQUIRE(round.bots().size() == 1);
+        return std::pair{round.player().position, round.bots()[0].position};
+    };
+
+    // Player strafes right (+x): same side moves +x, flip moves -x.
+    const auto [playerSame, botSame] = run_mirror(1, -1, 0.0, 1.0, std::nullopt, 1.0, 0.0, 48);
+    CHECK(playerSame.x > 1.0);
+    CHECK(botSame.x == doctest::Approx(playerSame.x).epsilon(0.02));
+
+    const auto [playerFlip, botFlip] = run_mirror(-1, -1, 0.0, 1.0, std::nullopt, 1.0, 0.0, 48);
+    CHECK(botFlip.x == doctest::Approx(-playerFlip.x).epsilon(0.02));
+
+    // Reach 1.5 scales displacement, and delay 0.25 s (32 ticks) holds bot near origin at tick 30.
+    const auto [playerReach, botReach] = run_mirror(1, -1, 0.0, 1.5, std::nullopt, 1.0, 0.0, 48);
+    CHECK(botReach.x == doctest::Approx(playerReach.x * 1.5).epsilon(0.03));
+
+    const auto [playerEarly, botDelayed] = run_mirror(1, -1, 0.25, 1.0, std::nullopt, 1.0, 0.0, 30);
+    CHECK(playerEarly.x > 0.5);
+    CHECK(std::abs(botDelayed.x) < 0.01);
+
+    // Depth away vs toward when player walks forward (-z).
+    const auto [playerToward, botToward] = run_mirror(1, -1, 0.0, 1.0, std::nullopt, 0.0, 1.0, 48);
+    const auto [playerAway, botAway] = run_mirror(1, 1, 0.0, 1.0, std::nullopt, 0.0, 1.0, 48);
+    CHECK(playerToward.z < 8.0);
+    CHECK(botToward.z > -6.0);
+    CHECK(botAway.z < -6.0);
+
+    // Box solid at x = 1.0, z = -6.0 (halfW = 0.5, halfD = 2.0) blocks bot before x = 0.1 (radius 0.4).
+    const auto [playerBox, botBox] = run_mirror(
+        1, -1, 0.0, 1.0, std::vector<double>{1.0, -6.0, 0.5, 2.0, 1.0, 0.0}, 1.0, 0.0, 80);
+    CHECK(playerBox.x > 1.5);
+    CHECK(botBox.x <= 0.11);
+}
+
+TEST_CASE("Bots with leaveAfter expire at the exact timeout")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(10);
+    auto actor = sphere_actor("leaver");
+    actor.leaveAfter = 2.0;
+    RespawnBehavior never;
+    never.delay = {0, 0};
+    never.mode = "never";
+    actor.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 1.5, -8}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles, {.seed = 1});
+
+    // Spawner spawnDelay = 1/64 s = 2 ticks -> bornTick = 2.
+    while (round.tick() < 257) {
+        round.step({});
+    }
+    REQUIRE(round.bots().size() == 1);
+    CHECK(round.bots()[0].bornTick == 2);
+    CHECK(round.bots()[0].alive);
+    CHECK(round.bots()[0].visible);
+    CHECK(round.result().expired == 0);
+
+    round.step({}); // tick 258: (258 - 2) / 128 == 2.0 s -> expires.
+    CHECK_FALSE(round.bots()[0].alive);
+    CHECK_FALSE(round.bots()[0].visible);
+    CHECK(round.result().expired == 1);
+}
+
+TEST_CASE("High HP humanoid bot and dotBody sphere take exact hit counts")
+{
+    const test::DrillResources resources;
+    // Dot with dotBody = true centered at eye height (head zone) takes 40 body dmg instead of 160 head dmg.
+    {
+        auto file = base_drill(10);
+        auto dot = sphere_actor("dot");
+        dot.body.headSize = 0.2;
+        dot.body.radius = 0.2;
+        dot.health = 150;
+        dot.dotBody = true;
+        RespawnBehavior never;
+        never.delay = {0, 0};
+        never.mode = "never";
+        dot.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(dot);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                      resources.weapons, world.collision, world.projectiles);
+        const auto eye = probe.pose().eye;
+        file.doc.spawners.push_back(fixed_spawner("only", dot, {eye.x, eye.y, eye.z - 8}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 7});
+
+        auto shoot_once = [&]() {
+            DrillInput in;
+            in.fire = true;
+            round.step(in);
+            const auto shotHits = std::vector<av::sim::DrillHit>(round.hits().begin(), round.hits().end());
+            for (int i = 0; i < 40; ++i) {
+                round.step({});
+            }
+            return shotHits;
+        };
+        round.step({});
+        round.step({});
+        REQUIRE(round.bots().size() == 1);
+        const auto hit1 = shoot_once();
+        REQUIRE(hit1.size() == 1);
+        CHECK(hit1[0].damage == doctest::Approx(40.0));
+        CHECK(round.bots()[0].health == doctest::Approx(110.0));
+        CHECK(round.bots()[0].alive);
+
+        shoot_once();
+        shoot_once();
+        CHECK(round.bots()[0].health == doctest::Approx(30.0));
+        CHECK(round.bots()[0].alive);
+
+        shoot_once();
+        CHECK_FALSE(round.bots()[0].alive);
+        CHECK(round.result().kills == 1);
+    }
+
+    // Humanoid bot with 1000 HP survives 6 Vandal headshots (960 dmg) and dies on the 7th (1120 dmg).
+    {
+        auto file = base_drill(20);
+        auto tank = sphere_actor("tank");
+        tank.body.shape = BodyShape::humanoid;
+        tank.body.headSize = 1;
+        tank.health = 1000;
+        RespawnBehavior never;
+        never.delay = {0, 0};
+        never.mode = "never";
+        tank.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(tank);
+        // Compute exact pitch to aim at the humanoid head sphere center (shape[10]).
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        file.doc.spawners.push_back(fixed_spawner("only", tank, {0, 0, -8}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 7});
+        round.step({});
+        round.step({});
+        REQUIRE(round.bots().size() == 1);
+        DrillBodies::Shapes buffer;
+        const auto shapes = resources.bodies.place(tank.body, {round.bots()[0].position}, buffer);
+        const auto delta = shapes[10].center - round.pose().eye;
+        const double headPitch = std::atan2(delta.y, std::hypot(delta.x, delta.z));
+        const double headYaw = std::atan2(-delta.x, -delta.z);
+        for (int s = 0; s < 6; ++s) {
+            DrillInput in;
+            in.movement.view = {headYaw, headPitch};
+            in.fire = true;
+            round.step(in);
+            REQUIRE(round.hits().size() == 1);
+            CHECK(round.hits()[0].zone == av::sim::HitZone::head);
+            CHECK(round.hits()[0].damage == doctest::Approx(160.0));
+            for (int i = 0; i < 40; ++i) {
+                round.step({});
+            }
+        }
+        CHECK(round.bots()[0].health == doctest::Approx(40.0));
+        CHECK(round.bots()[0].alive);
+        CHECK(round.result().kills == 0);
+
+        DrillInput fin;
+        fin.movement.view = {headYaw, headPitch};
+        fin.fire = true;
+        round.step(fin);
+        CHECK_FALSE(round.bots()[0].alive);
+        CHECK(round.result().kills == 1);
+    }
+}
+
+TEST_CASE("Shield and heal kill refills follow refill-split-v1 rules")
+{
+    const test::DrillResources resources;
+    const auto run_refill = [&](std::optional<bool> healOnKill, double healAmount,
+                                std::optional<bool> shieldOnKill,
+                                std::optional<double> shieldAmount) {
+        auto file = base_drill(20);
+        file.doc.rules.healOnKill = healOnKill;
+        if (healAmount > 0) {
+            file.doc.rules.extras["healAmount"] = healAmount;
+        }
+        file.doc.rules.shieldOnKill = shieldOnKill;
+        file.doc.rules.shieldAmount = shieldAmount;
+
+        // One accurate shooter off to the side wounds the player once, then a sphere sits at aim center.
+        auto shooterActor = sphere_actor("shooter");
+        shooterActor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.05, 0.05};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 40;
+        shooterActor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(shooterActor);
+        auto spShooter = fixed_spawner("shooter", shooterActor, {6, 0, -6});
+        spShooter.faceTarget = true;
+        file.doc.spawners.push_back(spShooter);
+
+        auto targetActor = sphere_actor("target");
+        targetActor.body.headSize = 0.25;
+        targetActor.body.radius = 0.25;
+        targetActor.health = 100;
+        file.doc.actors.push_back(targetActor);
+
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                      resources.weapons, world.collision, world.projectiles);
+        const auto eye = probe.pose().eye;
+        file.doc.spawners.push_back(fixed_spawner("target", targetActor, {eye.x, eye.y, eye.z - 8}));
+
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        // Wait until shooter wounds us (armor < 50), then shoot target dead center.
+        while (!round.result().complete && round.armor().value_or(50.0) >= 50.0 && round.tick() < 400) {
+            round.step({});
+        }
+        const double hpBefore = round.health();
+        const double armorBefore = round.armor().value_or(0.0);
+        REQUIRE(armorBefore < 50.0);
+
+        DrillInput in;
+        in.fire = true;
+        round.step(in);
+        REQUIRE(round.result().kills == 1);
+        return std::tuple{hpBefore, armorBefore, round.health(), round.armor().value_or(0.0)};
+    };
+
+    // 1. shieldOnKill = true, shieldAmount = 15, healOnKill = false -> +15 armor, no HP heal.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(false, 0.0, true, 15.0);
+        CHECK(hp1 <= hp0 + 0.01);
+        CHECK(sh1 == doctest::Approx(std::min(50.0, sh0 + 15.0)));
+    }
+    // 2. Partial heal (healAmount = 25) without shieldOnKill -> +25 HP, no armor refill.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(true, 25.0, std::nullopt, std::nullopt);
+        CHECK(hp1 == doctest::Approx(std::min(100.0, hp0 + 25.0)));
+        CHECK(sh1 == doctest::Approx(sh0));
+    }
+    // 3. Legacy full heal (healOnKill = true, no shieldOnKill, no healAmount) -> full HP and full armor.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(true, 0.0, std::nullopt, std::nullopt);
+        CHECK(hp1 == doctest::Approx(100.0));
+        CHECK(sh1 == doctest::Approx(50.0));
+    }
+    // 4. shieldOnKill = true (full), healOnKill = false -> full armor, HP unchanged.
+    {
+        const auto [hp0, sh0, hp1, sh1] = run_refill(false, 0.0, true, std::nullopt);
+        CHECK(hp1 <= hp0 + 0.01);
+        CHECK(sh1 == doctest::Approx(50.0));
+    }
+}
+
+TEST_CASE("Hunter navigation grid, BFS field, walk height and pathfinder match upstream rules")
+{
+    using namespace av::sim::drill_detail;
+
+    ReplayBehavior replay;
+    replay.gridKey = "test:nav1";
+    replay.bounds = {-10.0, 10.0, -10.0, 10.0};
+    // Center wall at (0, 0) spanning x in [-3, 3], z in [-0.5, 0.5]
+    replay.solids = {0.0, 0.0, 3.0, 0.5, 1.0, 0.0};
+
+    HunterSharedState shared;
+    auto& grid = aim_rush_grid(shared, replay);
+    CHECK(grid.w == 40);
+    CHECK(grid.h == 40);
+    CHECK(grid.block[static_cast<std::size_t>(aim_rush_cell(grid, 0.0, 0.0))] == 1);
+    CHECK(grid.block[static_cast<std::size_t>(aim_rush_cell(grid, 0.0, 0.85))] == 1);
+    CHECK(grid.block[static_cast<std::size_t>(aim_rush_cell(grid, 5.0, 0.0))] == 0);
+    CHECK_FALSE(aim_rush_clear(grid, 0.0, -3.0, 0.0, 3.0));
+    CHECK(aim_rush_clear(grid, 5.0, -3.0, 5.0, 3.0));
+
+    const auto& field = aim_rush_field(grid, 0.0, 4.0, 0, "");
+    const double startDist = field[static_cast<std::size_t>(aim_rush_cell(grid, 0.0, -4.0))];
+    CHECK(std::isfinite(startDist));
+    // Going straight through z = 0 is blocked; path must detour around |x| > 3.45.
+    CHECK(startDist > 16.0);
+
+    HunterH2State h2;
+    const double d = aim_h2_path(grid, h2, 0, 0.0, 4.0, {0.0, 0.0, -4.0}, "h2:0,400");
+    CHECK(d == doctest::Approx(startDist));
+    CHECK(std::abs(h2.wx) > 0.5); // steers toward corner around box
+    CHECK_FALSE(aim_h2_stuck(h2, d, 0, tick_seconds));
+    CHECK(aim_h2_stuck(h2, d, 130, tick_seconds)); // > 1.0s without progress
+
+    // Walk grid step-up <= 0.6 and drop <= 2.5 validation
+    DecodedWalkGrid raw;
+    raw.x0 = -5.0;
+    raw.z0 = -5.0;
+    raw.c = 0.5;
+    raw.w = 20;
+    raw.h = 20;
+    raw.block.assign(400, 0);
+    raw.hgt.assign(400, 0.0);
+    for (int gz = 0; gz < 20; ++gz) {
+        for (int gx = 0; gx < 20; ++gx) {
+            const int idx = gz * 20 + gx;
+            if (gx == 10 && gz < 12) {
+                raw.hgt[static_cast<std::size_t>(idx)] = 0.7; // ledge > 0.6 m climb from 0
+            } else if (gx > 12) {
+                raw.hgt[static_cast<std::size_t>(idx)] = 0.5; // 0.5 m step-up <= 0.6 m
+            }
+        }
+    }
+    ReplayBehavior walkReplay;
+    walkReplay.gridKey = "test:walk1";
+    walkReplay.walk = pack_walk(raw);
+    auto& wgrid = aim_rush_grid(shared, walkReplay);
+    CHECK(wgrid.hasWalk);
+    const int fromCell = aim_rush_cell(wgrid, -0.25, -2.0); // gx = 9, y = 0.0
+    const int highCell = aim_rush_cell(wgrid, 0.25, -2.0);  // gx = 10, y = 0.7
+    const int lowCell = aim_rush_cell(wgrid, 1.75, -2.0);   // gx = 13, y = 0.5
+    CHECK_FALSE(aim_rush_step(wgrid, fromCell, highCell));
+    CHECK(aim_rush_step(wgrid, highCell, fromCell)); // drop 0.7 <= 2.5
+    CHECK(aim_rush_step(wgrid, fromCell, lowCell));  // climb 0.5 <= 0.6
+    HunterBotState wst;
+    const double fy = aim_rush_walk_y(wgrid, 1.75, -2.0, wst, tick_seconds, 0.0);
+    CHECK(fy == doctest::Approx(0.5).epsilon(0.05));
+    double ox = 0.25;
+    double oz = -2.0;
+    aim_rush_walk_move(wgrid, {-0.25, 0.0, -2.0}, ox, oz);
+    CHECK(ox == doctest::Approx(-0.25)); // blocked from stepping up 0.7m
+
+    Bot b;
+    SceneActor act;
+    act.id = "actor-2";
+    b.actor = &act;
+    CHECK(aim_rush_lane(b) == -1);
+    act.id = "actor-3";
+    CHECK(aim_rush_lane(b) == 1);
+}
+
+TEST_CASE("Hunter v1 navigates around solid box to holdRange and honors v2 chaos=0 determinism")
+{
+    const test::DrillResources resources;
+
+    // 1. Hunter v1 in a box arena reaches hunterHold without passing through the center box.
+    {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["round"]["move"] = true;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+
+        auto box = new_block("box", {0.0, 0.0, 0.0});
+        box["w"] = 4.0;
+        box["d"] = 1.5;
+        box["h"] = 2.5;
+        drill["items"].push_back(box);
+
+        auto h1 = new_bot("hunter", {0.0, 0.0, -10.0});
+        h1["hunterV"] = 1;
+        h1["hunterFight"] = false;
+        h1["hunterHold"] = 6;
+        h1["shoots"] = "off";
+        h1["delay"] = 0.05;
+        drill["items"].push_back(h1);
+
+        const auto compiled = compile(drill, 1);
+        DrillFile file;
+        file.doc = compiled.doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+
+        bool sawSpawn = false;
+        bool passedBox = false;
+        double minDist = 1e9;
+        for (int t = 0; t < 512; ++t) {
+            round.step({});
+            if (!round.bots().empty() && round.bots()[0].alive) {
+                sawSpawn = true;
+                const auto p = round.bots()[0].position;
+                // Must never clip inside the 4m x 1.5m box.
+                CHECK_FALSE((std::abs(p.x) < 1.95 && std::abs(p.z) < 0.7));
+                if (p.z > 0.8) {
+                    passedBox = true;
+                }
+                minDist = std::min(minDist, std::hypot(p.x - 0.0, p.z - 8.0));
+            }
+        }
+        CHECK(sawSpawn);
+        CHECK(passedBox);
+        CHECK(minDist < 6.5);
+        CHECK(minDist > 4.0); // stops when it sees player within hunterHold = 6 m
+    }
+
+    // 2. Hunter v2 with hunterChaos = 0 repeats the exact same trajectory twice and withholds fire while running.
+    {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["round"]["move"] = true;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+
+        auto h2 = new_bot("hunter", {0.0, 0.0, -10.0});
+        h2["hunterV"] = 2;
+        h2["hunterDots"] = {{{"x", 2.0}, {"z", -2.0}}};
+        h2["hunterVias"] = {{{"x", 4.0}, {"z", -6.0}}};
+        h2["hunterMoves"] = {"wide"};
+        h2["hunterAfter"] = {"hold"};
+        h2["hunterFights"] = {"crouch"};
+        h2["hunterChaos"] = 0;
+        h2["shoots"] = "gold";
+        h2["delay"] = 0.05;
+        drill["items"].push_back(h2);
+
+        const auto compiled = compile(drill, 42);
+        DrillFile file;
+        file.doc = compiled.doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+
+        auto runOnce = [&]() {
+            DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                             resources.weapons, world.collision, world.projectiles, {.seed = 42});
+            std::vector<std::array<double, 5>> trace;
+            int shotsEarly = 0;
+            int shotsLate = 0;
+            for (int t = 0; t < 560; ++t) {
+                round.step({});
+                if (!round.bots().empty() && round.bots()[0].alive) {
+                    const auto& b = round.bots()[0];
+                    trace.push_back({b.position.x, b.position.y, b.position.z, b.yaw, b.crouch});
+                }
+                if (t < 80) {
+                    shotsEarly += static_cast<int>(round.enemy_shots().size());
+                } else {
+                    shotsLate += static_cast<int>(round.enemy_shots().size());
+                }
+            }
+            return std::tuple{trace, shotsEarly, shotsLate};
+        };
+
+        const auto [traceA, earlyA, lateA] = runOnce();
+        const auto [traceB, earlyB, lateB] = runOnce();
+        REQUIRE(traceA.size() > 300);
+        CHECK(traceA.size() == traceB.size());
+        CHECK(earlyA == 0); // does not fire while running in
+        CHECK(lateA > 0);   // fires after arriving + peeking
+        CHECK(earlyB == 0);
+        CHECK(lateB == lateA);
+        for (std::size_t i = 0; i < traceA.size(); ++i) {
+            for (int k = 0; k < 5; ++k) {
+                CHECK(traceA[i][k] == doctest::Approx(traceB[i][k]).epsilon(1e-12));
+            }
+        }
+        // Ended crouched while shooting
+        CHECK(traceA.back()[4] > 0.9);
+    }
+
+    // 3. Hunter v1 rush mode expires (leaveAt) when reaching player.
+    {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 4.0}, {"facing", 0.0}};
+
+        auto rush = new_bot("hunter", {0.0, 0.0, 0.0});
+        rush["hunterV"] = 1;
+        rush["hunterFight"] = "rush";
+        rush["shoots"] = "off";
+        rush["back"] = false;
+        rush["delay"] = 0.05;
+        drill["items"].push_back(rush);
+
+        const auto compiled = compile(drill, 1);
+        DrillFile file;
+        file.doc = compiled.doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        bool vanished = false;
+        bool spawned = false;
+        for (int t = 0; t < 256; ++t) {
+            round.step({});
+            if (!round.bots().empty()) {
+                if (round.bots()[0].alive) {
+                    spawned = true;
+                } else if (spawned) {
+                    vanished = true;
+                    break;
+                }
+            }
+        }
+        CHECK(spawned);
+        CHECK(vanished);
+    }
 }

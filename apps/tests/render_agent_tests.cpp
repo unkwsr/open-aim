@@ -3,6 +3,7 @@
 #endif
 
 #include "agents/agent_data.hpp"
+#include "agents/agent_renderer.hpp"
 #include "agents/ground_shadows.hpp"
 #include "agents/kayo_face.hpp"
 #include "agents/kayo_tints.hpp"
@@ -270,6 +271,170 @@ TEST_CASE("Agent enemy highlight selects exact color or yellow HDR source and ga
                                    "ps", "ps_5_0", 0, 0, &compiled, &errors);
     INFO((errors ? static_cast<const char*>(errors->GetBufferPointer()) : ""));
     CHECK(SUCCEEDED(result));
+
+    Microsoft::WRL::ComPtr<ID3DBlob> xray_compiled, xray_errors;
+    const auto xray_result = D3DCompile(shader, sizeof(shader) - 1, "Agent shader", nullptr, nullptr,
+                                        "ps_xray", "ps_5_0", 0, 0, &xray_compiled, &xray_errors);
+    INFO((xray_errors ? static_cast<const char*>(xray_errors->GetBufferPointer()) : ""));
+    CHECK(SUCCEEDED(xray_result));
+}
+
+TEST_CASE("Agent nextBotXray draws highlight silhouette behind occluder and keeps visible parts normal")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const fs::path root = AV_TEST_SOURCE_ROOT;
+    const auto packs = find_packs(root);
+    if (packs.empty() || !fs::is_regular_file(packs / "default.pack") ||
+        !fs::is_regular_file(packs / "rig.pack")) {
+        MESSAGE("Agent nextBotXray render test requires content/agents/default.pack");
+        return;
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+
+    constexpr unsigned size = 128;
+    D3D11_TEXTURE2D_DESC color_desc{size, size, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                                    D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> color_tex, staging_tex, depth_tex;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> dsv;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&color_desc, nullptr, &color_tex)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(color_tex.Get(), nullptr, &rtv)));
+    color_desc.Usage = D3D11_USAGE_STAGING;
+    color_desc.BindFlags = 0;
+    color_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&color_desc, nullptr, &staging_tex)));
+
+    D3D11_TEXTURE2D_DESC depth_desc{size, size, 1, 1, DXGI_FORMAT_D32_FLOAT, {1, 0},
+                                    D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&depth_desc, nullptr, &depth_tex)));
+    REQUIRE(SUCCEEDED(device->CreateDepthStencilView(depth_tex.Get(), nullptr, &dsv)));
+
+    // Minimal shader to draw an opaque wall covering the left half of the viewport (NDC x in [-1, 0]).
+    constexpr char wall_shader[] = R"(
+        float4 vs(uint id : SV_VERTEXID) : SV_POSITION {
+            const float2 p[6] = {
+                float2(-1, -1), float2(-1, 1), float2(0, 1),
+                float2(-1, -1), float2(0, 1), float2(0, -1)
+            };
+            return float4(p[id], 0.1, 1.0);
+        }
+        float4 ps() : SV_TARGET { return float4(0.05, 0.10, 0.35, 1.0); }
+    )";
+    Microsoft::WRL::ComPtr<ID3DBlob> wall_vs_blob, wall_ps_blob;
+    REQUIRE(SUCCEEDED(D3DCompile(wall_shader, sizeof(wall_shader) - 1, "wall", nullptr, nullptr,
+                                 "vs", "vs_5_0", 0, 0, &wall_vs_blob, nullptr)));
+    REQUIRE(SUCCEEDED(D3DCompile(wall_shader, sizeof(wall_shader) - 1, "wall", nullptr, nullptr,
+                                 "ps", "ps_5_0", 0, 0, &wall_ps_blob, nullptr)));
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> wall_vs;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> wall_ps;
+    REQUIRE(SUCCEEDED(device->CreateVertexShader(
+        wall_vs_blob->GetBufferPointer(), wall_vs_blob->GetBufferSize(), nullptr, &wall_vs)));
+    REQUIRE(SUCCEEDED(device->CreatePixelShader(
+        wall_ps_blob->GetBufferPointer(), wall_ps_blob->GetBufferSize(), nullptr, &wall_ps)));
+
+    Renderer renderer(device.Get(), root);
+    REQUIRE(renderer.available());
+    const av::MapCamera camera{{0.f, 1.0f, 3.0f}, 0.f, 0.f};
+    const av::MapEnvironment env{};
+
+    const auto render_frame = [&](bool xray, unsigned outline_color) {
+        const float bg[]{0.f, 0.f, 0.f, 1.f};
+        context->ClearRenderTargetView(rtv.Get(), bg);
+        context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+        ID3D11RenderTargetView* targets[]{rtv.Get()};
+        context->OMSetRenderTargets(1, targets, dsv.Get());
+        context->OMSetDepthStencilState(nullptr, 0);
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        const D3D11_VIEWPORT vp{0.f, 0.f, float(size), float(size), 0.f, 1.f};
+        context->RSSetViewports(1, &vp);
+        context->RSSetState(nullptr);
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(wall_vs.Get(), nullptr, 0);
+        context->PSSetShader(wall_ps.Get(), nullptr, 0);
+        context->Draw(6, 0);
+
+        Instance bot{};
+        bot.id = 1;
+        bot.born = 1;
+        bot.position = {0.f, 0.f, -1.5f};
+        bot.look = "default";
+        bot.motion = "stand";
+        bot.weapon = "vandal";
+        bot.outline = true;
+        bot.outline_color = outline_color;
+        bot.xray = xray;
+        renderer.draw(context.Get(), rtv.Get(), dsv.Get(), size, size, camera, env, false, 1.0,
+                      {&bot, 1});
+
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(staging_tex.Get(), color_tex.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging_tex.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::vector<unsigned char> pixels(size * size * 4);
+        const auto* src = static_cast<const unsigned char*>(mapped.pData);
+        for (unsigned y = 0; y < size; ++y) {
+            std::memcpy(&pixels[y * size * 4], src + y * mapped.RowPitch, size * 4);
+        }
+        context->Unmap(staging_tex.Get(), 0);
+        return pixels;
+    };
+
+    const auto baseline = render_frame(false, 0);
+    const auto red_xray = render_frame(true, 0);
+    const auto purple_xray = render_frame(true, 1);
+
+    // Wall color on the occluded left half should remain untouched when xray is off.
+    const unsigned char wall_r = baseline[0];
+    const unsigned char wall_g = baseline[1];
+    const unsigned char wall_b = baseline[2];
+    CHECK(wall_b > wall_r);
+
+    bool left_diff_red = false;
+    bool left_red_glow = false;
+    bool left_purple_glow = false;
+    bool right_bot_drawn = false;
+    bool right_identical = true;
+    for (unsigned y = 0; y < size; ++y) {
+        for (unsigned x = 0; x < size; ++x) {
+            const std::size_t idx = (y * size + x) * 4;
+            if (x < size / 2 - 1) {
+                CHECK(baseline[idx] == wall_r);
+                CHECK(baseline[idx + 1] == wall_g);
+                CHECK(baseline[idx + 2] == wall_b);
+                if (red_xray[idx] != wall_r || red_xray[idx + 1] != wall_g ||
+                    red_xray[idx + 2] != wall_b) {
+                    left_diff_red = true;
+                    if (red_xray[idx] > wall_r + 20 && red_xray[idx] > red_xray[idx + 2]) {
+                        left_red_glow = true;
+                    }
+                    if (purple_xray[idx + 2] > purple_xray[idx + 1] + 20 &&
+                        purple_xray[idx] > purple_xray[idx + 1] + 10 &&
+                        purple_xray[idx + 2] > red_xray[idx + 2]) {
+                        left_purple_glow = true;
+                    }
+                }
+            } else if (x > size / 2 + 1) {
+                if (baseline[idx] > 0 || baseline[idx + 1] > 0 || baseline[idx + 2] > 0) {
+                    right_bot_drawn = true;
+                }
+                if (red_xray[idx] != baseline[idx] || red_xray[idx + 1] != baseline[idx + 1] ||
+                    red_xray[idx + 2] != baseline[idx + 2]) {
+                    right_identical = false;
+                }
+            }
+        }
+    }
+    CHECK(left_diff_red);
+    CHECK(left_red_glow);
+    CHECK(left_purple_glow);
+    CHECK(right_bot_drawn);
+    CHECK(right_identical);
 }
 
 TEST_CASE("snapshot-driven gait selects walk, run, crouch, jump, fall, and land clips")
@@ -362,15 +527,36 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
     }
     const Rig rig(content / "rig.pack");
     const auto duels = av::read_json(fs::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/duels.json");
+    std::vector<std::string> all_duel_weapons;
     for (const auto& tier : duels.at("loadouts")) {
         for (const auto& w : tier.at("weapons")) {
             const auto id = w.get<std::string>();
+            all_duel_weapons.push_back(id);
             INFO("Duel weapon ", id);
             CHECK(available.contains(id));
             CHECK(resolve_weapon_pack(available, id, id) == id);
-            CHECK_FALSE(rig.weapon(content / ("weapon-" + id + ".pack")).empty());
+            const auto meshes = rig.weapon(content / ("weapon-" + id + ".pack"));
+            CHECK_FALSE(meshes.empty());
+            if (id == "warden" || id == "bandit") {
+                for (const auto& mesh : meshes) {
+                    CHECK_FALSE(mesh.vertices.empty());
+                    CHECK_FALSE(mesh.indices.empty());
+                    REQUIRE_FALSE(mesh.albedo.mips.empty());
+                    CHECK(mesh.albedo.mips.front().width > 1);
+                }
+            }
         }
     }
+    const auto pos = [&](std::string_view id) {
+        return std::find(all_duel_weapons.begin(), all_duel_weapons.end(), id);
+    };
+    REQUIRE(pos("bandit") != all_duel_weapons.end());
+    REQUIRE(pos("warden") != all_duel_weapons.end());
+    CHECK(pos("ghost") < pos("bandit"));
+    CHECK(pos("bandit") < pos("sheriff"));
+    CHECK(pos("guardian") < pos("warden"));
+    CHECK(pos("warden") < pos("phantom"));
+    CHECK(pos("phantom") < pos("vandal"));
     CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue", "vandal") ==
           (available.contains("prelude-chaos-vandal-blue") ? "prelude-chaos-vandal-blue" : "vandal"));
     CHECK(resolve_weapon_pack(available, "prelude-chaos-vandal-blue") ==

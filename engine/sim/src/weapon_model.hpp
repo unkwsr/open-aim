@@ -36,7 +36,9 @@ struct FireModel {
     bool recoveryEnabled;
     double switchChance, switchTime, protectedShots, gunRecovery, tapEfficiency, tapDeduct;
     WeaponCurve pitchPop, yawPop;
-    double pitchFollow, yawFollow, pitchMinPop, pitchMaxPop, yawMinPop, yawMaxPop;
+    double pitchFollow, yawFollow;
+    std::optional<double> adsPitchFollow, adsYawFollow;
+    double pitchMinPop, pitchMaxPop, yawMinPop, yawMaxPop;
 };
 
 struct MovementErrorModel {
@@ -74,7 +76,8 @@ void begin_spray_shot(SprayState& state, const FireModel& model, unsigned stance
 [[nodiscard]] double firing_error(const SprayState& state, const FireModel& model,
                                   unsigned stance, bool ads);
 [[nodiscard]] ViewAngles spray_recoil(const SprayState& state);
-[[nodiscard]] ViewAngles camera_recoil(const SprayState& state, const FireModel& model);
+[[nodiscard]] ViewAngles camera_recoil(const SprayState& state, const FireModel& model,
+                                       bool ads = false);
 [[nodiscard]] Vec3 powered_cone(Vec3 aim, double degrees, double power,
                                double angleSample, double radiusSample);
 

@@ -3,6 +3,8 @@
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
+#include "av/core/log.hpp"
+#include "av/sim/collision.hpp"
 
 #include <algorithm>
 #include <array>
@@ -22,12 +24,30 @@
 #include <wrl/client.h>
 
 namespace aimval {
+
+std::array<double, 4> creator_map_fit(double stage_width, double stage_height,
+    double world_width, double world_depth)
+{
+    if (stage_width <= 0 || stage_height <= 0 || world_width <= 0 || world_depth <= 0) {
+        return {0, 0, 0, 0};
+    }
+    // port: app/studio/studio.js:983-998, 1687-1694 @91eb5be.
+    const double scale = std::min(stage_width / world_width, stage_height / world_depth) * 0.94;
+    const double width = world_width * scale;
+    const double height = world_depth * scale;
+    return {(stage_width - width) / 2, (stage_height - height) / 2, width, height};
+}
+
 namespace {
 
 namespace fs = std::filesystem;
 
 fs::path creator_pack(const fs::path& data, std::string_view map_id)
 {
+    if (map_id.empty() || map_id.size() > 64 ||
+        map_id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != map_id.npos) {
+        return {};
+    }
     for (auto dir = data.parent_path(); !dir.empty(); dir = dir.parent_path()) {
         const auto pack = av::pack_root(dir) / "maps" / (std::string(map_id) + ".pack");
         std::error_code error;
@@ -147,6 +167,11 @@ bool write_map_png(const fs::path& path, const av::assets::Texture& texture)
 
 } // namespace
 
+std::filesystem::path creator_map_pack(const std::filesystem::path& data, std::string_view map_id)
+{
+    return creator_pack(data, map_id);
+}
+
 fs::path creator_folder()
 {
     const auto appdata = _wgetenv(L"APPDATA");
@@ -154,6 +179,32 @@ fs::path creator_folder()
         return fs::temp_directory_path() / "AimVal" / "creator";
     }
     return fs::path(appdata) / "AimVal" / "creator";
+}
+
+nlohmann::json export_creator_scenario(const av::FileLayers& layers, const av::sim::StudioDrill& drill)
+{
+    av::sim::StudioLevels levels;
+    const auto items = drill.find("items");
+    if (av::sim::walk_applies(drill) && items != drill.end() && items->is_array()
+        && std::ranges::any_of(*items, [](const auto& item) {
+            return item.is_object() && item.value("kind", std::string{}) == "bot"
+                && item.value("move", std::string{}) == "hunter";
+        })) {
+        const auto map = drill.value("place", std::string{});
+        if (map.size() <= 64 && map.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")
+                == map.npos) {
+            const auto collision = layers.resolve(fs::path("aim-maps") / (map + ".collision.json"));
+            if (collision) {
+                try {
+                    levels = av::sim::CollisionWorld::load_studio_levels(*collision);
+                } catch (const std::exception& error) {
+                    av::log(av::LogLevel::warning, std::string("Creator collision: ") + error.what());
+                }
+            }
+        }
+    }
+    // Port: app/studio/studio.js:323-344, 909-915 @91eb5be. An unavailable map has no levels.
+    return av::sim::export_scenario(drill, 1, {}, levels);
 }
 
 CreatorMap load_creator_map(const fs::path& data, std::string_view map_id)

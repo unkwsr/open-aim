@@ -1,4 +1,5 @@
 #include "terrain_load.hpp"
+#include "av/core/glb.hpp"
 #include "av/core/json.hpp"
 #include "collision_math.hpp"
 
@@ -405,6 +406,16 @@ std::vector<Triangle> expand_art(const fg::Asset& scene, const json& source,
                     .at("attributes");
                 const auto accessorIndex = attributes.at("POSITION").get<std::size_t>();
                 const auto& accessor = source.at("accessors").at(accessorIndex);
+                // openVaim 1.5.0 aimrush1 has primitives whose positions are all NaN, written
+                // with null bounds. They hold no usable triangle, so they add no collision.
+                const auto null_bound = [&](const char* key) {
+                    const auto it = accessor.find(key);
+                    return it != accessor.end() && it->is_array()
+                        && std::ranges::any_of(*it, [](const json& v) { return v.is_null(); });
+                };
+                if (null_bound("min") || null_bound("max")) {
+                    continue;
+                }
                 const double denominator = quantization(accessor);
                 ArtMesh item{&primitive, matrix, Vec3(infinity), Vec3(-infinity),
                              std::move(primitiveName), eligible && !cable, denominator};
@@ -627,6 +638,18 @@ TerrainArt load_terrain_art(const fs::path& file, const json& doc)
         | Category::Meshes | Category::Nodes | Category::Scenes | Category::Asset;
     auto parsed = parser.loadGltfBinary(input, glb.parent_path(), fg::Options::None,
                                         categories);
+    if (parsed.error() != fg::Error::None) {
+        // A 1.5.0 map with null accessor bounds; see av/core/glb.hpp.
+        const auto first_error = parsed.error();
+        const auto repaired = av::glb_without_null_bounds(av::read_bytes(glb));
+        if (!repaired) {
+            check(first_error);
+        }
+        auto retry = fg::GltfDataBuffer::FromBytes(repaired->data(), repaired->size());
+        check(retry.error());
+        parsed = parser.loadGltfBinary(retry.get(), glb.parent_path(), fg::Options::None,
+                                       categories);
+    }
     check(parsed.error());
     TerrainArt result;
     std::size_t cableTriangles = 0;

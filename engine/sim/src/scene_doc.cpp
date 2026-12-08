@@ -22,9 +22,9 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr std::array<std::string_view, 11> kMapIds{
+constexpr std::array<std::string_view, 15> kMapIds{
     "ascent", "bonsai", "triad", "plummet", "jam", "infinity", "rook", "duality",
-    "juliett", "pitt", "port"};
+    "juliett", "pitt", "port", "aimrush1", "aimrush2", "fastreflex", "canyon"};
 
 constexpr double kMaxDurationSeconds = 86400.0;
 
@@ -114,6 +114,51 @@ ScenePoint parse_point(const json& value, std::string_view drill, const std::str
     point.y = require_number(require_member(object, "y", drill, path), drill, path + ".y");
     point.z = require_number(require_member(object, "z", drill, path), drill, path + ".z");
     return point;
+}
+
+ScenePoint2 parse_point2(const json& value, std::string_view drill, const std::string& path)
+{
+    const auto& object = require_object(value, drill, path);
+    ScenePoint2 point;
+    point.x = require_number(require_member(object, "x", drill, path), drill, path + ".x");
+    point.z = require_number(require_member(object, "z", drill, path), drill, path + ".z");
+    return point;
+}
+
+std::vector<ScenePoint2> parse_points2(
+    const json& value, std::string_view drill, const std::string& path)
+{
+    const auto& array = require_array(value, drill, path);
+    std::vector<ScenePoint2> points;
+    points.reserve(array.size());
+    for (std::size_t i = 0; i < array.size(); ++i) {
+        points.push_back(parse_point2(array[i], drill, indexed(path, i)));
+    }
+    return points;
+}
+
+HunterWalkGrid parse_walk_grid(
+    const json& value, std::string_view drill, const std::string& path)
+{
+    const auto& object = require_object(value, drill, path);
+    HunterWalkGrid walk;
+    walk.x0 = require_number(require_member(object, "x0", drill, path), drill, path + ".x0");
+    walk.z0 = require_number(require_member(object, "z0", drill, path), drill, path + ".z0");
+    walk.c = require_number(require_member(object, "c", drill, path), drill, path + ".c");
+    walk.w = static_cast<int>(
+        require_integer(require_member(object, "w", drill, path), drill, path + ".w"));
+    walk.h = static_cast<int>(
+        require_integer(require_member(object, "h", drill, path), drill, path + ".h"));
+    walk.base =
+        require_number(require_member(object, "base", drill, path), drill, path + ".base");
+    walk.q = require_number(require_member(object, "q", drill, path), drill, path + ".q");
+    walk.runs =
+        require_string(require_member(object, "runs", drill, path), drill, path + ".runs");
+    walk.ys = require_string(require_member(object, "ys", drill, path), drill, path + ".ys");
+    if (walk.w <= 0 || walk.h <= 0 || walk.c <= 0.0 || walk.q <= 0.0) {
+        fail(drill, path, "walk grid dimensions, cell size and step must be positive");
+    }
+    return walk;
 }
 
 SceneRange parse_range(const json& value, std::string_view drill, const std::string& path)
@@ -778,12 +823,19 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
         if (const auto* tap = optional_member(object, "tap")) {
             strafe.tap = parse_number_array(*tap, drill, path + ".tap");
         }
+        if (const auto* burst = optional_member(object, "burst")) {
+            strafe.burst = parse_number_array(*burst, drill, path + ".burst");
+        }
+        if (const auto* hold = optional_member(object, "hold")) {
+            strafe.hold = parse_number_array(*hold, drill, path + ".hold");
+        }
         if (const auto* counterStrafe = optional_member(object, "counterStrafe")) {
             strafe.counterStrafe =
                 require_bool(*counterStrafe, drill, path + ".counterStrafe");
         }
         strafe.extras = extras_of(
-            object, {"kind", "speed", "travel", "dwell", "tap", "counterStrafe"});
+            object, {"kind", "speed", "travel", "dwell", "tap", "burst", "hold",
+                "counterStrafe"});
         behavior.data = std::move(strafe);
         break;
     }
@@ -817,9 +869,157 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
                 fail(drill, path + ".smokes", "expected four numbers per smoke");
             }
         }
+        if (const auto* live = optional_member(object, "live")) {
+            const auto value = require_integer(*live, drill, path + ".live");
+            if (value < 0) {
+                fail(drill, path + ".live", "must be at least 0");
+            }
+            replay.live = static_cast<int>(value);
+        }
+        if (const auto* tx = optional_member(object, "tx")) {
+            replay.tx = require_number(*tx, drill, path + ".tx");
+        }
+        if (const auto* tz = optional_member(object, "tz")) {
+            replay.tz = require_number(*tz, drill, path + ".tz");
+        }
+        if (const auto* side = optional_member(object, "side")) {
+            replay.side = require_number(*side, drill, path + ".side");
+        }
+        if (const auto* depth = optional_member(object, "depth")) {
+            replay.depth = require_number(*depth, drill, path + ".depth");
+        }
+        if (const auto* lag = optional_member(object, "lag")) {
+            replay.lag = require_number(*lag, drill, path + ".lag");
+        }
+        if (const auto* reach = optional_member(object, "reach")) {
+            replay.reach = require_number(*reach, drill, path + ".reach");
+        }
+        if (const auto* maxSpeed = optional_member(object, "maxSpeed")) {
+            replay.maxSpeed = require_number(*maxSpeed, drill, path + ".maxSpeed");
+        }
+        if (const auto* solids = optional_member(object, "solids")) {
+            replay.solids = parse_number_array(*solids, drill, path + ".solids");
+            if (replay.solids.size() % 6 != 0) {
+                fail(drill, path + ".solids", "expected six numbers per solid");
+            }
+        }
+        if (const auto* bounds = optional_member(object, "bounds")) {
+            replay.bounds = parse_number_array(*bounds, drill, path + ".bounds");
+            if (replay.bounds.size() != 4) {
+                fail(drill, path + ".bounds", "expected four numbers for bounds");
+            }
+        }
+        if (const auto* gridKey = optional_member(object, "gridKey")) {
+            replay.gridKey = require_string(*gridKey, drill, path + ".gridKey");
+        }
+        if (const auto* hv = optional_member(object, "hv")) {
+            replay.hv = static_cast<int>(require_integer(*hv, drill, path + ".hv"));
+        }
+        if (const auto* hid = optional_member(object, "hid")) {
+            replay.hid = require_string(*hid, drill, path + ".hid");
+        }
+        if (const auto* runSpeed = optional_member(object, "runSpeed")) {
+            replay.runSpeed = require_number(*runSpeed, drill, path + ".runSpeed");
+        }
+        if (const auto* holdRange = optional_member(object, "holdRange")) {
+            replay.holdRange = require_number(*holdRange, drill, path + ".holdRange");
+        }
+        if (const auto* closeRange = optional_member(object, "closeRange")) {
+            replay.closeRange = require_number(*closeRange, drill, path + ".closeRange");
+        }
+        if (const auto* jiggle = optional_member(object, "jiggle")) {
+            replay.jiggle = require_number(*jiggle, drill, path + ".jiggle");
+        }
+        if (const auto* fight = optional_member(object, "fight")) {
+            if (fight->is_boolean()) {
+                replay.fight = fight->get<bool>() ? 1 : 0;
+            } else {
+                replay.fight = static_cast<int>(require_integer(*fight, drill, path + ".fight"));
+            }
+        }
+        if (const auto* leakRange = optional_member(object, "leakRange")) {
+            replay.leakRange = require_number(*leakRange, drill, path + ".leakRange");
+        }
+        if (const auto* leakBox = optional_member(object, "leakBox")) {
+            const auto& box = require_object(*leakBox, drill, path + ".leakBox");
+            HunterLeakBox parsed;
+            parsed.x = require_number(
+                require_member(box, "x", drill, path + ".leakBox"), drill, path + ".leakBox.x");
+            parsed.z = require_number(
+                require_member(box, "z", drill, path + ".leakBox"), drill, path + ".leakBox.z");
+            parsed.h = require_number(
+                require_member(box, "h", drill, path + ".leakBox"), drill, path + ".leakBox.h");
+            replay.leakBox = parsed;
+        }
+        if (const auto* peekFrom = optional_member(object, "peekFrom")) {
+            replay.peekFrom = parse_point2(*peekFrom, drill, path + ".peekFrom");
+        }
+        if (const auto* peekDir = optional_member(object, "peekDir")) {
+            replay.peekDir = parse_point2(*peekDir, drill, path + ".peekDir");
+        }
+        if (const auto* peekDist = optional_member(object, "peekDist")) {
+            replay.peekDist = require_number(*peekDist, drill, path + ".peekDist");
+        }
+        if (const auto* peekA = optional_member(object, "peekA")) {
+            replay.peekA = parse_point2(*peekA, drill, path + ".peekA");
+        }
+        if (const auto* peekB = optional_member(object, "peekB")) {
+            replay.peekB = parse_point2(*peekB, drill, path + ".peekB");
+        }
+        if (const auto* jigglePeek = optional_member(object, "jigglePeek")) {
+            replay.jigglePeek = require_string(*jigglePeek, drill, path + ".jigglePeek");
+        }
+        if (const auto* pose = optional_member(object, "pose")) {
+            replay.pose = require_string(*pose, drill, path + ".pose");
+        }
+        if (const auto* jumpHeight = optional_member(object, "jumpHeight")) {
+            replay.jumpHeight = require_number(*jumpHeight, drill, path + ".jumpHeight");
+        }
+        if (const auto* stopAt = optional_member(object, "stopAt")) {
+            replay.stopAt = parse_point2(*stopAt, drill, path + ".stopAt");
+        }
+        if (const auto* accel = optional_member(object, "accel")) {
+            replay.accel = require_number(*accel, drill, path + ".accel");
+        }
+        if (const auto* keep = optional_member(object, "keep")) {
+            replay.keep = require_number(*keep, drill, path + ".keep");
+        }
+        if (const auto* dots = optional_member(object, "dots")) {
+            replay.dots = parse_points2(*dots, drill, path + ".dots");
+        }
+        if (const auto* vias = optional_member(object, "vias")) {
+            replay.vias = parse_points2(*vias, drill, path + ".vias");
+        }
+        bool string_moves = false;
+        if (const auto* moves = optional_member(object, "moves");
+            moves && moves->is_array()
+            && std::all_of(moves->begin(), moves->end(),
+                [](const json& item) { return item.is_string(); })) {
+            replay.moves = parse_string_array(*moves, drill, path + ".moves");
+            string_moves = true;
+        }
+        if (const auto* after = optional_member(object, "after")) {
+            replay.after = parse_string_array(*after, drill, path + ".after");
+        }
+        if (const auto* fights = optional_member(object, "fights")) {
+            replay.fights = parse_string_array(*fights, drill, path + ".fights");
+        }
+        if (const auto* chaos = optional_member(object, "chaos")) {
+            replay.chaos = require_number(*chaos, drill, path + ".chaos");
+        }
+        if (const auto* walk = optional_member(object, "walk")) {
+            replay.walk = parse_walk_grid(*walk, drill, path + ".walk");
+        }
         replay.extras = extras_of(object,
             {"kind", "hz", "playback", "hold", "fireWhen", "randomStart", "speed", "delay",
-                "frames", "smokes"});
+                "frames", "smokes", "live", "tx", "tz", "side", "depth", "lag", "reach",
+                "maxSpeed", "solids", "bounds", "gridKey", "hv", "hid", "runSpeed", "holdRange",
+                "closeRange", "jiggle", "fight", "leakRange", "leakBox", "peekFrom", "peekDir",
+                "peekDist", "peekA", "peekB", "jigglePeek", "pose", "jumpHeight", "stopAt",
+                "accel", "keep", "dots", "vias", "moves", "after", "fights", "chaos", "walk"});
+        if (!string_moves && object.contains("moves")) {
+            replay.extras["moves"] = object.at("moves");
+        }
         behavior.data = std::move(replay);
         break;
     }
@@ -894,6 +1094,15 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
     if (const auto* hitSlow = optional_member(object, "hitSlow")) {
         actor.hitSlow = require_bool(*hitSlow, drill, path + ".hitSlow");
     }
+    if (const auto* leaveAfter = optional_member(object, "leaveAfter")) {
+        actor.leaveAfter = require_number(*leaveAfter, drill, path + ".leaveAfter");
+        if (*actor.leaveAfter < 0.0) {
+            fail(drill, path + ".leaveAfter", "must be at least 0");
+        }
+    }
+    if (const auto* dotBody = optional_member(object, "dotBody")) {
+        actor.dotBody = require_bool(*dotBody, drill, path + ".dotBody");
+    }
     if (const auto* studioCrouch = optional_member(object, "studioCrouch")) {
         actor.studioCrouch = parse_studio_crouch(*studioCrouch, drill, path + ".studioCrouch");
     }
@@ -909,8 +1118,8 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
         return behaviors;
     }();
     actor.extras = extras_of(
-        object, {"id", "name", "body", "color", "health", "armor", "hitSlow", "studioCrouch",
-                 "behaviors"});
+        object, {"id", "name", "body", "color", "health", "armor", "hitSlow", "leaveAfter",
+                 "dotBody", "studioCrouch", "behaviors"});
     return actor;
 }
 
@@ -954,6 +1163,15 @@ SceneRules parse_rules(const json& value, std::string_view drill)
     if (const auto* healOnKill = optional_member(object, "healOnKill")) {
         rules.healOnKill = require_bool(*healOnKill, drill, path + ".healOnKill");
     }
+    if (const auto* shieldOnKill = optional_member(object, "shieldOnKill")) {
+        rules.shieldOnKill = require_bool(*shieldOnKill, drill, path + ".shieldOnKill");
+    }
+    if (const auto* shieldAmount = optional_member(object, "shieldAmount")) {
+        rules.shieldAmount = require_number(*shieldAmount, drill, path + ".shieldAmount");
+        if (*rules.shieldAmount < 0.0) {
+            fail(drill, path + ".shieldAmount", "must be at least 0");
+        }
+    }
     if (const auto* limitedAmmo = optional_member(object, "limitedAmmo")) {
         rules.limitedAmmo = require_bool(*limitedAmmo, drill, path + ".limitedAmmo");
     }
@@ -977,7 +1195,8 @@ SceneRules parse_rules(const json& value, std::string_view drill)
     }
     rules.extras = extras_of(object,
         {"duration", "scoring", "weapon", "playerMovable", "fireMode", "playerDeath",
-            "spawnerPick", "healOnKill", "limitedAmmo", "moment", "agent", "abilities"});
+            "spawnerPick", "healOnKill", "shieldOnKill", "shieldAmount", "limitedAmmo",
+            "moment", "agent", "abilities"});
     return rules;
 }
 
@@ -1015,8 +1234,11 @@ DrillIdentity parse_item(const json& value, std::string_view drill)
     if (const auto* parSeconds = optional_member(object, "parSeconds")) {
         item.parSeconds = require_number(*parSeconds, drill, path + ".parSeconds");
     }
-    item.docBytes = require_integer(
-        require_member(object, "docBytes", drill, path), drill, path + ".docBytes");
+    if (const auto* docBytes = optional_member(object, "docBytes")) {
+        item.docBytes = require_integer(*docBytes, drill, path + ".docBytes");
+    } else {
+        item.docBytes = 0;
+    }
     item.createTime = require_string(
         require_member(object, "createTime", drill, path), drill, path + ".createTime");
     item.updateTime = require_string(

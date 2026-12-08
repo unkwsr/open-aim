@@ -159,12 +159,27 @@ void require_id(const std::string& id)
     }
 }
 
+void import_sights(const fs::path& packs, const Sources& sources, const auto& checkpoint)
+{
+    std::size_t imported = 0;
+    for (const auto& id : sources.sights()) {
+        checkpoint();
+        require_id(id);
+        import(sources.sight(id), pack_path(packs, "sights", id));
+        ++imported;
+    }
+    std::cout << "Sight packs: " << imported << " processed\n";
+}
+
 void import_audio(const fs::path& root, const fs::path& packs, const auto& checkpoint)
 {
     const av::audio::Bank bank(root);
     auto references = bank.references();
     references.push_back("aim-audio/arcane/manifest.json");
     references.push_back("aim-audio/primordium-vandal/timelines.json");
+    for (const auto& manifest : av::audio::Bank::melee_manifests()) {
+        references.push_back(manifest);
+    }
     unsigned copied = 0;
     for (const auto& reference : references) {
         checkpoint();
@@ -180,6 +195,10 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
         }
         const auto destination = packs / "audio" / relative;
         fs::create_directories(destination.parent_path());
+        if ((reference.starts_with("aim-audio/jett/") ||
+             reference.starts_with("aim-audio/neon/")) && fs::exists(destination)) {
+            continue;
+        }
         if (*source == destination) {
             continue;
         }
@@ -188,11 +207,38 @@ void import_audio(const fs::path& root, const fs::path& packs, const auto& check
             assets::read_asset_bytes(*source) == assets::read_asset_bytes(destination)) {
             continue;
         }
-        if (fs::copy_file(*source, destination, fs::copy_options::overwrite_existing)) {
+        const bool ability = reference.starts_with("aim-audio/jett/") ||
+                             reference.starts_with("aim-audio/neon/");
+        if (fs::copy_file(*source, destination, ability ? fs::copy_options::skip_existing
+                                                       : fs::copy_options::overwrite_existing)) {
             ++copied;
         }
     }
     std::cout << "Imported " << copied << " audio files\n";
+}
+
+void import_cloudburst(const fs::path& root, const fs::path& packs)
+{
+    const av::audio::Bank bank(root);
+    const auto layers = av::FileLayers::from_content(root);
+    for (const auto* name : {"equip-smoke", "smoke-throw", "smoke-flight", "smoke-form", "smoke-loop"}) {
+        const std::string path = std::string("aim-audio/jett/") + name + ".wav";
+        const auto destination = packs / "audio" / path;
+        if (fs::exists(destination)) continue;
+        const auto source = bank.resolve(path);
+        if (!source) throw std::runtime_error("Missing Cloudburst audio: " + path);
+        fs::create_directories(destination.parent_path());
+        fs::copy_file(*source, destination, fs::copy_options::skip_existing);
+    }
+    for (const auto* name : {"puff", "wind"}) {
+        const std::string path = std::string("local/jett-smoke/") + name + ".png";
+        const auto destination = packs / "effects" / path;
+        if (fs::exists(destination)) continue;
+        const auto source = layers.resolve(path);
+        if (!source) throw std::runtime_error("Missing Cloudburst texture: " + path);
+        fs::create_directories(destination.parent_path());
+        fs::copy_file(*source, destination, fs::copy_options::skip_existing);
+    }
 }
 
 bool import_registry_skins(const fs::path& root, const fs::path& packs, const Sources& sources,
@@ -243,10 +289,12 @@ int run(int argc, char** argv)
     const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent";
     const bool takes_dir = command == "--agent-rig";
     if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
-            command != "--verify" && command != "--audio" && command != "--skins") ||
+            command != "--verify" && command != "--audio" && command != "--skins" &&
+            command != "--sights" && command != "--cloudburst") ||
         (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--skins | --agents | --agent <id> | --agent-rig <dir> | --audio | --verify\n";
+                     "--skins | --sights | --agents | --agent <id> | --agent-rig <dir> | "
+                     "--audio | --cloudburst | --verify\n";
         return 2;
     }
 
@@ -254,6 +302,14 @@ int run(int argc, char** argv)
     const auto root = find_data_root();
     const auto packs = av::pack_root(root);
     const Sources sources(root);
+    if (command == "--sights") {
+        import_sights(packs, sources, checkpoint);
+        return 0;
+    }
+    if (command == "--cloudburst") {
+        import_cloudburst(root, packs);
+        return 0;
+    }
     if (command == "--audio") {
         import_audio(root, packs, checkpoint);
         return 0;
@@ -265,6 +321,7 @@ int run(int argc, char** argv)
     }
     if (command == "--skins") {
         if (import_registry_skins(root, packs, sources, checkpoint)) {
+            import_sights(packs, sources, checkpoint);
             import_audio(root, packs, checkpoint);
         }
         return 0;
@@ -291,6 +348,7 @@ int run(int argc, char** argv)
         const std::string id(argv[2]);
         require_id(id);
         import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
+        import_sights(packs, sources, checkpoint);
         return 0;
     }
 
@@ -307,6 +365,7 @@ int run(int argc, char** argv)
         import(sources.map(id), pack_path(packs, "maps", id), &maps[id]);
     } else if (command == "--all") {
         import_audio(root, packs, checkpoint);
+        import_cloudburst(root, packs);
         const auto viewmodel_catalog = root / "data" / "viewmodels.json";
         const auto viewmodels = fs::is_regular_file(viewmodel_catalog)
             ? av::read_json(viewmodel_catalog).get<std::set<std::string>>()
@@ -320,6 +379,7 @@ int run(int argc, char** argv)
             import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
         }
         (void)import_registry_skins(root, packs, sources, checkpoint);
+        import_sights(packs, sources, checkpoint);
         const auto catalog = av::read_json(root / "data" / "maps.json");
         for (const auto& [id, map] : catalog.at("maps").items()) {
             checkpoint();
@@ -330,7 +390,9 @@ int run(int argc, char** argv)
         const auto map_ids = pack_ids(packs / "maps");
         const auto model_ids = pack_ids(packs / "viewmodels");
         const auto agent_ids = pack_ids(packs / "agents");
-        if (map_ids.empty() && model_ids.empty() && agent_ids.empty()) {
+        const auto sight_ids = pack_ids(packs / "sights");
+        if (map_ids.empty() && model_ids.empty() && agent_ids.empty() &&
+            sight_ids.empty()) {
             throw std::runtime_error("no packs to verify, run aimval_import --all");
         }
         for (const auto& id : map_ids) {
@@ -350,8 +412,13 @@ int run(int argc, char** argv)
                 verify(sources.agent(id), pack_path(packs, "agents", id));
             }
         }
+        for (const auto& id : sight_ids) {
+            require_id(id);
+            verify(sources.sight(id), pack_path(packs, "sights", id));
+        }
         std::cout << "Verified " << map_ids.size() << " maps and " << model_ids.size()
-                  << " viewmodels and " << agent_ids.size() << " agent packs\n";
+                  << " viewmodels and " << agent_ids.size() << " agent packs and "
+                  << sight_ids.size() << " sight packs\n";
     }
     checkpoint();
     write_report(stats_path, report);

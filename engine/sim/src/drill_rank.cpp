@@ -113,6 +113,8 @@ void apply_rank(DrillFile& drill, const nlohmann::json& data,
         drill.doc.rules.playerDeath = "endRound";
         drill.doc.rules.healOnKill = rank >= (holdSite ? 6u : 8u);
         drill.doc.rules.extras.erase("healAmount");
+        drill.doc.rules.shieldOnKill.reset();
+        drill.doc.rules.shieldAmount.reset();
     }
 }
 

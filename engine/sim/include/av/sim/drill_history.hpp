@@ -61,6 +61,19 @@ public:
     void append(std::string_view drillId, const DrillResult& result);
     [[nodiscard]] std::optional<DrillResult> record(std::string_view drillId,
                                                     std::string_view rank) const;
+    struct RunSummary {
+        std::int64_t id{};
+        std::string drill;
+        std::string rank;
+        double score{};
+        double time{};
+        std::string playedAt;
+        std::string endReason;
+    };
+    [[nodiscard]] std::vector<RunSummary> drill_runs(std::string_view drillId,
+                                                     std::size_t limit = 20) const;
+    [[nodiscard]] std::optional<RunSummary> best_run(std::string_view drillId) const;
+    [[nodiscard]] std::vector<RunSummary> all_runs() const;
     void append_duel(const DuelSceneInput& round);
     [[nodiscard]] std::array<DuelStats, 2> duel_stats() const;
     // Most recent scenes across every session and map generation.

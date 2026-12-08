@@ -28,7 +28,8 @@ T ktx_read(Bytes bytes, std::size_t offset)
     return result;
 }
 
-Texture unpack_bc7(Bytes bytes, const basist::ktx2_header& header, ImageUsage usage)
+Texture unpack_native(Bytes bytes, const basist::ktx2_header& header, ImageUsage usage,
+                      TextureFormat format, std::size_t block_bytes, const char* label)
 {
     const std::uint32_t width = header.m_pixel_width;
     const std::uint32_t height = header.m_pixel_height;
@@ -39,10 +40,10 @@ Texture unpack_bc7(Bytes bytes, const basist::ktx2_header& header, ImageUsage us
         header.m_type_size != 1 || header.m_face_count != 1 ||
         header.m_pixel_depth != 0 || header.m_layer_count != 0 ||
         (compression != basist::KTX2_SS_NONE && compression != basist::KTX2_SS_ZSTANDARD)) {
-        throw std::runtime_error("unsupported native BC7 KTX2 layout");
+        throw std::runtime_error(std::string("unsupported native ") + label + " KTX2 layout");
     }
 
-    Texture texture{TextureFormat::bc7, usage == ImageUsage::color, {}};
+    Texture texture{format, usage == ImageUsage::color, {}};
     const auto index_end = sizeof(header) + sizeof(basist::ktx2_level_index) * levels;
     for (std::uint32_t level = 0; level < levels; ++level) {
         const auto index = ktx_read<basist::ktx2_level_index>(
@@ -50,19 +51,22 @@ Texture unpack_bc7(Bytes bytes, const basist::ktx2_header& header, ImageUsage us
         const std::uint64_t offset = index.m_byte_offset;
         const std::uint64_t length = index.m_byte_length;
         TextureMip mip{std::max(1u, width >> level), std::max(1u, height >> level), {}};
-        const auto size = std::size_t{(mip.width + 3) / 4} * ((mip.height + 3) / 4) * 16;
+        const auto size = std::size_t{(mip.width + 3) / 4} * ((mip.height + 3) / 4) * block_bytes;
         if (offset < index_end || offset > bytes.size() || length > bytes.size() - offset ||
             index.m_uncompressed_byte_length != size) {
-            throw std::runtime_error("invalid native BC7 KTX2 mip range or size");
+            throw std::runtime_error(
+                std::string("invalid native ") + label + " KTX2 mip range or size");
         }
         mip.bytes.resize(size);
         if (compression == basist::KTX2_SS_ZSTANDARD) {
             if (ZSTD_decompress(mip.bytes.data(), size, bytes.data() + offset, length) != size) {
-                throw std::runtime_error("native BC7 KTX2 mip Zstandard decode failed");
+                throw std::runtime_error(
+                    std::string("native ") + label + " KTX2 mip Zstandard decode failed");
             }
         } else {
             if (length != size) {
-                throw std::runtime_error("invalid native BC7 KTX2 mip length");
+                throw std::runtime_error(
+                    std::string("invalid native ") + label + " KTX2 mip length");
             }
             std::memcpy(mip.bytes.data(), bytes.data() + offset, size);
         }
@@ -107,11 +111,21 @@ Texture decode_ktx2(Bytes bytes, ImageUsage usage)
     if (std::memcmp(header.m_identifier, basist::g_ktx2_file_identifier, 12) != 0) {
         throw std::runtime_error("invalid KTX2 signature");
     }
-    // Upstream f74986c carries native BC7 alongside Basis data in its GLBs.
+    // Upstream carries native BC1/BC3/BC7 alongside Basis data in its GLBs.
+    constexpr std::uint32_t vk_bc1_rgba_unorm = 133;
+    constexpr std::uint32_t vk_bc1_rgba_srgb = 134;
+    constexpr std::uint32_t vk_bc3_unorm = 137;
+    constexpr std::uint32_t vk_bc3_srgb = 138;
     constexpr std::uint32_t vk_bc7_unorm = 145;
     constexpr std::uint32_t vk_bc7_srgb = 146;
+    if (header.m_vk_format == vk_bc1_rgba_unorm || header.m_vk_format == vk_bc1_rgba_srgb) {
+        return unpack_native(bytes, header, usage, TextureFormat::bc1, 8, "BC1");
+    }
+    if (header.m_vk_format == vk_bc3_unorm || header.m_vk_format == vk_bc3_srgb) {
+        return unpack_native(bytes, header, usage, TextureFormat::bc3, 16, "BC3");
+    }
     if (header.m_vk_format == vk_bc7_unorm || header.m_vk_format == vk_bc7_srgb) {
-        return unpack_bc7(bytes, header, usage);
+        return unpack_native(bytes, header, usage, TextureFormat::bc7, 16, "BC7");
     }
 
     static std::once_flag initialized;
