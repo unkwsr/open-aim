@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { git, loadLock, upstreamDir } from '../upstream/lib.mjs';
 
@@ -68,7 +69,16 @@ for (const directory of ['base/aim-maps', 'app/site/aim-maps']) {
 const maps = {};
 for (const map of [...terrain.keys()].sort()) {
     const spawns = scenes.get(map);
-    if (spawns?.length !== 2) throw new Error(`Need two spawn scenarios for ${map}`);
+    // Duels need two spawn scenarios and drafted scenes; other maps (aimrush1, or canyon
+    // until it has data/duels/canyon.draft.json) stay out of the catalog.
+    if (spawns?.length !== 2) {
+        console.log(`Skipping ${map}: ${spawns?.length ?? 0} spawn scenarios`);
+        continue;
+    }
+    if (!existsSync(new URL(`../../data/duels/${map}.draft.json`, import.meta.url))) {
+        console.log(`Skipping ${map}: no data/duels/${map}.draft.json`);
+        continue;
+    }
     maps[map] = {
         terrain: await Promise.all(terrain.get(map).map(describe)),
         spawns: await Promise.all(spawns.map(({ path }) => describe(path)))

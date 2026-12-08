@@ -1,5 +1,5 @@
 {
-  "commit": "f74986c5b731826985c9a325efd165d404b0d5b8",
+  "commit": "91eb5be6415a952ccb07fec2aa953f56569d221a",
   "maps": {
     "ascent": {
       "terrain": [
@@ -22,20 +22,20 @@
       "spawns": [
         {
           "path": "scenarios/ascent-a-main-attack-pre-aim-easy.json",
-          "size": 8140,
-          "sha256": "2ee508ed346731f83181aa46b8fc7d6235ab04b0226b1a0afe1abda33dba290d",
+          "size": 8112,
+          "sha256": "c190b0e8a14847e5740b1cebc057e190b50ce150b3dc0103612ea15a8d1b6258",
           "windowsCheckout": {
-            "size": 8596,
-            "sha256": "64d3673ed93b7150b5ed4d2f538239f8c33d72b382b0622dfb2879cf22bb888b"
+            "size": 8568,
+            "sha256": "d9ab75b5dfc55b4604423da5c51154b230747cd75865ec1ea8a322065832d9a3"
           }
         },
         {
           "path": "scenarios/ascent-a-retake-pre-aim-easy.json",
-          "size": 9611,
-          "sha256": "a6c991a46959340566f596d749fd46b16ea10f9cadb1934eb431251a17188b5b",
+          "size": 9582,
+          "sha256": "fccfd68942c6f2ff65e6382ef0434345cd784550443e4ec195221ad05125c4e0",
           "windowsCheckout": {
-            "size": 10163,
-            "sha256": "baabbeac2580a5ea4631f2b4b41a36f1a7607870f556ffefa57129e40a53c729"
+            "size": 10134,
+            "sha256": "868f5176812b1089492d2009b5a7374b94d1846c0db8b95a1b48391475674661"
           }
         }
       ]
@@ -66,20 +66,20 @@
       "spawns": [
         {
           "path": "scenarios/split-a-main-attack-pre-aim-easy.json",
-          "size": 8949,
-          "sha256": "8b231c9fc4e4e841acd1cd57184f6d270179b8c35d5c44a9a4753f7c59505290",
+          "size": 8629,
+          "sha256": "ad8b9be13e9c8638956409023e7cf8d6ddcc6b14e27f96306cc6d0d0f4cfccae",
           "windowsCheckout": {
-            "size": 9452,
-            "sha256": "0e76ea2860be43e04302e23e333b1d37c45bca4758efa52df93075b06aade09a"
+            "size": 9116,
+            "sha256": "da25ac480228ae9341550b3b752a7c8e6c079ed0567548939910f5cc84c51f4c"
           }
         },
         {
           "path": "scenarios/split-a-retake-from-ct-easy.json",
-          "size": 9361,
-          "sha256": "e6fe20bded67f0935dc8592fdb39b24a135b2f01c838599ebd6c31813ec13674",
+          "size": 9330,
+          "sha256": "57893ab16296562886620edf22dda31d91eac3f937cea6406663aa8e437a49b5",
           "windowsCheckout": {
-            "size": 9884,
-            "sha256": "c22377132a114eff5f7c7c68b3d648a83219ed068f69b08881fececea323b933"
+            "size": 9853,
+            "sha256": "274d1eb966877539b7452c61d72306b7047b345dc5aafc58f944c01f61b49403"
           }
         }
       ]
@@ -100,20 +100,20 @@
       "spawns": [
         {
           "path": "scenarios/bind-a-attack-through-a-short-easy.json",
-          "size": 10703,
-          "sha256": "8307f0cb0e479fdc8f8839d4adcdbed0ae3fdc098231f9f88363d84ae4317338",
+          "size": 10672,
+          "sha256": "3be9344d9e33f503ed8bba062bb2b6f135b55af3dfde1da671733c753852ac17",
           "windowsCheckout": {
-            "size": 11292,
-            "sha256": "d6e706b25d42fd5b58a89746610be405541a3b9d02ba3aad6909087179caae80"
+            "size": 11261,
+            "sha256": "27ba6c68d89b72e7daeda6042cb70f24e4065ae2186e246eeaebd56b26bbe03b"
           }
         },
         {
           "path": "scenarios/bind-a-attack-through-showers-easy.json",
-          "size": 11465,
-          "sha256": "03a0da9051d34dc9bfaec1686167d90af869dac86813da942acdb3eed9109bf1",
+          "size": 12012,
+          "sha256": "1d359972e34b73f71f89c013885f5abc3d5e42570ffefc3d69fb713c63518fef",
           "windowsCheckout": {
-            "size": 12101,
-            "sha256": "7232418ec846cc97a526ec276a6459fb1cd452690a189c9f9aa850f5fff0ff93"
+            "size": 12680,
+            "sha256": "381c37702bf8c7ee631fcd1a05803deec7632bc8ef07455bd8009cfd0924a871"
           }
         }
       ]
@@ -144,20 +144,20 @@
       "spawns": [
         {
           "path": "scenarios/abyss-a-main-pre-aim-easy.json",
-          "size": 11315,
-          "sha256": "3fa746a1932cdb79b996f7a0cd88ce0069e0c85649c403fcdf96abc34f9d15ea",
+          "size": 11284,
+          "sha256": "1c21e8d99703ebec20f65c755c5029c61936524e24e147d83d1b19038cab5880",
           "windowsCheckout": {
-            "size": 11953,
-            "sha256": "7e79037c15190cd4a03995bbbcc20b0697ed876af14d8061a458640652099a88"
+            "size": 11922,
+            "sha256": "44f359492ddb9391505e12e901ca4f99e31afb9618cad0b74d58899bcd054e3b"
           }
         },
         {
           "path": "scenarios/abyss-b-main-cliff-route-pre-aim-hard.json",
-          "size": 10708,
-          "sha256": "8035e01f8110069969f08fce46177f9da86b88451bc2d462da669f8679bb26d2",
+          "size": 10677,
+          "sha256": "056d9a15c6e9bf42a6801a2e19ced3c4ac0e51544b57131b9ecc112d4f6846c7",
           "windowsCheckout": {
-            "size": 11310,
-            "sha256": "97258325addb2ae7b0ae7fcb7c5d4b928e8fb5ef73aab7b01abde8d9e57ed3ed"
+            "size": 11279,
+            "sha256": "5ad247c93382c6847f4e3ad08828aa274920618ca7943a01afdd6a6ef3b68a6b"
           }
         }
       ]
@@ -197,11 +197,11 @@
         },
         {
           "path": "scenarios/lotus-a-main-attack-easy.json",
-          "size": 11753,
-          "sha256": "7b4415b34e9709da341dcad4bb048260f48590a3bd7aeffafdda2de680e06c43",
+          "size": 11722,
+          "sha256": "1cacbb5306ae26079997dc6dae75aaa2dc23cb63c959dc7976dfb648eebc0398",
           "windowsCheckout": {
-            "size": 12416,
-            "sha256": "66b50d56dc9645658f26fe7c3ea33faf551da71eab18830ed4e3a094c8a0ec9a"
+            "size": 12385,
+            "sha256": "3b67295b1c088ef244869c99be4e172ef017afa7dbda893415da211624290c09"
           }
         }
       ]
@@ -261,20 +261,20 @@
       "spawns": [
         {
           "path": "scenarios/creator-pearl-drill-a.json",
-          "size": 32639,
-          "sha256": "3f1182b95f6176de0219a3745399b244238719145f913ba71c479f89ba7796bb",
+          "size": 24782,
+          "sha256": "df0271c7599980b188377e79618864eaf751b54185f8c224e9e0ad0bb5079b8b",
           "windowsCheckout": {
-            "size": 34550,
-            "sha256": "1d2b6a43b16eb320a532494ef49e333dea2b210cfc79616006f9bba2b864d3ca"
+            "size": 26261,
+            "sha256": "a10c36b4375b39f2f9222f491d050b225e0bb7f725715a185ec064607344436c"
           }
         },
         {
           "path": "scenarios/creator-pearl-drill-b.json",
-          "size": 23556,
-          "sha256": "901e9ac31e3d94631c35860e467b23445607fe04cca424723daaad370a44249a",
+          "size": 23561,
+          "sha256": "ec62ded95f39b15648ef509988ac9bf5a9d16fc9b59d90f94e4c35da64bcf579",
           "windowsCheckout": {
-            "size": 24962,
-            "sha256": "84dfbc0bd4ee017052dfd4ce62ba02b40aea96196f34fd56e5263c58db7e753f"
+            "size": 24967,
+            "sha256": "baa3cf4d7ca5675d6154aa4183ba2a8888b3d5a9aebe218bd2c1594b305e0ee5"
           }
         }
       ]
@@ -305,20 +305,20 @@
       "spawns": [
         {
           "path": "scenarios/summit-a-main-attack-pre-aim-easy.json",
-          "size": 11998,
-          "sha256": "f75f7ca482d13c9d3d39bf7b13ef4a9f39694f3650fa45dddf40813c6c76ac08",
+          "size": 11967,
+          "sha256": "f655e8900920ac82e4396d0dfb3829eea39e0cf1fc77d71d566e006f5aabf861",
           "windowsCheckout": {
-            "size": 12673,
-            "sha256": "71723e5209ec98d8a2ca4d2ec2dba582ef87955b15d754dd10ce1ba855b94212"
+            "size": 12642,
+            "sha256": "f9e3d48b4d44098846c5bce2de59111d4acfe08f83e3957c76e68585933d0b79"
           }
         },
         {
           "path": "scenarios/summit-b-main-attack-bots-shoot-hard.json",
-          "size": 12090,
-          "sha256": "e8c9e0cb2ab1e36f9e661a7f5c32566ab98532a22c0f415cce37c91400d113a9",
+          "size": 12071,
+          "sha256": "922aa7456e443bc660d3e12bb056f7968c982f8b20ae0a6251735ecbaaa93093",
           "windowsCheckout": {
-            "size": 12770,
-            "sha256": "121aa8f53613e3b26a893310abbf46fa86624e1db1fa2b44de36e865e7317a9b"
+            "size": 12751,
+            "sha256": "5b9e697f42a8f4e7fb7d1cf3765692c59e0d6aaa3f65eca6ae0266bb2e1ab205"
           }
         }
       ]
@@ -378,20 +378,20 @@
       "spawns": [
         {
           "path": "scenarios/corrode-a-main-attack-pre-aim-easy.json",
-          "size": 11407,
-          "sha256": "b3f6e13db96edab9897ee7c226ea656621a512c2b8aaf02be47d4a1f4374c21e",
+          "size": 11376,
+          "sha256": "9e3b0bcd0432a8d7d6b8087f2d9e08010007d6624b65aeb042bc4ec03d81dd32",
           "windowsCheckout": {
-            "size": 12040,
-            "sha256": "57818b2b72f59014388fffc590df25b3751bb716e1b906d7ac3b591fecf7af7a"
+            "size": 12009,
+            "sha256": "a6fdfbe1ceff16725be3c2dbb5d748424874edaa7b5b36bf7cffdc7929f982d5"
           }
         },
         {
           "path": "scenarios/corrode-a-split-through-mid-pre-aim-easy.json",
-          "size": 13336,
-          "sha256": "74d9af0a39af313775f35997e6051eaaf07c4e88d135580704ff36ebb5b8d6d3",
+          "size": 13889,
+          "sha256": "947eb98c6dd13d492dcfacd96b5877c0fb69d9174f5e38be131833132730b489",
           "windowsCheckout": {
-            "size": 14090,
-            "sha256": "5c06378c3efe2726b89303de4ec63d1dbfe840f1b9a4d1e0f05f4e6e464577fa"
+            "size": 14675,
+            "sha256": "1fe69e5cab8fd3e98e26f5a61299cb22c4dcf3610950962ed0b1b9ca2da3c252"
           }
         }
       ]
