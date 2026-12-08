@@ -132,7 +132,9 @@ enum class ImpactRoute {
         }
         return ImpactRoute::native_burst;
     }
-    if (effect == HeadshotEffect::blood && human) {
+    // Body and leg hits on a person always bleed, as in VALORANT; the setting only
+    // picks the headshot effect.
+    if (human) {
         if (zone == av::sim::HitZone::legs) {
             if (blood_leg_ready) {
                 return ImpactRoute::blood_leg;

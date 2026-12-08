@@ -26,12 +26,14 @@ const fs::path source = AV_TEST_SOURCE_ROOT;
 
 }
 
-TEST_CASE("Blood impact routing follows setting, zone and target")
+TEST_CASE("Blood impact routing follows setting for heads and bleeds on human body hits")
 {
     for (const bool human : {false, true}) {
         CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::head, human) == ImpactRoute::headshot_flipbook);
-        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::body, human) == ImpactRoute::native_burst);
-        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::legs, human) == ImpactRoute::native_burst);
+        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::body, human) ==
+              (human ? ImpactRoute::blood_body : ImpactRoute::native_burst));
+        CHECK(route_impact_effect(HeadshotEffect::flash, HitZone::legs, human) ==
+              (human ? ImpactRoute::blood_leg : ImpactRoute::native_burst));
         CHECK(route_impact_effect(HeadshotEffect::blood, HitZone::head, human) == ImpactRoute::blood_headshot);
         CHECK(route_impact_effect(HeadshotEffect::blood, HitZone::body, human) ==
               (human ? ImpactRoute::blood_body : ImpactRoute::native_burst));
