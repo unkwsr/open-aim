@@ -148,6 +148,29 @@ struct IngameHudData {
     int magazine{};
     int reserve{};
     bool is_melee{};
+    // hud-parity-v1 (web AmmoReadout / VitalsReadout).
+    int magazine_size{};          // 0 = unknown; low-ammo colour then falls back to <= 5.
+    float reload_progress{-1.f};  // 0..1 while reloading, < 0 otherwise.
+    std::optional<float> damage_arc_yaw; // Radians, 0 = ahead, + = right; frozen at the hit.
+    float damage_arc_opacity{};
+
+    // web-hud-v1: the web round's HUD (team/web-hud-css.txt). Filled in frame_loop.cpp.
+    struct WebMinimap {
+        int size{190};       // al-display-settings-v1 minimapSize (140..320 CSS px)
+        double zoom{1.5};    // minimapZoom (1..5)
+        bool rotates{false}; // minimapRotates
+        bool centered{true}; // minimapCentered
+    };
+    struct WebChips {        // HudScoreboard: Score / Time / Hit rate, or tracking chips.
+        bool tracking{};
+        long long score{};
+        std::uint64_t hits{}, shots{};
+        int coverage{}, smoothness{};
+    };
+    WebMinimap web_minimap;
+    std::optional<WebChips> web_chips; // Drills only.
+    bool threat{true};   // Web shows health/armour only when a bot can shoot (Bs).
+    bool hit_flash{};    // HP turns red for 0.18 s after a hit (is-hit).
 
     double timer_seconds{};
     std::optional<av::sim::DrillWaves> waves;
@@ -203,6 +226,13 @@ private:
                      float angle_rad = 0.f, bool flip_x = false);
     void draw_minimap(ID3D11DeviceContext*, unsigned width, unsigned height,
                       const IngameHudData&, float scale);
+    // web-hud-v1: the web round's HUD layout (default). AIMVAL_HUD_STYLE=valorant keeps the old one.
+    void draw_web(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width, unsigned height,
+                  const IngameHudData&);
+    void draw_web_minimap_image(ID3D11DeviceContext*, unsigned width, unsigned height,
+                                const IngameHudData&, float left, float top, float size);
+
+    ImFont* font_web_{};
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     std::filesystem::path root_;

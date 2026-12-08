@@ -100,6 +100,9 @@ public:
 private:
     ImGuiContext* context_{};
     ImFont* fps_font_{};
+    // web-hud-v1: web compact frame meter (.aim-frame-meter.is-compact) uses Segoe UI 400/600.
+    ImFont* web_label_font_{};
+    ImFont* web_value_font_{};
     FpsCounter fps_;
     std::vector<float> history_;
     unsigned next_{};

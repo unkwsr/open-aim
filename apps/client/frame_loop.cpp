@@ -1068,6 +1068,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
     double last_death_age{};
     std::uint64_t last_death_frame_ns{};
     std::uint64_t death_born{};
+    // hud-parity-v1: web VitalsReadout damage arc, frozen at the hit, fades over 1.2 s.
+    std::uint64_t damage_arc_hits{};
+    std::optional<float> damage_arc_yaw;
+    double damage_arc_at{};
+    // web-hud-v1: the player's minimap settings from the host's al-display-settings-v1.
+    IngameHudData::WebMinimap host_minimap;
     bool join_pending = options.join_code || options.duel_preview || solo;
     // Map, viewmodel and collision loads take seconds. On the window thread they stop message
     // dispatch, so Windows marks the window "Not responding" after 5 s and tabbing out or
@@ -1180,8 +1186,26 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // host's values, so nothing carries over from an earlier round.
                 auto player = host_base_settings;
                 auto prefs = host_base_prefs;
+                host_minimap = {};
                 if (message->contains("storage")) {
                     host_settings_report = apply_host_storage(message->at("storage"), player, prefs);
+                    // web-hud-v1: minimap size/zoom/rotate/centre (web ranges: 140..320, 1..5).
+                    const auto& storage = message->at("storage");
+                    if (storage.is_object() && storage.contains("al-display-settings-v1") &&
+                        storage["al-display-settings-v1"].is_string()) {
+                        const auto d = nlohmann::json::parse(
+                            storage["al-display-settings-v1"].get<std::string>(), nullptr, false);
+                        if (d.is_object()) {
+                            if (d.contains("minimapSize") && d["minimapSize"].is_number())
+                                host_minimap.size = std::clamp(d["minimapSize"].get<int>(), 140, 320);
+                            if (d.contains("minimapZoom") && d["minimapZoom"].is_number())
+                                host_minimap.zoom = std::clamp(d["minimapZoom"].get<double>(), 1.0, 5.0);
+                            if (d.contains("minimapRotates") && d["minimapRotates"].is_boolean())
+                                host_minimap.rotates = d["minimapRotates"].get<bool>();
+                            if (d.contains("minimapCentered") && d["minimapCentered"].is_boolean())
+                                host_minimap.centered = d["minimapCentered"].get<bool>();
+                        }
+                    }
                 } else {
                     host_settings_report = {};
                 }
@@ -2407,6 +2431,58 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             frame.kills.assign(p.kills.begin(), p.kills.end());
             frame.kill_banner = menus->settings().killBanner;
+            if (drill) {
+                // hud-parity-v1: reload text + bar (web AmmoReadout reloadProgress).
+                const auto& gun = drill->round().weapon_state();
+                const auto& def = drill->weapon();
+                frame.ingame_hud.magazine_size = def.magazineSize;
+                if (gun.reloadEndTick != 0 && def.reloadSeconds > 0) {
+                    const double left = static_cast<double>(gun.reloadEndTick - gun.tick)
+                        * av::sim::tick_seconds;
+                    frame.ingame_hud.reload_progress = static_cast<float>(
+                        std::clamp(1.0 - left / def.reloadSeconds, 0.0, 1.0));
+                }
+                // hud-parity-v1: web damage arc. Direction is fixed at the hit
+                // (web ov(): 0 = ahead, + = right) and fades out over 1.2 s.
+                const auto hits = drill->result().enemyShotsHit;
+                const double now = drill->result().time;
+                if (hits < damage_arc_hits || now < damage_arc_at) {
+                    damage_arc_yaw.reset();
+                }
+                if (hits > damage_arc_hits && p.damage_angle) {
+                    damage_arc_yaw = -*p.damage_angle;
+                    damage_arc_at = now;
+                }
+                damage_arc_hits = hits;
+                constexpr double arc_seconds = 1.2;
+                const double age = now - damage_arc_at;
+                if (damage_arc_yaw && age >= 0 && age < arc_seconds) {
+                    frame.ingame_hud.damage_arc_yaw = damage_arc_yaw;
+                    frame.ingame_hud.damage_arc_opacity = static_cast<float>(1.0 - age / arc_seconds);
+                }
+                frame.damage_angle.reset(); // The HUD draws the web arc instead of the overlay one.
+                frame.ingame_hud.hit_flash = damage_arc_yaw && age >= 0 && age < .18; // web y2
+                // web-hud-v1: HudScoreboard chips (OkAdunfX.js rM()) and the vitals threat flag (Bs).
+                const auto& res = drill->result();
+                const auto& doc = drill->drill_file().doc;
+                const auto& rec = drill->round().record();
+                IngameHudData::WebChips chips;
+                chips.tracking = doc.rules.scoring == "tracking";
+                chips.score = std::llround(res.score);
+                chips.hits = res.hits;
+                chips.shots = res.shots;
+                chips.coverage = rec.frames > 0
+                    ? static_cast<int>(std::lround(double(res.covered) / double(rec.frames) * 100.0)) : 0;
+                const double path = std::max(0.0, rec.path), turn = path + std::max(0.0, rec.jerk);
+                chips.smoothness = static_cast<int>(std::lround(turn > 0 ? path / turn * 100.0 : 100.0));
+                frame.ingame_hud.web_chips = chips;
+                frame.ingame_hud.threat = std::ranges::any_of(doc.actors, [](const auto& actor) {
+                    return std::ranges::any_of(actor.behaviors, [](const auto& b) {
+                        return b.kind == av::sim::BehaviorKind::shooter;
+                    });
+                });
+            }
+            frame.ingame_hud.web_minimap = host_minimap;
         }
         if (presentation && presentation->death_age) {
             const auto age = *presentation->death_age;

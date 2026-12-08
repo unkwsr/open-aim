@@ -31,6 +31,14 @@ Overlay::Overlay(const av::D3D11Renderer& renderer, unsigned history_size)
         if (std::filesystem::exists(font)) {
             fps_font_ = io.Fonts->AddFontFromFileTTF(font.string().c_str(), 32.f);
         }
+        const auto segoe = std::filesystem::path(windows) / "Fonts/segoeui.ttf";
+        const auto segoe_sb = std::filesystem::path(windows) / "Fonts/seguisb.ttf";
+        if (std::filesystem::exists(segoe)) {
+            web_label_font_ = io.Fonts->AddFontFromFileTTF(segoe.string().c_str(), 22.f);
+        }
+        if (std::filesystem::exists(segoe_sb)) {
+            web_value_font_ = io.Fonts->AddFontFromFileTTF(segoe_sb.string().c_str(), 22.f);
+        }
     }
     if (!ImGui_ImplDX11_Init(renderer.device(), renderer.context())) {
         ImGui::DestroyContext();
@@ -111,7 +119,32 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         text(pos, IM_COL32(255, 255, 255, 255), label);
         text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
     };
-    draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
+    const bool network_rows = network.show_rtt || network.show_packet_loss || !network.room_code.empty();
+    if (!network_rows) {
+        // web-hud-v1: app/theme-esports.css .aim-frame-meter.is-compact: left 16, top 6,
+        // padding 2px 7px, bg rgba(0,0,0,.42); "FPS" 11px/1.35 Segoe UI 400 at 62% white,
+        // gap 6px, then the number 11px/1.35 Segoe UI 600 white, min-width 3ch. CSS px.
+        auto* label_font = web_label_font_ ? web_label_font_ : font;
+        auto* value_font = web_value_font_ ? web_value_font_ : font;
+        constexpr float px = 11.f, line = px * 1.35f;
+        const float label_w = label_font->CalcTextSizeA(px, FLT_MAX, 0, "FPS").x + 2 * px * .02f;
+        const float digit_w = value_font->CalcTextSizeA(px, FLT_MAX, 0, "0").x;
+        const float value_w = std::max(3.f * digit_w,
+            value_font->CalcTextSizeA(px, FLT_MAX, 0, fps_text.c_str()).x);
+        const ImVec2 at{16.f, 6.f};
+        const float w = 7.f + label_w + 6.f + value_w + 7.f, h = 2.f + line + 2.f;
+        draw->AddRectFilled(at, {at.x + w, at.y + h}, IM_COL32(0, 0, 0, 107));
+        const float ty = at.y + 2.f + (line - px) * .5f;
+        float x = at.x + 7.f;
+        for (const char ch : std::string_view("FPS")) { // letter-spacing .02em
+            const char one[2]{ch, 0};
+            draw->AddText(label_font, px, {x, ty}, IM_COL32(255, 255, 255, 158), one);
+            x += label_font->CalcTextSizeA(px, FLT_MAX, 0, one).x + px * .02f;
+        }
+        draw->AddText(value_font, px, {at.x + 7.f + label_w + 6.f, ty}, IM_COL32_WHITE, fps_text.c_str());
+    } else {
+        draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
+    }
     if (row.rtt) draw_box(*row.rtt, rtt_w.first, "Network RTT: ", rtt_text);
     if (row.loss) draw_box(*row.loss, loss_w.first, "Packet loss: ", loss_text);
     if (row.room) draw_box(*row.room, room_w.first, "Room: ", network.room_code);

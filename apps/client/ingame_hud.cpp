@@ -200,10 +200,6 @@ constexpr char minimap_shader[] = R"(
     }
     float4 ps(Vertex vertex) : SV_TARGET {
         const float r = length(vertex.local);
-        if (r > 1.0) discard;
-
-        const float edge_aa = smoothstep(1.0, 0.985, r);
-        float4 out_col = float4(0.095, 0.110, 0.105, 0.985);
 
         // Rotate screen offset (sy < 0 is forward) into world XZ then map UV.
         const float cos_y = player_uv.z;
@@ -212,6 +208,17 @@ constexpr char minimap_shader[] = R"(
         const float wz = -vertex.local.x * sin_y + vertex.local.y * cos_y;
         const float2 uv = player_uv.xy + float2(wx * scale_uv.x, wz * scale_uv.y);
         const float4 map_col = map_tex.Sample(map_samp, uv);
+
+        // web-hud-v1 (scale_uv.z = 1): see-through, globalAlpha .9, brightness(1.3);
+        // scale_uv.w > 0 clips to that radius (centred mode), 0 draws the whole square.
+        if (scale_uv.z > 0.5) {
+            if (scale_uv.w > 0.0 && r > scale_uv.w) discard;
+            return float4(saturate(map_col.rgb * 1.3), map_col.a * 0.9);
+        }
+
+        if (r > 1.0) discard;
+        const float edge_aa = smoothstep(1.0, 0.985, r);
+        float4 out_col = float4(0.095, 0.110, 0.105, 0.985);
 
         // Valorant minimap geometry: muted grey walls over a dark green-grey dish.
         const float3 map_rgb = lerp(float3(0.24, 0.26, 0.25), float3(0.63, 0.65, 0.63), map_col.rgb);
@@ -412,6 +419,8 @@ IngameHud::IngameHud(ID3D11Device* device, const std::filesystem::path& root)
             font_big_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 48.f);
             font_med_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 32.f);
             font_small_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 18.f);
+            // web-hud-v1: the web theme sets every HUD font to Bahnschrift (--es-head).
+            font_web_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 64.f);
         }
     }
     ComPtr<ID3D11DeviceContext> ctx;
@@ -518,6 +527,10 @@ void IngameHud::load_sprites()
                 ability_icons_[a][s]);
         }
     }
+    // web-hud-v1: the web's own Jett icons (OkAdunfX.js JettAbilityHud x2/k2, saved as PNG).
+    // Updraft and Blade Storm are SVG line drawings, drawn in draw_web().
+    if (!ability_icons_[0][0].view) (void)load_sprite("local/jett-icons/cloudburst.png", ability_icons_[0][0]);
+    if (!ability_icons_[0][2].view) (void)load_sprite("local/jett-icons/tailwind.png", ability_icons_[0][2]);
 }
 
 void IngameHud::set_map(std::string_view map_id)
@@ -675,6 +688,14 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         return;
     }
     set_map(data.map_id);
+    static const bool valorant_style = [] {
+        const auto* style = std::getenv("AIMVAL_HUD_STYLE");
+        return style && std::string_view(style) == "valorant";
+    }();
+    if (!valorant_style) {
+        draw_web(ctx, target, width, height, data);
+        return;
+    }
     const float scale = static_cast<float>(height) / 1080.f;
 
     // 1. D3D11 pass: minimap dish + player arrow, ability icons, ammo icon.
@@ -1066,12 +1087,32 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                            IM_COL32(246, 248, 250, 245), right_str.c_str());
     }
 
+    // hud-parity-v1: web al-vitals-arc. viewBox 200 with a radius-70 arc spanning
+    // +-25 deg at the top, stroke 5, round caps, #ff4655, rotated by the hit yaw.
+    // Its on-screen size comes from the missing web stylesheet; the radius keeps the
+    // old native 91 px (1080p) until a web screenshot gives the real size.
+    if (!data.dead && data.damage_arc_yaw && data.damage_arc_opacity > 0.f) {
+        const ImVec2 center{static_cast<float>(width) * .5f, static_cast<float>(height) * .5f};
+        const float radius = 91.f * scale;
+        const float stroke = radius * 5.f / 70.f;
+        constexpr float half_arc = 0.4363323f; // asin(29.6 / 70)
+        const float mid = -1.5707963f + *data.damage_arc_yaw;
+        const auto alpha = static_cast<int>(std::clamp(data.damage_arc_opacity, 0.f, 1.f) * 255.f);
+        const ImU32 col = IM_COL32(255, 70, 85, alpha);
+        // Round caps approximated by stretching the arc half a stroke at each end
+        // (overlapping cap circles would show as darker spots while it fades).
+        const float cap = stroke * .5f / radius;
+        dl->PathArcTo(center, radius, mid - half_arc - cap, mid + half_arc + cap, 24);
+        dl->PathStroke(col, 0, stroke);
+    }
+
     if (!data.dead) {
         // Bottom readouts: health right edge, armor shield left, ammo right edge.
         if (data.health) {
             const auto hp_str = std::format("{}", std::max(0, *data.health));
             draw_right_text(dl, f_big, 36.f * scale, {cx - 320.f * scale, readout_y},
-                            *data.health <= 25 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
+                            // Web VitalsReadout g2 = 30.
+                            *data.health <= 30 ? IM_COL32(255, 86, 98, 255) : IM_COL32(246, 248, 250, 250),
                             hp_str.c_str());
         }
         if (data.health || data.armor) {
@@ -1120,14 +1161,30 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                                IM_COL32(220, 226, 232, 210), "--");
         } else {
             const auto mag_str = std::format("{}", std::max(0, data.magazine));
+            // Web AmmoReadout l2: low when the magazine is at or below a quarter.
+            const int low_at = data.magazine_size > 0
+                ? static_cast<int>(std::ceil(data.magazine_size * 0.25)) : 5;
             draw_right_text(dl, f_big, 36.f * scale,
                             {cx + 361.f * scale, readout_y},
-                            data.magazine <= 5 ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
+                            data.magazine <= low_at ? IM_COL32(255, 198, 72, 255) : IM_COL32(246, 248, 250, 250),
                             mag_str.c_str());
             const auto res_str = std::format("{}", std::max(0, data.reserve));
             draw_right_text(dl, f_small, 16.f * scale,
                             {cx + 416.f * scale, readout_y},
                             IM_COL32(220, 226, 234, 220), res_str.c_str());
+            // hud-parity-v1: web "Reloading" label + al-ammo-bar scaled by reload progress.
+            if (data.reload_progress >= 0.f) {
+                draw_right_text(dl, f_small, 13.f * scale,
+                                {cx + 416.f * scale, readout_y - 30.f * scale},
+                                IM_COL32(246, 248, 250, 235), "Reloading");
+                const float bar_l = cx + 300.f * scale, bar_r = cx + 416.f * scale;
+                const float bar_y = readout_y + 22.f * scale, bar_h = 3.f * scale;
+                dl->AddRectFilled({bar_l, bar_y}, {bar_r, bar_y + bar_h}, IM_COL32(236, 240, 244, 60));
+                dl->AddRectFilled({bar_l, bar_y},
+                                  {bar_l + (bar_r - bar_l) * std::clamp(data.reload_progress, 0.f, 1.f),
+                                   bar_y + bar_h},
+                                  IM_COL32(246, 248, 250, 235));
+            }
         }
 
         // Right-edge weapon inventory column text, ornament fallback, keybind and diamond.
@@ -1186,6 +1243,517 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                                     {wcol.icon_right, row.top + row.icon_h + 21.f * scale},
                                     IM_COL32(226, 232, 238, skin_a), skin_upper.c_str());
                 }
+            }
+        }
+    }
+
+    ImGui::Render();
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    ImGui::SetCurrentContext(previous);
+}
+
+// ---------------------------------------------------------------------------------------------
+// web-hud-v1: the web round's HUD, 1:1 from its stylesheet (team/web-hud-css.txt):
+// base/next/css/MomentFinale.*.css + TrainLayer.*.css + app/theme-esports.css, and the
+// minimap/chip code in OkAdunfX.js. CSS px are device px; --u = clamp(.6px, .052vw, 1.5px),
+// --m = 1.29 --u. Every HUD font is Bahnschrift (theme --es-head).
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+struct WebText {
+    ImDrawList* dl;
+    ImFont* font;
+
+    [[nodiscard]] float width(float size, std::string_view s, float spacing = 0.f) const
+    {
+        if (s.empty()) return 0.f;
+        if (spacing == 0.f) {
+            const std::string t(s);
+            return font->CalcTextSizeA(size, FLT_MAX, 0.f, t.c_str()).x;
+        }
+        float w = 0.f;
+        for (const char ch : s) {
+            const char one[2]{ch, 0};
+            w += font->CalcTextSizeA(size, FLT_MAX, 0.f, one).x + spacing;
+        }
+        return w - spacing;
+    }
+    // Top of the text box; CSS weights >= 600 get a faux-bold second pass (the variable
+    // Bahnschrift loads at its regular instance).
+    void draw(float size, ImVec2 at, ImU32 color, std::string_view s, float spacing = 0.f,
+              bool bold = false, int shadow_alpha = 0) const
+    {
+        const float bold_dx = std::max(.5f, size * .02f);
+        const auto run = [&](ImVec2 p, ImU32 c) {
+            if (spacing == 0.f) {
+                const std::string t(s);
+                dl->AddText(font, size, p, c, t.c_str());
+                if (bold) dl->AddText(font, size, {p.x + bold_dx, p.y}, c, t.c_str());
+                return;
+            }
+            float x = p.x;
+            for (const char ch : s) {
+                const char one[2]{ch, 0};
+                dl->AddText(font, size, {x, p.y}, c, one);
+                if (bold) dl->AddText(font, size, {x + bold_dx, p.y}, c, one);
+                x += font->CalcTextSizeA(size, FLT_MAX, 0.f, one).x + spacing;
+            }
+        };
+        if (shadow_alpha > 0) run({at.x, at.y + 1.f}, IM_COL32(0, 0, 0, shadow_alpha));
+        run(at, color);
+    }
+    // Baseline offset from the box top for this size.
+    [[nodiscard]] float ascent(float size) const { return font->Ascent * size / font->FontSize; }
+};
+
+ImU32 web_rgba(int r, int g, int b, float a)
+{
+    return IM_COL32(r, g, b, static_cast<int>(std::clamp(a, 0.f, 1.f) * 255.f + .5f));
+}
+
+ImTextureID tex_id(const Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>& view)
+{
+    return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(view.Get()));
+}
+
+struct WebMapView {
+    bool centered{};
+    float pu{}, pv{}, c{1.f}, s{0.f}, sx{1.f}, sy{1.f};
+};
+
+// Mirrors OkAdunfX.js v(): not centred = the whole map at 80% inside the ring (north up);
+// centred = player in the middle at o0 (1.5) x zoom CSS px per metre, rotating if asked.
+WebMapView web_map_view(const IngameHudData& d, double su, double ou, double sv, double ov,
+                        float radius_px)
+{
+    WebMapView v;
+    v.centered = d.web_minimap.centered;
+    const float yaw = v.centered && d.web_minimap.rotates ? d.player_yaw : 0.f;
+    v.c = std::cos(yaw);
+    v.s = std::sin(yaw);
+    if (v.centered) {
+        v.pu = static_cast<float>(d.player_x * su + ou);
+        v.pv = static_cast<float>(d.player_z * sv + ov);
+        const double px_per_metre = 1.5 * std::clamp(d.web_minimap.zoom, 1.0, 5.0);
+        v.sx = static_cast<float>(radius_px / px_per_metre * su);
+        v.sy = static_cast<float>(radius_px / px_per_metre * sv);
+    } else {
+        v.pu = v.pv = .5f;
+        v.sx = v.sy = .5f / .8f;
+    }
+    return v;
+}
+
+} // namespace
+
+void IngameHud::draw_web_minimap_image(ID3D11DeviceContext* ctx, unsigned width, unsigned height,
+                                       const IngameHudData& data, float left, float top, float size)
+{
+    if (!has_map_ || !map_srv_) return;
+    const float radius = size * .5f;
+    const float cx_px = left + radius, cy_px = top + radius;
+    const float w = static_cast<float>(width), h = static_cast<float>(height);
+    const auto view = web_map_view(data, scale_u_, offset_u_, scale_v_, offset_v_, radius);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (SUCCEEDED(ctx->Map(minimap_cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        MinimapConstants constants{};
+        constants.rect = {cx_px / w * 2.f - 1.f, 1.f - cy_px / h * 2.f, radius * 2.f / w, radius * 2.f / h};
+        constants.player_uv = {view.pu, view.pv, view.c, view.s};
+        constants.scale_uv = {view.sx, view.sy, 1.f,
+                              view.centered ? std::max(0.f, radius - 2.f) / radius : 0.f};
+        std::memcpy(mapped.pData, &constants, sizeof(constants));
+        ctx->Unmap(minimap_cb_.Get(), 0);
+    }
+    ctx->IASetInputLayout(nullptr);
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ctx->VSSetShader(minimap_vs_.Get(), nullptr, 0);
+    ctx->VSSetConstantBuffers(0, 1, minimap_cb_.GetAddressOf());
+    ctx->PSSetShader(minimap_ps_.Get(), nullptr, 0);
+    ctx->PSSetConstantBuffers(0, 1, minimap_cb_.GetAddressOf());
+    ctx->PSSetShaderResources(0, 1, map_srv_.GetAddressOf());
+    ctx->PSSetSamplers(0, 1, minimap_sampler_.GetAddressOf());
+    ctx->Draw(4, 0);
+}
+
+void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
+                         unsigned width, unsigned height, const IngameHudData& data)
+{
+    const float W = static_cast<float>(width), H = static_cast<float>(height);
+    const float u = std::clamp(W * .00052f, .6f, 1.5f); // --u
+    const float m = 1.29f * u;                          // --m
+    const float cx = W * .5f;
+    const float scale = H / 1080.f; // Only for the native-only extras (shot graph, aids, waves).
+
+    // 1. D3D pass: the minimap picture.
+    ctx->OMSetRenderTargets(1, &target, nullptr);
+    const D3D11_VIEWPORT vp{0.f, 0.f, W, H, 0.f, 1.f};
+    ctx->RSSetViewports(1, &vp);
+    ctx->RSSetState(raster_.Get());
+    const float blend_factor[4]{};
+    ctx->OMSetBlendState(blend_.Get(), blend_factor, 0xFFFFFFFFu);
+    // .al-minimap: top 30px, left 16px (theme), size = minimapSize CSS px.
+    const float mm_size = static_cast<float>(std::clamp(data.web_minimap.size, 140, 320));
+    const float mm_left = 16.f, mm_top = 30.f;
+    draw_web_minimap_image(ctx, width, height, data, mm_left, mm_top, mm_size);
+
+    // 2. ImGui pass.
+    auto* previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(imgui_);
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(W, H);
+    io.DeltaTime = 1.f / 60.f;
+    ImGui_ImplDX11_NewFrame();
+    ImGui::NewFrame();
+    auto* dl = ImGui::GetForegroundDrawList();
+    auto* f_small = font_small_ ? font_small_ : ImGui::GetFont();
+    auto* f_med = font_med_ ? font_med_ : ImGui::GetFont();
+    const WebText text{dl, font_web_ ? font_web_ : (font_big_ ? font_big_ : ImGui::GetFont())};
+
+    draw_shot_error(*dl, f_small, data, W, scale);
+    draw_angle_aids(*dl, data, {cx, H * .5f}, scale);
+
+    // --- Minimap ring, player face, bot dots (OkAdunfX.js v(), p(), aim-minimap-ring).
+    {
+        const float radius = mm_size * .5f;
+        const ImVec2 mc{mm_left + radius, mm_top + radius};
+        dl->AddCircle(mc, std::max(0.f, radius - 1.5f), web_rgba(255, 255, 255, .38f), 96, 1.f);
+        if (has_map_) {
+            const auto view = web_map_view(data, scale_u_, offset_u_, scale_v_, offset_v_, radius);
+            const auto to_screen = [&](float x, float z) {
+                const float uu = static_cast<float>(x * scale_u_ + offset_u_);
+                const float vv = static_cast<float>(z * scale_v_ + offset_v_);
+                const float wx = (uu - view.pu) / view.sx, wz = (vv - view.pv) / view.sy;
+                const float lx = wx * view.c - wz * view.s, ly = wx * view.s + wz * view.c;
+                return ImVec2{mc.x + lx * radius, mc.y + ly * radius};
+            };
+            const float clamp_r = (radius - 2.f) * .92f;
+            const auto clamp_dot = [&](ImVec2 p, bool& clamped) {
+                clamped = false;
+                if (!view.centered) return p;
+                const float dx = p.x - mc.x, dy = p.y - mc.y, len = std::hypot(dx, dy);
+                if (len > clamp_r && len > 1e-4f) {
+                    clamped = true;
+                    return ImVec2{mc.x + dx / len * clamp_r, mc.y + dy / len * clamp_r};
+                }
+                return p;
+            };
+            // Player: dark disc + agent face, 1.3px ring #d9f8f4, #85eee8 facing tick.
+            const ImVec2 me = to_screen(data.player_x, data.player_z);
+            const ImVec2 ahead = to_screen(data.player_x - std::sin(data.player_yaw) * 5.f,
+                                           data.player_z - std::cos(data.player_yaw) * 5.f);
+            const float facing = std::atan2(ahead.x - me.x, -(ahead.y - me.y));
+            constexpr float face_r = 8.1f; // max(6, min(9, 9 * .9))
+            const float fc = std::cos(facing), fs = std::sin(facing);
+            const auto rot = [&](float x, float y) { return ImVec2{me.x + x * fc - y * fs, me.y + x * fs + y * fc}; };
+            dl->AddTriangleFilled(rot(0.f, -face_r - 5.f), rot(3.3f, -face_r - 1.f), rot(-3.3f, -face_r - 1.f),
+                                  IM_COL32(0x85, 0xee, 0xe8, 255));
+            dl->AddCircleFilled(me, face_r, IM_COL32(0x17, 0x32, 0x3a, 255), 24);
+            const auto kind = portrait_for_agent(data.agent == av::sim::AgentId::none
+                                                     ? av::sim::AgentId::jett : data.agent);
+            const auto& face = portraits_[static_cast<std::size_t>(std::max(1, static_cast<int>(kind)) - 1)];
+            if (face.view) {
+                dl->AddImageRounded(tex_id(face.view), {me.x - face_r, me.y - face_r},
+                                    {me.x + face_r, me.y + face_r}, {0, 0}, {1, 1},
+                                    IM_COL32_WHITE, face_r);
+            }
+            dl->AddCircle(me, face_r, IM_COL32(0xd9, 0xf8, 0xf4, 255), 24, 1.3f);
+
+            for (const auto& p : data.pulses) {
+                bool clamped = false;
+                const ImVec2 pt = clamp_dot(to_screen(p.x, p.z), clamped);
+                const float phase = std::fmod(std::max(0.f, p.age_seconds), 1.0f);
+                const auto alpha = static_cast<int>(std::clamp((1.f - phase) * 200.f, 0.f, 255.f));
+                const ImU32 col = p.enemy ? IM_COL32(255, 70, 85, alpha) : IM_COL32(86, 232, 184, alpha);
+                dl->AddCircle(pt, 4.f + 12.f * phase, col, 24, 1.6f);
+            }
+            for (const auto& mk : data.markers) {
+                bool clamped = false;
+                const ImVec2 pt = clamp_dot(to_screen(mk.x, mk.z), clamped);
+                const bool numbered = mk.order > 0;
+                // port: app/site/next/js/OkAdunfX.js:950 (f() circular minimap bot order dots) @91eb5be
+                const float r_dot = numbered ? (clamped ? 5.8f : 6.8f) : (clamped ? 3.8f : 4.5f);
+                const ImU32 col = mk.enemy ? IM_COL32(255, 70, 85, 240) : IM_COL32(86, 232, 184, 240);
+                dl->AddCircleFilled(pt, r_dot + 1.2f, IM_COL32(10, 12, 16, 200), 16);
+                dl->AddCircleFilled(pt, r_dot, col, 16);
+                if (numbered) {
+                    const auto label = std::format("{}", mk.order);
+                    draw_centered_text(dl, f_small, 9.5f, pt, IM_COL32(255, 255, 255, 255), label.c_str());
+                }
+            }
+        }
+    }
+
+    // --- Top chips (.al-hud-top / .al-hud-chip + theme): Score | Time | Hit rate.
+    if (data.web_chips) {
+        const auto& ch = *data.web_chips;
+        const int secs = std::max(0, static_cast<int>(std::ceil(data.timer_seconds - 1e-6)));
+        const std::string time = std::format("{}:{:02d}", secs / 60, secs % 60);
+        std::array<std::pair<std::string, std::string>, 3> chips;
+        if (ch.tracking) {
+            chips = {{{"COVERAGE", std::format("{}%", ch.coverage)}, {"TIME", time},
+                      {"SMOOTHNESS", std::format("{}%", ch.smoothness)}}};
+        } else {
+            chips = {{{"SCORE", std::format("{}", ch.score)}, {"TIME", time},
+                      {"HIT RATE", ch.shots > 0
+                           ? std::format("{}%", static_cast<int>(std::lround(100.0 * double(ch.hits) / double(ch.shots))))
+                           : std::string("\xe2\x80\x94")}}};
+        }
+        constexpr float label_px = 10.f;          // readability "enhanced" (default) = 10px
+        constexpr float label_lh = label_px * 1.2f;
+        constexpr float value_px = 26.f * 1.15f;  // 26px x theme 1.15em
+        const float label_sp = label_px * .06f;
+        std::array<float, 3> widths{};
+        float total = 0.f;
+        for (std::size_t i = 0; i < chips.size(); ++i) {
+            const float content = std::max(text.width(label_px, chips[i].first, label_sp),
+                                           text.width(value_px, chips[i].second));
+            widths[i] = std::max(112.f, content + 28.f);
+            total += widths[i] + (i ? 2.f : 0.f);
+        }
+        const float top = 24.f;
+        const float chip_h = 3.f + 9.f + label_lh + 3.f + value_px * 1.05f + 10.f;
+        float x = cx - total * .5f;
+        for (std::size_t i = 0; i < chips.size(); ++i) {
+            dl->AddRectFilled({x, top}, {x + widths[i], top + chip_h}, web_rgba(9, 11, 15, .82f));
+            dl->AddRectFilled({x, top}, {x + widths[i], top + 3.f}, IM_COL32(0xff, 0x46, 0x55, 255));
+            text.draw(label_px, {x + 14.f, top + 3.f + 9.f}, IM_COL32(0x9a, 0xa1, 0xae, 255),
+                      chips[i].first, label_sp);
+            text.draw(value_px, {x + 14.f, top + 3.f + 9.f + label_lh + 3.f + value_px * .025f},
+                      IM_COL32_WHITE, chips[i].second, 0.f, true);
+            x += widths[i] + 2.f;
+        }
+    }
+
+    // --- Waves panel (native wave-hud port, unchanged).
+    if (data.waves) {
+        const auto wt = wave_hud_text(*data.waves);
+        const bool done = data.waves->phase == av::sim::DrillWaves::Phase::done;
+        const bool gap = data.waves->phase == av::sim::DrillWaves::Phase::gap;
+        const float top = 100.f * scale, half = 70.f * scale;
+        dl->AddRectFilled({cx - half, top}, {cx + half, top + 65.f * scale}, IM_COL32(9, 11, 15, 209));
+        dl->AddRectFilled({cx - half, top}, {cx + half, top + 3.f * scale},
+            done ? IM_COL32(93, 252, 176, 255) : gap ? IM_COL32(255, 255, 255, 128) : IM_COL32(255, 70, 85, 255));
+        draw_centered_text(dl, f_small, 12.f * scale, {cx, top + 17.f * scale},
+                           gap ? IM_COL32(255, 255, 255, 255) : IM_COL32(152, 161, 169, 255), wt.label.c_str());
+        draw_centered_text(dl, f_med, 26.f * scale, {cx, top + 43.f * scale},
+                           done ? IM_COL32(93, 252, 176, 255) : IM_COL32(255, 255, 255, gap ? 179 : 255), wt.value.c_str());
+        if (!wt.sub.empty()) draw_centered_text(dl, f_small, 11.f * scale,
+            {cx, top + 76.f * scale}, IM_COL32(214, 217, 223, 255), wt.sub.c_str());
+    }
+
+    if (!data.dead) {
+        // --- Damage arc (.al-vitals-arc): min(46vmin, 520px) box at screen centre, viewBox 200,
+        // radius-70 arc spanning +-25 deg, stroke 5, #ff4655, rotated by the hit yaw.
+        if (data.damage_arc_yaw && data.damage_arc_opacity > 0.f) {
+            const float box = std::min(.46f * std::min(W, H), 520.f);
+            const float radius = box * .35f, stroke = box * .025f;
+            constexpr float half_arc = 0.4363323f; // asin(29.6 / 70)
+            const float cap = stroke * .5f / radius; // round caps
+            const float mid = -1.5707963f + *data.damage_arc_yaw;
+            dl->PathArcTo({cx, H * .5f}, radius, mid - half_arc - cap, mid + half_arc + cap, 32);
+            dl->PathStroke(web_rgba(0xff, 0x46, 0x55, data.damage_arc_opacity), 0, stroke);
+        }
+
+        const float panel_bottom = H - 16.f * m;
+        const float panel_top = panel_bottom - 70.f * m;
+        const ImU32 rail_col = web_rgba(255, 255, 255, .72f);
+        const auto rail = [&](float left, std::initializer_list<ImVec2> pts) {
+            std::vector<ImVec2> out;
+            for (const auto& p : pts) out.push_back({left + p.x * m, panel_top + p.y * m});
+            dl->AddPolyline(out.data(), static_cast<int>(out.size()), web_rgba(0, 0, 0, .35f), 0, 1.5f * m + 2.f);
+            dl->AddPolyline(out.data(), static_cast<int>(out.size()), rail_col, 0, 1.5f * m);
+        };
+
+        // --- Vitals (.al-vit-panel), shown only when a bot can shoot (web a.value = threat).
+        if (data.threat && data.health) {
+            const float left = cx - 306.f * m;
+            rail(left, {{0, 64}, {136, 64}, {160, 40}, {196, 40}});
+            // Shield (.al-vit-shield): bottom 15, left 4, 30x34, path Qi, stroke 1.6.
+            const int armor_val = std::max(0, data.armor.value_or(0));
+            const bool empty = armor_val == 0;
+            const float sx = left + 4.f * m, sy = panel_bottom - 15.f * m - 34.f * m;
+            const auto P = [&](float x, float y) { return ImVec2{sx + x * m, sy + y * m}; };
+            dl->PathLineTo(P(15, 1.5f));
+            dl->PathLineTo(P(28, 6));
+            dl->PathLineTo(P(28, 16));
+            dl->PathBezierCubicCurveTo(P(28, 23.4f), P(22.6f, 29.2f), P(15, 32.5f));
+            dl->PathBezierCubicCurveTo(P(7.4f, 29.2f), P(2, 23.4f), P(2, 16));
+            dl->PathLineTo(P(2, 6));
+            dl->PathStroke(empty ? web_rgba(255, 255, 255, .32f) : web_rgba(255, 255, 255, .78f),
+                           ImDrawFlags_Closed, 1.6f * m);
+            const auto armor_str = std::format("{}", armor_val);
+            const float armor_px = 14.f * m;
+            const float aw = text.width(armor_px, armor_str);
+            text.draw(armor_px, {sx + 15.f * m - aw * .5f, sy + 17.f * m + 1.5f * m - armor_px * .5f},
+                      empty ? web_rgba(255, 255, 255, .45f) : web_rgba(255, 255, 255, .9f),
+                      armor_str, 0.f, true, 150);
+            // HP (.al-vit-hp): bottom 9, left 44, 46px/600, warn #ff6b77 at <= 30 or just hit.
+            const int hp = std::max(0, *data.health);
+            const float hp_px = 46.f * m;
+            const bool warn = hp <= 30 || data.hit_flash;
+            text.draw(hp_px, {left + 44.f * m, panel_bottom - 9.f * m - hp_px},
+                      warn ? IM_COL32(0xff, 0x6b, 0x77, 255) : IM_COL32(0xf6, 0xf6, 0xf4, 255),
+                      std::format("{}", hp), 0.f, true, 166);
+        }
+
+        // --- Ammo (.al-ammo), hidden for the knife (is-gone).
+        if (!data.is_melee) {
+            const float left = cx + 110.f * m;
+            rail(left, {{0, 40}, {36, 40}, {60, 64}, {196, 64}});
+            const bool reloading = data.reload_progress >= 0.f;
+            const float row_a = reloading ? .45f : 1.f;
+            const int low_at = data.magazine_size > 0
+                ? static_cast<int>(std::ceil(data.magazine_size * .25)) : 0;
+            const bool low = data.magazine_size > 0 && data.magazine <= low_at;
+            const float mag_px = 46.f * m, res_px = 19.f * m;
+            const float row_bottom = panel_bottom - 9.f * m;
+            const float mag_top = row_bottom - mag_px;
+            const float baseline = mag_top + text.ascent(mag_px);
+            const auto mag_str = std::format("{}", std::max(0, data.magazine));
+            float x = left + 68.f * m;
+            text.draw(mag_px, {x, mag_top},
+                      low ? web_rgba(0xff, 0x6b, 0x77, row_a) : web_rgba(0xf6, 0xf6, 0xf4, row_a),
+                      mag_str, 0.f, true, static_cast<int>(166 * row_a));
+            x += text.width(mag_px, mag_str) + 7.f * m;
+            // Three bullet pips, 3x14, pointed tops, lifted 3px off the baseline.
+            const float pip_bottom = baseline - 3.f * m;
+            for (int i = 0; i < 3; ++i) {
+                const float px = x + static_cast<float>(i) * 5.f * m;
+                const float pw = 3.f * m, ph = 14.f * m, top = pip_bottom - ph;
+                const ImVec2 pip[5]{{px + pw * .5f, top}, {px + pw, top + ph * .22f}, {px + pw, pip_bottom},
+                                    {px, pip_bottom}, {px, top + ph * .22f}};
+                dl->AddConvexPolyFilled(pip, 5, web_rgba(255, 255, 255, .78f * row_a));
+            }
+            x += 13.f * m + 7.f * m;
+            text.draw(res_px, {x, baseline - text.ascent(res_px)}, web_rgba(255, 255, 255, .82f * row_a),
+                      std::format("{}", std::max(0, data.reserve)), 0.f, true, static_cast<int>(153 * row_a));
+            if (reloading) {
+                // .al-ammo-reload-txt: bottom 58, left 68, 12px/500, opacity .9.
+                const float t_px = 12.f * m;
+                text.draw(t_px, {left + 68.f * m, panel_bottom - 58.f * m - t_px},
+                          web_rgba(255, 255, 255, .9f), "Reloading", 0.f, false, 178);
+                // .al-ammo-bar: top 63, left 60, 136x2, white with a soft glow, scaleX(progress).
+                const float bl = left + 60.f * m, bt = panel_top + 63.f * m;
+                const float bw = 136.f * m * std::clamp(data.reload_progress, 0.f, 1.f);
+                dl->AddRectFilled({bl - 1.f, bt - 2.f}, {bl + bw + 1.f, bt + 2.f * m + 2.f}, web_rgba(255, 255, 255, .18f));
+                dl->AddRectFilled({bl, bt}, {bl + bw, bt + 2.f * m}, IM_COL32_WHITE);
+            }
+        }
+
+        // --- Weapon slots (.al-slots): right 30, bottom 330, rows 46 tall, gap 6.
+        if (!data.weapons.empty()) {
+            const float right = W - 30.f * m;
+            const float row_h = 46.f * m, row_gap = 6.f * m;
+            const auto n = static_cast<float>(data.weapons.size());
+            float y = H - 330.f * m - (n * row_h + (n - 1.f) * row_gap);
+            const ImU32 teal = IM_COL32(0x4f, 0xd6, 0xc3, 255);
+            // Web order top to bottom: primary, secondary, knife (data is knife first).
+            for (auto it = data.weapons.rbegin(); it != data.weapons.rend(); ++it) {
+                const auto& w = *it;
+                const bool on = w.equipped;
+                const bool knife = w.weapon_id == "melee";
+                const Sprite* icon = nullptr;
+                if (const auto f = weapon_icons_.find(w.weapon_id); f != weapon_icons_.end() && f->second.view) icon = &f->second;
+                else if (w.weapon_id == "headhunter") { if (const auto g = weapon_icons_.find("sheriff"); g != weapon_icons_.end()) icon = &g->second; }
+                else if (w.weapon_id == "tourdeforce") { if (const auto g = weapon_icons_.find("operator"); g != weapon_icons_.end()) icon = &g->second; }
+                const float ih = (knife ? 26.f : 32.f) * m;
+                const float aspect = icon && icon->height ? float(icon->width) / float(icon->height) : 3.66f;
+                const float iw = ih * aspect;
+                const float key_px = 12.f * m;
+                const std::string key = w.keybind.empty() ? std::string("-") : w.keybind;
+                const float kw = std::max(20.f * m, text.width(key_px, key) + 8.f * m);
+                const float row_w = 28.f * m + iw + 12.f * m + kw + 12.f * m + 3.f * m;
+                const float x0 = right - row_w;
+                if (on) {
+                    dl->AddRectFilledMultiColor({x0, y}, {right - 3.f * m, y + row_h},
+                        web_rgba(79, 214, 195, 0.f), web_rgba(79, 214, 195, .22f),
+                        web_rgba(79, 214, 195, .22f), web_rgba(79, 214, 195, 0.f));
+                    dl->AddRectFilled({right - 3.f * m, y}, {right, y + row_h}, teal);
+                }
+                if (icon) {
+                    const ImVec2 a{x0 + 28.f * m, y + (row_h - ih) * .5f};
+                    dl->AddImage(tex_id(icon->view), {a.x, a.y + 1.f}, {a.x + iw, a.y + ih + 1.f}, {0, 0}, {1, 1},
+                                 web_rgba(0, 0, 0, on ? .55f : .25f));
+                    dl->AddImage(tex_id(icon->view), a, {a.x + iw, a.y + ih}, {0, 0}, {1, 1},
+                                 web_rgba(255, 255, 255, on ? 1.f : .38f));
+                }
+                const float kx = x0 + 28.f * m + iw + 12.f * m, ky = y + (row_h - 20.f * m) * .5f;
+                dl->AddRect({kx, ky}, {kx + kw, ky + 20.f * m},
+                            on ? teal : web_rgba(255, 255, 255, .3f), 2.f, 0, 1.f);
+                const float tw = text.width(key_px, key);
+                text.draw(key_px, {kx + (kw - tw) * .5f, ky + (20.f * m - key_px) * .5f},
+                          on ? teal : web_rgba(255, 255, 255, .55f), key, 0.f, true);
+                y += row_h + row_gap;
+            }
+        }
+
+        // --- Ability bar (.al-jett): bottom 22u, slots 64u, gap 16u; icon, pips, key.
+        int agent_idx = -1;
+        if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
+        else if (data.agent == av::sim::AgentId::neon) agent_idx = 1;
+        else if (data.agent == av::sim::AgentId::chamber) agent_idx = 2;
+        if (agent_idx >= 0) {
+            const float slot = 64.f * u, gap = 16.f * u;
+            const float key_px = 15.f * u, key_h = key_px + 6.f * u;
+            const float col_h = slot + 5.f * u + 4.f * u + 5.f * u + key_h;
+            const float top = H - 22.f * u - col_h;
+            const float x0 = cx - (4.f * slot + 3.f * gap) * .5f;
+            for (int i = 0; i < 4; ++i) {
+                const auto& ab = data.abilities[static_cast<std::size_t>(i)];
+                const float x = x0 + static_cast<float>(i) * (slot + gap);
+                const bool lit_slot = ab.active || ab.primed;
+                const bool empty = !ab.available && ab.charges <= 0;
+                if (lit_slot) {
+                    dl->AddRectFilled({x - 6.f * u, top - 6.f * u}, {x + slot + 6.f * u, top + slot + 6.f * u},
+                                      web_rgba(0x8e, 0xbc, 0xde, .18f), 4.f * u);
+                }
+                dl->AddRectFilled({x, top}, {x + slot, top + slot}, web_rgba(12, 18, 24, .58f));
+                const float bw = lit_slot ? 2.f * u : std::max(1.f, u);
+                dl->AddRect({x + bw * .5f, top + bw * .5f}, {x + slot - bw * .5f, top + slot - bw * .5f},
+                            lit_slot ? IM_COL32(0xd6, 0xec, 0xff, 255) : web_rgba(255, 255, 255, .2f), 0.f, 0, bw);
+                const auto& icon = ability_icons_[static_cast<std::size_t>(agent_idx)][static_cast<std::size_t>(i)];
+                const float is = 44.f * u, ix = x + (slot - is) * .5f, iy = top + (slot - is) * .5f;
+                const ImU32 icon_col = web_rgba(255, 255, 255, empty ? .28f : 1.f);
+                if (icon.view) {
+                    dl->AddImage(tex_id(icon.view), {ix, iy}, {ix + is, iy + is}, {0, 0}, {1, 1}, icon_col);
+                } else if (agent_idx == 0 && (i == 1 || i == 3)) {
+                    // local/jett-icons/updraft.svg and bladestorm.svg: viewBox 32, white stroke 2, round.
+                    const float k = is / 32.f, sw = 2.f * k;
+                    const auto P = [&](float px, float py) { return ImVec2{ix + px * k, iy + py * k}; };
+                    const auto line = [&](std::initializer_list<ImVec2> pts, bool closed) {
+                        std::vector<ImVec2> v;
+                        for (const auto& p : pts) v.push_back(P(p.x, p.y));
+                        dl->AddPolyline(v.data(), static_cast<int>(v.size()), icon_col,
+                                        closed ? ImDrawFlags_Closed : 0, sw);
+                        for (const auto& p : v) dl->AddCircleFilled(p, sw * .5f, icon_col, 8); // round joins
+                    };
+                    if (i == 1) { // Updraft: M16 27V8 m-8 8 8-8 8 8 M5 25l5-5m17 5-5-5
+                        line({{16, 27}, {16, 8}}, false);
+                        line({{8, 16}, {16, 8}, {24, 16}}, false);
+                        line({{5, 25}, {10, 20}}, false);
+                        line({{27, 25}, {22, 20}}, false);
+                    } else { // Blade Storm: m16 3 3 13-3 6-3-6Z m-11 7 7 9v7l-5-5Z m22 0-7 9v7l5-5Z M12 29l4-3 4 3
+                        line({{16, 3}, {19, 16}, {16, 22}, {13, 16}}, true);
+                        line({{5, 10}, {12, 19}, {12, 26}, {7, 21}}, true);
+                        line({{27, 10}, {20, 19}, {20, 26}, {25, 21}}, true);
+                        line({{12, 29}, {16, 26}, {20, 29}}, false);
+                    }
+                }
+                // Pips: one bar per charge, white when held (Updraft/Blade Storm pips are 8u wide).
+                const int count = std::clamp(ab.max_charges, 1, 8);
+                const float pw = (agent_idx == 0 && (i == 1 || i == 3) ? 8.f : 12.f) * u, pg = 4.f * u;
+                const float px0 = x + (slot - (count * pw + (count - 1) * pg)) * .5f;
+                const float py = top + slot + 5.f * u;
+                for (int p = 0; p < count; ++p) {
+                    const bool on = p < ab.charges;
+                    dl->AddRectFilled({px0 + p * (pw + pg), py}, {px0 + p * (pw + pg) + pw, py + 4.f * u},
+                                      on ? IM_COL32_WHITE : web_rgba(255, 255, 255, .22f));
+                }
+                // Key (.al-jett-key): padding 3u 7u, 15u/600, bg #0c12189e.
+                const float kw = text.width(key_px, ab.key) + 14.f * u;
+                const float kx = x + (slot - kw) * .5f, ky = py + 4.f * u + 5.f * u;
+                dl->AddRectFilled({kx, ky}, {kx + kw, ky + key_h}, web_rgba(12, 18, 24, .62f));
+                text.draw(key_px, {kx + 7.f * u, ky + 3.f * u}, IM_COL32_WHITE, ab.key, 0.f, true);
             }
         }
     }
