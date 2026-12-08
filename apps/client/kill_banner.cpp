@@ -417,8 +417,11 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             emblem_scale *= std::lerp(badge_bounce_[index], badge_bounce_[index + 1], t);
         }
 
-        const auto base = height_fraction_ * height;
-        const auto bottom = height * (1.f - bottom_fraction_) - slide;
+        // .al-kb (TrainLayer.css): a 150u box with its bottom edge 112u above the window bottom,
+        // centred; u = clamp(.6px, .052vw, 1.5px) as in the web stylesheet.
+        const auto u = std::clamp(static_cast<float>(width) * .00052f, .6f, 1.5f);
+        const auto base = 150.f * u;
+        const auto bottom = static_cast<float>(height) - 112.f * u - slide;
         const auto center_x = width * .5f;
         const auto center_y = bottom - base * .5f;
 

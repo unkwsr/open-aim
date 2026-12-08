@@ -2124,7 +2124,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
         }
         if (host_focus_lost) buy_open = false;
-        if (flow_pause || host_focus_lost || buy_to_pause || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+        // agent-picker-host-v1: N in a host round pauses like Escape with reason "agent"; Electron
+        // then opens its own agent picker (agent-picker.js) over the pause screen.
+        const bool host_agent_pick = host && host_phase == HostPhase::playing && !buy_open &&
+            !awaiting_agent_release && std::ranges::any_of(sample.edges, [](const av::KeyEdge& edge) {
+                return edge.down && edge.key == 'N';
+            });
+        if (host_agent_pick) host_pause_reason = "agent";
+        if (flow_pause || host_focus_lost || buy_to_pause || host_agent_pick || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
             return !awaiting_escape_release && edge.down &&
                 std::ranges::find(exit_keys, edge.key) != exit_keys.end();
         })) {
@@ -2493,6 +2500,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
+            {
+                // .al-arena-tag: "N change agent" (the N picker below, or the host's picker via
+                // agent-picker-host-v1; blocked online and in menu flows) plus the buy menu key when
+                // buy-menu-v1 allows it -- the same test as buy_allowed.
+                std::string tag;
+                if (menus && !online && !options.menu_flow && !options.play_test)
+                    tag = "N change agent";
+                if (menus && drill && !online && !options.play_test && !options.script &&
+                    !drill->result().complete && !drill->result().playerDied &&
+                    menus->selected().buy_menu) {
+                    if (!tag.empty()) tag += " \xc2\xb7 ";
+                    tag += hud_keybind_label(menus->settings().binds, "buyMenu", "B") + " buy menu";
+                }
+                frame.ingame_hud.arena_tag = std::move(tag);
+            }
             if (buy_open && drill) {
                 BuyMenuHud buy;
                 buy.weapon = drill->active_slot() == 2 ? std::string() : drill->active_weapon();

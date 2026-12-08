@@ -549,6 +549,14 @@ void IngameHud::load_sprites()
     // Updraft and Blade Storm are SVG line drawings, drawn in draw_web().
     if (!ability_icons_[0][0].view) (void)load_sprite("local/jett-icons/cloudburst.png", ability_icons_[0][0]);
     if (!ability_icons_[0][2].view) (void)load_sprite("local/jett-icons/tailwind.png", ability_icons_[0][2]);
+    // web-hud-v1: the minimap face (OkAdunfX.js aimFace: jett-head.png for Jett, the loading face
+    // for everyone else) and the Neon / Chamber ability pictures (neon-hud.mjs, chamber-hud.mjs).
+    (void)load_sprite("aim-ui/valorant-minimap/jett-head.png", minimap_faces_[0]);
+    (void)load_sprite("local/loading/faces/neon.png", minimap_faces_[1]);
+    (void)load_sprite("local/loading/faces/chamber.png", minimap_faces_[2]);
+    if (!ability_icons_[1][2].view) (void)load_sprite("local/neon-icons/sprint.png", ability_icons_[1][2]);
+    if (!ability_icons_[2][1].view) (void)load_sprite("local/chamber-icons/headhunter.png", ability_icons_[2][1]);
+    if (!ability_icons_[2][3].view) (void)load_sprite("local/chamber-icons/tourdeforce.png", ability_icons_[2][3]);
 }
 
 void IngameHud::set_map(std::string_view map_id)
@@ -1279,6 +1287,18 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 // ---------------------------------------------------------------------------------------------
 namespace {
 
+// Byte length of the UTF-8 sequence at s[i] (1 for a stray byte), so letter-spaced text
+// steps whole code points instead of drawing each byte as '?'.
+constexpr std::size_t utf8_len(std::string_view s, std::size_t i) noexcept
+{
+    const auto lead = static_cast<unsigned char>(s[i]);
+    const std::size_t n = lead < 0x80 ? 1
+        : (lead >> 5) == 0x6 ? 2
+        : (lead >> 4) == 0xE ? 3
+        : (lead >> 3) == 0x1E ? 4 : 1;
+    return std::min(n, s.size() - i);
+}
+
 struct WebText {
     ImDrawList* dl;
     ImFont* font;
@@ -1291,9 +1311,11 @@ struct WebText {
             return font->CalcTextSizeA(size, FLT_MAX, 0.f, t.c_str()).x;
         }
         float w = 0.f;
-        for (const char ch : s) {
-            const char one[2]{ch, 0};
-            w += font->CalcTextSizeA(size, FLT_MAX, 0.f, one).x + spacing;
+        for (std::size_t i = 0; i < s.size();) {
+            const std::size_t n = utf8_len(s, i);
+            const std::string one(s.substr(i, n));
+            w += font->CalcTextSizeA(size, FLT_MAX, 0.f, one.c_str()).x + spacing;
+            i += n;
         }
         return w - spacing;
     }
@@ -1311,11 +1333,13 @@ struct WebText {
                 return;
             }
             float x = p.x;
-            for (const char ch : s) {
-                const char one[2]{ch, 0};
-                dl->AddText(font, size, {x, p.y}, c, one);
-                if (bold) dl->AddText(font, size, {x + bold_dx, p.y}, c, one);
-                x += font->CalcTextSizeA(size, FLT_MAX, 0.f, one).x + spacing;
+            for (std::size_t i = 0; i < s.size();) {
+                const std::size_t n = utf8_len(s, i);
+                const std::string one(s.substr(i, n));
+                dl->AddText(font, size, {x, p.y}, c, one.c_str());
+                if (bold) dl->AddText(font, size, {x + bold_dx, p.y}, c, one.c_str());
+                x += font->CalcTextSizeA(size, FLT_MAX, 0.f, one.c_str()).x + spacing;
+                i += n;
             }
         };
         if (shadow_alpha > 0) run({at.x, at.y + 1.f}, IM_COL32(0, 0, 0, shadow_alpha));
@@ -1467,11 +1491,17 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
             dl->AddTriangleFilled(rot(0.f, -face_r - 5.f), rot(3.3f, -face_r - 1.f), rot(-3.3f, -face_r - 1.f),
                                   IM_COL32(0x85, 0xee, 0xe8, 255));
             dl->AddCircleFilled(me, face_r, IM_COL32(0x17, 0x32, 0x3a, 255), 24);
+            // OkAdunfX.js aimFace(): jett-head.png for Jett, /local/loading/faces/<agent>.png else.
+            const int face_index = data.agent == av::sim::AgentId::neon ? 1
+                : data.agent == av::sim::AgentId::chamber ? 2 : 0;
+            const Sprite* face = &minimap_faces_[static_cast<std::size_t>(face_index)];
             const auto kind = portrait_for_agent(data.agent == av::sim::AgentId::none
                                                      ? av::sim::AgentId::jett : data.agent);
-            const auto& face = portraits_[static_cast<std::size_t>(std::max(1, static_cast<int>(kind)) - 1)];
-            if (face.view) {
-                dl->AddImageRounded(tex_id(face.view), {me.x - face_r, me.y - face_r},
+            const auto& portrait =
+                portraits_[static_cast<std::size_t>(std::max(1, static_cast<int>(kind)) - 1)];
+            if (!face->view && portrait.view) face = &portrait;
+            if (face->view) {
+                dl->AddImageRounded(tex_id(face->view), {me.x - face_r, me.y - face_r},
                                     {me.x + face_r, me.y + face_r}, {0, 0}, {1, 1},
                                     IM_COL32_WHITE, face_r);
             }
@@ -1500,6 +1530,15 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 }
             }
         }
+    }
+
+    // --- Arena hint (.al-arena-tag after theme-esports.css: fixed left 40px, bottom 76px,
+    // 11px/700, uppercase, .12em, rgba(255,255,255,.6), text-shadow 0 1px 6px #000).
+    if (!data.arena_tag.empty()) {
+        constexpr float tag_px = 11.f;
+        const std::string tag = upper_ascii(data.arena_tag);
+        text.draw(tag_px, {40.f, H - 76.f - tag_px}, web_rgba(255, 255, 255, .6f), tag,
+                  tag_px * .12f, true, 120);
     }
 
     // --- Top chips (.al-hud-top / .al-hud-chip + theme): Score | Time | Hit rate.
@@ -1706,33 +1745,48 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
             }
         }
 
-        // --- Ability bar (.al-jett): bottom 22u, slots 64u, gap 16u; icon, pips, key.
+        // --- Ability bar: bottom 22u, slots 64u, gap 16u, 44u icons (al-jett / .nh / .chh).
+        // The rows differ per agent: Jett C Q E X (OkAdunfX.js JettAbilityHud), Neon one slot
+        // (E, High Gear: neon-hud.mjs), Chamber two (Q Headhunter, X Tour de Force: chamber-hud.mjs).
         int agent_idx = -1;
         if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
         else if (data.agent == av::sim::AgentId::neon) agent_idx = 1;
         else if (data.agent == av::sim::AgentId::chamber) agent_idx = 2;
         if (agent_idx >= 0) {
+            static constexpr std::array<std::array<int, 4>, 3> rows{{
+                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}}};
+            static constexpr std::array<int, 3> row_len{4, 1, 2};
+            const int slots = row_len[static_cast<std::size_t>(agent_idx)];
             const float slot = 64.f * u, gap = 16.f * u;
             const float key_px = 15.f * u, key_h = key_px + 6.f * u;
-            const float col_h = slot + 5.f * u + 4.f * u + 5.f * u + key_h;
+            // .al-jett: pips then key; .chh has no pips (5u gap straight to the key).
+            const float pips_h = agent_idx == 2 ? 5.f * u : 14.f * u;
+            const float col_h = slot + pips_h + key_h;
             const float top = H - 22.f * u - col_h;
-            const float x0 = cx - (4.f * slot + 3.f * gap) * .5f;
-            for (int i = 0; i < 4; ++i) {
+            const float x0 = cx - (static_cast<float>(slots) * slot +
+                                   static_cast<float>(slots - 1) * gap) * .5f;
+            for (int c = 0; c < slots; ++c) {
+                const int i = rows[static_cast<std::size_t>(agent_idx)][static_cast<std::size_t>(c)];
                 const auto& ab = data.abilities[static_cast<std::size_t>(i)];
-                const float x = x0 + static_cast<float>(i) * (slot + gap);
+                const float x = x0 + static_cast<float>(c) * (slot + gap);
                 const bool lit_slot = ab.active || ab.primed;
                 const bool empty = !ab.available && ab.charges <= 0;
+                // .is-active / .is-priming: Jett and Neon #d6ecff, Chamber #ffd98a.
+                const ImU32 lit = agent_idx == 2 ? IM_COL32(0xff, 0xd9, 0x8a, 255)
+                                                 : IM_COL32(0xd6, 0xec, 0xff, 255);
                 if (lit_slot) {
                     dl->AddRectFilled({x - 6.f * u, top - 6.f * u}, {x + slot + 6.f * u, top + slot + 6.f * u},
-                                      web_rgba(0x8e, 0xbc, 0xde, .18f), 4.f * u);
+                                      agent_idx == 2 ? web_rgba(0xe6, 0xb2, 0x5c, .18f)
+                                                     : web_rgba(0x8e, 0xbc, 0xde, .18f), 4.f * u);
                 }
                 dl->AddRectFilled({x, top}, {x + slot, top + slot}, web_rgba(12, 18, 24, .58f));
                 const float bw = lit_slot ? 2.f * u : std::max(1.f, u);
                 dl->AddRect({x + bw * .5f, top + bw * .5f}, {x + slot - bw * .5f, top + slot - bw * .5f},
-                            lit_slot ? IM_COL32(0xd6, 0xec, 0xff, 255) : web_rgba(255, 255, 255, .2f), 0.f, 0, bw);
+                            lit_slot ? lit : web_rgba(255, 255, 255, .2f), 0.f, 0, bw);
                 const auto& icon = ability_icons_[static_cast<std::size_t>(agent_idx)][static_cast<std::size_t>(i)];
                 const float is = 44.f * u, ix = x + (slot - is) * .5f, iy = top + (slot - is) * .5f;
-                const ImU32 icon_col = web_rgba(255, 255, 255, empty ? .28f : 1.f);
+                const ImU32 icon_col = web_rgba(255, 255, 255,
+                                                empty ? .28f : (agent_idx == 2 ? .9f : 1.f));
                 if (icon.view) {
                     dl->AddImage(tex_id(icon.view), {ix, iy}, {ix + is, iy + is}, {0, 0}, {1, 1}, icon_col);
                 } else if (agent_idx == 0 && (i == 1 || i == 3)) {
@@ -1757,22 +1811,43 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                         line({{27, 10}, {20, 19}, {20, 26}, {25, 21}}, true);
                         line({{12, 29}, {16, 26}, {20, 29}}, false);
                     }
+                } else if (agent_idx == 1) {
+                    // neon-hud.mjs PLACEHOLDER (no /local/neon-icons/sprint.png): the same
+                    // white stroke-2 lightning polygon on a 32 viewBox.
+                    const float k = is / 32.f, sw = 2.f * k;
+                    const auto P = [&](float px, float py) { return ImVec2{ix + px * k, iy + py * k}; };
+                    std::vector<ImVec2> bolt{P(18, 3), P(8, 18), P(15, 18), P(13, 29), P(24, 13), P(17, 13)};
+                    dl->AddPolyline(bolt.data(), static_cast<int>(bolt.size()), icon_col,
+                                    ImDrawFlags_Closed, sw);
+                    for (const auto& p : bolt) dl->AddCircleFilled(p, sw * .5f, icon_col, 8);
                 }
-                // Pips: one bar per charge, white when held (Updraft/Blade Storm pips are 8u wide).
-                const int count = std::clamp(ab.max_charges, 1, 8);
-                const float pw = (agent_idx == 0 && (i == 1 || i == 3) ? 8.f : 12.f) * u, pg = 4.f * u;
-                const float px0 = x + (slot - (count * pw + (count - 1) * pg)) * .5f;
-                const float py = top + slot + 5.f * u;
-                for (int p = 0; p < count; ++p) {
-                    const bool on = p < ab.charges;
-                    dl->AddRectFilled({px0 + p * (pw + pg), py}, {px0 + p * (pw + pg) + pw, py + 4.f * u},
-                                      on ? IM_COL32_WHITE : web_rgba(255, 255, 255, .22f));
+                // .al-jett-ring / .nh-ring: 72u box, 3u thick, conic fill of --p turns from the top.
+                if (ab.progress >= 0.f) {
+                    const float rr = slot * .5f + u; // between the 72u box and its 3u inset
+                    const float start = -1.5707963f;
+                    dl->PathArcTo({x + slot * .5f, top + slot * .5f}, rr, start,
+                                  start + std::clamp(ab.progress, 0.f, 1.f) * 6.2831853f, 48);
+                    dl->PathStroke(IM_COL32(0xd6, 0xec, 0xff, 255), 0, 3.f * u);
                 }
-                // Key (.al-jett-key): padding 3u 7u, 15u/600, bg #0c12189e.
+                // Pips: one bar per charge, white when held (Updraft/Blade Storm pips are 8u wide);
+                // Neon's single pip dims while sliding. Chamber has none (.chh).
+                float py = top + slot + 5.f * u;
+                if (agent_idx != 2) {
+                    const int count = std::clamp(ab.max_charges, 1, 8);
+                    const float pw = (agent_idx == 0 && (i == 1 || i == 3) ? 8.f : 12.f) * u, pg = 4.f * u;
+                    const float px0 = x + (slot - (count * pw + (count - 1) * pg)) * .5f;
+                    for (int p = 0; p < count; ++p) {
+                        const bool on = p < ab.charges && !(agent_idx == 1 && ab.primed);
+                        dl->AddRectFilled({px0 + p * (pw + pg), py}, {px0 + p * (pw + pg) + pw, py + 4.f * u},
+                                          on ? IM_COL32_WHITE : web_rgba(255, 255, 255, .22f));
+                    }
+                    py += 4.f * u + 5.f * u;
+                }
+                // Key (.al-jett-key / .nh-key / .chh-key): padding 3u 7u, 15u/600, bg #0c12189e.
                 const float kw = text.width(key_px, ab.key) + 14.f * u;
-                const float kx = x + (slot - kw) * .5f, ky = py + 4.f * u + 5.f * u;
-                dl->AddRectFilled({kx, ky}, {kx + kw, ky + key_h}, web_rgba(12, 18, 24, .62f));
-                text.draw(key_px, {kx + 7.f * u, ky + 3.f * u}, IM_COL32_WHITE, ab.key, 0.f, true);
+                const float kx = x + (slot - kw) * .5f;
+                dl->AddRectFilled({kx, py}, {kx + kw, py + key_h}, web_rgba(12, 18, 24, .62f));
+                text.draw(key_px, {kx + 7.f * u, py + 3.f * u}, IM_COL32_WHITE, ab.key, 0.f, true);
             }
         }
     }

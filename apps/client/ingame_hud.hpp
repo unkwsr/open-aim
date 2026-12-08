@@ -48,6 +48,9 @@ struct AbilitySlotHud {
     bool active{};
     bool primed{};
     std::string key{"C"};
+    // web-hud-v1: ring fill, 0..1 (web .al-jett-ring / .nh-ring --p: the Tailwind / High Gear
+    // equip progress). < 0 draws no ring; nothing fills it yet (see TEAM.md Requests).
+    float progress{-1.f};
 };
 
 enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot };
@@ -218,6 +221,10 @@ struct IngameHudData {
     double last_slot_change_seconds{-10.0};
 
     std::optional<BuyMenuHud> buy_menu; // buy-menu-v1: drawn over everything when set.
+
+    // web-hud-v1: the arena hint under the minimap, ".al-arena-tag" (theme): e.g.
+    // "N change agent · B buy menu". Empty draws nothing.
+    std::string arena_tag;
 };
 
 // In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center
@@ -314,6 +321,8 @@ private:
     Sprite armor_icon_;
     // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot.
     std::array<Sprite, 5> portraits_;
+    // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..2 = faces/<agent>.png.
+    std::array<Sprite, 3> minimap_faces_;
     Sprite weapon_ornament_;
     std::unordered_map<std::string, Sprite> weapon_icons_;
     // charge_segs_[count - 1][idx] for count in 1..4.
