@@ -54,7 +54,7 @@ struct AbilitySlotHud {
     bool progress_warn{}; // ring drawn #ffb35c instead of #d6ecff (Tailwind's last 3 s)
 };
 
-enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot };
+enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze };
 
 struct HudPortrait {
     HudPortraitKind kind{HudPortraitKind::none};
@@ -67,6 +67,9 @@ struct HudPortrait {
     case av::sim::AgentId::jett: return HudPortraitKind::jett;
     case av::sim::AgentId::neon: return HudPortraitKind::neon;
     case av::sim::AgentId::chamber: return HudPortraitKind::chamber;
+    case av::sim::AgentId::reyna: return HudPortraitKind::reyna;
+    case av::sim::AgentId::iso: return HudPortraitKind::iso;
+    case av::sim::AgentId::raze: return HudPortraitKind::raze;
     case av::sim::AgentId::none: return HudPortraitKind::none;
     }
     return HudPortraitKind::none;
@@ -215,6 +218,19 @@ struct IngameHudData {
     av::sim::AgentId agent{av::sim::AgentId::none};
     bool abilities_enabled{};
     std::array<AbilitySlotHud, 4> abilities;
+    // agent-kits-v1: Reyna HUD state (reyna-hud.mjs).
+    int reyna_orbs{};
+    float reyna_soonest_orb{};
+    float reyna_dismiss_seconds{};
+    double reyna_overheal{};
+    // agent-kits-v1: Iso Double Tap HUD state (iso-hud.mjs).
+    float iso_focus_seconds{};
+    float iso_focus_total{12.f};
+    bool iso_shield{};
+    int iso_orbs{};
+    // agent-kits-v1: Raze Blast Pack / Showstopper HUD state.
+    float raze_ult_seconds{};
+    bool raze_satchel_active{};
 
     // Top to bottom: melee, secondary, primary (empty slots omitted).
     std::vector<WeaponSlotHud> weapons;
@@ -320,16 +336,16 @@ private:
     Sprite armor_shield_fill_;
     Sprite healthbar_;
     Sprite armor_icon_;
-    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot.
-    std::array<Sprite, 5> portraits_;
-    // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..2 = faces/<agent>.png.
-    std::array<Sprite, 3> minimap_faces_;
+    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot, 5=reyna, 6=iso, 7=raze.
+    std::array<Sprite, 8> portraits_;
+    // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..5 = faces/<agent>.png.
+    std::array<Sprite, 6> minimap_faces_;
     Sprite weapon_ornament_;
     std::unordered_map<std::string, Sprite> weapon_icons_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
-    // Indexed by [agent: 0=jett, 1=neon, 2=chamber][slot: 0=C, 1=Q, 2=E, 3=X].
-    std::array<std::array<Sprite, 4>, 3> ability_icons_;
+    // Indexed by [agent: 0=jett, 1=neon, 2=chamber, 3=reyna, 4=iso, 5=raze][slot: 0=C, 1=Q, 2=E, 3=X].
+    std::array<std::array<Sprite, 4>, 6> ability_icons_;
 
     std::string loaded_map_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> map_srv_;

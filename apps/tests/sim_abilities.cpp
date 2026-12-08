@@ -509,3 +509,355 @@ TEST_CASE("Duel bot ability buttons expose press edges")
     CHECK(input.glideHeld);
     CHECK_FALSE(input.xPressed);
 }
+
+TEST_CASE("Reyna Devour, Dismiss, overheal and fire gate match reyna-kit.mjs")
+{
+    const auto rules = loaded_rules();
+    CHECK(agent_from_string("reyna") == AgentId::reyna);
+    CHECK(agent_name(AgentId::reyna) == "reyna");
+
+    AbilityState state;
+    state.agent = AgentId::reyna;
+    state.enabled = true;
+    state.reCharges = rules.reyna.devourCharges;
+    double hp = 60.0;
+    std::vector<AbilityEvent> events;
+
+    // Kill spawns a soul orb 1 m above the bot for 3 s (384 ticks).
+    reyna_on_kill(state, rules, 7, {0, 0, -10}, 1, events);
+    REQUIRE(state.reOrbs.size() == 1);
+    CHECK(state.reOrbs[0].position.y == doctest::Approx(1.0));
+    CHECK(state.reOrbs[0].untilTick == 385);
+
+    // Devour consumes charge & orb, heals over 3 s up to 150 HP (50 overheal).
+    events.clear();
+    step_reyna(state, rules, 2, true, false, {0, 1.6, 0}, nullptr, hp, events);
+    CHECK(state.reCharges == 1);
+    CHECK(state.reOrbs.empty());
+    CHECK(state.reHealActive);
+    for (std::int64_t t = 3; t <= 386; ++t) {
+        step_reyna(state, rules, t, false, false, {0, 1.6, 0}, nullptr, hp, events);
+    }
+    CHECK_FALSE(state.reHealActive);
+    CHECK(hp == doctest::Approx(150.0));
+    CHECK(state.reOverheal == doctest::Approx(50.0));
+
+    // Dismiss on second orb: speed 2.0, accel 2.25, protected, early release after 0.5 s (64 ticks).
+    reyna_on_kill(state, rules, 8, {0, 0, -12}, 390, events);
+    step_reyna(state, rules, 391, false, true, {0, 1.6, 0}, nullptr, hp, events);
+    CHECK(reyna_protected(state, 391));
+    CHECK(reyna_hands_busy(state, 391));
+    const auto mod0 = reyna_movement(state, rules, 391);
+    CHECK(mod0.speed == doctest::Approx(2.0));
+    CHECK(mod0.acceleration == doctest::Approx(2.25));
+
+    // Early release at 391 + 64 = 455: enters 0.6 s recovery (77 ticks -> 532), then reequip + 0.20041 s (26 ticks).
+    step_reyna(state, rules, 455, false, true, {0, 1.6, 0}, nullptr, hp, events);
+    CHECK_FALSE(reyna_protected(state, 455));
+    CHECK(reyna_hands_busy(state, 455));
+    for (std::int64_t t = 456; t <= 531; ++t) {
+        step_reyna(state, rules, t, false, false, {0, 1.6, 0}, nullptr, hp, events);
+        CHECK(reyna_fire_blocked(state, rules, t));
+    }
+    step_reyna(state, rules, 532, false, false, {0, 1.6, 0}, nullptr, hp, events);
+    CHECK_FALSE(reyna_hands_busy(state, 532));
+    CHECK(state.reEquipFastAt == 532);
+    CHECK(reyna_fire_blocked(state, rules, 557));
+    CHECK_FALSE(reyna_fire_blocked(state, rules, 558));
+}
+
+TEST_CASE("Iso Double Tap focus, shield absorb, orb spawn and pop match iso-kit.mjs")
+{
+    const auto rules = loaded_rules();
+    CHECK(agent_from_string("iso") == AgentId::iso);
+    CHECK(agent_name(AgentId::iso) == "iso");
+
+    AbilityState state;
+    state.agent = AgentId::iso;
+    state.enabled = true;
+    state.isoCharges = rules.iso.charges;
+    std::vector<AbilityEvent> events;
+
+    // Press E: consumes charge, 1 s cast busy (128 ticks), 12 s Focus (1536 ticks), shield up.
+    step_iso(state, rules, 1, true, 100.0, events);
+    CHECK(state.isoCharges == 0);
+    CHECK(state.isoShield);
+    CHECK(iso_focused(state, 1));
+    CHECK(iso_hands_busy(state, 1));
+    CHECK(iso_hands_busy(state, 128));
+    CHECK_FALSE(iso_hands_busy(state, 129));
+
+    // Shield absorbs one damage instance.
+    CHECK(iso_absorb(state, 150, 40.0));
+    CHECK_FALSE(state.isoShield);
+    CHECK_FALSE(iso_absorb(state, 151, 40.0));
+
+    // Kill during Focus spawns an orb; second kill recharges E.
+    const std::array<IsoKillTarget, 1> kills1{{{10, {0, 0, -10}}}};
+    (void)iso_after_tick(state, rules, 200, {}, kills1, {0, 1.6, 0}, nullptr, nullptr, events);
+    REQUIRE(state.isoOrbs.size() == 1);
+    const auto orbPos = state.isoOrbs[0].position;
+
+    // Shot ray aimed at the orb pops it, refreshes shield & resets Focus to 12 s, and returns isoOrb tag.
+    const Vec3 eye{0, 1.6, 0};
+    const Vec3 dir{orbPos.x - eye.x, orbPos.y - eye.y, orbPos.z - eye.z};
+    const std::array<IsoShotRay, 1> shots{{{eye, dir, false, false, {}}}};
+    const auto orbOnly = iso_after_tick(state, rules, 250, shots, {}, eye, nullptr, nullptr, events);
+    CHECK(orbOnly.size() == 1);
+    CHECK(orbOnly[0] == 0);
+    CHECK(state.isoOrbs.empty());
+    CHECK(state.isoShield);
+    CHECK(state.isoFocusUntil == 250 + 1536);
+
+    // Second kill recharges E.
+    const std::array<IsoKillTarget, 1> kills2{{{11, {2, 0, -10}}}};
+    (void)iso_after_tick(state, rules, 300, {}, kills2, eye, nullptr, nullptr, events);
+    CHECK(state.isoCharges == 1);
+}
+
+TEST_CASE("Raze Blast Pack, Showstopper rocket curve and ult cancel match raze-kit.mjs")
+{
+    const auto rules = loaded_rules();
+    CHECK(agent_from_string("raze") == AgentId::raze);
+    CHECK(agent_name(AgentId::raze) == "raze");
+    CHECK(raze_rocket_speed(rules.raze, 0.0) == doctest::Approx(5.0));
+    CHECK(raze_rocket_speed(rules.raze, 0.9) == doctest::Approx(50.0));
+
+    AbilityState state;
+    state.agent = AgentId::raze;
+    state.enabled = true;
+    state.rzCharges = rules.raze.charges;
+    PlayerState player;
+    player.position = {0, 0, 0};
+    player.view.pitch = -1.0; // Look down so the Blast Pack is below Raze's centre and launches upward.
+    player.grounded = true;
+    std::vector<AbilityEvent> events;
+
+    // Press Q: throws satchel, hands busy for 0.7 s (~90 ticks), can detonate after 0.15 s (~19 ticks).
+    step_raze(state, rules, 1, true, false, false, true, player, {0, 1.5, 0}, nullptr, nullptr, events);
+    REQUIRE(state.rzSat.has_value());
+    CHECK(state.rzCharges == 1);
+    CHECK(raze_hands_busy(state, rules, 1));
+
+    // Step forward 20 ticks, detonate Q -> launches player upward/backward and activates raze_mods.
+    for (std::int64_t t = 2; t <= 20; ++t) {
+        step_raze(state, rules, t, false, false, false, true, player, {0, 1.5, 0}, nullptr, nullptr, events);
+    }
+    step_raze(state, rules, 21, true, false, false, true, player, {0, 1.5, 0}, nullptr, nullptr, events);
+    CHECK_FALSE(state.rzSat.has_value());
+    CHECK_FALSE(player.grounded);
+    CHECK(player.velocity.y > 0.0);
+    CHECK(raze_mods(state, rules, 21).has_value());
+
+    // After unequip + throttle (tick >= 1 + 90 + 19 = 110), equip X (Showstopper), wait 1.4 s (179 ticks), fire rocket.
+    step_raze(state, rules, 115, false, true, false, false, player, {0, 1.5, 0}, nullptr, nullptr, events);
+    CHECK(state.rzEquipAt == 115);
+    CHECK(state.rzUntil == 115 + 1280);
+    for (std::int64_t t = 116; t < 115 + 179; ++t) {
+        step_raze(state, rules, t, false, false, false, false, player, {0, 1.5, 0}, nullptr, nullptr, events);
+    }
+    step_raze(state, rules, 115 + 179, false, false, true, false, player, {0, 1.5, 0}, nullptr, nullptr, events);
+    REQUIRE(state.rzRocket.has_value());
+    CHECK(state.rzUntil == -1);
+    CHECK(state.rzFireAt == 115 + 179);
+}
+
+TEST_CASE("DrillRound Reyna kill spawns orb, Dismiss blocks fire and queues weapon switch")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+    SceneActor bot;
+    bot.id = "bot";
+    bot.body.shape = BodyShape::sphere;
+    bot.body.headSize = 1.0;
+    bot.health = 40;
+    file.doc.actors.push_back(bot);
+    SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "bot";
+    spawner.kind = SpawnerKind::fixed;
+    spawner.maxAlive = 1;
+    spawner.position = {0, 1.5, -10};
+    file.doc.spawners.push_back(spawner);
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::reyna});
+    REQUIRE(round.ability_state().enabled);
+
+    // Step until the bot spawns, then fire until it is killed.
+    for (int i = 0; i < 10 && round.bots().empty(); ++i) {
+        round.step(DrillInput{});
+    }
+    REQUIRE(round.bots().size() == 1);
+    const Vec3 d = round.bots()[0].position - round.pose().eye;
+    DrillInput fire;
+    fire.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+    for (int i = 0; i < 64 && round.result().kills == 0; ++i) {
+        fire.fire = (i % 2) == 0;
+        round.step(fire);
+    }
+    CHECK(round.result().shots > 0);
+    CHECK(round.result().hits > 0);
+    REQUIRE(round.result().kills == 1);
+    REQUIRE(round.abilities().reynaOrbCount == 1);
+
+    // Press E (Dismiss), then queue a switch to classic while hands are busy.
+    DrillInput dismiss;
+    dismiss.ability3 = true;
+    round.step(dismiss);
+    CHECK(round.abilities().reynaDismissing);
+    CHECK(round.abilities().fireBlocked);
+    round.equip("classic", equip_weapon(resources.weapons.weapon("classic")), 0.75);
+    CHECK(round.weapon().id == "vandal"); // Queued during Dismiss!
+
+    // Step until Dismiss + 0.6 s recovery finishes -> classic equips automatically without draw lock.
+    for (int i = 0; i < 300; ++i) {
+        round.step(DrillInput{});
+    }
+    CHECK(round.weapon().id == "classic");
+    CHECK_FALSE(round.abilities().fireBlocked);
+}
+
+TEST_CASE("DrillRound Iso Double Tap spawns orb, skips orb-only shot in hit rate")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+    SceneActor bot;
+    bot.id = "bot";
+    bot.body.shape = BodyShape::sphere;
+    bot.body.headSize = 1.0;
+    bot.health = 40;
+    file.doc.actors.push_back(bot);
+    SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "bot";
+    spawner.kind = SpawnerKind::fixed;
+    spawner.maxAlive = 1;
+    spawner.position = {0, 1.5, -10};
+    file.doc.spawners.push_back(spawner);
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::iso});
+    REQUIRE(round.ability_state().enabled);
+
+    for (int i = 0; i < 10 && round.bots().empty(); ++i) {
+        round.step(DrillInput{});
+    }
+    REQUIRE(round.bots().size() == 1);
+
+    // Activate E (Double Tap), wait 1 s cast (128 ticks), kill bot -> orb spawns.
+    DrillInput act;
+    act.ability3 = true;
+    round.step(act);
+    CHECK(round.abilities().isoShield);
+    CHECK(round.abilities().fireBlocked);
+    for (int i = 0; i < 130; ++i) {
+        round.step(DrillInput{});
+    }
+    CHECK_FALSE(round.abilities().fireBlocked);
+
+    const Vec3 d = round.bots()[0].position - round.pose().eye;
+    DrillInput fire;
+    fire.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+    for (int i = 0; i < 64 && round.result().kills == 0; ++i) {
+        fire.fire = (i % 2) == 0;
+        round.step(fire);
+    }
+    REQUIRE(round.result().kills == 1);
+    REQUIRE(round.abilities().isoOrbCount == 1);
+
+    // Wait for Vandal cadence (13 ticks), then shoot the orb (without hitting any bot).
+    for (int i = 0; i < 14; ++i) {
+        round.step(DrillInput{});
+    }
+    const auto shotsBefore = round.result().shots;
+    const Vec3 od = round.abilities().isoOrbs[0].position - round.pose().eye;
+    DrillInput shootOrb;
+    shootOrb.movement.view = {std::atan2(-od.x, -od.z), std::atan2(od.y, std::hypot(od.x, od.z))};
+    shootOrb.fire = true;
+    round.step(shootOrb);
+    CHECK(round.abilities().isoOrbCount == 0);
+    CHECK(round.result().shots == shotsBefore);
+}
+
+TEST_CASE("DrillRound Raze Showstopper rocket kills bot with splash damage")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+    SceneActor bot;
+    bot.id = "bot";
+    bot.body.shape = BodyShape::sphere;
+    bot.body.headSize = 1.0;
+    bot.health = 100;
+    file.doc.actors.push_back(bot);
+    SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "bot";
+    spawner.kind = SpawnerKind::fixed;
+    spawner.maxAlive = 1;
+    spawner.position = {0, 0.5, -5};
+    file.doc.spawners.push_back(spawner);
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::raze});
+    REQUIRE(round.ability_state().enabled);
+
+    for (int i = 0; i < 10 && round.bots().empty(); ++i) {
+        round.step(DrillInput{});
+    }
+    REQUIRE(round.bots().size() == 1);
+
+    // Equip X (Showstopper), wait 1.4 s (179 ticks), aim at floor near bot and fire.
+    DrillInput ult;
+    ult.ultimate = true;
+    round.step(ult);
+    for (int i = 0; i < 180; ++i) {
+        round.step(DrillInput{});
+    }
+    const Vec3 d = round.bots()[0].position - round.pose().eye;
+    DrillInput fire;
+    fire.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y - 0.5, std::hypot(d.x, d.z))};
+    fire.fire = true;
+    round.step(fire);
+    for (int i = 0; i < 120 && round.result().kills == 0; ++i) {
+        round.step(DrillInput{});
+    }
+    CHECK_FALSE(round.ability_state().rzRocket.has_value());
+    CHECK(round.result().kills == 1);
+}

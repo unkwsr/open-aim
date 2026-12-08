@@ -255,10 +255,105 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
         }
         tracker.sprinting = view.sprinting;
         tracker.sliding = view.sliding;
-    } else if (tracker.sprinting || tracker.sliding) {
+    } else if (state.enabled && state.agent == AgentId::reyna) {
+        // agent-kits-v1: aim-audio/reyna.mjs
+        for (const auto& event : events) {
+            if (event.type == AbilityEventType::start && event.reason == "devour")
+                play_ability(20, .42f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end &&
+                (event.reason == "devour" || event.reason == "lineOfSight")) {
+                if (tracker.reyna_devour_loop) {
+                    mixer.stop(loop_group);
+                    tracker.reyna_devour_loop = false;
+                }
+                play_ability(22, .42f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+            if (event.type == AbilityEventType::start && event.reason == "dismiss")
+                play_ability(23, .42f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end &&
+                (event.reason == "dismiss" || event.reason == "early")) {
+                if (tracker.reyna_dismiss_loop) {
+                    mixer.stop(loop_group);
+                    tracker.reyna_dismiss_loop = false;
+                }
+                play_ability(25, .42f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+        }
+        if (view.reynaDevouring && !tracker.reyna_devour_loop) {
+            play_ability(21, .18f, 0, loop_group, true, spatial, Cue::step);
+            tracker.reyna_devour_loop = true;
+        } else if (!view.reynaDevouring && tracker.reyna_devour_loop) {
+            mixer.stop(loop_group);
+            tracker.reyna_devour_loop = false;
+        }
+        if (view.reynaDismissing && !tracker.reyna_dismiss_loop) {
+            play_ability(24, .18f, 0, loop_group, true, spatial, Cue::step);
+            tracker.reyna_dismiss_loop = true;
+        } else if (!view.reynaDismissing && tracker.reyna_dismiss_loop) {
+            mixer.stop(loop_group);
+            tracker.reyna_dismiss_loop = false;
+        }
+    } else if (state.enabled && state.agent == AgentId::iso) {
+        // agent-kits-v1: aim-audio/iso.mjs
+        for (const auto& event : events) {
+            if (event.type == AbilityEventType::start && event.reason == "isoFocusStart")
+                play_ability(26, .38f, 0, oneshot_group, false, spatial, Cue::step);
+            if ((event.type == AbilityEventType::start || event.type == AbilityEventType::refill) &&
+                event.reason == "isoShieldForm") {
+                play_ability(27, .40f, 0, oneshot_group, false, spatial, Cue::step);
+                play_ability(28, .28f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+            if (event.type == AbilityEventType::refill && event.reason == "isoShieldRefresh") {
+                play_ability(29, .40f, 0, oneshot_group, false, spatial, Cue::step);
+                play_ability(30, .28f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+            if (event.type == AbilityEventType::refill &&
+                (event.reason == "isoShieldForm" || event.reason == "isoShieldRefresh"))
+                play_ability(33, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::start && event.reason == "isoOrbSpawn")
+                play_ability(32, .40f, ability_variants_[32]++, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end && event.reason == "isoOrbTimeout")
+                play_ability(34, .32f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end && event.reason == "isoShieldBreak") {
+                play_ability(35, .50f, 0, oneshot_group, false, spatial, Cue::step);
+                play_ability(36, .35f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+            if (event.type == AbilityEventType::end && event.reason == "isoShieldTimeout")
+                play_ability(37, .34f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end && event.reason == "isoFocusEnd")
+                play_ability(38, .34f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::charge && event.reason == "isoRecharge")
+                play_ability(39, .30f, 0, oneshot_group, false, spatial, Cue::step);
+        }
+        if (view.isoFocusSeconds > 0.f && !tracker.iso_aura_loop) {
+            play_ability(31, .16f, 0, loop_group, true, spatial, Cue::step);
+            tracker.iso_aura_loop = true;
+        } else if (view.isoFocusSeconds <= 0.f && tracker.iso_aura_loop) {
+            mixer.fade(loop_group, 300);
+            tracker.iso_aura_loop = false;
+        }
+    } else if (state.enabled && state.agent == AgentId::raze) {
+        // agent-kits-v1: aim-audio/raze-kit.mjs
+        for (const auto& event : events) {
+            if (event.type == AbilityEventType::start && event.reason == "razeUltEquip") {
+                play_ability(40, .35f, 0, oneshot_group, false, spatial, Cue::step);
+                play_ability(41, .35f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+            if (event.type == AbilityEventType::start && event.reason == "razeSatchelThrow")
+                play_ability(42, .50f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end && event.reason == "razeSatchelBoom")
+                play_ability(43, .50f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::shot && event.reason == "razeRocketFire")
+                play_ability(44, .50f, 0, oneshot_group, false, spatial, Cue::step);
+            if (event.type == AbilityEventType::end && event.reason == "razeRocketBoom")
+                play_ability(45, .65f, 0, oneshot_group, false, spatial, Cue::step);
+        }
+    } else if (tracker.sprinting || tracker.sliding || tracker.reyna_devour_loop
+               || tracker.reyna_dismiss_loop || tracker.iso_aura_loop) {
         mixer.stop(loop_group);
         mixer.stop(slide_group);
         tracker.sprinting = tracker.sliding = false;
+        tracker.reyna_devour_loop = tracker.reyna_dismiss_loop = tracker.iso_aura_loop = false;
     }
 }
 

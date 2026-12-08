@@ -284,6 +284,43 @@ void DrillShotEffects::set_tracer_settings(const TracerSettings& settings)
     tracer_settings_ = settings;
 }
 
+void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av, double seconds)
+{
+    ability_bursts_.clear();
+    for (const auto& orb : av.reynaOrbs) {
+        ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
+                                   DrillHitBurst::Kind::reyna_orb, 1.f});
+    }
+    if (av.reynaDevouring) {
+        ability_bursts_.push_back({av.reynaHealPos, 0, seconds, false,
+                                   DrillHitBurst::Kind::reyna_beam, 1.f});
+    }
+    for (const auto& orb : av.isoOrbs) {
+        ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
+                                   DrillHitBurst::Kind::iso_orb, 1.f});
+    }
+    if (av.razeSatchelPos) {
+        ability_bursts_.push_back({*av.razeSatchelPos, 0, seconds, false,
+                                   DrillHitBurst::Kind::raze_satchel, 1.f});
+    }
+    if (av.razeRocketPos) {
+        ability_bursts_.push_back({*av.razeRocketPos, 0, seconds, false,
+                                   DrillHitBurst::Kind::raze_rocket, 1.f});
+    }
+    if (av.razeSatchelBoomPos && av.razeSatchelBoomTick >= 0) {
+        ability_bursts_.push_back({*av.razeSatchelBoomPos, 0,
+                                   static_cast<double>(av.razeSatchelBoomTick) * av::sim::tick_seconds,
+                                   false, DrillHitBurst::Kind::raze_boom, 1.5f});
+    }
+    if (av.razeRocketBoomPos && av.razeRocketBoomTick >= 0) {
+        ability_bursts_.push_back({*av.razeRocketBoomPos, 0,
+                                   static_cast<double>(av.razeRocketBoomTick) * av::sim::tick_seconds,
+                                   false, DrillHitBurst::Kind::raze_boom, 2.5f});
+    }
+    combined_bursts_ = bursts_;
+    combined_bursts_.insert(combined_bursts_.end(), ability_bursts_.begin(), ability_bursts_.end());
+}
+
 bool DrillShotEffects::tracer_selected(bool enemy, std::string key,
                                       std::optional<std::uint32_t> seed)
 {
@@ -878,6 +915,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
     }
     shot_effects_.expire(result().time);
+    shot_effects_.set_ability_vfx(round_.abilities(), result().time);
 }
 
 double DrillSession::alpha() const
@@ -964,6 +1002,81 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     av::ViewmodelInput model;
     model.fov_horizontal = viewmodel_fov_;
     const double seconds = std::lerp(previous_time_, result().time, interp);
+    const auto av = round_.abilities();
+    // agent-kits-v1: port DXHU7cEs.js __aimReynaClip / __aimIsoClip / __aimRazeClip.
+    if (av.agent == av::sim::AgentId::reyna) {
+        constexpr double inSec = 0.08, outSec = 0.15;
+        double bestAt = -1.0;
+        auto pick = [&](std::int64_t atTick, std::string name, double clipLen) {
+            if (atTick < 0) return;
+            const double at = static_cast<double>(atTick) * av::sim::tick_seconds;
+            const double t = seconds - at;
+            if (t < 0 || t >= clipLen + outSec || at <= bestAt) return;
+            bestAt = at;
+            const double w = std::min({1.0, t / inSec, t < clipLen ? 1.0 : 1.0 - (t - clipLen) / outSec});
+            model.ability_kit = "reyna-kit";
+            model.ability_clip = std::move(name);
+            model.ability_clip_time = static_cast<float>(std::min(t, clipLen));
+            model.ability_clip_weight = static_cast<float>(std::clamp(w, 0.0, 1.0));
+        };
+        pick(av.reynaDevourAt, "devour", 0.90);
+        if (av.reynaDismissAt >= 0 && av.reynaDismissUntil > av.reynaDismissAt) {
+            const double at = static_cast<double>(av.reynaDismissAt) * av::sim::tick_seconds;
+            const double until = static_cast<double>(av.reynaDismissUntil) * av::sim::tick_seconds;
+            if (seconds >= at && seconds < until && at > bestAt) {
+                bestAt = at;
+                const double t = seconds - at;
+                model.ability_kit = "reyna-kit";
+                model.ability_clip = "dismiss";
+                model.ability_clip_time = static_cast<float>(t);
+                model.ability_clip_weight = static_cast<float>(std::min(1.0, t / inSec));
+            } else if (seconds >= until) {
+                pick(av.reynaDismissUntil, "dismissEnd", 0.65041);
+            }
+        }
+    } else if (av.agent == av::sim::AgentId::iso && av.isoCastAt >= 0) {
+        const double t = seconds - static_cast<double>(av.isoCastAt) * av::sim::tick_seconds;
+        constexpr double len = 1.1, outSec = 0.15;
+        if (t >= 0 && t < len + outSec) {
+            model.ability_kit = "iso-kit";
+            model.ability_clip = "cast";
+            model.ability_clip_time = static_cast<float>(std::min(t, len));
+            model.ability_clip_weight = static_cast<float>(t < len ? 1.0 : 1.0 - (t - len) / outSec);
+        }
+    } else if (av.agent == av::sim::AgentId::raze) {
+        if (av.razeFireAt >= 0 && seconds >= static_cast<double>(av.razeFireAt) * av::sim::tick_seconds) {
+            const double t = seconds - static_cast<double>(av.razeFireAt) * av::sim::tick_seconds;
+            model.ability_kit = "raze-kit";
+            model.ability_clip = "fire";
+            model.ability_clip_time = static_cast<float>(std::min(t, 0.81699));
+            model.ability_clip_weight = 1.f;
+        } else if (av.razeEquipAt >= 0
+                   && seconds >= static_cast<double>(av.razeEquipAt) * av::sim::tick_seconds) {
+            const double t = seconds - static_cast<double>(av.razeEquipAt) * av::sim::tick_seconds;
+            const double eqLen = av.razeQuick ? 0.48387 : 1.90014;
+            model.ability_kit = "raze-kit";
+            if (t < eqLen) {
+                model.ability_clip = av.razeQuick ? "quick" : "equip";
+                model.ability_clip_time = static_cast<float>(t);
+            } else {
+                model.ability_clip = "idle";
+                model.ability_clip_time = static_cast<float>(t - eqLen);
+            }
+            model.ability_clip_weight = 1.f;
+        } else if (av.razeThrowAt >= 0) {
+            const double t = seconds - static_cast<double>(av.razeThrowAt) * av::sim::tick_seconds;
+            constexpr double len = 0.7352833, outSec = 0.15;
+            if (t >= 0 && t < len + outSec) {
+                model.ability_kit = "raze-kit";
+                model.ability_clip = "throw";
+                model.ability_clip_time = static_cast<float>(
+                    t < 0.23529412 ? t * 0.85 : std::min(0.5, 0.2 + (t - 0.23529412) * 0.6));
+                model.ability_clip_weight = static_cast<float>(t < len ? 1.0 : 1.0 - (t - len) / outSec);
+            }
+        }
+    }
+    model.hidden = model.ability_kit.empty()
+        && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy);
     model.seconds = static_cast<float>(seconds);
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
     model.equip_seconds = static_cast<float>(std::max(0.0, seconds - equip_start_));
@@ -1397,6 +1510,41 @@ SessionPresentation DrillSession::presentation() const
         h.abilities[2] = {0, 1, false, false, false, "E"};
         h.abilities[3] = {as.tourdeforceAmmo, 5, av.enabled && as.tourdeforceAmmo > 0,
                           av.chamberWeapon == "tourdeforce", false, "X"};
+    } else if (av.agent == av::sim::AgentId::reyna) {
+        // agent-kits-v1: reyna-hud.mjs (Q Devour, E Dismiss).
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {av.reynaCharges, 2,
+                          av.enabled && av.reynaCharges > 0 && av.reynaOrbCount > 0,
+                          av.reynaDevouring, false, "Q"};
+        h.abilities[2] = {1, 1,
+                          av.enabled && av.reynaOrbCount > 0 && !av.reynaDismissing,
+                          av.reynaDismissing, false, "E"};
+        h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.reyna_orbs = av.reynaOrbCount;
+        h.reyna_soonest_orb = av.reynaSoonestOrbSeconds;
+        h.reyna_dismiss_seconds = av.reynaDismissSeconds;
+        h.reyna_overheal = av.reynaOverheal;
+    } else if (av.agent == av::sim::AgentId::iso) {
+        // agent-kits-v1: iso-hud.mjs (E Double Tap).
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {0, 1, false, false, false, "Q"};
+        h.abilities[2] = {av.isoCharges, 1, av.enabled && av.isoCharges > 0 && av.isoFocusSeconds <= 0.f,
+                          av.isoFocusSeconds > 0.f, false, "E"};
+        h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.iso_focus_seconds = av.isoFocusSeconds;
+        h.iso_focus_total = av.isoFocusTotalSeconds;
+        h.iso_shield = av.isoShield;
+        h.iso_orbs = av.isoOrbCount;
+    } else if (av.agent == av::sim::AgentId::raze) {
+        // agent-kits-v1: raze-kit.mjs (Q Blast Pack, X Showstopper).
+        h.abilities[0] = {0, 1, false, false, false, "C"};
+        h.abilities[1] = {av.razeCharges, 2, av.enabled && (av.razeCharges > 0 || av.razeSatchelActive),
+                          av.razeSatchelActive, av.razeSatchelArmed, "Q"};
+        h.abilities[2] = {0, 1, false, false, false, "E"};
+        h.abilities[3] = {av.razeUltUsed ? 0 : 1, 1, av.enabled && !av.razeUltUsed,
+                          av.razeLauncher || av.razeUltSeconds > 0.f, false, "X"};
+        h.raze_ult_seconds = av.razeUltSeconds;
+        h.raze_satchel_active = av.razeSatchelActive;
     }
     const bool show_minimap_order = route_session_ && route_session_->ready() &&
         angle_aids_.kill_order && !result().complete && !result().playerDied;

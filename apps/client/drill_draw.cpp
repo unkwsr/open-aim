@@ -834,6 +834,63 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
     };
     for (const auto& burst : active_bursts) {
+        if (burst.kind == DrillHitBurst::Kind::reyna_orb) {
+            const float bob = static_cast<float>(std::sin(seconds * 1.7 + burst.variant * 1.3) * 0.02);
+            const Vec3 p{burst.point.x, burst.point.y + bob, burst.point.z};
+            billboard(p, 0.52, Vec3{0.16, 0.0, 0.26}, 0.90f, Vec3{1.0, 0.22, 0.78}, 0.55f);
+            billboard(p, 0.34, Vec3{1.0, 0.42, 0.88}, 0.95f, Vec3{0.55, 0.04, 0.45}, 0.70f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::reyna_beam) {
+            // reyna-display.mjs: left hand in camera space (-0.14, -0.12, -0.34).
+            const auto fwdArr = av::map_forward(camera.yaw, camera.pitch);
+            const Vec3 camFwd{fwdArr[0], fwdArr[1], fwdArr[2]};
+            const Vec3 camRight{std::cos(camera.yaw), 0.0, -std::sin(camera.yaw)};
+            const Vec3 camUp{
+                camRight.y * camFwd.z - camRight.z * camFwd.y,
+                camRight.z * camFwd.x - camRight.x * camFwd.z,
+                camRight.x * camFwd.y - camRight.y * camFwd.x,
+            };
+            const Vec3 hand{
+                camera.eye[0] - camRight.x * 0.14 - camUp.x * 0.12 + camFwd.x * 0.34,
+                camera.eye[1] - camRight.y * 0.14 - camUp.y * 0.12 + camFwd.y * 0.34,
+                camera.eye[2] - camRight.z * 0.14 - camUp.z * 0.12 + camFwd.z * 0.34,
+            };
+            for (int k = 1; k <= 12; ++k) {
+                const double u = static_cast<double>(k) / 13.0;
+                const double wave = std::sin(u * 6.2831853 - seconds * 8.0) * 0.03;
+                const Vec3 pt{
+                    std::lerp(burst.point.x, hand.x, u) + camRight.x * wave,
+                    std::lerp(burst.point.y, hand.y, u) + camUp.y * wave,
+                    std::lerp(burst.point.z, hand.z, u) + camRight.z * wave,
+                };
+                billboard(pt, 0.08 + (1.0 - u) * 0.05,
+                          Vec3{1.0, 0.45, 0.90}, 0.90f, Vec3{0.55, 0.05, 0.45}, 0.50f);
+            }
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::iso_orb) {
+            const float bob = static_cast<float>(std::sin(seconds * 2.2 + burst.variant) * 0.03);
+            billboard({burst.point.x, burst.point.y + bob, burst.point.z},
+                      0.55, Vec3{0.35, 0.92, 1.0}, 0.95f, Vec3{0.42, 0.25, 1.0}, 0.65f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::raze_satchel) {
+            billboard(burst.point, 0.22, Vec3{1.0, 0.72, 0.25}, 0.95f, Vec3{1.0, 0.35, 0.05}, 0.65f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::raze_rocket) {
+            billboard(burst.point, 0.30, Vec3{1.0, 0.85, 0.45}, 1.0f, Vec3{1.0, 0.40, 0.08}, 0.75f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::raze_boom) {
+            const double age = seconds - burst.seconds;
+            if (age < 0 || age > 0.35) continue;
+            const float alpha = static_cast<float>(1.0 - age / 0.35);
+            billboard(burst.point, burst.scale * (0.4 + age * 2.5),
+                      Vec3{1.0, 0.75, 0.35}, alpha, Vec3{1.0, 0.25, 0.05}, alpha * 0.6f);
+            continue;
+        }
         if (burst.headshot) continue;
         const auto age = seconds - burst.seconds;
         const auto opacity = static_cast<float>(std::clamp(1 - age / .12, 0., 1.));

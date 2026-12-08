@@ -80,6 +80,15 @@ struct MovementModifiers {
     double gravityScale = 1;
     bool forceVelocity = false;
     GlideForce glide;
+    // agent-kits-v1: Reyna Dismiss (accelMultiplier) & Raze Blast Pack / Showstopper mods.
+    double accelMultiplier = 1;
+    double frictionMultiplier = 1;
+    double brakingMultiplier = 1;
+    std::optional<double> aboveMaxDecayOverride;
+    // reyna-dismiss-cap-v1: never above the speed cap (the web's _5 steps toward the wish
+    // velocity and cannot pass runSpeed * p); without it a raised accelMultiplier outruns
+    // the slow above-max decay (Dismiss reached 24.7 m/s instead of 10.8).
+    bool hardSpeedCap = false;
 };
 
 class MovementRules {
@@ -127,11 +136,11 @@ private:
 
     MovementRules() = default;
     static double curve(std::span<const Key> keys, double time);
-    double speed_cap(const Mode& mode, double multiplier) const;
+    double speed_cap(const Mode& mode, double multiplier, const MovementModifiers& modifiers) const;
     void ground_velocity(PlayerState& player, Vec3 wish, bool moving, const Mode& mode,
-                         double multiplier, bool crouch) const;
+                         double multiplier, bool crouch, const MovementModifiers& modifiers) const;
     void air_velocity(PlayerState& player, Vec3 wish, bool moving, bool diagonal,
-                      double multiplier) const;
+                      double multiplier, const MovementModifiers& modifiers) const;
 
     Mode base_, walk_, run_, air_, crouch_;
     Capsule capsule_;

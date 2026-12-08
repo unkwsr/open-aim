@@ -58,6 +58,7 @@ private:
         std::uint64_t ability_tick = UINT64_MAX;
         std::uint64_t foley_tick = UINT64_MAX;
         bool first_blade_equip = true, sprinting = false, sliding = false;
+        bool reyna_devour_loop = false, reyna_dismiss_loop = false, iso_aura_loop = false;
         int previous_tailwind = 0;
         double neon_step_time = 0;
         bool neon_airborne = false;
@@ -104,7 +105,7 @@ private:
     bool trace_enabled_{};
     AbilityTracker local_ability_{};
     std::map<std::uint64_t, AbilityTracker> remote_abilities_;
-    std::array<unsigned, 20> ability_variants_{};
+    std::array<unsigned, 46> ability_variants_{};
 };
 
 }

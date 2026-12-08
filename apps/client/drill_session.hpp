@@ -100,10 +100,13 @@ struct DrillDecal {
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
 struct DrillHitBurst {
+    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom };
     av::sim::Vec3 point;
     unsigned variant;
     double seconds;
     bool headshot = true;
+    Kind kind = Kind::hit;
+    float scale = 1.f;
 };
 
 struct DrillBloodImpact {
@@ -168,6 +171,7 @@ public:
     void configure(const nlohmann::json& headshot);
     void set_headshot_effect(HeadshotEffect effect) { headshot_effect_ = effect; }
     void set_tracer_settings(const TracerSettings&);
+    void set_ability_vfx(const av::sim::AbilityView& av, double seconds);
     [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
@@ -184,7 +188,7 @@ public:
     [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
-    [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return bursts_; }
+    [[nodiscard]] std::span<const DrillHitBurst> bursts() const { return combined_bursts_; }
     [[nodiscard]] std::span<const DrillBloodImpact> blood_impacts() const { return blood_impacts_; }
     [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
@@ -196,6 +200,8 @@ private:
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
+    std::vector<DrillHitBurst> ability_bursts_;
+    std::vector<DrillHitBurst> combined_bursts_;
     std::vector<DrillBloodImpact> blood_impacts_;
     std::uint64_t next_tracer_id_{1};
     std::uint64_t next_blood_impact_id_{1};

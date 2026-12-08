@@ -4,8 +4,10 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,7 +23,7 @@ namespace av::sim {
 // port: app/site/next/js/CnrSARj_.js (Tailwind EP/IP/PP, Blade Storm YD, Chamber
 //       chamber-kit-v1, step order) @f74986c
 
-enum class AgentId : std::uint8_t { none, jett, neon, chamber };
+enum class AgentId : std::uint8_t { none, jett, neon, chamber, reyna, iso, raze };
 
 [[nodiscard]] AgentId agent_from_string(std::string_view id);
 [[nodiscard]] std::string_view agent_name(AgentId id);
@@ -138,11 +140,105 @@ struct ChamberRules {
     bool unlimited;
 };
 
+// agent-kits-v1: port: app/site/local/reyna-kit.mjs (reynaTuning)
+struct ReynaRules {
+    double orbSeconds;
+    double orbSearchMeters;
+    double orbHeightMeters;
+    int devourCharges;
+    double devourHeal;
+    double devourSeconds;
+    double losGraceSeconds;
+    double overhealMax;
+    double overhealSustainSeconds;
+    double overhealDecayPerSecond;
+    double dismissSeconds;
+    double dismissRecoverySeconds;
+    double dismissReleaseAfterSeconds;
+    double empressSeconds;
+    double empressCastSeconds;
+    double empressAutoHeal;
+    double empressAutoHealSeconds;
+    double fastEquipRatio;
+    double gunBackSeconds;
+};
+
+// agent-kits-v1: port: app/site/local/iso-kit.mjs (isoTuning)
+struct IsoRules {
+    double focusSeconds;
+    double castSeconds;
+    double orbSeconds;
+    double orbHitRadius;
+    double orbSize;
+    double orbMinMeters;
+    double orbMaxMeters;
+    double victimHeight;
+    double angleRange;
+    int extraAngles;
+    double angleInterval;
+    double centerProbability;
+    int charges;
+    int killsToRecharge;
+};
+
+// agent-kits-v1: port: app/site/local/raze-kit.mjs (razeKitTuning) + raze-intercept/tuning.mjs
+struct RazeRocketSpeedKey {
+    double time = 0;
+    double value = 0; // m/s
+    bool cubic = false;
+    double arrive = 0; // m/s^2
+    double leave = 0; // m/s^2
+};
+
+struct RazeRules {
+    int charges;
+    double throwSpeed;
+    double throwGravity;
+    double throwArcDeg;
+    double throwOffset;
+    double throwInherit;
+    double radius;
+    double unequipDelay;
+    double throttle;
+    double armSeconds;
+    double satchelLife;
+    double blastRadius;
+    double damageInner;
+    double damageBase;
+    double damageMin;
+    double forceSeconds;
+    double strength;
+    double horizontal;
+    double knockUp;
+    double knockUpFadeHeight;
+    double equipSeconds;
+    double quickEquipSeconds;
+    double ultSeconds;
+    double fireSeconds;
+    double afterFireSeconds;
+    double timeoutSeconds;
+    double ultStrength;
+    double ultKnockUp;
+    double ultForceSeconds;
+    double rocketLife;
+    double rocketInner;
+    double rocketRadius;
+    double rocketMax;
+    double rocketMin;
+    double runSpeed;
+    double capsuleHalf;
+    double capsuleRadius;
+    std::vector<RazeRocketSpeedKey> rocketSpeed;
+};
+
 struct AbilityRules {
     bool enabled = true;
     JettRules jett;
     NeonRules neon;
     ChamberRules chamber;
+    ReynaRules reyna;
+    IsoRules iso;
+    RazeRules raze;
 
     // Reads the "abilities" object. A missing object is a data error, not a silent
     // disable, because every ability rule value has to come from this file.
@@ -190,6 +286,94 @@ struct AbilityState {
     bool chamberActive = false;
     int headhunterAmmo = 8;
     int tourdeforceAmmo = 5;
+
+    // Reyna (agent-kits-v1: reyna-kit.mjs reynaFields).
+    struct SoulOrb {
+        std::uint64_t id = 0;
+        Vec3 position{};
+        std::int64_t untilTick = 0;
+    };
+    std::vector<SoulOrb> reOrbs;
+    int reCharges = 2;
+    bool reHealActive = false;
+    Vec3 reHealPos{};
+    std::int64_t reHealUntil = 0;
+    std::int64_t reHealLostAt = -1;
+    double reOverheal = 0;
+    std::int64_t reOverhealUntil = -1;
+    std::int64_t reDismissAt = -1;
+    std::int64_t reDismissUntil = 0;
+    std::int64_t reRecoveryUntil = 0;
+    std::int64_t reEmpressUntil = 0;
+    std::int64_t reEmpressCastUntil = 0;
+    std::int64_t reAutoHealUntil = 0;
+    double reAutoHealLeft = 0;
+    std::int64_t reDevourAt = -1;
+    std::int64_t reEmpressAt = -1;
+    bool reEquipPending = false;
+    std::int64_t reEquipFastAt = -1;
+    double reHealth = 100; // Mirrored when caller does not supply playerHealth.
+
+    // Iso (agent-kits-v1: iso-kit.mjs isoFields).
+    struct IsoOrb {
+        std::uint64_t id = 0;
+        Vec3 position{};
+        std::int64_t untilTick = 0;
+    };
+    int isoCharges = 1;
+    int isoKills = 0;
+    std::int64_t isoFocusAt = -1;
+    std::int64_t isoFocusUntil = -1;
+    bool isoShield = false;
+    std::int64_t isoShieldAt = -1;
+    std::int64_t isoBreakAt = -1;
+    std::vector<IsoOrb> isoOrbs;
+    std::uint64_t isoOrbN = 0;
+    std::int64_t isoCastUntil = -1;
+
+    // Raze (agent-kits-v1: raze-kit.mjs razeFields).
+    struct RazeSatchel {
+        std::uint64_t id = 0;
+        std::int64_t born = 0;
+        Vec3 position{};
+        Vec3 velocity{};
+        Vec3 normal{0, 1, 0};
+        bool stuck = false;
+        std::int64_t stuckAt = 0;
+        bool armed = false;
+    };
+    struct RazeRocket {
+        std::uint64_t id = 0;
+        std::int64_t born = 0;
+        double age = 0;
+        Vec3 position{};
+        Vec3 direction{};
+    };
+    struct RazeMod {
+        bool ult = false; // false = Q satchel, true = X rocket
+        std::int64_t at = 0;
+    };
+    int rzCharges = 2;
+    std::optional<RazeSatchel> rzSat;
+    std::optional<RazeRocket> rzRocket;
+    std::int64_t rzThrowAt = -1;
+    std::int64_t rzBoomAt = -1;
+    std::vector<RazeMod> rzMods;
+    std::int64_t rzUntil = -1;
+    std::int64_t rzEquipAt = -1;
+    bool rzQuick = false;
+    std::int64_t rzFireAt = -1;
+    std::int64_t rzAwayAt = -1;
+    bool rzHeld = false;
+    std::uint64_t rzN = 0;
+    bool rzBack = false;
+    std::int64_t rzPressAt = -1;
+    std::int64_t rzUltAt = -1;
+    bool rzUltUsed = false;
+    std::optional<Vec3> rzRocketBoom;
+    std::int64_t rzRocketBoomTick = -1;
+    std::optional<Vec3> rzSatchelBoom;
+    std::int64_t rzSatchelBoomTick = -1;
 };
 
 enum class AbilityEventType : std::uint8_t {
@@ -237,6 +421,53 @@ struct AbilityView {
     float tailwindRing = -1.f;
     bool tailwindRingWarn = false;
     float highGearRing = -1.f;
+
+    // Reyna (agent-kits-v1: reyna-hud.mjs / reyna-kit.mjs).
+    int reynaCharges = 0;
+    bool reynaDevouring = false;
+    bool reynaDismissing = false;
+    float reynaDismissSeconds = 0.f;
+    double reynaHealth = 100;
+    double reynaOverheal = 0;
+    int reynaOrbCount = 0;
+    float reynaSoonestOrbSeconds = 0.f;
+    std::vector<AbilityState::SoulOrb> reynaOrbs;
+    bool reynaHandsBusy = false;
+    std::int64_t reynaDevourAt = -1;
+    std::int64_t reynaDismissAt = -1;
+    std::int64_t reynaDismissUntil = 0;
+    Vec3 reynaHealPos{};
+
+    // Iso (agent-kits-v1: iso-hud.mjs / iso-kit.mjs).
+    int isoCharges = 0;
+    int isoKills = 0;
+    int isoKillsToRecharge = 2;
+    float isoFocusSeconds = 0.f;
+    float isoFocusTotalSeconds = 12.f;
+    bool isoShield = false;
+    bool isoHandsBusy = false;
+    std::int64_t isoCastAt = -1;
+    int isoOrbCount = 0;
+    std::vector<AbilityState::IsoOrb> isoOrbs;
+
+    // Raze (agent-kits-v1: raze-kit.mjs razeSnapshot).
+    int razeCharges = 0;
+    bool razeLauncher = false;
+    float razeUltSeconds = 0.f;
+    bool razeHandsBusy = false;
+    bool razeSatchelActive = false;
+    bool razeSatchelArmed = false;
+    bool razeUltUsed = false;
+    std::int64_t razeThrowAt = -1;
+    std::int64_t razeEquipAt = -1;
+    bool razeQuick = false;
+    std::int64_t razeFireAt = -1;
+    std::optional<Vec3> razeSatchelPos;
+    std::optional<Vec3> razeRocketPos;
+    std::optional<Vec3> razeSatchelBoomPos;
+    std::int64_t razeSatchelBoomTick = -1;
+    std::optional<Vec3> razeRocketBoomPos;
+    std::int64_t razeRocketBoomTick = -1;
 };
 
 enum class AbilityWeaponRequest : std::uint8_t { none, bladeStorm, chamberHeadhunter, chamberTourdeForce };
@@ -249,6 +480,7 @@ struct AbilityStep {
     bool forceCrouch = false;
     double gravityScale = 1;
     double runSpeedMultiplier = 1;
+    double accelMultiplier = 1;
     double runSpeedOverride = -1;
     GlideForce glide;
     AbilityWeaponRequest weapon = AbilityWeaponRequest::none;
@@ -276,6 +508,80 @@ void ability_on_kill(AbilityState& state, const AbilityRules& rules, int kills,
 
 [[nodiscard]] AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
                                        std::int64_t tick);
+
+// agent-kits-v1: Reyna kit helpers matching app/site/local/reyna-kit.mjs and CnrSARj_.js.
+struct ReynaMovementMod {
+    double speed = 1;
+    double acceleration = 1;
+};
+
+void reyna_on_kill(AbilityState& state, const AbilityRules& rules, std::uint64_t actorId,
+                   Vec3 actorPos, std::int64_t tick, std::vector<AbilityEvent>& events);
+void reyna_damage(AbilityState& state, const AbilityRules& rules, double damage,
+                  double& playerHealth, std::int64_t tick);
+[[nodiscard]] bool reyna_protected(const AbilityState& state, std::int64_t tick);
+[[nodiscard]] bool reyna_hands_busy(const AbilityState& state, std::int64_t tick);
+[[nodiscard]] bool reyna_fire_blocked(const AbilityState& state, const AbilityRules& rules,
+                                      std::int64_t tick);
+[[nodiscard]] ReynaMovementMod reyna_movement(const AbilityState& state, const AbilityRules& rules,
+                                              std::int64_t tick);
+void step_reyna(AbilityState& state, const AbilityRules& rules, std::int64_t tick,
+                bool devourPressed, bool dismissPressed, Vec3 eye,
+                const std::function<bool(Vec3, Vec3)>& sight, double& playerHealth,
+                std::vector<AbilityEvent>& events);
+
+// agent-kits-v1: Iso Double Tap helpers matching app/site/local/iso-kit.mjs.
+struct IsoShotRay {
+    Vec3 origin{};
+    Vec3 direction{};
+    bool hitActor = false;
+    bool hasHitPoint = false;
+    Vec3 hitPoint{};
+};
+
+struct IsoKillTarget {
+    std::uint64_t actorId = 0;
+    Vec3 position{};
+};
+
+void step_iso(AbilityState& state, const AbilityRules& rules, std::int64_t tick,
+              bool activatePressed, double playerHealth, std::vector<AbilityEvent>& events);
+[[nodiscard]] bool iso_hands_busy(const AbilityState& state, std::int64_t tick);
+[[nodiscard]] bool iso_focused(const AbilityState& state, std::int64_t tick);
+[[nodiscard]] bool iso_absorb(AbilityState& state, std::int64_t tick, double damage);
+// Returns indices into `shots` that popped an orb without hitting an actor (`isoOrb` tag).
+std::vector<std::size_t> iso_after_tick(
+    AbilityState& state, const AbilityRules& rules, std::int64_t tick,
+    std::span<const IsoShotRay> shots, std::span<const IsoKillTarget> kills, Vec3 eye,
+    const std::function<bool(Vec3, Vec3)>& sight,
+    const std::function<std::optional<double>(Vec3, Vec3, double)>& ray,
+    std::vector<AbilityEvent>& events);
+
+// agent-kits-v1: Raze Blast Pack (Q) and Showstopper (X) helpers matching app/site/local/raze-kit.mjs.
+struct RazeRayHit {
+    double t = 0;
+    Vec3 normal{0, 1, 0};
+};
+
+struct RazeMoveMods {
+    double accel = 1;
+    double friction = 1;
+    double braking = 1;
+    double decay = 1;
+};
+
+[[nodiscard]] double raze_rocket_speed(const RazeRules& rules, double ageSeconds);
+[[nodiscard]] bool raze_hands_busy(const AbilityState& state, const AbilityRules& rules,
+                                   std::int64_t tick);
+[[nodiscard]] bool raze_holster(AbilityState& state);
+[[nodiscard]] std::optional<RazeMoveMods> raze_mods(const AbilityState& state,
+                                                      const AbilityRules& rules, std::int64_t tick);
+void step_raze(AbilityState& state, const AbilityRules& rules, std::int64_t tick,
+               bool qPressed, bool xPressed, bool fireHeld, bool limited,
+               PlayerState& player, Vec3 eye,
+               const std::function<std::optional<RazeRayHit>(Vec3, Vec3, double)>& ray,
+               const std::function<void(Vec3, double radius, double inner, double maxDmg, double minDmg)>& hurt,
+               std::vector<AbilityEvent>& events);
 
 // Convenience for a player simulation driven by a button bitfield (Duel bot). Ability
 // bits sit above the movement bits so a Duel bot can emit them without a new protocol.

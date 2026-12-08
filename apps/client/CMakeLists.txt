@@ -1,4 +1,7 @@
 add_executable(aimval WIN32 main.cpp frame_loop.cpp host_link.cpp host_settings.cpp)
+# Antigravity request (user OK 8 Dec night): the crosshair decoder is its own TU.
+target_sources(aimval PRIVATE host_settings_crosshair.cpp)
+target_compile_definitions(aimval PRIVATE AIMVAL_HOST_SETTINGS_CROSSHAIR_LINKED)
 # Round-only mode inside the host game: its name and icon instead of AimVal's (Task Manager).
 set(AIMVAL_BRAND_NAME "" CACHE STRING "Host game name for the exe description (empty = AimVal)")
 set(AIMVAL_BRAND_ICON "" CACHE FILEPATH "Host game .ico used with AIMVAL_BRAND_NAME")

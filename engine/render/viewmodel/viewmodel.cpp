@@ -6,7 +6,9 @@
 #include "rig.hpp"
 #include "vfx/system.hpp"
 
+#include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
+#include <unordered_set>
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
@@ -737,10 +739,21 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
 }
 
 struct Viewmodel::Impl {
+    struct AgentKit {
+        ComPtr<ID3D11Device> device;
+        Rig rig;
+        Mesh mesh;
+        std::unordered_map<std::string, Clip> clips;
+        ViewTextures textures;
+        std::vector<int> bone_map;
+    };
+
     struct EvaluatedPose {
         std::vector<glm::mat4> aw;
         std::vector<glm::mat4> kaw;
         std::vector<glm::mat4> gw;
+        std::vector<glm::mat4> kit_aw;
+        std::shared_ptr<const AgentKit> active_kit;
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
@@ -785,6 +798,7 @@ struct Viewmodel::Impl {
          const std::filesystem::path& root, std::string_view id);
     void prepare(const ViewmodelInput& input);
     void load_kayo_arms();
+    std::shared_ptr<const AgentKit> load_agent_kit(std::string_view kit_name);
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
     void resize(unsigned width, unsigned height, unsigned samples);
@@ -845,7 +859,87 @@ struct Viewmodel::Impl {
     bool kayo_load_attempted{};
     std::shared_ptr<const KayoArms> kayo_arms;
     std::vector<int> kayo_bone_map;
+    std::filesystem::path asset_root;
+    std::unordered_map<std::string, std::shared_ptr<const AgentKit>> agent_kits;
+    std::unordered_set<std::string> agent_kit_attempted;
 };
+
+std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit(std::string_view kit_name)
+{
+    const std::string key(kit_name);
+    if (const auto it = agent_kits.find(key); it != agent_kits.end()) {
+        return it->second;
+    }
+    if (agent_kit_attempted.contains(key)) {
+        return nullptr;
+    }
+    agent_kit_attempted.insert(key);
+    const std::array<std::filesystem::path, 4> dirs{
+        asset_root / "aim-viewmodel",
+        pack_root(asset_root) / "aim-viewmodel",
+        asset_root.parent_path() / "aim-viewmodel",
+        asset_root.parent_path() / "original" / "app" / "site" / "aim-viewmodel",
+    };
+    std::error_code ec;
+    for (const auto& dir : dirs) {
+        const auto json_path = dir / (key + ".json");
+        const auto bin_path = dir / (key + ".bin");
+        if (!std::filesystem::is_regular_file(json_path, ec)
+            || !std::filesystem::is_regular_file(bin_path, ec)) {
+            continue;
+        }
+        try {
+            static std::mutex kit_mutex;
+            static std::unordered_map<ID3D11Device*,
+                std::unordered_map<std::filesystem::path, std::weak_ptr<const AgentKit>>> kit_cache;
+            const auto canon = std::filesystem::weakly_canonical(json_path, ec);
+            const auto& cache_key = ec ? json_path : canon;
+            const std::lock_guard lock(kit_mutex);
+            auto& cached = kit_cache[device.Get()][cache_key];
+            if (auto existing = cached.lock()) {
+                agent_kits.emplace(key, existing);
+                return existing;
+            }
+            const auto manifest = parse(assets::PackedBlob{key + ".json", assets::read_asset_bytes(json_path)});
+            const auto bin_bytes = assets::read_asset_bytes(bin_path);
+            const auto& spec = manifest.at("arms");
+            assets::Pack mem_pack;
+            if (spec.contains("texture") && spec.at("texture").is_string()) {
+                const auto tex_name = spec.at("texture").get<std::string>();
+                const auto tex_path = dir / tex_name;
+                if (std::filesystem::is_regular_file(tex_path, ec)) {
+                    const auto img_bytes = assets::read_asset_bytes(tex_path);
+                    mem_pack.images.push_back({
+                        "aim-viewmodel/" + tex_name,
+                        assets::decode_image(img_bytes, tex_name, assets::ImageUsage::color),
+                    });
+                }
+            }
+            auto loaded = std::make_shared<AgentKit>();
+            loaded->device = device;
+            loaded->rig = read_rig(spec.at("skeleton"));
+            const auto mats = materials_from(device.Get(), loaded->textures, mem_pack, spec,
+                                             json::array({json::object()}), true);
+            loaded->mesh = mesh(device.Get(), manifest, bin_bytes, "arms", loaded->rig, true, mats);
+            if (manifest.contains("anims") && manifest.at("anims").is_object()) {
+                for (const auto& [anim_name, anim_spec] : manifest.at("anims").items()) {
+                    const auto anim_key = anim_name + ".anim";
+                    if (manifest.at("offsets").contains(anim_key)) {
+                        loaded->clips.emplace(anim_name,
+                            read_clip(anim_spec, section(manifest, bin_bytes, anim_key), loaded->rig));
+                    }
+                }
+            }
+            loaded->bone_map = map_arm_bones(loaded->rig, arms);
+            cached = loaded;
+            agent_kits.emplace(key, loaded);
+            return loaded;
+        } catch (const std::exception& ex) {
+            av::log(LogLevel::warning, std::string("Agent kit ") + key + " unavailable: " + ex.what());
+        }
+    }
+    return nullptr;
+}
 
 void Viewmodel::Impl::load_kayo_arms()
 {
@@ -892,7 +986,7 @@ void Viewmodel::Impl::load_kayo_arms()
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                       const std::filesystem::path& root, std::string_view id)
-    : device(gpu)
+    : device(gpu), asset_root(root)
 {
     if (av::agents::find_kayo_tints_file(root)) {
         tints = av::agents::load_kayo_tints(root);
@@ -1483,6 +1577,24 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     EvaluatedPose pose;
     pose.aw = arms.world(a);
+    if (!input.ability_kit.empty() && !input.ability_clip.empty()
+        && input.ability_clip_weight > 0.f) {
+        if (const auto kit = load_agent_kit(input.ability_kit)) {
+            if (const auto clip_it = kit->clips.find(input.ability_clip);
+                clip_it != kit->clips.end()) {
+                auto kp = kit->rig.bind;
+                clip_it->second.sample(input.ability_clip_time, input.ability_clip == "idle", kp);
+                if (input.ability_clip_weight < 1.f) {
+                    const auto base = remap_arm_pose(kit->rig, arms, a, kit->bone_map);
+                    auto blended = base;
+                    blend_pose(blended, kp, input.ability_clip_weight);
+                    kp = std::move(blended);
+                }
+                pose.kit_aw = kit->rig.world(kp);
+                pose.active_kit = kit;
+            }
+        }
+    }
     if (input.kayo_arms_enabled && input.team_tint >= 0) {
         if (!kayo_load_attempted) {
             load_kayo_arms();
@@ -1540,9 +1652,14 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     }
     const auto pose = std::move(*prepared_);
     prepared_.reset();
+    if (input.hidden) {
+        return;
+    }
     const auto& aw = pose.aw;
     const auto& kaw = pose.kaw;
     const auto& gw = pose.gw;
+    const auto& kit_aw = pose.kit_aw;
+    const auto& active_kit = pose.active_kit;
     const auto& mount = pose.mount;
     const auto& gun_mount = pose.gun_mount;
     const float ads = pose.ads;
@@ -1608,6 +1725,39 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             input.valorant_lighting ? group.material.valorant_arm_mask : group.material.arm_mask;
         context->PSSetShaderResources(7, 1, &mask_srv);
     };
+    if (active_kit && !kit_aw.empty()) {
+        const auto& active_mesh = active_kit->mesh;
+        const auto& rig = active_kit->rig;
+        const auto& world = kit_aw;
+        for (std::size_t i = 0; i < world.size(); ++i) {
+            cb.palette[i] = mount * world[i] * rig.inverse[i];
+        }
+        const UINT stride = sizeof(Vertex);
+        const UINT offset = 0;
+        context->IASetVertexBuffers(0, 1, active_mesh.vertices.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        for (const auto& group : active_mesh.groups) {
+            const auto transparent = group.material.transparent;
+            context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
+            context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
+            cb.tint = group.material.tint;
+            cb.material = group.material.values;
+            cb.emissive = group.material.emissive;
+            cb.glow_mask = group.material.glow_mask;
+            cb.kuronami = group.material.kuronami;
+            cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
+            cb.surface = group.material.surface;
+            cb.surface.z = 0.f;
+            cb.iridescence = group.material.iridescence;
+            apply_arm_tint_and_mask(active_mesh, group);
+            context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+            const auto& bound_textures =
+                input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
+            context->PSSetShaderResources(0, 6, bound_textures.data());
+            context->DrawIndexed(group.count, group.first, 0);
+        }
+        return;
+    }
     for (const auto& m : meshes) {
         const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
             input.team_tint >= 0 && !kaw.empty();
@@ -1674,7 +1824,40 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         context->PSSetShader(emissive_ps.Get(), nullptr, 0);
         context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
         context->OMSetDepthStencilState(blend_depth.Get(), 0);
-        for (const auto& m : meshes) {
+        if (active_kit && !kit_aw.empty()) {
+        const auto& active_mesh = active_kit->mesh;
+        const auto& rig = active_kit->rig;
+        const auto& world = kit_aw;
+        for (std::size_t i = 0; i < world.size(); ++i) {
+            cb.palette[i] = mount * world[i] * rig.inverse[i];
+        }
+        const UINT stride = sizeof(Vertex);
+        const UINT offset = 0;
+        context->IASetVertexBuffers(0, 1, active_mesh.vertices.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        for (const auto& group : active_mesh.groups) {
+            const auto transparent = group.material.transparent;
+            context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
+            context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
+            cb.tint = group.material.tint;
+            cb.material = group.material.values;
+            cb.emissive = group.material.emissive;
+            cb.glow_mask = group.material.glow_mask;
+            cb.kuronami = group.material.kuronami;
+            cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
+            cb.surface = group.material.surface;
+            cb.surface.z = 0.f;
+            cb.iridescence = group.material.iridescence;
+            apply_arm_tint_and_mask(active_mesh, group);
+            context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+            const auto& bound_textures =
+                input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
+            context->PSSetShaderResources(0, 6, bound_textures.data());
+            context->DrawIndexed(group.count, group.first, 0);
+        }
+        return;
+    }
+    for (const auto& m : meshes) {
             const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
                 input.team_tint >= 0 && !kaw.empty();
             const auto& active_mesh = use_kayo ? kayo_arms->mesh : m;

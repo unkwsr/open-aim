@@ -499,12 +499,14 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/armor_shield_fill.png", armor_shield_fill_);
     (void)load_sprite("ui/hud/frames/healthbar.png", healthbar_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
-    static constexpr std::array<const char*, 5> portrait_names{
-        "jett", "neon", "chamber", "kayo", "bot"};
+    static constexpr std::array<const char*, 8> portrait_names{
+        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze"};
     for (std::size_t i = 0; i < portrait_names.size(); ++i) {
-        (void)load_sprite(
-            std::format("ui/hud/portraits/{}.png", portrait_names[i]),
-            portraits_[i]);
+        if (!load_sprite(std::format("ui/hud/portraits/{}.png", portrait_names[i]),
+                         portraits_[i]) && i >= 5) {
+            (void)load_sprite(std::format("local/loading/faces/{}.png", portrait_names[i]),
+                              portraits_[i]);
+        }
     }
     (void)load_sprite("ui/hud/frames/weapon_ornament.png", weapon_ornament_);
     static constexpr std::array<const char*, 21> weapon_ids{
@@ -554,9 +556,20 @@ void IngameHud::load_sprites()
     (void)load_sprite("aim-ui/valorant-minimap/jett-head.png", minimap_faces_[0]);
     (void)load_sprite("local/loading/faces/neon.png", minimap_faces_[1]);
     (void)load_sprite("local/loading/faces/chamber.png", minimap_faces_[2]);
+    (void)load_sprite("local/loading/faces/reyna.png", minimap_faces_[3]);
+    (void)load_sprite("local/loading/faces/iso.png", minimap_faces_[4]);
+    (void)load_sprite("local/loading/faces/raze.png", minimap_faces_[5]);
     if (!ability_icons_[1][2].view) (void)load_sprite("local/neon-icons/sprint.png", ability_icons_[1][2]);
     if (!ability_icons_[2][1].view) (void)load_sprite("local/chamber-icons/headhunter.png", ability_icons_[2][1]);
     if (!ability_icons_[2][3].view) (void)load_sprite("local/chamber-icons/tourdeforce.png", ability_icons_[2][3]);
+    // agent-kits-v1: Reyna icons (reyna-hud.mjs).
+    if (!ability_icons_[3][1].view) (void)load_sprite("local/reyna-icons/devour.png", ability_icons_[3][1]);
+    if (!ability_icons_[3][2].view) (void)load_sprite("local/reyna-icons/dismiss.png", ability_icons_[3][2]);
+    // agent-kits-v1: Iso icon (iso-hud.mjs).
+    if (!ability_icons_[4][2].view) (void)load_sprite("local/iso-icons/double-tap.png", ability_icons_[4][2]);
+    // agent-kits-v1: Raze icons (raze-icons/).
+    if (!ability_icons_[5][1].view) (void)load_sprite("local/raze-icons/satchel.png", ability_icons_[5][1]);
+    if (!ability_icons_[5][3].view) (void)load_sprite("local/raze-icons/showstopper.png", ability_icons_[5][3]);
 }
 
 void IngameHud::set_map(std::string_view map_id)
@@ -869,6 +882,9 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
         else if (data.agent == av::sim::AgentId::neon) agent_idx = 1;
         else if (data.agent == av::sim::AgentId::chamber) agent_idx = 2;
+        else if (data.agent == av::sim::AgentId::reyna) agent_idx = 3;
+        else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
+        else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
 
         for (int i = 0; i < 4; ++i) {
             const auto& slot = data.abilities[i];
@@ -1493,7 +1509,10 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
             dl->AddCircleFilled(me, face_r, IM_COL32(0x17, 0x32, 0x3a, 255), 24);
             // OkAdunfX.js aimFace(): jett-head.png for Jett, /local/loading/faces/<agent>.png else.
             const int face_index = data.agent == av::sim::AgentId::neon ? 1
-                : data.agent == av::sim::AgentId::chamber ? 2 : 0;
+                : data.agent == av::sim::AgentId::chamber ? 2
+                : data.agent == av::sim::AgentId::reyna ? 3
+                : data.agent == av::sim::AgentId::iso ? 4
+                : data.agent == av::sim::AgentId::raze ? 5 : 0;
             const Sprite* face = &minimap_faces_[static_cast<std::size_t>(face_index)];
             const auto kind = portrait_for_agent(data.agent == av::sim::AgentId::none
                                                      ? av::sim::AgentId::jett : data.agent);
@@ -1745,17 +1764,22 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
             }
         }
 
-        // --- Ability bar: bottom 22u, slots 64u, gap 16u, 44u icons (al-jett / .nh / .chh).
+        // --- Ability bar: bottom 22u, slots 64u, gap 16u, 44u icons (al-jett / .nh / .chh / .rh / .ih).
         // The rows differ per agent: Jett C Q E X (OkAdunfX.js JettAbilityHud), Neon one slot
-        // (E, High Gear: neon-hud.mjs), Chamber two (Q Headhunter, X Tour de Force: chamber-hud.mjs).
+        // (E, High Gear: neon-hud.mjs), Chamber two (Q Headhunter, X Tour de Force: chamber-hud.mjs),
+        // Reyna two (Q Devour, E Dismiss: reyna-hud.mjs), Iso one (E Double Tap: iso-hud.mjs),
+        // Raze two (Q Blast Pack, X Showstopper: raze-kit-v1).
         int agent_idx = -1;
         if (data.agent == av::sim::AgentId::jett) agent_idx = 0;
         else if (data.agent == av::sim::AgentId::neon) agent_idx = 1;
         else if (data.agent == av::sim::AgentId::chamber) agent_idx = 2;
+        else if (data.agent == av::sim::AgentId::reyna) agent_idx = 3;
+        else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
+        else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
         if (agent_idx >= 0) {
-            static constexpr std::array<std::array<int, 4>, 3> rows{{
-                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}}};
-            static constexpr std::array<int, 3> row_len{4, 1, 2};
+            static constexpr std::array<std::array<int, 4>, 6> rows{{
+                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}}};
+            static constexpr std::array<int, 6> row_len{4, 1, 2, 2, 1, 2};
             const int slots = row_len[static_cast<std::size_t>(agent_idx)];
             const float slot = 64.f * u, gap = 16.f * u;
             const float key_px = 15.f * u, key_h = key_px + 6.f * u;
@@ -1771,18 +1795,32 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 const float x = x0 + static_cast<float>(c) * (slot + gap);
                 const bool lit_slot = ab.active || ab.primed;
                 const bool empty = !ab.available && ab.charges <= 0;
-                // .is-active / .is-priming: Jett and Neon #d6ecff, Chamber #ffd98a.
+                // .is-active / .is-priming: Jett/Neon #d6ecff, Chamber #ffd98a, Reyna #f0c4ff, Iso #d6c8ff, Raze #ff9c40.
                 const ImU32 lit = agent_idx == 2 ? IM_COL32(0xff, 0xd9, 0x8a, 255)
-                                                 : IM_COL32(0xd6, 0xec, 0xff, 255);
+                    : agent_idx == 3 ? IM_COL32(0xf0, 0xc4, 0xff, 255)
+                    : agent_idx == 4 ? IM_COL32(0xd6, 0xc8, 0xff, 255)
+                    : agent_idx == 5 ? IM_COL32(0xff, 0x9c, 0x40, 255)
+                                     : IM_COL32(0xd6, 0xec, 0xff, 255);
                 if (lit_slot) {
                     dl->AddRectFilled({x - 6.f * u, top - 6.f * u}, {x + slot + 6.f * u, top + slot + 6.f * u},
                                       agent_idx == 2 ? web_rgba(0xe6, 0xb2, 0x5c, .18f)
-                                                     : web_rgba(0x8e, 0xbc, 0xde, .18f), 4.f * u);
+                                          : agent_idx == 3 ? web_rgba(0xa4, 0x3f, 0xd8, .30f)
+                                          : agent_idx == 4 ? web_rgba(0x5a, 0x3c, 0xff, .30f)
+                                          : agent_idx == 5 ? web_rgba(0xff, 0x7a, 0x18, .25f)
+                                                           : web_rgba(0x8e, 0xbc, 0xde, .18f), 4.f * u);
                 }
-                dl->AddRectFilled({x, top}, {x + slot, top + slot}, web_rgba(12, 18, 24, .58f));
+                dl->AddRectFilled({x, top}, {x + slot, top + slot},
+                                  agent_idx == 3 ? web_rgba(20, 11, 28, .58f)
+                                  : agent_idx == 4 ? web_rgba(13, 11, 36, .58f)
+                                  : agent_idx == 5 ? web_rgba(30, 18, 10, .58f)
+                                                   : web_rgba(12, 18, 24, .58f));
                 const float bw = lit_slot ? 2.f * u : std::max(1.f, u);
                 dl->AddRect({x + bw * .5f, top + bw * .5f}, {x + slot - bw * .5f, top + slot - bw * .5f},
-                            lit_slot ? lit : web_rgba(255, 255, 255, .2f), 0.f, 0, bw);
+                            lit_slot ? lit
+                            : agent_idx == 3 ? web_rgba(0xe3, 0xb8, 0xff, ab.available ? .69f : .25f)
+                            : agent_idx == 4 ? web_rgba(0xc9, 0xb8, 0xff, ab.available ? .69f : .25f)
+                            : agent_idx == 5 ? web_rgba(0xff, 0xb8, 0x6c, ab.available ? .69f : .25f)
+                                             : web_rgba(255, 255, 255, .2f), 0.f, 0, bw);
                 const auto& icon = ability_icons_[static_cast<std::size_t>(agent_idx)][static_cast<std::size_t>(i)];
                 const float is = 44.f * u, ix = x + (slot - is) * .5f, iy = top + (slot - is) * .5f;
                 const ImU32 icon_col = web_rgba(255, 255, 255,
@@ -1831,24 +1869,67 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                                                     : IM_COL32(0xd6, 0xec, 0xff, 255), 0, 3.f * u);
                 }
                 // Pips: one bar per charge, white when held (Updraft/Blade Storm pips are 8u wide);
-                // Neon's single pip dims while sliding. Chamber has none (.chh).
+                // Neon's single pip dims while sliding. Chamber has none (.chh). Reyna Dismiss (i==2) has none.
                 float py = top + slot + 5.f * u;
                 if (agent_idx != 2) {
-                    const int count = std::clamp(ab.max_charges, 1, 8);
-                    const float pw = (agent_idx == 0 && (i == 1 || i == 3) ? 8.f : 12.f) * u, pg = 4.f * u;
-                    const float px0 = x + (slot - (count * pw + (count - 1) * pg)) * .5f;
-                    for (int p = 0; p < count; ++p) {
-                        const bool on = p < ab.charges && !(agent_idx == 1 && ab.primed);
-                        dl->AddRectFilled({px0 + p * (pw + pg), py}, {px0 + p * (pw + pg) + pw, py + 4.f * u},
-                                          on ? IM_COL32_WHITE : web_rgba(255, 255, 255, .22f));
+                    if (agent_idx == 3 && i == 2) {
+                        py += 4.f * u + 5.f * u;
+                    } else {
+                        const int count = std::clamp(ab.max_charges, 1, 8);
+                        const float pw = (agent_idx == 0 && (i == 1 || i == 3) ? 8.f : 12.f) * u, pg = 4.f * u;
+                        const float px0 = x + (slot - (count * pw + (count - 1) * pg)) * .5f;
+                        for (int p = 0; p < count; ++p) {
+                            const bool on = p < ab.charges && !(agent_idx == 1 && ab.primed);
+                            dl->AddRectFilled({px0 + p * (pw + pg), py}, {px0 + p * (pw + pg) + pw, py + 4.f * u},
+                                              on ? IM_COL32_WHITE : web_rgba(255, 255, 255, .22f));
+                        }
+                        py += 4.f * u + 5.f * u;
                     }
-                    py += 4.f * u + 5.f * u;
                 }
-                // Key (.al-jett-key / .nh-key / .chh-key): padding 3u 7u, 15u/600, bg #0c12189e.
+                // Reyna Dismiss / Raze Ult countdown badge (.rh-num).
+                const float badge_sec = (agent_idx == 3 && i == 2) ? data.reyna_dismiss_seconds
+                    : (agent_idx == 5 && i == 3) ? data.raze_ult_seconds : 0.f;
+                if (badge_sec > 0.f) {
+                    const auto num_txt = std::format("{:.1f}", badge_sec);
+                    const float np = 3.f * u, nh = 18.f * u;
+                    const float nw = std::max(nh, text.width(14.f * u, num_txt) + np * 2.f);
+                    dl->AddRectFilled({x + slot + u - nw, top + slot + u - nh},
+                                      {x + slot + u, top + slot + u},
+                                      agent_idx == 5 ? IM_COL32(0xc4, 0x55, 0x10, 255)
+                                                     : IM_COL32(0x6d, 0x2a, 0x94, 255));
+                    text.draw(14.f * u, {x + slot + u - nw + np, top + slot + u - nh + 2.f * u},
+                              IM_COL32_WHITE, num_txt, 0.f, false);
+                }
+                // Key (.al-jett-key / .nh-key / .chh-key / .rh-key): padding 3u 7u, 15u/600.
                 const float kw = text.width(key_px, ab.key) + 14.f * u;
                 const float kx = x + (slot - kw) * .5f;
-                dl->AddRectFilled({kx, py}, {kx + kw, py + key_h}, web_rgba(12, 18, 24, .62f));
+                dl->AddRectFilled({kx, py}, {kx + kw, py + key_h},
+                                  agent_idx == 3 ? web_rgba(20, 11, 28, .62f) : web_rgba(12, 18, 24, .62f));
                 text.draw(key_px, {kx + 7.f * u, py + 3.f * u}, IM_COL32_WHITE, ab.key, 0.f, true);
+            }
+            if (agent_idx == 3 && data.reyna_orbs > 0) {
+                const auto orb_txt = std::format("{} SOUL ORB{} · {:.1f}s",
+                    data.reyna_orbs, data.reyna_orbs == 1 ? "" : "S", data.reyna_soonest_orb);
+                const float ow = text.width(13.f * u, orb_txt);
+                text.draw(13.f * u, {cx - ow * .5f, top - 24.f * u},
+                          IM_COL32(0xec, 0xc4, 0xff, 255), orb_txt, 0.f, true);
+            }
+            if (agent_idx == 4 && data.iso_focus_seconds > 0.f) {
+                // iso-hud.mjs .ih-bar: 250u x 25u at centre +1.5u, +164u, fill #22ffc5 or #c1baff.
+                const float bw = 250.f * u, bh = 25.f * u, pad = 7.f * u;
+                const float bx = cx + 1.5f * u - bw * .5f, by = H * .5f + 164.f * u;
+                dl->AddRectFilled({bx, by}, {bx + bw, by + bh}, web_rgba(0x5e, 0x5e, 0x5e, .25f));
+                dl->AddRect({bx, by}, {bx + bw, by + bh}, web_rgba(255, 255, 255, .35f));
+                dl->AddRectFilled({bx + pad, by + pad}, {bx + bw - pad, by + bh - pad},
+                                  web_rgba(255, 255, 255, .20f));
+                const float p = std::clamp(data.iso_focus_seconds / std::max(1.f, data.iso_focus_total), 0.f, 1.f);
+                const ImU32 fill_col = data.iso_shield ? IM_COL32(0xc1, 0xba, 0xff, 255)
+                                                       : IM_COL32(0x22, 0xff, 0xc5, 255);
+                dl->AddRectFilled({bx + pad, by + pad},
+                                  {bx + pad + (bw - pad * 2.f) * p, by + bh - pad}, fill_col);
+                const float nw = text.width(10.7f * u, "DOUBLE TAP");
+                text.draw(10.7f * u, {bx + (bw - nw) * .5f, by + bh + 5.f * u},
+                          IM_COL32_WHITE, "DOUBLE TAP", 0.f, true);
             }
         }
     }
