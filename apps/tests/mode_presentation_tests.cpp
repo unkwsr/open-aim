@@ -72,6 +72,7 @@ void log_presentation(PresentationLog& log, const SessionPresentation& frame)
     if (!frame.effects->decals().empty()) log.effects.insert("decal");
     for (const auto& burst : frame.effects->bursts())
         log.effects.insert(burst.headshot ? "headshot burst" : "body burst");
+    if (!frame.effects->blood_impacts().empty()) log.effects.insert("blood");
     if (!frame.kills.empty()) log.effects.insert("kill banner");
 }
 
@@ -892,7 +893,9 @@ TEST_CASE("mode_presentation")
     CHECK_FALSE(duel.presentation({}, {}).result);
     drill_log.effects.erase("kill banner"); // The drill target has one hit point.
     drill_log.effects.erase("headshot burst");
-    CHECK(duel_log.effects.erase("body burst") > 0);
+    // A body hit on the Duel opponent bleeds, as in VALORANT.
+    CHECK(duel_log.effects.erase("blood") > 0);
+    CHECK_FALSE(duel_log.effects.contains("body burst"));
     const std::set<std::string> expected{"decal", "tracer"};
     CHECK(drill_log.effects == expected);
     CHECK(duel_log.effects == expected);
