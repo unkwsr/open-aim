@@ -66,6 +66,63 @@ TEST_CASE("Ability audio catalog contains the upstream clips")
     }
 }
 
+TEST_CASE("Skin action folders match upstream")
+{
+    using av::audio::Bank;
+    CHECK(Bank::rifle_folder("vandal", "") == "default-vandal");
+    CHECK(Bank::rifle_folder("vandal", "champions-vandal-mvp") == "champions-vandal");
+    CHECK(Bank::rifle_folder("vandal", "rgx-vandal-blue") == "rgx-vandal-yellow");
+    CHECK(Bank::rifle_folder("vandal", "gaia-vandal-blue") == "gaia-vandal-orange");
+    CHECK(Bank::rifle_folder("vandal", "primordium-vandal-red") == "primordium-vandal");
+    CHECK(Bank::rifle_folder("vandal", "kuronami-vandal-black") == "kuronami-vandal-white");
+    CHECK(Bank::rifle_folder("phantom", "recon-phantom-red") == "recon-phantom");
+    CHECK(Bank::rifle_folder("phantom", "blastx-phantom") == "blastx-phantom");
+    CHECK(Bank::rifle_folder("operator", "rogue-operator") == "rogue-operator");
+    CHECK(Bank::rifle_folder("sheriff", "") == "");
+    CHECK(Bank::melee_pack("orange-butterfly") == "blackmarket-butterfly");
+    CHECK(Bank::melee_pack("half-life-crowbar") == "prime-axe");
+    Bank bank(test::root);
+    if (have_upstream()) {
+        for (const auto* folder : {"default-vandal", "champions-vandal", "rgx-vandal-yellow",
+                                   "gaia-vandal-orange", "primordium-vandal", "kuronami-vandal-white",
+                                   "default-phantom", "blastx-phantom", "recon-phantom",
+                                   "helix-phantom-purple", "default-operator", "rogue-operator"}) {
+            CHECK(bank.resolve(std::string("media/") + folder + "/equip.wav"));
+        }
+        Mixer mixer(false);
+        for (const auto& [weapon, skin] : std::array{
+                 std::pair{"vandal", ""}, std::pair{"vandal", "champions-vandal"},
+                 std::pair{"vandal", "rgx-vandal-yellow"}, std::pair{"vandal", "gaia-vandal-orange"},
+                 std::pair{"vandal", "primordium-vandal"}, std::pair{"vandal", "kuronami-vandal-white"},
+                 std::pair{"phantom", ""}, std::pair{"phantom", "blastx-phantom"},
+                 std::pair{"phantom", "recon-phantom"}, std::pair{"phantom", "helix-phantom-purple"},
+                 std::pair{"operator", ""}, std::pair{"operator", "rogue-operator"}}) {
+            CAPTURE(weapon);
+            CAPTURE(skin);
+            CHECK(bank.play(mixer, av::audio::Cue::equip, weapon, skin, 1, {}, {}, true));
+            CHECK(bank.play(mixer, av::audio::Cue::reload, weapon, skin, 1, {}, {}, true));
+        }
+        for (const auto* weapon : {"sheriff", "guardian", "ghost"}) {
+            CHECK_FALSE(bank.play(mixer, av::audio::Cue::equip, weapon, "", 1, {}, {}, true, true));
+            CHECK_FALSE(bank.play(mixer, av::audio::Cue::reload, weapon, "", 1, {}, {}, true, true));
+        }
+        for (const auto& [weapon, skin] : std::array{
+                 std::pair{"vandal", "champions-vandal"},
+                 std::pair{"vandal", "primordium-vandal"},
+                 std::pair{"sheriff", "arcane-sheriff"}}) {
+            CAPTURE(weapon);
+            CAPTURE(skin);
+            CHECK(bank.play(mixer, av::audio::Cue::inspect, weapon, skin, 1, {}, {}, true));
+        }
+        for (const auto* skin : {"blackmarket-butterfly", "orange-butterfly", "half-life-crowbar"}) {
+            CAPTURE(skin);
+            CHECK(bank.play(mixer, av::audio::Cue::equip, "melee", skin, 1, {}, {}, true));
+            CHECK(bank.play_melee(mixer, skin, false, false, false, 0,
+                                  av::melee::NaruForm::katana, true));
+        }
+    }
+}
+
 TEST_CASE("Ability audio follows Jett and Neon simulation events once")
 {
     aimval::DrillAudio audio(test::root, false);

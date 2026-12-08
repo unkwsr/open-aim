@@ -229,10 +229,9 @@ TEST_CASE("Equip and reload cues dispatch to a registry skin's action metadata")
     CHECK(bank.play(mixer, av::audio::Cue::equip, "vandal", "local-test-one"));
     CHECK(bank.play(mixer, av::audio::Cue::reload, "vandal", "local-test-one"));
 
-    // A vandal with no skin has no equip or reload action in the stock bank, so the game keeps the
-    // silent fallback instead of playing the registry skin's actions.
-    CHECK_FALSE(bank.play(mixer, av::audio::Cue::equip, "vandal"));
-    CHECK_FALSE(bank.play(mixer, av::audio::Cue::reload, "vandal"));
+    // The default Vandal uses its own upstream action clips when they are available.
+    CHECK(bank.play(mixer, av::audio::Cue::equip, "vandal") == bank.resolve("media/default-vandal/equip.wav").has_value());
+    CHECK(bank.play(mixer, av::audio::Cue::reload, "vandal") == bank.resolve("media/default-vandal/reload.wav").has_value());
 }
 
 TEST_CASE("The Prelude to Chaos sounds resolve and decode when the assets layer is present")
@@ -277,6 +276,15 @@ TEST_CASE("The Prelude to Chaos sounds resolve and decode when the assets layer 
         }
     }
     CHECK(previous <= 2500);
+    REQUIRE(skin->inspect.size() == 5);
+    for (const auto& variants : skin->inspect) {
+        REQUIRE_FALSE(variants.empty());
+        for (const auto& clip : variants) {
+            const auto path = bank.resolve(clip.path);
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+    }
 
     av::audio::Mixer mixer;
     REQUIRE_FALSE(mixer.playback_device_open());
@@ -291,10 +299,10 @@ TEST_CASE("The Prelude to Chaos sounds resolve and decode when the assets layer 
     REQUIRE(mixer.render(samples));
     CHECK(peak(samples) > 0);
     mixer.stop();
-    // The stock Vandal has no equip or reload file upstream, so the shared fallback must stay
-    // silent for the same weapon id without the skin.
-    CHECK_FALSE(bank.play(mixer, av::audio::Cue::equip, "vandal"));
-    CHECK_FALSE(bank.play(mixer, av::audio::Cue::reload, "vandal"));
+    CHECK(bank.play(mixer, av::audio::Cue::inspect, "vandal", id));
+    CHECK(bank.play(mixer, av::audio::Cue::equip, "vandal") == bank.resolve("media/default-vandal/equip.wav").has_value());
+    CHECK(bank.play(mixer, av::audio::Cue::reload, "vandal") == bank.resolve("media/default-vandal/reload.wav").has_value());
     // A skin id that does not belong to the family is not routed to the Prelude actions.
-    CHECK_FALSE(bank.play(mixer, av::audio::Cue::equip, "vandal", "primordium-vandal"));
+    CHECK(bank.play(mixer, av::audio::Cue::equip, "vandal", "primordium-vandal") ==
+          bank.resolve("media/primordium-vandal/equip.wav").has_value());
 }

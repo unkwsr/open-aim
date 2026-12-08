@@ -181,6 +181,11 @@ function build({ work, out, family, report }) {
     'Wp_AK47_DStone_Reload_Mvt_C_3']);
   action('reload-elem-c', ['Wp_AK47_DStone_Reload_Elem_C_1', 'Wp_AK47_DStone_Reload_Elem_C_2',
     'Wp_AK47_DStone_Reload_Elem_C_3']);
+  action('inspect-move-stock', ['Wp_AK47_Inspect_Mvt_A_1']);
+  action('inspect-move-a', ['Wp_AK47_DStone_Inspect_Mvt_A']);
+  action('inspect-elem-a', ['Wp_AK47_DStone_Inspect_Elem_A']);
+  action('inspect-move-b', ['Wp_AK47_DStone_Inspect_Mvt_B']);
+  action('inspect-elem-b', ['Wp_AK47_DStone_Inspect_Elem_B']);
   report.push('sounds written to ' + folder + ' (fire, kill, equip and reload action layers)');
 }
 

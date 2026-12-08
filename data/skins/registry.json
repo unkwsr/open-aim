@@ -36,6 +36,13 @@
               "equip3.wav"
             ]
           },
+          "inspect": [
+            {"at": 39, "gain": 0.5, "clips": ["inspect-move-stock1.wav"]},
+            {"at": 164, "gain": 0.5, "clips": ["inspect-move-a1.wav"]},
+            {"at": 504, "gain": 0.5, "clips": ["inspect-elem-a1.wav"]},
+            {"at": 2994, "gain": 0.5, "clips": ["inspect-move-b1.wav"]},
+            {"at": 3239, "gain": 0.5, "clips": ["inspect-elem-b1.wav"]}
+          ],
           "reload": [
             {
               "at": 0,

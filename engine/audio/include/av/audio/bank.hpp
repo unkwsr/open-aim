@@ -16,12 +16,12 @@ namespace av::audio {
 
 enum class Cue {
     fire, alternate, enemy, equip, reload, body, head, kill, step, land, grid,
-    jump, countdown, fight, win, loss, count
+    inspect, jump, countdown, fight, win, loss, count
 };
 
 inline constexpr std::array<std::string_view, static_cast<unsigned>(Cue::count)> cue_names{
     "fire", "alternate", "enemy", "equip", "reload", "body", "head", "kill", "step", "land", "grid",
-    "jump", "countdown", "fight", "win", "loss"
+    "inspect", "jump", "countdown", "fight", "win", "loss"
 };
 
 struct SpatialMix {
@@ -77,6 +77,7 @@ struct LocalSkin {
     // timeline (upstream app/site/local/primordium-audio.mjs:11-16 @ f74986c).
     std::vector<Clip> equip;
     std::vector<std::vector<Clip>> reload;
+    std::vector<std::vector<Clip>> inspect;
 };
 
 class Bank {
@@ -92,6 +93,7 @@ public:
               bool preload = false, bool stock_actions = false);
     // port: app/fan-audio.js:19-30,56-60 @91eb5be
     [[nodiscard]] static std::string melee_pack(std::string_view skin);
+    [[nodiscard]] static std::string rifle_folder(std::string_view weapon, std::string_view skin);
     // Clip names for a melee pack, read from media/<pack>/actions.json (app/fan-audio.js:33-35).
     [[nodiscard]] std::vector<std::string> melee_clip_names(std::string_view pack) const;
     // The actions.json manifest paths the audio importer must copy beside each pack's clips.
@@ -133,8 +135,8 @@ private:
         glm::vec3 position{};
     };
     std::map<std::string, std::vector<AmbientEmitter>, std::less<>> ambience_;
-    std::vector<Clip> arcane_fire_, arcane_equip_, arcane_reload_;
-    std::vector<std::vector<Clip>> primordium_reload_;
+    std::vector<Clip> arcane_fire_, arcane_equip_, arcane_reload_, arcane_inspect_;
+    std::vector<std::vector<Clip>> primordium_reload_, primordium_inspect_;
     std::array<Clip, cue_names.size()> extra_clips_;
     std::array<float, cue_names.size()> ranges_{};
     std::map<std::string, float, std::less<>> suppressed_fire_ranges_;
