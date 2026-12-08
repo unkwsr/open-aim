@@ -77,8 +77,13 @@ try {
             }
             Invoke-Git -C $upstream config core.longpaths true
         }
+        # A missing commit is expected after a pin bump. Windows PowerShell turns git's stderr
+        # into a terminating error under Stop, so probe with Continue and read the exit code.
+        $ErrorActionPreference = 'Continue'
         & git -C $upstream cat-file -e "$($pin.commit)^{commit}" 2>$null
-        if ($LASTEXITCODE -ne 0) {
+        $pinned = $LASTEXITCODE -eq 0
+        $ErrorActionPreference = 'Stop'
+        if (-not $pinned) {
             Invoke-Git -C $upstream fetch --quiet --no-tags $pin.repo $pin.commit
         }
         Invoke-Git -C $upstream checkout --quiet --detach $pin.commit
