@@ -159,6 +159,17 @@ struct DrillRound::State {
     ResolvedShot resolved;
     std::vector<DrillBodies::Shapes> shapes;
     std::vector<ShotTarget> targets;
+    // presented-hit-v1 (port: app/site/local/presented-hitboxes.mjs): bot hit shapes as they were
+    // before this tick moved the bots, i.e. the frame on screen when the click came in.
+    struct PresentedTarget {
+        std::uint32_t id{};
+        std::uint64_t bornTick{};
+        bool humanoid{};
+        std::size_t count{};
+        DrillBodies::Shapes shapes{};
+    };
+    std::vector<PresentedTarget> presented;
+    std::int64_t presentedTick = -1;
     std::int64_t tick = 0, lastKill = -1, lastHurt = -1;
     std::uint32_t equipCount = 0;
     std::uint32_t lastId = 0;
@@ -481,6 +492,21 @@ struct DrillRound::State {
         stage_pending_events(before);
     }
 
+    void snapshot_presented()
+    {
+        presented.clear();
+        for (const auto& actor : actors) {
+            const auto& bot = actor.view;
+            if (!bot.visible || !bot.alive) continue;
+            auto& entry = presented.emplace_back();
+            entry.id = bot.id;
+            entry.bornTick = bot.bornTick;
+            entry.humanoid = bot.body->shape == BodyShape::humanoid;
+            entry.count = bodies.place(*bot.body, bot_pose(bot), entry.shapes).size();
+        }
+        presentedTick = tick;
+    }
+
     void make_targets()
     {
         shapes.resize(actors.size());
@@ -489,6 +515,17 @@ struct DrillRound::State {
             const auto& bot = actors[i].view;
             if (!bot.visible || !bot.alive) {
                 continue;
+            }
+            if (presentedTick == tick) {
+                // Same bot (id and spawn) as on screen: test the shown pose; damage stays live.
+                const auto shown = std::ranges::find_if(presented, [&](const PresentedTarget& t) {
+                    return t.id == bot.id && t.bornTick == bot.bornTick;
+                });
+                if (shown != presented.end()) {
+                    targets.push_back({bot.id, std::span<const HitShape>(shown->shapes.data(), shown->count),
+                                       shown->humanoid});
+                    continue;
+                }
             }
             const auto boxes = bodies.place(*bot.body, bot_pose(bot), shapes[i]);
             targets.push_back({bot.id, boxes, bot.body->shape == BodyShape::humanoid});
@@ -1203,6 +1240,7 @@ struct DrillRound::State {
             }
         }
         frame.actors = actors;
+        if (input.fire || input.alternate) snapshot_presented();
         for (auto& bot : actors) {
             update_bot(bot, frame);
         }
