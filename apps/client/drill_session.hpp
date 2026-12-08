@@ -103,7 +103,7 @@ struct DrillDecal {
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
 struct DrillHitBurst {
-    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom, cloud_ball, cloud_zone };
+    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom, cloud_ball, cloud_zone, hold_dot, iso_shield };
     av::sim::Vec3 point;
     unsigned variant;
     double seconds;
@@ -177,7 +177,12 @@ public:
     void set_hit_bursts(bool enabled) { hit_bursts_ = enabled; }
     void set_tracer_settings(const TracerSettings&);
     void set_ability_vfx(const av::sim::AbilityView& av, const av::sim::AbilityState& as,
-                         const av::sim::CloudburstRules& cb, std::int64_t tick, double seconds);
+                         const av::sim::CloudburstRules& cb, std::int64_t tick, double seconds,
+                         std::optional<av::sim::DrillHoldDot> hold_dot = std::nullopt,
+                         std::span<const av::sim::DrillBot> bots = {},
+                         std::span<const av::sim::Vec3> cc_rockets = {},
+                         std::span<const std::pair<av::sim::Vec3, std::int64_t>> cc_booms = {},
+                         std::span<const av::sim::Vec3> intercept_satchels = {});
     [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
@@ -199,6 +204,7 @@ public:
     [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
 private:
+    void sync_bursts();
     bool tracer_selected(bool enemy, std::string key, std::optional<std::uint32_t> seed = {});
     void add_tracer(DrillTracer);
     TracerSettings tracer_settings_;
@@ -282,6 +288,7 @@ public:
     [[nodiscard]] SessionPresentation presentation() const;
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
+    [[nodiscard]] bool track_enemy_outline() const { return round_.track_enemy_outline(); }
     [[nodiscard]] const av::sim::DrillResult& result() const { return round_.result(); }
     [[nodiscard]] const av::sim::MovementRules& movement() const { return movement_; }
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
@@ -375,6 +382,7 @@ private:
     AngleAidSettings active_angle_aids(const PlayerSettings&) const;
     bool advance_route_session(bool running);
     AngleAidSettings angle_aids_;
+    bool minimap_bots_gated_ = false;
     bool used_unranked_aids_{};
     std::optional<av::sim::RouteSession> route_session_;
     bool route_session_attempted_{};

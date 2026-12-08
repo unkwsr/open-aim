@@ -890,6 +890,11 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                       0.55, Vec3{0.35, 0.92, 1.0}, 0.95f, Vec3{0.42, 0.25, 1.0}, 0.65f);
             continue;
         }
+        if (burst.kind == DrillHitBurst::Kind::iso_shield) {
+            billboard(burst.point, 1.15, Vec3{0.28, 0.72, 1.0}, 0.18f,
+                      Vec3{0.48, 0.32, 1.0}, 0.55f);
+            continue;
+        }
         if (burst.kind == DrillHitBurst::Kind::raze_satchel) {
             billboard(burst.point, 0.22, Vec3{1.0, 0.72, 0.25}, 0.95f, Vec3{1.0, 0.35, 0.05}, 0.65f);
             continue;
@@ -914,6 +919,9 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         if (burst.kind == DrillHitBurst::Kind::cloud_zone) {
             billboard(burst.point, burst.scale * 2.0, Vec3{0.78, 0.85, 0.92}, 0.92f,
                       Vec3{0.55, 0.74, 0.87}, 0.45f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::hold_dot) {
             continue;
         }
         if (burst.headshot) continue;
@@ -951,6 +959,39 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     }
     draw_bursts(context, target, depth, width, height, camera, seconds, active_bursts);
     draw_blood_emitters(context, target, depth, width, height, camera);
+    for (const auto& burst : active_bursts) {
+        if (burst.kind != DrillHitBurst::Kind::hold_dot) {
+            continue;
+        }
+        const auto toEye = eye - burst.point;
+        const double length = glm::length(toEye);
+        if (length < .05) {
+            continue;
+        }
+        const auto forward = toEye / length;
+        Vec3 upRef{0, 1, 0};
+        if (std::abs(forward.y) > .99) {
+            upRef = {1, 0, 0};
+        }
+        const auto right = glm::normalize(glm::cross(upRef, forward));
+        const auto up = glm::normalize(glm::cross(forward, right));
+        const double radius = std::tan(static_cast<double>(burst.scale) * (std::numbers::pi / 180.0)) * length;
+        const Vec3 color = burst.headshot
+            ? Vec3{0x39 / 255.0, 1.0, 0x88 / 255.0}
+            : Vec3{1.0, 0x3b / 255.0, 0x30 / 255.0};
+        mesh_.clear();
+        constexpr int kSegs = 64;
+        for (int i = 0; i < kSegs; ++i) {
+            const double a0 = (static_cast<double>(i) / kSegs) * 2.0 * std::numbers::pi;
+            const double a1 = (static_cast<double>(i + 1) / kSegs) * 2.0 * std::numbers::pi;
+            const Vec3 p0 = burst.point + (right * std::cos(a0) + up * std::sin(a0)) * radius;
+            const Vec3 p1 = burst.point + (right * std::cos(a1) + up * std::sin(a1)) * radius;
+            vertex(p0, color, 0.85f);
+            vertex(p1, color, 0.85f);
+            vertex(burst.point, color, 0.85f);
+        }
+        draw_geometry(context, target, nullptr, width, height, camera, true, false);
+    }
 }
 
 std::size_t DrillDraw::blood_live_count() const

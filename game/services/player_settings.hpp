@@ -67,6 +67,7 @@ struct PlayerSettings {
     ShotGraphMode shot_graph{ShotGraphMode::off};
     AngleAidSettings easy_angle_aids{angle_aids_preset("easy").easy};
     AngleAidSettings angle_aids{angle_aids_preset("easy").other};
+    bool minimap_bots_configured{};
     int network_buffering{0}; // 0 = Minimum (1 tick), 1 = Moderate (2 ticks), 2 = Maximum (4 ticks).
     int anti_aliasing{};
     int anisotropic_filtering{1};

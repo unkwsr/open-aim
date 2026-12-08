@@ -280,6 +280,7 @@ void DrillShotEffects::expire(double seconds)
     std::erase_if(bursts_, [this, seconds](const DrillHitBurst& burst) {
         return seconds - burst.seconds >= burst_life_;
     });
+    sync_bursts();
     std::erase_if(blood_impacts_, [seconds](const DrillBloodImpact& impact) {
         return seconds - impact.seconds >= 1.0;
     });
@@ -291,6 +292,7 @@ void DrillShotEffects::clear()
     tracer_counts_.clear();
     decals_.clear();
     bursts_.clear();
+    sync_bursts();
     blood_impacts_.clear();
     damage_.reset();
     clear_epoch_ = next_effects_epoch.fetch_add(1);
@@ -308,7 +310,12 @@ void DrillShotEffects::set_tracer_settings(const TracerSettings& settings)
 void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
                                        const av::sim::AbilityState& as,
                                        const av::sim::CloudburstRules& cb,
-                                       std::int64_t tick, double seconds)
+                                       std::int64_t tick, double seconds,
+                                       std::optional<av::sim::DrillHoldDot> hold_dot,
+                                       std::span<const av::sim::DrillBot> bots,
+                                       std::span<const av::sim::Vec3> cc_rockets,
+                                       std::span<const std::pair<av::sim::Vec3, std::int64_t>> cc_booms,
+                                       std::span<const av::sim::Vec3> intercept_satchels)
 {
     ability_bursts_.clear();
     if (av.agent == av::sim::AgentId::jett) {
@@ -355,6 +362,36 @@ void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
                                    static_cast<double>(av.razeRocketBoomTick) * av::sim::tick_seconds,
                                    false, DrillHitBurst::Kind::raze_boom, 2.5f});
     }
+    if (hold_dot && hold_dot->visible) {
+        ability_bursts_.push_back({hold_dot->position, 0, seconds, hold_dot->go,
+                                   DrillHitBurst::Kind::hold_dot, static_cast<float>(hold_dot->deg)});
+    }
+    for (const auto& bot : bots) {
+        if (!bot.alive || !bot.visible) continue;
+        if (bot.isoShield) {
+            ability_bursts_.push_back({bot.position + bot.offset + av::sim::Vec3{0.0, 1.0, 0.0},
+                                       bot.id, seconds, false, DrillHitBurst::Kind::iso_shield, 1.0f});
+        }
+        if (bot.ccDismiss) {
+            ability_bursts_.push_back({bot.position + bot.offset + av::sim::Vec3{0.0, 1.0, 0.0},
+                                       bot.id, seconds, false, DrillHitBurst::Kind::reyna_orb, 1.0f});
+        }
+    }
+    for (const auto& pos : cc_rockets) {
+        ability_bursts_.push_back({pos, 0, seconds, false, DrillHitBurst::Kind::raze_rocket, 1.0f});
+    }
+    for (const auto& [pos, boom_tick] : cc_booms) {
+        ability_bursts_.push_back({pos, 0, static_cast<double>(boom_tick) * av::sim::tick_seconds,
+                                   false, DrillHitBurst::Kind::raze_boom, 2.5f});
+    }
+    for (const auto& pos : intercept_satchels) {
+        ability_bursts_.push_back({pos, 0, seconds, false, DrillHitBurst::Kind::raze_satchel, 1.0f});
+    }
+    sync_bursts();
+}
+
+void DrillShotEffects::sync_bursts()
+{
     combined_bursts_ = bursts_;
     combined_bursts_.insert(combined_bursts_.end(), ability_bursts_.begin(), ability_bursts_.end());
 }
@@ -516,6 +553,54 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
         bursts_.erase(bursts_.begin());
     }
     bursts_.push_back({point, index, seconds, headshot});
+    sync_bursts();
+}
+
+// floor-marks-native-v1: visual triangles for non-collidable, non-transparent blocks (Studio paint/arrow/wall marks).
+void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim::Triangle>& out)
+{
+    constexpr double pi = 3.14159265358979323846;
+    for (const auto& block : doc.blocks) {
+        if (block.collidable || block.transparent.value_or(false)) {
+            continue;
+        }
+        const av::sim::Vec3 position{block.position.x, block.position.y, block.position.z};
+        const av::sim::Vec3 half{block.size.x * 0.5, block.size.y * 0.5, block.size.z * 0.5};
+        const double sine = std::sin(block.rotationY);
+        const double cosine = std::cos(block.rotationY);
+        const auto vertex = [&](av::sim::Vec3 p) -> glm::vec3 {
+            return position + av::sim::Vec3(p.x * cosine + p.z * sine, p.y, p.z * cosine - p.x * sine);
+        };
+        const auto face = [&](av::sim::Vec3 a, av::sim::Vec3 b, av::sim::Vec3 c, av::sim::Vec3 d) {
+            out.push_back({vertex(a), vertex(b), vertex(c)});
+            out.push_back({vertex(a), vertex(c), vertex(d)});
+        };
+        if (block.shape == av::sim::BlockShape::box) {
+            if (half.x <= 0 || half.y <= 0 || half.z <= 0) continue;
+            const double a = -half.x, b = half.x, c = -half.y, d = half.y, e = -half.z, f = half.z;
+            face({b,c,e}, {b,d,e}, {b,d,f}, {b,c,f});
+            face({a,c,e}, {a,c,f}, {a,d,f}, {a,d,e});
+            face({a,d,e}, {a,d,f}, {b,d,f}, {b,d,e});
+            face({a,c,e}, {b,c,e}, {b,c,f}, {a,c,f});
+            face({a,c,f}, {b,c,f}, {b,d,f}, {a,d,f});
+            face({a,c,e}, {a,d,e}, {b,d,e}, {b,c,e});
+        } else if (block.shape == av::sim::BlockShape::cylinder) {
+            const double radius = std::min(half.x, half.z);
+            if (radius <= 0 || half.y <= 0) continue;
+            constexpr int segments = 16;
+            for (int i = 0; i < segments; ++i) {
+                const double a = 2.0 * pi * static_cast<double>(i) / segments;
+                const double b = 2.0 * pi * static_cast<double>(i + 1) / segments;
+                const av::sim::Vec3 low_a{radius * std::cos(a), -half.y, radius * std::sin(a)};
+                const av::sim::Vec3 low_b{radius * std::cos(b), -half.y, radius * std::sin(b)};
+                const av::sim::Vec3 high_a{low_a.x, half.y, low_a.z};
+                const av::sim::Vec3 high_b{low_b.x, half.y, low_b.z};
+                face(low_a, low_b, high_b, high_a);
+                out.push_back({vertex({0, half.y, 0}), vertex(high_a), vertex(high_b)});
+                out.push_back({vertex({0, -half.y, 0}), vertex(low_b), vertex(low_a)});
+            }
+        }
+    }
 }
 
 struct DrillSession::InitState {
@@ -630,6 +715,7 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
+    append_visual_mark_blocks(drill_.doc, blocks_);
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
         if (const auto it = fx.find("headshot"); it != fx.end()) {
@@ -674,6 +760,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     viewmodel_visible_ = player.viewmodel_visible; // OkAdunfX.js:853 !viewModel -> hide viewmodel
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     angle_aids_ = active_angle_aids(player);
+    minimap_bots_gated_ = player.minimap_bots_configured;
     used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
@@ -966,9 +1053,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
     }
     shot_effects_.expire(result().time);
+    const auto cc_rockets = round_.copycat_rockets();
+    const auto cc_booms = round_.copycat_booms();
+    const auto satchels = round_.intercept_satchels();
     shot_effects_.set_ability_vfx(round_.abilities(), round_.ability_state(),
                                   round_.cloudburst_rules(),
-                                  static_cast<std::int64_t>(round_.tick()), result().time);
+                                  static_cast<std::int64_t>(round_.tick()), result().time,
+                                  round_.hold_dot(), round_.bots(), cc_rockets, cc_booms, satchels);
 }
 
 double DrillSession::alpha() const
@@ -1277,6 +1368,7 @@ bool DrillSession::advance_route_session(bool running)
 void DrillSession::advance_angle_aids(const PlayerSettings& player, bool running)
 {
     angle_aids_ = active_angle_aids(player);
+    minimap_bots_gated_ = player.minimap_bots_configured;
     (void)advance_route_session(running);
 }
 
@@ -1601,7 +1693,7 @@ SessionPresentation DrillSession::presentation() const
         h.raze_ult_seconds = av.razeUltSeconds;
         h.raze_satchel_active = av.razeSatchelActive;
     }
-    const bool show_minimap_bots = drill_.item.type != DrillType::aim || angle_aids_.minimap_bots;
+    const bool show_minimap_bots = !minimap_bots_gated_ || drill_.item.type != DrillType::aim || angle_aids_.minimap_bots;
     if (show_minimap_bots) {
         const bool show_minimap_order = route_session_ && route_session_->ready() &&
             angle_aids_.kill_order && !result().complete && !result().playerDied;

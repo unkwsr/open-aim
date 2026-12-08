@@ -405,6 +405,7 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
                     const auto aids = angle_aids_preset(preset);
                     settings.easy_angle_aids = aids.easy;
                     settings.angle_aids = aids.other;
+                    settings.minimap_bots_configured = true;
                 }
             }
             ok("al-display-settings-v1");
@@ -510,6 +511,7 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             const auto aids = angle_aids_preset(preset);
             settings.easy_angle_aids = aids.easy;
             settings.angle_aids = aids.other;
+            settings.minimap_bots_configured = true;
             ok("al-aim-aids-v1");
         } else if (const auto obj = object(*v);
                    obj && ((obj->contains("easy") && (*obj)["easy"].is_object()) ||
@@ -519,6 +521,7 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (obj->contains("other")) apply_angle_aids_side((*obj)["other"], aids.other);
             settings.easy_angle_aids = aids.easy;
             settings.angle_aids = aids.other;
+            settings.minimap_bots_configured = true;
             ok("al-aim-aids-v1");
         } else {
             bad("al-aim-aids-v1");
