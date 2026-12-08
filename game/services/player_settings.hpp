@@ -91,6 +91,8 @@ struct PlayerSettings {
     bool scope_zoom_key_only{false};
     bool crouch_toggle{false};
     bool left_handed{false};
+    // al-display-settings-v1.viewModelFov (web default t_=70, slider 60..130).
+    float viewmodel_fov{70};
     bool killBanner{true};
     TracerSettings tracers;
     HeadshotEffect headshot_effect{HeadshotEffect::flash};

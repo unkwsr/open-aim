@@ -271,6 +271,11 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (d.contains("viewModelHand") && d["viewModelHand"].is_string()) {
                 settings.left_handed = d["viewModelHand"].get<std::string>() == "left";
             }
+            // BiMsX6Xn.js:19 viewModelFov (default 70, Dc2Dm9E6.js slider 60..130).
+            if (d.contains("viewModelFov") && d["viewModelFov"].is_number()) {
+                const double fov = d["viewModelFov"].get<double>();
+                if (fov >= 60 && fov <= 130) settings.viewmodel_fov = static_cast<float>(fov);
+            }
             if (d.contains("killBanners") && d["killBanners"].is_boolean()) {
                 settings.killBanner = d["killBanners"].get<bool>();
             }

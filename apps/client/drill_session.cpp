@@ -584,6 +584,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
 {
     shot_effects_.set_headshot_effect(player.headshot_effect);
     shot_effects_.set_tracer_settings(player.tracers);
+    viewmodel_fov_ = player.viewmodel_fov; // OkAdunfX.js:853 Ue.setFovHorizontal(viewModelFov)
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     angle_aids_ = active_angle_aids(player);
     used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
@@ -961,6 +962,7 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         std::lerp(previous_.velocity.z, current_player.velocity.z, interp),
     };
     av::ViewmodelInput model;
+    model.fov_horizontal = viewmodel_fov_;
     const double seconds = std::lerp(previous_time_, result().time, interp);
     model.seconds = static_cast<float>(seconds);
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
@@ -1380,11 +1382,14 @@ SessionPresentation DrillSession::presentation() const
                           av.tailwindDashing, av.tailwindPrimed, "E"};
         h.abilities[3] = {av.blades, 5, av.enabled && av.blades > 0,
                           av.bladestormActive, false, "X"};
+        h.abilities[2].progress = av.tailwindRing; // ability-ring-v1
+        h.abilities[2].progress_warn = av.tailwindRingWarn;
     } else if (av.agent == av::sim::AgentId::neon) {
         h.abilities[0] = {0, 1, false, false, false, "C"};
         h.abilities[1] = {0, 1, false, false, false, "Q"};
         h.abilities[2] = {1, 1, av.enabled, av.highGear || av.sprinting, av.sliding, "E"};
         h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.abilities[2].progress = av.highGearRing; // ability-ring-v1
     } else if (av.agent == av::sim::AgentId::chamber) {
         h.abilities[0] = {0, 1, false, false, false, "C"};
         h.abilities[1] = {as.headhunterAmmo, 8, av.enabled && as.headhunterAmmo > 0,

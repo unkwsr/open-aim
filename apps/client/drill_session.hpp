@@ -372,6 +372,7 @@ private:
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
+    float viewmodel_fov_{70};
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
     CombatReport combat_report_;
     std::uint32_t killer_id_{};

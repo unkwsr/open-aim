@@ -1827,7 +1827,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                     const float start = -1.5707963f;
                     dl->PathArcTo({x + slot * .5f, top + slot * .5f}, rr, start,
                                   start + std::clamp(ab.progress, 0.f, 1.f) * 6.2831853f, 48);
-                    dl->PathStroke(IM_COL32(0xd6, 0xec, 0xff, 255), 0, 3.f * u);
+                    dl->PathStroke(ab.progress_warn ? IM_COL32(0xff, 0xb3, 0x5c, 255)
+                                                    : IM_COL32(0xd6, 0xec, 0xff, 255), 0, 3.f * u);
                 }
                 // Pips: one bar per charge, white when held (Updraft/Blade Storm pips are 8u wide);
                 // Neon's single pip dims while sliding. Chamber has none (.chh).

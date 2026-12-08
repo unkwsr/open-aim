@@ -507,6 +507,21 @@ AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
     view.headhunterAmmo = state.headhunterAmmo;
     view.tourdeforceAmmo = state.tourdeforceAmmo;
     view.fireBlocked = state.tailwindPhase == 3 || view.updraftActive || view.holstered;
+    // ability-ring-v1 (web OkAdunfX.js tailwind view; warnFromEndTicks = SA(3) in CnrSARj_.js UA).
+    const auto& tw = rules.jett.tailwind;
+    const std::int64_t tw_elapsed = tick - state.tailwindSince;
+    if (state.tailwindPhase == 1 && tw.primingTicks > 0) {
+        view.tailwindRing = static_cast<float>(
+            std::min(1.0, static_cast<double>(tw_elapsed + 1) / tw.primingTicks));
+    } else if (state.tailwindPhase == 2 && tw.primedTicks > 0) {
+        const auto left = std::max<std::int64_t>(0, tw.primedTicks - tw_elapsed);
+        view.tailwindRing = static_cast<float>(static_cast<double>(left) / tw.primedTicks);
+        view.tailwindRingWarn = left <= ticks_for(3.0);
+    }
+    if (state.highGear && !view.sprinting && rules.neon.equipSeconds > 0) {
+        view.highGearRing = static_cast<float>(std::clamp(
+            static_cast<double>(tick - state.highGearAt) * tick_seconds / rules.neon.equipSeconds, 0.0, 1.0));
+    }
     return view;
 }
 

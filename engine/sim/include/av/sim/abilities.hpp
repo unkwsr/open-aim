@@ -231,6 +231,12 @@ struct AbilityView {
     int tourdeforceAmmo = 0;
     bool fireBlocked = false;
     std::string_view abilityWeapon;
+    // ability-ring-v1: the HUD ring around the E slot, 0..1, < 0 = no ring.
+    // Jett: OkAdunfX.js tailwind.ring (priming fills up, primed counts down; warn = last 3 s).
+    // Neon: neon-hud.mjs (equip progress while High Gear is on but not yet sprinting).
+    float tailwindRing = -1.f;
+    bool tailwindRingWarn = false;
+    float highGearRing = -1.f;
 };
 
 enum class AbilityWeaponRequest : std::uint8_t { none, bladeStorm, chamberHeadhunter, chamberTourdeForce };

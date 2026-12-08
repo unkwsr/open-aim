@@ -153,6 +153,8 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "scope_zoom_key_only", value.scope_zoom_key_only);
     read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "left_handed", value.left_handed);
+    read(doc, "viewmodel_fov", value.viewmodel_fov);
+    if (!(value.viewmodel_fov >= 60.f && value.viewmodel_fov <= 130.f)) value.viewmodel_fov = 70.f;
     read(doc, "killBanner", value.killBanner);
     if (const auto it = doc.find("bulletTracers"); it != doc.end() && it->is_object()) {
         read(*it, "enabled", value.tracers.enabled);
@@ -286,6 +288,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"scope_zoom_key_only", value.scope_zoom_key_only},
         {"crouch_toggle", value.crouch_toggle},
         {"left_handed", value.left_handed},
+        {"viewmodel_fov", value.viewmodel_fov},
         {"killBanner", value.killBanner},
         {"bulletTracers", {{"enabled", value.tracers.enabled},
                            {"mode", value.tracers.custom ? "custom" : "original"},

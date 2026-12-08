@@ -135,7 +135,7 @@ TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
     REQUIRE(secondary);
     CHECK(secondary->weapon == "classic");
     CHECK(secondary->state.magazine == weapons.weapon("classic").magazineSize);
-    CHECK(secondary->readySeconds == doctest::Approx(1));
+    CHECK(secondary->readySeconds == doctest::Approx(.75)); // web-equip-v1: web Classic draw
 
     auto classic = secondary->state;
     classic.magazine = 3;
@@ -207,7 +207,7 @@ TEST_CASE("Playfix drill session switches on bind edges, gates fire and cues onc
     session.advance(tick_seconds, &audio);
     CHECK(session.active_slot() == static_cast<int>(DrillWeaponSlot::secondary));
     CHECK(session.active_weapon() == "classic");
-    CHECK(session.weapon_ready_seconds() == doctest::Approx(1));
+    CHECK(session.weapon_ready_seconds() == doctest::Approx(.75)); // web-equip-v1
     CHECK(audio.equip_cues == 1);
 
     av::InputSample hold;
