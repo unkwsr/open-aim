@@ -22,6 +22,7 @@
 
 struct ImGuiContext;
 struct ImFont;
+struct ImDrawList;
 
 namespace aimval {
 
@@ -123,6 +124,33 @@ struct AbilityBarLayout {
             bottom - (legacy ? 64.f : 28.f) * scale};
 }
 
+// buy-menu-v1: the web BuyMenu (OkAdunfX.js sx, 1116x677 stage) with the esports shop look
+// (original/app/theme-esports.css buy-menu-v1). Stage px = CSS px, scaled to fit the window.
+struct BuyMenuHud {
+    std::string weapon;        // Gun in use ("In use" chip).
+    std::string armor;         // light / heavy / regen, empty for none ("Equipped" chip).
+    std::string original_gun;  // The drill's own gun ("Default" chip).
+    std::string original_armor;
+    std::string hovered;       // Tile under the cursor; the details panel shows it.
+    std::string key_label{"B"};
+    std::string notice;        // Red footer line (a refused buy).
+};
+
+struct BuyMenuTile {
+    std::string_view id;
+    bool gear{};
+    float x{}, y{}, w{}, h{}; // Stage px.
+};
+
+struct BuyMenuStage {
+    float left{}, top{}, scale{1.f}; // Screen px of the stage's top-left corner and its scale.
+};
+
+[[nodiscard]] const std::vector<BuyMenuTile>& buy_menu_tiles();
+[[nodiscard]] BuyMenuStage buy_menu_stage(unsigned width, unsigned height);
+// Tile id under a client-area point, empty when none.
+[[nodiscard]] std::string_view buy_menu_hit(unsigned width, unsigned height, float x, float y);
+
 struct IngameHudData {
     bool active{};
     bool dead{};
@@ -188,6 +216,8 @@ struct IngameHudData {
     std::vector<WeaponSlotHud> weapons;
     double hud_time_seconds{};
     double last_slot_change_seconds{-10.0};
+
+    std::optional<BuyMenuHud> buy_menu; // buy-menu-v1: drawn over everything when set.
 };
 
 // In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center
@@ -233,6 +263,20 @@ private:
                                 const IngameHudData&, float left, float top, float size);
 
     ImFont* font_web_{};
+    // buy-menu-v1
+    struct BuyStats {
+        std::string name;
+        double rate{}, reload{}, run{};
+        int magazine{}, pellets{1};
+        std::vector<std::array<double, 5>> ranges; // start, end, head, body, legs
+    };
+    struct BuyArmor {
+        double points{}, absorb{}, pool{};
+    };
+    void load_buy_data();
+    void draw_buy_menu(ImDrawList*, float width, float height, const BuyMenuHud&);
+    std::unordered_map<std::string, BuyStats> buy_stats_;
+    std::unordered_map<std::string, BuyArmor> buy_armor_;
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     std::filesystem::path root_;

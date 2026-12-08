@@ -13,6 +13,8 @@
 #include <imgui_impl_dx11.h>
 
 #include <algorithm>
+#include <unordered_map>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -511,6 +513,17 @@ void IngameHud::load_sprites()
             weapon_icons_.emplace(wid, std::move(sp));
         }
     }
+    // buy-menu-v1: the rest of the web buy menu's pictures (Dc2Dm9E6.js equipment icons).
+    static constexpr std::array<std::array<const char*, 2>, 5> buy_icons{{
+        {"headhunter", "headhunter"}, {"tourdeforce", "tour-de-force"},
+        {"light", "light"}, {"regen", "regen"}, {"heavy", "heavy"}}};
+    for (const auto& [id, file] : buy_icons) {
+        Sprite sp;
+        if (load_sprite(std::format("local/equipment-icons/{}.png", file), sp)) {
+            weapon_icons_.emplace(id, std::move(sp));
+        }
+    }
+    load_buy_data();
     for (int n = 1; n <= 4; ++n) {
         for (int k = 1; k <= n; ++k) {
             (void)load_sprite(
@@ -1247,6 +1260,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         }
     }
 
+    if (data.buy_menu) draw_buy_menu(dl, static_cast<float>(width), static_cast<float>(height), *data.buy_menu);
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     ImGui::SetCurrentContext(previous);
@@ -1758,9 +1772,446 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         }
     }
 
+    if (data.buy_menu) draw_buy_menu(dl, W, H, *data.buy_menu);
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     ImGui::SetCurrentContext(previous);
+}
+
+// ---------------------------------------------------------------------------------------------
+// buy-menu-v1: the web BuyMenu (OkAdunfX.js sx) on a 1116x677 stage, in the esports shop look
+// (original/app/theme-esports.css buy-menu-v1 over base/next/css/MomentFinale.*.css .al-buy-*).
+// Not ported: the 7px backdrop blur behind the panel, and the per-drill "carry" note.
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+constexpr float buy_stage_w = 1116.f, buy_stage_h = 677.f;
+
+struct BuyColumn {
+    float x, w;
+};
+struct BuyGroup {
+    const char* title;
+    std::vector<std::string_view> items;
+};
+
+// Dc2Dm9E6.js zi: columns, groups and order.
+const std::array<std::vector<BuyGroup>, 5>& buy_columns()
+{
+    static const std::array<std::vector<BuyGroup>, 5> columns{{
+        {{"Sidearms", {"classic", "shorty", "frenzy", "ghost", "bandit", "sheriff", "headhunter"}}},
+        {{"SMGs", {"stinger", "spectre"}}, {"Shotguns", {"bucky", "judge"}}},
+        {{"Rifles", {"bulldog", "guardian", "warden", "phantom", "vandal"}}},
+        {{"Snipers", {"marshal", "outlaw", "operator", "tourdeforce"}}, {"Machine guns", {"ares", "odin"}}},
+        {{"Armor", {"light", "regen", "heavy"}}},
+    }};
+    return columns;
+}
+constexpr std::array<BuyColumn, 5> buy_column_rects{{{20, 136}, {174, 200}, {379, 225}, {609, 205}, {832, 122}}};
+constexpr float buy_top = 37, buy_bottom = 630, buy_gap = 6;
+constexpr float buy_upper_end = 335, buy_lower_start = 373, buy_lower_head = 345;
+constexpr float buy_detail_x = 966, buy_detail_y = 37, buy_detail_w = 144, buy_detail_h = 593;
+
+bool buy_is_gear(std::string_view id) { return id == "light" || id == "regen" || id == "heavy"; }
+
+std::string_view buy_name(std::string_view id)
+{
+    static const std::unordered_map<std::string_view, std::string_view> names{
+        {"classic", "Classic"}, {"shorty", "Shorty"}, {"frenzy", "Frenzy"}, {"ghost", "Ghost"},
+        {"sheriff", "Sheriff"}, {"headhunter", "Headhunter"}, {"stinger", "Stinger"},
+        {"spectre", "Spectre"}, {"bucky", "Bucky"}, {"judge", "Judge"}, {"bulldog", "Bulldog"},
+        {"guardian", "Guardian"}, {"warden", "Warden"}, {"bandit", "Bandit"},
+        {"phantom", "Phantom"}, {"vandal", "Vandal"}, {"marshal", "Marshal"},
+        {"outlaw", "Outlaw"}, {"tourdeforce", "Tour de Force"}, {"operator", "Operator"},
+        {"ares", "Ares"}, {"odin", "Odin"}, {"light", "Light armor"},
+        {"regen", "Regen armor"}, {"heavy", "Heavy armor"}};
+    const auto it = names.find(id);
+    return it == names.end() ? id : it->second;
+}
+
+std::string_view buy_category(std::string_view id)
+{
+    for (const auto& column : buy_columns()) {
+        for (const auto& group : column) {
+            if (std::ranges::find(group.items, id) != group.items.end()) return group.title;
+        }
+    }
+    return "Rifles";
+}
+
+std::string upper(std::string_view s)
+{
+    std::string out(s);
+    for (auto& ch : out) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return out;
+}
+
+// Mp: integers as they are, else two decimals at most.
+std::string buy_number(double v)
+{
+    if (v == std::floor(v)) return std::format("{}", static_cast<long long>(v));
+    auto text = std::format("{:.2f}", std::round(v * 100) / 100);
+    while (!text.empty() && text.back() == '0') text.pop_back();
+    if (!text.empty() && text.back() == '.') text.pop_back();
+    return text;
+}
+
+// Greedy word wrap at a pixel width.
+std::vector<std::string> buy_wrap(const WebText& text, float size, std::string_view s, float width,
+                                  float spacing = 0.f)
+{
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t at = 0;
+    while (at < s.size()) {
+        const auto next = s.find(' ', at);
+        const auto word = s.substr(at, next == s.npos ? s.npos : next - at);
+        const auto trial = line.empty() ? std::string(word) : line + " " + std::string(word);
+        if (!line.empty() && text.width(size, trial, spacing) > width) {
+            lines.push_back(line);
+            line = std::string(word);
+        } else {
+            line = trial;
+        }
+        if (next == s.npos) break;
+        at = next + 1;
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
+} // namespace
+
+const std::vector<BuyMenuTile>& buy_menu_tiles()
+{
+    static const std::vector<BuyMenuTile> tiles = [] {
+        std::vector<BuyMenuTile> out;
+        const auto place = [&](const std::vector<std::string_view>& items, BuyColumn column,
+                               float top, float bottom) {
+            const float n = static_cast<float>(items.size());
+            const float h = (bottom - top - buy_gap * (n - 1)) / n;
+            for (std::size_t k = 0; k < items.size(); ++k) {
+                out.push_back({items[k], buy_is_gear(items[k]), column.x,
+                               top + static_cast<float>(k) * (h + buy_gap), column.w, h});
+            }
+        };
+        for (std::size_t c = 0; c < buy_columns().size(); ++c) {
+            const auto& groups = buy_columns()[c];
+            if (groups.size() == 1) {
+                place(groups[0].items, buy_column_rects[c], buy_top, buy_bottom);
+            } else {
+                place(groups[0].items, buy_column_rects[c], buy_top, buy_upper_end);
+                place(groups[1].items, buy_column_rects[c], buy_lower_start, buy_bottom);
+            }
+        }
+        return out;
+    }();
+    return tiles;
+}
+
+// OkAdunfX.js sx P(): z = fit, scale = min(z, max(z * .75, .85)); the stage is centered.
+BuyMenuStage buy_menu_stage(unsigned width, unsigned height)
+{
+    const float W = static_cast<float>(width), H = static_cast<float>(height);
+    const float z = std::min(W / buy_stage_w, H / buy_stage_h);
+    const float scale = z > 0.f ? std::min(z, std::max(z * .75f, .85f)) : 1.f;
+    return {W * .5f - buy_stage_w * scale * .5f, H * .5f - buy_stage_h * scale * .5f, scale};
+}
+
+std::string_view buy_menu_hit(unsigned width, unsigned height, float x, float y)
+{
+    const auto stage = buy_menu_stage(width, height);
+    const float sx = (x - stage.left) / stage.scale, sy = (y - stage.top) / stage.scale;
+    for (const auto& tile : buy_menu_tiles()) {
+        if (sx >= tile.x && sx < tile.x + tile.w && sy >= tile.y && sy < tile.y + tile.h) return tile.id;
+    }
+    return {};
+}
+
+void IngameHud::load_buy_data()
+{
+    try {
+        const auto doc = av::read_json(root_ / "data/rulesets/upstream-weapons.json");
+        for (const auto& weapon : doc.at("weapons")) {
+            if (!weapon.value("canFire", false)) continue;
+            BuyStats stats;
+            stats.name = weapon.value("label", std::string());
+            stats.rate = weapon.value("fireRatePerSecond", 0.0);
+            stats.magazine = weapon.value("magazineSize", 0);
+            stats.pellets = std::max(1, weapon.value("pelletsPerShot", 1));
+            stats.reload = weapon.value("reloadSeconds", 0.0);
+            stats.run = weapon.value("baseRunSpeedMetersPerSecond", 0.0);
+            for (const auto& band : weapon.value("damageByDistance", nlohmann::json::array())) {
+                stats.ranges.push_back({band.value("startMeters", 0.0), band.value("endMeters", 0.0),
+                                        band.value("head", 0.0), band.value("body", 0.0),
+                                        band.value("legs", 0.0)});
+            }
+            buy_stats_.emplace(weapon.at("id").get<std::string>(), std::move(stats));
+        }
+        const auto drills = av::read_json(root_ / "data/rulesets/upstream-drills.json");
+        for (const auto& [kind, row] : drills.at("combat").at("armor").items()) {
+            const auto v = row.get<std::array<double, 3>>();
+            buy_armor_[kind] = {v[0], v[1], v[2]};
+        }
+    } catch (const std::exception&) {
+        // Without the tables the menu still draws its tiles; the details panel stays short.
+    }
+}
+
+void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud& menu)
+{
+    const WebText text{dl, font_web_ ? font_web_ : (font_big_ ? font_big_ : ImGui::GetFont())};
+    const auto stage = buy_menu_stage(static_cast<unsigned>(W), static_cast<unsigned>(H));
+    const float k = stage.scale;
+    const auto P = [&](float x, float y) { return ImVec2{stage.left + x * k, stage.top + y * k}; };
+    const ImU32 c_text = web_rgba(236, 232, 225, 1.f);
+    const ImU32 c_dim = web_rgba(236, 232, 225, .55f);
+    const ImU32 c_line = web_rgba(255, 255, 255, .07f);
+    const ImU32 c_own = web_rgba(34, 255, 196, 1.f);
+    const ImU32 c_red = web_rgba(255, 70, 85, 1.f);
+    // Text drawn at stage px (x, y = top of the CSS line box with line height lh).
+    const auto put = [&](float size, float x, float y, float lh, ImU32 color, std::string_view s,
+                         float spacing_em = 0.f, bool bold = false) {
+        const float px = size * k;
+        text.draw(px, P(x, y + (lh - size) * .5f), color, s, spacing_em * px, bold);
+    };
+    const auto width_of = [&](float size, std::string_view s, float spacing_em = 0.f) {
+        const float px = size * k;
+        return text.width(px, s, spacing_em * px) / k;
+    };
+    const auto inset = [&](float x, float y, float w, float h, ImU32 color) {
+        dl->AddRect(P(x + .5f, y + .5f), P(x + w - .5f, y + h - .5f), color, 0.f, 0, std::max(1.f, k));
+    };
+    const auto icon = [&](std::string_view id, float x, float y, float w, float h, float alpha) {
+        const auto it = weapon_icons_.find(std::string(id));
+        if (it == weapon_icons_.end() || !it->second.view || !it->second.width || !it->second.height) return;
+        const float aspect = static_cast<float>(it->second.width) / static_cast<float>(it->second.height);
+        float iw = w, ih = w / aspect;
+        if (ih > h) { ih = h; iw = h * aspect; }
+        const float ix = x + (w - iw) * .5f, iy = y + (h - ih) * .5f;
+        dl->AddImage(tex_id(it->second.view), P(ix, iy), P(ix + iw, iy + ih), {0, 0}, {1, 1},
+                     web_rgba(255, 255, 255, alpha));
+    };
+    const auto owned = [&](std::string_view id) {
+        return buy_is_gear(id) ? menu.armor == id : menu.weapon == id;
+    };
+    const auto original = [&](std::string_view id) {
+        return buy_is_gear(id) ? menu.original_armor == id : menu.original_gun == id;
+    };
+
+    // .al-buy: full-window dim (esports rgba(8,11,15,.8)).
+    dl->AddRectFilled({0, 0}, {W, H}, web_rgba(8, 11, 15, .8f));
+
+    // .al-buy-head: 12px 600 upper case, .16em, dim, left + 2px, 18px line.
+    const auto head = [&](std::string_view title, float x, float y) {
+        put(12.f, x + 2.f, y, 18.f, c_dim, upper(title), .16f, true);
+    };
+    for (std::size_t c = 0; c < buy_columns().size(); ++c) {
+        const auto& groups = buy_columns()[c];
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            head(groups[g].title, buy_column_rects[c].x, g == 0 ? 6.f : buy_lower_head);
+        }
+    }
+    head("Details", buy_detail_x, 6.f);
+
+    // Tiles.
+    for (const auto& tile : buy_menu_tiles()) {
+        const bool is_owned = owned(tile.id);
+        const bool hover = menu.hovered == tile.id;
+        if (is_owned) {
+            dl->AddRectFilledMultiColor(P(tile.x, tile.y), P(tile.x + tile.w, tile.y + tile.h),
+                                        web_rgba(34, 255, 196, .2f), web_rgba(34, 255, 196, .2f),
+                                        web_rgba(34, 255, 196, .06f), web_rgba(34, 255, 196, .06f));
+            inset(tile.x, tile.y, tile.w, tile.h, web_rgba(34, 255, 196, .7f));
+        } else if (hover) {
+            dl->AddRectFilled(P(tile.x, tile.y), P(tile.x + tile.w, tile.y + tile.h), web_rgba(236, 232, 225, .1f));
+            inset(tile.x, tile.y, tile.w, tile.h, web_rgba(236, 232, 225, .5f));
+        } else {
+            dl->AddRectFilled(P(tile.x, tile.y), P(tile.x + tile.w, tile.y + tile.h), web_rgba(0, 0, 0, .6f));
+            inset(tile.x, tile.y, tile.w, tile.h, c_line);
+        }
+        // .al-buy-icon: top 18%, left 12%, 76% x 44% (gear: centered, 46% x 46%), contain.
+        const float alpha = (is_owned || hover) ? 1.f : .92f;
+        if (tile.gear) {
+            const float iw = tile.w * .46f;
+            icon(tile.id, tile.x + (tile.w - iw) * .5f, tile.y + tile.h * .18f, iw, tile.h * .46f, alpha);
+        } else {
+            icon(tile.id, tile.x + tile.w * .12f, tile.y + tile.h * .18f, tile.w * .76f, tile.h * .44f, alpha);
+        }
+        // .al-buy-name: left 10, bottom 8, 13px 600, .08em, upper case.
+        put(13.f, tile.x + 10.f, tile.y + tile.h - 8.f - 13.f * 1.3f, 13.f * 1.3f, c_text,
+            upper(buy_name(tile.id)), .08f, true);
+        // Chips: top 6, left 6, gap 4; 10.5px, 16px line, padding 0 6.
+        float chip_x = tile.x + 6.f;
+        const float chip_y = tile.y + 6.f;
+        if (is_owned) {
+            const auto label = upper(tile.gear ? "Equipped" : "In use");
+            const float cw = width_of(10.5f, label, .08f) + 12.f;
+            dl->AddRectFilled(P(chip_x, chip_y), P(chip_x + cw, chip_y + 16.f), c_own);
+            put(10.5f, chip_x + 6.f, chip_y, 16.f, web_rgba(6, 35, 27, 1.f), label, .08f, true);
+            chip_x += cw + 4.f;
+        }
+        if (original(tile.id)) {
+            const auto label = upper("Default");
+            const float cw = width_of(10.5f, label, .08f) + 12.f;
+            dl->AddRectFilled(P(chip_x, chip_y), P(chip_x + cw, chip_y + 16.f), web_rgba(0, 0, 0, .4f));
+            inset(chip_x, chip_y, cw, 16.f, web_rgba(236, 232, 225, .45f));
+            put(10.5f, chip_x + 6.f, chip_y, 16.f, c_text, label, .08f);
+        }
+    }
+
+    // Details panel: hovered tile, else the gun in use (else Vandal).
+    const std::string shown = !menu.hovered.empty() ? menu.hovered
+        : buy_stats_.contains(menu.weapon) ? menu.weapon : std::string("vandal");
+    const bool shown_gear = buy_is_gear(shown);
+    {
+        const float x0 = buy_detail_x, y0 = buy_detail_y, w = buy_detail_w, h = buy_detail_h;
+        dl->AddRectFilled(P(x0, y0), P(x0 + w, y0 + h), web_rgba(0, 0, 0, .6f));
+        inset(x0, y0, w, h, c_line);
+        dl->AddRectFilled(P(x0, y0), P(x0 + w, y0 + 2.f), c_text);
+        const float x = x0 + 14.f, inner = w - 28.f;
+        float y = y0 + 16.f;
+        // .al-buy-dname: 24px 700, line 1.05, .02em, upper case (wraps).
+        for (const auto& line : buy_wrap(text, 24.f * k, upper(buy_name(shown)), inner * k, .02f * 24.f * k)) {
+            put(24.f, x, y, 24.f * 1.05f, c_text, line, .02f, true);
+            y += 24.f * 1.05f;
+        }
+        // .al-buy-dcat: margin 4 0 8, 11px .16em upper case dim.
+        y += 4.f;
+        put(11.f, x, y, 11.f * 1.4f, c_dim, upper(shown_gear ? "Armor" : buy_category(shown)), .16f);
+        y += 11.f * 1.4f + 8.f;
+        // .al-buy-dicon: 100% x 54px, margin 2 0 10.
+        y += 2.f;
+        icon(shown, x, y, inner, 54.f, .95f);
+        y += 54.f + 10.f;
+        // .al-buy-bar: label 11.5px dim, value 14px 600, 3px track; gap 7.
+        const auto bar = [&](std::string_view label, const std::string& value, double fill) {
+            const float row = 14.f * 1.3f;
+            put(11.5f, x, y, row, c_dim, label);
+            const float vw = width_of(14.f, value);
+            put(14.f, x + inner - vw, y, row, c_text, value, 0.f, true);
+            y += row + 2.f;
+            dl->AddRectFilled(P(x, y), P(x + inner, y + 3.f), web_rgba(255, 255, 255, .1f));
+            const float f = static_cast<float>(std::clamp(fill, 0.0, 1.0));
+            dl->AddRectFilled(P(x, y), P(x + inner * f, y + 3.f), c_text);
+            y += 3.f + 7.f;
+        };
+        const auto note = [&](const std::string& s) {
+            y += 6.f;
+            for (const auto& line : buy_wrap(text, 12.f * k, s, inner * k)) {
+                put(12.f, x, y, 18.f, c_dim, line);
+                y += 18.f;
+            }
+        };
+        if (shown_gear) {
+            if (const auto it = buy_armor_.find(shown); it != buy_armor_.end()) {
+                const auto& a = it->second;
+                bar("Armor Value", std::format("{} points", buy_number(a.points)), a.points / 50.0);
+                bar("Damage absorbed", std::format("{}%", std::lround(a.absorb * 100)), a.absorb);
+                y += 3.f;
+                note(a.pool > 0
+                    ? std::format("Armor takes damage first; 3 s after leaving combat it refills from a {}-point regeneration pool.",
+                                  buy_number(a.pool))
+                    : std::format("Armor absorbs {}% of each hit and breaks after absorbing {} points.",
+                                  std::lround(a.absorb * 100), buy_number(a.points)));
+            }
+        } else if (const auto it = buy_stats_.find(shown); it != buy_stats_.end()) {
+            const auto& g = it->second;
+            const double body = g.ranges.empty() ? 0.0 : g.ranges.front()[3];
+            const double body_total = body * g.pellets;
+            // $p maxima: rate 16, body 150, magazine 50, run 5.74.
+            bar("Fire rate", std::format("{} rounds/s", buy_number(g.rate)), g.rate / 16.0);
+            bar("Body damage", g.pellets > 1 ? std::format("{}\xC3\x97{}", std::lround(body), g.pellets)
+                                             : std::format("{}", std::lround(body_total)),
+                body_total / 150.0);
+            bar("Magazine", std::format("{} rounds", g.magazine), g.magazine / 50.0);
+            bar("Run speed", std::format("{:.2f} m/s", g.run), g.run / 5.74);
+            y += 3.f;
+            // .al-buy-kv: Reload ... "<b>2.5</b> s".
+            {
+                const float row = 12.f * 1.4f;
+                put(12.f, x, y, row, c_dim, "Reload");
+                const auto value = buy_number(g.reload);
+                const float sw = width_of(12.f, " s");
+                const float vw = width_of(14.f, value);
+                put(12.f, x + inner - sw, y, row, c_text, " s");
+                put(14.f, x + inner - sw - vw, y, row, c_text, value, 0.f, true);
+                y += row + 10.f;
+            }
+            // .al-buy-dmg: Distance | Head | Body | Legs.
+            const std::array<float, 4> right{0.f, inner * .58f, inner * .80f, inner};
+            const auto cell = [&](int col, float size, float lh, ImU32 color, const std::string& s, bool bold) {
+                const float cw = width_of(size, s);
+                put(size, col == 0 ? x : x + right[col] - cw, y, lh, color, s, 0.f, bold);
+            };
+            cell(0, 11.f, 14.3f, c_dim, "Distance", false);
+            cell(1, 11.f, 14.3f, c_dim, "Head", false);
+            cell(2, 11.f, 14.3f, c_dim, "Body", false);
+            cell(3, 11.f, 14.3f, c_dim, "Legs", false);
+            y += 14.3f + 4.f;
+            for (const auto& r : g.ranges) {
+                dl->AddLine(P(x, y), P(x + inner, y), c_line, std::max(1.f, k));
+                y += 3.f;
+                const std::string dist = std::format("{}\xE2\x80\x93{} m", buy_number(r[0]), buy_number(r[1]));
+                cell(0, 11.5f, 16.8f, web_rgba(201, 207, 210, 1.f), dist, false);
+                cell(1, 14.f, 16.8f, c_red, std::format("{}", std::lround(r[2])), true);
+                cell(2, 14.f, 16.8f, c_text, std::format("{}", std::lround(r[3])), true);
+                cell(3, 14.f, 16.8f, c_dim, std::format("{}", std::lround(r[4])), true);
+                y += 16.8f + 3.f;
+            }
+            if (g.pellets > 1) note(std::format("Damage per pellet; {} pellets per shot", g.pellets));
+        }
+        // .al-buy-dfoot: pinned to the panel bottom, 1px line above, 12.5px line 1.4.
+        const bool now = owned(shown);
+        const std::string foot = now ? (shown_gear ? "Already equipped" : "Using this one")
+                                     : (shown_gear ? "Click a slot to equip" : "Click a slot to switch");
+        const auto lines = buy_wrap(text, 12.5f * k, foot, inner * k);
+        const float lh = 12.5f * 1.4f;
+        float fy = y0 + h - 12.f - lh * static_cast<float>(lines.size());
+        dl->AddLine(P(x, fy - 10.f), P(x + inner, fy - 10.f), web_rgba(255, 255, 255, .07f), std::max(1.f, k));
+        for (const auto& line : lines) {
+            put(12.5f, x, fy, lh, now ? c_own : c_dim, line, 0.f, now);
+            fy += lh;
+        }
+    }
+
+    // .al-buy-line: top 645, left 20, right 6.
+    dl->AddLine(P(20.f, 645.5f), P(buy_stage_w - 6.f, 645.5f), web_rgba(236, 232, 225, .18f), std::max(1.f, k));
+    // .al-buy-foot: top 653, centered, 12px dim, 18px line; or the red notice.
+    if (!menu.notice.empty()) {
+        const float tw = width_of(12.f, menu.notice);
+        put(12.f, (buy_stage_w - tw) * .5f, 653.f, 18.f, c_red, menu.notice, 0.f, true);
+    } else {
+        struct Run {
+            std::string s;
+            bool key;
+        };
+        const std::array<Run, 5> runs{{
+            {"Clicking a gun equips it and resumes play; buying armor keeps the menu open; ", false},
+            {menu.key_label, true},
+            {" closes, ", false},
+            {"Esc", true},
+            {" goes back to pause", false},
+        }};
+        const auto run_w = [&](const Run& r) {
+            return r.key ? width_of(12.f, r.s) + 10.f + 2.f + 6.f : width_of(12.f, r.s);
+        };
+        float total = 0.f;
+        for (const auto& r : runs) total += run_w(r);
+        float fx = (buy_stage_w - total) * .5f;
+        for (const auto& r : runs) {
+            if (r.key) {
+                // kbd: padding 0 5, margin 0 3, 600 12px, 16px line, 1px border.
+                const float kw = width_of(12.f, r.s) + 10.f + 2.f;
+                const float kx = fx + 3.f, ky = 653.f + 1.f;
+                inset(kx, ky, kw, 16.f + 2.f, web_rgba(236, 232, 225, .4f));
+                put(12.f, kx + 6.f, ky + 1.f, 16.f, c_text, r.s, 0.f, true);
+            } else {
+                put(12.f, fx, 653.f, 18.f, c_dim, r.s);
+            }
+            fx += run_w(r);
+        }
+    }
 }
 
 } // namespace aimval

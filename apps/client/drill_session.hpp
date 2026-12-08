@@ -67,6 +67,11 @@ public:
     [[nodiscard]] double ready_seconds() const;
     // Store the live state in the active slot. An empty or current slot returns nothing.
     [[nodiscard]] std::optional<Selection> select(int slot, const av::sim::WeaponState& live);
+    // buy-menu-v1 (port: app/site/local/weapon-loadout.mjs buy, CnrSARj_.js rB): the bought gun
+    // takes its own slot (sidearm = 2, else 1) with a fresh magazine and becomes active.
+    // Nothing for melee, an unknown gun, or the gun that slot already holds.
+    [[nodiscard]] std::optional<Selection> buy(const std::string& weapon,
+                                               const av::sim::WeaponState& live);
 
 private:
     struct Slot {
@@ -313,6 +318,10 @@ public:
     [[nodiscard]] int active_slot() const { return loadout_.active(); }
     [[nodiscard]] const std::string& active_weapon() const { return loadout_.active_weapon(); }
     [[nodiscard]] const std::string& slot_weapon(int slot) const { return loadout_.weapon(slot); }
+    // buy-menu-v1: a gun id (into its slot, equipped) or an armor kind (light, heavy, regen).
+    // Applied at once; the caller only buys while the round is frozen by the buy menu.
+    bool buy(const std::string& id);
+    [[nodiscard]] std::string_view armor_kind() const { return round_.armor_kind(); }
     [[nodiscard]] std::string skin_key() const { return loadout_.skin_key(); }
     [[nodiscard]] std::string skin_key(int slot) const { return loadout_.skin_key(slot); }
     [[nodiscard]] std::string viewmodel_weapon() const { return loadout_.viewmodel_weapon(); }

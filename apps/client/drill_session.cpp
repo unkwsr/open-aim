@@ -217,6 +217,27 @@ std::optional<DrillLoadout::Selection> DrillLoadout::select(int slot,
                      rules_.ready_seconds(slot, definition)};
 }
 
+std::optional<DrillLoadout::Selection> DrillLoadout::buy(const std::string& weapon,
+                                                        const WeaponState& live)
+{
+    const int slot = rules_.slot_for(weapon);
+    if (slot == static_cast<int>(DrillWeaponSlot::melee) || slots_[slot].weapon == weapon) {
+        return std::nullopt;
+    }
+    const WeaponDefinition* definition = nullptr;
+    try {
+        definition = &weapons_->weapon(weapon);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    if (!definition->canFire) return std::nullopt;
+    slots_[active_].state = live;
+    slots_[slot].weapon = weapon;
+    slots_[slot].state = equip_weapon(*definition);
+    active_ = slot;
+    return Selection{slot, weapon, slots_[slot].state, rules_.ready_seconds(slot, *definition)};
+}
+
 DrillShotEffects::DrillShotEffects() : clear_epoch_(next_effects_epoch.fetch_add(1)) {}
 
 void DrillShotEffects::configure(const nlohmann::json& headshot)
@@ -698,6 +719,26 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.fire = pressed("fire");
     intent_.inspectHeld = pressed("inspect");
     intent_.glide = pressed("jump");
+}
+
+bool DrillSession::buy(const std::string& id)
+{
+    if (id == "light" || id == "heavy" || id == "regen") return round_.buy_armor(id);
+    for (int slot = 0; slot < 2; ++slot) {
+        if (loadout_.weapon(slot) == id) {
+            // Already carried: switch to it (the web refuses this buy with "Detained").
+            if (slot != loadout_.active()) pending_slot_ = slot;
+            return true;
+        }
+    }
+    round_.cancel_ability_weapon();
+    auto selection = loadout_.buy(id, round_.weapon_state());
+    if (!selection) return false;
+    pending_slot_.reset();
+    round_.equip(selection->weapon, selection->state, selection->readySeconds);
+    equip_start_ = result().time;
+    equip_ready_ = equip_start_ + selection->readySeconds;
+    return true;
 }
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)

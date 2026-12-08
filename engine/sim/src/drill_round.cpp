@@ -2,6 +2,7 @@
 #include "drill_record.hpp"
 #include "weapon_model.hpp"
 
+#include <map>
 #include <av/sim/drill_shuffle.hpp>
 
 #include <algorithm>
@@ -164,6 +165,20 @@ struct DrillRound::State {
     std::size_t misses = 0, expired = 0;
     double killScore = 0, reactionScore = 0, coverage = 0;
     double health, armor, armorMax, armorAbsorb, armorPool, armorReserve;
+    std::map<std::string, std::array<double, 3>, std::less<>> armorTable; // kind -> points, absorb, pool
+    std::string armorKind;
+
+    // port: app/site/next/js/BiMsX6Xn.js (w5: armorKind, armor = points, armorPool = pool) @buy-menu-v1
+    bool buy_armor(std::string_view kind)
+    {
+        const auto it = armorTable.find(kind);
+        if (it == armorTable.end()) return false;
+        armorKind = std::string(kind);
+        armor = armorMax = it->second[0];
+        armorAbsorb = it->second[1];
+        armorPool = armorReserve = it->second[2];
+        return true;
+    }
     bool tracking, trackingZones, trackPct, trackMs, botSmokes;
     std::vector<PropSmoke> propSmokes;
     std::array<double, 3> killPoints;
@@ -261,6 +276,11 @@ struct DrillRound::State {
         // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
         moveDodgeRules = move_dodge_rules(drill.doc.rules.extras);
         const auto kind = drill.doc.rules.extras.value("startArmor", std::string("heavy"));
+        // buy-menu-v1: keep the armor table so the buy menu can swap kinds mid-round.
+        for (const auto& [name, row] : rules.at("combat").at("armor").items()) {
+            armorTable[name] = row.get<std::array<double, 3>>();
+        }
+        armorKind = kind == "none" ? std::string() : kind;
         const std::array<double, 3> armorSettings = kind == "none" ? std::array<double, 3>{}
             : rules.at("combat").at("armor").at(kind).get<std::array<double, 3>>();
         armor = armorMax = armorSettings[0];
@@ -1391,6 +1411,8 @@ std::optional<double> DrillRound::armor() const
     return state_->armorMax > 0 ? std::optional(state_->armor) : std::nullopt;
 }
 double DrillRound::armor_max() const { return state_->armorMax; }
+bool DrillRound::buy_armor(std::string_view kind) { return state_->buy_armor(kind); }
+std::string_view DrillRound::armor_kind() const { return state_->armorKind; }
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }

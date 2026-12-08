@@ -816,11 +816,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // port: app/site/aim-viewmodel/knife.equip.json (melee draw) @f74986c
     const auto preload_slot_viewmodels = [&](auto&& slot_weapon_fn, auto&& skin_key_fn,
                                              auto&& viewmodel_weapon_fn, int active_slot,
-                                             const UiPreferences& preferences) {
-        slot_viewmodels = {};
-        slot_skins = {};
-        slot_load_status = {};
+                                             const UiPreferences& preferences, int only_slot = -1) {
+        if (only_slot < 0) {
+            slot_viewmodels = {};
+            slot_skins = {};
+            slot_load_status = {};
+        } else {
+            // buy-menu-v1: reload just the slot a buy changed.
+            slot_viewmodels[only_slot].reset();
+            slot_skins[only_slot] = {};
+            slot_load_status[only_slot] = {};
+        }
         for (int slot = 0; slot < 3; ++slot) {
+            if (only_slot >= 0 && slot != only_slot) continue;
             if (slot_weapon_fn(slot).empty()) continue;
             if (slot == active_slot && viewmodel) {
                 slot_skins[slot] = drill_skin;
@@ -1060,6 +1068,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     }
     bool first_game_frame = false;
     std::uint64_t previous_frame_time{};
+    // buy-menu-v1: web BuyMenuLayer. The buy key freezes the round and shows the shop over it.
+    bool buy_open = false;
+    std::string buy_notice, buy_hovered, buy_original_gun, buy_original_armor;
+    bool buy_prev_key = false, buy_prev_esc = false, buy_prev_click = false;
     std::uint64_t round_started{}, results_started{};
     std::optional<av::MapCamera> death_camera;
     std::array<float, 3> death_feet{};
@@ -1820,10 +1832,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto drill_stage = std::chrono::steady_clock::now();
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
-                                          menus->movement_ruleset(), std::move(session_launch));
+                                          // web-movement-v1: Electron rounds move like the web 3D
+                                          // (upstream.json: accel 36.75, braking 30, min friction on).
+                                          host ? std::string("upstream") : menus->movement_ruleset(),
+                                          std::move(session_launch));
                             preload_viewmodels(*drill);
                             drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                             active_skin = drill_skin.id;
+                            buy_open = false;
+                            buy_original_gun = drill->active_weapon();
+                            buy_original_armor = std::string(drill->armor_kind());
                             if (!drill_draw) {
                                 drill_draw.emplace(renderer.device(), root);
                             }
@@ -1934,7 +1952,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         frame.trace.record(FrameStep::drain);
         input.set_smooth_aim(player_settings().smooth_aim);
-        const auto& raw = input.drain(options.capture && !match_overlay);
+        const auto& raw = input.drain(options.capture && !match_overlay && !buy_open);
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
             const auto& stage = switch_stages[switch_stage];
@@ -1998,6 +2016,90 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         const bool flow_pause = options.menu_flow &&
             ((flow_step == 1 && id == 7) || (flow_step == 2 && id == 13));
+        // buy-menu-v1 (port: OkAdunfX.js BuyMenuLayer f/v): the buy key opens the shop and freezes
+        // the round; a gun click buys and resumes, armor keeps it open, the key closes, Esc pauses.
+        const bool buy_allowed = menus && drill && !online && !options.play_test && !options.script &&
+            !drill->result().complete && !drill->result().playerDied && menus->selected().buy_menu;
+        bool buy_to_pause = false;
+        if (buy_open && !buy_allowed) {
+            buy_open = false;
+        } else if (buy_open) {
+            const auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+            bool key_now = false;
+            for (const auto& key : menus->settings().binds.at("buyMenu")) {
+                const auto vk = key.get<unsigned>();
+                if (vk > 0 && vk < 256 && down(static_cast<int>(vk))) key_now = true;
+            }
+            const bool esc_now = down(VK_ESCAPE), click_now = down(VK_LBUTTON);
+            const bool key_edge = key_now && !buy_prev_key, esc_edge = esc_now && !buy_prev_esc;
+            const bool click_edge = click_now && !buy_prev_click;
+            buy_prev_key = key_now;
+            buy_prev_esc = esc_now;
+            buy_prev_click = click_now;
+            buy_hovered.clear();
+            POINT cursor{};
+            RECT client{};
+            if (window.focused() && GetCursorPos(&cursor) && ScreenToClient(window.handle(), &cursor) &&
+                GetClientRect(window.handle(), &client) && client.right > 0 && client.bottom > 0) {
+                const float x = float(cursor.x) * float(renderer.width()) / float(client.right);
+                const float y = float(cursor.y) * float(renderer.height()) / float(client.bottom);
+                buy_hovered = std::string(buy_menu_hit(renderer.width(), renderer.height(), x, y));
+            }
+            bool close = false;
+            if (esc_edge) {
+                buy_open = false;
+                buy_to_pause = true;
+            } else if (key_edge) {
+                close = true;
+            } else if (click_edge && !buy_hovered.empty()) {
+                const bool gear = buy_hovered == "light" || buy_hovered == "regen" || buy_hovered == "heavy";
+                const int before_slot = drill->active_slot();
+                const std::array<std::string, 2> before{drill->slot_weapon(0), drill->slot_weapon(1)};
+                if (!gear && buy_hovered == drill->active_weapon()) {
+                    close = true;
+                } else if (!drill->buy(buy_hovered)) {
+                    buy_notice = "Detained: you cannot change gear now";
+                } else if (gear) {
+                    buy_notice.clear();
+                } else {
+                    for (int slot = 0; slot < 2; ++slot) {
+                        if (drill->slot_weapon(slot) == before[slot]) continue;
+                        const auto preferences = active_ui_prefs();
+                        preload_slot_viewmodels(
+                            [&](int s) -> std::string_view { return drill->slot_weapon(s); },
+                            [&](int s) { return drill->skin_key(s); },
+                            [&](int s) { return drill->viewmodel_weapon(s); },
+                            -1, preferences, slot);
+                        drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
+                        if (audio) audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
+                        const auto bought = std::wstring(buy_hovered.begin(), buy_hovered.end());
+                        if (av::sniper_scope(bought)) crosshair.emplace(renderer.device(), root, true);
+                    }
+                    (void)before_slot;
+                    close = true;
+                }
+            }
+            if (close) {
+                buy_open = false;
+                first_game_frame = true;
+                previous_frame_time = av::monotonic_ns();
+            }
+        } else if (buy_allowed && !match_overlay &&
+                   std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+                       if (!edge.down) return false;
+                       const auto& keys = menus->settings().binds.at("buyMenu");
+                       return std::ranges::any_of(keys, [&](const auto& key) {
+                           return key.template get<unsigned>() == edge.key;
+                       });
+                   })) {
+            buy_open = true;
+            buy_notice.clear();
+            buy_hovered.clear();
+            buy_prev_key = true;
+            buy_prev_esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+            buy_prev_click = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            (void)input.drain(false); // Show the cursor now, as the web exits pointer lock.
+        }
         bool host_focus_lost = false;
         if (host && host_phase == HostPhase::playing) {
             if (window.focused()) {
@@ -2021,7 +2123,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                      {"secondsPlaying", drill ? drill->result().time : 0.0}};
             }
         }
-        if (flow_pause || host_focus_lost || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+        if (host_focus_lost) buy_open = false;
+        if (flow_pause || host_focus_lost || buy_to_pause || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
             return !awaiting_escape_release && edge.down &&
                 std::ranges::find(exit_keys, edge.key) != exit_keys.end();
         })) {
@@ -2066,7 +2169,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         frame.trace.record(FrameStep::apply_look);
         const av::InputSample empty;
         const bool first_game_input = std::exchange(first_game_frame, false);
-        const bool suppress_game_input = match_overlay || (first_game_input && !options.play_test);
+        const bool suppress_game_input = match_overlay || buy_open || (first_game_input && !options.play_test);
         const auto& game_input = suppress_game_input ? empty : sample;
         if (drill) {
             drill->apply_input(game_input, menus->settings(), settings);
@@ -2095,7 +2198,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto now = av::monotonic_ns();
             const bool fast_test = options.play_test && !options.smoke &&
                                    now - round_started > 2'500'000'000;
-            const auto elapsed = options.play_test_fixed_step || options.switch_test
+            const auto elapsed = buy_open ? 0.0
+                : options.play_test_fixed_step || options.switch_test
                 ? av::sim::tick_seconds
                 : fast_test ? .1
                 : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
@@ -2389,6 +2493,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
+            if (buy_open && drill) {
+                BuyMenuHud buy;
+                buy.weapon = drill->active_slot() == 2 ? std::string() : drill->active_weapon();
+                buy.armor = std::string(drill->armor_kind());
+                buy.original_gun = buy_original_gun;
+                buy.original_armor = buy_original_armor;
+                buy.hovered = buy_hovered;
+                buy.key_label = hud_keybind_label(menus->settings().binds, "buyMenu", "B");
+                buy.notice = buy_notice;
+                frame.ingame_hud.buy_menu = std::move(buy);
+            }
             if ((drill && !drill->result().complete) || (online && frame.room_ready && !p.combat_report))
                 frame.ingame_hud.shot_graph_mode = menus->settings().shot_graph;
             {
