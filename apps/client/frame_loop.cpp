@@ -401,6 +401,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
     // the round plays the scene as sent unless `load` names a rank (off, iron..radiant).
     std::optional<std::string> host_rank_id;
+    std::chrono::steady_clock::time_point host_load_started{};
+    nlohmann::json host_timings = nlohmann::json::object();
     bool host_shutdown = false;
     // Set once the shown round window has had the foreground; losing it afterwards (Alt+Tab,
     // a click on another monitor) pauses like Escape, because an owned window always stays
@@ -911,8 +913,74 @@ nlohmann::json run(const Options& options, const Settings& settings,
             body["flashesBlinded"] = result.flashesBlinded;
             body["flashBlindSeconds"] = result.flashBlindSeconds;
             body["fell"] = result.fell;
+            // Tracking score inputs (web Dc(): covered/coveredHead ticks, zones, percent or ms scoring).
+            body["covered"] = result.covered;
+            body["coveredHead"] = result.coveredHead;
+            body["trackingZones"] = result.trackingZones;
+            body["trackPct"] = result.trackPct;
+            body["trackMs"] = result.trackMs;
+            if (drill) body["configuredDuration"] = drill->drill_file().doc.rules.duration;
             if (result.targetsTotal) body["targetsTotal"] = *result.targetsTotal;
             if (result.stars) body["stars"] = *result.stars;
+            // round-record-v1: per-shot data (lives, kill feed, layout, smoothness, replay); see
+            // engine/sim/src/drill_record.hpp. The bridge turns it into the web's onRoundComplete arguments.
+            if (drill) {
+                const auto& rec = drill->round().record();
+                body["path"] = rec.path;
+                body["jerk"] = rec.jerk;
+                body["frames"] = rec.frames;
+                auto lives = nlohmann::json::array();
+                const auto opt = [](const auto& v) { return v ? nlohmann::json(*v) : nlohmann::json(nullptr); };
+                for (const auto& life : rec.lives) {
+                    nlohmann::json row{{"actorId", life.actorId}, {"bornTick", life.bornTick},
+                        {"seenTick", opt(life.seenTick)}, {"killTick", opt(life.killTick)},
+                        {"killFromTick", opt(life.killFromTick)}, {"firstHit", opt(life.firstHit)},
+                        {"secondHit", opt(life.secondHit)}, {"firstMoving", opt(life.firstMoving)},
+                        {"approach", nullptr}};
+                    if (life.approach) {
+                        row["approach"] = {{"amplitudeDeg", life.approach->amplitudeDeg},
+                            {"radiusDeg", life.approach->radiusDeg}, {"stopAlongDeg", life.approach->stopAlongDeg},
+                            {"stop", std::string(life.approach->stop)}, {"straightness", life.approach->straightness}};
+                    }
+                    lives.push_back(std::move(row));
+                }
+                body["lives"] = std::move(lives);
+                auto feed = nlohmann::json::array();
+                for (const auto& k : rec.kills) {
+                    feed.push_back({{"tick", k.tick}, {"id", k.id}, {"template", k.templateId},
+                                    {"headshot", k.headshot}, {"x", k.x}, {"z", k.z}});
+                }
+                body["killFeed"] = std::move(feed);
+                if (rec.killerId) {
+                    body["killer"] = {{"id", *rec.killerId}, {"template", rec.killerTemplate}};
+                }
+                const auto& player = drill->round().player();
+                auto remaining = nlohmann::json::array();
+                for (const auto& bot : drill->round().bots()) {
+                    if (!bot.alive || !bot.visible) continue;
+                    remaining.push_back({{"x", bot.position.x + bot.offset.x}, {"z", bot.position.z + bot.offset.z},
+                                         {"killer", rec.killerId && *rec.killerId == bot.id},
+                                         {"id", bot.id}, {"bornTick", bot.bornTick}});
+                }
+                body["layout"] = {{"player", {{"x", player.position.x}, {"z", player.position.z},
+                                              {"yaw", player.view.yaw}}},
+                                  {"remaining", std::move(remaining)}};
+                if (rec.sampleTick.size() >= 2) {
+                    body["replay"] = {{"version", 1}, {"tickSeconds", 1.0 / 128.0},
+                        {"firstTick", rec.firstTick}, {"lastTick", rec.lastTick},
+                        {"sampleTick", rec.sampleTick}, {"player", rec.player},
+                        {"enemyStart", rec.enemyStart}, {"enemies", rec.enemies},
+                        {"kills", [&] {
+                            std::vector<float> out;
+                            for (const auto& k : rec.kills) {
+                                out.insert(out.end(), {static_cast<float>(k.tick), static_cast<float>(k.id),
+                                                       static_cast<float>(k.x), static_cast<float>(k.z)});
+                            }
+                            return out;
+                        }()},
+                        {"shots", rec.shots}};
+                }
+            }
             host->send("result", std::move(body));
             if (audio) {
                 audio->stop_ambience();
@@ -1631,9 +1699,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto weapon = std::wstring(
                             effective_weapon_utf8.begin(), effective_weapon_utf8.end());
                         if (audio) audio->stop_ambience();
-                        map.reset();
-                        loaded_map.clear();
-                        map_environment = {};
+                        // Host rounds: back-to-back rounds (Play again, playlists) keep the loaded map and gun
+                        // model when they did not change, so only the round itself is rebuilt (host-fast-load-v1).
+                        host_load_started = std::chrono::steady_clock::now();
+                        host_timings = nlohmann::json::object();
+                        const bool keep_map = host && map && !chosen.map.empty() && loaded_map == chosen.map;
+                        const auto kept_skin = drill_skin;
+                        const auto kept_viewmodel = host ? viewmodel : nullptr;
+                        if (!keep_map) {
+                            map.reset();
+                            loaded_map.clear();
+                            map_environment = {};
+                        }
+                        host_timings["mapKept"] = keep_map;
                         free_camera.reset();
                         viewmodel.reset();
                         drill_skin_status = {};
@@ -1642,7 +1720,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto selected = options.viewmodel.empty()
                             ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
                         load_off_window_thread([&] {
-                            if (!map_id.empty()) {
+                            const auto stage = std::chrono::steady_clock::now();
+                            if (!map_id.empty() && !keep_map) {
                                 const auto pose = map_poses(root / "data", map_id,
                                                             settings.fov_16_9).front();
                                 map = std::make_unique<av::StaticMap>(renderer.device(),
@@ -1651,9 +1730,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 for (const wchar_t ch : map_id) loaded_map.push_back(static_cast<char>(ch));
                                 map_environment = pose.environment;
                             }
+                            host_timings["mapMs"] = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - stage).count();
+                            const auto skin_stage = std::chrono::steady_clock::now();
                             drill_skin = select_drill_skin(root,
                                 options.viewmodel.empty() ? weapon : selected, selected);
-                            if (!drill_skin.pack.empty()) {
+                            const bool keep_viewmodel = kept_viewmodel && !drill_skin.pack.empty()
+                                && drill_skin.pack == kept_skin.pack && drill_skin.id == kept_skin.id;
+                            host_timings["viewmodelKept"] = keep_viewmodel;
+                            if (keep_viewmodel) {
+                                viewmodel = kept_viewmodel;
+                            } else if (!drill_skin.pack.empty()) {
                                 try {
                                     viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
                                         drill_skin.pack, root, drill_skin.id);
@@ -1683,6 +1770,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 }
                             }
                             crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
+                            host_timings["viewmodelMs"] = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - skin_stage).count();
                         });
                         if (quit_during_load) break;
                     } else if (!drill) {
@@ -1704,6 +1793,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             launch.aim_rush,
                             host && !host_rank_id,
                         };
+                        const auto drill_stage = std::chrono::steady_clock::now();
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
                                           menus->movement_ruleset(), std::move(session_launch));
@@ -1716,9 +1806,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill_draw->reset(chosen.map);
                         });
                         if (quit_during_load) break;
+                        host_timings["roundMs"] = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - drill_stage).count();
+                        const auto audio_stage = std::chrono::steady_clock::now();
                         flash_rules = std::make_shared<const av::sim::FlashRules>(
                             drill->flash_rules());
-                        audio.emplace(root, playback, drill_skin.id);
+                        // Creating DrillAudio takes ~22 s (measured 8 Dec); the one made at startup is reused for
+                        // host rounds. Each slot's skin sounds are still preloaded below (skins_ per weapon).
+                        const bool keep_audio = host && audio.has_value();
+                        if (!keep_audio) audio.emplace(root, playback, drill_skin.id);
+                        host_timings["audioKept"] = keep_audio;
+                        host_timings["audioBankMs"] = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - audio_stage).count();
                         update_audio_volume();
                         if (!chosen.map.empty()) (void)audio->start_ambience(chosen.map);
                         for (int slot = 0; slot < 3; ++slot) {
@@ -1726,12 +1825,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
                             }
                         }
+                        host_timings["audioMs"] = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - audio_stage).count();
+                        const auto hud_stage = std::chrono::steady_clock::now();
                         if (!kill_banner) {
                             kill_banner.emplace(renderer.device(), root);
                         }
                         if (!ingame_hud) {
                             ingame_hud.emplace(renderer.device(), root);
                         }
+                        host_timings["hudMs"] = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - hud_stage).count();
                     } else {
                         drill->resume();
                     }
@@ -1755,7 +1859,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         host->send("ready", {{"drill", drill->id()}, {"map", menus->selected().map},
                             {"rank", menus->settings().rank},
                             {"settingsApplied", host_settings_report.applied},
-                            {"settingsInvalid", host_settings_report.invalid}});
+                            {"settingsInvalid", host_settings_report.invalid},
+                            {"loadMs", std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - host_load_started).count()},
+                            {"timings", host_timings}});
                     }
                 } catch (const std::exception& error) {
                     if (options.menu_flow || options.play_test) {

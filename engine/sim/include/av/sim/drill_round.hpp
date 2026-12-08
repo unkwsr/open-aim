@@ -213,6 +213,43 @@ struct DrillResult {
     }
 };
 
+// round-record-v1 (8 Dec 2026): what the web results screen and History read besides DrillResult.
+// Ports of OkAdunfX.js cp()/lp() (per-life shot stats), Fv() (kill feed), Dv() (layout),
+// av() path/jerk/frames (smoothness), and local/round-timeline.mjs (replay). Filled by DrillRound.
+struct DrillLife {
+    struct Approach {
+        double amplitudeDeg = 0, radiusDeg = 0, stopAlongDeg = 0;
+        std::string_view stop = "on"; // "over", "under" or "on"
+        double straightness = 1;
+    };
+    std::uint32_t actorId = 0;
+    std::uint64_t bornTick = 0;
+    std::optional<std::int64_t> seenTick, killTick, killFromTick;
+    std::optional<bool> firstHit, secondHit, firstMoving;
+    std::optional<Approach> approach;
+};
+
+struct DrillKillMark {
+    std::int64_t tick = 0;
+    std::uint32_t id = 0;
+    std::string templateId;
+    bool headshot = false;
+    double x = 0, z = 0;
+};
+
+struct DrillRecord {
+    double path = 0, jerk = 0;  // Sum of per-tick view turn (deg) and of its change.
+    std::uint64_t frames = 0;   // Tracking drills: ticks with fire held.
+    std::vector<DrillLife> lives;
+    std::vector<DrillKillMark> kills;
+    std::optional<std::uint32_t> killerId; // Bot whose shot killed the player.
+    std::string killerTemplate;
+    // Replay timeline v1 (round-timeline.mjs), sampled every 13 ticks.
+    std::int64_t firstTick = -1, lastTick = -1;
+    std::vector<std::uint32_t> sampleTick, enemyStart, shots;
+    std::vector<float> player, enemies; // player: x, z, yaw; enemies: id, x, z
+};
+
 struct DrillInput {
     unsigned meleeSwingCount = 3;
     MovementInput movement;
@@ -272,6 +309,8 @@ public:
     [[nodiscard]] std::uint32_t equip_count() const;
     [[nodiscard]] MovementPose pose() const;
     [[nodiscard]] const DrillResult& result() const;
+    // Per-shot data for the results screen; lives are complete only after the round ends.
+    [[nodiscard]] const DrillRecord& record() const;
     [[nodiscard]] std::optional<DrillWaves> wave_state() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;

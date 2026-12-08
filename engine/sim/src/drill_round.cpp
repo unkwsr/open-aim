@@ -1,4 +1,5 @@
 #include "drill_runtime.hpp"
+#include "drill_record.hpp"
 #include "weapon_model.hpp"
 
 #include <av/sim/drill_shuffle.hpp>
@@ -147,6 +148,10 @@ struct DrillRound::State {
     std::vector<DrillEnemyShot> enemyShots;
     std::vector<HeldShot> heldShots;
     std::vector<DrillHit> hits;
+    // round-record-v1
+    record::Recorder recorder;
+    std::vector<std::uint32_t> tickKills;
+    DrillBodies::Shapes recordShapes{};
     std::vector<DrillFlash> flashes;
     std::vector<DrillFlashThrow> flashThrows;
     DrillBlind blind;
@@ -477,6 +482,10 @@ struct DrillRound::State {
         bot.tagType = -1;
         bot.killedTick = tick;
         ++result.kills;
+        tickKills.push_back(bot.view.id);
+        recorder.out.kills.push_back({tick, bot.view.id, std::string(bot.view.templateId),
+            std::ranges::any_of(hits, [&](const DrillHit& h) { return h.id == bot.view.id && h.zone == HitZone::head; }),
+            bot.view.position.x + bot.view.offset.x, bot.view.position.z + bot.view.offset.z});
         std::optional<std::int64_t> reactionTicks;
         killScore += killPoints[std::min<std::size_t>(misses, killPoints.size() - 1)];
         const auto killMisses = static_cast<std::uint64_t>(misses);
@@ -944,6 +953,60 @@ struct DrillRound::State {
         }
     }
 
+    // round-record-v1: one recorder tick (drill_record.hpp).
+    record::Tick record_input(Vec3 eye, bool shot)
+    {
+        record::Tick t;
+        t.tick = tick;
+        t.view = player.view;
+        t.eye = eye;
+        t.feet = player.position;
+        t.blind = blind.active(tick * tick_seconds);
+        t.dead = health <= 0;
+        t.bots = views;
+        t.shot = shot;
+        if (shot) {
+            for (const auto& pellet : resolved.pellets) {
+                if (pellet.first && pellet.first->actor) { t.hitActor = pellet.first->actor; break; }
+            }
+        }
+        t.kills = tickKills;
+        return t;
+    }
+
+    void record_tick(const Frame&, Vec3 eye, bool shot)
+    {
+        if (!recorder.head) {
+            recorder.trackingDrill = tracking;
+            recorder.head = [this](const DrillBot& bot) {
+                record::Head head{bot.position + bot.offset + Vec3{0, 1.6 * bot.scale, 0}, 0.12 * bot.scale};
+                if (!bot.body) return head;
+                const auto shapes = bodies.place(*bot.body, bot_pose(bot), recordShapes);
+                bool found = false;
+                for (const auto& shape : shapes) {
+                    if (shape.zone == HitZone::head && (!found || shape.radius > head.radius)) {
+                        head = {shape.center, shape.radius};
+                        found = true;
+                    }
+                }
+                if (!found && !shapes.empty()) head = {shapes.front().center, shapes.front().radius};
+                return head;
+            };
+            recorder.sightClear = [this](Vec3 from, Vec3 to) { return projectiles.sight_clear(from, to); };
+        }
+        recorder.observe(record_input(eye, shot));
+        if (result.playerDied && !recorder.out.killerId) {
+            for (const auto& s : enemyShots) {
+                if (s.damage > 0 && s.healthAfter <= 0) recorder.out.killerId = s.id;
+            }
+            if (recorder.out.killerId) {
+                for (const auto& b : actors) {
+                    if (b.view.id == *recorder.out.killerId) recorder.out.killerTemplate = std::string(b.view.templateId);
+                }
+            }
+        }
+    }
+
     void step(const DrillInput& input)
     {
         if (result.complete) {
@@ -1057,6 +1120,7 @@ struct DrillRound::State {
         spawns.clear();
         enemyShots.clear();
         hits.clear();
+        tickKills.clear();
         flashes.clear();
         flashThrows.clear();
         resolved.pellets.clear();
@@ -1170,6 +1234,7 @@ struct DrillRound::State {
             make_targets();
         }
         if (tracking && input.fire) {
+            ++recorder.out.frames;
             const ViewAngles aim{player.view.yaw + gun.shotRecoil.yaw,
                                  player.view.pitch + gun.shotRecoil.pitch};
             const auto ray = direction(aim);
@@ -1224,6 +1289,7 @@ struct DrillRound::State {
         }
         result.time = frame.elapsed;
         result.expired = expired;
+        record_tick(frame, eye, shot.has_value());
         result.healthLeft = health;
         const bool waveAlive = waves && std::ranges::any_of(actors, [&](const Bot& b) {
             return b.view.alive && std::ranges::any_of(dispatchers, [&](const Dispatcher& d) {
@@ -1260,6 +1326,9 @@ struct DrillRound::State {
             result.score = std::max(
                 0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
         }
+        if (result.complete) {
+            recorder.finish(record_input(eye, shot.has_value()));
+        }
         abilityView = ability_view(ability, abilityRules, tick);
         abilityView.abilityWeapon = abilityWeaponActive ? std::string_view(abilityWeaponId)
                                                        : std::string_view{};
@@ -1294,6 +1363,7 @@ MovementPose DrillRound::pose() const
     return state_->movement.interpolate(state_->player, state_->player, 1);
 }
 const DrillResult& DrillRound::result() const { return state_->result; }
+const DrillRecord& DrillRound::record() const { return state_->recorder.out; }
 std::optional<DrillWaves> DrillRound::wave_state() const
 {
     if (!state_->waves || state_->waves->plans.empty()) return std::nullopt;
