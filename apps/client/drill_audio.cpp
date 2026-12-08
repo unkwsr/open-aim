@@ -454,10 +454,12 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         }
     }
     airborne_ = airborne;
+    if (gun.adsAmount > 0 || gun.zoomLevel > 0) mixer.stop(av::audio::VoiceGroup::action);
     const auto reload = gun.reloadEndTick;
     if (reload && reload != reload_) {
         emit(Cue::reload, weapon);
-    } else if (!reload && reload_ && !swapped) {
+    } else if (!reload && reload_ && !swapped &&
+               gun.tick < reload_ - static_cast<std::int64_t>(definition.reloadSeconds * .06 / av::sim::tick_seconds)) {
         mixer.stop(av::audio::VoiceGroup::action);
     }
     reload_ = reload;
@@ -491,8 +493,21 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         }
     }
     while (shots_ < shots) {
+        mixer.stop(av::audio::VoiceGroup::action);
         if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon);
         ++shots_;
+    }
+}
+
+void DrillAudio::melee_inspect(av::melee::NaruForm form)
+{
+    const auto it = skins_.find("melee");
+    const std::string_view skin = it != skins_.end() ? std::string_view{it->second} : std::string_view{skin_};
+    std::string clip;
+    const bool started = bank_.play_melee(mixer, skin, false, true, false, 0, form, false, &clip);
+    if (!clip.empty()) {
+        ++melee_requested[clip];
+        if (started) ++melee_played[clip];
     }
 }
 

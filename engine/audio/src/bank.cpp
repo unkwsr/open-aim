@@ -88,6 +88,14 @@ constexpr std::array melee_packs{
     "melee-champions-2021",  "melee-vct-2025",    "melee-vct-2026",    "melee-naru-kami",
 };
 
+constexpr std::array rifle_folders{
+    "default-vandal", "champions-vandal", "rgx-vandal-yellow", "gaia-vandal-orange",
+    "primordium-vandal", "kuronami-vandal-white", "prime-vandal", "rogue-vandal",
+    "evori-vandal", "solarstride-vandal", "vct-2025-vandal", "singularity-vandal",
+    "prelude-vandal", "default-phantom", "blastx-phantom", "oni-phantom",
+    "helix-phantom-purple", "recon-phantom", "default-operator", "rogue-operator"
+};
+
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
              std::string_view skin_id)
 {
@@ -414,7 +422,8 @@ Bank::Bank(const std::filesystem::path& root)
             arcane_fire_.push_back(clip(row, row.at("gain").get<float>(), 0));
         }
         for (auto [name, output] :
-             {std::pair{"equip", &arcane_equip_}, std::pair{"reload", &arcane_reload_}}) {
+             {std::pair{"equip", &arcane_equip_}, std::pair{"reload", &arcane_reload_},
+              std::pair{"inspect", &arcane_inspect_}}) {
             for (const auto& row : manifest.at("actions").at(name)) {
                 output->push_back(clip(row, .4f, row.at("time").get<double>()));
             }
@@ -423,13 +432,16 @@ Bank::Bank(const std::filesystem::path& root)
     // Upstream app/site/local/primordium-audio.mjs:6-29 @ f74986c.
     if (const auto path = resolve("aim-audio/primordium-vandal/timelines.json")) {
         const auto timelines = read_json(*path);
-        for (const auto& row : timelines.at("reload")) {
-            auto& variants = primordium_reload_.emplace_back();
+        for (auto [name, output] : {std::pair{"reload", &primordium_reload_},
+                                    std::pair{"inspect", &primordium_inspect_}}) {
+        for (const auto& row : timelines.at(name)) {
+            auto& variants = output->emplace_back();
             const auto delay = static_cast<unsigned>(std::lround(row.at("at").get<double>() * 1000));
             for (const auto& file : row.at("files")) {
                 variants.push_back({"aim-audio/primordium-vandal/" + file.get<std::string>(),
                                     1, delay});
             }
+        }
         }
     }
 }
@@ -502,6 +514,17 @@ void Bank::add_local_skins(const nlohmann::json& registry)
                     }
                 }
             }
+            if (const auto rows = actions.value("inspect", nlohmann::json::array()); rows.is_array()) {
+                for (const auto& row : rows) {
+                    if (!row.is_object()) continue;
+                    auto& variants = skin.inspect.emplace_back();
+                    for (const auto& file : row.value("clips", nlohmann::json::array())) {
+                        const auto path = media(skin, file.get<std::string>());
+                        complete &= resolve(path).has_value();
+                        variants.push_back({path, row.value("gain", .55f), row.value("at", 0u)});
+                    }
+                }
+            }
         }
         if (complete) {
             local_skins_.push_back(std::move(skin));
@@ -534,6 +557,15 @@ std::vector<std::string> Bank::references() const
     refs.insert(warden_fire.begin(), warden_fire.end());
     refs.insert(bandit_fire.begin(), bandit_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
+    for (const std::string_view folder : rifle_folders) {
+        for (const auto* action : {"equip", "reload"}) {
+            refs.insert("media/" + std::string(folder) + "/" + action + ".wav");
+        }
+    }
+    for (const auto* name : {"equip", "inspect", "attack1", "attack1-recovery", "attack2-rightclick"})
+        refs.insert(std::string("media/blackmarket-butterfly/") + name + ".wav");
+    for (const auto* name : {"equip", "attack1", "attack2", "attack3"})
+        refs.insert(std::string("media/prime-axe/") + name + ".wav");
     for (const std::string_view pack : melee_packs) {
         for (const auto& name : melee_clip_names(pack)) {
             refs.insert("media/" + std::string(pack) + "/" + name + ".wav");
@@ -565,6 +597,7 @@ std::vector<std::string> Bank::references() const
                 refs.insert(clip.path);
             }
         }
+        for (const auto& variants : skin.inspect) for (const auto& clip : variants) refs.insert(clip.path);
     }
     for (unsigned i = 0; i < 5; ++i) {
         refs.insert(kill_path(default_kills, i));
@@ -575,7 +608,8 @@ std::vector<std::string> Bank::references() const
             refs.insert(hit_path(true, i));
         }
     }
-    for (const auto* clips : {&arcane_fire_, &arcane_equip_, &arcane_reload_}) {
+    refs.insert({"media/champions-vandal/inspect.wav", "media/champions-vandal/inspect-music.wav"});
+    for (const auto* clips : {&arcane_fire_, &arcane_equip_, &arcane_reload_, &arcane_inspect_}) {
         for (const auto& clip : *clips) {
             refs.insert(clip.path);
         }
@@ -585,6 +619,7 @@ std::vector<std::string> Bank::references() const
             refs.insert(clip.path);
         }
     }
+    for (const auto& clips : primordium_inspect_) for (const auto& clip : clips) refs.insert(clip.path);
     return {refs.begin(), refs.end()};
 }
 
@@ -598,7 +633,7 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
         variants = std::max({variants, std::size_t(local->variants), local->equip.size()});
         for (const auto& row : local->reload) variants = std::max(variants, row.size());
     }
-    for (const auto cue : {Cue::fire, Cue::alternate, Cue::equip, Cue::reload, Cue::kill}) {
+    for (const auto cue : {Cue::fire, Cue::alternate, Cue::equip, Cue::reload, Cue::inspect, Cue::kill}) {
         for (std::size_t i = 0; i < variants; ++i) {
             rotation_ = static_cast<unsigned>(i);
             (void)play(mixer, cue, weapon, skin, static_cast<unsigned>(i + 1), {}, {}, true, true);
@@ -623,6 +658,8 @@ std::string Bank::melee_pack(std::string_view skin)
     if (skin.empty() || skin == "default" || skin == "melee") {
         return "melee-tactical";
     }
+    if (skin == "blackmarket-butterfly" || skin == "orange-butterfly") return "blackmarket-butterfly";
+    if (skin == "half-life-crowbar") return "prime-axe";
     if (skin == "prime-axe" || skin == "soulstrife" || skin == "kuronami") {
         return "melee-" + std::string(skin);
     }
@@ -650,9 +687,32 @@ std::string Bank::melee_pack(std::string_view skin)
     return {};
 }
 
+std::string Bank::rifle_folder(std::string_view weapon, std::string_view skin)
+{
+    if (weapon == "phantom") {
+        if (skin == "blastx-phantom" || skin == "oni-phantom" || skin == "helix-phantom-purple")
+            return std::string(skin);
+        return skin.starts_with("recon-phantom") ? "recon-phantom" : "default-phantom";
+    }
+    if (weapon == "operator") return skin == "rogue-operator" ? "rogue-operator" : "default-operator";
+    if (weapon != "vandal") return {};
+    if (skin == "champions-vandal" || skin == "champions-vandal-mvp") return "champions-vandal";
+    for (const auto& [prefix, folder] : std::array{
+             std::pair{"rgx-vandal-", "rgx-vandal-yellow"}, std::pair{"gaia-vandal-", "gaia-vandal-orange"},
+             std::pair{"primordium-vandal", "primordium-vandal"}, std::pair{"kuronami-vandal-", "kuronami-vandal-white"},
+             std::pair{"prime-vandal", "prime-vandal"}, std::pair{"rogue-vandal", "rogue-vandal"},
+             std::pair{"evori-vandal", "evori-vandal"}, std::pair{"solarstride-vandal-", "solarstride-vandal"}})
+        if (skin.starts_with(prefix)) return folder;
+    if (skin == "vct-2025-vandal" || skin == "singularity-vandal" || skin == "prelude-vandal")
+        return std::string(skin);
+    return "default-vandal";
+}
+
 std::vector<std::string> Bank::melee_clip_names(std::string_view pack) const
 {
     std::vector<std::string> names;
+    if (pack == "blackmarket-butterfly") return {"equip", "inspect", "attack1", "attack1-recovery", "attack2-rightclick"};
+    if (pack == "prime-axe") return {"equip", "attack1", "attack2", "attack3"};
     if (pack.empty()) {
         return names;
     }
@@ -701,6 +761,8 @@ std::string Bank::melee_action_name(std::string_view pack, bool transform, bool 
 {
     // port: app/fan-audio.js:56-60 @91eb5be
     const bool kunai = pack == "melee-naru-kami" && form == av::melee::NaruForm::kunai;
+    if (pack == "blackmarket-butterfly") return inspect ? "inspect" : heavy ? "attack2-rightclick" : "attack1";
+    if (pack == "prime-axe") return inspect ? "inspect" : heavy ? "attack2" : "attack" + std::to_string(combo % 3 + 1);
     if (transform) {
         return form == av::melee::NaruForm::kunai ? "toKunai" : "toKatana";
     }
@@ -742,7 +804,12 @@ bool Bank::play_melee(Mixer& mixer, std::string_view skin, bool transform, bool 
         return mixer.preload(*entry->second);
     }
     mixer.stop(VoiceGroup::action);
-    return mixer.play(*entry->second, melee_ext_gain, 1.f, {}, VoiceGroup::action);
+    const bool played = mixer.play(*entry->second, melee_ext_gain, 1.f, {}, VoiceGroup::action);
+    if (pack == "blackmarket-butterfly" && action == "attack1") {
+        if (const auto recovery = resolve("media/blackmarket-butterfly/attack1-recovery.wav"))
+            mixer.play(*recovery, melee_ext_gain, 1.f, {}, VoiceGroup::action, 580);
+    }
+    return played;
 }
 
 SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool occluded,
@@ -826,7 +893,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 bool stock_actions)
 {
     const bool feedback = cue == Cue::head || cue == Cue::body;
-    const bool action = cue == Cue::equip || cue == Cue::reload;
+    const bool action = cue == Cue::equip || cue == Cue::reload || cue == Cue::inspect;
     const auto group = feedback ? VoiceGroup::feedback : cue == Cue::kill ? VoiceGroup::kill :
         action ? (position ? VoiceGroup::remote_action : VoiceGroup::action) :
         !position && (cue == Cue::fire || cue == Cue::alternate || cue == Cue::step ||
@@ -884,7 +951,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     }
     if (selected && selected->id == "arcane-sheriff") {
         const auto& clips = cue == Cue::equip ? arcane_equip_ :
-                            cue == Cue::reload ? arcane_reload_ : arcane_fire_;
+                            cue == Cue::reload ? arcane_reload_ :
+                            cue == Cue::inspect ? arcane_inspect_ : arcane_fire_;
         bool played = false;
         for (const auto& clip : clips) {
             played |= emit(clip);
@@ -892,6 +960,19 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         if (played) {
             return true;
         }
+    }
+    if (cue == Cue::inspect) {
+        bool played = false;
+        if (local) for (const auto& variants : local->inspect)
+            if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
+        if (selected && selected->id == "primordium-vandal")
+            for (const auto& variants : primordium_inspect_)
+                if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
+        if (weapon == "vandal" && (skin == "champions-vandal" || skin == "champions-vandal-mvp")) {
+            played |= emit({"media/champions-vandal/inspect.wav", .75f});
+            played |= emit({"media/champions-vandal/inspect-music.wav", .32f});
+        }
+        return played;
     }
     if (cue == Cue::equip) {
         // A registry skin that ships action sounds plays them before the built in weapon cases.
@@ -906,8 +987,10 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 return true;
             }
         }
+        if (const auto folder = rifle_folder(weapon, skin); !position && !folder.empty())
+            return emit({"media/" + folder + "/equip.wav", .8f});
         return (weapon == "headhunter" && emit({headhunter_equip})) ||
-            (stock_actions && stock_actions_enabled_ && emit(fallback));
+            ((position || (weapon != "sheriff" && weapon != "guardian" && weapon != "ghost")) && stock_actions && stock_actions_enabled_ && emit(fallback));
     }
     if (cue == Cue::reload) {
         if (local && !local->reload.empty()) {
@@ -932,7 +1015,11 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 }
             }
         }
-        return played || (stock_actions && stock_actions_enabled_ && emit(fallback));
+        if (!position && !played && !(selected && selected->id == "primordium-vandal")) {
+            if (const auto folder = rifle_folder(weapon, skin); !folder.empty())
+                return emit({"media/" + folder + "/reload.wav", .8f});
+        }
+        return played || ((position || (weapon != "sheriff" && weapon != "guardian" && weapon != "ghost")) && stock_actions && stock_actions_enabled_ && emit(fallback));
     }
     if (cue == Cue::alternate && weapon == "bucky") {
         selected = skins[std::size(skins) - 1];
