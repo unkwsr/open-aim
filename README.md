@@ -71,7 +71,7 @@ Windows 10/11, any GPU with WebGL 2. Updates only pull what changed, your stuff 
 - Playlists, queue your warmup once and share it with a code
 - Fracture
 - Aim Rush, Air Tracking, Bot Tracking
-- Counter Raze Ult (kill her before she lands)
+- Iso ult duel and Counter Raze Ult (kill her before she lands)
 - Mystbloom Phantom, Prime Kunai, Phaseguard Splitter
 
 Full patch notes: [releases](https://github.com/unkwsr/open-aim/releases).

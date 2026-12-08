@@ -71,7 +71,7 @@ Windows 10/11 y cualquier GPU con WebGL 2. Las actualizaciones solo bajan lo que
 - Playlists: arma tu calentamiento una vez y compártelo con un código
 - Fracture
 - Aim Rush, Air Tracking, Bot Tracking
-- Counter Raze Ult (mátala antes de que aterrice)
+- Duelo de la ulti de Iso y Counter Raze Ult (mátala antes de que aterrice)
 - Mystbloom Phantom, Prime Kunai, Phaseguard Splitter
 
 Notas completas: [releases](https://github.com/unkwsr/open-aim/releases).

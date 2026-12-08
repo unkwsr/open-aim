@@ -71,7 +71,7 @@ Windows 10/11, WebGL 2 destekleyen herhangi bir ekran kartı. Güncellemeler sad
 - Oynatma listeleri: ısınmanı bir kere kur, kodla paylaş
 - Fracture
 - Aim Rush, Air Tracking, Bot Tracking
-- Counter Raze Ult (yere inmeden öldür)
+- Iso ult düellosu ve Counter Raze Ult (yere inmeden öldür)
 - Mystbloom Phantom, Prime Kunai, Phaseguard Splitter
 
 Tüm yama notları: [releases](https://github.com/unkwsr/open-aim/releases).
