@@ -510,6 +510,26 @@ ProceduralOffset procedural_lower(float speed_mps, float run_speed_mps, bool zoo
     };
 }
 
+ProceduralOffset procedural_idle_breathing(float seconds, float blend)
+{
+    const float weight = std::clamp(blend, 0.0f, 1.0f);
+    if (weight <= 1e-5f || !std::isfinite(seconds) || seconds <= 0.0f) {
+        return {};
+    }
+    // 3.6 s breathing cycle (and 7.2 s lateral sway); starts at 0 so t=0 tests stay invariant.
+    constexpr float cycle_seconds = 3.6f;
+    const float phase = std::numbers::pi_v<float> * 2.0f * seconds / cycle_seconds;
+    const float vertical = std::sin(phase);
+    const float lateral = std::sin(0.5f * phase);
+    return {
+        {0.0012f * lateral * weight, 0.0022f * vertical * weight, 0.0008f * vertical * weight},
+        0.20f * vertical * weight,
+        0.12f * lateral * weight,
+        0.18f * lateral * weight,
+        weight,
+    };
+}
+
 RecoilKickResult procedural_recoil_kick(float fire_seconds, float recoil_pitch_deg,
                                         float recoil_yaw_deg, float firing_error_deg,
                                         std::int64_t fire_tick, bool left_handed,

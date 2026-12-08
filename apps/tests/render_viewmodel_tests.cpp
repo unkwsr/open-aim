@@ -5,6 +5,7 @@
 #include "../client/drill_session.hpp"
 
 #include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
 #include "av/core/sight.hpp"
@@ -1621,6 +1622,138 @@ TEST_CASE("Naru Kami FX timeline and renderer follow form, equip, inspect, attac
             context->ClearRenderTargetView(rtv.Get(), clear);
             v.draw(context.Get(), rtv.Get(), 128, 72, katana_inspect);
             CHECK(v.naru_fx_snapshot()->active_inspect_set == "katana");
+        }
+    }
+}
+
+TEST_CASE("viewmodel idle breathing sways gently in idle and blends out on active states")
+{
+    // Pure math check: 0 at seconds == 0 and blend == 0; millimetres and fraction of a degree in idle.
+    const auto zero_t = av::vm::procedural_idle_breathing(0.f, 1.f);
+    CHECK(zero_t.alpha == 0.f);
+    CHECK(zero_t.translation_rig == glm::vec3{0.f});
+    CHECK(zero_t.pitch_deg == 0.f);
+
+    const auto zero_b = av::vm::procedural_idle_breathing(0.9f, 0.f);
+    CHECK(zero_b.alpha == 0.f);
+    CHECK(zero_b.translation_rig == glm::vec3{0.f});
+
+    const auto inhale = av::vm::procedural_idle_breathing(0.9f, 1.f);
+    const auto exhale = av::vm::procedural_idle_breathing(2.7f, 1.f);
+    CHECK(inhale.alpha == doctest::Approx(1.f));
+    CHECK(inhale.translation_rig.y > 0.001f);
+    CHECK(inhale.translation_rig.y < 0.005f);
+    CHECK(exhale.translation_rig.y < -0.001f);
+    CHECK(std::abs(inhale.pitch_deg) > 0.05f);
+    CHECK(std::abs(inhale.pitch_deg) < 1.0f);
+
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto find_pack = [&](std::string_view id) -> std::filesystem::path {
+        const auto name = std::string(id) + ".pack";
+        for (const auto& candidate : {
+                 av::pack_root(source) / "viewmodels" / name,
+                 source / "content/viewmodels" / name,
+                 source / "assets-local/content/viewmodels" / name}) {
+            if (std::filesystem::is_regular_file(candidate)) return candidate;
+        }
+        return {};
+    };
+
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    for (const auto* id : {"default-vandal", "champions-2024-jade-sword"}) {
+        const auto path = find_pack(id);
+        if (path.empty()) continue;
+        if (!gpu) {
+            REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+                0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+        }
+        auto pack = av::assets::read_pack(path);
+        const auto it = std::ranges::find(pack.blobs,
+            "aim-viewmodel/" + std::string(id) + ".json", &av::assets::PackedBlob::name);
+        REQUIRE(it != pack.blobs.end());
+        auto manifest = nlohmann::json::parse(it->bytes.begin(), it->bytes.end());
+        for (auto& name : manifest["gun"]["skeleton"]["names"]) {
+            if (name == "Muzzle" || name == "MuzzlePoint") name = "TestMuzzle";
+            if (name == "Root") name = "Muzzle";
+        }
+        manifest.erase("silencer");
+        const auto json_bytes = manifest.dump();
+        it->bytes.resize(json_bytes.size());
+        std::memcpy(it->bytes.data(), json_bytes.data(), json_bytes.size());
+        const auto scratch = std::filesystem::path(AV_TEST_SCRATCH);
+        std::filesystem::create_directories(scratch);
+        const auto temp = scratch / ("breath-" + std::string(id) + ".pack");
+        av::assets::write_pack(temp, pack);
+        av::Viewmodel model(gpu.Get(), temp, source, id);
+        std::filesystem::remove(temp);
+
+        const bool melee = std::string_view(id) == "champions-2024-jade-sword";
+        av::ViewmodelInput base;
+        base.is_melee = melee;
+        model.prepare(base);
+        const auto p0 = model.muzzle_view_position();
+        REQUIRE(p0);
+
+        av::ViewmodelInput up = base;
+        up.seconds = 0.9f;
+        model.prepare(up);
+        const auto p_up = model.muzzle_view_position();
+        REQUIRE(p_up);
+
+        av::ViewmodelInput down = base;
+        down.seconds = 2.7f;
+        model.prepare(down);
+        const auto p_down = model.muzzle_view_position();
+        REQUIRE(p_down);
+
+        // Breathing moves the viewmodel by a few millimetres across the 3.6 s cycle.
+        CHECK((*p_up)[1] > (*p0)[1] + 0.001f);
+        CHECK((*p_down)[1] < (*p0)[1] - 0.001f);
+        CHECK(std::abs((*p_up)[1] - (*p0)[1]) < 0.01f);
+
+        // Smooth blend out when transitioning from idle to moving (verified on melee without locomotion,
+        // where moving doesn't introduce its own walkAdd vertical bob).
+        if (melee) {
+            av::ViewmodelInput moving = up;
+            moving.moving = 1.f;
+            model.prepare(up);
+            moving.seconds = 0.95f;
+            model.prepare(moving);
+            const auto early_move = model.muzzle_view_position();
+            REQUIRE(early_move);
+            for (int k = 1; k <= 12; ++k) {
+                moving.seconds = 0.95f + k * 0.05f;
+                model.prepare(moving);
+            }
+            const auto settled_move = model.muzzle_view_position();
+            REQUIRE(settled_move);
+            CHECK(std::abs((*early_move)[1] - (*p0)[1]) > std::abs((*settled_move)[1] - (*p0)[1]));
+
+            // Non-idle states (equip, fire, inspect, ads) cancel breathing on fresh entry.
+            for (const auto make_active : {
+                     +[](av::ViewmodelInput v) { v.equip_seconds = 0.2f; return v; },
+                     +[](av::ViewmodelInput v) { v.fire_seconds = 0.05f; return v; },
+                     +[](av::ViewmodelInput v) { v.inspect_seconds = 0.5f; return v; },
+                     +[](av::ViewmodelInput v) { v.ads = 1.f; return v; },
+                 }) {
+                av::ViewmodelInput active = make_active(up);
+                av::ViewmodelInput compare = make_active(base);
+                av::ViewmodelInput t_prev = active;
+                t_prev.seconds = 10.f;
+                model.prepare(t_prev);
+                model.prepare(active);
+                const auto pos_active = model.muzzle_view_position();
+                t_prev = compare;
+                t_prev.seconds = 10.f;
+                model.prepare(t_prev);
+                model.prepare(compare);
+                const auto pos_compare = model.muzzle_view_position();
+                REQUIRE(pos_active);
+                REQUIRE(pos_compare);
+                CHECK((*pos_active)[0] == doctest::Approx((*pos_compare)[0]).epsilon(1e-5));
+                CHECK((*pos_active)[1] == doctest::Approx((*pos_compare)[1]).epsilon(1e-5));
+                CHECK((*pos_active)[2] == doctest::Approx((*pos_compare)[2]).epsilon(1e-5));
+            }
         }
     }
 }

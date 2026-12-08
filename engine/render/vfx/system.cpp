@@ -333,7 +333,7 @@ struct System::Impl {
     float idle_start{};
     float pulse_start{};
     float next_pulse{};
-    float rise{}, fall{}, amplitude{}, idle_pulse{}, inspect_triangle{};
+    float rise{}, fall{}, amplitude{}, idle_pulse{}, inspect_triangle{}, equip_glow{};
     Target hdr;
     Target background;
     std::array<Target, bloom_levels> mips;
@@ -492,13 +492,15 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
 
 System::~System() = default;
 
-void System::update_materials(float seconds, bool idle, float inspect_progress)
+void System::update_materials(float seconds, bool idle, float inspect_progress,
+                              float post_equip_seconds)
 {
     auto& s = *impl_;
     if (s.materials.empty()) return;
     if (!std::isfinite(seconds)) seconds = 0;
     const auto& motion = s.descriptor.material_motion;
     s.inspect_triangle = motion.inspect_triangle(inspect_progress);
+    s.equip_glow = motion.equip_envelope(post_equip_seconds);
     s.idle_pulse = 0;
     if (!idle || seconds < s.last_time || seconds - s.last_time > 60.f) {
         s.idle_start = seconds;
@@ -533,7 +535,7 @@ float System::material_strength(const std::string& group) const
     const auto& s = *impl_;
     const auto it = s.materials.find(group);
     return it == s.materials.end() ? 1.f
-        : it->second.strength(s.idle_pulse, s.inspect_triangle);
+        : it->second.strength(s.idle_pulse, s.inspect_triangle, s.equip_glow);
 }
 
 void System::prepare(ID3D11RenderTargetView* target)

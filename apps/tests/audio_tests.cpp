@@ -1073,7 +1073,7 @@ TEST_CASE("Remaining melee sound sets resolve every action and wrap the attack c
         unsigned attacks;
         bool inspect;
     };
-    const std::array<Set, 10> sets{{
+    const std::array<Set, 11> sets{{
         {"melee-tactical", "default", 4, false},
         {"melee-prime-axe", "prime-axe", 4, false},
         {"melee-soulstrife", "soulstrife", 4, true},
@@ -1081,6 +1081,7 @@ TEST_CASE("Remaining melee sound sets resolve every action and wrap the attack c
         {"melee-prime-kunai", "prime-kunai-v1", 4, true},
         {"melee-xenohunter", "xenohunter-knife", 4, true},
         {"melee-champions-2024", "champions-2024-blade", 4, true},
+        {"melee-champions-2024", "champions-2024-jade-sword", 4, true},
         {"melee-champions-2021", "champions-2021-karambit-mvp", 4, true},
         {"melee-vct-2025", "vct-2025-karambit-blue", 4, true},
         {"melee-vct-2026", "vct-2026-sigil-green", 5, true},
@@ -1125,5 +1126,75 @@ TEST_CASE("Remaining melee sound sets resolve every action and wrap the attack c
             REQUIRE(path);
             CHECK(av::audio::decodes(*path));
         }
+    }
+}
+
+TEST_CASE("Champions 2024 Jade Sword melee audio plays equip, light swings, heavy and inspect")
+{
+    using av::audio::Bank;
+    CHECK(Bank::melee_pack("champions-2024-jade-sword") == "melee-champions-2024");
+
+    const Bank bank(test::root);
+    const bool have_champions_audio = bank.resolve("media/melee-champions-2024/equip.wav").has_value();
+
+    aimval::DrillAudio audio(test::root, false);
+    audio.preload("melee", "champions-2024-jade-sword");
+    audio.mixer.volume(1);
+
+    WeaponDefinition melee_def;
+    melee_def.id = "melee";
+    melee_def.canFire = false;
+    melee_def.runSpeed = 6.75;
+    PlayerState player;
+    player.grounded = true;
+    MovementPose pose;
+    pose.eye = {0, 1.6, 0};
+    WeaponState state;
+
+    state.tick = 1;
+    audio.step(player, pose, melee_def, state, 0, false, 1);
+    CHECK(audio.requested[static_cast<unsigned>(av::audio::Cue::equip)] == 1);
+    if (have_champions_audio) {
+        CHECK(audio.played[static_cast<unsigned>(av::audio::Cue::equip)] == 1);
+    }
+
+    auto step_melee = [&](std::int64_t tick, bool inspect, bool heavy, unsigned combo) {
+        state.tick = tick;
+        state.melee.tick = tick;
+        state.melee.transform = false;
+        state.melee.inspect = inspect;
+        state.melee.heavy = heavy;
+        state.melee.combo = combo;
+        audio.step(player, pose, melee_def, state, 0, false, 1);
+        audio.step(player, pose, melee_def, state, 0, false, 1);
+    };
+
+    step_melee(10, false, false, 0);
+    step_melee(20, false, false, 1);
+    step_melee(30, false, true, 0);
+    step_melee(40, true, false, 0);
+
+    const std::array expected_clips{
+        "media/melee-champions-2024/attack1.wav",
+        "media/melee-champions-2024/attack2.wav",
+        "media/melee-champions-2024/heavy.wav",
+        "media/melee-champions-2024/inspect.wav",
+    };
+    for (const char* clip : expected_clips) {
+        CAPTURE(clip);
+        CHECK(audio.melee_requested[clip] == 1);
+    }
+    CHECK(audio.melee_requested.size() == expected_clips.size());
+
+    if (have_champions_audio) {
+        CHECK(audio.melee_played == audio.melee_requested);
+        for (const char* clip : expected_clips) {
+            const auto path = bank.resolve(clip);
+            REQUIRE(path);
+            CHECK(av::audio::decodes(*path));
+        }
+        std::vector<float> samples(av::audio::Mixer::sample_rate * av::audio::Mixer::channels / 2);
+        REQUIRE(audio.mixer.render(samples));
+        CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .005f; }));
     }
 }

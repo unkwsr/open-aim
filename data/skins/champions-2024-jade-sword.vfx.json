@@ -11,7 +11,8 @@
     "fall": [0.3, 0.5],
     "amplitude": [0.55, 1],
     "gap": [2.5, 7],
-    "inspectWindow": [0.54375, 0.1875]
+    "inspectWindow": [0.54375, 0.1875],
+    "equipGlow": [0.15, 0.65]
   },
   "levels": {
     "base": [],
@@ -78,7 +79,7 @@
         }
       ],
       "location": [0.063944, -0.111996, -0.008603],
-      "pulse": [0.5, 0.42800000000000005, 0.188]
+      "pulse": [1, 0.42800000000000005, 0.188]
     },
     "motes": {
       "bone": "Root",
@@ -95,7 +96,7 @@
       ],
       "color": [0.24, 2, 0.5],
       "additive": true,
-      "extent": [3.27064, 3.27064],
+      "extent": [1.962384, 1.962384],
       "moteLoop": 2,
       "moteOffset": [1.2, 0.6, 6]
     },
@@ -557,7 +558,7 @@
       "matrix": [
         [1, 0, 0, 0],
         [0, -0.766044, 0.642788, 0],
-        [0, -0.642788, -0.766044, -3],
+        [0, -0.642788, -0.766044, -21],
         [0, 0, 0, 1]
       ],
       "on": [
@@ -602,7 +603,7 @@
       "matrix": [
         [1, 0, 0, 0],
         [0, -0.766044, 0.642788, 0],
-        [0, -0.642788, -0.766044, -3],
+        [0, -0.642788, -0.766044, -21],
         [0, 0, 0, 1]
       ],
       "on": [
@@ -777,37 +778,38 @@
       ]
     },
     "FX_Alt_EdgeHighlight": {
-      "type": "mesh",
+      "type": "beam",
       "bone": "Root",
-      "mesh": "fx_EdgeAlt",
-      "matrix": [
-        [-2.015423, -0.015311, 0.341152, -3.894354],
-        [-0.004126, 2.043037, 0.06732, 105.458509],
-        [-0.341471, 0.065685, -2.014356, 13.154995],
-        [0, 0, 0, 1]
-      ],
+      "axis": "y",
+      "location": [-0.8, -25, -6.5],
+      "extent": [7, 100],
+      "pivot": 0,
+      "jitter": 0,
       "on": [
         "heavyFire"
       ],
       "delay": 0.15,
       "lifetime": 0.15,
+      "fade": {
+        "in": [0, 0.03],
+        "out": [0.06, 0.15]
+      },
       "additive": true,
       "fadeWithLife": false,
       "color": {
-        "rgb": [20, 20, 20],
+        "rgb": [10, 16, 10],
         "lut": "champions-2024-jade-sword-highlight-ramp.png",
         "rampFloor": false,
         "rampLayer": 1
       },
       "layers": [
         {
-          "texture": "champions-2024-jade-sword-lead-orm.png",
-          "power": 1.585,
-          "clamp": true
+          "texture": "champions-2024-jade-sword-glow-orm.png",
+          "scale": [0.35, 1],
+          "clip": true
         },
         {
-          "texture": "champions-2024-jade-sword-grad-orm.png",
-          "power": 1.257,
+          "texture": "champions-2024-jade-sword-lead-orm.png",
           "clamp": true
         }
       ]
@@ -844,6 +846,7 @@
       "base": 0.3,
       "idleGain": 1.25,
       "inspectGain": 2,
+      "equipGain": 2,
       "smoothInspect": true
     },
     "gem-emission": {
@@ -851,7 +854,8 @@
       "group": "M_Ball",
       "base": 2,
       "idleGain": 1.5,
-      "inspectGain": 2
+      "inspectGain": 2,
+      "equipGain": 1.5
     },
     "gold-emission": {
       "type": "material",
