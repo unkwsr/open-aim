@@ -587,6 +587,35 @@ TEST_CASE("Audio mixer pans positions and applies master volume offline")
     CHECK(muted[1] == 0);
 }
 
+TEST_CASE("Local player bus is six dB below effects and follows volume settings")
+{
+    const auto path = test::root / "build/validation/local-bus.wav";
+    fs::create_directories(path.parent_path());
+    const std::vector<float> tone(Mixer::sample_rate * Mixer::channels / 2, .25f);
+    REQUIRE(av::audio::write_wave(path, tone));
+    const auto peak = [&](av::audio::VoiceGroup group, float effects, float master) {
+        Mixer mixer;
+        mixer.volume(master);
+        mixer.channel_gains(effects, 1);
+        REQUIRE(mixer.play(path, 1, 1, {}, group));
+        std::array<float, 2048> samples{};
+        REQUIRE(mixer.render(samples));
+        float result = 0;
+        for (const auto sample : samples) result = std::max(result, std::abs(sample));
+        return result;
+    };
+    const auto world = peak(av::audio::VoiceGroup::general, 1, 1);
+    const auto local = peak(av::audio::VoiceGroup::local_player, 1, 1);
+    REQUIRE(world > 0);
+    std::cout << "Local bus peaks: world=" << world << " local=" << local
+              << " ratio=" << local / world << '\n';
+    CHECK(local / world == doctest::Approx(.501187f).epsilon(.01));
+    CHECK(peak(av::audio::VoiceGroup::action, 1, 1) / world ==
+          doctest::Approx(.501187f).epsilon(.01));
+    CHECK(peak(av::audio::VoiceGroup::local_player, .5f, .5f) / local ==
+          doctest::Approx(.25f).epsilon(.01));
+}
+
 TEST_CASE("Audio session applies both sliders before ambience and during playback")
 {
     const auto path = test::root / "build/validation/session-volume.wav";

@@ -828,7 +828,10 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     const bool feedback = cue == Cue::head || cue == Cue::body;
     const bool action = cue == Cue::equip || cue == Cue::reload;
     const auto group = feedback ? VoiceGroup::feedback : cue == Cue::kill ? VoiceGroup::kill :
-        action ? (position ? VoiceGroup::remote_action : VoiceGroup::action) : VoiceGroup::general;
+        action ? (position ? VoiceGroup::remote_action : VoiceGroup::action) :
+        !position && (cue == Cue::fire || cue == Cue::alternate || cue == Cue::step ||
+                      cue == Cue::land || cue == Cue::jump) ? VoiceGroup::local_player :
+        VoiceGroup::general;
     const auto emit = [&](const Clip& clip, float pitch = 1) {
         if (clip.path.empty() || mix.gain <= 0) return false;
         const auto [entry, inserted] = resolved_.try_emplace(clip.path);
