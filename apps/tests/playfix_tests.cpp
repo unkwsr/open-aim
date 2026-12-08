@@ -1548,3 +1548,24 @@ TEST_CASE("Pre-aim crosshair height: wall ahead is ok level, high up, low down")
     CHECK(at(-5).delta == doctest::Approx(-std::tan(5 / preaim::kDeg) * 10).epsilon(0.02));
     CHECK(at(50).surface == preaim::Height::sky); // over the 10 m wall
 }
+
+TEST_CASE("Map worlds: restarting on the same map reuses the loaded collision (restart-fast-v1)")
+{
+    const auto file = source.parent_path() / "original/app/site/aim-maps/jam.collision.json";
+    if (!fs::is_regular_file(file)) {
+        MESSAGE("Skipping map worlds cache test without original/ map files");
+        return;
+    }
+    const auto timed = [&] {
+        const auto start = std::chrono::steady_clock::now();
+        auto worlds = av::sim::load_drill_map_worlds(file, {}, {}, 0.7);
+        const double ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        return std::pair{std::move(worlds), ms};
+    };
+    const auto [first, firstMs] = timed();
+    const auto [second, secondMs] = timed();
+    MESSAGE("jam map worlds: first " << firstMs << " ms, same map again " << secondMs << " ms");
+    CHECK(second.collision.triangle_count() == first.collision.triangle_count());
+    CHECK(secondMs * 3 < firstMs);
+}

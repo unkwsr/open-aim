@@ -52,6 +52,21 @@ namespace {
 // goes back behind it. Chromium marks it once when it enters fullscreen; after our window hid,
 // the taskbar stayed raised. Only while the host covers its whole monitor (F11 windowed mode
 // is left alone; Chromium clears the mark itself when it leaves fullscreen).
+// settings-forward-v1: "#rrggbb" -> 0..1 RGB (as typed, sRGB).
+std::optional<av::sim::Vec3> parse_hex_rgb(const std::optional<std::string>& text)
+{
+    if (!text || text->size() != 7 || (*text)[0] != '#') return std::nullopt;
+    unsigned value = 0;
+    for (std::size_t i = 1; i < 7; ++i) {
+        const char c = (*text)[i];
+        const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+            : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if (digit < 0) return std::nullopt;
+        value = value * 16 + static_cast<unsigned>(digit);
+    }
+    return av::sim::Vec3{((value >> 16) & 255) / 255.0, ((value >> 8) & 255) / 255.0, (value & 255) / 255.0};
+}
+
 void mark_host_fullscreen(HWND host)
 {
     RECT window{};
@@ -427,6 +442,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // until the host says its results screen has painted, or 1.5 s pass.
     bool handback_pending = false;
     std::uint64_t handback_since = 0;
+    // restart-key-v1: the restart bind (web $r -> ga()) pauses with reason "restart"; the window
+    // stays up on its last frame while the host quits, reloads and starts the round again.
+    bool restart_hold = false;
+    std::uint64_t restart_since = 0;
     // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
     // the round plays the scene as sent unless `load` names a rank (off, iron..radiant).
     std::optional<std::string> host_rank_id;
@@ -587,6 +606,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     nlohmann::json duel_smoke_image;
 
     const auto draw = [&](Frame& frame) {
+        // settings-forward-v1: same source as player_settings() (defined further down).
+        static const PlayerSettings draw_defaults;
+        const PlayerSettings& draw_settings = menus ? menus->settings()
+            : (options.player ? *options.player : draw_defaults);
         if (options.threaded) {
             renderer.wait_for_frame();
         }
@@ -658,7 +681,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.blood_impacts, frame.effects_epoch,
                              frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
                                                    : std::span<const HeadWallLine>{},
-                             frame.player_floor);
+                             frame.player_floor, draw_settings.target_pulse,
+                             parse_hex_rgb(draw_settings.ball_color)); // settings-forward-v1
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -706,7 +730,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 (frame.blind.until - frame.drill_seconds) / fade, 0., 1.);
             drill_draw->draw_blind(renderer.context(), renderer.target(), renderer.width(),
                                    renderer.height(), frame.map_camera, frame.blind.source,
-                                   amount);
+                                   amount, draw_settings.flash_look,
+                                   draw_settings.flash_soft_luma); // settings-forward-v1
         }
         if (frame.combat_report && frame.fade < 1 && !match_overlay_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
@@ -827,6 +852,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto update_audio_volume = [&] {
         if (audio) {
             audio->set_volume(player_settings().volume, menus ? menus->ui_prefs().sfx_volume : 1.0f);
+            audio->set_feedback_sounds(player_settings().hit_sound, player_settings().kill_sound); // settings-forward-v1
         }
     };
     audio.emplace(root, playback);
@@ -853,6 +879,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto preload_slot_viewmodels = [&](auto&& slot_weapon_fn, auto&& skin_key_fn,
                                              auto&& viewmodel_weapon_fn, int active_slot,
                                              const UiPreferences& preferences, int only_slot = -1) {
+        // restart-fast-v1: the next round keeps a slot's built viewmodel when the pack and skin
+        // are the same (the active gun already worked this way); rebuilding them cost seconds.
+        const auto kept_viewmodels = slot_viewmodels;
+        const auto kept_skins = slot_skins;
         if (only_slot < 0) {
             slot_viewmodels = {};
             slot_skins = {};
@@ -885,7 +915,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (skin.pack.empty()) continue;
             const auto load_slot_pack = [&](const DrillSkin& candidate) {
                 slot_skins[slot] = candidate;
-                slot_viewmodels[slot] = std::make_shared<av::Viewmodel>(
+                slot_viewmodels[slot].reset();
+                if (only_slot < 0) {
+                    for (std::size_t k = 0; k < kept_viewmodels.size(); ++k) {
+                        if (kept_viewmodels[k] && kept_viewmodels[k] != viewmodel &&
+                            kept_skins[k].pack == candidate.pack && kept_skins[k].id == candidate.id) {
+                            slot_viewmodels[slot] = kept_viewmodels[k];
+                            break;
+                        }
+                    }
+                }
+                if (!slot_viewmodels[slot]) slot_viewmodels[slot] = std::make_shared<av::Viewmodel>(
                     renderer.device(), candidate.pack, root, candidate.id);
                 slot_viewmodels[slot]->prepare(renderer.target(), renderer.width(), renderer.height());
             };
@@ -1182,7 +1222,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (host_phase == HostPhase::playing && menus->screen() == Screen::pause) {
             // Escape or focus loss in the round: freeze and hand the pause menu to the host.
-            host_hide(std::string_view(host_pause_reason) != "focus");
+            if (std::string_view(host_pause_reason) == "restart") {
+                restart_hold = true;
+                restart_since = av::monotonic_ns();
+            } else {
+                host_hide(std::string_view(host_pause_reason) != "focus");
+            }
             host_phase = HostPhase::paused;
             auto paused = host_pause_detail;
             paused["reason"] = host_pause_reason;
@@ -1191,6 +1236,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (handback_pending && av::monotonic_ns() - handback_since > 1'500'000'000) {
             handback_pending = false;
+            host_hide();
+        }
+        if (restart_hold && av::monotonic_ns() - restart_since > 20'000'000'000ULL) {
+            restart_hold = false; // The host never restarted: give the page back.
             host_hide();
         }
         auto message = host->poll();
@@ -1202,6 +1251,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (type == "handback") return MenuAction::none;
         const auto refuse = [&](std::string text) {
+            if (std::exchange(restart_hold, false)) host_hide();
             host->send("error", {{"msg", std::move(text)}, {"for", type}});
             return MenuAction::none;
         };
@@ -1249,6 +1299,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 host_minimap = {};
                 if (message->contains("storage")) {
                     host_settings_report = apply_host_storage(message->at("storage"), player, prefs);
+                    host_minimap.vision_cones = player.minimap_vision_cones; // settings-forward-v1
+                    host_minimap.region_names = player.minimap_region_names;
                     // web-hud-v1: minimap size/zoom/rotate/centre (web ranges: 140..320, 1..5).
                     const auto& storage = message->at("storage");
                     if (storage.is_object() && storage.contains("al-display-settings-v1") &&
@@ -1295,6 +1347,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return refuse(type == "start" ? "no loaded round to start"
                                               : "no paused round to resume");
             }
+            restart_hold = false;
             host_show();
             host_phase = HostPhase::playing;
             host_had_focus = false;
@@ -1888,7 +1941,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                           // (upstream.json: accel 36.75, braking 30, min friction on).
                                           host ? std::string("upstream") : menus->movement_ruleset(),
                                           std::move(session_launch));
+                            const auto slots_stage = std::chrono::steady_clock::now();
+                            host_timings["sessionMs"] = std::chrono::duration<double, std::milli>(
+                                slots_stage - drill_stage).count();
                             preload_viewmodels(*drill);
+                            host_timings["slotViewmodelsMs"] = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - slots_stage).count();
                             drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                             active_skin = drill_skin.id;
                             buy_open = false;
@@ -1968,6 +2026,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         drill.reset();
                         menus->set_screen(Screen::drills);
                         host_phase = HostPhase::idle;
+                        if (std::exchange(restart_hold, false)) host_hide();
                         host->send("error", {{"msg", error.what()}, {"for", "load"}});
                     }
                 }
@@ -2183,7 +2242,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return edge.down && edge.key == 'N';
             });
         if (host_agent_pick) host_pause_reason = "agent";
-        if (flow_pause || host_focus_lost || buy_to_pause || host_agent_pick || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+        const bool host_restart = host && host_phase == HostPhase::playing && !buy_open &&
+            !host_focus_lost && !host_agent_pick && menus->settings().binds.contains("restart") &&
+            std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+                if (!edge.down) return false;
+                for (const auto& key : menus->settings().binds.at("restart"))
+                    if (key.is_number_integer() && key.get<long long>() == static_cast<long long>(edge.key)) return true;
+                return false;
+            });
+        if (host_restart) host_pause_reason = "restart";
+        if (flow_pause || host_focus_lost || buy_to_pause || host_agent_pick || host_restart || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
             return !awaiting_escape_release && edge.down &&
                 std::ranges::find(exit_keys, edge.key) != exit_keys.end();
         })) {
@@ -2305,6 +2373,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             bot.body->weaponPose == "ads"};
                         agent.outline_color =
                             static_cast<unsigned>(player_settings().enemy_highlight);
+                        // settings-forward-v1: web enemy highlight look (al-display-settings-v1).
+                        {
+                            const auto& ps = player_settings();
+                            agent.outline = ps.enemy_highlight_enabled;
+                            agent.outline_width = ps.enemy_highlight_width;
+                            agent.outline_strength = ps.enemy_highlight_strength;
+                            agent.outline_far_widen = ps.enemy_highlight_far_widen;
+                            if (const auto rgb = parse_hex_rgb(ps.enemy_highlight_hex)) {
+                                const auto lin = [](double c) {
+                                    return static_cast<float>(c <= 0.04045 ? c / 12.92
+                                        : std::pow((c + 0.055) / 1.055, 2.4));
+                                };
+                                agent.outline_color_rgb = glm::vec3{lin(rgb->x), lin(rgb->y), lin(rgb->z)};
+                            }
+                        }
                         agent.xray = xray_id && bot.id == *xray_id;
                         place_agent_head(agent, shapes);
                         frame.agents.push_back(agent);

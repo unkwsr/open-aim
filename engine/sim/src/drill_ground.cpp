@@ -4,7 +4,19 @@
 #include <av/core/json.hpp>
 #include <glm/geometric.hpp>
 
+#include <chrono>
+#include <cstring>
+#include <mutex>
+#include <optional>
+#include <vector>
+
 namespace av::sim {
+
+// Always reads the file; load_drill_map_worlds keeps the last map (restart-fast-v1).
+DrillMapWorlds load_drill_map_worlds_uncached(const std::filesystem::path& collisionPath,
+                                              std::span<const Triangle> blocks,
+                                              std::span<const Triangle> projectileBlocks,
+                                              double walkableNormal);
 
 namespace {
 
@@ -87,6 +99,49 @@ ProjectileWorld drill_ground(const std::filesystem::path& collision,
 }
 
 DrillMapWorlds load_drill_map_worlds(
+    const std::filesystem::path& collisionPath,
+    std::span<const Triangle> blocks,
+    std::span<const Triangle> projectileBlocks,
+    double walkableNormal)
+{
+    // restart-fast-v1: restarting the same round (T key, playlists, Play again) re-read the map
+    // sidecar every time (~6 s on Jam). Keep the last map's worlds and hand out copies while the
+    // file, the drill blocks and the walkable normal are unchanged.
+    struct Cached {
+        std::filesystem::path path;
+        std::filesystem::file_time_type stamp;
+        std::vector<Triangle> blocks, projectileBlocks;
+        double walkableNormal = 0;
+        std::optional<DrillMapWorlds> worlds;
+    };
+    static std::mutex cache_mutex;
+    static Cached cache;
+    const auto same = [](const std::vector<Triangle>& kept, std::span<const Triangle> now) {
+        return kept.size() == now.size() &&
+            (now.empty() || std::memcmp(kept.data(), now.data(), now.size_bytes()) == 0);
+    };
+    std::error_code stamp_error;
+    const auto stamp = std::filesystem::last_write_time(collisionPath, stamp_error);
+    {
+        std::lock_guard lock(cache_mutex);
+        if (!stamp_error && cache.worlds && cache.path == collisionPath && cache.stamp == stamp &&
+            cache.walkableNormal == walkableNormal && same(cache.blocks, blocks) &&
+            same(cache.projectileBlocks, projectileBlocks)) {
+            return *cache.worlds;
+        }
+    }
+    auto loaded = load_drill_map_worlds_uncached(collisionPath, blocks, projectileBlocks,
+                                                 walkableNormal);
+    if (!stamp_error) {
+        std::lock_guard lock(cache_mutex);
+        cache.worlds.reset(); // Free the previous map before keeping the new one.
+        cache = {collisionPath, stamp, {blocks.begin(), blocks.end()},
+                 {projectileBlocks.begin(), projectileBlocks.end()}, walkableNormal, loaded};
+    }
+    return loaded;
+}
+
+DrillMapWorlds load_drill_map_worlds_uncached(
     const std::filesystem::path& collisionPath,
     std::span<const Triangle> blocks,
     std::span<const Triangle> projectileBlocks,

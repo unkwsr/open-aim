@@ -47,7 +47,7 @@ public:
                                                                  double limit) const;
 
 private:
-    friend DrillMapWorlds load_drill_map_worlds(
+    friend DrillMapWorlds load_drill_map_worlds_uncached(
         const std::filesystem::path&, std::span<const Triangle>,
         std::span<const Triangle>, double);
     static ProjectileWorld load_map(const std::filesystem::path& path, const nlohmann::json& map,
