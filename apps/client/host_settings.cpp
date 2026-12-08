@@ -1,7 +1,9 @@
 #include "host_settings.hpp"
+#include "host_settings_crosshair.hpp"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -77,6 +79,52 @@ std::optional<json> binds_from(const json& web_row)
     return keys;
 }
 
+void apply_angle_aids_side(const json& side, AngleAidSettings& dst)
+{
+    if (!side.is_object()) return;
+    if (side.contains("killOrder") && side["killOrder"].is_boolean()) {
+        dst.kill_order = side["killOrder"].get<bool>();
+    }
+    if (side.contains("aimLine") && side["aimLine"].is_boolean()) {
+        dst.height_tick = side["aimLine"].get<bool>();
+    }
+    if (side.contains("headLines") && side["headLines"].is_boolean()) {
+        dst.wall_lines = side["headLines"].get<bool>();
+    }
+    if (side.contains("nextBotXray") && side["nextBotXray"].is_boolean()) {
+        dst.next_bot_xray = side["nextBotXray"].get<bool>();
+    }
+}
+
+// port: app/site/aim-tracers/settings.mjs (sanitize)
+void apply_tracer_look(const json& src, TracerLook& look, bool shooter)
+{
+    if (src.contains("enabled") && src["enabled"].is_boolean()) {
+        look.enabled = src["enabled"].get<bool>();
+    }
+    if (src.contains("color") && src["color"].is_string()) {
+        const auto& color = src["color"].get_ref<const std::string&>();
+        if (valid_tracer_color(color)) look.color = color;
+    }
+    for (const auto& range : tracer_ranges) {
+        if (!shooter && range.value == &TracerLook::chance) continue;
+        if (const auto it = src.find(range.key);
+            it != src.end() && it->is_number() && std::isfinite(it->get<double>())) {
+            look.*range.value = std::clamp(it->get<double>(), range.min, range.max);
+        }
+    }
+    if (shooter) {
+        if (const auto it = src.find("frequency");
+            it != src.end() && it->is_number() && std::isfinite(it->get<double>())) {
+            look.frequency = static_cast<int>(
+                std::llround(std::clamp(it->get<double>(), 1.0, 10.0)));
+        }
+        if (src.contains("random") && src["random"].is_boolean()) {
+            look.random = src["random"].get<bool>();
+        }
+    }
+}
+
 }  // namespace
 
 unsigned host_key_code(std::string_view code)
@@ -128,6 +176,52 @@ std::optional<int> host_rank(const json& value)
     return std::nullopt;
 }
 
+int host_enemy_highlight(std::string_view color)
+{
+    std::string lower;
+    lower.reserve(color.size());
+    for (const char ch : color) {
+        lower.push_back((ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch);
+    }
+    if (lower == "purple") return 1;
+    if (lower == "yellow") return 2;
+    if (lower == "red") return 0;
+
+    if (lower.size() != 7 || lower.front() != '#') return 0;
+    for (std::size_t i = 1; i < 7; ++i) {
+        const char ch = lower[i];
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) return 0;
+    }
+    unsigned rgb = 0;
+    const auto [ptr, ec] = std::from_chars(lower.data() + 1, lower.data() + 7, rgb, 16);
+    if (ec != std::errc{} || ptr != lower.data() + 7) return 0;
+
+    const int r = static_cast<int>((rgb >> 16) & 0xffu);
+    const int g = static_cast<int>((rgb >> 8) & 0xffu);
+    const int b = static_cast<int>(rgb & 0xffu);
+    const int max_c = std::max({r, g, b});
+    const int min_c = std::min({r, g, b});
+    const int delta = max_c - min_c;
+    // Low-saturation / white swatches fall back to AimVal's default red outline.
+    if (delta < 25) return 0;
+
+    double hue = 0.0;
+    if (max_c == r) {
+        hue = 60.0 * std::fmod(static_cast<double>(g - b) / delta, 6.0);
+    } else if (max_c == g) {
+        hue = 60.0 * (static_cast<double>(b - r) / delta + 2.0);
+    } else {
+        hue = 60.0 * (static_cast<double>(r - g) / delta + 4.0);
+    }
+    if (hue < 0.0) hue += 360.0;
+
+    // Web VALORANT presets: #ffec03 (55.5 deg) -> Yellow, #ff00e7 (305.6 deg) -> Purple,
+    // #ff1b00 (6.4 deg) -> Red. Custom/swatch colours map to the closest of the three.
+    if (hue >= 35.0 && hue <= 170.0) return 2;
+    if (hue > 170.0 && hue <= 335.0) return 1;
+    return 0;
+}
+
 HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& settings,
                                       UiPreferences& prefs)
 {
@@ -135,6 +229,15 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     if (!storage.is_object()) return report;
     const auto ok = [&](std::string_view key) { report.applied.emplace_back(key); };
     const auto bad = [&](std::string_view key) { report.invalid.emplace_back(key); };
+
+    if (const auto* v = text(storage, "al-crosshair-v1")) {
+        if (auto decoded = decode_host_crosshair(*v)) {
+            settings.crosshair = std::move(*decoded);
+            ok("al-crosshair-v1");
+        } else {
+            bad("al-crosshair-v1");
+        }
+    }
 
     if (const auto* v = text(storage, "al-sensitivity-v1")) {
         const auto value = number(*v);
@@ -178,13 +281,51 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
                 settings.tracers.enabled = d["tracers"].get<bool>();
             }
             if (d.contains("enemyHighlightColor") && d["enemyHighlightColor"].is_string()) {
-                // AimVal has VALORANT's three colour-blind outlines; other web colours use red.
-                const auto color = d["enemyHighlightColor"].get<std::string>();
-                settings.enemy_highlight = color == "#a974ff" ? 1 : color == "#ffe04d" ? 2 : 0;
+                settings.enemy_highlight = host_enemy_highlight(
+                    d["enemyHighlightColor"].get_ref<const std::string&>());
+            }
+            if (d.contains("botPositions") && d["botPositions"].is_string() &&
+                !storage.contains("al-aim-aids-v1")) {
+                const auto& preset = d["botPositions"].get_ref<const std::string&>();
+                if (preset == "off" || preset == "easy" || preset == "hard" || preset == "all") {
+                    const auto aids = angle_aids_preset(preset);
+                    settings.easy_angle_aids = aids.easy;
+                    settings.angle_aids = aids.other;
+                }
             }
             ok("al-display-settings-v1");
         } else {
             bad("al-display-settings-v1");
+        }
+    }
+
+    if (const auto* v = text(storage, "es-advanced-tracers-v1")) {
+        if (const auto adv = object(*v)) {
+            const bool tracers_enabled = settings.tracers.enabled;
+            TracerSettings next_tracers;
+            next_tracers.enabled = tracers_enabled;
+            if (adv->contains("mode") && (*adv)["mode"].is_string()) {
+                next_tracers.custom = (*adv)["mode"].get_ref<const std::string&>() == "custom";
+            }
+            if (adv->contains("player") && (*adv)["player"].is_object()) {
+                apply_tracer_look((*adv)["player"], next_tracers.player, true);
+            }
+            if (adv->contains("enemy") && (*adv)["enemy"].is_object()) {
+                apply_tracer_look((*adv)["enemy"], next_tracers.enemy, true);
+            }
+            if (adv->contains("skins") && (*adv)["skins"].is_object()) {
+                const auto& skins_obj = (*adv)["skins"];
+                for (std::size_t i = 0; i < next_tracers.skins.size(); ++i) {
+                    if (const auto it = skins_obj.find(tracer_skins[i].id);
+                        it != skins_obj.end() && it->is_object()) {
+                        apply_tracer_look(*it, next_tracers.skins[i], false);
+                    }
+                }
+            }
+            settings.tracers = std::move(next_tracers);
+            ok("es-advanced-tracers-v1");
+        } else {
+            bad("es-advanced-tracers-v1");
         }
     }
 
@@ -239,13 +380,23 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     }
 
     if (const auto* v = text(storage, "al-aim-aids-v1")) {
-        // Stored as the preset name, plain or JSON-quoted.
+        // Stored either as a JSON object {easy:{...}, other:{...}} (OkAdunfX.js lg())
+        // or as a preset name ("off" | "easy" | "hard" | "all", plain or JSON-quoted).
         std::string preset = *v;
         if (preset.size() >= 2 && preset.front() == '"' && preset.back() == '"') {
             preset = preset.substr(1, preset.size() - 2);
         }
         if (preset == "off" || preset == "easy" || preset == "hard" || preset == "all") {
             const auto aids = angle_aids_preset(preset);
+            settings.easy_angle_aids = aids.easy;
+            settings.angle_aids = aids.other;
+            ok("al-aim-aids-v1");
+        } else if (const auto obj = object(*v);
+                   obj && ((obj->contains("easy") && (*obj)["easy"].is_object()) ||
+                           (obj->contains("other") && (*obj)["other"].is_object()))) {
+            auto aids = angle_aids_preset("easy");
+            if (obj->contains("easy")) apply_angle_aids_side((*obj)["easy"], aids.easy);
+            if (obj->contains("other")) apply_angle_aids_side((*obj)["other"], aids.other);
             settings.easy_angle_aids = aids.easy;
             settings.angle_aids = aids.other;
             ok("al-aim-aids-v1");
@@ -272,4 +423,10 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     return report;
 }
 
-}
+}  // namespace aimval
+
+// Until native/apps/client/CMakeLists.txt links host_settings_crosshair.cpp
+// separately (requested in TEAM.md), compile it in this translation unit.
+#ifndef AIMVAL_HOST_SETTINGS_CROSSHAIR_LINKED
+#include "host_settings_crosshair.cpp"
+#endif

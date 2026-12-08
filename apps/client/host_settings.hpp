@@ -33,4 +33,8 @@ HostSettingsReport apply_host_storage(const nlohmann::json& storage, PlayerSetti
 // "iron".."radiant" or 0..8; nullopt when not a rank.
 [[nodiscard]] std::optional<int> host_rank(const nlohmann::json& value);
 
+// Maps a web enemyHighlightColor ("#ffec03", "#ff00e7", "#ff1b00" or any #rrggbb)
+// to AimVal's VALORANT outline palette: 0 Red, 1 Purple (Tritanopia), 2 Yellow (Deuteranopia).
+[[nodiscard]] int host_enemy_highlight(std::string_view color);
+
 }
