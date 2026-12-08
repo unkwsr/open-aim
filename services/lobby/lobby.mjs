@@ -273,7 +273,7 @@ export function createLobby({
             try {
                 room = await create(createArgs);
             } catch (error) {
-                if (error.code === 'NO_PLAYABLE_SCENES') throw error;
+                if (error.code === 'NO_PLAYABLE_SCENES' || error.code === 'RULESETS_MISSING') throw error;
                 if (launchRetryMs > 0) await delay(launchRetryMs);
                 expireParty(code, entry);
                 if (codes.get(code) !== entry || entry.hostTicket !== hostTicket ||
@@ -719,6 +719,10 @@ export function createLobby({
             } else if (error.code === 'MAP_BUSY') {
                 reply(response, 503, {
                     error: "Another match is using the server's map slots. Try again in a moment."
+                });
+            } else if (error.code === 'RULESETS_MISSING') {
+                reply(response, 503, {
+                    error: 'The match server is missing its rules files. Tell the host.'
                 });
             } else {
                 const full = error.code === 'ROOM_LIMIT';

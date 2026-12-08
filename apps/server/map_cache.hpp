@@ -21,7 +21,8 @@ using SceneDownload = std::function<bool(const std::string& url, const std::file
 class MapCache {
 public:
     MapCache(std::filesystem::path root, bool fetch, std::size_t limit, bool draftDuels,
-             std::string sceneUrl, std::filesystem::path scenesDir = "data/duels");
+             std::string sceneUrl, std::filesystem::path scenesDir = "data/duels",
+             std::filesystem::path rulesetsDir = "data/rulesets");
     [[nodiscard]] std::unique_ptr<net::RoomSimulation> create(std::string_view map,
                                                                std::string_view mode);
     void poll_scenes();
@@ -34,6 +35,7 @@ private:
     bool draftDuels_;
     std::string sceneUrl_;
     std::filesystem::path scenesDir_;
+    std::filesystem::path rulesetsDir_;
     sim::MovementRules rules_ = net::network_movement_rules();
     struct Loaded {
         std::shared_ptr<const net::MovementMap> movement;

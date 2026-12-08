@@ -14,7 +14,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <stdexcept>
 #include <thread>
 
@@ -408,6 +411,98 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
     return result;
 }
 
+// Renders options.sequence: {"fps", "seconds", "out", "events": [{"t", "viewmodel", "melee",
+// "held", "inspect", "fire", "heavy"}]}. Each frame builds the same ViewmodelInput fields a drill
+// fills from its clock, so the clip, emission and effect timing match play.
+template <class Pose>
+void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
+                     const av::ViewmodelInput& base, const Options& options, const fs::path& root,
+                     unsigned width, unsigned height)
+{
+    const auto script = av::read_json(*options.sequence);
+    const double fps = script.value("fps", 60.0);
+    const double length = script.at("seconds").get<double>();
+    const fs::path out = script.at("out").get<std::string>();
+    if (fps <= 0 || fps > 240 || length <= 0 || length > 120) {
+        throw std::runtime_error("--sequence needs fps up to 240 and seconds up to 120");
+    }
+    fs::create_directories(out);
+    auto events = script.at("events");
+    std::stable_sort(events.begin(), events.end(), [](const json& a, const json& b) {
+        return a.at("t").get<double>() < b.at("t").get<double>();
+    });
+
+    std::map<std::string, std::unique_ptr<av::Viewmodel>> models;
+    av::Viewmodel* model{};
+    bool melee{};
+    double equip_start{};
+    std::optional<double> inspect_start, fire_at;
+    bool heavy{};
+
+    av::SceneTarget scene;
+    scene.reset(output.device.Get(), width, height, options.map_video.samples,
+                options.anti_aliasing == 1);
+    auto video = options.map_video;
+    video.samples = 1;
+    auto view = base;
+    view.valorant_lighting = options.map_video.valorant_lighting;
+    if (view.valorant_lighting) {
+        view.map_lighting = map.viewmodel_lighting(pose.camera, pose.environment, video);
+    }
+    std::size_t next = 0;
+    const auto frames = static_cast<unsigned>(std::llround(length * fps));
+    for (unsigned frame = 0; frame < frames; ++frame) {
+        const double t = frame / fps;
+        for (; next < events.size() && events[next].at("t").get<double>() <= t + 1e-9; ++next) {
+            const auto& e = events[next];
+            const double at = e.at("t").get<double>();
+            if (e.contains("viewmodel")) {
+                const auto id = e.at("viewmodel").get<std::string>();
+                auto& slot = models[id];
+                if (!slot) {
+                    const auto pack = viewmodel_pack(root, fs::path(id).wstring());
+                    slot = std::make_unique<av::Viewmodel>(output.device.Get(), pack, root,
+                                                           pack.stem().string());
+                }
+                model = slot.get();
+                melee = e.value("melee", false);
+                equip_start = e.value("held", false) ? at - 100 : at;
+                inspect_start.reset();
+                fire_at.reset();
+            }
+            if (e.value("inspect", false)) inspect_start = at;
+            if (e.value("fire", false)) {
+                fire_at = at;
+                heavy = e.value("heavy", false);
+            }
+        }
+        // Drills start their clock well before the first input; keep looping clips off zero.
+        view.seconds = static_cast<float>(t + 5);
+        view.equip_seconds = static_cast<float>(t - equip_start);
+        view.inspect_seconds = inspect_start ? static_cast<float>(t - *inspect_start) : -1.f;
+        view.fire_seconds = fire_at ? static_cast<float>(t - *fire_at) : -1.f;
+        view.fire_tick = fire_at ? std::llround(*fire_at * 128) : -1;
+        view.fire_heavy = fire_at && heavy;
+        view.fire_burst_span = 0;
+        view.fire_burst_index = 0;
+        view.fire_interval_seconds = 0;
+        view.is_melee = melee;
+        view.native_graph_frame = !melee;
+        view.zoomable = !melee;
+        video.vfx_seconds = static_cast<float>(t + 5);
+        (void)map.draw(output.context.Get(), scene.target(), width, height, pose.camera,
+                       pose.environment, video, options.pvs);
+        if (model) {
+            model->draw(output.context.Get(), scene.target(), width, height, view);
+        }
+        scene.finish(output.context.Get(), output.target.Get());
+        char name[32];
+        std::snprintf(name, sizeof name, "frame_%05u.png", frame);
+        save_png(out / name, output.pixels(), width, height);
+    }
+    output.check_debug();
+}
+
 }
 
 void run_map_offscreen(const Options& options, const Settings& settings, const fs::path& root)
@@ -478,6 +573,10 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                 pose.camera.fov_16_9 = 2 * std::atan(
                     std::tan(pose.camera.fov_16_9 * radians / 2) / zoom) / radians;
             }
+        }
+        if (options.sequence) {
+            render_sequence(output, map, pose, weapon_view, options, root, width, height);
+            return;
         }
         std::optional<av::agents::Renderer> agents;
         std::optional<av::agents::GroundShadows> agent_shadows;

@@ -800,3 +800,60 @@ test('createRoom maps mapBusy on AV3 and failed launch retries once while keepin
     assert.equal(okStatus, 200);
     assert.equal(okBody.started, true);
 });
+
+test('RULESETS_MISSING returns HTTP 503 immediately without retry', async t => {
+    const { createRoom } = await import('../../../tools/server/rooms.mjs');
+    const server = createSocket('udp4');
+    await new Promise(resolve => server.bind(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const secret = 'test fixture secret used only in this process';
+    const cookie = Buffer.alloc(16, 3);
+    const signature = data => createHmac('sha256', secret).update(data).digest().subarray(0, 16);
+    server.on('message', (request, from) => {
+        const kind = request[3];
+        const nonce = request.subarray(4, 20);
+        const send = (...parts) => server.send(Buffer.concat(parts), from.port, from.address);
+        if (kind === 8) {
+            send(Buffer.from([65, 86, 51, 9]), nonce, cookie);
+            return;
+        }
+        assert.equal(kind, 10);
+        const claims = Buffer.concat([Buffer.from([65, 86, 51, 19]), nonce, Buffer.from([3])]);
+        send(claims, signature(claims));
+    });
+    const admin = { host: '127.0.0.1', port: server.address().port, secret };
+    await assert.rejects(() => createRoom({ ...admin, map: 'ascent', mode: 'duels' }),
+        err => err.code === 'RULESETS_MISSING'
+            && err.message === 'The match server is missing its rules files. Tell the host.');
+
+    let attempts = 0;
+    const { call } = await fixture(t, {
+        launchRetryMs: 1200,
+        create: options => {
+            ++attempts;
+            return createRoom({ ...options, ...admin });
+        }
+    });
+    const started = performance.now();
+    const [roomStatus, roomBody] = await call('/rooms', { map: 'ascent', mode: 'duels' });
+    assert.equal(roomStatus, 503);
+    assert.deepEqual(roomBody, {
+        error: 'The match server is missing its rules files. Tell the host.'
+    });
+
+    const party = body => call('/party', body);
+    const [, host] = await party({ op: 'host', map: 'ascent', name: 'Host' });
+    const from = (seat, op, fields) => party({ op, code: host.code, ticket: seat.ticket, ...fields });
+    const [, guest] = await party({ op: 'join', code: host.code, name: 'Guest' });
+    await from(guest, 'update', { name: 'Guest', ready: true, revision: guest.revision });
+    const [failStatus, failBody] = await from(host, 'update', {
+        name: 'Host', ready: true, revision: guest.revision
+    });
+    const elapsedMs = performance.now() - started;
+    assert.equal(failStatus, 503);
+    assert.deepEqual(failBody, {
+        error: 'The match server is missing its rules files. Tell the host.'
+    });
+    assert.equal(attempts, 2);
+    assert.ok(elapsedMs < 1000, `expected < 1000 ms, got ${elapsedMs} ms`);
+});

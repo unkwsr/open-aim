@@ -327,7 +327,8 @@ struct System::Impl {
     ComPtr<ID3D11Buffer> post_constants;
     ComPtr<ID3D11Device> gpu;
     std::unordered_map<std::string, MaterialEffect> materials;
-    std::minstd_rand pulse_random{7};
+    // Seeded per session so idle glow pulses never repeat the same pattern.
+    std::minstd_rand pulse_random{std::random_device{}()};
     float last_time{};
     float idle_start{};
     float pulse_start{};
@@ -501,7 +502,7 @@ void System::update_materials(float seconds, bool idle, float inspect_progress)
     s.idle_pulse = 0;
     if (!idle || seconds < s.last_time || seconds - s.last_time > 60.f) {
         s.idle_start = seconds;
-        s.next_pulse = 0;
+        s.next_pulse = -1;
     }
     s.last_time = seconds;
     if (!idle || motion.rise.x <= 0 || motion.rise.y < motion.rise.x ||
@@ -510,6 +511,11 @@ void System::update_materials(float seconds, bool idle, float inspect_progress)
     const auto sample = [&](glm::vec2 range) {
         return glm::mix(range.x, range.y, std::generate_canonical<float, 24>(s.pulse_random));
     };
+    if (s.next_pulse < 0) {
+        // The first pulse waits one random gap after idle starts, so it is not tied to equip.
+        s.next_pulse = (std::max)(0.f, sample(motion.gap));
+        s.amplitude = 0;
+    }
     while (time >= s.next_pulse) {
         s.pulse_start = s.next_pulse;
         s.rise = sample(motion.rise);

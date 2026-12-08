@@ -91,7 +91,11 @@ delete sharing. Keep that behavior when moving to a newer commit.
    A rerun of the importer writes identical files (checked by hashing all 62 outputs).
 9. **Capture.** `aimval.exe --shot ascent 0 --viewmodel <id> --state idle|fire|ads --out <png>` with
    the same `AIMVAL_*` variables (`AIMVAL_PACK_ROOT` needs a `maps` folder, here a junction to the main
-   checkout's maps). `AIMVAL_VFX_ONLY=name,name` keeps only the named effects. Look at every image
+   checkout's maps). `AIMVAL_VFX_ONLY=name,name` keeps only the named effects. For a video, add
+   `--sequence <json>` with `{"fps", "seconds", "out", "events": [{"t", "viewmodel", "melee",
+   "held", "inspect", "fire", "heavy"}]}`; it writes numbered PNG frames for ffmpeg. From a
+   worktree the skybox renders black unless `AIMVAL_CONTENT` holds both `maps` and
+   `local/skies` (junction them from the main checkout's `content` and `assets-local`). Look at every image
    at full size and compare with the Blender showcase.
 
 ## Reusable importer (Kuronami pass)

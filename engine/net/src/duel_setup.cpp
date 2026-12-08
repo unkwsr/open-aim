@@ -28,6 +28,24 @@ Tick time_ticks(const Json& value, double minimum)
     return static_cast<Tick>(std::ceil(number(value, minimum, 500) * tickRate));
 }
 
+const std::filesystem::path& require_ruleset_file(const std::filesystem::path& path)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+        throw RulesetMissing(path);
+    }
+    return path;
+}
+
+const std::filesystem::path& require_ruleset_dir(const std::filesystem::path& root)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_directory(root, ec)) {
+        throw RulesetMissing(root);
+    }
+    return root;
+}
+
 sim::Vec3 position(const Json& value)
 {
     if (!value.is_array() || value.size() != 3) {
@@ -110,16 +128,18 @@ bool DuelSceneLists::publish(std::shared_ptr<const DuelSceneList> next)
 }
 
 DuelRules::DuelRules(const std::filesystem::path& root)
-    : weapons(sim::WeaponRules::load(root / "upstream-weapons.json", root / "upstream.json")),
-      bodies(sim::DrillBodies::load(root / "upstream-drills.json")),
-      loadout(PlayerLoadoutRules::load(root / "player-loadout.json"))
+    : weapons(sim::WeaponRules::load(
+          require_ruleset_file(require_ruleset_dir(root) / "upstream-weapons.json"),
+          require_ruleset_file(root / "upstream.json"))),
+      bodies(sim::DrillBodies::load(require_ruleset_file(root / "upstream-drills.json"))),
+      loadout(PlayerLoadoutRules::load(require_ruleset_file(root / "player-loadout.json")))
 {
     const auto combat = read_json(root / "upstream-drills.json").at("combat");
     const auto armorData = combat.at("armor").at("heavy");
     health = number(combat.at("playerHealth"), 1, 500);
     armor = number(armorData.at(0), 0, 500);
     absorption = number(armorData.at(1), 0, 1);
-    const auto duel = read_json(root / "duels.json");
+    const auto duel = read_json(require_ruleset_file(root / "duels.json"));
     if (duel.contains("loadouts")) {
         for (const auto& tier : duel.at("loadouts")) {
             const double points = number(tier.at("armor"), 0, 500);
