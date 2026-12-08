@@ -16,7 +16,7 @@ use bytes::BytesMut;
 
 #[test]
 fn transport_prefix_and_kind_validation() {
-    let mut game_pkt = Vec::from(b"AV13".as_slice());
+    let mut game_pkt = Vec::from(b"AV14".as_slice());
     game_pkt.push(Kind::Hello as u8);
     let (k, rest) = read_kind(&game_pkt).unwrap();
     assert_eq!(k, Kind::Hello);
@@ -29,14 +29,14 @@ fn transport_prefix_and_kind_validation() {
     assert!(rest.is_empty());
 
     // Wrong protocol prefixes
-    for bad in [b"AV8".as_slice(), b"AV9", b"AV10", b"AV11", b"AV2", b"XXXX"] {
+    for bad in [b"AV8".as_slice(), b"AV9", b"AV10", b"AV11", b"AV13", b"AV2", b"XXXX"] {
         let mut p = bad.to_vec();
         p.push(Kind::Hello as u8);
         assert!(read_kind(&p).is_none());
     }
 
     // Admin kind under game prefix and vice versa
-    let mut cross1 = b"AV13".to_vec();
+    let mut cross1 = b"AV14".to_vec();
     cross1.push(Kind::AdminHello as u8);
     assert!(read_kind(&cross1).is_none());
 
@@ -45,7 +45,7 @@ fn transport_prefix_and_kind_validation() {
     assert!(read_kind(&cross2).is_none());
 
     // Out-of-range kind
-    let mut bad_kind = b"AV13".to_vec();
+    let mut bad_kind = b"AV14".to_vec();
     bad_kind.push(0);
     assert!(read_kind(&bad_kind).is_none());
     bad_kind[4] = 22;

@@ -92,7 +92,7 @@ TEST_CASE("Duel scene cache omits If-None-Match and restores deleted cache.json"
     }};
     const av::net::MovementMap movement{av::sim::CollisionWorld(floor), {}};
     const auto rules = av::net::network_movement_rules();
-    CHECK_FALSE(rules.min_friction_while_moving());
+    CHECK(rules.min_friction_while_moving());
 
     const nlohmann::json sceneDoc = {
         {"map", "ascent"},

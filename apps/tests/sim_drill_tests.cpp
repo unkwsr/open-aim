@@ -198,7 +198,7 @@ DrillFile base_drill(double duration)
 
 }
 
-TEST_CASE("Drill bots use the selected movement ruleset")
+TEST_CASE("Drill bots match upstream movement under both rulesets")
 {
     const test::DrillResources resources;
     const auto rulesets = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets";
@@ -223,8 +223,7 @@ TEST_CASE("Drill bots use the selected movement ruleset")
     };
     const auto upstream = run(resources.movement);
     const auto calibrated = run(valorant);
-    // The calibration accelerates faster, so the same route runs ahead.
-    CHECK(calibrated.z > upstream.z + 0.005);
+    CHECK(calibrated.z == doctest::Approx(upstream.z));
 }
 
 TEST_CASE("Drill rounds end early when no spawner can produce another target")
