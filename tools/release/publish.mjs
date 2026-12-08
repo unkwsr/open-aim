@@ -55,7 +55,9 @@ function content(inventory) {
         const rule = classify(path);
         const agentDependency = agentDependencies.delete(path);
         if (rule.action !== 'import' && !agentDependency && !path.startsWith('base/media/') &&
-            !path.startsWith('app/site/local/loading/') && !path.startsWith('app/site/local/skies/')) {
+            !path.startsWith('app/site/local/loading/') && !path.startsWith('app/site/local/skies/') &&
+            // jett-smoke holds the Cloudburst puff and wind textures that aimval_import --all copies.
+            !path.startsWith('app/site/local/jett-smoke/')) {
             continue;
         }
         const [mode, type, gitBlob, rawSize] = record.slice(0, tab).trim().split(/\s+/);
