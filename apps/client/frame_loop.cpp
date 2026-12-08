@@ -4,6 +4,7 @@
 #include "death_camera.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
+#include "host_link.hpp"
 #include "ingame_hud.hpp"
 #include "kill_banner.hpp"
 #include "map_offscreen.hpp"
@@ -391,6 +392,48 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (options.play_test) {
         menus->select_drill(*options.play_test);
     }
+    // Round-only mode (see host_link.hpp). Menus stay constructed but are never drawn.
+    std::optional<HostLink> host;
+    enum class HostPhase { idle, loading, ready, playing, paused };
+    HostPhase host_phase = HostPhase::idle;
+    bool host_shutdown = false;
+    const HWND host_owner = reinterpret_cast<HWND>(options.owner_hwnd);
+    if (options.host_pipe) {
+        host.emplace(*options.host_pipe);
+        if (host_owner) {
+            if (!IsWindow(host_owner)) throw std::runtime_error("--owner-hwnd is not a window");
+            // An owned window without WS_EX_APPWINDOW gets no taskbar button of its own.
+            const auto ex = GetWindowLongPtrW(window.handle(), GWL_EXSTYLE);
+            SetWindowLongPtrW(window.handle(), GWL_EXSTYLE, ex & ~LONG_PTR(WS_EX_APPWINDOW));
+            SetWindowLongPtrW(window.handle(), GWLP_HWNDPARENT,
+                              reinterpret_cast<LONG_PTR>(host_owner));
+        }
+    }
+    const auto host_show = [&] {
+        const HWND self = window.handle();
+        MONITORINFO info{sizeof(info)};
+        const auto monitor = MonitorFromWindow(
+            host_owner && IsWindow(host_owner) ? host_owner : self, MONITOR_DEFAULTTONEAREST);
+        if (GetMonitorInfoW(monitor, &info)) {
+            const auto& r = info.rcMonitor;
+            SetWindowPos(self, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                         SWP_SHOWWINDOW);
+        } else {
+            ShowWindow(self, SW_SHOW);
+        }
+        // The host just had the user's click, so it may hand over the foreground; attaching to
+        // the foreground thread's input covers the cases where Windows would refuse.
+        const DWORD me = GetCurrentThreadId();
+        const DWORD front = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+        const bool attach = front && front != me && AttachThreadInput(me, front, TRUE);
+        SetForegroundWindow(self);
+        SetFocus(self);
+        if (attach) AttachThreadInput(me, front, FALSE);
+    };
+    const auto host_hide = [&] {
+        ShowWindow(window.handle(), SW_HIDE);
+        if (host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
+    };
     av::RoundPriority priority;
     av::ViewAngles view;
     Results results(settings.trace_frames);
@@ -824,6 +867,39 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool record_saved = false;
     const auto show_results = [&](const SessionPresentation::Result& run) {
         const auto& result = run.stats;
+        if (host) {
+            // The host owns History and the results screen; nothing is saved here.
+            auto shots = nlohmann::json::array();
+            for (const auto& sample : result.shootingErrors) {
+                shots.push_back({{"tick", sample.tick}, {"movement", sample.movement},
+                                 {"firing", sample.firing}});
+            }
+            auto kills = nlohmann::json::array();
+            for (const auto& kill : result.killLog) {
+                nlohmann::json entry{{"id", kill.id}, {"missesBefore", kill.missesBefore}};
+                if (kill.reactionTicks) entry["reactionTicks"] = *kill.reactionTicks;
+                kills.push_back(std::move(entry));
+            }
+            nlohmann::json body{
+                {"drill", std::string(run.id)}, {"score", result.score}, {"time", result.time},
+                {"kills", result.kills}, {"shots", result.shots}, {"hits", result.hits},
+                {"headshots", result.headshots}, {"accuracy", result.hit_rate()},
+                {"playerDied", result.playerDied}, {"endReason", result.endReason},
+                {"damageTaken", result.damageTaken}, {"rank", result.rank},
+                {"unranked", drill && drill->used_unranked_aids()},
+                {"killLog", std::move(kills)}, {"shootingErrors", std::move(shots)}};
+            if (result.targetsTotal) body["targetsTotal"] = *result.targetsTotal;
+            if (result.stars) body["stars"] = *result.stars;
+            host->send("result", std::move(body));
+            if (audio) {
+                audio->stop_ambience();
+                audio->mixer.stop();
+            }
+            menus->set_screen(Screen::drills);
+            host_phase = HostPhase::idle;
+            host_hide();
+            return;
+        }
         const auto fallback_summary = [&] {
             DrillResult summary{result.time, result.score, result.hit_rate()};
             summary.kills = result.kills;
@@ -941,6 +1017,87 @@ nlohmann::json run(const Options& options, const Settings& settings,
         online_in_summary = true;
         return true;
     };
+    // One host message per call; returns the menu action it stands for.
+    const auto host_step = [&]() -> MenuAction {
+        if (!host->connected()) {
+            host_shutdown = true;
+            return MenuAction::none;
+        }
+        if (host_phase == HostPhase::playing && menus->screen() == Screen::pause) {
+            // Escape in the round: freeze and hand the pause menu to the host.
+            host_hide();
+            host_phase = HostPhase::paused;
+            host->send("paused");
+        }
+        auto message = host->poll();
+        if (!message) return MenuAction::none;
+        const auto type = message->at("type").get<std::string>();
+        const auto refuse = [&](std::string text) {
+            host->send("error", {{"msg", std::move(text)}, {"for", type}});
+            return MenuAction::none;
+        };
+        if (type == "shutdown") {
+            host_shutdown = true;
+            return MenuAction::none;
+        }
+        if (type == "load") {
+            if (host_phase != HostPhase::idle && host_phase != HostPhase::ready &&
+                host_phase != HostPhase::paused) {
+                return refuse("load while a round is loading or playing");
+            }
+            try {
+                std::string file;
+                if (message->contains("drill")) {
+                    // An inline drill is written as a Creator file, the folder the drill
+                    // loader already reads; it is removed again once the round has loaded.
+                    const auto* appdata = _wgetenv(L"APPDATA");
+                    if (!appdata || !*appdata) return refuse("APPDATA is not set");
+                    const auto folder = std::filesystem::path(appdata) / "AimVal" / "creator";
+                    std::filesystem::create_directories(folder);
+                    file = "host-round.json";
+                    std::ofstream out(folder / file, std::ios::binary | std::ios::trunc);
+                    out << message->at("drill").dump();
+                    if (!out) return refuse("cannot write the drill file");
+                    out.close();
+                    menus->refresh_creator_drills();
+                } else {
+                    file = message->at("file").get<std::string>();
+                }
+                menus->select_drill(file);
+            } catch (const std::exception& error) {
+                return refuse(error.what());
+            }
+            host_phase = HostPhase::loading;
+            host->send("loading", {{"progress", 0}});
+            return MenuAction::start;
+        }
+        if (type == "start" || type == "resume") {
+            const auto wanted = type == "start" ? HostPhase::ready : HostPhase::paused;
+            if (host_phase != wanted || !drill) {
+                return refuse(type == "start" ? "no loaded round to start"
+                                              : "no paused round to resume");
+            }
+            host_show();
+            host_phase = HostPhase::playing;
+            return MenuAction::resume;
+        }
+        if (type == "quit-round") {
+            if (host_phase == HostPhase::loading || host_phase == HostPhase::playing) {
+                return refuse("quit-round is only valid while ready or paused");
+            }
+            if (audio) {
+                audio->stop_ambience();
+                audio->mixer.stop();
+            }
+            drill.reset();
+            menus->set_screen(Screen::drills);
+            host_phase = HostPhase::idle;
+            return MenuAction::none;
+        }
+        return refuse("unknown message type");
+    };
+    // Sent once setup is done, so the host knows messages are read from now on.
+    if (host) host->send("hello", {{"protocol", 1}});
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
         if (menus) {
             if (online_in_summary && menus->screen() != Screen::duel_summary) {
@@ -1025,6 +1182,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 continue;
             }
             MenuAction action = MenuAction::none;
+            if (host) {
+                action = host_step();
+                if (host_shutdown) break;
+            } else
             // The map preload worker owns the D3D immediate context while connecting. Keep pumping
             // messages but leave the connecting screen on screen until the worker returns.
             if (!menus->connecting) {
@@ -1393,7 +1554,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else if (action == MenuAction::start || action == MenuAction::resume) {
                 try {
                     if (action == MenuAction::start) {
-                        menus->draw_loading(renderer);
+                        if (!host) menus->draw_loading(renderer);
                         const auto chosen = menus->selected();
                         const auto launch = menus->drill_launch_config();
                         const auto effective_weapon_utf8 = !launch.start_weapon.empty()
@@ -1515,11 +1676,33 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     first_game_frame = true;
                     previous_frame_time = av::monotonic_ns();
                     round_started = previous_frame_time;
+                    if (host && host_phase == HostPhase::loading) {
+                        // Loaded but frozen, like a pause, until the host sends "start".
+                        stop_render_thread();
+                        if (audio) audio->mixer.stop();
+                        menus->set_screen(Screen::pause);
+                        host_phase = HostPhase::ready;
+                        host->send("ready", {{"drill", drill->id()}, {"map", menus->selected().map}});
+                    }
                 } catch (const std::exception& error) {
                     if (options.menu_flow || options.play_test) {
                         throw;
                     }
                     menus->error(error.what());
+                    if (host) {
+                        stop_render_thread();
+                        drill.reset();
+                        menus->set_screen(Screen::drills);
+                        host_phase = HostPhase::idle;
+                        host->send("error", {{"msg", error.what()}, {"for", "load"}});
+                    }
+                }
+                if (host) {
+                    std::error_code ignored;
+                    if (const auto* appdata = _wgetenv(L"APPDATA"); appdata && *appdata) {
+                        std::filesystem::remove(std::filesystem::path(appdata) / "AimVal" /
+                                                "creator" / "host-round.json", ignored);
+                    }
                 }
             }
             if (drill && !drill->result().complete && !drill->result().playerDied &&
@@ -1639,7 +1822,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             input.drain(false);
             continue;
         }
-        if (menus && !online && !options.menu_flow && !options.play_test && !awaiting_agent_release &&
+        if (menus && !host && !online && !options.menu_flow && !options.play_test &&
+            !awaiting_agent_release &&
             std::ranges::any_of(sample.edges, [](const av::KeyEdge& edge) {
                 return edge.down && edge.key == 'N';
             })) {

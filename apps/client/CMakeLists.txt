@@ -1,4 +1,4 @@
-add_executable(aimval WIN32 main.cpp frame_loop.cpp)
+add_executable(aimval WIN32 main.cpp frame_loop.cpp host_link.cpp)
 target_sources(aimval PRIVATE ../common/aimval.rc)
 target_sources(aimval PRIVATE map_session.cpp map_offscreen.cpp drill_session.cpp impact_emitters.cpp death_camera.cpp scene_script.cpp)
 target_link_libraries(aimval PRIVATE av_core av_platform av_input av_latency av_render av_sim av_assets shell32)

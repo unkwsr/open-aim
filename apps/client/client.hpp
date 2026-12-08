@@ -67,6 +67,10 @@ struct Options {
     std::optional<std::string> movement_ruleset;
     std::filesystem::path settings_file;
     std::optional<std::string> language;
+    // Round-only mode: the host app owns all menus and sends rounds over this pipe.
+    std::optional<std::wstring> host_pipe;
+    // The host's top-level window; ours becomes its owned window (one taskbar button).
+    std::uintptr_t owner_hwnd{};
 };
 
 struct Settings {

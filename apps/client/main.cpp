@@ -311,6 +311,14 @@ Options parse(int argc, wchar_t** argv)
             result.smoke = true;
         } else if (flag == L"--latency-report") {
             result.latency_report = true;
+        } else if (flag == L"--host-pipe") {
+            result.host_pipe = std::wstring(arg());
+            if (result.host_pipe->empty()) throw std::runtime_error("--host-pipe needs a name");
+        } else if (flag == L"--owner-hwnd") {
+            const auto value = std::wstring(arg());
+            std::size_t used{};
+            result.owner_hwnd = static_cast<std::uintptr_t>(std::stoull(value, &used, 0));
+            if (used != value.size()) throw std::runtime_error("--owner-hwnd expects a number");
         } else {
             throw std::runtime_error("Unknown command line option");
         }
@@ -472,6 +480,26 @@ Options parse(int argc, wchar_t** argv)
             throw std::runtime_error("--death-shot requires a PNG path, a Duel or play test, and a delay under 2 seconds");
         }
         result.capture = false;
+    }
+    if (result.owner_hwnd && !result.host_pipe) {
+        throw std::runtime_error("--owner-hwnd requires --host-pipe");
+    }
+    if (result.host_pipe) {
+        if (result.smoke || result.latency_report || result.map_mode != MapMode::none ||
+            result.menu_capture || result.menu_flow || result.play_test || result.join_code ||
+            result.duel_preview || solo || duel_smoke || result.script || result.death_shot) {
+            throw std::runtime_error("--host-pipe requires its own session");
+        }
+        // Menus stay constructed (they hold settings and the drill list) but are never drawn.
+        result.use_menus = true;
+        result.capture = true;
+        result.window.borderless = true;
+        result.window.hidden = true;
+        result.window.no_activate = false;
+        // Moved onto the owner window's monitor each time the round is shown.
+        if (!monitor_specified) result.window.monitor = 1;
+        result.frames = 0;
+        return result;
     }
     const bool non_menu_mode = result.smoke || result.latency_report ||
                                result.map_mode != MapMode::none;
@@ -644,7 +672,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                     ? aimval::load_player_settings(capture_settings, defaults) : defaults;
             } else {
                 options.settings_file = aimval::player_settings_path();
-                try {
+                // The host keeps its own player data; round-only mode makes no AimVal backups.
+                if (!options.host_pipe) try {
                     // Runs before settings, history and Creator state open for this process.
                     const auto backup =
                         aimval::create_player_backup(aimval::player_data_root(), "launch");
@@ -659,7 +688,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.player = aimval::load_player_settings(options.settings_file, defaults);
                 const auto& player = *options.player;
                 const int count = GetSystemMetrics(SM_CMONITORS);
-                if (!solo && ((!options.join_code && !options.duel_preview) || options.capture)) {
+                if (!solo && !options.host_pipe &&
+                    ((!options.join_code && !options.duel_preview) || options.capture)) {
                     options.window.monitor = player.monitor <= count ? player.monitor : 1;
                     options.window.borderless = player.borderless;
                 }
