@@ -2057,7 +2057,9 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const float breath_target = pose.idle
         ? std::clamp(1.f - moving, 0.f, 1.f) * std::clamp(1.f - ads, 0.f, 1.f)
         : 0.f;
-    if (first_frame || input.warmup_seconds > 0.f) {
+    // Leaving idle drops the sway at once, so shots, equips and reloads keep the exact
+    // upstream poses; only the return to idle fades in.
+    if (first_frame || input.warmup_seconds > 0.f || !pose.idle) {
         breath_blend = breath_target;
     } else if (dt > 0.f) {
         const float tau = breath_target > breath_blend ? 0.25f : 0.08f;

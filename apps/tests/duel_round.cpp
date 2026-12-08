@@ -1210,12 +1210,18 @@ TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, sin
         REQUIRE(edited.publish(1, initial));
         edited.start();
 
+        // Only the first scene has a freeze, so step phase by phase until the result.
+        const auto to_result = [&] {
+            for (int guard = 0; guard < 4 && edited.state().phase != net::DuelPhase::result; ++guard) {
+                edited.at(std::max(edited.state().deadline, edited.tick + 1));
+            }
+            REQUIRE(edited.state().phase == net::DuelPhase::result);
+        };
         std::vector<std::string> cycle;
         for (int i = 0; i < 3; ++i) {
             edited.at(edited.tick + 1);
             cycle.emplace_back(edited.room->setup_id());
-            edited.at(edited.state().deadline);
-            edited.at(edited.state().deadline);
+            to_result();
             if (i < 2) edited.at(edited.state().deadline);
         }
         // Delete one remaining scene, keep the rest, and add a brand-new scene mid-cycle.
@@ -1237,8 +1243,7 @@ TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, sin
             const std::string id(edited.room->setup_id());
             CHECK(id != removed);
             cycle.push_back(id);
-            edited.at(edited.state().deadline);
-            edited.at(edited.state().deadline);
+            to_result();
         }
         CHECK(std::ranges::find(cycle, "id-added") != cycle.end());
         CHECK(std::ranges::find(cycle, removed) == cycle.end());
