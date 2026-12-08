@@ -418,11 +418,16 @@ IngameHud::IngameHud(ID3D11Device* device, const std::filesystem::path& root)
         const auto arial = std::filesystem::path(windows) / "Fonts/arialbd.ttf";
         const auto font_path = std::filesystem::exists(bahn) ? bahn : arial;
         if (std::filesystem::exists(font_path)) {
-            font_big_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 48.f);
-            font_med_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 32.f);
-            font_small_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 18.f);
+            // Latin-1 plus general punctuation (web HUD em dash placeholder, en dash ranges, multiply sign).
+            static constexpr ImWchar ranges[]{0x0020, 0x00FF, 0x2010, 0x2027, 0};
+            const auto add = [&](float px) {
+                return io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), px, nullptr, ranges);
+            };
+            font_big_ = add(48.f);
+            font_med_ = add(32.f);
+            font_small_ = add(18.f);
             // web-hud-v1: the web theme sets every HUD font to Bahnschrift (--es-head).
-            font_web_ = io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), 64.f);
+            font_web_ = add(64.f);
         }
     }
     ComPtr<ID3D11DeviceContext> ctx;
