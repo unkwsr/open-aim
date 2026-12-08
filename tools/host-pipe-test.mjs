@@ -1,6 +1,7 @@
 // Stand-in for the Electron host until bridge step 4 exists. Drives aimval.exe in
 // round-only mode (--host-pipe) and prints every message.
 //   node tools/host-pipe-test.mjs            protocol check: load, ready, quit-round, inline drill, shutdown
+//   node tools/host-pipe-test.mjs load <drill.json>   inline drill load check (Studio files work as-is)
 //   node tools/host-pipe-test.mjs play [scenario.json]
 //                                            plays one round: Escape pauses, the round resumes
 //                                            by itself after 2 s (the host's pause menu), result is printed
@@ -15,13 +16,23 @@ const original = path.resolve(native, '../original');
 const exe = path.join(native, 'build/release/apps/client/aimval.exe');
 const scenarios = path.join(original, 'scenarios');
 const play = process.argv[2] === 'play';
-const file = process.argv[3] ?? 'ascent-a-main-attack-pre-aim-easy.json';
+const loadOnly = process.argv[2] === 'load';  // node tools/host-pipe-test.mjs load <drill.json>: inline load check
+const file = (!loadOnly && process.argv[3]) || 'ascent-a-main-attack-pre-aim-easy.json';
 const name = `aimval-host-test-${process.pid}`;
 
-const steps = play
+const steps = loadOnly
+    ? [{ type: 'load', drill: JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) }, { type: 'shutdown' }]
+    : play
     ? [{ type: 'load', file }, { type: 'start' }]
     : [
-        { type: 'load', file },
+        { type: 'load', file, rank: 'gold', storage: {
+            'al-sensitivity-v1': '0.35',
+            'al-display-settings-v1': JSON.stringify({ crouchToggle: true, adsSensitivity: 0.9, adsMode: 'hold', killBanners: false }),
+            'al-keybinds-v1': JSON.stringify({ crouch: ['KeyC', null], fire: ['Mouse0', null], updraft: ['KeyQ', null] }),
+            'aim-agent': 'jett',
+            'es-vandal-skin': 'prime-vandal',
+            'aim-anti-aliasing-v1': 'fxaa',
+        } },
         { type: 'bogus' },
         { type: 'quit-round' },
         { type: 'load', drill: JSON.parse(fs.readFileSync(path.join(scenarios, 'abyss-a-main-pre-aim-easy.json'), 'utf8')) },

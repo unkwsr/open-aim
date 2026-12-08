@@ -5,6 +5,7 @@
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
 #include "host_link.hpp"
+#include "host_settings.hpp"
 #include "ingame_hud.hpp"
 #include "kill_banner.hpp"
 #include "map_offscreen.hpp"
@@ -1017,6 +1018,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
         online_in_summary = true;
         return true;
     };
+    std::optional<PlayerSettings> host_base_settings_store;
+    std::optional<UiPreferences> host_base_prefs_store;
+    if (host) {
+        host_base_settings_store = menus->settings();
+        host_base_prefs_store = menus->ui_prefs();
+    }
+    const PlayerSettings host_base_settings = host_base_settings_store.value_or(PlayerSettings{});
+    const UiPreferences host_base_prefs = host_base_prefs_store.value_or(UiPreferences{});
+    HostSettingsReport host_settings_report;
     // One host message per call; returns the menu action it stands for.
     const auto host_step = [&]() -> MenuAction {
         if (!host->connected()) {
@@ -1064,6 +1074,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     file = message->at("file").get<std::string>();
                 }
                 menus->select_drill(file);
+                // Every load starts from the settings this process began with, then takes the
+                // host's values, so nothing carries over from an earlier round.
+                auto player = host_base_settings;
+                auto prefs = host_base_prefs;
+                if (message->contains("storage")) {
+                    host_settings_report = apply_host_storage(message->at("storage"), player, prefs);
+                } else {
+                    host_settings_report = {};
+                }
+                if (message->contains("rank")) {
+                    const auto rank = host_rank(message->at("rank"));
+                    if (!rank) return refuse("rank must be iron..radiant or 0..8");
+                    player.rank = *rank;
+                }
+                menus->use_host_settings(std::move(player), std::move(prefs));
             } catch (const std::exception& error) {
                 return refuse(error.what());
             }
@@ -1682,7 +1707,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         if (audio) audio->mixer.stop();
                         menus->set_screen(Screen::pause);
                         host_phase = HostPhase::ready;
-                        host->send("ready", {{"drill", drill->id()}, {"map", menus->selected().map}});
+                        host->send("ready", {{"drill", drill->id()}, {"map", menus->selected().map},
+                            {"rank", menus->settings().rank},
+                            {"settingsApplied", host_settings_report.applied},
+                            {"settingsInvalid", host_settings_report.invalid}});
                     }
                 } catch (const std::exception& error) {
                     if (options.menu_flow || options.play_test) {
