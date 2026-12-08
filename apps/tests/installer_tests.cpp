@@ -716,8 +716,64 @@ int wmain(int argc, wchar_t** argv) {
             "Version activation failed");
         std::cout << "Installer signature, path, download, hash and swap checks passed\n";
         const std::wstring_view url = argv[2];
-        repair_test(root, url.substr(0, url.find_last_of(L'/') + 1));
-        resume_test(root, url.substr(0, url.find_last_of(L'/') + 1));
+        const auto base_url = url.substr(0, url.find_last_of(L'/') + 1);
+        {
+            const auto code_root = root / L"dev-access-storage";
+            require(load_dev_access_code(code_root).empty(), "Missing dev access code must be empty");
+            save_dev_access_code(code_root, L"TESTCODE");
+            require(load_dev_access_code(code_root) == L"TESTCODE", "Saved dev access code mismatch");
+            clear_dev_access_code(code_root);
+            require(load_dev_access_code(code_root).empty(), "Cleared dev access code must be empty");
+
+            Options header_opts;
+            header_opts.dev_access = L"TESTCODE";
+            header_opts.channel = "live";
+            require(dev_access_header(header_opts).empty(), "Live channel must not send dev access header");
+            header_opts.channel = "dev";
+            require(dev_access_header(header_opts) == L"TESTCODE", "Dev channel must send dev access header");
+
+            Options live_opts;
+            live_opts.root = root / L"dev-access-live";
+            live_opts.server = base_url;
+            live_opts.channel = "live";
+            live_opts.key = L"fixture-access-key";
+            live_opts.dev_access = L"SHOULDNOTSEND";
+            live_opts.test = true;
+            apply_release(live_opts, [](std::wstring, int) {}, nullptr, key);
+
+            Options dev_opts;
+            dev_opts.root = root / L"dev-access-dev";
+            dev_opts.server = base_url;
+            dev_opts.channel = "dev";
+            dev_opts.key = L"fixture-dev-access-key";
+            dev_opts.dev_access = L"DEV12345";
+            dev_opts.test = true;
+            const auto dev_upstream = dev_opts.root / L"content" / std::string(40, 'b') / L"upstream" / L"app" / L"site";
+            fs::create_directories(dev_upstream);
+            fs::copy_file(root / L"content-fixture", dev_upstream / L"test.txt");
+            std::ofstream(dev_opts.root / L".aimval-install") << "AimVal";
+            save_dev_access_code(dev_opts.root, L"DEV12345");
+            apply_release(dev_opts, [](std::wstring, int) {}, nullptr, key);
+            require(fs::exists(dev_opts.root / L"versions" / L"resume-fixture" / L"aimval.exe"),
+                    "Dev apply_release must install the Dev build");
+
+            dev_opts.dev_access = L"WRONG999";
+            bool denied = false;
+            try {
+                apply_release(dev_opts, [](std::wstring, int) {}, nullptr, key);
+            } catch (const DevAccessDeniedError& error) {
+                denied = std::string_view(error.what()) == "Access code changed. Enter the new code.";
+            }
+            require(denied, "403 on Dev channel must throw DevAccessDeniedError");
+            require(load_dev_access_code(dev_opts.root).empty(),
+                    "403 on Dev channel must clear the stored dev access code");
+            require(read(dev_opts.root / L"launcher.json").find("\"live\"") != std::string::npos,
+                    "403 on Dev channel must fall back to Live in launcher.json");
+            require(fs::exists(dev_opts.root / L"versions" / L"resume-fixture" / L"aimval.exe"),
+                    "403 on Dev channel must not delete the installed Dev build");
+        }
+        repair_test(root, base_url);
+        resume_test(root, base_url);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
