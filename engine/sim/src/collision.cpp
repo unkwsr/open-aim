@@ -4,6 +4,7 @@
 
 #include <glm/vec2.hpp>
 
+#include <future>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -52,7 +53,69 @@ CollisionWorld::Tree::Tree(std::vector<Triangle> source) : triangles(std::move(s
         }
         centroids.push_back((Vec3(tri[0]) + Vec3(tri[1]) + Vec3(tri[2])) / 3.0);
     }
-    build(0, triangles.size(), centroids);
+    auto build_into = [&](auto&& self, std::vector<Node>& out, std::size_t first, std::size_t end,
+                          int depth) -> std::size_t {
+        const auto& vertex = triangles[order[first]][0];
+        Bounds bounds{vertex, vertex};
+        for (auto i = first; i < end; ++i) {
+            for (const auto& point : triangles[order[i]]) {
+                for (int axis = 0; axis < 3; ++axis) {
+                    bounds.min[axis] = std::min(bounds.min[axis], point[axis]);
+                    bounds.max[axis] = std::max(bounds.max[axis], point[axis]);
+                }
+            }
+        }
+        const std::size_t index = out.size();
+        out.push_back({bounds, static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(end)});
+        constexpr std::size_t leafLimit = 4;
+        if (end - first > leafLimit) {
+            const Vec3 width = Vec3(bounds.max) - Vec3(bounds.min);
+            const int axis = width.x > width.y ? (width.x > width.z ? 0 : 2)
+                                              : (width.y > width.z ? 1 : 2);
+            const double midpoint = (static_cast<double>(bounds.min[axis]) + bounds.max[axis]) / 2;
+            auto split = first;
+            auto right = end;
+            while (split < right) {
+                if (centroids[order[split]][axis] < midpoint) {
+                    ++split;
+                } else {
+                    --right;
+                    std::swap(order[split], order[right]);
+                }
+            }
+            if (split == first || split == end) {
+                split = first + (end - first) / 2;
+            }
+            if (depth < 3 && end - first >= 65536) {
+                std::vector<Node> leftNodes;
+                std::vector<Node> rightNodes;
+                leftNodes.reserve((split - first) / 2 + 1);
+                rightNodes.reserve((end - split) / 2 + 1);
+                auto fut = std::async(std::launch::async, [&] {
+                    self(self, rightNodes, split, end, depth + 1);
+                });
+                self(self, leftNodes, first, split, depth + 1);
+                fut.get();
+                const auto leftBase = static_cast<std::uint32_t>(out.size());
+                for (auto& n : leftNodes) {
+                    if (n.right != 0) n.right += leftBase;
+                }
+                out.insert(out.end(), leftNodes.begin(), leftNodes.end());
+                const auto rightBase = static_cast<std::uint32_t>(out.size());
+                out[index].right = rightBase;
+                for (auto& n : rightNodes) {
+                    if (n.right != 0) n.right += rightBase;
+                }
+                out.insert(out.end(), rightNodes.begin(), rightNodes.end());
+            } else {
+                self(self, out, first, split, depth + 1);
+                const auto rightChild = self(self, out, split, end, depth + 1);
+                out[index].right = static_cast<std::uint32_t>(rightChild);
+            }
+        }
+        return index;
+    };
+    build_into(build_into, nodes, 0, triangles.size(), 0);
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 3579-3634) @f74986c

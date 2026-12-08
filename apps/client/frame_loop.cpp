@@ -22,6 +22,7 @@
 #include "crosshair.hpp"
 
 #include "overlay.hpp"
+#include "wall_spray.hpp"
 #include "../../game/screens/collection_catalog.hpp"
 #include "../../game/services/video_settings.hpp"
 
@@ -553,6 +554,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const bool playback = options.capture && !options.smoke && !options.play_test &&
                           !options.menu_capture && !options.menu_flow && !options.latency_report;
     std::optional<DrillDraw> drill_draw;
+    wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
     std::optional<KillBanner> kill_banner;
     const CollectionCatalog catalog = CollectionCatalog::load(av::executable_folder() / "data");
     std::optional<IngameHud> ingame_hud;
@@ -683,6 +685,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                                    : std::span<const HeadWallLine>{},
                              frame.player_floor, draw_settings.target_pulse,
                              parse_hex_rgb(draw_settings.ball_color)); // settings-forward-v1
+            wall_spray_renderer.draw(renderer.device(), renderer.context(), target, depth, w, h,
+                                     frame.map_camera, 0);
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -1830,6 +1834,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 menus->set_screen(Screen::drills);
             } else if (action == MenuAction::start || action == MenuAction::resume) {
                 try {
+                    struct LoadedMap {
+                        std::unique_ptr<av::StaticMap> map;
+                        av::MapEnvironment environment{};
+                        std::string id;
+                        double ms = 0;
+                    };
+                    std::future<LoadedMap> map_future;
                     if (action == MenuAction::start) {
                         if (!host) menus->draw_loading(renderer);
                         const auto chosen = menus->selected();
@@ -1860,19 +1871,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         const auto equipped = active_ui_prefs().equipped_skin(effective_weapon_utf8);
                         const auto selected = options.viewmodel.empty()
                             ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
+                        if (!map_id.empty() && !keep_map) {
+                            const auto fov = settings.fov_16_9;
+                            auto* device = renderer.device();
+                            map_future = std::async(std::launch::async,
+                                [root, map_id, fov, device] {
+                                    const auto stage = std::chrono::steady_clock::now();
+                                    const auto pose = map_poses(root / "data", map_id, fov).front();
+                                    auto built = std::make_unique<av::StaticMap>(device,
+                                        map_pack(root, map_id), map_sky(root, map_id));
+                                    std::string id;
+                                    for (const wchar_t ch : map_id) {
+                                        id.push_back(static_cast<char>(ch));
+                                    }
+                                    const double ms = std::chrono::duration<double, std::milli>(
+                                        std::chrono::steady_clock::now() - stage).count();
+                                    return LoadedMap{std::move(built), pose.environment,
+                                                     std::move(id), ms};
+                                });
+                        } else {
+                            host_timings["mapMs"] = 0.0;
+                            host_timings["overlapMs"] = 0.0;
+                        }
                         load_off_window_thread([&] {
-                            const auto stage = std::chrono::steady_clock::now();
-                            if (!map_id.empty() && !keep_map) {
-                                const auto pose = map_poses(root / "data", map_id,
-                                                            settings.fov_16_9).front();
-                                map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root, map_id));
-                                loaded_map.clear();
-                                for (const wchar_t ch : map_id) loaded_map.push_back(static_cast<char>(ch));
-                                map_environment = pose.environment;
-                            }
-                            host_timings["mapMs"] = std::chrono::duration<double, std::milli>(
-                                std::chrono::steady_clock::now() - stage).count();
                             const auto skin_stage = std::chrono::steady_clock::now();
                             drill_skin = select_drill_skin(root,
                                 options.viewmodel.empty() ? weapon : selected, selected);
@@ -1956,6 +1977,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 drill_draw.emplace(renderer.device(), root);
                             }
                             drill_draw->reset(chosen.map);
+                            if (map_future.valid()) {
+                                const auto wait_stage = std::chrono::steady_clock::now();
+                                auto loaded = map_future.get();
+                                const double wait_ms = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - wait_stage).count();
+                                map = std::move(loaded.map);
+                                loaded_map = std::move(loaded.id);
+                                map_environment = loaded.environment;
+                                host_timings["mapMs"] = loaded.ms;
+                                host_timings["overlapMs"] = std::max(0.0, loaded.ms - wait_ms);
+                            }
                         });
                         if (quit_during_load) break;
                         host_timings["roundMs"] = std::chrono::duration<double, std::milli>(
@@ -2002,6 +2034,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     first_game_frame = true;
                     previous_frame_time = av::monotonic_ns();
                     round_started = previous_frame_time;
+                    wall_spray_renderer.clear(); // a new round starts without a spray
                     if (host && host_phase == HostPhase::loading) {
                         // Loaded but frozen, like a pause, until the host sends "start".
                         stop_render_thread();
@@ -2278,6 +2311,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
             menus->escape();
             input.drain(false);
             continue;
+        }
+        // wall-spray-v1 (web OkAdunfX.js Ct(s,"wallSpray") -> onWallSpray): spray the wall in front.
+        if (drill && menus && !online && !buy_open && !options.play_test &&
+            !drill->result().complete && menus->settings().binds.contains("wallSpray") &&
+            std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+                if (!edge.down) return false;
+                for (const auto& key : menus->settings().binds.at("wallSpray"))
+                    if (key.is_number_integer() && key.get<long long>() == static_cast<long long>(edge.key)) return true;
+                return false;
+            })) {
+            wall_spray_renderer.press(drill->collision(), drill->camera(settings.fov_16_9, drill->alpha()),
+                                      0, audio ? &audio->mixer : nullptr);
         }
         if (menus && !host && !online && !options.menu_flow && !options.play_test &&
             !awaiting_agent_release &&

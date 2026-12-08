@@ -1569,3 +1569,31 @@ TEST_CASE("Map worlds: restarting on the same map reuses the loaded collision (r
     CHECK(second.collision.triangle_count() == first.collision.triangle_count());
     CHECK(secondMs * 3 < firstMs);
 }
+
+TEST_CASE("Map worlds: first load breakdown (first-load-v1)")
+{
+    const auto file = source.parent_path() / "original/app/site/aim-maps/jam.collision.json";
+    if (!fs::is_regular_file(file)) {
+        MESSAGE("Skipping map worlds breakdown test without original/ map files");
+        return;
+    }
+    const auto ms = [](auto fn) {
+        const auto start = std::chrono::steady_clock::now();
+        fn();
+        return std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+    };
+    double jsonMs = 0, noArtColMs = 0, artColMs = 0, projMs = 0;
+    std::size_t tris = 0;
+    jsonMs = ms([&] { (void)av::read_json(file); });
+    noArtColMs = ms([&] { (void)av::sim::CollisionWorld::load(file, {}); });
+    artColMs = ms([&] {
+        auto c = av::sim::CollisionWorld::load_map(file, {});
+        tris = c.triangle_count();
+    });
+    projMs = ms([&] { (void)av::sim::ProjectileWorld::load_map(file, {}); });
+    MESSAGE("jam breakdown: read_json=" << jsonMs << " ms, col(noArt)=" << noArtColMs
+            << " ms, col(withArt)=" << artColMs << " ms (tris=" << tris
+            << "), proj(withArt)=" << projMs << " ms");
+    CHECK(tris > 0);
+}

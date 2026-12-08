@@ -1,3 +1,4 @@
+#include <future>
 #include "av/sim/drill_round.hpp"
 #include "terrain_load.hpp"
 
@@ -152,8 +153,12 @@ DrillMapWorlds load_drill_map_worlds_uncached(
         throw std::runtime_error("Unsupported map collision space in " + collisionPath.string());
     }
     const auto art = load_terrain_art(collisionPath, doc);
+    // load-parallel-v1: both only read doc/art, so build the bullet world alongside.
+    auto projectileJob = std::async(std::launch::async, [&] {
+        return ProjectileWorld::load_map(collisionPath, doc, projectileBlocks, &art);
+    });
     auto collision = CollisionWorld::load(collisionPath, doc, blocks, &art);
-    auto projectiles = ProjectileWorld::load_map(collisionPath, doc, projectileBlocks, &art);
+    auto projectiles = projectileJob.get();
     auto ground = build_ground_world(blocks, collision.terrain_triangles(), walkableNormal);
     return {std::move(collision), std::move(projectiles), std::move(ground)};
 }
