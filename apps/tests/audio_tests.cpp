@@ -97,7 +97,8 @@ TEST_CASE("Skin action folders match upstream")
                  std::pair{"phantom", ""}, std::pair{"phantom", "blastx-phantom"},
                  std::pair{"phantom", "recon-phantom"}, std::pair{"phantom", "helix-phantom-purple"},
                  std::pair{"operator", ""}, std::pair{"operator", "rogue-operator"}}) {
-            CAPTURE(weapon, skin);
+            CAPTURE(weapon);
+            CAPTURE(skin);
             CHECK(bank.play(mixer, av::audio::Cue::equip, weapon, skin, 1, {}, {}, true));
             CHECK(bank.play(mixer, av::audio::Cue::reload, weapon, skin, 1, {}, {}, true));
         }
@@ -109,7 +110,8 @@ TEST_CASE("Skin action folders match upstream")
                  std::pair{"vandal", "champions-vandal"},
                  std::pair{"vandal", "primordium-vandal"},
                  std::pair{"sheriff", "arcane-sheriff"}}) {
-            CAPTURE(weapon, skin);
+            CAPTURE(weapon);
+            CAPTURE(skin);
             CHECK(bank.play(mixer, av::audio::Cue::inspect, weapon, skin, 1, {}, {}, true));
         }
         for (const auto* skin : {"blackmarket-butterfly", "orange-butterfly", "half-life-crowbar"}) {
