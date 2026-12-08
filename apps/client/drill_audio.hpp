@@ -100,7 +100,7 @@ private:
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     std::int64_t melee_tick_{-1};
-    bool equipped_{};
+    bool equipped_{}, gun_inspecting_{};
     std::uint32_t equip_count_{};
     bool airborne_{};
     double airborne_height_{}, step_time_{};

@@ -54,6 +54,8 @@ void DrillAudio::play(av::audio::Cue cue, std::string_view weapon, std::string_v
 
 void DrillAudio::emit(av::audio::Cue cue, std::string_view weapon, unsigned stage)
 {
+    if (cue == av::audio::Cue::inspect) gun_inspecting_ = true;
+    if (cue == av::audio::Cue::equip || cue == av::audio::Cue::reload) gun_inspecting_ = false;
     const auto skin = skins_.find(weapon);
     play(cue, weapon, skin != skins_.end() ? skin->second : skin_, stage);
 }
@@ -454,7 +456,10 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         }
     }
     airborne_ = airborne;
-    if (gun.adsAmount > 0 || gun.zoomLevel > 0) mixer.stop(av::audio::VoiceGroup::action);
+    if (gun_inspecting_ && (gun.adsAmount > 0 || gun.zoomLevel > 0)) {
+        mixer.stop(av::audio::VoiceGroup::action);
+        gun_inspecting_ = false;
+    }
     const auto reload = gun.reloadEndTick;
     if (reload && reload != reload_) {
         emit(Cue::reload, weapon);
@@ -493,7 +498,8 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         }
     }
     while (shots_ < shots) {
-        mixer.stop(av::audio::VoiceGroup::action);
+        if (gun_inspecting_) mixer.stop(av::audio::VoiceGroup::action);
+        gun_inspecting_ = false;
         if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon);
         ++shots_;
     }
