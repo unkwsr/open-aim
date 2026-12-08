@@ -185,7 +185,11 @@ bool CollisionWorld::Tree::traverse(const Visit& overlaps, auto&& visit) const
             continue;
         }
         for (auto j = node.first; j < node.end; ++j) {
-            if (visit(triangles[order[j]])) {
+            const auto triIndex = order[j];
+            if (!disabled.empty() && disabled[triIndex]) {
+                continue;
+            }
+            if (visit(triangles[triIndex])) {
                 return true;
             }
         }
@@ -202,6 +206,22 @@ CollisionWorld::CollisionWorld(std::span<const Triangle> blocks)
 std::size_t CollisionWorld::triangle_count() const
 {
     return blocks_.triangles.size() + terrain_.triangles.size();
+}
+
+void CollisionWorld::set_block_range_enabled(std::size_t first, std::size_t end, bool enabled)
+{
+    end = std::min(end, blocks_.triangles.size());
+    if (first >= end) {
+        return;
+    }
+    if (!enabled && blocks_.disabled.empty()) {
+        blocks_.disabled.assign(blocks_.triangles.size(), 0);
+    }
+    if (!blocks_.disabled.empty()) {
+        std::fill(blocks_.disabled.begin() + static_cast<std::ptrdiff_t>(first),
+                  blocks_.disabled.begin() + static_cast<std::ptrdiff_t>(end),
+                  static_cast<std::uint8_t>(enabled ? 0 : 1));
+    }
 }
 
 // Port: app/studio/map-data.js:54-70, 90-104, 396-439, 518-548, 574-576 @91eb5be.

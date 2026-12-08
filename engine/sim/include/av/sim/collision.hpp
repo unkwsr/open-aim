@@ -66,6 +66,7 @@ public:
     [[nodiscard]] std::span<const MapRope> ropes() const { return ropes_; }
     [[nodiscard]] std::size_t triangle_count() const;
     [[nodiscard]] std::span<const Triangle> terrain_triangles() const { return terrain_.triangles; }
+    void set_block_range_enabled(std::size_t first, std::size_t end, bool enabled);
 
 private:
     friend DrillMapWorlds load_drill_map_worlds_uncached(
@@ -96,6 +97,7 @@ private:
         std::vector<Triangle> triangles;
         std::vector<std::uint32_t> order;
         std::vector<Node> nodes;
+        std::vector<std::uint8_t> disabled;
     };
     static StudioLevels studio_levels(std::vector<Triangle> walls, std::vector<Triangle> solids,
                                       std::vector<Triangle> volumes, std::vector<Triangle> nav);

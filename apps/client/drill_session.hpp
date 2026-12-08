@@ -326,7 +326,14 @@ public:
     }
     [[nodiscard]] const av::sim::DrillBlind& blind() const { return round_.blind(); }
     [[nodiscard]] const av::sim::FlashRules& flash_rules() const { return round_.flash_rules(); }
-    [[nodiscard]] std::span<const av::sim::Triangle> blocks() const { return blocks_; }
+    [[nodiscard]] std::span<const av::sim::Triangle> blocks() const
+    {
+        return hidden_blocks_.empty() ? blocks_ : visible_blocks_;
+    }
+    [[nodiscard]] std::span<const std::optional<av::sim::Vec3>> block_colors() const
+    {
+        return hidden_blocks_.empty() ? block_colors_ : visible_block_colors_;
+    }
     [[nodiscard]] const av::sim::ProjectileWorld* camera_world() const { return &projectiles_; }
     [[nodiscard]] std::array<float, 3> local_feet() const
     {
@@ -376,7 +383,9 @@ private:
     av::sim::MovementRules movement_;
     av::sim::WeaponRules weapons_;
     std::filesystem::path collision_path_;
-    std::vector<av::sim::Triangle> blocks_, projectile_blocks_;
+    std::vector<av::sim::Triangle> blocks_, projectile_blocks_, visible_blocks_;
+    std::vector<std::optional<av::sim::Vec3>> block_colors_, visible_block_colors_;
+    std::vector<std::pair<std::size_t, std::size_t>> hidden_blocks_, hidden_proj_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
     AngleAidSettings active_angle_aids(const PlayerSettings&) const;

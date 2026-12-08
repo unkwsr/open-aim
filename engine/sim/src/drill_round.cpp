@@ -123,6 +123,8 @@ struct DrillRound::State {
     const DrillBodies& bodies;
     const MovementRules& movement;
     const WeaponRules& weapons;
+    std::optional<CollisionWorld> ownedCollision;
+    std::optional<ProjectileWorld> ownedProjectiles;
     const CollisionWorld& collision;
     const ProjectileWorld& projectiles;
     const ProjectileWorld& botGround;
@@ -368,12 +370,33 @@ struct DrillRound::State {
     };
     IsoDuelState isoDuel;
 
+    struct DropBlockRange {
+        std::size_t first = 0;
+        std::size_t end = 0;
+        double dropAt = 0.0;
+        bool active = true;
+    };
+    std::vector<DropBlockRange> dropCollisionRanges;
+    std::vector<DropBlockRange> dropProjectileRanges;
+
+    static bool has_drop_block(const SceneDoc& doc)
+    {
+        return std::ranges::any_of(doc.blocks, [](const SceneBlock& b) {
+            const auto it = b.extras.find("dropAt");
+            return it != b.extras.end() && it->is_number();
+        });
+    }
+
     State(DrillFile file, const std::filesystem::path& drillRules,
           const DrillBodies& bodyRules, const MovementRules& movementRules,
           const WeaponRules& weaponRules, const CollisionWorld& pawn,
           const ProjectileWorld& bullets, const DrillOptions& options)
-        : bodies(bodyRules), movement(movementRules), weapons(weaponRules), collision(pawn),
-          projectiles(bullets), botGround(options.botGround ? *options.botGround : bullets),
+        : bodies(bodyRules), movement(movementRules), weapons(weaponRules),
+          ownedCollision(has_drop_block(file.doc) ? std::optional(pawn) : std::nullopt),
+          ownedProjectiles(has_drop_block(file.doc) ? std::optional(bullets) : std::nullopt),
+          collision(ownedCollision ? *ownedCollision : pawn),
+          projectiles(ownedProjectiles ? *ownedProjectiles : bullets),
+          botGround(options.botGround ? *options.botGround : bullets),
           drill(std::move(file)),
           rules(av::read_json(drillRules)),
           abilityRules(AbilityRules::load(
@@ -518,6 +541,7 @@ struct DrillRound::State {
             isoDuel.timeout = it->value("timeout", 13.0);
             isoDuel.botShield = it->value("botShield", false);
         }
+        init_drop_blocks();
         if (const auto it = drill.doc.extras.find("waves"); it != drill.doc.extras.end()
             && it->is_object() && it->contains("plans") && (*it)["plans"].is_array()) {
             waves.emplace();
@@ -1832,6 +1856,68 @@ struct DrillRound::State {
         }
     }
 
+    void init_drop_blocks()
+    {
+        const bool anyDrop = std::ranges::any_of(drill.doc.blocks, [](const SceneBlock& b) {
+            const auto it = b.extras.find("dropAt");
+            return it != b.extras.end() && it->is_number();
+        });
+        if (!anyDrop) return;
+        const auto collect = [&](bool proj, std::vector<DropBlockRange>& out) {
+            std::size_t offset = 0;
+            SceneDoc single;
+            single.blocks.resize(1);
+            for (const auto& b : drill.doc.blocks) {
+                single.blocks[0] = b;
+                const auto count = drill_blocks(single, proj).size();
+                if (const auto it = b.extras.find("dropAt"); it != b.extras.end() && it->is_number()) {
+                    if (count > 0) {
+                        out.push_back({offset, offset + count, it->get<double>(), true});
+                    }
+                }
+                offset += count;
+            }
+        };
+        collect(false, dropCollisionRanges);
+        collect(true, dropProjectileRanges);
+    }
+
+    void step_drop_blocks()
+    {
+        if (dropCollisionRanges.empty() && dropProjectileRanges.empty()) return;
+        double el = static_cast<double>(tick) * tick_seconds;
+        if (isoDuel.enabled) {
+            std::uint64_t born = isoDuel.bornTick;
+            for (const auto& bot : actors) {
+                if (bot.view.alive) {
+                    born = bot.view.bornTick;
+                    break;
+                }
+            }
+            el = born > 0 && tick >= static_cast<std::int64_t>(born)
+                ? static_cast<double>(tick - static_cast<std::int64_t>(born)) * tick_seconds
+                : 0.0;
+        }
+        if (ownedCollision) {
+            for (auto& r : dropCollisionRanges) {
+                const bool want = el < r.dropAt;
+                if (want != r.active) {
+                    r.active = want;
+                    ownedCollision->set_block_range_enabled(r.first, r.end, want);
+                }
+            }
+        }
+        if (ownedProjectiles) {
+            for (auto& r : dropProjectileRanges) {
+                const bool want = el < r.dropAt;
+                if (want != r.active) {
+                    r.active = want;
+                    ownedProjectiles->set_block_range_enabled(r.first, r.end, want);
+                }
+            }
+        }
+    }
+
     void step_iso_duel()
     {
         if (!isoDuel.enabled) return;
@@ -2525,6 +2611,7 @@ struct DrillRound::State {
         step_copycats(frame);
         step_raze_intercept(eye);
         step_iso_duel();
+        step_drop_blocks();
         resolve_flashes(frame, eye, projectiles);
         // port: app/site/next/js/CnrSARj_.js leave-after-v1 @91eb5be, after flash resolution
         // and before the expired events.
@@ -2818,6 +2905,26 @@ std::vector<Vec3> DrillRound::intercept_satchels() const
 bool DrillRound::track_enemy_outline() const
 {
     return state_->drill.doc.rules.extras.value("trackEnemyOutline", false);
+}
+bool DrillRound::has_drop_blocks() const
+{
+    return !state_->dropCollisionRanges.empty() || !state_->dropProjectileRanges.empty();
+}
+std::vector<std::pair<std::size_t, std::size_t>> DrillRound::hidden_block_ranges() const
+{
+    std::vector<std::pair<std::size_t, std::size_t>> out;
+    for (const auto& r : state_->dropCollisionRanges) {
+        if (!r.active) out.emplace_back(r.first, r.end);
+    }
+    return out;
+}
+std::vector<std::pair<std::size_t, std::size_t>> DrillRound::hidden_projectile_block_ranges() const
+{
+    std::vector<std::pair<std::size_t, std::size_t>> out;
+    for (const auto& r : state_->dropProjectileRanges) {
+        if (!r.active) out.emplace_back(r.first, r.end);
+    }
+    return out;
 }
 std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
 std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }

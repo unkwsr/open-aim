@@ -556,13 +556,42 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
     sync_bursts();
 }
 
-// floor-marks-native-v1: visual triangles for non-collidable, non-transparent blocks (Studio paint/arrow/wall marks).
-void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim::Triangle>& out)
+std::optional<av::sim::Vec3> parse_block_hex_color(std::string_view hex)
 {
+    if (hex.size() != 7 || hex.front() != '#') return std::nullopt;
+    auto digit = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
+    };
+    int v[6]{};
+    for (int i = 0; i < 6; ++i) {
+        v[i] = digit(hex[i + 1]);
+        if (v[i] < 0) return std::nullopt;
+    }
+    return av::sim::Vec3{(v[0] * 16 + v[1]) / 255.0,
+                         (v[2] * 16 + v[3]) / 255.0,
+                         (v[4] * 16 + v[5]) / 255.0};
+}
+
+// floor-marks-native-v1: visual triangles for non-collidable, non-transparent blocks (Studio paint/arrow/wall marks).
+void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim::Triangle>& out,
+                               std::vector<std::optional<av::sim::Vec3>>& colors)
+{
+    colors.resize(out.size(), std::nullopt);
     constexpr double pi = 3.14159265358979323846;
     for (const auto& block : doc.blocks) {
         if (block.collidable || block.transparent.value_or(false)) {
             continue;
+        }
+        std::optional<av::sim::Vec3> mark_color;
+        if (const auto it = block.extras.find("surfaceColor");
+            it != block.extras.end() && it->is_string()) {
+            mark_color = parse_block_hex_color(it->get_ref<const std::string&>());
+        }
+        if (!mark_color) {
+            mark_color = parse_block_hex_color(block.color);
         }
         const av::sim::Vec3 position{block.position.x, block.position.y, block.position.z};
         const av::sim::Vec3 half{block.size.x * 0.5, block.size.y * 0.5, block.size.z * 0.5};
@@ -571,9 +600,13 @@ void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim
         const auto vertex = [&](av::sim::Vec3 p) -> glm::vec3 {
             return position + av::sim::Vec3(p.x * cosine + p.z * sine, p.y, p.z * cosine - p.x * sine);
         };
+        const auto push_tri = [&](const av::sim::Triangle& tri) {
+            out.push_back(tri);
+            colors.push_back(mark_color);
+        };
         const auto face = [&](av::sim::Vec3 a, av::sim::Vec3 b, av::sim::Vec3 c, av::sim::Vec3 d) {
-            out.push_back({vertex(a), vertex(b), vertex(c)});
-            out.push_back({vertex(a), vertex(c), vertex(d)});
+            push_tri({vertex(a), vertex(b), vertex(c)});
+            push_tri({vertex(a), vertex(c), vertex(d)});
         };
         if (block.shape == av::sim::BlockShape::box) {
             if (half.x <= 0 || half.y <= 0 || half.z <= 0) continue;
@@ -596,8 +629,8 @@ void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim
                 const av::sim::Vec3 high_a{low_a.x, half.y, low_a.z};
                 const av::sim::Vec3 high_b{low_b.x, half.y, low_b.z};
                 face(low_a, low_b, high_b, high_a);
-                out.push_back({vertex({0, half.y, 0}), vertex(high_a), vertex(high_b)});
-                out.push_back({vertex({0, -half.y, 0}), vertex(low_b), vertex(low_a)});
+                push_tri({vertex({0, half.y, 0}), vertex(high_a), vertex(high_b)});
+                push_tri({vertex({0, -half.y, 0}), vertex(low_b), vertex(low_a)});
             }
         }
     }
@@ -715,7 +748,7 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
-    append_visual_mark_blocks(drill_.doc, blocks_);
+    append_visual_mark_blocks(drill_.doc, blocks_, block_colors_);
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
         if (const auto it = fx.find("headshot"); it != fx.end()) {
@@ -966,6 +999,37 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         previous_time_ = result().time;
         const auto kills = result().kills;
         round_.step(input);
+        if (round_.has_drop_blocks()) {
+            auto hidden = round_.hidden_block_ranges();
+            if (hidden != hidden_blocks_) {
+                hidden_blocks_ = std::move(hidden);
+                visible_blocks_.clear();
+                visible_block_colors_.clear();
+                if (!hidden_blocks_.empty()) {
+                    visible_blocks_.reserve(blocks_.size());
+                    visible_block_colors_.reserve(block_colors_.size());
+                    for (std::size_t i = 0; i < blocks_.size(); ++i) {
+                        const bool skip = std::ranges::any_of(hidden_blocks_, [&](const auto& r) {
+                            return i >= r.first && i < r.second;
+                        });
+                        if (!skip) {
+                            visible_blocks_.push_back(blocks_[i]);
+                            if (i < block_colors_.size()) {
+                                visible_block_colors_.push_back(block_colors_[i]);
+                            }
+                        }
+                    }
+                }
+            }
+            auto hidden_proj = round_.hidden_projectile_block_ranges();
+            if (hidden_proj != hidden_proj_blocks_) {
+                hidden_proj_blocks_ = std::move(hidden_proj);
+                projectiles_.set_block_range_enabled(0, projectile_blocks_.size(), true);
+                for (const auto& r : hidden_proj_blocks_) {
+                    projectiles_.set_block_range_enabled(r.first, r.second, false);
+                }
+            }
+        }
         if (!previous_.grounded && round_.player().grounded) {
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
         }

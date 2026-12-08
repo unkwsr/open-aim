@@ -601,7 +601,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::span<const DrillBloodImpact> blood_impacts,
                      std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
                      double player_floor, bool target_pulse,
-                     std::optional<av::sim::Vec3> ball_color)
+                     std::optional<av::sim::Vec3> ball_color,
+                     std::span<const std::optional<av::sim::Vec3>> block_colors)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
@@ -633,9 +634,13 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         mesh_.push_back({{float(p.x), float(p.y), float(p.z)},
                          {float(color.x), float(color.y), float(color.z), alpha}});
     };
-    for (const auto& block : blocks) {
+    for (std::size_t i = 0; i < blocks.size(); ++i) {
+        const auto& block = blocks[i];
         const auto normal = glm::normalize(glm::cross(block[1] - block[0], block[2] - block[0]));
-        const auto color = Vec3{.24, .32, .39} * (.6 + .4 * std::abs(normal.y));
+        const auto base = (i < block_colors.size() && block_colors[i])
+            ? *block_colors[i]
+            : Vec3{.24, .32, .39};
+        const auto color = base * (.6 + .4 * std::abs(normal.y));
         for (const auto& p : block) {
             vertex(p, color);
         }

@@ -357,6 +357,9 @@ std::vector<SurfaceCrossing> ProjectileWorld::crossings(Vec3 origin, Vec3 direct
         } else {
             for (auto i = node.first; i < node.last; ++i) {
                 const auto id = order_[i];
+                if (!disabled_.empty() && disabled_[id]) {
+                    continue;
+                }
                 if (auto hit = intersect_triangle(origin, direction, limit, triangles_[id], id)) {
                     result.push_back(*hit);
                 }
@@ -394,11 +397,15 @@ std::optional<SurfaceCrossing> ProjectileWorld::first_sight_hit(Vec3 origin, Vec
             pending[size++] = node.right;
         } else {
             for (auto i = node.first; i < node.last; ++i) {
-                const auto& tri = triangles_[order_[i]];
+                const auto id = order_[i];
+                if (!disabled_.empty() && disabled_[id]) {
+                    continue;
+                }
+                const auto& tri = triangles_[id];
                 if (tri.isVolume) {
                     continue;
                 }
-                if (auto hit = intersect_triangle(origin, direction, limit, tri, order_[i])) {
+                if (auto hit = intersect_triangle(origin, direction, limit, tri, id)) {
                     limit = hit->distance;
                     best = hit;
                 }
@@ -435,17 +442,37 @@ bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
             pending[size++] = node.right;
         } else {
             for (auto i = node.first; i < node.last; ++i) {
-                const auto& tri = triangles_[order_[i]];
+                const auto id = order_[i];
+                if (!disabled_.empty() && disabled_[id]) {
+                    continue;
+                }
+                const auto& tri = triangles_[id];
                 if (tri.isVolume) {
                     continue;
                 }
-                if (intersect_triangle(from, direction, limit, tri, order_[i])) {
+                if (intersect_triangle(from, direction, limit, tri, id)) {
                     return false;
                 }
             }
         }
     }
     return true;
+}
+
+void ProjectileWorld::set_block_range_enabled(std::size_t first, std::size_t end, bool enabled)
+{
+    end = std::min(end, triangles_.size());
+    if (first >= end) {
+        return;
+    }
+    if (!enabled && disabled_.empty()) {
+        disabled_.assign(triangles_.size(), 0);
+    }
+    if (!disabled_.empty()) {
+        std::fill(disabled_.begin() + static_cast<std::ptrdiff_t>(first),
+                  disabled_.begin() + static_cast<std::ptrdiff_t>(end),
+                  static_cast<std::uint8_t>(enabled ? 0 : 1));
+    }
 }
 
 }

@@ -332,6 +332,9 @@ public:
     [[nodiscard]] std::vector<std::pair<Vec3, std::int64_t>> copycat_booms() const;
     [[nodiscard]] std::vector<Vec3> intercept_satchels() const;
     [[nodiscard]] bool track_enemy_outline() const;
+    [[nodiscard]] bool has_drop_blocks() const;
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> hidden_block_ranges() const;
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> hidden_projectile_block_ranges() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;

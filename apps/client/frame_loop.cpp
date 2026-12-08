@@ -684,7 +684,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
                                                    : std::span<const HeadWallLine>{},
                              frame.player_floor, draw_settings.target_pulse,
-                             parse_hex_rgb(draw_settings.ball_color)); // settings-forward-v1
+                             parse_hex_rgb(draw_settings.ball_color), // settings-forward-v1
+                             drill ? drill->block_colors()
+                                   : std::span<const std::optional<av::sim::Vec3>>{});
             wall_spray_renderer.draw(renderer.device(), renderer.context(), target, depth, w, h,
                                      frame.map_camera, 0);
         };
@@ -2421,9 +2423,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         // settings-forward-v1: web enemy highlight look (al-display-settings-v1).
                         {
                             const auto& ps = player_settings();
-                            agent.outline = ps.enemy_highlight_enabled;
+                            const bool drill_outline = drill && drill->track_enemy_outline();
+                            agent.outline = ps.enemy_highlight_enabled || drill_outline;
                             agent.outline_width = ps.enemy_highlight_width;
-                            agent.outline_strength = ps.enemy_highlight_strength;
+                            agent.outline_strength = (drill_outline && ps.enemy_highlight_strength <= 0.f)
+                                ? 1.0f : ps.enemy_highlight_strength;
                             agent.outline_far_widen = ps.enemy_highlight_far_widen;
                             if (const auto rgb = parse_hex_rgb(ps.enemy_highlight_hex)) {
                                 const auto lin = [](double c) {
