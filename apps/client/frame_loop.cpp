@@ -1,5 +1,6 @@
 #include "client.hpp"
 #include "av/render/scene_target.hpp"
+#include "av/sim/scene_doc.hpp"
 #include "combat_report.hpp"
 #include "death_camera.hpp"
 #include "drill_session.hpp"
@@ -397,6 +398,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<HostLink> host;
     enum class HostPhase { idle, loading, ready, playing, paused };
     HostPhase host_phase = HostPhase::idle;
+    // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
+    // the round plays the scene as sent unless `load` names a rank (off, iron..radiant).
+    std::optional<std::string> host_rank_id;
     bool host_shutdown = false;
     // Set once the shown round window has had the foreground; losing it afterwards (Alt+Tab,
     // a click on another monitor) pauses like Escape, because an owned window always stays
@@ -897,6 +901,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 {"damageTaken", result.damageTaken}, {"rank", result.rank},
                 {"unranked", drill && drill->used_unranked_aids()},
                 {"killLog", std::move(kills)}, {"shootingErrors", std::move(shots)}};
+            // Raw counters the web results screen reads (OkAdunfX up(): humanoid hits, enemy shots, flashes).
+            body["humanoidHits"] = result.humanoidHits;
+            body["enemyShotsFaced"] = result.enemyShotsFaced;
+            body["enemyShotsHit"] = result.enemyShotsHit;
+            body["healthLeft"] = result.healthLeft;
+            body["expired"] = result.expired;
+            body["flashesFaced"] = result.flashesFaced;
+            body["flashesBlinded"] = result.flashesBlinded;
+            body["flashBlindSeconds"] = result.flashBlindSeconds;
+            body["fell"] = result.fell;
             if (result.targetsTotal) body["targetsTotal"] = *result.targetsTotal;
             if (result.stars) body["stars"] = *result.stars;
             host->send("result", std::move(body));
@@ -1080,6 +1094,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     out << message->at("drill").dump();
                     if (!out) return refuse("cannot write the drill file");
                     out.close();
+                    // The lobby list skips files it cannot read without saying why; check this
+                    // one first so the host gets the real reason.
+                    try {
+                        (void)av::sim::load_drill(folder / file);
+                    } catch (const std::exception& bad) {
+                        std::error_code ignored;
+                        std::filesystem::remove(folder / file, ignored);
+                        return refuse(std::string("drill not readable: ") + bad.what());
+                    }
                     menus->refresh_creator_drills();
                 } else {
                     file = message->at("file").get<std::string>();
@@ -1094,10 +1117,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 } else {
                     host_settings_report = {};
                 }
+                host_rank_id.reset();
                 if (message->contains("rank")) {
-                    const auto rank = host_rank(message->at("rank"));
-                    if (!rank) return refuse("rank must be iron..radiant or 0..8");
-                    player.rank = *rank;
+                    const auto& value = message->at("rank");
+                    if (value.is_string() && value.get<std::string>() == "off") {
+                        host_rank_id = "off";
+                    } else {
+                        const auto rank = host_rank(value);
+                        if (!rank) return refuse("rank must be off, iron..radiant or 0..8");
+                        player.rank = *rank;
+                        host_rank_id = std::string(rank_ids.at(static_cast<std::size_t>(*rank)));
+                    }
                 }
                 menus->use_host_settings(std::move(player), std::move(prefs));
             } catch (const std::exception& error) {
@@ -1668,9 +1698,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             launch.start_weapon,
                             launch.secondary_weapon,
                             launch.primary_weapon,
-                            launch.rank_id.empty() ? std::nullopt : std::optional(launch.rank_id),
+                            host ? host_rank_id
+                                 : launch.rank_id.empty() ? std::nullopt : std::optional(launch.rank_id),
                             launch.tweaks,
                             launch.aim_rush,
+                            host && !host_rank_id,
                         };
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,

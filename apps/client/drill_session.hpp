@@ -231,6 +231,8 @@ struct DrillLaunchOptions {
     std::optional<std::string> rank_id;
     std::optional<av::sim::DrillTweaks> tweaks;
     std::optional<av::sim::AimRushPick> aim_rush;
+    // Play the scene's own enemy rank (host rounds: the host already applied it).
+    bool scene_rank = false;
 };
 
 class DrillSession {

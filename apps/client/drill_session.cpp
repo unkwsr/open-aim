@@ -515,8 +515,9 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       agent_(std::move(agent)),
       round_(drill_, rules_ / "upstream-drills.json", bodies_, movement_, weapons_,
              collision_, projectiles_,
-             {.rank = (launch.rank_id && !launch.rank_id->empty())
-                          ? *launch.rank_id : std::string(rank_ids.at(rank)),
+             {.rank = launch.scene_rank ? std::nullopt
+                      : std::optional<std::string>((launch.rank_id && !launch.rank_id->empty())
+                          ? *launch.rank_id : std::string(rank_ids.at(rank))),
               .botGround = &ground_,
               .agent = av::sim::agent_from_string(agent_)}),
       loadout_(weapons_, DrillLoadoutRules::load(rules_ / "player-loadout.json"),
