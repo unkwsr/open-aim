@@ -71,7 +71,7 @@ try {
     if (-not (Test-Path $vgm)) { throw "Missing vgmstream: $vgm" }
 
     $outDir = Join-Path $Assets 'media/announcer'
-    $workRoot = Join-Path $root ('build/tmp/announcer-' + [guid]::NewGuid().ToString('N'))
+    $workRoot = Join-Path $Assets ('_work/announcer-' + [guid]::NewGuid().ToString('N'))
     [void](New-Item -ItemType Directory -Path $outDir -Force)
     $staged = [System.Collections.Generic.List[object]]::new()
     foreach ($entry in $mapped) {
@@ -91,7 +91,9 @@ try {
             throw "No $Language media found for $($entry.Value.line). Check the language and the installed paks."
         }
         $wav = Join-Path $outDir ($entry.Name + '.wav')
-        $command = '"' + $vgm + '" -o "' + $wav + '" "' + $wem.FullName + '" >nul 2>nul'
+        $shortWem = Join-Path $workRoot ($entry.Name + '.wem')
+        Copy-Item -LiteralPath $wem.FullName -Destination $shortWem
+        $command = '"' + $vgm + '" -o "' + $wav + '" "' + $shortWem + '" >nul 2>nul'
         & cmd.exe /d /c $command
         if ($LASTEXITCODE -ne 0) { throw "WEM conversion failed: $($wem.FullName)" }
         $staged.Add([pscustomobject]@{
