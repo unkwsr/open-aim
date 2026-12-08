@@ -115,6 +115,10 @@ function devAssets(add, stage) {
         }
     }
     required.push('aim-viewmodel/kuronami-vandal-standard.bin', 'aim-viewmodel/kuronami-vandal-purple.bin');
+    const jade = registry.skins.find(skin => skin.family === 'champions-2024-jade-sword');
+    for (const ext of ['bin', 'json', 'equip.bin', 'equip.json', 'motions.bin', 'motions.json', 'vfx.bin', 'vfx.json']) {
+        required.push(`aim-viewmodel/${jade.family}.${ext}`);
+    }
     const readData = path => JSON.parse(readFileSync(join(repo, 'data', path), 'utf8'));
     const kayoArms = readData('render/viewmodel-graphs.json').kayo_arms + '.pack';
     const kayoPack = `viewmodels/${kayoArms}`;
@@ -133,7 +137,7 @@ function devAssets(add, stage) {
     };
     const files = Object.entries({
         'agent-effects': /./,
-        'aim-viewmodel': /^(prelude-chaos-vandal|kuronami-vandal)[.-].*\.(bin|json|png)$/,
+        'aim-viewmodel': /^(prelude-chaos-vandal|kuronami-vandal|champions-2024-jade-sword)[.-].*\.(bin|json|png)$/,
         'aim-skin3p': /^prelude-chaos-vandal-.*\.(bin|json|png)$/,
         'aim-ui/collection': /^vandal--prelude-chaos-vandal-.*\.png$/,
         'media/prelude-chaos-vandal': /\.(wav|ogg|mp3|json)$/,
