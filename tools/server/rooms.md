@@ -162,7 +162,9 @@ Set `AIMVAL_MAP` on the bot only when testing a map other than Ascent.
 
 Rooms on the same map share the collision tree. With `maxLoadedMaps` at the
 default of 6, another map evicts an idle cached map once space is needed. Increase the limit
-only after measuring the peak on the target host with multiple maps. The
+only after measuring the peak on the target host with multiple maps. One Ascent
+room peaks near 560 MB, so the live Pelican server (588 MB limit) sets
+`"maxLoadedMaps": 1`; with the default it was OOM-killed on the second map. The
 loader serializes new map loads on a background thread. Allow for first-use
 latency when configuring a reverse proxy for room creation.
 
