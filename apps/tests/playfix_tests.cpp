@@ -1513,3 +1513,38 @@ TEST_CASE("S38 DrillSession nextBotXray follows planner next bot and stays off b
         CHECK_FALSE(hard_session.next_bot_xray_id(after_kill.hud.bot_order).has_value());
     }
 }
+
+// preaim-native-v1: crosshair height vs a wall 10 m ahead (port of OkAdunfX.js Vc/Zf).
+#include "drill_preaim.hpp"
+
+TEST_CASE("Pre-aim crosshair height: wall ahead is ok level, high up, low down")
+{
+    using glm::vec3;
+    const std::vector<Triangle> floor{{vec3{-50, 0, -50}, vec3{50, 0, -50}, vec3{50, 0, 50}},
+                                      {vec3{-50, 0, -50}, vec3{50, 0, 50}, vec3{-50, 0, 50}}};
+    const std::vector<Triangle> wall{{vec3{-50, 0, -10}, vec3{50, 0, -10}, vec3{50, 10, -10}},
+                                     {vec3{-50, 0, -10}, vec3{50, 10, -10}, vec3{-50, 10, -10}}};
+    std::vector<Triangle> all = floor;
+    all.insert(all.end(), wall.begin(), wall.end());
+    std::vector<ProjectileTriangle> shots;
+    for (const auto& t : all) shots.push_back({t, ShotSurface::concrete});
+    const CollisionWorld pawn(all);
+    const ProjectileWorld sight(shots);
+    preaim::Tracker tracker;
+    tracker.pawn = &pawn;
+    tracker.sight = &sight;
+    tracker.standHead = 1.6;
+    tracker.standHeadKnown = true;
+    const Vec3 eye{0, 1.6, 0};
+    const auto at = [&](double pitchDeg) {
+        return tracker.crosshair_height(eye, preaim::direction(0, pitchDeg / preaim::kDeg), 0);
+    };
+    const auto level = at(0);
+    CHECK(level.surface == preaim::Height::wall);
+    CHECK(!level.tooClose);
+    CHECK(!level.guessed);
+    CHECK(level.delta == doctest::Approx(0).epsilon(0.01));
+    CHECK(at(5).delta == doctest::Approx(std::tan(5 / preaim::kDeg) * 10).epsilon(0.02));
+    CHECK(at(-5).delta == doctest::Approx(-std::tan(5 / preaim::kDeg) * 10).epsilon(0.02));
+    CHECK(at(50).surface == preaim::Height::sky); // over the 10 m wall
+}

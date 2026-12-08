@@ -43,8 +43,33 @@
 #include <stdexcept>
 #include <thread>
 
+#include <shobjidl.h>
+
 namespace aimval {
 namespace {
+
+// handback-focus-v3: tell Explorer again that the host window is fullscreen, so the taskbar
+// goes back behind it. Chromium marks it once when it enters fullscreen; after our window hid,
+// the taskbar stayed raised. Only while the host covers its whole monitor (F11 windowed mode
+// is left alone; Chromium clears the mark itself when it leaves fullscreen).
+void mark_host_fullscreen(HWND host)
+{
+    RECT window{};
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!host || !IsWindow(host) || !GetWindowRect(host, &window)
+        || !GetMonitorInfoW(MonitorFromWindow(host, MONITOR_DEFAULTTONEAREST), &monitor)
+        || !EqualRect(&window, &monitor.rcMonitor)) {
+        return;
+    }
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ITaskbarList2* taskbar = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&taskbar)))) {
+        if (SUCCEEDED(taskbar->HrInit())) taskbar->MarkFullscreenWindow(host, TRUE);
+        taskbar->Release();
+    }
+    if (SUCCEEDED(init)) CoUninitialize();
+}
 
 using av::FrameStep;
 using av::LatencyMarker;
@@ -398,6 +423,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<HostLink> host;
     enum class HostPhase { idle, loading, ready, playing, paused };
     HostPhase host_phase = HostPhase::idle;
+    // handback-paint-v1: after a result the window keeps its last game frame (nothing new is drawn)
+    // until the host says its results screen has painted, or 1.5 s pass.
+    bool handback_pending = false;
+    std::uint64_t handback_since = 0;
     // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
     // the round plays the scene as sent unless `load` names a rank (off, iron..radiant).
     std::optional<std::string> host_rank_id;
@@ -446,8 +475,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // give_focus: hand the foreground to the host (Escape, round end). Not after a focus loss:
     // the player went somewhere else on purpose.
     const auto host_hide = [&](bool give_focus = true) {
-        ShowWindow(window.handle(), SW_HIDE);
+        // handback-focus-v1: a hidden window must not keep the mouse (capture or clip), or the
+        // host page gets no clicks after the round.
+        if (GetCapture() == window.handle()) ReleaseCapture();
+        ClipCursor(nullptr);
+        // handback-focus-v2: hand the foreground to the host while this window still owns it, then
+        // hide. Hiding first let Windows activate the taskbar in between, and it stayed on top.
         if (give_focus && host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
+        ShowWindow(window.handle(), SW_HIDE);
+        if (give_focus) mark_host_fullscreen(host_owner);
     };
     av::RoundPriority priority;
     av::ViewAngles view;
@@ -962,6 +998,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (rec.killerId) {
                     body["killer"] = {{"id", *rec.killerId}, {"template", rec.killerTemplate}};
                 }
+                // preaim-native-v1: web mv().result() (engine/sim/src/drill_preaim.hpp).
+                if (!rec.preaim.is_null()) body["preaim"] = rec.preaim;
                 const auto& player = drill->round().player();
                 auto remaining = nlohmann::json::array();
                 for (const auto& bot : drill->round().bots()) {
@@ -996,7 +1034,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             menus->set_screen(Screen::drills);
             host_phase = HostPhase::idle;
-            host_hide();
+            handback_pending = true;
+            handback_since = av::monotonic_ns();
             return;
         }
         const auto fallback_summary = [&] {
@@ -1150,9 +1189,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
             host->send("paused", std::move(paused));
             host_pause_detail = nlohmann::json::object();
         }
+        if (handback_pending && av::monotonic_ns() - handback_since > 1'500'000'000) {
+            handback_pending = false;
+            host_hide();
+        }
         auto message = host->poll();
         if (!message) return MenuAction::none;
         const auto type = message->at("type").get<std::string>();
+        if (handback_pending) { // "handback", or any other message first: hide now.
+            handback_pending = false;
+            host_hide();
+        }
+        if (type == "handback") return MenuAction::none;
         const auto refuse = [&](std::string text) {
             host->send("error", {{"msg", std::move(text)}, {"for", type}});
             return MenuAction::none;
@@ -1357,6 +1405,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (host) {
                 action = host_step();
                 if (host_shutdown) break;
+                if (handback_pending) { // Keep the last presented game frame on screen.
+                    Sleep(4);
+                    continue;
+                }
             } else
             // The map preload worker owns the D3D immediate context while connecting. Keep pumping
             // messages but leave the connecting screen on screen until the worker returns.

@@ -1066,6 +1066,7 @@ struct DrillRound::State {
     {
         if (!recorder.head) {
             recorder.trackingDrill = tracking;
+            recorder.pawn = &collision; recorder.sight = &projectiles; recorder.player = &player; recorder.gun = &gun; recorder.enemyShots = &enemyShots;
             recorder.head = [this](const DrillBot& bot) {
                 record::Head head{bot.position + bot.offset + Vec3{0, 1.6 * bot.scale, 0}, 0.12 * bot.scale};
                 if (!bot.body) return head;

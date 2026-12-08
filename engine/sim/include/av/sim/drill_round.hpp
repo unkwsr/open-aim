@@ -248,6 +248,7 @@ struct DrillRecord {
     std::int64_t firstTick = -1, lastTick = -1;
     std::vector<std::uint32_t> sampleTick, enemyStart, shots;
     std::vector<float> player, enemies; // player: x, z, yaw; enemies: id, x, z
+    nlohmann::json preaim; // preaim-native-v1: OkAdunfX.js mv() result, null when not tracked
 };
 
 struct DrillInput {

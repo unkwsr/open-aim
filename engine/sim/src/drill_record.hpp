@@ -12,6 +12,8 @@
 
 #include <av/sim/drill_round.hpp>
 
+#include "drill_preaim.hpp"
+
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -117,6 +119,12 @@ public:
     std::function<Head(const DrillBot&)> head;
     std::function<bool(Vec3, Vec3)> sightClear;
     bool trackingDrill = false;
+    // preaim-native-v1: set once by DrillRound (record_tick); the pre-aim tracker runs when all are set.
+    const CollisionWorld* pawn = nullptr;
+    const ProjectileWorld* sight = nullptr;
+    const PlayerState* player = nullptr;
+    const WeaponState* gun = nullptr;
+    const std::vector<DrillEnemyShot>* enemyShots = nullptr;
 
     DrillRecord out;
 
@@ -125,6 +133,7 @@ public:
         sample_replay(t);
         smoothness(t);
         if (trackingDrill) return; // cp() skips tracking drills.
+        observe_preaim(t);
         heads_.clear();
         mouse_speed(t);
         if (t.shot) on_shot(t);
@@ -153,6 +162,7 @@ public:
             sample(t);
         }
         out.lastTick = t.tick;
+        if (preaimOn_) out.preaim = preaim_.result();
         for (auto& [id, live] : lives_) done_.push_back(live.record);
         lives_.clear();
         out.lives.clear();
@@ -177,6 +187,42 @@ private:
     std::optional<ViewAngles> turnFrom_;
     double lastTurn_ = 0;
     int countdown_ = 0;
+
+    preaim::Tracker preaim_;
+    bool preaimOn_ = false, wasDead_ = false;
+
+    // preaim-native-v1: one pre-aim tracker tick (drill_preaim.hpp).
+    void observe_preaim(const Tick& t)
+    {
+        if (!pawn || !sight || !player || !gun || !enemyShots || !head) return;
+        if (!preaimOn_) {
+            preaimOn_ = true;
+            preaim_.pawn = pawn;
+            preaim_.sight = sight;
+            preaim_.head = [this](const DrillBot& bot) {
+                const auto h = head(bot);
+                return preaim::Head{h.center, h.radius};
+            };
+        }
+        preaim::Tick p;
+        p.tick = t.tick;
+        p.eye = t.eye;
+        p.feet = t.feet;
+        p.view = {t.view.yaw + gun->cameraRecoil.yaw, t.view.pitch + gun->cameraRecoil.pitch};
+        p.grounded = player->grounded;
+        p.dead = t.dead;
+        p.blind = t.blind;
+        p.died = t.dead && !wasDead_;
+        wasDead_ = t.dead;
+        if (p.died) {
+            for (const auto& s : *enemyShots) {
+                if (s.damage > 0 && s.healthAfter <= 0) p.killer = s.id;
+            }
+        }
+        if (t.shot) p.hitActor = t.hitActor;
+        p.bots = t.bots;
+        preaim_.observe(p);
+    }
 
     const Head& head_of(const DrillBot& bot)
     {
