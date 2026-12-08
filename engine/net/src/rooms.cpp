@@ -509,8 +509,10 @@ void Rooms::receive(UdpEndpoint from, std::string_view packet, Tick now,
             peer->snapshotAck = header.ack;
         }
         if (newest && ack && ack->duel && batch->control != DuelControl::none) {
+            const std::string_view arg = batch->control == DuelControl::buyWeapon
+                ? std::string_view(batch->weapon) : std::string_view(batch->map);
             room->simulation->duel_control(static_cast<std::size_t>(peer - room->players.data()),
-                                           batch->control, *ack->duel, now, batch->map);
+                                           batch->control, *ack->duel, now, arg);
             for (const auto& flag : room->simulation->take_flags()) {
                 if (!state.flags || !state.flags(room->id, room->map, flag))
                     room->simulation->fail_flag(flag);

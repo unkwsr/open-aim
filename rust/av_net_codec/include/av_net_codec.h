@@ -163,6 +163,7 @@ typedef struct AvMoveBatch {
     bool has_skins;
     AvStr48 skins[3];
     AvStr32 map;
+    AvStr24 weapon;
 } AvMoveBatch;
 
 typedef struct AvWeaponSnapshot {
@@ -241,6 +242,8 @@ typedef struct AvDuelState {
     AvStr32 loading_map;
     AvStr24 weapon;
     uint8_t flag_failures;
+    bool any_loadout;
+    AvStr24 other_weapon;
 } AvDuelState;
 
 typedef struct AvSnapshot {

@@ -380,7 +380,9 @@ OnlineSession::OnlineSession(RoomConnection connection, const std::filesystem::p
           return predict(state, input);
       })
 {
-    loadout_.reset(connection_.weapon.starts_with("random-") ? "vandal" : connection_.weapon);
+    loadout_.reset(connection_.weapon == "any" || connection_.weapon.starts_with("random-")
+                       ? "vandal" : connection_.weapon);
+    remote_primary_weapon_ = std::string(loadout_.start_weapon());
     for (const unsigned char byte : connection_.token.room) session_ += std::format("{:02x}", byte);
     gun_ = previous_gun_ = loadout_.gun();
     client_.set_weapon_reconcile([this](const auto& snapshot, const auto& player) {
@@ -597,6 +599,11 @@ std::string_view OnlineSession::slot_weapon(int slot) const
     return definition ? std::string_view(definition->id) : std::string_view{};
 }
 
+std::string_view OnlineSession::remote_slot_weapon(int slot) const
+{
+    return slot == 0 ? std::string_view(remote_primary_weapon_) : slot_weapon(slot);
+}
+
 std::string OnlineSession::skin_key(int slot) const
 {
     return slot == 2 ? loadout_rules_.meleeSkin : std::string(slot_weapon(slot));
@@ -615,8 +622,17 @@ void OnlineSession::reconcile_weapon(const av::net::Snapshot& snapshot,
         weapon_generation_ = snapshot.generation;
         weapon_history_ = {};
         if (snapshot.duel && !snapshot.duel->weapon.empty()) loadout_.reset(snapshot.duel->weapon);
+    } else if (snapshot.duel && !snapshot.duel->weapon.empty() &&
+               snapshot.duel->weapon != loadout_.start_weapon()) {
+        weapon_history_ = {};
+        loadout_.reset(snapshot.duel->weapon);
     } else if (entry && entry->tick == snapshot.tick) {
         loadout_ = entry->loadout;
+    }
+    if (snapshot.duel && !snapshot.duel->otherWeapon.empty()) {
+        remote_primary_weapon_ = snapshot.duel->otherWeapon;
+    } else {
+        remote_primary_weapon_ = std::string(loadout_.start_weapon());
     }
     loadout_.restore(state.weapon);
     const auto& previous = client_.predicted().weapon;
@@ -1068,7 +1084,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
                 auto& heard = enemy_audio_ids_[shot->shot % enemy_audio_ids_.size()];
                 if (heard != shot->shot) {
                     heard = shot->shot;
-                    enemy_fire(slot_weapon(int(shot->slot) - 1), shot->origin, shot->direction);
+                    enemy_fire(remote_slot_weapon(int(shot->slot) - 1), shot->origin, shot->direction);
                 }
             }
         } else if (const auto* foley = std::get_if<FoleyEvent>(&event.payload);
@@ -1076,7 +1092,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
             constexpr std::array cues{Cue::jump, Cue::land, Cue::reload, Cue::equip, Cue::step};
             const auto cue = cues[static_cast<unsigned>(foley->cue)];
             const auto slot = snapshot.players[foley->seat].weapon.slot;
-            positioned(cue, slot ? slot_weapon(int(slot) - 1) : start_weapon(), foley->position);
+            positioned(cue, slot ? remote_slot_weapon(int(slot) - 1) : remote_start_weapon(), foley->position);
         } else if (const auto* hit = std::get_if<HitEvent>(&event.payload);
                    hit && hit->damage && event.generation == snapshot.generation &&
                    event.tick > combat_life_ended_) {
@@ -1291,7 +1307,7 @@ SessionPresentation OnlineSession::presentation(
                 row.damage_taken = snapshot.duel->result.damage[1 - seat] / 100.0;
             }
             row.weapon_id = death_kill_ ? death_kill_->weapon :
-                std::string(enemy.weapon.slot ? slot_weapon(enemy.weapon.slot - 1) : start_weapon());
+                std::string(enemy.weapon.slot ? remote_slot_weapon(enemy.weapon.slot - 1) : remote_start_weapon());
             const auto environmental = death_kill_ && row.weapon_id.empty();
             row.is_killer = !environmental && enemy.id != 0;
             row.weapon_name = combat_display_name(row.weapon_id);

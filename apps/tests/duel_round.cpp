@@ -247,6 +247,80 @@ TEST_CASE("D7 Duel random tier draws one shared weapon, armor and slot layout")
     verify("random-end", 1, 50);
 }
 
+TEST_CASE("P5 Any loadout starts with Vandal, accepts buyWeapon in freeze, rejects in fight/fixed/unknown, and persists")
+{
+    using net::DuelControl;
+    Scenes f;
+    REQUIRE(f.publish(1, {Scenes::scene("any1"), Scenes::scene("any2")}));
+    f.start({}, {}, 0, "any");
+    f.at(1);
+    REQUIRE(f.state().phase == net::DuelPhase::freeze);
+
+    auto snapshot_for = [&](std::size_t seat) {
+        net::Snapshot view{f.tick, f.players};
+        f.room->personalize(view, seat);
+        return view;
+    };
+
+    auto v0 = snapshot_for(0);
+    REQUIRE(v0.duel);
+    CHECK(v0.duel->anyLoadout);
+    CHECK(v0.duel->weapon == "vandal");
+    CHECK(v0.duel->otherWeapon == "vandal");
+    CHECK(v0.players[0].weapon.magazine == f.rules->weapons.weapon("vandal").magazineSize);
+
+    // Valid pick in freeze for seat 0 and seat 1
+    f.command(0, DuelControl::buyWeapon, 2, "operator");
+    f.command(1, DuelControl::buyWeapon, 2, "spectre");
+    // Unknown id is rejected
+    f.command(1, DuelControl::buyWeapon, 2, "nonexistent_gun");
+    f.at(3);
+
+    v0 = snapshot_for(0);
+    CHECK(v0.duel->weapon == "operator");
+    CHECK(v0.duel->otherWeapon == "spectre");
+    CHECK(v0.players[0].weapon.magazine == f.rules->weapons.weapon("operator").magazineSize);
+    CHECK(v0.players[0].weapon.armor == 50 * 100);
+    CHECK(v0.players[1].weapon.magazine == f.rules->weapons.weapon("spectre").magazineSize);
+    CHECK(v0.players[1].weapon.armor == 25 * 100);
+
+    // Advance to fight; buyWeapon must be rejected in fight
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == net::DuelPhase::fight);
+    f.command(0, DuelControl::buyWeapon, f.tick + 1, "phantom");
+    f.at(f.tick + 1);
+    v0 = snapshot_for(0);
+    CHECK(v0.duel->weapon == "operator");
+
+    // Advance to next round; picks persist
+    f.command(0, DuelControl::skip, f.tick + 1);
+    f.command(1, DuelControl::skip, f.tick + 1);
+    f.at(f.tick + 2);
+    REQUIRE(f.state().phase == net::DuelPhase::result);
+    f.at(f.state().deadline);
+    REQUIRE(f.state().phase == net::DuelPhase::freeze);
+    CHECK(f.state().round == 2);
+    v0 = snapshot_for(0);
+    CHECK(v0.duel->weapon == "operator");
+    CHECK(v0.duel->otherWeapon == "spectre");
+    CHECK(v0.players[0].weapon.magazine == f.rules->weapons.weapon("operator").magazineSize);
+    CHECK(v0.players[1].weapon.magazine == f.rules->weapons.weapon("spectre").magazineSize);
+
+    // Fixed room rejects buyWeapon even in freeze
+    Scenes fixed;
+    REQUIRE(fixed.publish(1, {Scenes::scene("fixed")}));
+    fixed.start({}, {}, 0, "vandal");
+    fixed.at(1);
+    REQUIRE(fixed.state().phase == net::DuelPhase::freeze);
+    fixed.command(0, DuelControl::buyWeapon, 2, "phantom");
+    fixed.at(3);
+    net::Snapshot fv{fixed.tick, fixed.players};
+    fixed.room->personalize(fv, 0);
+    REQUIRE(fv.duel);
+    CHECK_FALSE(fv.duel->anyLoadout);
+    CHECK(fv.duel->weapon == "vandal");
+}
+
 TEST_CASE("D7 Duel zoom works during freeze and Classic alternate traces three pellets")
 {
     Scenes scope;

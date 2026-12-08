@@ -97,9 +97,28 @@ in `build/validation/md-install-full.json`. Both modes use a per-run folder unde
 Create `/var/www/aimval` writable by the deploy user and readable by nginx.
 The deploy user needs Node on the SSH path. Split the provided nginx snippet
 at its context comments, placing the map at HTTP scope and the location in the
-existing bambooz.dev HTTPS server. Create `/etc/nginx/aimval-access-keys.conf`
-outside Git, root-owned, readable by the nginx master. Add one
-`"<random-hex-access-key>" 1;` line per key. Run `nginx -t` and reload nginx.
+existing bambooz.dev HTTPS server.
+
+### Dev access code gate
+
+The Dev channel manifest (`/aimval/dev/manifest.json`) requires the
+`X-AimVal-Access` header matching the active code in
+`/etc/nginx/aimval-dev-access.conf`. Live manifests, `channels.json`, blobs,
+and `AimValSetup.exe` remain open without an access header.
+
+Rollout order:
+1. Ship the launcher with `X-AimVal-Access` support first and let existing Dev
+   installations self-update, then enable the gate so old launchers are not cut
+   off from their own self-update.
+2. On the VPS, create `/etc/nginx/aimval-dev-access.conf` and `/opt/aimval`
+   writable by the deploy user (and readable by nginx), and allow the deploy
+   user passwordless `nginx -t` and `systemctl reload nginx`.
+3. Run `node tools/release/dev-access.mjs rotate` to generate an 8-character
+   code, write `/etc/nginx/aimval-dev-access.conf` and
+   `/opt/aimval/dev-access.json`, and reload nginx to enable the gate.
+
+Use `node tools/release/dev-access.mjs show` to print the current code or
+`rotate` to issue a new code. Never commit a live code to Git.
 
 Set a Cloudflare Cache Rule to bypass cache for paths starting with
 `/aimval/` and purge any cached AimVal URLs before enabling access. Even

@@ -115,6 +115,13 @@ pub fn random_map_id() -> Option<String> {
 
 pub fn weapon_info(value: &str) -> Option<WeaponInfo> {
     let key = value.trim().to_lowercase();
+    if key == "any" {
+        return Some(WeaponInfo {
+            id: key,
+            random: false,
+            tier: None,
+        });
+    }
     if let Some(tier) = key.strip_prefix("random-") {
         if CATALOG.weapon_tiers.contains_key(tier) {
             return Some(WeaponInfo {

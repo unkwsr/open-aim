@@ -110,7 +110,8 @@ DownloadSession::~DownloadSession() = default;
 void DownloadSession::download(std::wstring_view url, std::wstring_view access_key,
                                const std::filesystem::path& partial,
                                const std::function<void(std::uint64_t, std::uint64_t)>& progress,
-                               const std::atomic<bool>* cancel, const UpdatePause& pause) {
+                               const std::atomic<bool>* cancel, const UpdatePause& pause,
+                               std::wstring_view dev_access) {
     const BackgroundThread background;
     const auto check_cancel = [&] {
         if (cancel && cancel->load(std::memory_order_relaxed)) {
@@ -129,6 +130,10 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
     if (access_key.find_first_of(L"\r\n") != access_key.npos ||
         access_key.find(L'\0') != access_key.npos) {
         throw std::runtime_error("Invalid access key");
+    }
+    if (dev_access.find_first_of(L"\r\n") != dev_access.npos ||
+        dev_access.find(L'\0') != dev_access.npos) {
+        throw std::runtime_error("Invalid dev access code");
     }
 
     std::wstring resource(parts.lpszUrlPath, parts.dwUrlPathLength);
@@ -153,6 +158,7 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
 
         std::wstring headers = L"Accept-Encoding: identity\r\n";
         if (!access_key.empty()) headers += L"X-AimVal-Key: " + std::wstring(access_key) + L"\r\n";
+        if (!dev_access.empty()) headers += L"X-AimVal-Access: " + std::wstring(dev_access) + L"\r\n";
         if (offset) headers += L"Range: bytes=" + std::to_wstring(offset) + L"-\r\n";
 
         if (!WinHttpSendRequest(request.value, headers.c_str(), static_cast<DWORD>(headers.size()),
@@ -204,7 +210,8 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
             }
             continue;
         } else if (status == 401 || status == 403) {
-            throw std::runtime_error("Access denied. Enter a valid access key in AimVal Setup.");
+            throw HttpAccessDenied(static_cast<int>(status),
+                "Access denied. Enter a valid access key in AimVal Setup.");
         } else {
             throw std::runtime_error("Download HTTP status " + std::to_string(status));
         }
@@ -242,10 +249,12 @@ void DownloadSession::download(std::wstring_view url, std::wstring_view access_k
 
 void download(std::wstring_view url, std::wstring_view access_key,
               const std::filesystem::path& partial,
-              const std::function<void(std::uint64_t)>& progress) {
+              const std::function<void(std::uint64_t)>& progress,
+              std::wstring_view dev_access) {
     DownloadSession session;
     session.download(url, access_key, partial,
                      progress ? [&, progress](std::uint64_t total, std::uint64_t) { progress(total); }
-                              : std::function<void(std::uint64_t, std::uint64_t)>{});
+                              : std::function<void(std::uint64_t, std::uint64_t)>{},
+                     nullptr, {}, dev_access);
 }
 }

@@ -23,7 +23,7 @@ namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
                     playing, loading, connecting, online, online_hud, duel_setups, duel_lobby,
-                    servers, combat_report, match_overlay, duel_summary };
+                    servers, combat_report, match_overlay, buy_menu, duel_summary };
 enum class MenuAction { none, start, resume, finish, leave, quit, connect };
 enum class MatchOverlayAction {
     none, resume, settings, leave, pause, unpause, change_map, back_to_lobby, end_session,
@@ -37,7 +37,9 @@ struct MatchOverlayRequest {
 
 struct MatchOverlayControls {
     bool host{}, paused{}, duel{};
+    bool map_picker{}, allow_random_map{};
     std::string map, status;
+    std::vector<std::string> available_maps;
     bool operator==(const MatchOverlayControls&) const = default;
 };
 
@@ -101,6 +103,16 @@ public:
     void open_match_settings();
     void return_from_settings();
     void draw_match_overlay(const av::D3D11Renderer&, double fov, bool reflex_available);
+    void open_buy_menu();
+    void close_buy_menu();
+    [[nodiscard]] bool buy_menu_open() const { return buy_menu_open_.load(); }
+    [[nodiscard]] bool buy_menu_visible() const { return buy_menu_open_.load(); }
+    void set_buy_weapon(std::string weapon);
+    [[nodiscard]] std::string buy_weapon() const;
+    void request_buy_weapon(std::string weapon);
+    [[nodiscard]] std::string poll_buy_weapon();
+    void draw_buy_menu(const av::D3D11Renderer&, double fov, bool reflex_available);
+    [[nodiscard]] std::vector<std::pair<std::string, std::vector<std::string>>> duel_buy_groups() const;
     void set_language(std::string_view code);
     void results(DrillResult value);
     void select_drill(std::string_view file);
@@ -219,6 +231,10 @@ private:
     MatchOverlayControls match_controls_;
     std::string match_map_selection_{"random"};
     std::vector<OverlayMessage> match_messages_;
+    std::atomic_bool buy_menu_open_{};
+    mutable std::mutex buy_mutex_;
+    std::string buy_weapon_request_;
+    std::string current_buy_weapon_{"vandal"};
     std::optional<av::sim::DuelSessionSummary> duel_summary_;
     std::unique_ptr<PlayerScreens> player_screens_;
     bool use_rml_{};

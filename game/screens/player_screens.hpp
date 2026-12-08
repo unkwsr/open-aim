@@ -57,6 +57,7 @@ private:
     void update_duel_setups();
     void update_combat_report();
     void update_duel_summary();
+    void update_buy_menu();
     void apply_translations();
 
     bool handle_settings_action(const std::string& action, Rml::Element* element);
@@ -152,6 +153,7 @@ private:
     std::string duel_map_id_;
     std::size_t duel_selected_{};
     bool duel_defender_{};
+    std::string buy_menu_weapon_;
 };
 
 }

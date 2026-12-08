@@ -129,6 +129,8 @@ pub struct DuelState {
     pub loading_map: Vec<u8>,
     pub weapon: Vec<u8>,
     pub flag_failures: u8,
+    pub any_loadout: bool,
+    pub other_weapon: Vec<u8>,
 }
 
 impl Default for DuelState {
@@ -155,6 +157,8 @@ impl Default for DuelState {
             loading_map: Vec::new(),
             weapon: Vec::new(),
             flag_failures: 0,
+            any_loadout: false,
+            other_weapon: Vec::new(),
         }
     }
 }
@@ -492,6 +496,8 @@ pub fn encode_snapshot(
         write_identity(&mut body, &d.map, MAX_DUEL_MAP_ID);
         write_identity(&mut body, &d.loading_map, MAX_DUEL_MAP_ID);
         write_identity(&mut body, &d.weapon, MAX_DUEL_WEAPON_ID);
+        body.put_u8(u8::from(d.any_loadout));
+        write_identity(&mut body, &d.other_weapon, MAX_DUEL_WEAPON_ID);
     }
 
     const PREFIX_SIZE: usize = 8 + 8 + 4;
@@ -619,6 +625,14 @@ where
         let map = read_identity(&mut rest, MAX_DUEL_MAP_ID)?;
         let loading_map = read_identity(&mut rest, MAX_DUEL_MAP_ID)?;
         let weapon = read_identity(&mut rest, MAX_DUEL_WEAPON_ID)?;
+        if rest.is_empty() {
+            return None;
+        }
+        let any_loadout = rest.get_u8();
+        if any_loadout > 1 {
+            return None;
+        }
+        let other_weapon = read_identity(&mut rest, MAX_DUEL_WEAPON_ID)?;
 
         Some(DuelState {
             phase,
@@ -654,6 +668,8 @@ where
             loading_map,
             weapon,
             flag_failures,
+            any_loadout: any_loadout != 0,
+            other_weapon,
         })
     } else {
         None

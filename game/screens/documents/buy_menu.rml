@@ -1,0 +1,56 @@
+<rml>
+<head>
+    <title>Buy</title>
+    <link type="text/rcss" href="/ui/theme.rcss"/>
+    <link type="text/rcss" href="player.rcss"/>
+    <style>
+        body {
+            width: 100%;
+            height: 100%;
+        }
+        #buy-panel {
+            width: 760px;
+            max-width: 92%;
+        }
+        .buy-groups {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .buy-group {
+            flex: 1 1 220px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .buy-group h2 {
+            margin: 0 0 2px;
+            font-size: 14px;
+        }
+        .buy-weapon {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            width: 100%;
+            height: 44px;
+            padding: 6px 10px;
+            text-align: left;
+        }
+        .buy-weapon-icon {
+            height: 24px;
+            width: auto;
+            max-width: 100px;
+        }
+    </style>
+</head>
+<body class="center es-scrim es-text es-head">
+    <div id="buy-panel" class="round-panel es-panel es-line es-red-top">
+        <div class="panel-head">
+            <h1 id="buy-title">Buy</h1>
+            <button id="buy-close" action="buy-close" class="es-control">Close</button>
+        </div>
+        <div id="buy-groups" class="buy-groups"></div>
+    </div>
+</body>
+</rml>
