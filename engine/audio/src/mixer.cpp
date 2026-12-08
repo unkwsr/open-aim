@@ -43,7 +43,9 @@ struct Mixer::State {
 
     float channel_gain(VoiceGroup group) const
     {
-        return group == VoiceGroup::announcer ? announcer : effects;
+        if (group == VoiceGroup::announcer) return announcer;
+        return effects * (group == VoiceGroup::local_player || group == VoiceGroup::action
+                              ? .501187f : 1.f);
     }
 
     ~State()

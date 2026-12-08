@@ -8,7 +8,7 @@
 
 namespace av::audio {
 
-enum class VoiceGroup { general, feedback, kill, action, ambience, remote_action, announcer,
+enum class VoiceGroup { general, local_player, feedback, kill, action, ambience, remote_action, announcer,
                         ability_loop, ability_slide, ability_air,
                         remote_ability_loop, remote_ability_slide, remote_ability_air,
                         cloud_flight, cloud_zone0, cloud_zone1, cloud_zone2 };
