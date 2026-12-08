@@ -884,3 +884,15 @@ TEST_CASE("S44 video restart flags match upstream restart notes")
     apply_graphics_preset(current, GraphicsPreset::compat);
     CHECK(video_restart_pending(fresh, current));
 }
+
+TEST_CASE("Map-specific drills do not offer other maps in the match overlay")
+{
+    const std::array<std::string_view, 3> maps{"ascent", "duality", "triad"};
+    const auto specific = local_available_maps(true, "ascent", maps);
+    CHECK(specific.empty());
+
+    const auto local_free = local_available_maps(false, "ascent", maps);
+    REQUIRE(local_free.size() == 2);
+    CHECK(local_free[0] == "duality");
+    CHECK(local_free[1] == "triad");
+}

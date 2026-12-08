@@ -103,6 +103,7 @@ const char* document_name(Screen screen)
     case Screen::duel_setups: return "ui/screens/duel_setups.rml";
     case Screen::combat_report: return "ui/screens/combat_report.rml";
     case Screen::match_overlay: return "ui/screens/match_overlay.rml";
+    case Screen::buy_menu: return "ui/screens/buy_menu.rml";
     case Screen::duel_summary: return "ui/screens/duel_summary.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
     }
@@ -391,6 +392,9 @@ void PlayerScreens::apply_translations()
         translate_id("btn-overlay-resume", "Resume");
         translate_id("btn-overlay-settings", "Settings");
         translate_id("btn-overlay-leave", "Leave");
+    } else if (screen_ == Screen::buy_menu) {
+        translate_id("buy-title", "Buy");
+        translate_id("buy-close", "Close");
     } else if (screen_ == Screen::settings) {
         translate_id("settings-title", "Settings");
         translate_id("nav-back", "Back");
@@ -411,7 +415,7 @@ void PlayerScreens::apply_translations()
 
 void PlayerScreens::update_online()
 {
-    std::string maps, ranks, weapons;
+    std::string maps, ranks, weapons = "<option value='any'>Any</option>";
     for (const auto& map : menus_.maps_) {
         if (av::net::map_assets(map)) {
             maps += std::format("<option value='{}'>{}</option>", markup(map),
@@ -496,7 +500,8 @@ void PlayerScreens::update_duel_lobby()
                 maps += option(id, menus_.map_name(std::string(id)), map == id);
             }
             const auto weapon = lobby.at("weapon").get<std::string>();
-            std::string weapons, counts;
+            std::string weapons = option("any", "Any", weapon == "any");
+            std::string counts;
             for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
                 for (const auto& id : list) weapons += option(id, title_case(id), weapon == id);
                 weapons += option("random-" + tier, "Random from " + tier, weapon == "random-" + tier);
@@ -621,6 +626,7 @@ void PlayerScreens::initialize_duel_panel()
     }
     maps.SetValue(menus_.settings_.duel_map);
     auto& weapons = select("panel-weapon");
+    weapons.Add("Any", "any");
     for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
         for (const auto& weapon : list) weapons.Add(markup(title_case(weapon)), weapon);
         weapons.Add(markup("Random from " + tier), "random-" + tier);
@@ -787,6 +793,10 @@ void PlayerScreens::update_content()
     }
     apply_translations();
     if (screen_ == Screen::match_overlay) {
+        return;
+    }
+    if (screen_ == Screen::buy_menu) {
+        update_buy_menu();
         return;
     }
     if (screen_ == Screen::drills) {
@@ -1075,21 +1085,46 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         const auto controls = menus_.match_controls();
         auto* scene = document_->GetElementById("overlay-scene");
         scene->SetProperty("display", controls.duel ? "flex" : "none");
+        auto* map_controls = document_->GetElementById("overlay-map-controls");
+        const bool show_map_picker = controls.host || controls.map_picker;
+        map_controls->SetProperty("display", show_map_picker ? "flex" : "none");
+        if (show_map_picker) {
+            auto* maps = static_cast<Rml::ElementFormControlSelect*>(
+                document_->GetElementById("overlay-map"));
+            auto* switch_btn = document_->GetElementById("btn-overlay-map");
+            const std::string key = std::string(controls.host ? "1:" : "0:") + controls.map +
+                ":" + std::to_string(controls.available_maps.size());
+            if (maps->GetAttribute<Rml::String>("current-map", "-") != key) {
+                maps->SetAttribute("current-map", key);
+                maps->RemoveAll();
+                if (controls.host) {
+                    maps->Add("Random", "random");
+                    for (const auto id : av::sim::upstream_map_ids()) {
+                        if (id != controls.map) {
+                            maps->Add(markup(menus_.map_name(std::string(id))), std::string(id));
+                        }
+                    }
+                    maps->SetValue("random");
+                    if (switch_btn) switch_btn->RemoveAttribute("disabled");
+                } else if (controls.available_maps.empty()) {
+                    const auto label = controls.map.empty()
+                        ? std::string("Arena") : menus_.map_name(controls.map);
+                    maps->Add(markup(label), controls.map);
+                    maps->SetValue(controls.map);
+                    if (switch_btn) switch_btn->SetAttribute("disabled", "");
+                } else {
+                    for (const auto& id : controls.available_maps) {
+                        maps->Add(markup(menus_.map_name(id)), id);
+                    }
+                    maps->SetValue(controls.available_maps.front());
+                    if (switch_btn) switch_btn->RemoveAttribute("disabled");
+                }
+            }
+        }
         auto* host = document_->GetElementById("overlay-host");
         host->SetProperty("display", controls.host ? "flex" : "none");
         if (controls.host) {
             set_text(document_, "overlay-pause", controls.paused ? "Resume match" : "Pause match");
-            auto* maps = static_cast<Rml::ElementFormControlSelect*>(document_->GetElementById("overlay-map"));
-            if (maps->GetAttribute<Rml::String>("current-map", "-") != controls.map) {
-                maps->SetAttribute("current-map", controls.map);
-                maps->RemoveAll();
-                maps->Add("Random", "random");
-                for (const auto id : av::sim::upstream_map_ids()) {
-                    if (id != controls.map) maps->Add(markup(menus_.map_name(std::string(id))),
-                                                       std::string(id));
-                }
-                maps->SetValue("random");
-            }
         }
         auto* status = document_->GetElementById("overlay-status");
         status->SetProperty("display", controls.status.empty() ? "none" : "block");
@@ -1458,6 +1493,8 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
         menus_.request_match_overlay(menus_.match_controls().paused
             ? MatchOverlayAction::unpause : MatchOverlayAction::pause);
     } else if (action == "overlay-map") {
+        auto* switch_btn = document_->GetElementById("btn-overlay-map");
+        if (switch_btn && switch_btn->HasAttribute("disabled")) return;
         auto* maps = static_cast<Rml::ElementFormControl*>(document_->GetElementById("overlay-map"));
         menus_.request_match_overlay(MatchOverlayAction::change_map, maps->GetValue());
     } else if (action == "overlay-lobby") {
@@ -1473,6 +1510,10 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
             value == "seen" ? MatchOverlayAction::flag_seen :
             value == "angle" ? MatchOverlayAction::flag_angle : MatchOverlayAction::flag_other;
         menus_.request_match_overlay(command);
+    } else if (action == "buy-weapon") {
+        menus_.request_buy_weapon(element->GetAttribute<Rml::String>("weapon", {}));
+    } else if (action == "buy-close") {
+        menus_.close_buy_menu();
     } else if (action == "resume") {
         action_ = MenuAction::resume;
     } else if (action == "finish") {
@@ -1504,10 +1545,34 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
 bool PlayerScreens::message(unsigned msg, std::uintptr_t wp, std::intptr_t lp)
 {
     if (msg == WM_KILLFOCUS) creator_fly_keys_ = 0;
-    if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay)) {
+    if (!document_ || (screen_ != menus_.screen_ && screen_ != Screen::match_overlay &&
+                        screen_ != Screen::buy_menu)) {
         return false;
     }
     return ui_.process_message(menus_.window_, msg, wp, lp);
+}
+
+void PlayerScreens::update_buy_menu()
+{
+    const auto active = menus_.buy_weapon();
+    if (buy_menu_weapon_ == active) return;
+    buy_menu_weapon_ = active;
+    std::string html;
+    for (const auto& [group, weapons] : menus_.duel_buy_groups()) {
+        html += std::format("<div class='buy-group'><h2 class='es-muted'>{}</h2>", markup(group));
+        for (const auto& id : weapons) {
+            const auto icon = std::format("/ui/hud/weapons/{}.png", id);
+            const auto icon_html = has_asset(icon)
+                ? std::format("<img class='buy-weapon-icon' src='{}'/>", markup(icon))
+                : std::string{};
+            html += std::format(
+                "<button action='buy-weapon' weapon='{}' class='buy-weapon es-control{}'>"
+                "<span>{}</span>{}</button>",
+                markup(id), id == active ? " es-red-wash" : "", markup(title_case(id)), icon_html);
+        }
+        html += "</div>";
+    }
+    set_text(document_, "buy-groups", html);
 }
 
 }

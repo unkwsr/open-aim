@@ -18,10 +18,22 @@ payload.fill(66, 65536);
 const version = '0.1.0';
 let requests = 0;
 let resumeBuildRequests = 0;
+const devAccessRequests = [];
 const repairFiles = new Map();
 const server = createServer((request, response) => {
     const access = request.headers['x-aimval-key'];
-    if (access !== 'fixture-access-key' && access !== 'fixture-resume-key') {
+    const devAccess = request.headers['x-aimval-access'];
+    if (access === 'fixture-access-key' && devAccess !== undefined) {
+        response.writeHead(400).end();
+        return;
+    }
+    if (access === 'fixture-dev-access-key') {
+        if (devAccess !== 'DEV12345') {
+            response.writeHead(403).end();
+            return;
+        }
+        devAccessRequests.push(request.url);
+    } else if (access !== 'fixture-access-key' && access !== 'fixture-resume-key') {
         response.writeHead(403).end();
         return;
     }
@@ -124,6 +136,9 @@ try {
     assert.equal(code, 0);
     assert.equal(requests, 4);
     assert.equal(resumeBuildRequests, 1);
+    assert.ok(devAccessRequests.includes('/channels.json'));
+    assert.ok(devAccessRequests.includes('/dev/manifest.json'));
+    assert.ok(devAccessRequests.includes(`/blobs/${hash}`));
 } finally {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     rmSync(root, { recursive: true });

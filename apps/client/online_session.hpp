@@ -72,6 +72,8 @@ public:
     [[nodiscard]] const std::string& weapon() const { return loadout_.weapon().id; }
     [[nodiscard]] std::string_view start_weapon() const { return loadout_.start_weapon(); }
     [[nodiscard]] std::string_view slot_weapon(int slot) const;
+    [[nodiscard]] std::string_view remote_start_weapon() const { return remote_primary_weapon_; }
+    [[nodiscard]] std::string_view remote_slot_weapon(int slot) const;
     void set_opponent_name(std::string name) { opponent_name_ = std::move(name); }
     struct ReplicatedAbilityState {
         av::sim::AbilityState state{};
@@ -133,6 +135,7 @@ public:
     void end_session() { client_.duel_control(av::net::DuelControl::endSession); }
     void skip_scene() { client_.duel_control(av::net::DuelControl::skip); }
     void flag_scene(av::net::DuelFlagReason reason);
+    void buy_weapon(std::string_view weapon) { client_.buy_weapon(weapon); }
 
 private:
     void reconcile_weapon(const av::net::Snapshot&, const av::net::PlayerState&);
@@ -154,6 +157,7 @@ private:
     av::net::PlayerLoadoutRules loadout_rules_;
     std::map<std::string, double, std::less<>> loadout_armor_;
     av::net::CombatLoadout loadout_;
+    std::string remote_primary_weapon_{"vandal"};
     struct WeaponPrediction {
         av::net::Tick tick;
         av::net::CombatLoadout loadout;

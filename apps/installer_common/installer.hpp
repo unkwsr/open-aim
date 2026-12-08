@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,12 @@ std::string sha256(const std::filesystem::path& path);
 std::string git_blob_sha1(const std::filesystem::path& path);
 void verify_file(const std::filesystem::path& path, const File& file, bool git_blob = false);
 
+struct HttpAccessDenied : std::runtime_error {
+    int status;
+    HttpAccessDenied(int code, const std::string& message)
+        : std::runtime_error(message), status(code) {}
+};
+
 // Reuses one WinHTTP session and per-host connections across sequential requests on a worker.
 using UpdatePause = std::function<bool()>;
 
@@ -52,7 +59,8 @@ public:
                   const std::filesystem::path& partial,
                   const std::function<void(std::uint64_t, std::uint64_t)>& progress = {},
                   const std::atomic<bool>* cancel = nullptr,
-                  const UpdatePause& pause = {});
+                  const UpdatePause& pause = {},
+                  std::wstring_view dev_access = {});
 
 private:
     struct Impl;
@@ -63,7 +71,8 @@ private:
 // Always verify the expected digest before moving the partial file into the install.
 void download(std::wstring_view url, std::wstring_view access_key,
               const std::filesystem::path& partial,
-              const std::function<void(std::uint64_t)>& progress = {});
+              const std::function<void(std::uint64_t)>& progress = {},
+              std::wstring_view dev_access = {});
 
 // Both paths must be siblings on the same volume.
 void replace_file(const std::filesystem::path& staged, const std::filesystem::path& target);
