@@ -379,6 +379,23 @@ struct Bot {
     double speedScale = 1;
     int tagType = -1;
     double tagTime = 0;
+    double swayPhase = 0;
+
+    // bot-orbit-v1 / bot-tracking-v1 (stopGo)
+    enum class StopGoPhase { none, move, stop } stopGoPhase = StopGoPhase::none;
+    double stopGoUntil = 0;
+    std::vector<ScenePoint> orbitWaypoints;
+
+    // bot-airhop-v1
+    struct AirHopState {
+        bool active = false;
+        double x = 0, z = 0, y = 0;
+        double vx = 0, vz = 0, vy = 0;
+        double turn = 0;
+        bool hasPad = false;
+        double padX = 0, padZ = 0;
+        double since = 0;
+    } airHop;
 
     // A flash thrown from a cross stop (M5.6). Pop is in the settings' flash rules.
     struct FlashThrow {

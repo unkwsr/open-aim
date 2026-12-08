@@ -189,6 +189,10 @@ struct DrillResult {
     std::uint64_t flashesFaced = 0, flashesBlinded = 0;
     double flashBlindSeconds = 0;
 
+    // Tracking drill counters, matching OkAdunfX.js av() / Dc().
+    std::uint64_t covered = 0, coveredHead = 0;
+    bool trackingZones = false, trackPct = false, trackMs = false;
+
     struct ErrorSample {
         std::uint64_t tick;
         double movement, firing;

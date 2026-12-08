@@ -159,7 +159,7 @@ struct DrillRound::State {
     std::size_t misses = 0, expired = 0;
     double killScore = 0, reactionScore = 0, coverage = 0;
     double health, armor, armorMax, armorAbsorb, armorPool, armorReserve;
-    bool tracking, trackingZones, botSmokes;
+    bool tracking, trackingZones, trackPct, trackMs, botSmokes;
     std::vector<PropSmoke> propSmokes;
     std::array<double, 3> killPoints;
     double reactionBonus, quickReaction, slowReaction, trackingPoints, trackingBody;
@@ -239,7 +239,12 @@ struct DrillRound::State {
         player.view.yaw = drill.doc.playerSpawn.yaw;
         const auto& score = rules.at("scoring");
         tracking = drill.doc.rules.scoring == "tracking";
-        trackingZones = drill.doc.rules.extras.value("trackingZones", false);
+        trackingZones = tracking && drill.doc.rules.extras.value("trackingZones", false);
+        trackPct = tracking && drill.doc.rules.extras.value("trackPct", false);
+        trackMs = tracking && drill.doc.rules.extras.value("trackMs", false);
+        result.trackingZones = trackingZones;
+        result.trackPct = trackPct;
+        result.trackMs = trackMs;
         killPoints = score.at("killPoints");
         reactionBonus = score.at("reactionBonus");
         quickReaction = score.at("quickReaction");
@@ -971,6 +976,31 @@ struct DrillRound::State {
         actions.weaponKeyPressed = input.weaponSelect;
         actions.fireHeld = input.fire;
         const bool previousGrounded = player.grounded;
+        // port: app/site/next/js/CnrSARj_.js (air-tracking-v2 jump pads) @91eb5be
+        if (movable && player.grounded) {
+            if (const auto it = scene.extras.find("jumpPads");
+                it != scene.extras.end() && it->is_array()) {
+                for (const auto& p : *it) {
+                    const double px = p.value("x", 0.0);
+                    const double py = p.value("y", 0.0);
+                    const double pz = p.value("z", 0.0);
+                    const double pr = p.value("r", 0.0);
+                    if (std::hypot(player.position.x - px, player.position.z - pz) < pr
+                        && player.position.y < py + 0.4) {
+                        const double vx = player.velocity.x;
+                        const double vz = player.velocity.z;
+                        const double s = std::hypot(vx, vz);
+                        const double push = p.value("push", 0.0);
+                        const double k = s > 0.5 ? push / s : 0.0;
+                        player.velocity.x = vx + vx * k;
+                        player.velocity.y = p.value("vy", 0.0);
+                        player.velocity.z = vz + vz * k;
+                        player.grounded = false;
+                        break;
+                    }
+                }
+            }
+        }
         // port: app/site/next/js/CnrSARj_.js (__aimGlideFloor) @f74986c
         // The ray runs only while glide is held, the player is airborne and falling. On the
         // first tick after walking off a ledge the vertical velocity is exactly 0, so the
@@ -1144,17 +1174,23 @@ struct DrillRound::State {
                                  player.view.pitch + gun.shotRecoil.pitch};
             const auto ray = direction(aim);
             double nearest = std::numeric_limits<double>::infinity();
-            double weight = 0;
+            HitZone hitZone = HitZone::body;
             for (const auto& target : targets) {
                 for (const auto& shape : target.shapes) {
                     const auto distance = ray_hit_shape(eye, ray, shape);
                     if (distance && *distance < nearest) {
                         nearest = *distance;
-                        weight = trackingZones && shape.zone != HitZone::head ? trackingBody : 1;
+                        hitZone = shape.zone;
                     }
                 }
             }
-            coverage += weight;
+            if (std::isfinite(nearest)) {
+                ++result.covered;
+                if (trackingZones && hitZone == HitZone::head) {
+                    ++result.coveredHead;
+                }
+                coverage += trackingZones && hitZone != HitZone::head ? trackingBody : 1.0;
+            }
         }
         if (shot) {
             hunterState.playerShotTick = tick;
@@ -1205,10 +1241,25 @@ struct DrillRound::State {
                 result.stars = moment_stars(drill.doc.rules.moment->parSeconds, result);
             }
         }
-        result.score = tracking
-            ? std::round(std::clamp(coverage * tick_seconds / scene.duration, 0.0, 1.0)
-                       * trackingPoints)
-            : std::max(0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
+        // port: app/site/next/js/OkAdunfX.js Dc() @91eb5be
+        if (tracking) {
+            if (trackPct) {
+                result.score = std::min(100.0, std::round(
+                    static_cast<double>(result.covered + result.coveredHead) * tick_seconds
+                    / std::max(0.001, scene.duration) * 100.0));
+            } else if (trackMs) {
+                const double head = static_cast<double>(result.coveredHead);
+                const double body = static_cast<double>(result.covered - result.coveredHead);
+                result.score = std::round((head * 2.0 + body) * tick_seconds * 1000.0);
+            } else {
+                result.score = std::round(
+                    std::clamp(coverage * tick_seconds / scene.duration, 0.0, 1.0)
+                    * trackingPoints);
+            }
+        } else {
+            result.score = std::max(
+                0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
+        }
         abilityView = ability_view(ability, abilityRules, tick);
         abilityView.abilityWeapon = abilityWeaponActive ? std::string_view(abilityWeaponId)
                                                        : std::string_view{};

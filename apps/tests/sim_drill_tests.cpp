@@ -1533,3 +1533,171 @@ TEST_CASE("Hunter v1 navigates around solid box to holdRange and honors v2 chaos
         CHECK(vanished);
     }
 }
+
+TEST_CASE("Sway and decay behaviors animate target offset, scale, and expiry")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(3.0);
+    auto actor = sphere_actor("target");
+    SwayBehavior sway;
+    sway.amplitude = {1.0, 0.5};
+    sway.frequency = 0.5;
+    sway.unit = "hz";
+    DecayBehavior decay;
+    decay.lifetime = 1.0;
+    decay.growTime = 0.1;
+    decay.minScale = 0.5;
+    actor.behaviors.push_back({BehaviorKind::sway, sway});
+    actor.behaviors.push_back({BehaviorKind::decay, decay});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("sp", actor, {0, 2, -6}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 7});
+    bool sawOffset = false, sawGrow = false, sawExpired = false;
+    for (int i = 0; i < 200; ++i) {
+        round.step({});
+        if (!round.bots().empty()) {
+            const auto& b = round.bots()[0];
+            if (b.alive) {
+                if (std::abs(b.offset.x) > 0.05 || std::abs(b.offset.y) > 0.05) sawOffset = true;
+                if (b.scale > 0.08 && b.scale < 1.0) sawGrow = true;
+            } else if (sawOffset) {
+                sawExpired = true;
+                CHECK(b.scale == doctest::Approx(0.0));
+                break;
+            }
+        }
+    }
+    CHECK(sawOffset);
+    CHECK(sawGrow);
+    CHECK(sawExpired);
+}
+
+TEST_CASE("Orbit strafe keeps bot on circle radius around center")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5.0);
+    auto actor = sphere_actor("orbiter");
+    actor.body.shape = BodyShape::humanoid;
+    StrafeBehavior strafe;
+    strafe.speed = {5.4, 5.4};
+    strafe.travel = {7.0, 7.0};
+    strafe.counterStrafe = true;
+    strafe.extras["orbit"] = {
+        {"center", {{"x", 0.0}, {"z", 0.0}}},
+        {"radius", 6.0},
+        {"move", {1.0, 1.5}},
+        {"stop", {0.2, 0.3}},
+        {"flip", 0.5}
+    };
+    actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("sp", actor, {0, 0, -6}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 13});
+    double maxRadiusErr = 0.0;
+    bool moved = false;
+    for (int i = 0; i < 256; ++i) {
+        round.step({});
+        if (!round.bots().empty() && round.bots()[0].alive) {
+            const auto& p = round.bots()[0].position;
+            const double r = std::hypot(p.x, p.z);
+            maxRadiusErr = std::max(maxRadiusErr, std::abs(r - 6.0));
+            if (std::abs(p.x) > 0.5) moved = true;
+        }
+    }
+    CHECK(moved);
+    CHECK(maxRadiusErr < 0.15);
+}
+
+TEST_CASE("AirHop strafe and jumpPads launch bot and player")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5.0);
+    file.doc.rules.playerMovable = true;
+    file.doc.rules.extras["jumpPads"] = nlohmann::json::array({
+        {{"x", 0.0}, {"z", 0.0}, {"r", 1.5}, {"vy", 15.0}, {"push", 3.0}}
+    });
+    auto actor = sphere_actor("airbot");
+    actor.body.shape = BodyShape::humanoid;
+    StrafeBehavior strafe;
+    strafe.speed = {9.0, 12.0};
+    strafe.travel = {7.0, 7.0};
+    strafe.counterStrafe = true;
+    strafe.extras["airHop"] = {
+        {"speed", {9.0, 12.0}},
+        {"hopVy", 5.2},
+        {"gravity", 18.0},
+        {"padVy", 14.0},
+        {"padSpeed", 7.0},
+        {"padChance", 0.15},
+        {"box", 9.5},
+        {"pads", {{0.0, -8.5}, {0.0, 8.5}, {-8.5, 0.0}, {8.5, 0.0}}}
+    };
+    actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("sp", actor, {3, 0, -7}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 21});
+    bool botAirborne = false;
+    bool playerLaunched = false;
+    for (int i = 0; i < 64; ++i) {
+        round.step({});
+        if (!round.player().grounded && round.player().velocity.y > 5.0) {
+            playerLaunched = true;
+        }
+        if (!round.bots().empty() && round.bots()[0].offset.y > 0.1) {
+            botAirborne = true;
+        }
+    }
+    CHECK(playerLaunched);
+    CHECK(botAirborne);
+}
+
+TEST_CASE("Tracking counters record covered, coveredHead, trackPct, and trackMs")
+{
+    const test::DrillResources resources;
+    const auto run_tracking = [&](bool pct, bool ms) {
+        auto file = base_drill(1.0);
+        file.doc.rules.scoring = "tracking";
+        file.doc.rules.fireMode = "hold";
+        file.doc.rules.extras["targetsInvincible"] = true;
+        file.doc.rules.extras["trackingZones"] = true;
+        file.doc.rules.extras["trackNoFire"] = true;
+        if (pct) file.doc.rules.extras["trackPct"] = true;
+        if (ms) file.doc.rules.extras["trackMs"] = true;
+        auto actor = sphere_actor("sphere");
+        file.doc.actors.push_back(actor);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                      resources.weapons, world.collision, world.projectiles);
+        const auto eye = probe.pose().eye;
+        file.doc.spawners.push_back(fixed_spawner("sp", actor, {eye.x, eye.y, eye.z - 6}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        DrillInput input;
+        input.fire = true;
+        while (!round.result().complete) {
+            round.step(input);
+        }
+        return round.result();
+    };
+    const auto pctRes = run_tracking(true, false);
+    CHECK(pctRes.covered > 0);
+    CHECK(pctRes.coveredHead == pctRes.covered);
+    CHECK(pctRes.trackingZones);
+    CHECK(pctRes.trackPct);
+    CHECK_FALSE(pctRes.trackMs);
+    CHECK(pctRes.score == doctest::Approx(
+        std::min(100.0, std::round(static_cast<double>(pctRes.covered + pctRes.coveredHead)
+            / 128.0 * 100.0))));
+
+    const auto msRes = run_tracking(false, true);
+    CHECK(msRes.trackMs);
+    CHECK_FALSE(msRes.trackPct);
+    CHECK(msRes.score == doctest::Approx(
+        std::round(static_cast<double>(msRes.coveredHead * 2) / 128.0 * 1000.0)));
+}
