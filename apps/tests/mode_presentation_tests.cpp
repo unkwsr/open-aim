@@ -1249,6 +1249,20 @@ TEST_CASE("OnlineSession plays local and remote ability cues and foley from repl
     CHECK(remote_req("neon/jump-") == before_death);
 }
 
+TEST_CASE("Duel announcer plays the first scene line when a short freeze ends early")
+{
+    using av::net::DuelPhase;
+    using Event = aimval::DuelAnnouncer::Event;
+    aimval::DrillAudio audio(AV_TEST_SOURCE_ROOT, false);
+    aimval::DuelAnnouncer announcer;
+    announcer.update(announcer_snapshot(10, DuelPhase::freeze, 1, 50, {0, 0}), audio);
+    CHECK(announcer.requested(Event::first_scene) == 0);
+    announcer.update(announcer_snapshot(20, DuelPhase::fight, 1, 50, {0, 0}), audio);
+    CHECK(announcer.requested(Event::first_scene) == 1);
+    announcer.update(announcer_snapshot(21, DuelPhase::fight, 1, 50, {0, 0}), audio);
+    CHECK(announcer.requested(Event::first_scene) == 1);
+}
+
 TEST_CASE("D9 Duel announcer maps official lines and stays silent where no line fits")
 {
     using av::net::DuelPhase;

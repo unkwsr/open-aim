@@ -33,8 +33,12 @@ void DuelAnnouncer::update(const av::net::Snapshot& snapshot, DrillAudio& audio)
         have_score_ = true;
         emit(Event::session_start, audio);
     }
-    if (!first_scene_ && duel.round == 1 && duel.phase == DuelPhase::freeze &&
-        snapshot.tick >= session_start_tick_ + av::net::tickRate * 3 / 2) {
+    // A short first freeze can end before the 1.5 s gap, so the line still plays once round
+    // 1 starts fighting.
+    if (!first_scene_ && duel.round == 1 &&
+        ((duel.phase == DuelPhase::freeze &&
+          snapshot.tick >= session_start_tick_ + av::net::tickRate * 3 / 2) ||
+         duel.phase == DuelPhase::fight)) {
         first_scene_ = true;
         emit(Event::first_scene, audio);
     }
