@@ -181,6 +181,7 @@ private:
     bool lobby_duels_open_{};
     bool lobby_renaming_{};
     bool lobby_state_loaded_{};
+    bool lobby_picker_on_show_{};
     bool lobby_update_runs_cache_{true};
     std::vector<av::sim::LobbyDrillEntry> lobby_entries_;
     std::map<std::string, av::sim::LobbyDrillEntry> lobby_by_code_;

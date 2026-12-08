@@ -1350,6 +1350,7 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
         creator_import_run();
     } else if (action == "creator-back") {
         creator_save_draft();
+        lobby_picker_on_show_ = true;
         menus_.set_screen(Screen::drills);
     } else if (action == "creator-detailed") {
         creator_detailed_ = !creator_detailed_;

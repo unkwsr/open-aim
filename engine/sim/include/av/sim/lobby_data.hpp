@@ -219,6 +219,7 @@ struct LobbyPicks {
     bool playlists_available = false,
     int playlists_count = 0);
 [[nodiscard]] LobbyPicks load_lobby_picks(const std::filesystem::path& file);
+[[nodiscard]] bool lobby_launch_picker(bool first_load, std::string_view capture_view);
 void save_lobby_picks(const std::filesystem::path& file, const LobbyPicks& picks);
 
 struct DrillPlan {

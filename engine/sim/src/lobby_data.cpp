@@ -1377,6 +1377,11 @@ std::vector<LobbyMapItem> build_lobby_map_picker(
     return rows;
 }
 
+bool lobby_launch_picker(bool first_load, std::string_view capture_view)
+{
+    return first_load && capture_view.empty();
+}
+
 LobbyPicks load_lobby_picks(const fs::path& file)
 {
     LobbyPicks picks;

@@ -314,7 +314,17 @@ void PlayerScreens::lobby_load_state()
         try { playlist_selected_ = av::read_json(dir / "es-playlist-sel-v1.json").get<std::string>(); }
         catch (const std::exception&) {}
         const auto cap = Menus::lobby_capture_view();
-        if (cap == "lobby-picker") {
+        static bool first_load = true;
+        const bool launch_picker = av::sim::lobby_launch_picker(first_load, cap);
+        first_load = false;
+        if (launch_picker) {
+            lobby_picks_.map.clear();
+            lobby_picks_.type.clear();
+            lobby_picks_.only.clear();
+            lobby_menu_ = "map";
+            lobby_hovered_map_.clear();
+            av::sim::save_lobby_picks(dir / "lobby-picks.json", lobby_picks_);
+        } else if (cap == "lobby-picker") {
             lobby_menu_ = "map";
             lobby_hovered_map_ = "Ascent";
         } else if (cap == "lobby-stats") {
@@ -323,6 +333,12 @@ void PlayerScreens::lobby_load_state()
             lobby_picks_.map = "Playlists";
             playlist_editing_ = cap == "playlist-edit";
         }
+    }
+
+    if (lobby_picker_on_show_) {
+        lobby_picker_on_show_ = false;
+        lobby_menu_ = "map";
+        lobby_hovered_map_.clear();
     }
 
     std::map<std::string, std::string> map_names;
