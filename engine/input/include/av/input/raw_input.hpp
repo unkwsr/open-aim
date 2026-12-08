@@ -21,9 +21,10 @@ struct KeyEdge {
 struct InputSample {
     std::int64_t dx{};
     std::int64_t dy{};
-    // Mouse wheel notches this sample, positive for wheel up.
-    int wheel{};
     std::vector<KeyEdge> edges;
+    // Mouse wheel notches this sample, positive for wheel up. Last, so {dx, dy, edges}
+    // initializers stay valid.
+    int wheel{};
 };
 
 namespace detail {
