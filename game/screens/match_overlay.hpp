@@ -1,9 +1,14 @@
 #pragma once
 
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace aimval {
 
-// Escape overlay for a running online session. The session keeps stepping while
-// the overlay or its Settings screen is open, so only an explicit Leave exits.
+// Escape overlay for a running session. Gameplay input and local drill
+// simulation pause while the overlay or its Settings screen is open.
 struct MatchOverlayState {
     bool open{};
     bool settings{};
@@ -37,5 +42,23 @@ struct MatchOverlayState {
         settings = false;
     }
 };
+
+// Map-specific drills with authored spots only run on their own map, so
+// switching maps is disabled there instead of inventing spawns.
+[[nodiscard]] inline std::vector<std::string> local_available_maps(
+    bool map_specific, std::string_view current_map,
+    std::span<const std::string_view> all_maps)
+{
+    if (map_specific) {
+        return {};
+    }
+    std::vector<std::string> out;
+    for (const auto id : all_maps) {
+        if (id != current_map) {
+            out.emplace_back(id);
+        }
+    }
+    return out;
+}
 
 } // namespace aimval

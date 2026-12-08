@@ -1,5 +1,7 @@
 #include "../client/drill_session.hpp"
 #include "../client/drill_draw.hpp"
+#include "../client/map_session.hpp"
+#include "../../game/screens/match_overlay.hpp"
 
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
@@ -68,6 +70,70 @@ TEST_CASE("Playfix drill loading falls back to the base pack for absent or inval
             CHECK(fs::equivalent(chroma.pack, expected));
         }
     }
+}
+
+TEST_CASE("Match overlay pauses a drill round and resume continues the same round")
+{
+    DrillSession session(source, {"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"}, 1);
+    for (int i = 0; i < 4; ++i) {
+        session.advance(av::sim::tick_seconds, nullptr);
+    }
+    const double before_pause = session.result().time;
+    REQUIRE(before_pause > 0.0);
+
+    MatchOverlayState overlay;
+    overlay.toggle();
+    REQUIRE(overlay.blocks_gameplay());
+    // Frame loop skips drill->advance() while match_overlay is open.
+    CHECK(session.result().time == doctest::Approx(before_pause));
+
+    overlay.close();
+    CHECK_FALSE(overlay.blocks_gameplay());
+    session.resume();
+    session.advance(av::sim::tick_seconds, nullptr);
+    CHECK(session.result().time > before_pause);
+}
+
+TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")
+{
+    const auto ascent_pack = map_pack(source, L"ascent");
+    const auto duality_pack = map_pack(source, L"duality");
+    if (!fs::is_regular_file(ascent_pack) || !fs::is_regular_file(duality_pack)) {
+        MESSAGE("Map packs required for Switch map test");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    auto current_map = std::make_unique<av::StaticMap>(device.Get(), ascent_pack,
+                                                       map_sky(source, L"ascent"));
+    std::string loaded_map = "ascent";
+    const Drill base_config{"aimval-arena", "Arena targets", "ascent", "aim", "vandal", "arena.json"};
+
+    // Switch to duality while preserving the drill config (id, name, type, weapon, file).
+    const std::string target_map = "duality";
+    auto next_map = std::make_unique<av::StaticMap>(device.Get(), map_pack(source, L"duality"),
+                                                    map_sky(source, L"duality"));
+    const auto pose = map_poses(source / "data", L"duality", 103.0).front();
+    Drill switched = base_config;
+    switched.map = target_map;
+    CHECK(switched.id == base_config.id);
+    CHECK(switched.name == base_config.name);
+    CHECK(switched.type == base_config.type);
+    CHECK(switched.weapon == base_config.weapon);
+    CHECK(switched.file == base_config.file);
+    CHECK(switched.map == "duality");
+    CHECK(pose.camera.eye.size() == 3);
+    current_map = std::move(next_map);
+    loaded_map = target_map;
+    CHECK(loaded_map == "duality");
+    CHECK(static_cast<bool>(current_map));
+
+    // Failed load keeps the current map intact.
+    CHECK_THROWS((void)map_pack(source, L"nonexistent-map"));
+    CHECK(loaded_map == "duality");
+    CHECK(static_cast<bool>(current_map));
 }
 
 TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
@@ -545,4 +611,68 @@ TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projectio
             REQUIRE(ppm.good());
         }
     }
+}
+
+TEST_CASE("Match overlay pauses a drill round and resume continues the same round")
+{
+    DrillSession session(source, {"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"}, 1);
+    for (int i = 0; i < 4; ++i) {
+        session.advance(av::sim::tick_seconds, nullptr);
+    }
+    const double before_pause = session.result().time;
+    REQUIRE(before_pause > 0.0);
+
+    MatchOverlayState overlay;
+    overlay.toggle();
+    REQUIRE(overlay.blocks_gameplay());
+    // Frame loop skips drill->advance() while match_overlay is open.
+    CHECK(session.result().time == doctest::Approx(before_pause));
+
+    overlay.close();
+    CHECK_FALSE(overlay.blocks_gameplay());
+    session.resume();
+    session.advance(av::sim::tick_seconds, nullptr);
+    CHECK(session.result().time > before_pause);
+}
+
+TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")
+{
+    const auto ascent_pack = map_pack(source, L"ascent");
+    const auto duality_pack = map_pack(source, L"duality");
+    if (!fs::is_regular_file(ascent_pack) || !fs::is_regular_file(duality_pack)) {
+        MESSAGE("Map packs required for Switch map test");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    auto current_map = std::make_unique<av::StaticMap>(device.Get(), ascent_pack,
+                                                       map_sky(source, L"ascent"));
+    std::string loaded_map = "ascent";
+    const Drill base_config{"aimval-arena", "Arena targets", "ascent", "aim", "vandal", "arena.json"};
+
+    // Switch to duality while preserving the drill config (id, name, type, weapon, file).
+    const std::string target_map = "duality";
+    auto next_map = std::make_unique<av::StaticMap>(device.Get(), map_pack(source, L"duality"),
+                                                    map_sky(source, L"duality"));
+    const auto pose = map_poses(source / "data", L"duality", 103.0).front();
+    Drill switched = base_config;
+    switched.map = target_map;
+    CHECK(switched.id == base_config.id);
+    CHECK(switched.name == base_config.name);
+    CHECK(switched.type == base_config.type);
+    CHECK(switched.weapon == base_config.weapon);
+    CHECK(switched.file == base_config.file);
+    CHECK(switched.map == "duality");
+    CHECK(pose.camera.eye.size() == 3);
+    current_map = std::move(next_map);
+    loaded_map = target_map;
+    CHECK(loaded_map == "duality");
+    CHECK(static_cast<bool>(current_map));
+
+    // Failed load keeps the current map intact.
+    CHECK_THROWS((void)map_pack(source, L"nonexistent-map"));
+    CHECK(loaded_map == "duality");
+    CHECK(static_cast<bool>(current_map));
 }

@@ -1139,21 +1139,46 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         const auto controls = menus_.match_controls();
         auto* scene = document_->GetElementById("overlay-scene");
         scene->SetProperty("display", controls.duel ? "flex" : "none");
+        auto* map_controls = document_->GetElementById("overlay-map-controls");
+        const bool show_map_picker = controls.host || controls.map_picker;
+        map_controls->SetProperty("display", show_map_picker ? "flex" : "none");
+        if (show_map_picker) {
+            auto* maps = static_cast<Rml::ElementFormControlSelect*>(
+                document_->GetElementById("overlay-map"));
+            auto* switch_btn = document_->GetElementById("btn-overlay-map");
+            const std::string key = std::string(controls.host ? "1:" : "0:") + controls.map +
+                ":" + std::to_string(controls.available_maps.size());
+            if (maps->GetAttribute<Rml::String>("current-map", "-") != key) {
+                maps->SetAttribute("current-map", key);
+                maps->RemoveAll();
+                if (controls.host) {
+                    maps->Add("Random", "random");
+                    for (const auto id : av::sim::upstream_map_ids()) {
+                        if (id != controls.map) {
+                            maps->Add(markup(menus_.map_name(std::string(id))), std::string(id));
+                        }
+                    }
+                    maps->SetValue("random");
+                    if (switch_btn) switch_btn->RemoveAttribute("disabled");
+                } else if (controls.available_maps.empty()) {
+                    const auto label = controls.map.empty()
+                        ? std::string("Arena") : menus_.map_name(controls.map);
+                    maps->Add(markup(label), controls.map);
+                    maps->SetValue(controls.map);
+                    if (switch_btn) switch_btn->SetAttribute("disabled", "");
+                } else {
+                    for (const auto& id : controls.available_maps) {
+                        maps->Add(markup(menus_.map_name(id)), id);
+                    }
+                    maps->SetValue(controls.available_maps.front());
+                    if (switch_btn) switch_btn->RemoveAttribute("disabled");
+                }
+            }
+        }
         auto* host = document_->GetElementById("overlay-host");
         host->SetProperty("display", controls.host ? "flex" : "none");
         if (controls.host) {
             set_text(document_, "overlay-pause", controls.paused ? "Resume match" : "Pause match");
-            auto* maps = static_cast<Rml::ElementFormControlSelect*>(document_->GetElementById("overlay-map"));
-            if (maps->GetAttribute<Rml::String>("current-map", "-") != controls.map) {
-                maps->SetAttribute("current-map", controls.map);
-                maps->RemoveAll();
-                maps->Add("Random", "random");
-                for (const auto id : av::sim::upstream_map_ids()) {
-                    if (id != controls.map) maps->Add(markup(menus_.map_name(std::string(id))),
-                                                       std::string(id));
-                }
-                maps->SetValue("random");
-            }
         }
         auto* status = document_->GetElementById("overlay-status");
         status->SetProperty("display", controls.status.empty() ? "none" : "block");
@@ -1438,6 +1463,8 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
         menus_.request_match_overlay(menus_.match_controls().paused
             ? MatchOverlayAction::unpause : MatchOverlayAction::pause);
     } else if (action == "overlay-map") {
+        auto* switch_btn = document_->GetElementById("btn-overlay-map");
+        if (switch_btn && switch_btn->HasAttribute("disabled")) return;
         auto* maps = static_cast<Rml::ElementFormControl*>(document_->GetElementById("overlay-map"));
         menus_.request_match_overlay(MatchOverlayAction::change_map, maps->GetValue());
     } else if (action == "overlay-lobby") {

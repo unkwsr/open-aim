@@ -373,3 +373,15 @@ TEST_CASE("Match overlay closes on Escape and only Leave exits")
     CHECK_FALSE(overlay.visible());
     CHECK_FALSE(overlay.settings);
 }
+
+TEST_CASE("Map-specific drills do not offer other maps in the match overlay")
+{
+    const std::array<std::string_view, 3> maps{"ascent", "duality", "triad"};
+    const auto specific = local_available_maps(true, "ascent", maps);
+    CHECK(specific.empty());
+
+    const auto local_free = local_available_maps(false, "ascent", maps);
+    REQUIRE(local_free.size() == 2);
+    CHECK(local_free[0] == "duality");
+    CHECK(local_free[1] == "triad");
+}

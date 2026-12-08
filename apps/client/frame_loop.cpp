@@ -890,6 +890,20 @@ nlohmann::json run(const Options& options, const Settings& settings,
         online_in_summary = true;
         return true;
     };
+    const auto online_match_controls = [&] {
+        return MatchOverlayControls{online->host(), online->paused(),
+            online->client().latest().duel.has_value(), online->host(), online->host(),
+            online->map(), online->status()};
+    };
+    const auto local_match_controls = [&](std::string status = {}) {
+        MatchOverlayControls controls;
+        controls.map_picker = true;
+        controls.status = std::move(status);
+        controls.map = drill ? drill->drill_file().doc.environment.map.value_or("") : loaded_map;
+        const auto all_maps = av::sim::upstream_map_ids();
+        controls.available_maps = local_available_maps(drill.has_value(), controls.map, all_maps);
+        return controls;
+    };
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
         if (menus) {
             if (online_in_summary && menus->screen() != Screen::duel_summary) {
@@ -898,7 +912,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             const auto request = menus->poll_match_overlay();
             const auto overlay_action = request.action;
-            if (overlay_action == MatchOverlayAction::settings && online) {
+            if (overlay_action == MatchOverlayAction::settings) {
                 stop_render_thread();
                 menus->open_match_settings();
             } else if (overlay_action == MatchOverlayAction::leave && online) {
@@ -919,8 +933,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 menus->set_screen(preview ? Screen::duel_setups : Screen::online);
                 input.drain(false);
                 continue;
+            } else if (overlay_action == MatchOverlayAction::leave) {
+                stop_render_thread();
+                if (audio) {
+                    audio->mixer.stop();
+                }
+                menus->close_match_overlay();
+                menus->escape();
+                input.drain(false);
+                continue;
             } else if (overlay_action == MatchOverlayAction::resume) {
                 menus->close_match_overlay();
+                if (drill) drill->resume();
+                previous_frame_time = av::monotonic_ns();
                 awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
                 first_game_frame = true;
             } else if (online && online->host() && overlay_action == MatchOverlayAction::pause) {
@@ -929,6 +954,68 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 online->resume();
             } else if (online && online->host() && overlay_action == MatchOverlayAction::change_map) {
                 online->request_map(request.map);
+            } else if (!online && overlay_action == MatchOverlayAction::change_map) {
+                const auto allowed = local_match_controls().available_maps;
+                if (!request.map.empty() &&
+                    std::ranges::find(allowed, request.map) != allowed.end()) {
+                    stop_render_thread();
+                    menus->draw_loading(renderer);
+                    try {
+                        const auto target_map = request.map;
+                        const std::wstring map_id(target_map.begin(), target_map.end());
+                        std::unique_ptr<av::StaticMap> next_map;
+                        av::MapEnvironment next_env{};
+                        MapPose next_pose{};
+                        load_off_window_thread([&] {
+                            next_pose = map_poses(root / "data", map_id,
+                                                  settings.fov_16_9).front();
+                            next_map = std::make_unique<av::StaticMap>(renderer.device(),
+                                map_pack(root, map_id), map_sky(root, map_id));
+                            next_env = next_pose.environment;
+                        });
+                        if (quit_during_load) break;
+                        map = std::move(next_map);
+                        loaded_map = target_map;
+                        map_environment = next_env;
+                        if (drill) {
+                            auto chosen = menus->selected();
+                            chosen.map = target_map;
+                            load_off_window_thread([&] {
+                                drill.emplace(root, chosen, menus->settings().rank,
+                                    menus->ui_prefs().agent, menus->movement_ruleset());
+                                preload_viewmodels(*drill);
+                                if (!drill_draw) {
+                                    drill_draw.emplace(renderer.device(), root);
+                                }
+                                drill_draw->reset(target_map);
+                            });
+                            if (quit_during_load) break;
+                            flash_rules = std::make_shared<const av::sim::FlashRules>(
+                                drill->flash_rules());
+                        } else if (free_camera) {
+                            free_camera.emplace(root / "data", binds, next_pose.camera);
+                            constexpr double degrees = 180 / std::numbers::pi;
+                            view.yaw = next_pose.camera.yaw * degrees;
+                            view.pitch = next_pose.camera.pitch * degrees;
+                        }
+                        if (audio) {
+                            audio->stop_ambience();
+                            (void)audio->start_ambience(target_map);
+                        }
+                        menus->close_match_overlay();
+                        if (options.threaded) {
+                            render_thread.emplace(settings.lag, draw, id - 1);
+                        }
+                        previous_frame_time = av::monotonic_ns();
+                        round_started = previous_frame_time;
+                        first_game_frame = true;
+                    } catch (const std::exception& error) {
+                        menus->set_match_controls(local_match_controls(error.what()));
+                        if (options.threaded && !render_thread) {
+                            render_thread.emplace(settings.lag, draw, id - 1);
+                        }
+                    }
+                }
             } else if (online && online->host() && (overlay_action == MatchOverlayAction::back_to_lobby ||
                                                   overlay_action == MatchOverlayAction::end_session)) {
                 online->finish_match(false);
@@ -1074,8 +1161,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 (options.menu_capture && ++menu_frames >= options.frames)) {
                 break;
             }
-            if (online && menus->screen() == Screen::playing && options.threaded &&
-                !render_thread) {
+            if ((online || drill || free_camera) && menus->screen() == Screen::playing &&
+                options.threaded && !render_thread) {
                 awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
                 render_thread.emplace(settings.lag, draw, id - 1);
             }
@@ -1527,24 +1614,25 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (!menus) {
                 break;
             }
-            if (online) {
-                if (menus->match_overlay_open()) {
-                    menus->close_match_overlay();
-                    first_game_frame = true;
-                } else {
-                    menus->set_match_controls({online->host(), online->paused(),
-                        online->client().latest().duel.has_value(), online->map(), online->status()});
-                    menus->open_match_overlay();
+            if (flow_pause) {
+                stop_render_thread();
+                if (audio) {
+                    audio->mixer.stop();
                 }
-                awaiting_escape_release = true;
+                menus->escape();
                 input.drain(false);
                 continue;
             }
-            stop_render_thread();
-            if (audio) {
-                audio->mixer.stop();
+            if (menus->match_overlay_open()) {
+                menus->close_match_overlay();
+                if (drill) drill->resume();
+                previous_frame_time = av::monotonic_ns();
+                first_game_frame = true;
+            } else {
+                menus->set_match_controls(online ? online_match_controls() : local_match_controls());
+                menus->open_match_overlay();
             }
-            menus->escape();
+            awaiting_escape_release = true;
             input.drain(false);
             continue;
         }
@@ -1588,24 +1676,26 @@ nlohmann::json run(const Options& options, const Settings& settings,
                    : options.player && options.player->left_handed);
         if (audio) update_audio_volume();
         if (drill) {
-            const auto switch_start = av::monotonic_ns();
-            const int previous_slot = drill->active_slot();
             const auto now = av::monotonic_ns();
-            const bool fast_test = options.play_test && !options.smoke &&
-                                   now - round_started > 2'500'000'000;
-            const auto elapsed = options.play_test_fixed_step || options.switch_test
-                ? av::sim::tick_seconds
-                : fast_test ? .1
-                : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
+            if (!match_overlay) {
+                const auto switch_start = av::monotonic_ns();
+                const int previous_slot = drill->active_slot();
+                const bool fast_test = options.play_test && !options.smoke &&
+                                       now - round_started > 2'500'000'000;
+                const auto elapsed = options.play_test_fixed_step || options.switch_test
+                    ? av::sim::tick_seconds
+                    : fast_test ? .1
+                    : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
+                drill->advance(elapsed, audio ? &*audio : nullptr);
+                fired = drill->fired();
+                if (options.switch_test && previous_slot != drill->active_slot()) {
+                    switch_timings.push_back({{"slot", drill->active_slot()},
+                        {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
+                }
+            }
             previous_frame_time = now;
-            drill->advance(elapsed, audio ? &*audio : nullptr);
             const double alpha = drill->alpha();
             presentation.emplace(drill->presentation());
-            fired = drill->fired();
-            if (options.switch_test && previous_slot != drill->active_slot()) {
-                switch_timings.push_back({{"slot", drill->active_slot()},
-                    {"milliseconds", double(av::monotonic_ns() - switch_start) / 1e6}});
-            }
             frame.map_camera = drill->camera(settings.fov_16_9, alpha);
             frame.weapon = drill->weapon_view(alpha);
 
@@ -1652,8 +1742,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 audio ? &*audio : nullptr);
             frame.drill_seconds = online->seconds();
             previous_frame_time = now;
-            if (match_overlay) menus->set_match_controls({online->host(), online->paused(),
-                online->client().latest().duel.has_value(), online->map(), online->status()});
+            if (match_overlay) menus->set_match_controls(online_match_controls());
             if (show_duel_summary()) continue;
             const auto& client = online->client();
             if (!online->handles_disconnect() && client.status() == av::net::Client::Status::timedOut) {
