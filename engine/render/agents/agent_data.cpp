@@ -217,7 +217,15 @@ Rig::Rig(const std::filesystem::path& file)
         matrix = glm::inverse(matrix);
     }
     for (const auto& [name, base] : description.at("bases").items()) {
-        auto pose = joints(base64(base.at("t")), base64(base.at("q")));
+        // openVaim 1.5.0 stores base poses as [offset, length] parts of models.bin like tracks.
+        std::vector<std::byte> decoded_t, decoded_q;
+        const auto field = [&](const char* key, std::vector<std::byte>& decoded) -> Bytes {
+            const auto& value = base.at(key);
+            if (value.is_array()) return part(model_bytes_, value);
+            decoded = base64(value.get<std::string>());
+            return decoded;
+        };
+        auto pose = joints(field("t", decoded_t), field("q", decoded_q));
         require(pose.size() == animated_.size(), "Invalid agent base pose size");
         bases_.emplace(name, std::move(pose));
     }
