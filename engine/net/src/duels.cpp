@@ -591,7 +591,10 @@ private:
         attacker_ = state_.round % 2 == 0 ? random_() & 1 : 1 - attacker_;
         ++state_.round;
         transition(freeze);
-        state_.deadline = now_ + timing_.freeze.value_or(scene_.freeze);
+        // Only the first scene holds players in freeze. Any rooms keep it because the buy
+        // menu opens only during freeze.
+        const auto freeze = timing_.freeze.value_or(scene_.freeze);
+        state_.deadline = now_ + (state_.round == 1 || anyLoadout_ ? freeze : decltype(freeze){});
         state_.deathTick = state_.nextFreeze = 0;
         state_.votes = state_.flags = state_.flagFailures = 0;
         fightStart_ = 0;

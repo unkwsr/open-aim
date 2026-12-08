@@ -152,6 +152,8 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "ads_toggle", value.ads_toggle);
     read(doc, "scope_zoom_key_only", value.scope_zoom_key_only);
     read(doc, "crouch_toggle", value.crouch_toggle);
+    read_range(doc, "scroll_jump", value.scroll_jump, 0, 3);
+    read(doc, "scroll_cycle", value.scroll_cycle);
     read(doc, "left_handed", value.left_handed);
     read(doc, "killBanner", value.killBanner);
     if (const auto it = doc.find("bulletTracers"); it != doc.end() && it->is_object()) {
@@ -342,6 +344,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
         {"scope_zoom_key_only", value.scope_zoom_key_only},
         {"crouch_toggle", value.crouch_toggle},
+        {"scroll_jump", value.scroll_jump}, {"scroll_cycle", value.scroll_cycle},
         {"left_handed", value.left_handed},
         {"killBanner", value.killBanner},
         {"bulletTracers", {{"enabled", value.tracers.enabled},

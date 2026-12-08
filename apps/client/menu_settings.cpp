@@ -142,6 +142,13 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.crouch_toggle = crouch_mode == 0;
                 changed = true;
             }
+            ImGui::SetNextItemWidth(260);
+            if (ImGui::Combo("Scroll jump", &settings_.scroll_jump, "Off\0Up\0Down\0Both\0")) {
+                changed = true;
+            }
+            if (ImGui::Checkbox("Scroll weapon cycle", &settings_.scroll_cycle)) {
+                changed = true;
+            }
             keybinds();
             ImGui::EndTabItem();
         }

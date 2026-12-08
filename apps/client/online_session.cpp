@@ -1,6 +1,7 @@
 #include "online_session.hpp"
 #include "combat_report.hpp"
 #include "crouch_toggle.hpp"
+#include "scroll_input.hpp"
 #include "drill_session.hpp"
 #include "map_session.hpp"
 
@@ -743,6 +744,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
         inspect_start_.reset();
         crouch_last_pressed_ = crouch_toggled_ = false;
         melee_inspect_start_ = -1;
+        melee_inspect_queued_ = false;
     }
     const auto& current_duel = client_.latest().duel;
     bool inspect_down = false;
@@ -817,13 +819,35 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
                 desired_zoom_ = pressed("ads") && desired_zoom_ > 0 ? 1 : 0;
         }
     }
+    if (active) {
+        const auto scroll = scroll_action(sample.wheel, player.scroll_jump, player.scroll_cycle);
+        jump_ |= scroll.jump;
+        if (scroll.cycle != 0) {
+            const int from = desired_slot_ ? desired_slot_->slot : active_slot();
+            const int to = cycle_slot(from, scroll.cycle, 3,
+                [&](int slot) { return !slot_weapon(slot).empty(); });
+            if (to != from) {
+                desired_slot_ = SlotRequest{to, std::nullopt};
+                desired_zoom_ = 0;
+            }
+        }
+    }
     // port: app/site/next/js/OkAdunfX.js:5 (inspect press while the knife is held) @91eb5be
     const bool melee_held = active_slot() == 2 && loadout_.weapon().id == "melee";
-    if (inspect_down && melee_held && !desired_slot_ && !alternate_) {
-        melee_inspect_start_ = gun_.tick * av::sim::tick_seconds;
+    // An inspect pressed while the knife switch is still pending plays as soon as it lands.
+    const bool melee_pending = desired_slot_ && desired_slot_->slot == 2 && slot_weapon(2) == "melee";
+    if (inspect_down && !alternate_ && (melee_pending || (melee_held && !desired_slot_))) {
+        melee_inspect_queued_ = true;
     }
-    if (click_ || reload_ || alternate_ || desired_slot_ || !melee_held) {
+    if (click_ || reload_ || alternate_ || (desired_slot_ && !melee_pending) ||
+        (!melee_held && !melee_pending)) {
         melee_inspect_start_ = -1;
+        melee_inspect_queued_ = false;
+    } else if (desired_slot_) {
+        melee_inspect_start_ = -1;
+    } else if (melee_inspect_queued_) {
+        melee_inspect_start_ = gun_.tick * av::sim::tick_seconds;
+        melee_inspect_queued_ = false;
     }
     client_.set_remote_buffer_ticks(static_cast<av::net::Tick>(
         network_buffering_ticks(player.network_buffering)));

@@ -1,6 +1,7 @@
 #include "match_overlay.hpp"
 #include "player_settings.hpp"
 #include "crouch_toggle.hpp"
+#include "scroll_input.hpp"
 #include "valorant_import.hpp"
 #include "av/core/json.hpp"
 #include "av/platform/window.hpp"
@@ -58,6 +59,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(settings.scope_zoom_key_only);
     CHECK_FALSE(scope_zoom_key_bound(settings));
     CHECK_FALSE(settings.crouch_toggle);
+    CHECK(settings.scroll_jump == 0);
+    CHECK_FALSE(settings.scroll_cycle);
     settings.sensitivity = .32;
     settings.ads = .9;
     settings.scope = 1.2;
@@ -72,6 +75,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.ads_toggle = false;
     settings.scope_zoom_key_only = true;
     settings.crouch_toggle = true;
+    settings.scroll_jump = 3;
+    settings.scroll_cycle = true;
     settings.volume = 0;
     settings.announcer_volume = .35f;
     settings.rank = 8;
@@ -103,6 +108,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(loaded.scope_zoom_key_only);
     CHECK(scope_zoom_key_bound(loaded));
     CHECK(loaded.crouch_toggle);
+    CHECK(loaded.scroll_jump == 3);
+    CHECK(loaded.scroll_cycle);
     CHECK(loaded.volume == 0);
     CHECK(loaded.announcer_volume == doctest::Approx(.35f));
     CHECK(loaded.rank == 8);
@@ -127,6 +134,35 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(damaged.movement_ruleset == defaults.movement_ruleset);
     CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
+}
+
+TEST_CASE("Scroll jump modes and weapon cycling split the wheel directions")
+{
+    // Off never jumps; Up and Down use one direction; Both uses either.
+    CHECK_FALSE(scroll_action(1, 0, false).jump);
+    CHECK(scroll_action(1, 1, false).jump);
+    CHECK_FALSE(scroll_action(-1, 1, false).jump);
+    CHECK(scroll_action(-2, 2, false).jump);
+    CHECK_FALSE(scroll_action(1, 2, false).jump);
+    CHECK(scroll_action(1, 3, false).jump);
+    CHECK(scroll_action(-1, 3, false).jump);
+    CHECK_FALSE(scroll_action(0, 3, true).jump);
+    // Cycling is off by default and never takes a direction already used for jumping.
+    CHECK(scroll_action(-1, 0, false).cycle == 0);
+    CHECK(scroll_action(-1, 0, true).cycle == 1);
+    CHECK(scroll_action(1, 0, true).cycle == -1);
+    CHECK(scroll_action(1, 1, true).cycle == 0);
+    CHECK(scroll_action(-1, 1, true).cycle == 1);
+    CHECK(scroll_action(-1, 3, true).cycle == 0);
+    // Slots wrap and skip empty ones.
+    const auto all = [](int) { return true; };
+    const auto no_secondary = [](int slot) { return slot != 1; };
+    CHECK(cycle_slot(0, 1, 3, all) == 1);
+    CHECK(cycle_slot(2, 1, 3, all) == 0);
+    CHECK(cycle_slot(0, -1, 3, all) == 2);
+    CHECK(cycle_slot(0, 1, 3, no_secondary) == 2);
+    CHECK(cycle_slot(2, -1, 3, no_secondary) == 0);
+    CHECK(cycle_slot(2, 1, 3, [](int slot) { return slot == 2; }) == 2);
 }
 
 TEST_CASE("Crouch toggle edge rule flips on press and returns raw key when off")

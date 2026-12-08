@@ -86,7 +86,9 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
     const float scale = renderer.height() / 1080.f;
-    const float size = 24.f * scale;
+    // Stat text sits 1.5x smaller than upstream's 24 px to match VALORANT's own counters.
+    const float stat = scale / 1.5f;
+    const float size = 24.f * stat;
     auto* font = fps_font_ ? fps_font_ : ImGui::GetFont();
     auto* draw = ImGui::GetForegroundDrawList();
     if (damage_angle) {
@@ -97,7 +99,7 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         draw->PathStroke(IM_COL32(255, 67, 70, 235), 0, 4.f * scale);
     }
     const auto text = [&](ImVec2 at, ImU32 color, const char* value) {
-        draw->AddText(font, size, {at.x + scale, at.y + scale}, IM_COL32(0, 0, 0, 180), value);
+        draw->AddText(font, size, {at.x + stat, at.y + stat}, IM_COL32(0, 0, 0, 180), value);
         draw->AddText(font, size, at, color, value);
     };
     const auto measure = [&](const char* label, const std::string& number) {
@@ -123,12 +125,12 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     const bool compact = frame_meter_mode_ == 1;
     const auto row = overlay_row_layout(
         {fps_w.second, rtt_w.second, loss_w.second},
-        network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, scale,
+        network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, stat,
         compact);
     const auto draw_box = [&](const OverlayBox& box, float label_width,
                               const char* label, const std::string& number) {
         draw->AddRectFilled({box.x0, box.y0}, {box.x1, box.y1}, IM_COL32(15, 18, 18, 120));
-        const ImVec2 pos(box.x0 + 4.f * scale, box.y0 + 3.f * scale);
+        const ImVec2 pos(box.x0 + 4.f * stat, box.y0 + 3.f * stat);
         text(pos, IM_COL32(255, 255, 255, 255), label);
         text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
     };
@@ -140,7 +142,7 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         // port: app/frame-meter.js:9-17 and 49-50 @91eb5be. Details sit under the
         // minimap (its box plus 64 px) and fall back to 16, 64 without one.
         ImFont* small_font = io.Fonts->Fonts.empty() ? font : io.Fonts->Fonts[0];
-        const float small_size = 13.f * scale;
+        const float small_size = 13.f * stat;
         const std::string timing = !meter
             ? std::string{"Measuring"}
             : meter->low_ready
@@ -154,7 +156,7 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         const float timing_w = small_font->CalcTextSizeA(small_size, FLT_MAX, 0, timing.c_str()).x;
         const float worst_w = worst.empty() ? 0.f
             : small_font->CalcTextSizeA(small_size, FLT_MAX, 0, worst.c_str()).x;
-        const float pad = 8.f * scale;
+        const float pad = 8.f * stat;
         const float line = small_size * 1.35f;
         const float headline_h = size * 1.2f;
         const float x = (minimap_ ? 12.f : 16.f) * scale;

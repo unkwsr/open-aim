@@ -169,6 +169,7 @@ void RawInput::begin_sample()
 {
     sample_.dx = 0;
     sample_.dy = 0;
+    sample_.wheel = 0;
     sample_.edges.clear();
 }
 
@@ -229,6 +230,15 @@ void RawInput::consume(std::span<const std::byte> bytes, unsigned count, std::in
                 if (mouse.usButtonFlags & (down << 1)) {
                     edge(buttons[index], false, qpc);
                 }
+            }
+            if (mouse.usButtonFlags & RI_MOUSE_WHEEL) {
+                // High resolution wheels report partial notches, so they add up to whole
+                // notches and a turn the other way drops the partial remainder.
+                const int delta = static_cast<short>(mouse.usButtonData);
+                if ((delta > 0) != (wheel_rest_ > 0)) wheel_rest_ = 0;
+                wheel_rest_ += delta;
+                sample_.wheel += wheel_rest_ / WHEEL_DELTA;
+                wheel_rest_ %= WHEEL_DELTA;
             }
         }
         if (i + 1 < count) {

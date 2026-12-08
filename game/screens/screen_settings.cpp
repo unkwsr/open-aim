@@ -527,6 +527,30 @@ void PlayerScreens::update_settings()
             t("Crouch mode"),
             menus_.settings_.crouch_toggle ? "es-red-wash" : "", t("Toggle"),
             !menus_.settings_.crouch_toggle ? "es-red-wash" : "", t("Hold"));
+        {
+            std::string buttons;
+            constexpr std::array scroll_modes{"Off", "Up", "Down", "Both"};
+            for (int i = 0; i < static_cast<int>(scroll_modes.size()); ++i) {
+                buttons += std::format(
+                    "<button action='scroll-jump' index='{}' class='es-control {}'>{}</button>", i,
+                    menus_.settings_.scroll_jump == i ? "es-red-wash" : "", t(scroll_modes[i]));
+            }
+            body += std::format(
+                "<div class='st-row es-panel es-line'>"
+                "<span class='st-row-label es-text'>{}</span>"
+                "<div class='st-seg'>{}</div></div>",
+                t("Scroll jump"), buttons);
+        }
+        body += std::format(
+            "<div class='st-row es-panel es-line'>"
+            "<span class='st-row-label es-text'>{}</span>"
+            "<div class='st-seg'>"
+            "<button action='scroll-cycle' index='1' class='es-control {}'>{}</button>"
+            "<button action='scroll-cycle' index='0' class='es-control {}'>{}</button>"
+            "</div></div>",
+            t("Scroll weapon cycle"),
+            menus_.settings_.scroll_cycle ? "es-red-wash" : "", t("On"),
+            !menus_.settings_.scroll_cycle ? "es-red-wash" : "", t("Off"));
         body += std::format(
             "<div class='st-row es-panel es-line'>"
             "<span class='st-row-label es-muted'>{}</span></div><div class='kb-grid'>",
@@ -1147,6 +1171,16 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "sens-crouch-mode" && (index == 0 || index == 1)) {
         s.crouch_toggle = (index == 1);
+        menus_.save();
+        return true;
+    }
+    if (action == "scroll-jump" && index >= 0 && index <= 3) {
+        s.scroll_jump = index;
+        menus_.save();
+        return true;
+    }
+    if (action == "scroll-cycle" && (index == 0 || index == 1)) {
+        s.scroll_cycle = (index == 1);
         menus_.save();
         return true;
     }

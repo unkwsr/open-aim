@@ -102,6 +102,10 @@ struct PlayerSettings {
     bool ads_toggle{true};
     bool scope_zoom_key_only{false};
     bool crouch_toggle{false};
+    // Mouse wheel jump: 0 off, 1 wheel up, 2 wheel down, 3 both directions.
+    int scroll_jump{0};
+    // Mouse wheel cycles through the held weapon slots.
+    bool scroll_cycle{false};
     bool left_handed{false};
     bool killBanner{true};
     TracerSettings tracers;

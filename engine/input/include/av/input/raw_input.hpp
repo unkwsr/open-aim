@@ -21,6 +21,8 @@ struct KeyEdge {
 struct InputSample {
     std::int64_t dx{};
     std::int64_t dy{};
+    // Mouse wheel notches this sample, positive for wheel up.
+    int wheel{};
     std::vector<KeyEdge> edges;
 };
 
@@ -65,6 +67,7 @@ private:
     const Window* window_;
     std::bitset<256> held_;
     InputSample sample_;
+    int wheel_rest_{};
     alignas(RAWINPUT) std::array<std::byte, 64 * 1024> buffer_{};
     detail::MouseClip clip_;
     MouseRetimer retimer_;

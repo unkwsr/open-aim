@@ -260,18 +260,21 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         constexpr auto light = tick_rate / 2;
         constexpr auto heavy = tick_rate;
         constexpr auto window = tick_rate / 4;
-        if (weapon.id == "melee" && !input.blocked && state.tick >= state.equipReadyTick &&
-            state.tick - melee.light_tick >= light && state.tick - melee.heavy_tick >= heavy) {
+        const bool melee_ready = state.tick >= state.equipReadyTick &&
+            state.tick - melee.light_tick >= light && state.tick - melee.heavy_tick >= heavy;
+        // Inspect may start during the equip, so a switch followed by inspect plays at once.
+        const bool melee_equipping = state.tick < state.equipReadyTick;
+        if (weapon.id == "melee" && !input.blocked && (melee_ready || melee_equipping)) {
             const unsigned swings = input.naruKami
                 ? av::melee::swing_count("naru-kami", naru.form == av::melee::NaruForm::kunai)
                 : std::max(1u, input.meleeSwingCount);
-            if (input.alternate) {
+            if (melee_ready && input.alternate) {
                 melee.tick = melee.heavy_tick = state.tick;
                 melee.heavy = true;
                 melee.inspect = false;
                 melee.transform = false;
                 melee.form = naru.form;
-            } else if (input.fire) {
+            } else if (melee_ready && input.fire) {
                 melee.combo = melee.light_tick > melee.heavy_tick &&
                     state.tick - melee.light_tick <= light + window
                     ? (melee.combo + 1) % swings : 0;

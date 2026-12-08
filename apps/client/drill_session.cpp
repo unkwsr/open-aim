@@ -5,6 +5,7 @@
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
 #include "crouch_toggle.hpp"
+#include "scroll_input.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -620,6 +621,17 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                     pending_slot_ = static_cast<int>(slot);
                 }
             }
+        }
+    }
+    const auto scroll = scroll_action(sample.wheel, player.scroll_jump, player.scroll_cycle);
+    jump_ |= scroll.jump;
+    if (scroll.cycle != 0) {
+        const int from = pending_slot_.value_or(active_slot());
+        const int to = cycle_slot(from, scroll.cycle, 3,
+            [&](int slot) { return !slot_weapon(slot).empty(); });
+        if (to != from) {
+            pending_slot_ = to;
+            ability_edge_[4] = true;
         }
     }
     const auto pressed = [&](const char* action) {

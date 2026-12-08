@@ -87,6 +87,8 @@ TEST_CASE("Duel freeze, draws, setup rotation and seeded side assignment")
         net::Snapshot repeated{tick, repeat->step(tick, moves)};
         repeat->personalize(repeated, 0);
         REQUIRE(start.duel);
+        // Only the first scene holds its freeze; later scenes fight from the next tick.
+        const net::Tick freeze = round == 0 ? 4 : 1;
         CHECK(start.duel->phase == net::DuelPhase::freeze);
         CHECK(start.duel->attacker == repeated.duel->attacker);
         if (round % 2) CHECK(start.duel->attacker != previousAttacker);
@@ -95,14 +97,16 @@ TEST_CASE("Duel freeze, draws, setup rotation and seeded side assignment")
 
         net::Snapshot frozen{tick + 1, room->step(tick + 1, moves)};
         room->personalize(frozen, 0);
-        CHECK(frozen.players[0].movement.position == start.players[0].movement.position);
+        if (round == 0) {
+            CHECK(frozen.players[0].movement.position == start.players[0].movement.position);
+        }
         CHECK(frozen.players[0].movement.view.yaw == doctest::Approx(std::numbers::pi / 4));
         CHECK(frozen.players[1].id == 2);
 
-        room->step(tick + 4, moves);
-        repeat->step(tick + 4, moves);
-        net::Snapshot timeout{tick + 9, room->step(tick + 9, moves)};
-        repeat->step(tick + 9, moves);
+        if (freeze > 1) room->step(tick + freeze, moves);
+        repeat->step(tick + freeze, moves);
+        net::Snapshot timeout{tick + freeze + 5, room->step(tick + freeze + 5, moves)};
+        repeat->step(tick + freeze + 5, moves);
         room->personalize(timeout, 0);
         CHECK(timeout.duel->phase == net::DuelPhase::result);
         CHECK(timeout.duel->result.winner == 0);
@@ -1153,7 +1157,9 @@ TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, sin
     std::string previousId;
     for (int round = 0; round < 300; ++round) {
         f.at(f.tick + 1);
-        REQUIRE(f.state().phase == freeze);
+        // Only the first scene holds a freeze; later scenes may already be fighting.
+        const auto phase = f.state().phase;
+        REQUIRE((phase == freeze || (round > 0 && phase == fight)));
         net::Snapshot view{f.tick, f.players};
         f.room->personalize(view, 0);
         const std::size_t attacker = view.duel->attacker ? 0 : 1;
@@ -1165,7 +1171,7 @@ TEST_CASE("Duel deck draws 300 scenes on a 14-scene map with balanced sides, sin
         previousId = currentId;
         drawn.push_back(currentId);
 
-        f.at(f.state().deadline);
+        if (phase == freeze) f.at(f.state().deadline);
         f.at(f.state().deadline);
         REQUIRE(f.state().phase == result);
         f.at(f.state().deadline);
