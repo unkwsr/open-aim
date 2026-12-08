@@ -143,8 +143,12 @@ void Client::reconcile(const Snapshot& snapshot)
     const auto before = local_pose();
     auto corrected = *authoritative;
     if (rebaseWeapon_) rebaseWeapon_(snapshot, *authoritative);
+    // A Duel survivor keeps moving and firing through death and result, so the
+    // client must keep predicting those phases too, not just fight and freeze.
     const bool simulate = !snapshot.duel || snapshot.duel->phase == DuelPhase::fight ||
-        (rebaseWeapon_ && snapshot.duel->phase == DuelPhase::freeze);
+        (rebaseWeapon_ && (snapshot.duel->phase == DuelPhase::freeze ||
+                           snapshot.duel->phase == DuelPhase::death ||
+                           snapshot.duel->phase == DuelPhase::result));
     nextMove_ = std::max(nextMove_, snapshot.tick + 1);
     // Welcome budgets network lead before the first command. The server steps
     // idle movement during those ticks, including vertical motion and timers.
@@ -362,7 +366,9 @@ std::string Client::step(Tick localTick, sim::PlayerInput input, const ShotViews
 
     input.tick = nextMove_++;
     if (spawned_ && (!latest_.duel || latest_.duel->phase == DuelPhase::fight ||
-                     (rebaseWeapon_ && latest_.duel->phase == DuelPhase::freeze))) {
+                     (rebaseWeapon_ && (latest_.duel->phase == DuelPhase::freeze ||
+                                        latest_.duel->phase == DuelPhase::death ||
+                                        latest_.duel->phase == DuelPhase::result)))) {
         predicted_ = predict_(predicted_, input);
     }
     if (pending_.size() == peerTimeout + maxMoveLead) {

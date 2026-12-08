@@ -1084,6 +1084,151 @@ TEST_CASE("D9 both Duel clients route positioned audio over loopback")
     CHECK(local(audio_second, Cue::loss) == 1);
 }
 
+TEST_CASE("Duels confirmed body and leg hits spawn blood and the winner's viewmodel resets on the next scene")
+{
+    using namespace av::net;
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    const std::array<Triangle, 2> floor{{
+        {{{-30, 0, -30}, {-30, 0, 30}, {30, 0, -30}}},
+        {{{-30, 0, 30}, {30, 0, 30}, {30, 0, -30}}}}};
+    const auto terrain = std::make_shared<MovementMap>(MovementMap{CollisionWorld(floor), {}});
+    const auto rules = std::make_shared<DuelRules>(root / "data/rulesets");
+    const auto movement = network_movement_rules();
+    const auto setups = std::make_shared<std::vector<DuelSetup>>();
+    const Vec3 a(0, 0, 5), b(0, 0, -5);
+    setups->push_back({"one", {{{a, a, 0, 0, a}, {b, b, std::numbers::pi, std::numbers::pi, b}}},
+                       tickRate, tickRate * 4, 1});
+    setups->push_back({"two", {{{b, b, 0, 0, b}, {a, a, std::numbers::pi, std::numbers::pi, a}}},
+                       tickRate, tickRate * 4, 1});
+    const auto secret = random_secret();
+    Rooms rooms(1, secret, [&](std::string_view, std::string_view) {
+        return make_duel_simulation(terrain, movement, rules, setups, 105, "vandal", 2);
+    });
+    constexpr UdpEndpoint lobby{11, 7001};
+    std::string reply;
+    const SendPacket read_reply = [&](UdpEndpoint, std::string_view bytes) { reply = bytes; };
+    rooms.admin(lobby, hello(Kind::adminHello, random_tag()), 0, read_reply);
+    Reader challenge(reply);
+    REQUIRE(read_kind(challenge) == Kind::adminChallenge);
+    const auto proof = read_challenge(challenge);
+    REQUIRE(proof);
+    rooms.admin(lobby, create_room_request(*proof, secret, "test", "duels"), 0, read_reply);
+    Reader created(reply);
+    REQUIRE(read_kind(created) == Kind::roomCreated);
+    Tag nonce{}, room{};
+    REQUIRE(created.get(nonce));
+    REQUIRE(created.get(room));
+
+    UdpSocket server;
+    server.bind(0, true);
+    const auto addr = UdpSocket::resolve("127.0.0.1", server.port());
+    const SendPacket send = [&](UdpEndpoint to, std::string_view bytes) { REQUIRE(server.send(to, bytes)); };
+    const auto connection = [&] {
+        return RoomConnection{"TEST23", "ascent", "duels", "vandal",
+                              issue_token(secret, room, 1030), addr, terrain};
+    };
+    OnlineSession first(connection(), root), second(connection(), root);
+    PlayerSettings player;
+    player.binds = av::read_json(root / "data/input/default-binds.json");
+    player.headshot_effect = HeadshotEffect::blood;
+    Settings settings{};
+    settings.yaw_per_count = .01;
+    settings.pitch_limit = 89;
+    settings.fov_16_9 = 103;
+    Tick tick = 0;
+    const auto advance = [&](int count, av::InputSample input = {}, av::InputSample other_input = {}) {
+        for (int i = 0; i < count; ++i) {
+            first.step(input, player, settings, tick_seconds, {}, true, nullptr);
+            second.step(other_input, player, settings, tick_seconds, {}, true, nullptr);
+            input = {};
+            other_input = {};
+            std::array<char, maxDatagram> buffer{};
+            UdpEndpoint sender{};
+            ++tick;
+            while (const auto bytes = server.receive(buffer, sender)) {
+                rooms.receive(sender, *bytes, tick, 1000, send);
+            }
+            rooms.step(tick, send);
+        }
+    };
+    const auto key = [&](const char* action, bool down) {
+        return av::KeyEdge{player.binds.at(action).at(0).get<unsigned>(), down, 0};
+    };
+    advance(220);
+    REQUIRE(first.client().latest().duel);
+    REQUIRE(first.client().latest().duel->phase == DuelPhase::fight);
+
+    // A confirmed body shot on the opponent spawns blood at the server hit point.
+    const auto& snap = first.client().latest();
+    const auto seat = snap.duel->slot;
+    const auto& enemy = snap.players[1 - seat].movement;
+    DrillBodies::Shapes hitboxes;
+    const auto shapes = rules->bodies.place({}, {enemy.position, enemy.view.yaw, 1, enemy.crouchAmount},
+                                            hitboxes);
+    const auto body = std::ranges::find(shapes, HitZone::body, &HitShape::zone);
+    REQUIRE(body != shapes.end());
+    auto body_shot = aim_at(first.camera(settings.fov_16_9, 1), body->center, settings.yaw_per_count);
+    body_shot.edges = {key("fire", true), key("fire", false)};
+    advance(20, body_shot);
+    const auto blood_impacts = first.presentation(first.camera(settings.fov_16_9, 1),
+                                                  first.remote_view())
+                                   .effects->blood_impacts();
+    CAPTURE(blood_impacts.size());
+    REQUIRE_FALSE(blood_impacts.empty());
+    CHECK(blood_impacts.front().zone == HitZone::body);
+
+    // Kill the opponent with a headshot, then keep firing through death and result.
+    const auto& enemy2 = first.client().latest().players[1 - seat].movement;
+    DrillBodies::Shapes hitboxes2;
+    const auto shapes2 = rules->bodies.place({}, {enemy2.position, enemy2.view.yaw, 1, enemy2.crouchAmount},
+                                             hitboxes2);
+    const auto head = std::ranges::find(shapes2, HitZone::head, &HitShape::zone);
+    REQUIRE(head != shapes2.end());
+    auto headshot = aim_at(first.camera(settings.fov_16_9, 1), head->center, settings.yaw_per_count);
+    headshot.edges = {key("fire", true), key("fire", false)};
+    advance(20, headshot);
+    REQUIRE(first.client().latest().duel->phase == DuelPhase::death);
+
+    // The winner keeps firing during death and result until the next freeze.
+    av::InputSample fire;
+    fire.edges = {key("fire", true), key("fire", false)};
+    int guard = 0;
+    bool saw_result_phase = false;
+    double first_result_equip = -1.0;
+    double last_result_equip = -1.0;
+    while (guard++ < 500 &&
+           (first.client().latest().duel->phase == DuelPhase::death ||
+            first.client().latest().duel->phase == DuelPhase::result)) {
+        advance(1, fire);
+        if (first.client().latest().duel->phase == DuelPhase::result) {
+            saw_result_phase = true;
+            const double equip = first.weapon_view(1.0).equip_seconds;
+            if (first_result_equip < 0.0) first_result_equip = equip;
+            last_result_equip = equip;
+        }
+    }
+    REQUIRE(first.client().latest().duel->round == 2);
+    REQUIRE(first.client().latest().duel->phase == DuelPhase::freeze);
+    // The winner's weapon tick must keep advancing while it fires through the result phase,
+    // so the viewmodel is not frozen before the next scene.
+    CHECK(saw_result_phase);
+    CAPTURE(first_result_equip);
+    CAPTURE(last_result_equip);
+    CHECK(last_result_equip > first_result_equip);
+
+    // The next scene starts with a clean equip and idle, not stuck fire, reload or inspect.
+    const auto vm = first.weapon_view(1.0);
+    CAPTURE(vm.equip_seconds);
+    CAPTURE(vm.fire_seconds);
+    CAPTURE(vm.reload_seconds);
+    CAPTURE(vm.inspect_seconds);
+    CHECK(vm.equip_seconds >= 0.f);
+    CHECK(vm.equip_seconds < 1.5f);
+    CHECK(vm.fire_seconds < 0.f);
+    CHECK(vm.reload_seconds < 0.f);
+    CHECK(vm.inspect_seconds < 0.f);
+}
+
 TEST_CASE("OnlineSession plays local and remote ability cues and foley from replicated state")
 {
     using namespace av::net;
