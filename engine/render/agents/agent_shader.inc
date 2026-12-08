@@ -16,6 +16,7 @@ cbuffer Actor : register(b1) {
     float4 outlineRgb;
     float4 teamTint;
     float4 contact;
+    float4 outlineParams;
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
@@ -151,16 +152,17 @@ float4 ps(Pixel input) : SV_TARGET {
         color += teamTint.rgb * max(emissiveMask * .55, accentMask * .22);
     }
     float alpha = 0;
-    if (actorOptions.x > 0) {
+    if (actorOptions.x > 0 && outlineParams.y > 0) {
         float dist = distance(eye.xyz, input.world);
-        float grazing = saturate(dot(normal, view) * 1.25);
-        float widen = smoothstep(5, 30, dist);
+        float grazing = saturate(dot(normal, view) * 1.25 / max(outlineParams.x, 0.01));
+        float widen = outlineParams.z * smoothstep(5, 30, dist);
         float u = saturate(.3 + .8 * grazing - .15 * widen - .05 * max(normal.y, 0));
         float x = u * 32 - .5;
         int k = clamp((int)floor(x), 0, 30);
         alpha = lerp(outlineRamp[k], outlineRamp[k + 1], saturate(x - k)) / 255;
         alpha *= (1 + .6 * widen) * lerp(.25, 1, smoothstep(-.95, -.35, normal.y));
         alpha *= lerp(.5, 1, smoothstep(.14, .56, input.height));
+        alpha *= outlineParams.y;
     }
     const bool hdrOutline = actorOptions.x > 0 && outlineRgb.w > 0;
     if (hdrOutline) {

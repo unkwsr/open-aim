@@ -72,6 +72,11 @@ struct GlideForce {
     double response = 0;
 };
 
+struct MovementBlocker {
+    Vec3 position;
+    double scale;
+};
+
 struct MovementModifiers {
     double weaponRunSpeed;
     double zoomMoveRatio = 1;
@@ -89,6 +94,8 @@ struct MovementModifiers {
     // velocity and cannot pass runSpeed * p); without it a raised accelMultiplier outruns
     // the slow above-max decay (Dismiss reached 24.7 m/s instead of 10.8).
     bool hardSpeedCap = false;
+    // upstream-pick-29d486c: humanoid bot blockers (BiMsX6Xn.js __aimBotClip).
+    std::span<const MovementBlocker> blockers;
 };
 
 class MovementRules {

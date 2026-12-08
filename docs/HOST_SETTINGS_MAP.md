@@ -18,18 +18,24 @@ The `ready` message lists `settingsApplied` and `settingsInvalid` keys.
 | | `crouchToggle` | `crouch_toggle` |
 | | `adsMode` (`toggle`/`hold`) | `ads_toggle` |
 | | `viewModelHand` | `left_handed` |
+| | `viewModel`, `viewModelFov` | `viewmodel_visible`, `viewmodel_fov` (applied in `DrillSession::apply_input`) |
+| | `invertMouseY`, `defaultToWalk` | `invert_mouse_y`, `default_to_walk` (applied in `DrillSession::apply_input`) |
+| | `bulletHoles`, `bulletHoleTint`, `bulletHoleScale`, `bulletHoleSeconds` | `bullet_holes` (`off`/`game`/`tinted`), `bullet_hole_tint`, `bullet_hole_scale`, `bullet_hole_seconds` (`DrillShotEffects` + `DrillDraw`) |
+| | `hitBursts` | `hit_bursts` (`DrillShotEffects::confirm_hit`) |
+| | `targetPulse`, `ballColor`, `flashLook`, `flashSoftLuma` | `target_pulse`, `ball_color`, `flash_look`, `flash_soft_luma` (parsed into `PlayerSettings`; `DrillDraw` accepts them; `frame_loop.cpp` forwarding requested) |
 | | `killBanners` | `killBanner` |
 | | `headshotEffect` (`flash`/`blood`) | `headshot_effect` |
 | | `tracers` | `tracers.enabled` |
-| | `enemyHighlightColor` | `enemy_highlight`: `#rrggbb` hue -> Yellow (`#ffec03`, `#ffe04d`, green swatches), Purple (`#ff00e7`, `#a974ff`, pink/cyan/blue swatches), Red (`#ff1b00`, `#ff4655`, orange, neutral/white) |
+| | `enemyHighlightColor`, `enemyHighlightEnabled`, `enemyHighlightWidth`, `enemyHighlightStrength`, `enemyHighlightFarWiden` | `enemy_highlight` + `enemy_highlight_hex` + `enemy_highlight_enabled`/`width`/`strength`/`far_widen` (`AgentRenderer` + `agent_shader.inc` support; `frame_loop.cpp` forwarding requested) |
+| | `minimapSize`, `minimapZoom`, `minimapRotates`, `minimapCentered`, `minimapVisionCones`, `minimapRegionNames` | `minimap_size`, `minimap_zoom`, `minimap_rotates`, `minimap_centered`, `minimap_vision_cones`, `minimap_region_names` (`IngameHud::draw_web` draws vision cones; `frame_loop.cpp` forwarding requested) |
 | | `botPositions` (`off`/`easy`/`hard`/`all`) | `easy_angle_aids`, `angle_aids` (fallback preset when `al-aim-aids-v1` is absent) |
 | `es-advanced-tracers-v1` | `mode`, `player`, `enemy`, `skins` | `tracers` (`custom`, shooter colour/brightness/width/length/lifetime/frequency/random/chance, per-skin overrides) |
-| `al-audio-settings-v1` | `volume`, `enabled` | `volume` (0 when disabled) |
+| `al-audio-settings-v1` | `volume`, `enabled`, `hitSound`, `killSound` | `volume` (0 when disabled), `hit_sound`, `kill_sound` (`DrillAudio::set_feedback_sounds`; `frame_loop.cpp` forwarding requested) |
 | `aim-agent` | string | UI prefs `agent` |
 | `es-vandal/phantom/sheriff/guardian/operator/ghost/melee-skin` | skin id | UI prefs skin per weapon |
-| `al-keybinds-v1` | action -> [code, code] | `binds`: same action names; browser codes -> Windows keys (`KeyW` -> 87, `Mouse0` -> 1, `Mouse1` -> 4, `WheelUp` -> 255) |
+| `al-keybinds-v1` | action -> [code, code] | `binds`: same action names (including `glide`, `wallSpray`, `restart`); browser codes -> Windows keys (`KeyW` -> 87, `Mouse0` -> 1, `Mouse1` -> 4, `WheelUp` -> 255) |
 | | agent actions | picked agent only: Jett `cloudburst/updraft/tailwind/bladestorm`, Neon `highGear`, Chamber `headhunter/tourdeforce`, Reyna `reynaDevour/reynaDismiss`, Iso `isoDoubleTap`, Raze `razeBlastPack/razeShowstopper` -> `ability1/2/3/ultimate` |
-| `al-aim-aids-v1` | `{easy, other}` object or `off/easy/hard/all` | `easy_angle_aids`, `angle_aids` (`headLines`, `killOrder`, `aimLine`, `nextBotXray`) |
+| `al-aim-aids-v1` | `{easy, other}` object or `off/easy/hard/all` | `easy_angle_aids`, `angle_aids` (`headLines`, `killOrder`, `aimLine`, `nextBotXray`, `minimapBots`) |
 | `aim-smooth-aim-v1` | `on` | `smooth_aim` |
 | `aim-map-culling-v1` | `off` | `map_culling` |
 | `aim-bot-ragdoll-v1` | `off` | `bot_ragdoll` |
@@ -37,25 +43,17 @@ The `ready` message lists `settingsApplied` and `settingsInvalid` keys.
 | `aim-map-lamps-v1` | `few` | `few_map_lamps` |
 | `aim-scope-zoom2-v1` | `key` | `scope_zoom_key_only` |
 | `aim-anti-aliasing-v1` | `off/smaa/msaa` | `anti_aliasing` 0 / 1 (FXAA) / 3 (MSAA 4x) |
+| `aim-sky-background-v1` | `original` / `autumn` | `skybox` (`original` -> false, else true) |
 | `load.rank` | id or index | `rank` (enemy rank for the round) |
 
 ## Not mapped yet
 
 | Web key / field | Why |
 |---|---|
-| `al-display-settings-v1` `invertMouseY` | No native setting (`ViewAngles::apply_look` and `PlayerSettings` have no Y-axis inversion). |
-| `al-display-settings-v1` `defaultToWalk` | No native setting (`DrillSession` sets `walk = pressed("walk")` with no walk-by-default toggle). |
-| `al-display-settings-v1` `viewModel`, `viewModelFov` | No `PlayerSettings` field (`ViewmodelInput::fov_horizontal` is CLI `--viewmodel-fov` / per-zoom-level only; no hide-viewmodel toggle). |
-| `al-display-settings-v1` `enemyHighlightEnabled`, `enemyHighlightWidth`, `enemyHighlightStrength`, `enemyHighlightFarWiden` | No `PlayerSettings` field (`AgentRenderer` draws fixed VALORANT colour-blind outlines 0..3 only). |
-| `al-display-settings-v1` `bulletHoles`, `bulletHoleTint`, `bulletHoleScale`, `bulletHoleSeconds` | No native setting (`DrillDraw` draws fixed wall impact decals). |
-| `al-display-settings-v1` `hitBursts` | No native setting (`DrillDraw` always draws hit bursts; `headshotEffect` switches flash vs blood). |
-| `al-display-settings-v1` `targetPulse`, `ballColor` | No native setting (`DrillDraw` has no ball pulse toggle or custom ball colour in `PlayerSettings`). |
-| `al-display-settings-v1` `flashLook`, `flashSoftLuma` | No native setting (`DrillDraw::draw_blind` draws a fixed blind whiteout overlay). |
-| `al-display-settings-v1` `startCountdown`, minimap fields (`minimapSize`, `minimapZoom`, `minimapRotates`, `minimapCentered`, `minimapVisionCones`, `minimapRegionNames`) | No native setting yet (`al-aim-aids-v1` `minimapBots` also has no `AngleAidSettings` field). |
+| `al-display-settings-v1` `startCountdown` | No native countdown setting. |
 | `al-display-settings-v1` `renderScale`, `resolution`, `aspectMethod`, `screenScaling`, `frameMode`, `maxFps`, `lowLatency`, `shadows` | Native has its own video pipeline and frame pacing; web values do not translate 1:1. |
-| `al-audio-settings-v1` `fireKit`, `hitSound`, `hitKit`, `killSound`, `killKit` | Web-only sound kits. |
-| `al-keybinds-v1` `glide`, `wallSpray`, `restart` | No separate native bind action (`DrillSession` reads `jump` for Jett glide; no `wallSpray` or in-round `restart` action in `default-binds.json`). |
-| `aim-sky-background-v1` | Web-only 360° Autumn Field panorama override (`StaticMap` only toggles the map's own sky texture via `skybox`). |
+| `al-audio-settings-v1` `fireKit`, `hitKit`, `killKit` | Procedural WebAudio filter/oscillator synths (`Dc2Dm9E6.js`), not WAV files on disk; `av::audio::Bank` cannot load them without a synth port. |
+| `al-keybinds-v1` `wallSpray`, `restart` | Parsed into `binds` and `default-binds.json`, but native has no wall-spray decal or in-round `restart` trigger yet (`frame_loop.cpp` request logged). |
 | `al-preaim-assist-v1` | Legacy web key superseded by `al-aim-aids-v1` (forced off in `preload.js` and `OkAdunfX.js`). |
 | `al-workshop-tunables-v1` | Per-drill Studio/Workshop tunable overrides; not a `PlayerSettings` field. |
 | `aim-ui-lang` | The native round shows no menus. |

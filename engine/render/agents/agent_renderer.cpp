@@ -55,6 +55,7 @@ struct ActorConstants {
     glm::vec4 outline_rgb;
     glm::vec4 team_tint;
     glm::vec4 contact;
+    glm::vec4 outline_params;
 };
 
 struct Model {
@@ -647,8 +648,14 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             out_actor.bones[i] = out_joints[i] * model.inverse_bind[i];
         }
         out_actor.options = {bot.outline ? 1.f : 0.f, 0, float(bot.outline_color), 0};
+        out_actor.outline_params = {bot.outline_width, bot.outline_strength,
+                                    bot.outline_far_widen ? 1.f : 0.f, 0.f};
         out_actor.outline_rgb = {0, 0, 0, 0};
-        if (!bot.upstream_highlight && d.tints) {
+        if (bot.outline_color_rgb) {
+            out_actor.outline_rgb = {bot.outline_color_rgb->r, bot.outline_color_rgb->g,
+                                     bot.outline_color_rgb->b, 0.f};
+            out_actor.options.w = 1.f;
+        } else if (!bot.upstream_highlight && d.tints) {
             if (const auto* hl = d.tints->find_highlight(static_cast<int>(bot.outline_color))) {
                 const auto [rgb, gain, hdr] = hl->outline(d.yellow_outline_hdr);
                 out_actor.outline_rgb = {rgb[0], rgb[1], rgb[2], hdr ? 1.f : 0.f};

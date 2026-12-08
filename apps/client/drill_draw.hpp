@@ -47,11 +47,13 @@ public:
               bool map_shadows_bound = false,
               std::span<const DrillBloodImpact> blood_impacts = {},
               std::uint64_t effects_epoch = 0,
-              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0);
+              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
+              bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
-                    double amount);
+                    double amount, std::string_view flash_look = "full",
+                    float flash_soft_luma = 0.4f);
     [[nodiscard]] std::size_t blood_live_count() const;
 
 private:

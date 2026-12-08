@@ -195,6 +195,8 @@ struct IngameHudData {
         double zoom{1.5};    // minimapZoom (1..5)
         bool rotates{false}; // minimapRotates
         bool centered{true}; // minimapCentered
+        bool vision_cones{true}; // minimapVisionCones
+        bool region_names{true}; // minimapRegionNames
     };
     struct WebChips {        // HudScoreboard: Score / Time / Hit rate, or tracking chips.
         bool tracking{};

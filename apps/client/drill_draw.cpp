@@ -45,7 +45,7 @@ struct GeometryConstants {
 constexpr char flash_shader[] = R"(
     cbuffer Flash : register(b0) {
         float4 flash;  // x amount, y hole x, z hole y, w hole radius
-        float4 flash2; // x aspect, y has hole
+        float4 flash2; // x aspect, y has hole, z mode (0 full, 1 soft, 2 flat), w soft luma
     };
     struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
     Vertex vs(uint id : SV_VERTEXID) {
@@ -61,7 +61,12 @@ constexpr char flash_shader[] = R"(
         const float far = 0.5 * sqrt(flash2.x * flash2.x + 1.0);
         const float edge = clamp((radius - 0.42) / max(far - 0.42, 1e-3), 0.0, 1.0);
         const float shade = edge < 0.55 ? 0.45 * edge / 0.55 : lerp(0.45, 0.9, (edge - 0.55) / 0.45);
-        const float3 color = lerp(float3(1.0, 0.93, 0.86), float3(1.0, 0.98, 0.95), shade);
+        float3 color = lerp(float3(1.0, 0.93, 0.86), float3(1.0, 0.98, 0.95), shade);
+        if (flash2.z > 1.5) {
+            color = float3(0.18, 0.18, 0.18);
+        } else if (flash2.z > 0.5) {
+            color *= clamp(flash2.w, 0.1, 0.65) / 0.65;
+        }
         float alpha = clamp(flash.x, 0.0, 1.0);
         if (flash2.y > 0.5) {
             const float hole = length((vertex.uv - flash.yz) * float2(flash2.x, 1.0));
@@ -595,7 +600,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      bool ssao, bool map_shadows_bound,
                      std::span<const DrillBloodImpact> blood_impacts,
                      std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
-                     double player_floor)
+                     double player_floor, bool target_pulse,
+                     std::optional<av::sim::Vec3> ball_color)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
@@ -634,9 +640,12 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(p, color);
         }
     }
-    for (const auto& shape : shapes) {
-        const Vec3 color = shape.zone == HitZone::head ? Vec3{1, .57, .24}
-                                                       : Vec3{.87, .24, .17};
+    for (std::size_t shape_index = 0; shape_index < shapes.size(); ++shape_index) {
+        const auto& shape = shapes[shape_index];
+        const Vec3 default_color = shape.zone == HitZone::head ? Vec3{1, .57, .24}
+                                                               : Vec3{.87, .24, .17};
+        const Vec3 color = (ball_color && shape.kind == HitShapeKind::sphere) ? *ball_color
+                                                                               : default_color;
         if (shape.kind == HitShapeKind::box) {
             constexpr unsigned corners[]{0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6,
                 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5};
@@ -648,6 +657,11 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
         constexpr int slices = 12, hemi = 4;
         const double half = shape.kind == HitShapeKind::capsule ? shape.halfLength : 0;
+        const double pulse = (target_pulse && shape.kind == HitShapeKind::sphere)
+            ? 1.0 + std::sin((seconds / 3.0 + static_cast<double>(shape_index) * 0.618034) *
+                             2.0 * std::numbers::pi) * 0.03
+            : 1.0;
+        const double radius = shape.radius * pulse;
         const auto ring = [&](int r, int i) {
             const double latitude = (r <= hemi ? r - hemi : r - hemi - 1) *
                                     (std::numbers::pi / 2 / hemi);
@@ -655,7 +669,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             const double rim = std::cos(latitude);
             const Vec3 normal{rim * std::cos(longitude), std::sin(latitude),
                              rim * std::sin(longitude)};
-            const Vec3 p = normal * shape.radius + Vec3{0, r <= hemi ? -half : half, 0};
+            const Vec3 p = normal * radius + Vec3{0, r <= hemi ? -half : half, 0};
             const auto shade = .72 + .28 * std::max(0.0, .6 * normal.y + .8 * normal.z);
             vertex(shape.center + shape.orientation * p, color * shade);
         };
@@ -690,17 +704,18 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         const auto center = point + normal * .002;
         const double flash = std::clamp(
             1 - (seconds - decal.seconds) / DrillShotEffects::impact_flash_lifetime, 0., 1.);
-        const auto core = Vec3{.018, .014, .012} + Vec3{1, .72, .44} * flash;
+        const auto base = decal.tint.value_or(Vec3{.018, .014, .012});
+        const auto core = base + Vec3{1, .72, .44} * flash;
+        const Vec3 charred = decal.tint ? (*decal.tint * .45) : Vec3{.056, .044, .035};
         constexpr double rim[]{1.0, .73, 1.08, .87, .97, .77, 1.02, .92};
         const auto edge = [&](std::size_t index) {
             const double angle = index * (2 * std::numbers::pi / std::size(rim));
             return center + (tangent * std::cos(angle) + bitangent * std::sin(angle))
-                * (.034 * rim[index]);
+                * (.034 * static_cast<double>(decal.scale) * rim[index]);
         };
         for (std::size_t i = 0; i < std::size(rim); ++i) {
             const auto a = edge(i);
             const auto b = edge((i + 1) % std::size(rim));
-            const Vec3 charred{.056, .044, .035};
             vertex(center, core, .98f);
             vertex(glm::mix(center, a, .62), charred, .85f);
             vertex(glm::mix(center, b, .62), charred, .85f);
@@ -889,6 +904,16 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             const float alpha = static_cast<float>(1.0 - age / 0.35);
             billboard(burst.point, burst.scale * (0.4 + age * 2.5),
                       Vec3{1.0, 0.75, 0.35}, alpha, Vec3{1.0, 0.25, 0.05}, alpha * 0.6f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::cloud_ball) {
+            billboard(burst.point, burst.scale, Vec3{0.92, 0.96, 1.0}, 0.95f,
+                      Vec3{0.55, 0.74, 0.87}, 0.7f);
+            continue;
+        }
+        if (burst.kind == DrillHitBurst::Kind::cloud_zone) {
+            billboard(burst.point, burst.scale * 2.0, Vec3{0.78, 0.85, 0.92}, 0.92f,
+                      Vec3{0.55, 0.74, 0.87}, 0.45f);
             continue;
         }
         if (burst.headshot) continue;
@@ -1300,7 +1325,8 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
 // Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c
 void DrillDraw::draw_blind(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                            unsigned width, unsigned height, const av::MapCamera& camera,
-                           Vec3 source, double amount)
+                           Vec3 source, double amount, std::string_view flash_look,
+                           float flash_soft_luma)
 {
     if (!target || width == 0 || height == 0 || amount <= .001) {
         return;
@@ -1328,8 +1354,12 @@ void DrillDraw::draw_blind(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             hasHole = true;
         }
     }
+    const float flash_mode = flash_look == "flat" ? 2.F
+                           : flash_look == "soft" ? 1.F
+                                                  : 0.F;
     const float constants[8]{float(amount), holeX, holeY, holeRadius, aspect,
-                             hasHole ? 1.F : 0.F, 0, 0};
+                             hasHole ? 1.F : 0.F, flash_mode,
+                             std::clamp(flash_soft_luma, .1F, .65F)};
     context->UpdateSubresource(flash_constants_.Get(), 0, nullptr, constants, 0, 0);
     context->OMSetRenderTargets(1, &target, nullptr);
     context->OMSetBlendState(flash_blend_.Get(), nullptr, UINT_MAX);

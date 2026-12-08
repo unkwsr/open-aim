@@ -96,11 +96,14 @@ struct DrillDecal {
     av::sim::WallImpact impact;
     double seconds;
     bool predicted = false;
+    std::optional<av::sim::Vec3> tint;
+    float scale = 1.f;
+    double lifetime = 0.0; // <= 0 keeps decals up to max_decals (default DrillShotEffects behavior).
 };
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
 struct DrillHitBurst {
-    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom };
+    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom, cloud_ball, cloud_zone };
     av::sim::Vec3 point;
     unsigned variant;
     double seconds;
@@ -170,8 +173,11 @@ public:
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
     void set_headshot_effect(HeadshotEffect effect) { headshot_effect_ = effect; }
+    void set_bullet_holes(std::string_view mode, std::string_view tint, float scale, float seconds);
+    void set_hit_bursts(bool enabled) { hit_bursts_ = enabled; }
     void set_tracer_settings(const TracerSettings&);
-    void set_ability_vfx(const av::sim::AbilityView& av, double seconds);
+    void set_ability_vfx(const av::sim::AbilityView& av, const av::sim::AbilityState& as,
+                         const av::sim::CloudburstRules& cb, std::int64_t tick, double seconds);
     [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
@@ -207,6 +213,11 @@ private:
     std::uint64_t next_blood_impact_id_{1};
     std::uint64_t clear_epoch_{};
     HeadshotEffect headshot_effect_{HeadshotEffect::flash};
+    std::string bullet_holes_{"game"};
+    std::optional<av::sim::Vec3> bullet_hole_tint_;
+    float bullet_hole_scale_{1.f};
+    double bullet_hole_seconds_{0.0};
+    bool hit_bursts_{true};
     std::mt19937 burst_random_{1};
     unsigned burst_variants_{1}, max_bursts_{24};
     double burst_life_{.18};
@@ -379,6 +390,7 @@ private:
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
     float viewmodel_fov_{70};
+    bool viewmodel_visible_{true};
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
     CombatReport combat_report_;
     std::uint32_t killer_id_{};

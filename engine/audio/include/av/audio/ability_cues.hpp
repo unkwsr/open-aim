@@ -13,7 +13,7 @@ struct AbilityCueGroup {
 };
 
 // Upstream aim-audio/jett.mjs:15,59-72 and neon.mjs:11-15,63-76 @ 91eb5be.
-inline constexpr std::array<AbilityCueGroup, 46> ability_cues{{
+inline constexpr std::array<AbilityCueGroup, 51> ability_cues{{
     AbilityCueGroup{"jett/prime", 1}, {"jett/dash", 1}, {"jett/updraft", 1},
     {"jett/equip", 1}, {"jett/equip-weapon", 1}, {"jett/equip-dash", 1},
     {"jett/throw", 1}, {"jett/burst", 5}, {"jett/burst-last", 1},
@@ -33,7 +33,10 @@ inline constexpr std::array<AbilityCueGroup, 46> ability_cues{{
     // agent-kits-v1: aim-audio/raze-kit.mjs (40..45)
     {"raze-intercept/activate-energy", 1}, {"raze-intercept/activate-mechanical", 1},
     {"raze-intercept/throw", 1}, {"raze-intercept/satchel", 1},
-    {"raze-intercept/fire", 1}, {"raze-intercept/explode", 1}
+    {"raze-intercept/fire", 1}, {"raze-intercept/explode", 1},
+    // upstream-pick-a89394b: Jett Cloudburst (46..50)
+    {"jett/equip-smoke", 1}, {"jett/smoke-throw", 1}, {"jett/smoke-flight", 1},
+    {"jett/smoke-form", 1}, {"jett/smoke-loop", 1}
 }};
 
 inline std::string ability_clip(const AbilityCueGroup& group, unsigned variant = 0)

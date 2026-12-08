@@ -150,6 +150,7 @@ struct DrillRound::State {
     std::vector<Dispatcher> dispatchers;
     std::optional<WaveState> waves;
     std::vector<Bot> actors;
+    std::vector<MovementBlocker> blockers;
     std::vector<DrillBot> views;
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
@@ -198,6 +199,7 @@ struct DrillRound::State {
     }
     bool tracking, trackingZones, trackPct, trackMs, botSmokes;
     std::vector<PropSmoke> propSmokes;
+    std::size_t sceneSmokeCount = 0;
     std::array<double, 3> killPoints;
     double reactionBonus, quickReaction, slowReaction, trackingPoints, trackingBody;
     double expiredPenalty;
@@ -240,6 +242,7 @@ struct DrillRound::State {
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;
+        ability.cloudburst.charges = abilityRules.jett.cloudburst.maxCharges;
         ability.headhunterAmmo = weapons.weapon(
             abilityRules.chamber.headhunterWeapon).magazineSize;
         ability.tourdeforceAmmo = weapons.weapon(
@@ -271,6 +274,7 @@ struct DrillRound::State {
         }
         result.targetsTotal = targets_total(drill.doc, dispatchers);
         propSmokes = make_prop_smokes(drill.doc, rules);
+        sceneSmokeCount = propSmokes.size();
         botSmokes = !propSmokes.empty()
             || std::ranges::any_of(drill.doc.actors, [](const SceneActor& actor) {
             return std::ranges::any_of(actor.behaviors, [](const Behavior& entry) {
@@ -1256,6 +1260,15 @@ struct DrillRound::State {
         modifiers.gravityScale = abilityStep.gravityScale;
         modifiers.forceVelocity = abilityStep.forceSlide;
         modifiers.glide = abilityStep.glide;
+        // upstream-pick-29d486c: port: CnrSARj_.js:47 (bot-collision-v1) @91eb5be.
+        blockers.clear();
+        for (const auto& actor : actors) {
+            const auto& bot = actor.view;
+            if (bot.alive && bot.visible && bot.body && bot.body->shape == BodyShape::humanoid) {
+                blockers.push_back({bot.position + bot.offset, bot.scale});
+            }
+        }
+        modifiers.blockers = blockers;
         movement.step(player, move, collision, modifiers);
         
         // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
@@ -1276,9 +1289,42 @@ struct DrillRound::State {
             }
         }
         const auto eye = movement.interpolate(player, player, 1).eye;
+        // upstream-pick-a89394b: Jett Cloudburst (C).
+        if (ability.enabled && ability.agent == AgentId::jett) {
+            const auto& cb = abilityRules.jett.cloudburst;
+            const auto sceneJett = scene.extras.value("jett", nlohmann::json::object());
+            const bool defaultCloudburst = scene.playerMovable && scene.weapon != "melee";
+            if (sceneJett.is_object() ? sceneJett.value("cloudburst", defaultCloudburst)
+                                      : defaultCloudburst) {
+                const int previousPhase = ability.cloudburst.phase;
+                const ViewAngles cloudAim{player.view.yaw + gun.shotRecoil.yaw,
+                                          player.view.pitch + gun.shotRecoil.pitch};
+                step_cloudburst(ability.cloudburst, cb, abilityRules.jett.unlimited, tick,
+                                input.ability1, input.ability1Held, eye, cloudAim,
+                                tuning.gravity, projectiles);
+                if (previousPhase == 0 && ability.cloudburst.phase == 1) {
+                    abilityEvents.push_back({AbilityEventType::accepted, AbilitySlot::c, 0,
+                                             "cloudburst"});
+                }
+                if (previousPhase == 2 && ability.cloudburst.phase == 0) {
+                    abilityEvents.push_back({AbilityEventType::end, AbilitySlot::c, 0,
+                                             "cloudburst"});
+                }
+                abilityStep.blockFire |= tick < ability.cloudburst.blockUntil;
+            }
+        }
+        propSmokes.resize(sceneSmokeCount);
+        const auto& cb = abilityRules.jett.cloudburst;
+        for (const auto& zone : ability.cloudburst.zones) {
+            if (zone.bornTick < 0 || tick - zone.bornTick >= cb.lifeTicks) continue;
+            propSmokes.push_back({zone.position, zone.bornTick,
+                {cb.expandTicks, cb.lifeTicks, 0, cb.telegraphTicks, cb.radius, true,
+                 cb.expandCurve, cb.contractCurve}});
+        }
+        const bool hasSmokes = botSmokes || propSmokes.size() > sceneSmokeCount;
         mirrorHistory.write(player, tick);
         Frame frame{tick, tick * tick_seconds, eye, tuning, collision,
-                    projectiles, botGround, weapons, {}, botSmokes, propSmokes,
+                    projectiles, botGround, weapons, {}, hasSmokes, propSmokes,
                     &mirrorHistory, player.view.yaw, &hunterState};
 
         spawns.clear();
@@ -1537,6 +1583,7 @@ struct DrillRound::State {
             recorder.finish(record_input(eye, shot.has_value()));
         }
         abilityView = ability_view(ability, abilityRules, tick);
+        abilityView.fireBlocked |= tick < ability.cloudburst.blockUntil;
         abilityView.abilityWeapon = abilityWeaponActive ? std::string_view(abilityWeaponId)
                                                        : std::string_view{};
         abilityView.chamberWeapon = ability.chamberActive ? abilityView.abilityWeapon
@@ -1608,6 +1655,10 @@ const DrillBlind& DrillRound::blind() const { return state_->blind; }
 const FlashRules& DrillRound::flash_rules() const { return state_->tuning.flash; }
 const AbilityView& DrillRound::abilities() const { return state_->abilityView; }
 const AbilityState& DrillRound::ability_state() const { return state_->ability; }
+const CloudburstRules& DrillRound::cloudburst_rules() const
+{
+    return state_->abilityRules.jett.cloudburst;
+}
 std::span<const AbilityEvent> DrillRound::ability_events() const
 {
     return state_->abilityEvents;

@@ -61,6 +61,27 @@ TEST_CASE("Fixed ticks carry fractional time and cap backlogs")
     CHECK(timer.alpha() == 0);
 }
 
+TEST_CASE("Player clips against humanoid blockers")
+{
+    const auto rules = MovementRules::load(upstreamRules);
+    const auto world = flat_world();
+    const std::array blockers{MovementBlocker{{0, 0, -1}, 1}};
+    MovementModifiers modifiers{rules.weapon_run_speed("vandal")};
+    modifiers.blockers = blockers;
+    MovementInput input;
+    input.forward = 1;
+    PlayerState player;
+    for (int i = 0; i < 128; ++i) rules.step(player, input, world, modifiers);
+    CHECK(player.position.z >= doctest::Approx(-.38).epsilon(.001));
+    CHECK(std::abs(player.velocity.z) < .001);
+    PlayerState above;
+    above.position.y = 3;
+    above.position.z = -.3;
+    above.grounded = false;
+    for (int i = 0; i < 16; ++i) rules.step(above, input, world, modifiers);
+    CHECK(above.position.z < -.38);
+}
+
 TEST_CASE("Packed player input uses the movement step and camera interpolation")
 {
     const auto rules = MovementRules::load(upstreamRules);

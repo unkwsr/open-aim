@@ -25,6 +25,7 @@ public:
               bool suppress_land = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
+    void set_feedback_sounds(bool hit_sound, bool kill_sound);
     void set_announcer_volume(float volume);
     bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);
@@ -52,6 +53,8 @@ public:
     std::map<std::string, unsigned, std::less<>> melee_played;
     // Equip cue requests, one per successful slot switch. The bank may have no clip for a weapon.
     std::uint64_t equip_cues{};
+    bool hit_sound_{true};
+    bool kill_sound_{true};
 
 private:
     struct AbilityTracker {
@@ -62,15 +65,20 @@ private:
         int previous_tailwind = 0;
         double neon_step_time = 0;
         bool neon_airborne = false;
+        int cloud_phase = 0;
+        std::int64_t cloud_block = 0;
+        std::array<std::int64_t, 3> cloud_zones{-1, -1, -1};
     };
     struct AbilitySpatial {
         glm::vec3 source;
         bool occluded;
+        bool cloudLocal = false;
     };
     void play_ability(unsigned group, float gain, unsigned variant = 0,
                       av::audio::VoiceGroup voice = av::audio::VoiceGroup::general, bool loop = false,
                       const AbilitySpatial* spatial = nullptr,
-                      av::audio::Cue spatial_cue = av::audio::Cue::step);
+                      av::audio::Cue spatial_cue = av::audio::Cue::step,
+                      double offset_seconds = 0);
     void step_abilities(AbilityTracker& tracker, const av::sim::AbilityState&,
                         const av::sim::AbilityView&, std::span<const av::sim::AbilityEvent>,
                         std::uint64_t tick, bool shot, bool alternate, unsigned pellets,
@@ -105,7 +113,7 @@ private:
     bool trace_enabled_{};
     AbilityTracker local_ability_{};
     std::map<std::uint64_t, AbilityTracker> remote_abilities_;
-    std::array<unsigned, 46> ability_variants_{};
+    std::array<unsigned, 51> ability_variants_{};
 };
 
 }

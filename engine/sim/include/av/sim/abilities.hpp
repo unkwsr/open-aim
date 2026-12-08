@@ -14,6 +14,36 @@
 
 namespace av::sim {
 
+class ProjectileWorld;
+
+// upstream-pick-5c298f3: port: app/site/next/js/CnrSARj_.js:26 (CA, oP, YQ) @91eb5be
+struct CloudburstRules {
+    int commitTicks, castBlockTicks, fuseTicks, expandTicks, lifeTicks, telegraphTicks;
+    int maxCharges;
+    double speed, gravityScale, arcDeg, shiftUp, shiftForward, normalOffset;
+    double bendGain, bendCapDegPerSec, radius;
+    std::vector<std::array<double, 2>> expandCurve, contractCurve;
+};
+
+struct CloudburstZone {
+    Vec3 position{};
+    std::int64_t bornTick = -1;
+};
+
+struct CloudburstState {
+    int phase = 0;
+    int charges = 2;
+    std::int64_t since = 0, blockUntil = 0;
+    bool bending = false;
+    Vec3 position{}, velocity{};
+    std::array<CloudburstZone, 3> zones{};
+};
+
+[[nodiscard]] double cloudburst_scale(const CloudburstRules&, std::int64_t age);
+void step_cloudburst(CloudburstState&, const CloudburstRules&, bool unlimited,
+                     std::int64_t tick, bool pressed, bool held, Vec3 eye,
+                     ViewAngles view, double gravity, const ProjectileWorld& world);
+
 // M8 shared ability contract. One deterministic state per simulated player, driven by
 // edge/held actions and ticked beside movement and weapon state. Values live in
 // data/rulesets/upstream.json under "abilities"; no gameplay number is compiled in.
@@ -107,6 +137,7 @@ struct GlideRules {
 };
 
 struct JettRules {
+    CloudburstRules cloudburst;
     TailwindRules tailwind;
     UpdraftRules updraft;
     GlideRules glide;
@@ -269,6 +300,7 @@ struct AbilityState {
     bool bladestormActive = false;
     int blades = 5;
     bool bladeBurst = false;
+    CloudburstState cloudburst;
 
     // Neon.
     bool highGear = false;

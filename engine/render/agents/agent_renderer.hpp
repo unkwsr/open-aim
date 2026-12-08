@@ -5,6 +5,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -19,6 +20,10 @@ struct Instance {
     bool ads{}, outline{true}, xray{false};
     // 0 = Red (Default), 1 = Purple (Tritanopia), 2 = Yellow (Deuteranopia), 3 = Yellow (Protanopia).
     unsigned outline_color{};
+    float outline_width{1.f};
+    float outline_strength{1.f};
+    bool outline_far_widen{true};
+    std::optional<glm::vec3> outline_color_rgb;
     // -1 = untinted model, 0..7 = Glitched (Vulcan) team index.
     int team_tint{-1};
     // A/B switches: team emissive tinting and game-file highlight colors.

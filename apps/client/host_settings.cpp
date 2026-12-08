@@ -56,9 +56,9 @@ constexpr AgentAction agent_actions[]{
 
 // Web actions with the same name in AimVal's default-binds.json.
 constexpr std::string_view shared_actions[]{
-    "moveForward", "moveBack", "moveLeft", "moveRight", "jump", "crouch", "walk", "use",
+    "moveForward", "moveBack", "moveLeft", "moveRight", "jump", "glide", "crouch", "walk", "use",
     "fire", "ads", "adsZoom2", "reload", "equipPrimary", "equipSecondary", "equipMelee",
-    "inspect", "bigMap", "buyMenu",
+    "inspect", "bigMap", "buyMenu", "wallSpray", "restart",
 };
 
 std::optional<json> binds_from(const json& web_row)
@@ -93,6 +93,9 @@ void apply_angle_aids_side(const json& side, AngleAidSettings& dst)
     }
     if (side.contains("nextBotXray") && side["nextBotXray"].is_boolean()) {
         dst.next_bot_xray = side["nextBotXray"].get<bool>();
+    }
+    if (side.contains("minimapBots") && side["minimapBots"].is_boolean()) {
+        dst.minimap_bots = side["minimapBots"].get<bool>();
     }
 }
 
@@ -276,6 +279,91 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
                 const double fov = d["viewModelFov"].get<double>();
                 if (fov >= 60 && fov <= 130) settings.viewmodel_fov = static_cast<float>(fov);
             }
+            if (d.contains("invertMouseY") && d["invertMouseY"].is_boolean()) {
+                settings.invert_mouse_y = d["invertMouseY"].get<bool>();
+            }
+            if (d.contains("defaultToWalk") && d["defaultToWalk"].is_boolean()) {
+                settings.default_to_walk = d["defaultToWalk"].get<bool>();
+            }
+            if (d.contains("viewModel") && d["viewModel"].is_boolean()) {
+                settings.viewmodel_visible = d["viewModel"].get<bool>();
+            }
+            const auto parse_hex = [](std::string_view hex) -> std::optional<std::string> {
+                if (hex.size() != 7 || hex[0] != '#') return std::nullopt;
+                std::string out(hex);
+                for (std::size_t i = 1; i < 7; ++i) {
+                    const unsigned char c = static_cast<unsigned char>(out[i]);
+                    if (!std::isxdigit(c)) return std::nullopt;
+                    out[i] = static_cast<char>(std::tolower(c));
+                }
+                return out;
+            };
+            if (d.contains("bulletHoles") && d["bulletHoles"].is_string()) {
+                const auto& mode = d["bulletHoles"].get_ref<const std::string&>();
+                if (mode == "off" || mode == "game" || mode == "tinted") {
+                    settings.bullet_holes = mode;
+                } else if (mode == "dot") {
+                    settings.bullet_holes = "tinted";
+                }
+            }
+            if (d.contains("bulletHoleTint") && d["bulletHoleTint"].is_string()) {
+                if (auto tint = parse_hex(d["bulletHoleTint"].get_ref<const std::string&>())) {
+                    settings.bullet_hole_tint = std::move(*tint);
+                }
+            }
+            if (d.contains("bulletHoleScale") && d["bulletHoleScale"].is_number()) {
+                settings.bullet_hole_scale = std::clamp(
+                    static_cast<float>(d["bulletHoleScale"].get<double>()), 0.5f, 2.0f);
+            }
+            if (d.contains("bulletHoleSeconds") && d["bulletHoleSeconds"].is_number()) {
+                settings.bullet_hole_seconds = std::clamp(
+                    static_cast<float>(d["bulletHoleSeconds"].get<double>()), 0.5f, 5.0f);
+            }
+            if (d.contains("hitBursts") && d["hitBursts"].is_boolean()) {
+                settings.hit_bursts = d["hitBursts"].get<bool>();
+            }
+            if (d.contains("targetPulse") && d["targetPulse"].is_boolean()) {
+                settings.target_pulse = d["targetPulse"].get<bool>();
+            }
+            if (d.contains("ballColor")) {
+                if (d["ballColor"].is_null()) {
+                    settings.ball_color.reset();
+                } else if (d["ballColor"].is_string()) {
+                    if (auto col = parse_hex(d["ballColor"].get_ref<const std::string&>())) {
+                        settings.ball_color = std::move(*col);
+                    }
+                }
+            }
+            if (d.contains("flashLook") && d["flashLook"].is_string()) {
+                const auto& look = d["flashLook"].get_ref<const std::string&>();
+                if (look == "full" || look == "soft" || look == "flat") {
+                    settings.flash_look = look;
+                }
+            }
+            if (d.contains("flashSoftLuma") && d["flashSoftLuma"].is_number()) {
+                settings.flash_soft_luma = std::clamp(
+                    static_cast<float>(d["flashSoftLuma"].get<double>()), 0.1f, 0.65f);
+            }
+            if (d.contains("minimapSize") && d["minimapSize"].is_number()) {
+                settings.minimap_size = std::clamp(
+                    static_cast<int>(std::lround(d["minimapSize"].get<double>())), 140, 320);
+            }
+            if (d.contains("minimapZoom") && d["minimapZoom"].is_number()) {
+                settings.minimap_zoom = std::clamp(
+                    static_cast<float>(d["minimapZoom"].get<double>()), 1.0f, 5.0f);
+            }
+            if (d.contains("minimapRotates") && d["minimapRotates"].is_boolean()) {
+                settings.minimap_rotates = d["minimapRotates"].get<bool>();
+            }
+            if (d.contains("minimapCentered") && d["minimapCentered"].is_boolean()) {
+                settings.minimap_centered = d["minimapCentered"].get<bool>();
+            }
+            if (d.contains("minimapVisionCones") && d["minimapVisionCones"].is_boolean()) {
+                settings.minimap_vision_cones = d["minimapVisionCones"].get<bool>();
+            }
+            if (d.contains("minimapRegionNames") && d["minimapRegionNames"].is_boolean()) {
+                settings.minimap_region_names = d["minimapRegionNames"].get<bool>();
+            }
             if (d.contains("killBanners") && d["killBanners"].is_boolean()) {
                 settings.killBanner = d["killBanners"].get<bool>();
             }
@@ -285,9 +373,30 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (d.contains("tracers") && d["tracers"].is_boolean()) {
                 settings.tracers.enabled = d["tracers"].get<bool>();
             }
+            if (d.contains("enemyHighlightEnabled") && d["enemyHighlightEnabled"].is_boolean()) {
+                settings.enemy_highlight_enabled = d["enemyHighlightEnabled"].get<bool>();
+            }
+            if (d.contains("enemyHighlightWidth") && d["enemyHighlightWidth"].is_number()) {
+                settings.enemy_highlight_width = std::clamp(
+                    static_cast<float>(d["enemyHighlightWidth"].get<double>()), 0.5f, 2.0f);
+            }
+            if (d.contains("enemyHighlightStrength") && d["enemyHighlightStrength"].is_number()) {
+                settings.enemy_highlight_strength = std::clamp(
+                    static_cast<float>(d["enemyHighlightStrength"].get<double>()), 0.0f, 1.0f);
+            }
+            if (d.contains("enemyHighlightFarWiden") && d["enemyHighlightFarWiden"].is_boolean()) {
+                settings.enemy_highlight_far_widen = d["enemyHighlightFarWiden"].get<bool>();
+            }
             if (d.contains("enemyHighlightColor") && d["enemyHighlightColor"].is_string()) {
-                settings.enemy_highlight = host_enemy_highlight(
-                    d["enemyHighlightColor"].get_ref<const std::string&>());
+                const auto& raw = d["enemyHighlightColor"].get_ref<const std::string&>();
+                settings.enemy_highlight = host_enemy_highlight(raw);
+                if (auto hex = parse_hex(raw)) {
+                    if (*hex == "#ff1b00" || *hex == "#ffec03" || *hex == "#ff00e7") {
+                        settings.enemy_highlight_hex.reset();
+                    } else {
+                        settings.enemy_highlight_hex = std::move(*hex);
+                    }
+                }
             }
             if (d.contains("botPositions") && d["botPositions"].is_string() &&
                 !storage.contains("al-aim-aids-v1")) {
@@ -340,6 +449,12 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             const bool enabled = audio->value("enabled", true);
             settings.volume = enabled
                 ? static_cast<float>(std::clamp((*audio)["volume"].get<double>(), 0.0, 1.0)) : 0.f;
+            if (audio->contains("hitSound") && (*audio)["hitSound"].is_boolean()) {
+                settings.hit_sound = (*audio)["hitSound"].get<bool>();
+            }
+            if (audio->contains("killSound") && (*audio)["killSound"].is_boolean()) {
+                settings.kill_sound = (*audio)["killSound"].get<bool>();
+            }
             ok("al-audio-settings-v1");
         } else {
             bad("al-audio-settings-v1");
@@ -417,6 +532,10 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     flag("aim-map-textures-v1", "flat", settings.flat_map_textures);
     flag("aim-map-lamps-v1", "few", settings.few_map_lamps);
     flag("aim-scope-zoom2-v1", "key", settings.scope_zoom_key_only);
+    if (const auto* v = text(storage, "aim-sky-background-v1")) {
+        settings.skybox = *v != "original";
+        ok("aim-sky-background-v1");
+    }
     if (const auto* v = text(storage, "aim-map-culling-v1")) { settings.map_culling = *v != "off"; ok("aim-map-culling-v1"); }
     if (const auto* v = text(storage, "aim-bot-ragdoll-v1")) { settings.bot_ragdoll = *v != "off"; ok("aim-bot-ragdoll-v1"); }
     if (const auto* v = text(storage, "aim-anti-aliasing-v1")) {

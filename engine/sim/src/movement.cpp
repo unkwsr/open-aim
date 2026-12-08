@@ -214,9 +214,35 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
                         modifiers);
     }
 
+    // upstream-pick-29d486c: port: BiMsX6Xn.js:48 (__aimBotClip) @91eb5be.
+    double pushX = 0, pushZ = 0;
+    for (const auto& bot : modifiers.blockers) {
+        if (player.position.y >= bot.position.y + 1.96 * bot.scale
+            || player.position.y + 1.96 - .6 * player.crouchAmount <= bot.position.y) continue;
+        const double radius = capsule_.radius + .2 * bot.scale;
+        const double dx = player.position.x - bot.position.x;
+        const double dz = player.position.z - bot.position.z;
+        const double distance2 = dx * dx + dz * dz;
+        const double fx = dx + player.velocity.x * tick_seconds;
+        const double fz = dz + player.velocity.z * tick_seconds;
+        if (distance2 >= radius * radius && fx * fx + fz * fz >= radius * radius) continue;
+        const double distance = std::sqrt(distance2);
+        const double nx = distance > 1e-6 ? dx / distance : 1;
+        const double nz = distance > 1e-6 ? dz / distance : 0;
+        const double toward = player.velocity.x * nx + player.velocity.z * nz;
+        if (toward < 0) {
+            player.velocity.x -= nx * toward;
+            player.velocity.z -= nz * toward;
+        }
+        if (distance < radius) {
+            const double push = std::min(radius - distance, 12 * tick_seconds);
+            pushX += nx * push;
+            pushZ += nz * push;
+        }
+    }
     const Vec3 offset(0, capsule_.halfHeight, 0);
-    const Vec3 displacement(player.velocity.x * tick_seconds, rise,
-                            player.velocity.z * tick_seconds);
+    const Vec3 displacement(player.velocity.x * tick_seconds + pushX, rise,
+                            player.velocity.z * tick_seconds + pushZ);
     const auto collision = world.move(player.position + offset, displacement, capsule_,
                                       player.grounded);
     player.position = collision.center - offset;

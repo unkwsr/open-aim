@@ -1504,6 +1504,15 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
             constexpr float face_r = 8.1f; // max(6, min(9, 9 * .9))
             const float fc = std::cos(facing), fs = std::sin(facing);
             const auto rot = [&](float x, float y) { return ImVec2{me.x + x * fc - y * fs, me.y + x * fs + y * fc}; };
+            if (data.web_minimap.vision_cones) {
+                const float cone_r = (view.centered ? 38.f : 36.f) * (mm_size / 190.f);
+                const float aim_angle = facing - std::numbers::pi_v<float> * 0.5f;
+                dl->PathLineTo(me);
+                dl->PathArcTo(me, cone_r,
+                              aim_angle - std::numbers::pi_v<float> * 0.1f,
+                              aim_angle + std::numbers::pi_v<float> * 0.1f, 16);
+                dl->PathFillConvex(web_rgba(129, 237, 224, .16f));
+            }
             dl->AddTriangleFilled(rot(0.f, -face_r - 5.f), rot(3.3f, -face_r - 1.f), rot(-3.3f, -face_r - 1.f),
                                   IM_COL32(0x85, 0xee, 0xe8, 255));
             dl->AddCircleFilled(me, face_r, IM_COL32(0x17, 0x32, 0x3a, 255), 24);

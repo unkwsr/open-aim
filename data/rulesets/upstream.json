@@ -76,6 +76,15 @@
       "bladestorm": true,
       "bladestormWeapon": "bladestorm",
       "bladestormKnives": 5,
+      "cloudburst": {
+        "commitSeconds": 0.15, "castBlockSeconds": 0.4, "fuseSeconds": 2,
+        "expandSeconds": 0.6, "lifeSeconds": 2.5, "telegraphSeconds": 0.75,
+        "maxCharges": 2, "speed": 29, "gravityScale": 0.45, "arcDeg": 8,
+        "shiftUp": 0.08, "shiftForward": 0.3, "normalOffset": 0.65,
+        "bendGain": 10, "bendCapDegPerSec": 400, "radius": 3.35,
+        "expandCurve": [[0, 0], [0.1793, 0.28], [0.35, 0.2], [0.8, 0.2], [1, 1]],
+        "contractCurve": [[0, 1], [0.7, 1], [0.78, 0], [1, 0]]
+      },
       "tailwind": {
         "enabled": true,
         "primingSeconds": 1.0,
