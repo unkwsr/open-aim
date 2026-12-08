@@ -1,23 +1,22 @@
 {
   "upstream": "https://github.com/unkwsr/open-aim.git",
-  "commit": "f74986c5b731826985c9a325efd165d404b0d5b8",
+  "commit": "91eb5be6415a952ccb07fec2aa953f56569d221a",
   "version": "1.4.3",
   "totals": {
-    "files": 2284,
-    "bytes": 1505791315,
-    "drills": 104,
-    "maps": 11,
-    "viewmodels": 60
+    "files": 3412,
+    "bytes": 2102127936,
+    "drills": 119,
+    "maps": 17,
+    "viewmodels": 92
   },
   "maps": [
     {
-      "id": "ascent",
+      "id": "aimrush1",
       "files": [
         "collision.json",
+        "cover.png",
         "cover.webp",
         "glb",
-        "lightmap.packed.irr.png",
-        "lightmap.packed.sh.png",
         "lightmaps.json",
         "lights.json",
         "minimap.json",
@@ -26,7 +25,48 @@
         "slice.webp",
         "surfaces.json"
       ],
-      "bytes": 86530100,
+      "bytes": 2067946,
+      "displayName": null,
+      "drills": 1
+    },
+    {
+      "id": "aimrush2",
+      "files": [
+        "collision.json",
+        "cover.png",
+        "cover.webp",
+        "glb",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 2881443,
+      "displayName": null,
+      "drills": 1
+    },
+    {
+      "id": "ascent",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "layers.bin",
+        "lightmap.packed.irr.png",
+        "lightmap.packed.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "pvsobj.json.gz",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 87165421,
       "displayName": "Ascent",
       "drills": 16
     },
@@ -36,6 +76,7 @@
         "collision.json",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -43,13 +84,45 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "ropes.json",
         "slice.webp",
         "surfaces.json"
       ],
-      "bytes": 92007326,
+      "bytes": 92785340,
       "displayName": "Split",
       "drills": 15
+    },
+    {
+      "id": "boxyard",
+      "files": [
+        "cover.webp",
+        "slice.webp"
+      ],
+      "bytes": 77402,
+      "displayName": null,
+      "drills": 0
+    },
+    {
+      "id": "canyon",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmap.0.irr.png",
+        "lightmap.0.sh.png",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "pvsobj.json.gz",
+        "ropes.json",
+        "slice.webp"
+      ],
+      "bytes": 68642377,
+      "displayName": "Fracture",
+      "drills": 6
     },
     {
       "id": "duality",
@@ -57,6 +130,7 @@
         "collision.json",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -64,10 +138,39 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "slice.webp"
       ],
-      "bytes": 71969320,
+      "bytes": 72700371,
       "displayName": "Bind",
+      "drills": 6
+    },
+    {
+      "id": "fastreflex",
+      "files": [
+        "collision.json",
+        "cover.webp",
+        "glb",
+        "lightmaps.json",
+        "lights.json",
+        "minimap.json",
+        "minimap.png",
+        "pvs.json",
+        "slice.webp",
+        "surfaces.json"
+      ],
+      "bytes": 1085971,
+      "displayName": null,
+      "drills": 1
+    },
+    {
+      "id": "infinity",
+      "files": [
+        "layers.bin",
+        "pvsobj.json.gz"
+      ],
+      "bytes": 1563093,
+      "displayName": "Abyss",
       "drills": 6
     },
     {
@@ -76,6 +179,7 @@
         "collision.json",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -83,11 +187,12 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "ropes.json",
         "slice.webp",
         "surfaces.json"
       ],
-      "bytes": 60688981,
+      "bytes": 61390518,
       "displayName": "Lotus",
       "drills": 7
     },
@@ -97,6 +202,7 @@
         "collision.json",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -104,9 +210,10 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "surfaces.json"
       ],
-      "bytes": 80263073,
+      "bytes": 80957773,
       "displayName": "Sunset",
       "drills": 15
     },
@@ -126,6 +233,7 @@
         "cover.png",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.0.irr.png",
         "lightmap.0.sh.png",
         "lightmaps.json",
@@ -133,9 +241,10 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "slice.webp"
       ],
-      "bytes": 80953794,
+      "bytes": 81653945,
       "displayName": "Pearl",
       "drills": 6
     },
@@ -145,6 +254,7 @@
         "collision.json",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -152,11 +262,12 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "ropes.json",
         "slice.webp",
         "surfaces.json"
       ],
-      "bytes": 106602872,
+      "bytes": 107213194,
       "displayName": "Summit",
       "drills": 6
     },
@@ -167,6 +278,7 @@
         "cover.png",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.0.irr.png",
         "lightmap.0.sh.png",
         "lightmaps.json",
@@ -174,11 +286,12 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "ropes.json",
         "settings-preview.png",
         "slice.webp"
       ],
-      "bytes": 62280724,
+      "bytes": 63305713,
       "displayName": "Icebox",
       "drills": 6
     },
@@ -188,6 +301,7 @@
         "collision.json",
         "cover.webp",
         "glb",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -195,9 +309,10 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "slice.webp"
       ],
-      "bytes": 97725591,
+      "bytes": 98291460,
       "displayName": "Corrode",
       "drills": 8
     },
@@ -209,6 +324,7 @@
         "glb",
         "layer-cnormal.png",
         "layer-grass.png",
+        "layers.bin",
         "lightmap.packed.irr.png",
         "lightmap.packed.sh.png",
         "lightmaps.json",
@@ -216,10 +332,11 @@
         "minimap.json",
         "minimap.png",
         "pvs.json",
+        "pvsobj.json.gz",
         "slice.webp",
         "surfaces.json"
       ],
-      "bytes": 76793044,
+      "bytes": 77884443,
       "displayName": "Haven",
       "drills": 13
     }
@@ -300,7 +417,8 @@
       "spawners": 18,
       "actors": 2,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -354,6 +472,102 @@
         "fireMode",
         "playerDeath",
         "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/aim-rush-boxyard.json",
+      "name": "Aim Rush - Boxyard",
+      "type": "basic",
+      "mapId": null,
+      "shareCode": "a17a008000000120",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 5,
+      "behaviors": [
+        "replay",
+        "shooter",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/aim-rush-layout-1.json",
+      "name": "Aim Rush - Layout 1",
+      "type": "hold",
+      "mapId": "aimrush1",
+      "shareCode": "a17a005000000110",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 5,
+      "behaviors": [
+        "replay",
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/aim-rush-layout-2.json",
+      "name": "Aim Rush - Layout 2",
+      "type": "hold",
+      "mapId": "aimrush2",
+      "shareCode": "a17a005000000120",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 5,
+      "behaviors": [
+        "replay",
+        "shooter",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "playerDeath"
+      ]
+    },
+    {
+      "file": "scenarios/air-tracking.json",
+      "name": "AIR TRACKING",
+      "type": "basic",
+      "mapId": null,
+      "shareCode": "b07c4a1e8d2f0614",
+      "schemaVersion": 2,
+      "spawners": 1,
+      "actors": 1,
+      "behaviors": [
+        "strafe",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "targetsInvincible",
+        "trackingZones",
+        "trackNoFire",
+        "trackPct",
+        "trackEnemyOutline",
+        "jumpPads"
       ]
     },
     {
@@ -454,7 +668,8 @@
       "spawners": 17,
       "actors": 17,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -496,7 +711,8 @@
       "spawners": 18,
       "actors": 2,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -696,7 +912,8 @@
       "spawners": 19,
       "actors": 2,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -729,6 +946,56 @@
         "fireMode",
         "playerDeath",
         "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/bot-tracking-360.json",
+      "name": "BOT TRACKING 360",
+      "type": "basic",
+      "mapId": null,
+      "shareCode": "b07c4a1e8d2f0613",
+      "schemaVersion": 2,
+      "spawners": 1,
+      "actors": 1,
+      "behaviors": [
+        "strafe",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "targetsInvincible",
+        "trackingZones",
+        "trackNoFire",
+        "trackMs"
+      ]
+    },
+    {
+      "file": "scenarios/bot-tracking.json",
+      "name": "BOT TRACKING",
+      "type": "basic",
+      "mapId": null,
+      "shareCode": "b07c4a1e8d2f0612",
+      "schemaVersion": 2,
+      "spawners": 1,
+      "actors": 1,
+      "behaviors": [
+        "strafe",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "targetsInvincible",
+        "trackingZones",
+        "trackNoFire",
+        "trackMs"
       ]
     },
     {
@@ -785,7 +1052,8 @@
       "spawners": 23,
       "actors": 2,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -830,7 +1098,8 @@
       "spawners": 22,
       "actors": 2,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -932,7 +1201,7 @@
     },
     {
       "file": "scenarios/creator-ascent-drill.json",
-      "name": "Ascent drill",
+      "name": "Ascent HOLD A SITE",
       "type": "moment",
       "mapId": "ascent",
       "shareCode": "d91e59534def4218",
@@ -942,6 +1211,7 @@
       "behaviors": [
         "path",
         "respawn",
+        "shooter",
         "cross"
       ],
       "rules": [
@@ -987,7 +1257,8 @@
       "spawners": 23,
       "actors": 23,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -1017,6 +1288,137 @@
         "playerMovable",
         "fireMode",
         "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-fracture-drill-300-hp-tracking.json",
+      "name": "Fracture drill 300 hp - tracking",
+      "type": "aim",
+      "mapId": "canyon",
+      "shareCode": "fd212701b0aeb0db",
+      "schemaVersion": 2,
+      "spawners": 1,
+      "actors": 25,
+      "behaviors": [
+        "cross",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
+      "file": "scenarios/creator-fracture-drill-a-dish.json",
+      "name": "Fracture drill A Dish",
+      "type": "aim",
+      "mapId": "canyon",
+      "shareCode": "e37c280e7d000472",
+      "schemaVersion": 2,
+      "spawners": 32,
+      "actors": 33,
+      "behaviors": [
+        "respawn",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-fracture-drill-a.json",
+      "name": "Fracture drill A",
+      "type": "aim",
+      "mapId": "canyon",
+      "shareCode": "2e05f7001200e024",
+      "schemaVersion": 2,
+      "spawners": 44,
+      "actors": 44,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-fracture-drill-b-arcade.json",
+      "name": "Fracture drill B Arcade",
+      "type": "aim",
+      "mapId": "canyon",
+      "shareCode": "f1ca08d1b9fba539",
+      "schemaVersion": 2,
+      "spawners": 34,
+      "actors": 34,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-fracture-drill-b.json",
+      "name": "Fracture drill B",
+      "type": "aim",
+      "mapId": "canyon",
+      "shareCode": "660a108603a5476b",
+      "schemaVersion": 2,
+      "spawners": 28,
+      "actors": 28,
+      "behaviors": [
+        "respawn",
+        "shooter"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "spawnerPick"
+      ]
+    },
+    {
+      "file": "scenarios/creator-fracture-drill-hold-a-site.json",
+      "name": "Fracture drill HOLD A SITE",
+      "type": "hold",
+      "mapId": "canyon",
+      "shareCode": "563e94e1c9633c8e",
+      "schemaVersion": 2,
+      "spawners": 7,
+      "actors": 19,
+      "behaviors": [
+        "replay",
+        "respawn",
+        "shooter",
+        "path",
+        "cross"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
       ]
     },
     {
@@ -1225,8 +1627,7 @@
       "spawners": 21,
       "actors": 27,
       "behaviors": [
-        "respawn",
-        "shooter"
+        "respawn"
       ],
       "rules": [
         "duration",
@@ -1270,6 +1671,7 @@
       "actors": 37,
       "behaviors": [
         "respawn",
+        "shooter",
         "strafe"
       ],
       "rules": [
@@ -1683,6 +2085,27 @@
       ]
     },
     {
+      "file": "scenarios/fast-aim-reflex-rush.json",
+      "name": "Aim Reflex - Rush",
+      "type": "aim",
+      "mapId": "fastreflex",
+      "shareCode": "fa57a1ef00000002",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 8,
+      "behaviors": [
+        "replay",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode"
+      ]
+    },
+    {
       "file": "scenarios/haven-a-long-attack-pre-aim-easy.json",
       "name": "Easy-Haven - A Long attack, pre-aim",
       "type": "aim",
@@ -1919,6 +2342,29 @@
       ]
     },
     {
+      "file": "scenarios/iso-ult-kill-contract.json",
+      "name": "ISO ULT - Kill Contract duel",
+      "type": "hold",
+      "mapId": null,
+      "shareCode": "a17a0060000001c0",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 1,
+      "behaviors": [
+        "replay",
+        "shooter",
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "isoDuel"
+      ]
+    },
+    {
       "file": "scenarios/lotus-a-main-attack-easy.json",
       "name": "Easy-Lotus - A Main attack",
       "type": "aim",
@@ -2052,6 +2498,28 @@
       ]
     },
     {
+      "file": "scenarios/raze-intercept-double-satchel.json",
+      "name": "COUNTER RAZE ULT",
+      "type": "hold",
+      "mapId": null,
+      "shareCode": "a17a0070000001c1",
+      "schemaVersion": 2,
+      "spawners": 0,
+      "actors": 1,
+      "behaviors": [
+        "respawn"
+      ],
+      "rules": [
+        "duration",
+        "scoring",
+        "weapon",
+        "playerMovable",
+        "fireMode",
+        "razeIntercept",
+        "playerAgent"
+      ]
+    },
+    {
       "file": "scenarios/split-a-main-attack-pre-aim-easy.json",
       "name": "Easy-Split - A Main attack, pre-aim",
       "type": "aim",
@@ -2061,8 +2529,7 @@
       "spawners": 15,
       "actors": 1,
       "behaviors": [
-        "respawn",
-        "shooter"
+        "respawn"
       ],
       "rules": [
         "duration",
@@ -2257,7 +2724,8 @@
       "spawners": 17,
       "actors": 2,
       "behaviors": [
-        "respawn"
+        "respawn",
+        "shooter"
       ],
       "rules": [
         "duration",
@@ -2533,6 +3001,13 @@
       "emissive": false
     },
     {
+      "id": "bandit",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
       "id": "blackmarket-butterfly",
       "equip": true,
       "adsGraph": false,
@@ -2618,7 +3093,7 @@
     },
     {
       "id": "champions-vandal",
-      "equip": false,
+      "equip": true,
       "adsGraph": false,
       "loco": false,
       "emissive": false
@@ -2636,6 +3111,20 @@
       "adsGraph": false,
       "loco": false,
       "emissive": false
+    },
+    {
+      "id": "evori-familiar",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "evori-vandal-pink",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
     },
     {
       "id": "gaia-vandal-orange",
@@ -2660,6 +3149,20 @@
     },
     {
       "id": "helix-phantom-purple",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "iso-kit",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "iso-player-arms",
       "equip": false,
       "adsGraph": false,
       "loco": false,
@@ -2701,6 +3204,20 @@
       "emissive": false
     },
     {
+      "id": "kuronami-sheriff-black-red",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "kuronami-sheriff-white",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
       "id": "kuronami-vandal-black-red",
       "equip": true,
       "adsGraph": false,
@@ -2710,6 +3227,27 @@
     {
       "id": "kuronami-vandal-white",
       "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "naru-kami",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "naru-kami-fx",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "native-held-rifles",
+      "equip": false,
       "adsGraph": false,
       "loco": false,
       "emissive": false
@@ -2736,6 +3274,13 @@
       "emissive": false
     },
     {
+      "id": "oni-phantom",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
       "id": "orange-butterfly",
       "equip": false,
       "adsGraph": false,
@@ -2758,6 +3303,20 @@
     },
     {
       "id": "phantom",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "phaseguard-ghost",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prelude-vandal",
       "equip": false,
       "adsGraph": false,
       "loco": false,
@@ -2799,6 +3358,48 @@
       "emissive": true
     },
     {
+      "id": "prime-kunai",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "prime-kunai-fx",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "prime-vandal",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "prime-vandal-blue",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "prime-vandal-orange",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "prime-vandal-yellow",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
       "id": "primordium-vandal",
       "equip": false,
       "adsGraph": false,
@@ -2813,6 +3414,20 @@
       "emissive": true
     },
     {
+      "id": "raze-kit",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "raze-player-arms",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
       "id": "recon-phantom",
       "equip": false,
       "adsGraph": false,
@@ -2821,6 +3436,20 @@
     },
     {
       "id": "recon-phantom-red",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "reyna-kit",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "reyna-player-arms",
       "equip": false,
       "adsGraph": false,
       "loco": false,
@@ -2848,6 +3477,27 @@
       "emissive": false
     },
     {
+      "id": "rogue-vandal",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
+      "id": "rogue-vandal-fx",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "rogue-vandal-white",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
       "id": "shorty",
       "equip": true,
       "adsGraph": false,
@@ -2869,8 +3519,36 @@
       "emissive": false
     },
     {
+      "id": "singularity-vandal",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": true
+    },
+    {
       "id": "smite-ghost",
       "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "solarstride-fx",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "solarstride-vandal-blue",
+      "equip": false,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
+      "id": "solarstride-vandal-purple",
+      "equip": false,
       "adsGraph": false,
       "loco": false,
       "emissive": false
@@ -2911,6 +3589,13 @@
       "emissive": false
     },
     {
+      "id": "vct-2025-vandal",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
       "id": "vct-2026-sigil-green",
       "equip": true,
       "adsGraph": false,
@@ -2932,6 +3617,13 @@
       "emissive": false
     },
     {
+      "id": "warden",
+      "equip": true,
+      "adsGraph": false,
+      "loco": false,
+      "emissive": false
+    },
+    {
       "id": "xenohunter-knife",
       "equip": true,
       "adsGraph": false,
@@ -2948,9 +3640,21 @@
     },
     {
       "path": "app/agent-picker.js",
-      "bytes": 15190,
+      "bytes": 17113,
       "area": "agents",
       "note": "In-game agent picker (10 Nov 2026): press N in a round (or on the pause screen) to choose Jett,"
+    },
+    {
+      "path": "app/aim-rush-bots-ui.js",
+      "bytes": 10100,
+      "area": "ui",
+      "note": "Aim Rush bot count on the lobby cards (aim-rush-bots-v1, 27 Nov 2026). Under the enemy rank badge"
+    },
+    {
+      "path": "app/aim-rush-room.js",
+      "bytes": 4078,
+      "area": "ui",
+      "note": "Aim Rush bot count (aim-rush-bots-v1, 27 Nov 2026). The Aim Rush Layout 1 / 2 cards get a BOTS < n > row under the"
     },
     {
       "path": "app/angle-aids.js",
@@ -2972,37 +3676,55 @@
     },
     {
       "path": "app/collection.js",
-      "bytes": 13460,
+      "bytes": 17212,
       "area": "ui",
       "note": "Collection: a lobby tab for weapon skins (option B, full-screen picker)."
     },
     {
       "path": "app/community-feed.js",
-      "bytes": 5063,
+      "bytes": 5215,
       "area": "workshop",
       "note": "Translate approved uploads into the player-workshop catalog used by the lobby."
     },
     {
       "path": "app/community-workshop.js",
-      "bytes": 73944,
+      "bytes": 87066,
       "area": "workshop",
       "note": "Small controls on the game's existing Community Workshop tab. The page's"
     },
     {
+      "path": "app/drill-3d.js",
+      "bytes": 2273,
+      "area": "ui",
+      "note": "workshop-3d-v1 (2 Dec 2026): the few things a Community Workshop card needs to draw a drill as a small 3D model:"
+    },
+    {
+      "path": "app/drill-plan.js",
+      "bytes": 7851,
+      "area": "ui",
+      "note": "What a drill looks like from above (drill-plan-v1, 29 Nov 2026), for the Match lobby's flat map (match-lobby.js):"
+    },
+    {
       "path": "app/drill-shuffle.js",
-      "bytes": 3726,
+      "bytes": 4138,
       "area": "drills",
       "note": "Per-start shuffle for lobby drills made from Creator drills (creator-to-lobby-v1, tools/export-studio-drills.mjs)."
     },
     {
+      "path": "app/drill-tweaks.js",
+      "bytes": 7622,
+      "area": "ui",
+      "note": "drill-tweaks-v1 (2 Dec 2026): two per-drill picks from the Match lobby's bottom row (match-lobby.js):"
+    },
+    {
       "path": "app/enemy-rank-cards.js",
-      "bytes": 25596,
+      "bytes": 27015,
       "area": "drills",
       "note": "Enemy rank on the lobby drill cards (enemy-rank-v1, design C \"big badge on the picture\")."
     },
     {
       "path": "app/enemy-rank.js",
-      "bytes": 7487,
+      "bytes": 8279,
       "area": "drills",
       "note": "Enemy rank per drill (marker enemy-rank-v1). The lobby's drill cards let you pick how well the bots shoot"
     },
@@ -3014,7 +3736,7 @@
     },
     {
       "path": "app/fan-audio.js",
-      "bytes": 5497,
+      "bytes": 8655,
       "area": "audio",
       "note": "Custom melee audio follows simulation events, not render frames. Decode each asset once."
     },
@@ -3023,6 +3745,12 @@
       "bytes": 9006,
       "area": "shell",
       "note": "Flyable FModel drafts inside the normal game window. Their engine and map assets"
+    },
+    {
+      "path": "app/focus-guard.js",
+      "bytes": 5223,
+      "area": "ui",
+      "note": "focus-guard-v1 (4 Dec 2026, user: \"make it so it doesn't lose focus\"). When the game window loses focus during a"
     },
     {
       "path": "app/frame-log.js",
@@ -3035,6 +3763,12 @@
       "bytes": 4116,
       "area": "render",
       "note": "One counter for game-render throughput. Never label rAF/refresh as game FPS."
+    },
+    {
+      "path": "app/has-classes.js",
+      "bytes": 2614,
+      "area": "ui",
+      "note": "has-classes-v1 (21 Nov 2026): plain classes in place of the theme's costly :has() checks."
     },
     {
       "path": "app/hit-sound.js",
@@ -3056,21 +3790,33 @@
     },
     {
       "path": "app/lobby-bar.js",
-      "bytes": 19140,
+      "bytes": 20421,
       "area": "ui",
       "note": "flyable-option-removed-v1"
     },
     {
       "path": "app/local-customization.js",
-      "bytes": 33130,
+      "bytes": 56690,
       "area": "ui",
       "note": "Weapon skin choices, and the sounds that come with a skin (RGX, Gaia and Champions Vandal, BlastX"
     },
     {
       "path": "app/main.js",
-      "bytes": 75550,
+      "bytes": 94072,
       "area": "shell",
       "note": "flyable-option-removed-v1"
+    },
+    {
+      "path": "app/match-lobby.css",
+      "bytes": 27423,
+      "area": "ui",
+      "note": "Match lobby (match-lobby-v1, map-page-v1), see match-lobby.js. Appended to theme-esports.css by main.js."
+    },
+    {
+      "path": "app/match-lobby.js",
+      "bytes": 65908,
+      "area": "ui",
+      "note": "Match lobby (match-lobby-v1, map-page-v1; 29 Nov 2026): VALORANT Training as one calm screen. Left: the map's banner and"
     },
     {
       "path": "app/offline.css",
@@ -3097,8 +3843,20 @@
       "note": "Player tools opened from the top bar (buttons added by lobby-bar.js):"
     },
     {
+      "path": "app/playlist.css",
+      "bytes": 23472,
+      "area": "ui",
+      "note": "playlist-v3 (3 Dec 2026): the Playlists map inside the lobby (see playlist.js). Appended to theme-esports.css by main.js."
+    },
+    {
+      "path": "app/playlist.js",
+      "bytes": 35831,
+      "area": "ui",
+      "note": "playlist-v1 (3 Dec 2026); v2 look; v3 (3 Dec, user: \"should match this ui\"): Playlists is a map in the lobby."
+    },
+    {
       "path": "app/preload.js",
-      "bytes": 8492,
+      "bytes": 9446,
       "area": "shell",
       "note": "The game asks for browser (HTML) fullscreen whenever a map starts, and Chromium"
     },
@@ -3146,7 +3904,7 @@
     },
     {
       "path": "app/sniper-scopes.js",
-      "bytes": 10487,
+      "bytes": 12242,
       "area": "weapons",
       "note": "Presentation only: all progress and durations are read from the native ADS state."
     },
@@ -3158,7 +3916,7 @@
     },
     {
       "path": "app/startup-screen.js",
-      "bytes": 19807,
+      "bytes": 19831,
       "area": "ui",
       "note": "Startup screen: covers the lobby while it is still half loaded (\"Loading…\", 0 tasks)"
     },
@@ -3170,7 +3928,7 @@
     },
     {
       "path": "app/studio-store.js",
-      "bytes": 11710,
+      "bytes": 12215,
       "area": "creator",
       "note": "Drills made in the Studio (studio/). Each one is a JSON file in \"<userData>/studio-drills\""
     },
@@ -3182,21 +3940,57 @@
     },
     {
       "path": "app/studio/arena.js",
-      "bytes": 5544,
+      "bytes": 6093,
       "area": "creator",
       "note": "Studio options mapped to the game's existing procedural surface materials."
     },
     {
+      "path": "app/studio/boxyards.js",
+      "bytes": 1223,
+      "area": "creator",
+      "note": "creator-boxyard-v1: the Boxyard arena (made as \"v2\") as a place in New drill. It is a training-range drill made of crates, so every"
+    },
+    {
+      "path": "app/studio/card-picture-frame.html",
+      "bytes": 514,
+      "area": "creator",
+      "note": ""
+    },
+    {
+      "path": "app/studio/card-picture.js",
+      "bytes": 12163,
+      "area": "creator",
+      "note": "publish-cover-v1 (2 Dec 2026): the Community Workshop card picture made when a drill is published."
+    },
+    {
       "path": "app/studio/detailed-map.js",
-      "bytes": 5440,
+      "bytes": 5614,
       "area": "creator",
       "note": "The real game map (textures and baked lighting) for the Studio's Detailed view."
     },
     {
       "path": "app/studio/drill.js",
-      "bytes": 106839,
+      "bytes": 181746,
       "area": "creator",
       "note": "The Studio's drill format and how it becomes a game scene."
+    },
+    {
+      "path": "app/studio/hitbox-preview.css",
+      "bytes": 3973,
+      "area": "creator",
+      "note": "stage{position:relative;flex:1;min-height:0;overflow:hidden;background:radial-gradient(circle at 50% 45%,#26394c 0,#111f2c 55%,#0b1520 100%)"
+    },
+    {
+      "path": "app/studio/hitbox-preview.html",
+      "bytes": 2714,
+      "area": "creator",
+      "note": ""
+    },
+    {
+      "path": "app/studio/hitbox-preview.js",
+      "bytes": 10327,
+      "area": "creator",
+      "note": "The shared source material receives its texture asynchronously."
     },
     {
       "path": "app/studio/index.html",
@@ -3206,25 +4000,31 @@
     },
     {
       "path": "app/studio/map-data.js",
-      "bytes": 27418,
+      "bytes": 31885,
       "area": "creator",
       "note": "Map data for the Studio: the top-down picture of each map, how world positions line up"
     },
     {
+      "path": "app/studio/map-solids.js",
+      "bytes": 1883,
+      "area": "creator",
+      "note": "rush-bot-v1: solid boxes ([cx, cz, half x, half z, cos, sin, ...]) and walkable bounds ([x0, x1, z0, z1]) of maps"
+    },
+    {
       "path": "app/studio/strafe.js",
-      "bytes": 5407,
+      "bytes": 7360,
       "area": "creator",
       "note": "The native strafe behavior samples a new distance, speed and pause each leg."
     },
     {
       "path": "app/studio/studio.css",
-      "bytes": 40372,
+      "bytes": 42759,
       "area": "creator",
       "note": "Same look as the lobby (theme-esports.css): near-black surfaces, one broadcast red,"
     },
     {
       "path": "app/studio/studio.js",
-      "bytes": 262668,
+      "bytes": 316041,
       "area": "creator",
       "note": "The Studio: make your own drills."
     },
@@ -3236,7 +4036,7 @@
     },
     {
       "path": "app/studio/view3d.js",
-      "bytes": 53465,
+      "bytes": 56736,
       "area": "creator",
       "note": "The Studio's 3D view: the same drill as the 2D map, seen in 3D with an orbit camera."
     },
@@ -3254,7 +4054,7 @@
     },
     {
       "path": "app/theme-esports.css",
-      "bytes": 256591,
+      "bytes": 259914,
       "area": "ui",
       "note": "Esports broadcast theme, injected on every page by main.js (after ui.css)."
     },
@@ -3290,15 +4090,33 @@
     },
     {
       "path": "app/video-settings.js",
-      "bytes": 19803,
+      "bytes": 24260,
       "area": "settings",
       "note": "potato-mode-v1 (from max-optimization-vaim, 15 Nov) + compat-potato-v1 (18 Nov 2026): Potato graphics for weak"
     },
     {
       "path": "app/worker-test-main.cjs",
-      "bytes": 10824,
+      "bytes": 17778,
       "area": "shell",
       "note": "Experimental launcher only. Normal main.js and production bundles stay intact."
+    },
+    {
+      "path": "app/workshop-3d-covers.js",
+      "bytes": 18316,
+      "area": "ui",
+      "note": "workshop-3d-v1 (2 Dec 2026): Community Workshop cards that show only the stock picture (the shared target-scene"
+    },
+    {
+      "path": "app/workshop-layout.css",
+      "bytes": 15591,
+      "area": "ui",
+      "note": "workshop-layout-v1 (3 Dec 2026): Community Workshop \"featured + shelves\" (workshop-layout.js)."
+    },
+    {
+      "path": "app/workshop-layout.js",
+      "bytes": 21255,
+      "area": "ui",
+      "note": "workshop-layout-v1 (3 Dec 2026, user picked option C of previews/workshop-ui): the Community Workshop page as"
     }
   ],
   "bundles": [
@@ -3308,31 +4126,31 @@
     },
     {
       "path": "app/site/next/js/BiMsX6Xn.js",
-      "bytes": 1138370
+      "bytes": 1261051
     },
     {
       "path": "app/site/next/js/OkAdunfX.js",
-      "bytes": 383613
+      "bytes": 411149
     },
     {
       "path": "app/site/next/js/ChJ6FlD4.js",
-      "bytes": 297123
-    },
-    {
-      "path": "app/site/next/js/Dc2Dm9E6.js",
-      "bytes": 220744
+      "bytes": 297512
     },
     {
       "path": "app/site/next/js/CnrSARj_.js",
-      "bytes": 216563
+      "bytes": 260683
+    },
+    {
+      "path": "app/site/next/js/Dc2Dm9E6.js",
+      "bytes": 224907
+    },
+    {
+      "path": "app/site/next/js/DXHU7cEs.js",
+      "bytes": 123522
     },
     {
       "path": "app/site/next/js/Hwnlm6zD.js",
       "bytes": 113013
-    },
-    {
-      "path": "app/site/next/js/DXHU7cEs.js",
-      "bytes": 103947
     },
     {
       "path": "app/site/next/js/BLcEqh__.js",
@@ -3369,9 +4187,14 @@
       "area": "fx"
     },
     "port:agent-logic": {
-      "files": 11,
-      "bytes": 49758,
+      "files": 17,
+      "bytes": 115705,
       "area": "agents"
+    },
+    "port:ui-script": {
+      "files": 21,
+      "bytes": 339175,
+      "area": "ui"
     },
     "port:game-logic": {
       "files": 3,
@@ -3383,11 +4206,6 @@
       "bytes": 7672,
       "area": "player-data"
     },
-    "port:ui-script": {
-      "files": 10,
-      "bytes": 129487,
-      "area": "ui"
-    },
     "ignore:packaging": {
       "files": 3,
       "bytes": 183791,
@@ -3395,47 +4213,47 @@
     },
     "port:workshop": {
       "files": 2,
-      "bytes": 79007,
+      "bytes": 92281,
       "area": "workshop"
     },
     "port:drill-logic": {
       "files": 3,
-      "bytes": 36809,
+      "bytes": 39432,
       "area": "drills"
     },
     "port:audio-logic": {
-      "files": 11,
-      "bytes": 50820,
+      "files": 19,
+      "bytes": 99635,
       "area": "audio"
     },
     "review:shell": {
       "files": 8,
-      "bytes": 175067,
+      "bytes": 183000,
       "area": "shell"
     },
     "port:render-logic": {
       "files": 9,
-      "bytes": 52549,
+      "bytes": 60539,
       "area": "render"
     },
     "import:i18n": {
       "files": 5,
-      "bytes": 817728,
+      "bytes": 943845,
       "area": "i18n"
     },
     "port:settings": {
       "files": 2,
-      "bytes": 23439,
+      "bytes": 27896,
       "area": "settings"
     },
     "port:shell": {
       "files": 1,
-      "bytes": 75550,
+      "bytes": 94072,
       "area": "shell"
     },
     "port:ui-style": {
-      "files": 3,
-      "bytes": 265767,
+      "files": 6,
+      "bytes": 335576,
       "area": "ui"
     },
     "review:updater": {
@@ -3445,32 +4263,32 @@
     },
     "port:weapon-logic": {
       "files": 5,
-      "bytes": 20959,
+      "bytes": 22714,
       "area": "weapons"
     },
     "review:game-bundle-copy": {
       "files": 15,
-      "bytes": 4654620,
+      "bytes": 5026468,
       "area": "game-core"
     },
     "port:ads-runtime": {
-      "files": 10,
-      "bytes": 142088,
+      "files": 15,
+      "bytes": 156314,
       "area": "weapons"
     },
     "import:ads-graph": {
-      "files": 23,
-      "bytes": 5519317,
+      "files": 25,
+      "bytes": 5786228,
       "area": "weapons"
     },
     "import:audio": {
-      "files": 292,
-      "bytes": 60815736,
+      "files": 601,
+      "bytes": 183341666,
       "area": "audio"
     },
     "import:fx": {
-      "files": 19,
-      "bytes": 863657,
+      "files": 71,
+      "bytes": 7785676,
       "area": "fx"
     },
     "review:game-local": {
@@ -3479,8 +4297,8 @@
       "area": "game-core"
     },
     "import:map": {
-      "files": 152,
-      "bytes": 834733233,
+      "files": 221,
+      "bytes": 918584818,
       "area": "maps"
     },
     "port:bot-logic": {
@@ -3489,33 +4307,33 @@
       "area": "bots"
     },
     "import:ui-asset": {
-      "files": 59,
-      "bytes": 6322572,
+      "files": 94,
+      "bytes": 10248449,
       "area": "ui"
     },
     "import:skin": {
-      "files": 709,
-      "bytes": 529589737,
+      "files": 1186,
+      "bytes": 878465431,
       "area": "weapons"
     },
     "port:game-bundle": {
       "files": 12,
-      "bytes": 3980469,
+      "bytes": 4198933,
       "area": "game-core"
     },
     "port:local-api": {
       "files": 1,
-      "bytes": 3364,
+      "bytes": 4617,
       "area": "services"
     },
     "port:game-local": {
-      "files": 138,
-      "bytes": 11421336,
+      "files": 264,
+      "bytes": 35152156,
       "area": "game-core"
     },
     "port:map-logic": {
-      "files": 2,
-      "bytes": 11919,
+      "files": 4,
+      "bytes": 20253,
       "area": "maps"
     },
     "port:workshop-logic": {
@@ -3525,12 +4343,12 @@
     },
     "review:game-bundle-meta": {
       "files": 3,
-      "bytes": 679132,
+      "bytes": 832516,
       "area": "game-core"
     },
     "port:creator": {
-      "files": 53,
-      "bytes": 1710151,
+      "files": 61,
+      "bytes": 1894992,
       "area": "creator"
     },
     "ignore:vendor": {
@@ -3550,7 +4368,7 @@
     },
     "review:game-bundle-base": {
       "files": 101,
-      "bytes": 2770511,
+      "bytes": 2771556,
       "area": "game-core"
     },
     "import:agent": {
@@ -3565,7 +4383,7 @@
     },
     "review:docs": {
       "files": 10,
-      "bytes": 22028,
+      "bytes": 22088,
       "area": "meta"
     },
     "ignore:docs": {
@@ -3574,8 +4392,8 @@
       "area": "meta"
     },
     "import:drill": {
-      "files": 106,
-      "bytes": 2799978,
+      "files": 121,
+      "bytes": 7507378,
       "area": "drills"
     },
     "port:drill-tooling": {
