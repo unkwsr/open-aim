@@ -761,7 +761,9 @@ void PlayerScreens::update_duel_panel()
     }
     const auto update = [&](std::size_t index, const char* id, std::string rml) {
         if (duel_panel_markup_[index] != rml) {
+            // The 1.5.0 lobby layout dropped the leaderboard section, so a panel can be absent.
             auto* element = document_->GetElementById(id);
+            if (!element) return;
             const auto scroll = element->GetScrollTop();
             element->SetInnerRML(rml);
             element->SetScrollTop(scroll);
