@@ -608,6 +608,12 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     using av::sim::HitZone;
     const auto& result = round.result();
     const auto& weapon = round.weapon();
+    // A host round reuses this DrillAudio, but its result counters start again at zero. Drop the
+    // previous round's counts so the first shots and kills of the new round are heard.
+    if (result.shots < shots_ || result.kills < kills_) {
+        shots_ = 0;
+        kills_ = 0;
+    }
     ability_step(round.ability_state(), round.abilities(), round.ability_events(), round.tick(),
                  result.shots > shots_, alternate, static_cast<unsigned>(round.pellets().size()));
     neon_foley(round.ability_state(), round.abilities(), round.player(), round.tick());

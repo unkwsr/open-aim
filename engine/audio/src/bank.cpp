@@ -99,9 +99,9 @@ constexpr std::array naru_kami_audio_files{
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
              std::string_view skin_id)
 {
-    return weapon == skin_weapon && !skin_id.empty() &&
-           (id == skin_id || ((skin_id.ends_with('-') || skin_id == "primordium-vandal")
-                              && id.starts_with(skin_id)));
+            return weapon == skin_weapon && !skin_id.empty() &&
+           (id == skin_id || ((skin_id.ends_with('-') || skin_id == "primordium-vandal" ||
+                               skin_id == "champions-vandal") && id.starts_with(skin_id)));
 }
 
 std::optional<Skin> find_skin(const std::vector<LocalSkin>& local, std::string_view weapon,
@@ -850,7 +850,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         if (weapon.empty() || weapon == "melee" || weapon == "knife") {
             return false;
         }
-        const auto& bank = selected ? *selected : default_kills;
+        // Tour de Force ships no kill set of its own, so it uses the default kill sequence like the web.
+        const auto& bank = selected && !selected->kill_extension.empty() ? *selected : default_kills;
         return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
     }
     if (!preload && action && mix.gain > 0) {
