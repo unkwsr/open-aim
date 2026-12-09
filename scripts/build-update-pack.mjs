@@ -48,7 +48,7 @@ async function loadPrevious() {
     text = await (await fetch(asset.browser_download_url)).text();
   } else text = fs.readFileSync(prevArg, "utf8");
   const prev = JSON.parse(text);
-  if (prev.format !== 1) throw new Error("Unknown previous manifest format");
+  if (prev.format !== 1 && prev.format !== 2) throw new Error("Unknown previous manifest format");
   return prev;
 }
 
@@ -91,7 +91,8 @@ for (const rel of walk(resources)) {
   known.set(hash, loc);
 }
 if (partFd) fs.closeSync(partFd);
-const manifest = { format: 1, version, electron, files };
+// Older apps fall back to the full installer, which brings in the recoverable patch helper.
+const manifest = { format: 2, version, electron, files };
 fs.writeFileSync(path.join(out, "openVaim-manifest.json"), JSON.stringify(manifest));
 const mb = n => (n / 1048576).toFixed(1) + " MB";
 console.log(`${files.length} files. New in ${tag}: ${mb(newBytes)} in ${partFd ? part : 0} pack file(s). Reused from older releases: ${mb(reused)}.`);

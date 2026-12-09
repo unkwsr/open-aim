@@ -23,6 +23,7 @@
     if(/^prime-kunai/.test(id))return 'melee-prime-kunai';/* prime-kunai-v1 */
     if(/^phaseguard-splitter/.test(id))return 'melee-phaseguard-splitter';/* phaseguard-splitter-v1 */
     if(id==='xenohunter-knife')return 'melee-xenohunter';
+    if(id==='holoflare')return 'melee-holoflare';
     if(id==='champions-2024-blade')return 'melee-champions-2024';
     if(id==='damascus-karambit'||id==='champions-2021-karambit-mvp')return 'melee-champions-2021';
     if(id.startsWith('vct-2025-karambit-'))return 'melee-vct-2025';
@@ -42,20 +43,25 @@
   function play(selected,name,audio,elapsed=0,delay=0,channel=name){const buffer=buffers.get(selected+':'+name);if(!buffer)return;const relative=elapsed-delay;if(relative>=buffer.duration)return;const output=audio?.ensure();if(!output)return;
     const source=output.context.createBufferSource();source.__aimSlot=selected+':'+name;source.buffer=buffer;let gain=null;if(selected.startsWith('melee-')){gain=output.context.createGain();gain.gain.value=EXT_GAIN;source.connect(gain);gain.connect(output.master);}else source.connect(output.master);const key=selected+':'+channel;voices.set(key,source);source.onended=()=>{source.disconnect();gain?.disconnect();if(voices.get(key)===source)voices.delete(key);};source.start(relative<0?output.context.currentTime-relative:0,Math.max(0,relative));
   }
-  function update(currentWeapon,seconds,currentEquipTick,actions,audio,phase='running'){
+  function update(currentWeapon,seconds,currentEquipTick,actions,audio,phase='running',holoflareEquipForm='standard'){
     const choice=window.__aimMeleeSkin==='half-life-crowbar'?'prime-axe':window.__aimMeleeSkin==='orange-butterfly'?'blackmarket-butterfly':window.__aimMeleeSkin;const meleeOut=currentWeapon==='melee'||currentWeapon==='knife',ext=meleeOut&&!packs[choice]||meleeOut&&window.__aimMeleeSkin==='prime-axe'?extPack(window.__aimMeleeSkin):null;if(ext)loadExt(ext);const selected=currentWeapon==='headhunter'?'headhunter':ext||(meleeOut&&packs[choice]?choice:null);
     if(!selected){if(phase!=='running'||seconds<lastSeconds)stopAll();else stopActions();weapon=currentWeapon;skin=null;equipTick=currentEquipTick;lastSeconds=seconds;lastAction=-Infinity;wasPaused=false;return;}
     if(phase!=='running'){stopAll();wasPaused=true;lastSeconds=seconds;return;}
     const rewound=seconds<lastSeconds; if(rewound){stopAll();lastAction=-Infinity;}
     const entering=weapon!==currentWeapon||skin!==selected||rewound;
-    if(entering||currentEquipTick!==equipTick){stopActions();play(selected,'equip',audio);lastAction=-Infinity;}
+    if(entering||currentEquipTick!==equipTick){stopActions();play(selected,selected==='melee-holoflare'&&holoflareEquipForm==='alien'?'alienEquip':'equip',audio);lastAction=-Infinity;}
     weapon=currentWeapon;skin=selected;equipTick=currentEquipTick;lastSeconds=seconds;
     const event=actions?.[actions.length-1];
     if(selected!=='headhunter'&&event&&event.at<=seconds&&event.at>lastAction){lastAction=event.at;const elapsed=seconds-event.at;stopActions();
       // Suppress stale history when equipping/resuming; preserve sub-frame offsets.
       if(!wasPaused&&elapsed<.15&&selected.startsWith('melee-')){
         const kunai=selected==='melee-naru-kami'&&(event.form??window.__aimNaru?.form)==='kunai';
-        if(event.transform)play(selected,event.form==='kunai'?'toKunai':'toKatana',audio,elapsed,0,'action');
+        if(selected==='melee-holoflare'){
+          const action=event.inspect?'inspect':event.heavy?'heavy':'attack'+((event.combo??0)%3+1);
+          const name=event.holoflareForm==='alien'?'alien'+action[0].toUpperCase()+action.slice(1):action;
+          play(selected,name,audio,elapsed,0,'action');
+        }
+        else if(event.transform)play(selected,event.form==='kunai'?'toKunai':'toKatana',audio,elapsed,0,'action');
         else if(event.inspect)play(selected,kunai?'kunaiInspect':'inspect',audio,elapsed,0,'action');
         else if(event.heavy)play(selected,kunai?'kunaiHeavy':'heavy',audio,elapsed,0,'action');
         else{const combo=event.combo??0;if(kunai)play(selected,'kunaiAttack'+(combo%3+1),audio,elapsed,0,'action');else{const n=extAttacks.get(selected)||1;play(selected,'attack'+(combo%n+1),audio,elapsed,0,'action');}}
@@ -83,7 +89,7 @@
     source.onended=()=>{source.disconnect();gain.disconnect();voices.delete(key);};source.start();return true;
   }
   loadExt(extPack(window.__aimMeleeSkin));
-  window.__aimMeleeAudio={ready,update,playFire,stop:stopAll,loadPack:pack=>loadExt(pack),packFor:extPack,info:()=>({loaded:[...buffers.keys()],active:[...voices.keys()]})};
+  window.__aimMeleeAudio={ready,update,playFire,stop:stopAll,loadPack:loadExt,warmPack:loadExt,packFor:extPack,info:()=>({loaded:[...buffers.keys()],active:[...voices.keys()]})};
   window.__aimFanAudio=window.__aimMeleeAudio;
   addEventListener('pagehide',stopAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
 })();

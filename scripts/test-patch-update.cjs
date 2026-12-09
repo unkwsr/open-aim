@@ -9,7 +9,7 @@ const path = require("node:path");
 const os = require("node:os");
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { spawn, execFileSync } = require("node:child_process");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const asar = require("../app/node_modules/@electron/asar");
 const { createUpdater } = require("../app/release-updates");
 const patch = require("../app/patch-update");
@@ -95,21 +95,27 @@ async function setup(t) {
   return { tmp, r1, r2, m1, m2, install, userData, fetchImpl, requests };
 }
 // Runs patch-apply.cjs like the game would, but in a pretend "game" that exits right away and without relaunch.
-function helperLauncher(exe, tweak = () => {}) {
+function helperLauncher(exe, tweak = () => {}, preload) {
   let done;
   const finished = new Promise(r => { done = r; });
   const launch = async (helper, planFile) => {
     const plan = JSON.parse(fs.readFileSync(planFile, "utf8")); plan.noRelaunch = true; tweak(plan); fs.writeFileSync(planFile, JSON.stringify(plan));
     const game = spawn(process.execPath, ["-e", "setTimeout(()=>{},300)"]);
-    const child = spawn(exe, [helper, planFile, String(game.pid)], { stdio: "pipe", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+    const args = preload ? ["--require", preload] : [];
+    const child = spawn(exe, [...args, helper, planFile, String(game.pid)], {
+      stdio: ["ignore", "pipe", "pipe", "ipc"], env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    });
     let err = ""; child.stderr.on("data", d => err += d);
-    child.on("exit", code => done({ code, err }));
+    let ready = false;
+    child.on("message", message => { ready = message === "ready"; });
+    child.on("close", code => done({ code, err, ready }));
   };
   return { launch, finished };
 }
 
 test("builder reuses unchanged files from the older pack", async t => {
   const s = await setup(t);
+  assert.equal(s.m2.format, 2, "older updaters must use the full installer");
   const byPath = Object.fromEntries(s.m2.files.map(f => [f.path, f]));
   assert.equal(byPath["site/maps/haven.glb"].tag, "v1.0.0");
   assert.equal(byPath["site/index.html"].tag, "v1.0.1");
@@ -118,6 +124,39 @@ test("builder reuses unchanged files from the older pack", async t => {
   const pack2 = fs.statSync(path.join(s.tmp, "up2", "openVaim-pack-1.bin")).size;
   assert(pack2 < 20000, "1.0.1 pack holds only the changed files, got " + pack2);
 });
+
+for (const timing of ["before", "after"]) {
+  test(`startup recovers an update interrupted ${timing} switching app.asar`, async t => {
+    const s = await setup(t);
+    const resources = path.join(s.install, "resources");
+    const archive = path.join(resources, "app.asar");
+    const prepared = await patch.preparePatch({ manifest: s.m2, installDir: s.install,
+      electronVersion, userData: s.userData, fetchImpl: s.fetchImpl });
+    const interrupt = `
+      const fs = require("node:fs");
+      const [helper, plan, archive, timing] = process.argv.slice(1);
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (to === archive && timing === "before") process.exit(73);
+        rename(from, to);
+        if (to === archive && timing === "after") process.exit(73);
+      };
+      require(helper).run(plan, 0).catch(error => {
+        console.error(error);
+        process.exitCode = 1;
+      });
+    `;
+    const child = spawnSync(process.execPath, ["-e", interrupt, prepared.helper, prepared.planFile, archive, timing], { encoding: "utf8" });
+    assert.equal(child.status, 73, child.stderr);
+    assert(fs.existsSync(archive), "the app archive is present at the next launch");
+    patch.cleanStaging(s.install, Date.now() + 11 * 60 * 1000);
+    assert.equal(patch.recoverInterruptedPatch(s.install, s.userData), true);
+    assert.deepEqual(snapshotDir(resources), snapshotDir(timing === "before" ? s.r1 : s.r2));
+    assert.equal(patch.recoverInterruptedPatch(s.install, s.userData), true);
+    const result = JSON.parse(fs.readFileSync(path.join(s.userData, "update-result.json"), "utf8"));
+    assert.equal(result.ok, timing === "after");
+  });
+}
 
 test("quick update: only changed files are downloaded, swapped in by the helper in electron.exe", async t => {
   const s = await setup(t);
@@ -128,7 +167,8 @@ test("quick update: only changed files are downloaded, swapped in by the helper 
   assert.equal((await updater.check()).status, "available");
   const state = await updater.install();
   assert.equal(state.status, "installing"); assert.equal(state.updateKind, "patch"); assert.equal(quit, 1);
-  const { code, err } = await h.finished; assert.equal(code, 0, err);
+  const { code, err, ready } = await h.finished; assert.equal(code, 0, err);
+  assert.equal(ready, true, "the helper acknowledges the on-disk transaction");
   assert.deepEqual(snapshotDir(path.join(s.install, "resources")), snapshotDir(s.r2));
   assert(!fs.existsSync(path.join(s.install, patch.STAGING)), "staging removed");
   const result = JSON.parse(fs.readFileSync(path.join(s.userData, "update-result.json"), "utf8"));
@@ -144,12 +184,24 @@ test("quick update: only changed files are downloaded, swapped in by the helper 
 test("a failing swap rolls everything back; the next update uses the full installer", async t => {
   const s = await setup(t);
   const before = snapshotDir(path.join(s.install, "resources"));
-  // delete one staged file so the swap fails half way
-  const h = helperLauncher(electronExe, plan => fs.rmSync(path.join(plan.staging, "files", ...plan.replace[plan.replace.length - 1].split("/"))));
+  const preload = path.join(s.tmp, "fail-swap.cjs");
+  fs.writeFileSync(preload, `
+    const fs = require("original-fs");
+    const rename = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      if (from === ${JSON.stringify(path.join(s.install, patch.STAGING, "files", "site", "index.html"))}) {
+        throw Object.assign(new Error("simulated write error"), { code: "EIO" });
+      }
+      return rename(from, to);
+    };
+  `);
+  const h = helperLauncher(electronExe, undefined, preload);
   const updater = createUpdater({ currentVersion: "1.0.0", userData: s.userData, installDirectory: s.install, supported: true,
     electronVersion, fetchImpl: s.fetchImpl, launchPatch: h.launch });
   await updater.check(); await updater.install();
-  await h.finished;
+  const { code, err, ready } = await h.finished;
+  assert.equal(code, 0, err);
+  assert(ready, "failure occurred after the helper opened the transaction");
   assert.deepEqual(snapshotDir(path.join(s.install, "resources")), before, "old version intact");
   let launched = null;
   const next = createUpdater({ currentVersion: "1.0.0", userData: s.userData, installDirectory: s.install, supported: true,

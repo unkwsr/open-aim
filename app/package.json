@@ -11,7 +11,8 @@
     "start": "electron .",
     "prebuild": "node ../scripts/build-scenarios.mjs",
     "build": "electron-builder --win portable nsis",
-    "check": "node ../scripts/build-scenarios.mjs --check"
+    "check": "node ../scripts/build-scenarios.mjs --check",
+    "test": "npm run check && node --test \"../scripts/test-*.cjs\""
   },
   "build": {
     "appId": "local.aimtrainer.offline",

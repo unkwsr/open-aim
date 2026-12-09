@@ -77,6 +77,7 @@
       { id: "kuronami", name: "Kuronami no Yaiba" },
       /* xenohunter-knife */
       { id: "xenohunter-knife", name: "Xenohunter Knife" },
+      { id: "holoflare", name: "Holoflare" },
       { id: "champions-2024-blade", name: "Champions 2024 Blade" },
       ...[
         ["standard", "Standard", "#ebd2a2"],

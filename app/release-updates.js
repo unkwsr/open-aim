@@ -213,7 +213,11 @@ function createUpdater(options) {
     } catch (error) {
       installing = false;
       if (error instanceof patch.FallbackError && !controller.signal.aborted) { controller = null; return null; }
-      try { fs.rmSync(path.join(installDirectory, patch.STAGING), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}
+      try {
+        if (!patch.hasPendingPatch(installDirectory)) {
+          fs.rmSync(path.join(installDirectory, patch.STAGING), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        }
+      } catch {}
       return update({ status: "available", progress: 0, updateKind: null, error: controller.signal.aborted
         ? "Download cancelled. Nothing was installed." : error.message === "fetch failed"
           ? "Could not reach GitHub. Check your connection and try again." : error.message || "The update failed." });
@@ -259,11 +263,16 @@ function launchPatchHelper(helper, planFile) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [helper, planFile, String(process.pid)], {
       // cwd outside the staging folder, or Windows will not let the helper delete it afterwards
-      detached: true, stdio: "ignore", windowsHide: true, cwd: path.dirname(path.dirname(helper)),
+      detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true, cwd: path.dirname(path.dirname(helper)),
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     });
     child.once("error", reject);
-    child.once("spawn", () => { child.unref(); resolve(); });
+    child.once("exit", () => reject(new Error("The quick update helper could not start.")));
+    child.once("message", message => {
+      if (message !== "ready") return;
+      child.unref();
+      resolve();
+    });
   });
 }
 

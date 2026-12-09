@@ -568,6 +568,16 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
+if (app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) {
+  try {
+    const { recoverInterruptedPatch } = require("./patch-apply.cjs");
+    if (!recoverInterruptedPatch(path.dirname(app.getPath("exe")), app.getPath("userData"))) process.exit(0);
+  } catch (error) {
+    dialog.showErrorBox("openVaim", `Could not recover the interrupted update. Run the full installer to repair the game.\n\n${error.message}`);
+    process.exit(1);
+  }
+}
+
 // Desktop settings the game shows only in its own desktop shell (window.aimDesktop,
 // see preload.js): VSync on/off. Chromium reads its switches only at startup, so a
 // change is saved here and applied at the next launch (the game offers a restart).

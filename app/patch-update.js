@@ -9,9 +9,9 @@ const asarFs = require("node:fs"); // reads our own helper out of app.asar
 const path = require("node:path");
 const crypto = require("node:crypto");
 const zlib = require("node:zlib");
+const { STAGING, hasPendingPatch, recoverInterruptedPatch } = require("./patch-apply.cjs");
 
 const PACK_PREFIX = "https://github.com/unkwsr/open-aim/releases/download/";
-const STAGING = ".openvaim-update";
 const MAX_FILES = 200000;
 const MERGE_GAP = 1024 * 1024;      // fetch neighbouring files in one request if the gap is small
 const MAX_RANGE = 64 * 1024 * 1024; // ...but keep one request's body in memory below this
@@ -23,7 +23,7 @@ function safeRelative(rel) {
     !rel.startsWith("/") && rel.split("/").every(p => p && p !== "." && p !== ".." && !/[<>"|?*\x00-\x1f]/.test(p));
 }
 function parseManifest(data, expectedVersion) {
-  const ok = data && data.format === 1 && data.version === expectedVersion && typeof data.electron === "string" &&
+  const ok = data && (data.format === 1 || data.format === 2) && data.version === expectedVersion && typeof data.electron === "string" &&
     Array.isArray(data.files) && data.files.length > 0 && data.files.length <= MAX_FILES;
   if (!ok) throw new FallbackError("Unsupported update manifest.");
   const seen = new Set();
@@ -142,7 +142,11 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
 // Remove a staging folder a crashed / abandoned update left behind (the helper deletes its own on success).
 function cleanStaging(installDir, now = Date.now()) {
   const dir = path.join(installDir, STAGING);
-  try { if (now - fs.statSync(dir).mtimeMs > 10 * 60 * 1000) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  try {
+    if (!hasPendingPatch(installDir) && now - fs.statSync(dir).mtimeMs > 10 * 60 * 1000) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } catch {}
 }
 
 // Hash, download and stage; returns the plan file for patch-apply.cjs. Throws FallbackError when only the
@@ -152,6 +156,7 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
   const resources = path.join(installDir, "resources");
   if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
   const staging = path.join(installDir, STAGING);
+  if (hasPendingPatch(installDir)) throw new FallbackError("A previous update still has recovery files.");
   try { fs.rmSync(staging, { recursive: true, force: true }); fs.mkdirSync(path.join(staging, "files"), { recursive: true }); }
   catch { throw new FallbackError("The install folder is not writable without the installer."); }
   try {
@@ -176,4 +181,7 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
   }
 }
 
-module.exports = { FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch, cleanStaging, safeRelative, STAGING };
+module.exports = {
+  FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch,
+  cleanStaging, hasPendingPatch, recoverInterruptedPatch, safeRelative, STAGING,
+};
