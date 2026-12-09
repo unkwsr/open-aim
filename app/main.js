@@ -184,7 +184,7 @@ const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "ut
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
 // pages load both at the top of their <head> (LANG_HEAD), before the game starts.
 const LANGUAGE_JS = fs.readFileSync(path.join(__dirname, "language.js"), "utf-8");
-const LANG_CODES = ["en", "ko", "ja", "zh"];
+const LANG_CODES = ["en", "ko", "ja", "zh", "ru"];
 const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");

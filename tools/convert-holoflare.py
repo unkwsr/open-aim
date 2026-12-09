@@ -47,6 +47,13 @@ def rotation(q, v):
     return (a+w*u+y*s-z*r, b+w*r+z*u-x*s, c+w*s+x*r-y*u)
 
 
+def compose_rotation(a, b):
+    x, y, z, w = a
+    i, j, k, l = b
+    return (w*i + x*l + y*k - z*j, w*j - x*k + y*l + z*i,
+            w*k + x*j - y*i + z*l, w*l - x*i - y*j - z*k)
+
+
 def flat(rows):
     return [value for row in rows for value in row]
 
@@ -223,19 +230,40 @@ def equip(out, name, arms, gun=None, fast=None, alien=None):
     pack.save(out / name, manifest)
 
 
-def retarget_additives(manifest, data, pack):
+def retarget_additives(manifest, data, pack, pivot):
     result = {}
     for name, spec in manifest["additives"].items():
-        # Use the donor's right-hand sway and mean shoulder displacement as
-        # one rigid additive on the shared root. Both hands keep their grip.
         chunk = block(manifest, data, name + ".anim")
         bones = spec["bones"]
         slots = [bones.index(b) for b in ("R_Hand", "L_Clavicle", "R_Clavicle")]
-        rows = bytearray()
+        samples = []
         for frame in range(spec["frames"]):
             hand, left, right = [struct.unpack_from("<7h", chunk, 14*(frame*len(bones)+i)) for i in slots]
-            translation = (round((left[i] + right[i]) / 2) for i in range(3))
-            rows.extend(struct.pack("<7h", *translation, *hand[3:]))
+            translation = tuple((left[i] + right[i]) / 2 / manifest["tScale"] for i in range(3))
+            samples.append((*translation, *norm(hand[3:])))
+
+        # Remove endpoint drift and filter across the loop boundary. Kn
+        # interpolates to the last frame before wrapping to the first.
+        period = len(samples) - 1
+        drift = [end - start for start, end in zip(samples[0], samples[-1])]
+        cycle = [tuple(value - delta * i / period for value, delta in zip(sample, drift))
+                 for i, sample in enumerate(samples[:-1])]
+        smooth = [
+            tuple((before + 2 * middle + after) / 4 for before, middle, after in
+                  zip(cycle[i - 1], cycle[i], cycle[(i + 1) % period]))
+            for i in range(period)
+        ]
+        mean = tuple(sum(channel) / period for channel in zip(*smooth))
+        x, y, z, w = norm(mean[3:])
+        inverse_mean_rotation = (-x, -y, -z, w)
+        rows = bytearray()
+        for sample in [*smooth, smooth[0]]:
+            delta = norm(compose_rotation(norm(sample[3:]), inverse_mean_rotation))
+            # Keep the sway near the camera and move both grips together.
+            translation = (value - center + at - rotated for value, center, at, rotated in
+                           zip(sample[:3], mean[:3], pivot, rotation(delta, pivot)))
+            rows.extend(struct.pack("<7h", *(round(v * manifest["tScale"]) for v in translation),
+                                    *(round(v * manifest["qScale"]) for v in delta)))
         pack.add(name + ".anim", rows)
         pack.add(name + ".hold", b"")
         result[name] = dict(spec, bones=["Skeleton"], hold=[])
@@ -311,7 +339,7 @@ def export_model(source, out, donor_dir):
         montages[name] = dict(spec, length=spec["duration"], rate=1, blendIn=.075, blendOut=.14,
                               additiveDisable=[[0, 1, "Linear", 0, 0]])
     pack.save(out / "holoflare.motions", {
-        "additives": retarget_additives(motion, motion_data, pack),
+        "additives": retarget_additives(motion, motion_data, pack, donor["camera"]),
         "attachBone": ATTACH, "tScale": motion["tScale"], "qScale": motion["qScale"],
         "timing": dict(motion["timing"], comboNumber=3), "montages": montages,
     })
@@ -338,19 +366,34 @@ def export_audio(source, out, ffmpeg):
     prefix = "holoflare-wp-melee-seaofstars-"
     basic = "holoflare-ares-wp-melee-knife-"
     decoded = {}
+    peaks = {}
     actions = {}
+
+    def decode(layer):
+        if layer not in decoded:
+            file = effects / (layer + ".wav")
+            pcm = subprocess.run([ffmpeg, "-v", "error", "-i", str(file), "-f", "f32le",
+                                  "-ac", "1", "-ar", str(rate), "pipe:1"],
+                                 check=True, stdout=subprocess.PIPE).stdout
+            samples = array("f")
+            samples.frombytes(pcm)
+            decoded[layer] = samples
+        return decoded[layer]
+
+    def cue(layer, frame, gain):
+        # Match the layer's strongest 10 ms window to an authored pose at 60 fps.
+        if layer not in peaks:
+            samples = decode(layer)
+            window = rate // 100
+            peak = max(range(0, len(samples), window),
+                       key=lambda at: sum(value * value for value in samples[at:at + window]))
+            peaks[layer] = (peak + window / 2) / rate
+        return layer, max(0, frame / 60 - peaks[layer]), gain
 
     def mix(name, *layers):
         samples = array("f")
         for layer, at, gain in layers:
-            file = effects / (layer + ".wav")
-            if file not in decoded:
-                pcm = subprocess.run([ffmpeg, "-v", "error", "-i", str(file), "-f", "f32le",
-                                      "-ac", "1", "-ar", str(rate), "pipe:1"],
-                                     check=True, stdout=subprocess.PIPE).stdout
-                decoded[file] = array("f")
-                decoded[file].frombytes(pcm)
-            audio = decoded[file]
+            audio = decode(layer)
             offset = round(at * rate)
             need = offset + len(audio)
             if len(samples) < need:
@@ -364,6 +407,20 @@ def export_audio(source, out, ffmpeg):
             target.writeframes(pcm.tobytes())
         actions[name] = 1
 
+    # Keyframes for the blade sweep, the return spin and the new grip closing.
+    light_frames = {
+        False: ((13, 44, 56), (11, 55, 67), (14, 59, 84)),
+        True: ((13, 44, 60), (14, 45, 58), (13, 38, 49)),
+    }
+    heavy_frames = {False: (13, 83, 91), True: (13, 82, 93)}
+    grab_frames = {
+        False: (12, 36, 62, 144, 211, 222),
+        True: (6, 26, 42, 59, 161, 255),
+    }
+    inspect_layers = {
+        False: (("elem-a", 20), ("elem-b", 62), ("elem-c", 145), ("elem-twirl", 207), ("mvt", 216)),
+        True: (("elem-a", 13), ("elem-b", 46), ("elem-c", 99), ("elem-d", 163), ("elem-twirl", 52), ("mvt", 251)),
+    }
     for alien in (False, True):
         label = "alien" if alien else ""
         action = lambda name: label + name[:1].upper() + name[1:] if alien else name
@@ -373,28 +430,29 @@ def export_audio(source, out, ffmpeg):
             (prefix + "equip-lv2-button-01", .23, .62),
             (prefix + f"equipgrip{grip}-mvt-01", .24, .8),
             (prefix + f"equip-lv2-grip{grip}-elem-01", .28, .76))
-        inspect = [(prefix + f"inspect-grab-{i:02}", at, .65)
-                   for i, at in enumerate((.11, .75, 1.26, 2.19, 3.06, 3.85), 1)]
-        inspect += [(prefix + f"inspect-grip{grip}-elem-{layer}-01", at, .68)
-                    for layer, at in zip("abc", (.40, 1.58, 2.80))]
-        inspect += [(prefix + f"inspect-grip{grip}-elem-twirl-01", 2.27, .7),
-                    (prefix + f"inspect-grip{grip}-mvt-01", 3.45, .75)]
+        inspect = [cue(prefix + f"inspect-grab-{i:02}", frame, .65)
+                   for i, frame in enumerate(grab_frames[alien], 1)]
+        inspect += [cue(prefix + f"inspect-grip{grip}-{layer}-01", frame, .68)
+                    for layer, frame in inspect_layers[alien]]
         mix(action("inspect"), *inspect)
-        for index in range(1, 4):
+        for index, (swing, spin, catch) in enumerate(light_frames[alien], 1):
             take = (index % 2 + 2) if alien else index
             recovery = (2 if index == 1 else index) if return_grip == 1 else index
+            return_sound = prefix + f"lv2-grip{return_grip}-slashreturn{recovery}"
             mix(action(f"attack{index}"),
-                (basic + f"slash-whoosh-{index:02}", .025, .48),
-                (prefix + f"lv2-slash-elem-{take:02}", .065, .76),
-                (prefix + f"lv2-slash-mvt-{take:02}", .045, .78),
-                (prefix + f"lv2-grip{return_grip}-slashreturn{recovery}-elem-01", .45, .67),
-                (prefix + f"lv2-grip{return_grip}-slashreturn{recovery}-mvt-01", .43, .73))
+                cue(basic + f"slash-whoosh-{index:02}", swing - 2, .48),
+                cue(prefix + f"lv2-slash-elem-{take:02}", swing + 1, .76),
+                cue(prefix + f"lv2-slash-mvt-{take:02}", swing, .78),
+                cue(return_sound + "-elem-01", spin, .67),
+                cue(return_sound + "-mvt-01", catch, .73),
+                cue(prefix + f"inspect-grab-{index + 2:02}", catch, .38))
+        swing, spin, catch = heavy_frames[alien]
         mix(action("heavy"),
-            (prefix + f"lv2-altslash-whoosh-{grip:02}", .06, .82),
-            (prefix + f"lv2-altslash-elem-{grip:02}", .10, .72),
-            (basic + f"heavy-catch-{grip:02}", .47, .63),
-            (prefix + f"lv2-grip{return_grip}-altslashreturn-elem-01", .54, .71),
-            (prefix + f"lv2-grip{return_grip}-altslashreturn-mvt-01", .51, .75))
+            cue(prefix + f"lv2-altslash-whoosh-{grip:02}", swing, .82),
+            cue(prefix + f"lv2-altslash-elem-{grip:02}", swing + 2, .72),
+            cue(basic + f"heavy-catch-{grip:02}", catch, .63),
+            cue(prefix + f"lv2-grip{return_grip}-altslashreturn-elem-01", spin, .71),
+            cue(prefix + f"lv2-grip{return_grip}-altslashreturn-mvt-01", catch, .75))
     write_json(out / "actions.json", {"actions": actions})
 
 
@@ -437,6 +495,9 @@ def verify(view, collection, media):
             for key, spec in manifest["additives"].items():
                 expected[key + ".anim"] = spec["frames"] * len(spec["bones"]) * 14
                 expected[key + ".hold"] = len(spec["hold"]) * 28
+                cycle = block(manifest, data, key + ".anim")
+                stride = len(spec["bones"]) * 14
+                require(cycle[:stride] == cycle[-stride:], f"Open locomotion loop in {key}")
         else:
             for rig in ("arms", "gun"):
                 if rig in manifest:
