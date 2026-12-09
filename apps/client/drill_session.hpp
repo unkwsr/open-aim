@@ -133,6 +133,9 @@ struct StudioLight {
     av::sim::Vec3 fill_side_direction{0, 1, 0};
     av::sim::Vec3 fill_side{};
     av::sim::Vec3 bounce{};
+    // studio-sky-color-v1: environment.skyColor as display color, the background when Sky
+    // background is Original (web: scene.background = new Color(skyColor)).
+    std::optional<av::sim::Vec3> sky_color;
 };
 
 struct DrillTracer {

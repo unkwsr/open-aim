@@ -792,7 +792,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    agent_shadows);
         } else if (drill_draw) {
             renderer.clear(background);
-            renderer.context()->ClearRenderTargetView(scene.target(), background);
+            const auto* studio = drill ? drill->studio_light() : nullptr;
+            if (studio && studio->sky_color) { // studio-sky-color-v1
+                const float sky[] = {float(studio->sky_color->x), float(studio->sky_color->y),
+                                     float(studio->sky_color->z), 1.0f};
+                renderer.context()->ClearRenderTargetView(scene.target(), sky);
+            } else {
+                renderer.context()->ClearRenderTargetView(scene.target(), background);
+            }
             if (studio_sky && video.skybox) { // studio-sky-native-v1: Studio arena panorama
                 studio_sky->draw(renderer.context(), scene.target(), renderer.width(),
                                  renderer.height(), frame.map_camera);

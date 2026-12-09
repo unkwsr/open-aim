@@ -857,6 +857,7 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
         light.fill_side = linear("#b9c6d4", {1, 1, 1}) * (sun_power * .15);
         light.bounce = linear(env.bounceColor.value_or("#b0a08c"), {1, 1, 1}) *
                        (sun_power * env.bounceIntensity.value_or(.12));
+        light.sky_color = parse_block_hex_color(env.skyColor);
         studio_light_ = light;
     }
     // studio-crates-native-v1: contact shadow boxes, as updateCrateOcclusion picks them: large
