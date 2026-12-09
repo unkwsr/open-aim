@@ -429,7 +429,8 @@ void DrillShotEffects::add_decal(const WallImpact& impact, const Vec3& origin, d
 
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
                            bool predicted, std::span<const DrillBot> bots,
-                           std::string_view weapon, std::string_view skin, std::uint32_t shot_id)
+                           std::string_view weapon, std::string_view skin, std::uint32_t shot_id,
+                           bool blade_burst, int blade_throw_index)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
     const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
@@ -448,20 +449,31 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
         }
         confirm_hit(hit.point, *hit.zone, direction, human, seconds, *hit.actor);
     };
-    const bool draw_tracer = !pellets.empty() && tracer_selected(false, std::string(weapon));
+    const bool is_bladestorm = weapon == "bladestorm";
+    const bool draw_tracer = !pellets.empty() && (is_bladestorm || tracer_selected(false, std::string(weapon)));
     std::optional<TracerLook> look;
-    if (draw_tracer && tracer_settings_.custom) {
+    if (draw_tracer && tracer_settings_.custom && !is_bladestorm) {
         look = weapon == "tourdeforce" ? TracerLook{true, "#ffd52a", 2.5, .045, 30, .18}
                                         : tracer_settings_.player_look(skin);
     }
+    int pellet_idx = 0;
     for (const auto& pellet : pellets) {
         const auto offset = forward * .42 + right * .17 - up * .18;
         const auto end = pellet.first ? pellet.first->point
             : pellet.origin + pellet.direction * (look ? 200.0 : std::min(pellet.range, 100.0));
         // Keep the start on the player's side of surfaces hit at point-blank range.
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
-        if (draw_tracer)
-            add_tracer({next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look});
+        if (draw_tracer) {
+            DrillTracer tr{next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look};
+            if (is_bladestorm) {
+                tr.bladestorm = true;
+                tr.blade_burst = blade_burst;
+                tr.knife_index = blade_burst ? std::clamp(pellet_idx, 0, 4)
+                                             : std::clamp(5 - blade_throw_index, 0, 4);
+            }
+            add_tracer(std::move(tr));
+        }
+        ++pellet_idx;
         for (const auto& impact : pellet.holes) {
             add_decal(impact, pellets.front().origin, seconds, predicted ? std::optional{shot_id}
                                                                          : std::nullopt);
@@ -969,6 +981,7 @@ bool DrillSession::buy(const std::string& id)
     round_.equip(selection->weapon, selection->state, selection->readySeconds);
     equip_start_ = result().time;
     equip_ready_ = equip_start_ + selection->readySeconds;
+    seen_equip_count_ = round_.equip_count();
     return true;
 }
 
@@ -992,6 +1005,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 round_.equip(selection->weapon, selection->state, selection->readySeconds);
                 equip_start_ = result().time;
                 equip_ready_ = equip_start_ + selection->readySeconds;
+                seen_equip_count_ = round_.equip_count();
+            } else if (round_.equip_count() != seen_equip_count_) {
+                // ability-equip-v2: the slot key of the slot already held (3 with the knife out under
+                // Headhunter) only puts the ability gun away; the returning gun still draws from the start.
+                seen_equip_count_ = round_.equip_count();
+                equip_start_ = result().time;
+                equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
             }
         }
         auto input = intent_;
@@ -1025,6 +1045,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
         const auto kills = result().kills;
         round_.step(input);
+        // ability-equip-v1: ability guns (Chamber Headhunter / Tour de Force, Blade Storm) and putting
+        // them away swap the gun inside the sim (equipCount); restart the equip clip like a slot switch.
+        if (round_.equip_count() != seen_equip_count_) {
+            seen_equip_count_ = round_.equip_count();
+            equip_start_ = result().time;
+            equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
+        }
         if (round_.has_drop_blocks()) {
             auto hidden = round_.hidden_block_ranges();
             if (hidden != hidden_blocks_) {
@@ -1060,9 +1087,11 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
         }
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
+            const auto av = round_.abilities();
             shot_effects_.add(pellets, round_.player().view, result().time, false, round_.bots(),
                               weapon().id, weapon().id == loadout_.active_weapon()
-                                  ? std::string_view{tracer_skins_[loadout_.active()]} : std::string_view{});
+                                  ? std::string_view{tracer_skins_[loadout_.active()]} : std::string_view{},
+                              0, av.bladeBurst, av.bladeThrowIndex);
         }
         const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
             auto [entry, inserted] = combat_participants_.try_emplace(id);
@@ -1352,6 +1381,9 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
             }
         }
     }
+    model.bladestorm_knives = av.blades;
+    model.bladestorm_throw_index = av.bladeThrowIndex;
+    model.bladestorm_burst = av.bladeBurst;
     model.hidden = !viewmodel_visible_ || (model.ability_kit.empty()
         && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy));
     model.seconds = static_cast<float>(seconds);

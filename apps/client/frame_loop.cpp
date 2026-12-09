@@ -7,6 +7,7 @@
 #include "drill_draw.hpp"
 #include "ability_world_fx.hpp"
 #include "agent_world_fx.hpp" // agent-world-fx-v1
+#include "bladestorm_vfx.hpp" // jett-ult-v1
 #include "agent_smoke.hpp"
 #include "host_link.hpp"
 #include "host_settings.hpp"
@@ -527,6 +528,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     };
     std::array<std::shared_ptr<av::Viewmodel>, 3> slot_viewmodels;
     std::array<DrillSkin, 3> slot_skins;
+    // ability-weapon-view-v1: guns an ability hands you (Chamber Headhunter / Tour de Force, Jett Blade
+    // Storm) are not in a loadout slot, so they need their own viewmodels. Keyed by weapon id; a failed
+    // load is cached as null so it is not retried every frame.
+    std::unordered_map<std::string, std::shared_ptr<av::Viewmodel>> ability_viewmodels;
     std::array<SlotLoadStatus, 3> slot_load_status;
     DrillSkin drill_skin;
     SlotLoadStatus drill_skin_status;
@@ -561,6 +566,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<DrillDraw> drill_draw;
     std::optional<AbilityWorldFx> ability_world_fx; // ability-world-fx-v1
     std::optional<AgentWorldFx> agent_world_fx; // agent-world-fx-v1
+    std::optional<BladeStormVfx> bladestorm_vfx; // jett-ult-v1
     std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
     wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
     std::optional<KillBanner> kill_banner;
@@ -669,13 +675,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             drill_draw->set_blood_anchors(frame.blood_anchors);
         }
         std::optional<std::array<float, 3>> muzzle_view;
+        std::array<std::optional<std::array<float, 3>>, 5> knife_views;
         if (frame.viewmodel && frame.hud.scope == 0) {
             frame.viewmodel->prepare(frame.weapon);
             muzzle_view = frame.viewmodel->muzzle_view_position();
+            for (unsigned i = 0; i < 5; ++i) {
+                knife_views[i] = frame.viewmodel->knife_marker_view_position(i);
+            }
         }
         if (drill_draw && !frame.tracers.empty()) {
             drill_draw->resolve_tracers(frame.tracers, frame.map_camera,
-                                        frame.weapon.fov_horizontal, muzzle_view);
+                                        frame.weapon.fov_horizontal, muzzle_view, knife_views);
         }
         const float background[] = {0.035f, 0.047f, 0.060f, 1.0f};
         const auto draw_shapes = [&](ID3D11RenderTargetView* target,
@@ -714,6 +724,20 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                          frame.drill_seconds,
                                          static_cast<std::int64_t>(drill->round().tick()),
                                          drill->round().ability_state(), drill->round().bots());
+                }
+                // jett-ult-v1: Blade Storm world knife trails and wind swirl.
+                if (bladestorm_vfx && !frame.tracers.empty()) {
+                    std::vector<BladeStormTrail> blade_trails;
+                    for (const auto& tracer : frame.tracers) {
+                        if (tracer.bladestorm) {
+                            blade_trails.push_back({tracer.start, tracer.end, tracer.seconds,
+                                                    tracer.blade_burst});
+                        }
+                    }
+                    if (!blade_trails.empty()) {
+                        bladestorm_vfx->draw(renderer.context(), target, depth, w, h,
+                                             frame.map_camera, blade_trails, frame.drill_seconds);
+                    }
                 }
                 // agent-smoke-v1: the real VALORANT Cloudburst cloud on top of the shell
                 // (OkAdunfX.js createPlayerSmokeNodes: id player-jett-<born>, y - .65, team enemy).
@@ -1013,12 +1037,39 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
         }
     };
+    const auto ability_viewmodel = [&](const std::string& id) -> std::shared_ptr<av::Viewmodel> {
+        if (const auto it = ability_viewmodels.find(id); it != ability_viewmodels.end()) return it->second;
+        std::shared_ptr<av::Viewmodel> loaded;
+        const auto skin = select_drill_skin(root, {id.begin(), id.end()}, L"");
+        if (!skin.pack.empty()) {
+            try {
+                loaded = std::make_shared<av::Viewmodel>(renderer.device(), skin.pack, root, skin.id);
+                loaded->prepare(renderer.target(), renderer.width(), renderer.height());
+            } catch (const std::exception& error) {
+                av::log(av::LogLevel::warning, std::format("Ability viewmodel {} failed to load: {}",
+                                                           skin.pack.string(), error.what()));
+                loaded.reset();
+            }
+        } else {
+            av::log(av::LogLevel::warning, std::format("No viewmodel pack for ability weapon {}", id));
+        }
+        ability_viewmodels[id] = loaded;
+        return loaded;
+    };
     const auto preload_viewmodels = [&](const DrillSession& session) {
         preload_slot_viewmodels(
             [&](int slot) -> std::string_view { return session.slot_weapon(slot); },
             [&](int slot) { return session.skin_key(slot); },
             [&](int slot) { return session.viewmodel_weapon(slot); },
             session.active_slot(), active_ui_prefs());
+        // ability-weapon-view-v1: load the agent's ability guns with the round, not at the first press.
+        const auto agent = session.round().ability_state().agent;
+        if (agent == av::sim::AgentId::chamber) {
+            (void)ability_viewmodel("headhunter");
+            (void)ability_viewmodel("tourdeforce");
+        } else if (agent == av::sim::AgentId::jett) {
+            (void)ability_viewmodel("bladestorm");
+        }
     };
     bool record_saved = false;
     const auto show_results = [&](const SessionPresentation::Result& run) {
@@ -1821,6 +1872,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                             std::string("agent world fx off: ") + e.what());
                                 }
                             }
+                            if (!bladestorm_vfx) { // jett-ult-v1
+                                try {
+                                    bladestorm_vfx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("bladestorm vfx off: ") + e.what());
+                                }
+                            }
                             if (!agent_smoke) {
                                 try {
                                     agent_smoke.emplace(renderer.device(), root);
@@ -2066,6 +2125,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 } catch (const std::exception& e) {
                                     av::log(av::LogLevel::warning,
                                             std::string("agent world fx off: ") + e.what());
+                                }
+                            }
+                            if (!bladestorm_vfx) { // jett-ult-v1
+                                try {
+                                    bladestorm_vfx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("bladestorm vfx off: ") + e.what());
                                 }
                             }
                             if (!agent_smoke) {
@@ -2786,6 +2853,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& p = *presentation;
             frame.viewmodel = slot_viewmodels[p.slot];
             active_skin = slot_skins[p.slot].id;
+            if (drill) {
+                const auto& as = drill->round().ability_state();
+                if (as.chamberActive || as.bladestormActive) {
+                    if (auto held = ability_viewmodel(drill->weapon().id)) {
+                        frame.viewmodel = std::move(held);
+                        active_skin = drill->weapon().id;
+                    }
+                }
+            }
             frame.kill_skin = active_skin;
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;

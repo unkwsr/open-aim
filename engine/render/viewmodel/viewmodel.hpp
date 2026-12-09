@@ -81,6 +81,10 @@ struct ViewmodelInput {
     std::optional<bool> muzzle_zoomed;
     MapCamera world_camera{};
     bool fixed_fire_pose{false};
+    // jett-ult-v1: Blade Storm throw state from AbilityView.
+    int bladestorm_knives{5};
+    int bladestorm_throw_index{1};
+    bool bladestorm_burst{false};
 };
 
 class Viewmodel {
@@ -92,6 +96,7 @@ public:
 
     void prepare(const ViewmodelInput& input);
     [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;
+    [[nodiscard]] std::optional<std::array<float, 3>> knife_marker_view_position(unsigned index) const;
     [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);

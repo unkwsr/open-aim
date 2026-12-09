@@ -33,7 +33,8 @@ public:
     // Tracers with a shooter agent start at that agent's third-person muzzle.
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
                          float viewmodel_fov_degrees,
-                         const std::optional<std::array<float, 3>>& muzzle_view);
+                         const std::optional<std::array<float, 3>>& muzzle_view,
+                         std::span<const std::optional<std::array<float, 3>>> knife_views = {});
     // Poses of the actors that can be hit this frame, so their blood follows them.
     void set_blood_anchors(std::span<const BloodAnchorPose> poses)
     {

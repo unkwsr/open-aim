@@ -721,6 +721,9 @@ struct DrillRound::State {
         abilityWeaponId = id;
         ability.bladestormActive = id == abilityRules.jett.bladestormWeapon;
         ability.chamberActive = !ability.bladestormActive;
+        if (ability.bladestormActive) {
+            ability.bladeBurst = false;
+        }
         abilityEvents.push_back({AbilityEventType::swap,
             ability.bladestormActive ? AbilitySlot::x
                 : id == abilityRules.chamber.headhunterWeapon ? AbilitySlot::q : AbilitySlot::x,
@@ -2684,6 +2687,15 @@ struct DrillRound::State {
             }
         }
         if (shot) {
+            if (ability.bladestormActive) {
+                // jett-ult-v1: port CnrSARj_.js YD (bsLastThrow, bsLastBurst).
+                const int beforeBlades = ability.blades > 0
+                    ? ability.blades : abilityRules.jett.bladestormKnives;
+                ability.bladeThrowIndex = abilityRules.jett.unlimited
+                    ? (ability.bladeThrowIndex % 5) + 1
+                    : std::clamp(6 - beforeBlades, 1, 5);
+                ability.bladeBurst = shot->knifeBurst;
+            }
             hunterState.playerShotTick = tick;
             player_shot(*shot);
         }
@@ -2705,6 +2717,9 @@ struct DrillRound::State {
             }
         } else if (ability.bladestormActive && !abilityRules.jett.unlimited) {
             ability.blades = gun.magazine;
+            if (ability.blades <= 0) {
+                end_ability_weapon();
+            }
         }
         if (ability.enabled && ability.agent == AgentId::iso) {
             std::vector<IsoShotRay> isoShots;

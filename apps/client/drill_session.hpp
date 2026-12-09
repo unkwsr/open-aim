@@ -103,6 +103,10 @@ struct DrillTracer {
     std::optional<TracerLook> look;
     // Agent whose third-person muzzle the tracer starts from, 0 for none.
     std::uint32_t shooter{};
+    // jett-ult-v1: Blade Storm world trail metadata.
+    bool bladestorm{false};
+    bool blade_burst{false};
+    int knife_index{0};
 };
 
 struct DrillDecal {
@@ -205,7 +209,7 @@ public:
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds,
              bool predicted = false, std::span<const av::sim::DrillBot> bots = {},
              std::string_view weapon = {}, std::string_view skin = {},
-             std::uint32_t shot_id = 0);
+             std::uint32_t shot_id = 0, bool blade_burst = false, int blade_throw_index = 1);
     void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction,
                            bool enemy = true);
     void add_remote(const av::sim::PelletResult&, double seconds, std::uint32_t shooter = 0);
@@ -431,6 +435,7 @@ private:
     DrillLoadout loadout_;
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};
+    std::uint32_t seen_equip_count_{}; // ability-equip-v1
     // jett-neon-hands-v1: OkAdunfX.js dash/smoke records (web keeps them between frames too).
     struct JettHands {
         double dashAt = -1;

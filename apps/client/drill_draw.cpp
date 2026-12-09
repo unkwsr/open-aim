@@ -577,7 +577,8 @@ av::sim::Vec3 tracer_world_start(const av::MapCamera& camera, float viewmodel_fo
 
 void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
                                 float viewmodel_fov_degrees,
-                                const std::optional<std::array<float, 3>>& muzzle_view)
+                                const std::optional<std::array<float, 3>>& muzzle_view,
+                                std::span<const std::optional<std::array<float, 3>>> knife_views)
 {
     for (auto& tracer : tracers) {
         if (tracer.id == 0) {
@@ -595,6 +596,14 @@ void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCam
                     start = point;
                 }
             }
+            resolved_tracers_.emplace(tracer.id, start);
+            tracer.start = start;
+        } else if (tracer.bladestorm &&
+                   static_cast<std::size_t>(tracer.knife_index) < knife_views.size() &&
+                   knife_views[static_cast<std::size_t>(tracer.knife_index)]) {
+            const auto start = tracer_world_start(
+                camera, viewmodel_fov_degrees,
+                *knife_views[static_cast<std::size_t>(tracer.knife_index)], tracer.end);
             resolved_tracers_.emplace(tracer.id, start);
             tracer.start = start;
         } else if (muzzle_view) {
@@ -760,6 +769,9 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
     }
     for (const auto& tracer : tracers) {
+        if (tracer.bladestorm) {
+            continue;
+        }
         auto start = tracer.start;
         auto end = tracer.end;
         Vec3 color{1, .72, .35};

@@ -842,6 +842,26 @@ struct Viewmodel::Impl {
     glm::vec3 muzzle_local_offset_{0.f};
     std::optional<EvaluatedPose> prepared_;
     std::optional<std::array<float, 3>> muzzle_view_pos_;
+    // jett-ult-v1: Blade Storm motion and Knife1..Knife5 markers (DXHU7cEs.js blade-storm-montage-motion).
+    struct BladeThrowTiming {
+        float arms_in{0.f}, arms_out{0.f}, arms_seconds{0.f};
+        float knives_in{0.f}, knives_out{0.f}, knives_seconds{0.f};
+    };
+    struct BladeMotionSpec {
+        std::array<BladeThrowTiming, 5> throws{};
+        float burst_in{0.f}, burst_out{0.f}, burst_seconds{0.f};
+    };
+    bool is_bladestorm{false};
+    std::optional<BladeMotionSpec> blade_motion;
+    std::array<int, 5> knife_bones{-1, -1, -1, -1, -1};
+    std::array<std::optional<std::array<float, 3>>, 5> knife_view_pos;
+    struct BladeState {
+        Pose last_arms, last_gun;
+        Pose from_arms, from_gun;
+        std::int64_t shot_tick{-1};
+        float last_time{-1.f};
+        bool transition{false};
+    } blade_state;
     Rig arms;
     Rig gun;
     ArmIkRig ik;
@@ -1131,6 +1151,37 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     muzzle_bone_ = gun.index("Muzzle");
     if (muzzle_bone_ < 0) {
         muzzle_bone_ = gun.index("MuzzlePoint");
+    }
+    is_bladestorm = id == "bladestorm" || manifest.contains("bladeStormMotion");
+    if (is_bladestorm) {
+        for (std::size_t i = 0; i < 5; ++i) {
+            knife_bones[i] = gun.index("Knife" + std::to_string(i + 1));
+        }
+        if (const auto bm = manifest.find("bladeStormMotion"); bm != manifest.end() && bm->is_object()) {
+            BladeMotionSpec spec;
+            if (const auto throws = bm->find("throws"); throws != bm->end() && throws->is_array()) {
+                for (std::size_t i = 0; i < std::min<std::size_t>(5, throws->size()); ++i) {
+                    const auto& item = throws->at(i);
+                    auto& t = spec.throws[i];
+                    if (const auto a = item.find("arms"); a != item.end() && a->is_object()) {
+                        t.arms_in = a->value("in", 0.f);
+                        t.arms_out = a->value("out", 0.f);
+                        t.arms_seconds = a->value("seconds", 0.f);
+                    }
+                    if (const auto k = item.find("knives"); k != item.end() && k->is_object()) {
+                        t.knives_in = k->value("in", 0.f);
+                        t.knives_out = k->value("out", 0.f);
+                        t.knives_seconds = k->value("seconds", 0.f);
+                    }
+                }
+            }
+            if (const auto burst = bm->find("burst"); burst != bm->end() && burst->is_object()) {
+                spec.burst_in = burst->value("in", 0.f);
+                spec.burst_out = burst->value("out", 0.f);
+                spec.burst_seconds = burst->value("seconds", 0.f);
+            }
+            blade_motion = spec;
+        }
     }
     // port: app/site/next/js/DXHU7cEs.js:17 (ro) @f74986c
     const auto point = manifest.at("camera").get<std::array<float, 3>>();
@@ -1564,7 +1615,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         };
         return seconds >= 0 && (active(arms_key) || active(gun_key));
     };
-    const bool is_melee = input.is_melee || (!input.native_graph_frame && !graph && !locomotion);
+    const bool is_melee = !is_bladestorm &&
+        (input.is_melee || (!input.native_graph_frame && !graph && !locomotion));
     const bool shot_since_equip = input.fire_seconds >= 0 && input.fire_seconds <= input.equip_seconds;
     const bool equip = input.equip_seconds >= 0 && !shot_since_equip &&
         (equipping(arm_equip) || equipping(gun_equip));
@@ -1693,7 +1745,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (gun_firing) {
             sample("gunFire", input.fire_seconds, false, g);
         }
-    } else if (playing("armsFire", "gunFire", input.fire_seconds)) {
+    } else if (!is_bladestorm && playing("armsFire", "gunFire", input.fire_seconds)) {
         sample("armsFire", fire_time("armsFire"), false, a);
         sample("gunFire", fire_time("gunFire"), false, g);
     } else if (animated) {
@@ -1723,6 +1775,75 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     const float slot_ads = equip || reload || (!native_frame && ads_pose.empty()) ? 0.f : ads;
     if (!native_frame && slot_ads > 0) blend_pose(a, ads_pose, slot_ads);
+    if (blade_motion) {
+        // jett-ult-v1: port DXHU7cEs.js blade-storm-montage-motion (applyBladeThrow).
+        if (equip || input.seconds < blade_state.last_time ||
+            (blade_state.last_time >= 0.f && input.seconds - blade_state.last_time > .2f)) {
+            blade_state.transition = false;
+            blade_state.shot_tick = -1;
+            blade_state.last_time = -1.f;
+        }
+        const float elapsed = input.fire_seconds;
+        if (!equip && elapsed >= 0.f && input.fire_tick >= 0 &&
+            (input.equip_seconds < 0.f || elapsed <= input.equip_seconds)) {
+            const int index = std::clamp(input.bladestorm_throw_index - 1, 0, 4);
+            const bool burst = input.bladestorm_burst;
+            const auto& timing = blade_motion->throws[static_cast<std::size_t>(index)];
+            if (blade_state.shot_tick != input.fire_tick) {
+                blade_state.transition = blade_state.shot_tick >= 0 && blade_state.last_time >= 0.f;
+                if (blade_state.transition) {
+                    blade_state.from_arms = blade_state.last_arms;
+                    blade_state.from_gun = blade_state.last_gun;
+                }
+                blade_state.shot_tick = input.fire_tick;
+            }
+            const auto overlay = [&](const std::string& clip_name, float in_s, float out_s,
+                                     float seconds_s, Pose& bones) {
+                if (elapsed >= seconds_s) {
+                    return;
+                }
+                const auto it = clips.find(clip_name);
+                if (it == clips.end()) {
+                    return;
+                }
+                float weight = 1.f;
+                if (in_s > 0.f) {
+                    weight = std::min(weight, elapsed / in_s);
+                }
+                if (out_s > 0.f) {
+                    weight = std::min(weight, (seconds_s - elapsed) / out_s);
+                }
+                if (weight <= 0.f) {
+                    return;
+                }
+                const Pose base = bones;
+                it->second.sample(elapsed, false, bones);
+                if (weight < 1.f) {
+                    Pose sampled = std::move(bones);
+                    bones = base;
+                    blend_pose(bones, sampled, weight);
+                }
+            };
+            const std::string suffix = std::to_string(index + 1);
+            if (burst) {
+                overlay("armsBurst", blade_motion->burst_in, blade_motion->burst_out,
+                        blade_motion->burst_seconds, a);
+            } else {
+                overlay("armsThrow" + suffix, timing.arms_in, timing.arms_out,
+                        timing.arms_seconds, a);
+                overlay("gunThrow" + suffix, timing.knives_in, timing.knives_out,
+                        timing.knives_seconds, g);
+            }
+            if (blade_state.transition && elapsed < .08f) {
+                const float weight = 1.f - elapsed / .08f;
+                blend_pose(a, blade_state.from_arms, weight);
+                blend_pose(g, blade_state.from_gun, weight);
+            }
+        }
+        blade_state.last_arms = a;
+        blade_state.last_gun = g;
+        blade_state.last_time = input.seconds;
+    }
 
     if (effects) {
         // Equip, reload and fire clips carry every gun bone, which would freeze the orb and the
@@ -1811,7 +1932,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     pose.mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
         melee_xform * offset * camera * rig_motion;
     const int gun_bone = native_frame ? ik.wgo : attach_bone;
-    pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
+    if (is_bladestorm) {
+        // jett-ult-v1: DXHU7cEs.js jett:camera-socket under a3 (hand/offset), scale (.01, .01, -.01).
+        pose.gun_mount = glm::scale(glm::mat4{1}, glm::vec3{input.left_handed ? -1.f : 1.f, 1, 1}) *
+            offset * glm::scale(glm::mat4{1}, glm::vec3{.01f, .01f, -.01f}) * attachment;
+    } else {
+        pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
+    }
     pose.ads = ads;
     pose.visual_kunai = visual_kunai;
     if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
@@ -1821,6 +1948,15 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         muzzle_view_pos_ = {p.x, p.y, p.z};
     } else {
         muzzle_view_pos_.reset();
+    }
+    for (std::size_t i = 0; i < 5; ++i) {
+        const int b = knife_bones[i];
+        if (b >= 0 && static_cast<std::size_t>(b) < pose.gw.size()) {
+            const auto p = glm::vec3(pose.gun_mount * pose.gw[static_cast<std::size_t>(b)][3]);
+            knife_view_pos[i] = {p.x, p.y, p.z};
+        } else {
+            knife_view_pos[i].reset();
+        }
     }
     prepared_ = std::move(pose);
 }
@@ -1970,7 +2106,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const UINT offset = 0;
         context->IASetVertexBuffers(0, 1, active_mesh.vertices.GetAddressOf(), &stride, &offset);
         context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-        for (const auto& group : active_mesh.groups) {
+        for (std::size_t group_index = 0; group_index < active_mesh.groups.size(); ++group_index) {
+            if (!m.arms && is_bladestorm &&
+                static_cast<int>(group_index) >= input.bladestorm_knives) {
+                continue;
+            }
+            const auto& group = active_mesh.groups[group_index];
             const auto transparent = group.material.transparent;
             context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
             context->OMSetDepthStencilState(model_depth(transparent), 1);
@@ -2082,7 +2223,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             const UINT offset = 0;
             context->IASetVertexBuffers(0, 1, active_mesh.vertices.GetAddressOf(), &stride, &offset);
             context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-            for (const auto& group : active_mesh.groups) {
+            for (std::size_t group_index = 0; group_index < active_mesh.groups.size(); ++group_index) {
+            if (!m.arms && is_bladestorm &&
+                static_cast<int>(group_index) >= input.bladestorm_knives) {
+                continue;
+            }
+            const auto& group = active_mesh.groups[group_index];
                 if (group.material.transparent ||
                     (group.material.emissive.x <= 0 && group.material.emissive.y <= 0 &&
                      group.material.emissive.z <= 0)) {
@@ -2155,6 +2301,11 @@ void Viewmodel::prepare(const ViewmodelInput& input)
 std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
 {
     return impl_->muzzle_view_pos_;
+}
+
+std::optional<std::array<float, 3>> Viewmodel::knife_marker_view_position(unsigned index) const
+{
+    return index < impl_->knife_view_pos.size() ? impl_->knife_view_pos[index] : std::nullopt;
 }
 
 const NaruKamiSnapshot* Viewmodel::naru_fx_snapshot() const
