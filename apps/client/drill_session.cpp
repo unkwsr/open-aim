@@ -793,9 +793,15 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
                     look.scale = static_cast<float>(std::max(.05, block.surfaceScale.value_or(1.2)));
                     const auto style = block.surfaceStyle.value_or("");
                     look.simple = style == "squares";
-                    // studio-industrial-native-v1
-                    if (style.starts_with("industrial")) {
-                        look.style = style == "industrial-grid" ? 2 : 1;
+                    // studio-industrial-native-v1, studio-crates-native-v1
+                    const int kind = style == "industrial-grid" ? 2
+                        : style.starts_with("industrial")       ? 1
+                        : style == "crates-floor"               ? 4
+                        : style == "crates-wall"                ? 5
+                        : style.starts_with("crates")           ? 3
+                                                                : 0;
+                    if (kind) {
+                        look.style = kind;
                         look.center = {block.position.x, block.position.y, block.position.z};
                         look.half = av::sim::Vec3{block.size.x, block.size.y, block.size.z} * .5;
                         look.yaw = block.rotationY;
@@ -814,6 +820,28 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
         }
     }
     append_visual_mark_blocks(drill_.doc, blocks_, block_colors_);
+    // studio-crates-native-v1: contact shadow boxes, as updateCrateOcclusion picks them: large
+    // floors and walls first, then the nearest to the player spawn, at most 128.
+    if (std::ranges::any_of(drill_.doc.blocks, [](const auto& b) {
+            return b.surface && b.surfaceStyle.value_or("").starts_with("crates");
+        })) {
+        const auto& spawn = drill_.doc.playerSpawn.position;
+        std::vector<std::pair<double, CrateOccluder>> ranked;
+        for (const auto& b : drill_.doc.blocks) {
+            if (b.shape != av::sim::BlockShape::box || b.transparent.value_or(false)) continue;
+            if (b.size.x <= 0 || b.size.y <= 0 || b.size.z <= 0) continue;
+            const double hx = b.size.x / 2, hz = b.size.z / 2;
+            const double dx = b.position.x - spawn.x, dz = b.position.z - spawn.z;
+            const double rank = hx > 8 || hz > 8 ? -1e9 : dx * dx + dz * dz;
+            ranked.push_back({rank, CrateOccluder{
+                {float(b.position.x), float(b.position.y), float(b.position.z), float(b.size.y / 2)},
+                {float(hx), float(hz), float(std::cos(b.rotationY)), float(-std::sin(b.rotationY))}}});
+        }
+        std::ranges::stable_sort(ranked, {}, &std::pair<double, CrateOccluder>::first);
+        for (std::size_t i = 0; i < ranked.size() && i < 128; ++i) {
+            crate_occluders_.push_back(ranked[i].second);
+        }
+    }
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
         if (const auto it = fx.find("headshot"); it != fx.end()) {

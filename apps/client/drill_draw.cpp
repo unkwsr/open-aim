@@ -33,6 +33,11 @@ constexpr char shader[] =
 #include "drill_geometry_shader.inc"
 ;
 
+struct CrateConstants {
+    std::array<float, 4> eye;
+    std::array<std::uint32_t, 4> count;
+};
+
 struct GeometryConstants {
     XMFLOAT4X4 view_projection;
     av::agents::GroundShadowParams shadows;
@@ -208,6 +213,57 @@ void require(HRESULT result, const char* operation)
     }
 }
 
+// studio-crates-native-v1: the web draws the crate labels on a 512 canvas (studio-crate-surface.mjs
+// labelTexture): white bold Arial on black, "CRATE" / "WALL" at (12, 436), a 1 px rule, then the
+// size. GDI draws the same text here; R8 with mips, repeated per tile.
+ComPtr<ID3D11ShaderResourceView> crate_label_texture(ID3D11Device* device, bool wall)
+{
+    constexpr int size = 512;
+    BITMAPINFO info{};
+    info.bmiHeader = {sizeof(BITMAPINFOHEADER), size, -size, 1, 32, BI_RGB};
+    void* bits = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr);
+    HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    std::vector<std::uint8_t> red(size * size);
+    if (dc && bitmap && bits) {
+        auto* old = SelectObject(dc, bitmap);
+        std::memset(bits, 0, size * size * 4);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGB(255, 255, 255));
+        SetTextAlign(dc, TA_TOP | TA_LEFT);
+        const auto text = [&](int px, int y, const wchar_t* s) {
+            HFONT font = CreateFontW(-px, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
+                                     ANTIALIASED_QUALITY, 0, L"Arial");
+            auto* previous = SelectObject(dc, font);
+            TextOutW(dc, 12, y, s, static_cast<int>(wcslen(s)));
+            SelectObject(dc, previous);
+            DeleteObject(font);
+        };
+        text(18, 436, wall ? L"WALL" : L"CRATE");
+        const RECT rule{12, 457, 12 + (wall ? 70 : 58), 458};
+        FillRect(dc, &rule, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+        text(26, 462, wall ? L"128\u00D7128" : L"64\u00D764");
+        GdiFlush();
+        const auto* pixels = static_cast<const std::uint8_t*>(bits);
+        for (int i = 0; i < size * size; ++i) red[i] = pixels[i * 4 + 2];
+        SelectObject(dc, old);
+    }
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    const D3D11_TEXTURE2D_DESC desc{size, size, 0, 1, DXGI_FORMAT_R8_UNORM, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, 0,
+        D3D11_RESOURCE_MISC_GENERATE_MIPS};
+    ComPtr<ID3D11Texture2D> texture;
+    require(device->CreateTexture2D(&desc, nullptr, &texture), "Create crate label");
+    ComPtr<ID3D11ShaderResourceView> view;
+    require(device->CreateShaderResourceView(texture.Get(), nullptr, &view), "Create crate label view");
+    ComPtr<ID3D11DeviceContext> context;
+    device->GetImmediateContext(&context);
+    context->UpdateSubresource(texture.Get(), 0, nullptr, red.data(), size, 0);
+    context->GenerateMips(view.Get());
+    return view;
+}
+
 ComPtr<ID3DBlob> compile(const char* entry, const char* profile, const char* source = shader,
                          std::size_t size = sizeof(shader) - 1, const char* label = "drill geometry")
 {
@@ -373,6 +429,24 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     const D3D11_BUFFER_DESC constants{sizeof(GeometryConstants), D3D11_USAGE_DEFAULT,
                                       D3D11_BIND_CONSTANT_BUFFER};
     require(device->CreateBuffer(&constants, nullptr, &transform_), "Create drill transform");
+    {
+        crate_labels_ = {crate_label_texture(device, false), crate_label_texture(device, true)};
+        D3D11_SAMPLER_DESC label{};
+        label.Filter = D3D11_FILTER_ANISOTROPIC;
+        label.MaxAnisotropy = 16;
+        label.AddressU = label.AddressV = label.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+        label.MaxLOD = D3D11_FLOAT32_MAX;
+        require(device->CreateSamplerState(&label, &crate_sampler_), "Create crate sampler");
+        const D3D11_BUFFER_DESC cdesc{sizeof(CrateConstants), D3D11_USAGE_DEFAULT,
+                                      D3D11_BIND_CONSTANT_BUFFER};
+        require(device->CreateBuffer(&cdesc, nullptr, &crate_constants_), "Create crate constants");
+        const D3D11_BUFFER_DESC bdesc{128 * sizeof(CrateOccluder), D3D11_USAGE_DEFAULT,
+            D3D11_BIND_SHADER_RESOURCE, 0, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED,
+            sizeof(CrateOccluder)};
+        require(device->CreateBuffer(&bdesc, nullptr, &crate_boxes_), "Create crate boxes");
+        require(device->CreateShaderResourceView(crate_boxes_.Get(), nullptr, &crate_box_view_),
+                "Create crate box view");
+    }
 
     const auto flash_vs = compile("vs", "vs_5_0", flash_shader, sizeof(flash_shader) - 1,
                                   "Drill flash");
@@ -645,8 +719,20 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      double player_floor, bool target_pulse,
                      std::optional<av::sim::Vec3> ball_color,
                      std::span<const std::optional<BlockSurface>> block_colors,
-                     double agent_seconds)
+                     double agent_seconds, std::span<const CrateOccluder> crate_occluders)
 {
+    if (!std::ranges::equal(crate_occluders, crate_uploaded_, [](const auto& a, const auto& b) {
+            return a.box == b.box && a.axis == b.axis;
+        })) {
+        crate_uploaded_.assign(crate_occluders.begin(), crate_occluders.end());
+        crate_count_ = static_cast<unsigned>(std::min<std::size_t>(crate_uploaded_.size(), 128));
+        if (crate_count_) {
+            ComPtr<ID3D11DeviceContext> immediate;
+            device_->GetImmediateContext(&immediate);
+            const D3D11_BOX range{0, 0, 0, crate_count_ * UINT(sizeof(CrateOccluder)), 1, 1};
+            immediate->UpdateSubresource(crate_boxes_.Get(), 0, &range, crate_uploaded_.data(), 0, 0);
+        }
+    }
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
     if (!fallback_bursts_.empty()) {
@@ -691,7 +777,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             vertex(p, color);
             auto& v = mesh_.back();
             v.surface = {float(seam.x), float(seam.y), float(seam.z), size};
-            if (look.style) {
+            if (look.style && look.half != Vec3{}) {
                 const auto d = Vec3(p) - look.center;
                 v.local = {float(d.x * cosine - d.z * sine), float(d.y),
                            float(d.x * sine + d.z * cosine), float(look.style)};
@@ -1426,9 +1512,19 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     context->PSSetShader(ps_.Get(), nullptr, 0);
     views[2] = constants.shadows.count ? ground_shadows_.view() : nullptr;
     context->PSSetShaderResources(12, 3, views);
+    {
+        const CrateConstants crate{{camera.eye[0], camera.eye[1], camera.eye[2], 1},
+                                   {effects ? 0u : crate_count_, 0, 0, 0}};
+        context->UpdateSubresource(crate_constants_.Get(), 0, nullptr, &crate, 0, 0);
+        context->PSSetConstantBuffers(1, 1, crate_constants_.GetAddressOf());
+        ID3D11ShaderResourceView* crate_views[3]{crate_labels_[0].Get(), crate_labels_[1].Get(),
+                                                 crate_box_view_.Get()};
+        context->PSSetShaderResources(15, 3, crate_views);
+        context->PSSetSamplers(3, 1, crate_sampler_.GetAddressOf());
+    }
     context->Draw(count, 0);
-    ID3D11ShaderResourceView* unbind[3]{};
-    context->PSSetShaderResources(12, 3, unbind);
+    ID3D11ShaderResourceView* unbind[6]{};
+    context->PSSetShaderResources(12, 6, unbind);
 }
 
 // Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c

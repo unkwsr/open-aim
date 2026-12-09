@@ -709,7 +709,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              parse_hex_rgb(draw_settings.ball_color), // settings-forward-v1
                              drill ? drill->block_colors()
                                    : std::span<const std::optional<BlockSurface>>{},
-                             frame.agent_seconds);
+                             frame.agent_seconds,
+                             drill ? drill->crate_occluders() : std::span<const CrateOccluder>{});
             wall_spray_renderer.draw(renderer.device(), renderer.context(), target, depth, w, h,
                                      frame.map_camera, 0);
             // ability-world-fx-v1: Jett Cloudburst ball/trail/smoke in the world.

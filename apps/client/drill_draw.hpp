@@ -59,7 +59,8 @@ public:
               bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt,
               std::span<const std::optional<BlockSurface>> block_colors = {},
               // bot-render-pose-v1: clock for agent animation (render time). Negative = `seconds`.
-              double agent_seconds = -1);
+              double agent_seconds = -1,
+              std::span<const CrateOccluder> crate_occluders = {});
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -143,6 +144,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
+    // studio-crates-native-v1: CRATE and WALL label textures, label sampler, contact boxes.
+    std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, 2> crate_labels_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> crate_sampler_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> crate_constants_, crate_boxes_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crate_box_view_;
+    std::vector<CrateOccluder> crate_uploaded_;
+    unsigned crate_count_ = 0;
     std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
     // Headshot impact atlas: upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c.

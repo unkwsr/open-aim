@@ -99,6 +99,59 @@ float3 studio_industrial(float3 base, float3 local, float3 extent, float3 world,
     return grid ? gridded : color;
 }
 
+// studio-crates-native-v1: web studio-crate-surface.mjs + studio-crate-occlusion.mjs.
+cbuffer Crates : register(b1) {
+    float4 crateEye;
+    uint4 crateCount;
+};
+struct CrateBox { float4 box; float4 axis; };
+Texture2D<float> crateLabel : register(t15);
+Texture2D<float> wallLabel : register(t16);
+StructuredBuffer<CrateBox> crateBoxes : register(t17);
+SamplerState crateSampler : register(s3);
+
+float crate_occlusion(float3 p) {
+    float ao = 1;
+    for (uint j = 0; j < crateCount.x; ++j) {
+        CrateBox c = crateBoxes[j];
+        float3 delta = p - c.box.xyz;
+        float3 q = abs(float3(dot(delta.xz, c.axis.zw), delta.y,
+                              dot(delta.xz, float2(-c.axis.w, c.axis.z)))) -
+                   float3(c.axis.x, c.box.w, c.axis.y);
+        float d = length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0);
+        if (d < .004 || d > 1.6) continue;
+        float fade = 1 - smoothstep(.8, 1.6, d);
+        ao *= 1 - .34 * exp(-d * 3.4) * fade;
+    }
+    return max(ao, .45);
+}
+
+float3 studio_crate(float3 base, float3 seam, float scale, float kind, float3 world,
+                    float3 local, float3 extent) {
+    bool floorKind = kind > 3.5 && kind < 4.5, wallKind = kind > 4.5;
+    float3 n = abs(cross(ddx(world), ddy(world)));
+    bool top = n.y >= n.x && n.y >= n.z;
+    float2 p = top ? world.xz : (n.x >= n.z ? float2(world.z, world.y) : world.xy);
+    float2 uv = p / max(scale, .25), f = frac(uv);
+    float2 dist = min(f, 1 - f) * scale;
+    float px = max(length(ddx(p)), length(ddy(p))) + .00001;
+    float edge = 1 - smoothstep(.002 - px, .002 + px, min(dist.x, dist.y));
+    // Plain crates also outline each box face (the web reads the face UV border, 1 px wide).
+    float3 inside = max(extent - abs(local), 0);
+    float second = max(min(inside.x, inside.y), min(max(inside.x, inside.y), inside.z));
+    float frame = 1 - smoothstep(0, max(fwidth(second), .0001), second);
+    edge = (!floorKind && !wallKind) ? max(edge, frame) : edge;
+    // Labels read left to right on every face: +X and -Z sides and tops run the other way.
+    float2 flip = top ? float2(1, crateEye.y > world.y ? -1 : 1)
+                      : float2(n.x >= n.z ? (crateEye.x > world.x ? -1 : 1)
+                                          : (crateEye.z > world.z ? 1 : -1), 1);
+    float2 tuv = uv * flip * float2(1, -1);
+    float label = wallKind ? wallLabel.Sample(crateSampler, tuv) : crateLabel.Sample(crateSampler, tuv);
+    float mask = floorKind ? edge : max(edge, label);
+    float3 color = floorKind ? base : base * lerp(.88, 1.04, smoothstep(0, 3.7, world.y));
+    return lerp(color, seam, saturate(mask));
+}
+
 float4 ps(Vertex vertex) : SV_TARGET {
     // Derivatives stay outside the branch: the pattern runs for every pixel, flat blocks keep color.
     float3 base = vertex.color.rgb;
@@ -107,7 +160,14 @@ float4 ps(Vertex vertex) : SV_TARGET {
     vertex.color.rgb = vertex.surface.w != 0 ? tiled : vertex.color.rgb;
     float3 concrete = studio_industrial(base, vertex.local.xyz, vertex.extent.xyz,
                                         vertex.world, vertex.local.w > 1.5, abs(size));
-    vertex.color.rgb = vertex.local.w > .5 ? concrete : vertex.color.rgb;
+    float3 crate = studio_crate(base, vertex.surface.rgb, abs(size), vertex.local.w,
+                                vertex.world, vertex.local.xyz, vertex.extent.xyz);
+    vertex.color.rgb = vertex.local.w > 2.5 ? crate
+                     : vertex.local.w > .5  ? concrete : vertex.color.rgb;
+    // Contact shadow only on crate surfaces, like the web (it darkens indirect light there).
+    if (vertex.local.w > 2.5 && crateCount.x > 0) {
+        vertex.color.rgb *= lerp(1, crate_occlusion(vertex.world), .6);
+    }
     float3 normal = normalize(cross(ddy(vertex.world), ddx(vertex.world)));
     float visibility = agent_ground_visibility(vertex.world, normal, agentShadows);
     visibility *= sample_ssao(vertex.position.xy, vertex.depth, ssaoParams);

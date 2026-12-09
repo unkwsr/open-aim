@@ -101,6 +101,7 @@ inline constexpr std::uint32_t remote_agent_id = 1;
 // simple = surfaceStyle "squares" (thin joints, no per-tile shade).
 // style 1 "industrial", 2 "industrial-grid" (web aimIndustrialSurface): concrete with bevelled
 // block edges, which needs the block's center, half size and yaw.
+// style 3 "crates", 4 "crates-floor", 5 "crates-wall" (web studio-crate-surface.mjs).
 struct BlockSurface {
     av::sim::Vec3 color{.24, .32, .39};
     av::sim::Vec3 seam{.24, .32, .39};
@@ -110,6 +111,13 @@ struct BlockSurface {
     av::sim::Vec3 center{};
     av::sim::Vec3 half{};
     double yaw = 0;
+};
+
+// studio-crates-native-v1: one Studio box for crate contact shadow (studio-crate-occlusion.mjs):
+// box = center xyz, half height; axis = half x, half z, cos yaw, -sin yaw.
+struct CrateOccluder {
+    std::array<float, 4> box{};
+    std::array<float, 4> axis{};
 };
 
 struct DrillTracer {
@@ -380,6 +388,7 @@ public:
     {
         return hidden_blocks_.empty() ? blocks_ : visible_blocks_;
     }
+    [[nodiscard]] std::span<const CrateOccluder> crate_occluders() const { return crate_occluders_; }
     [[nodiscard]] std::span<const std::optional<BlockSurface>> block_colors() const
     {
         return hidden_blocks_.empty() ? block_colors_ : visible_block_colors_;
@@ -435,6 +444,7 @@ private:
     std::filesystem::path collision_path_;
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_, visible_blocks_;
     std::vector<std::optional<BlockSurface>> block_colors_, visible_block_colors_;
+    std::vector<CrateOccluder> crate_occluders_;
     std::vector<std::pair<std::size_t, std::size_t>> hidden_blocks_, hidden_proj_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
