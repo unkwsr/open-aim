@@ -5,6 +5,7 @@
 #include "av/assets/map_visual.hpp"
 #include "agents/ground_shadows.hpp"
 #include "map_data.hpp"
+#include "map_depth_layer.hpp"
 #include "map_pvs.hpp"
 #include "map_vfx.hpp"
 #include "shadow_cascades.hpp"
@@ -353,6 +354,7 @@ struct MaterialDraw {
     std::array<ID3D11SamplerState*, 5> valorant_samplers{};
     unsigned blend{};
     unsigned bias{};
+    bool overlay{};
     bool two_sided{};
     bool mask{};
 };
@@ -658,7 +660,7 @@ struct StaticMap::Impl {
     unsigned pvs_names{};
     unsigned pvs_missing{};
     ComPtr<ID3D11InputLayout> layout;
-    std::array<std::array<ComPtr<ID3D11RasterizerState>, 2>, 3> raster;
+    std::array<std::array<ComPtr<ID3D11RasterizerState>, 2>, depth_state_count> raster;
     std::array<ComPtr<ID3D11BlendState>, 3> blend;
     std::array<ComPtr<ID3D11DepthStencilState>, 3> depth;
     ComPtr<ID3D11Buffer> vb;
@@ -765,7 +767,9 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
                 const auto& views = baked_textures.at(batch.atlas);
                 baked = {views[0].Get(), views[1].Get()};
             }
+            const auto salt = static_cast<unsigned>(batch.atlas + 1);
             auto variant = material(source, atlas, baked, bool(layers[0].legacy));
+            variant.bias = depth_state(source.name, source.alpha_mode, salt);
             if (id != "rook") {
                 variant.two_sided = true;
             }
@@ -775,6 +779,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
                 auto visual = material(assets::visual_material(source, extras.at("aimvalVisual")),
                                        atlas, baked, bool(layers[0].legacy), true);
                 visual.two_sided = materials[entry->second].two_sided;
+                visual.bias = variant.bias;
                 visual_lookup.emplace(key, static_cast<unsigned>(materials.size()));
                 materials.push_back(std::move(visual));
             }
@@ -790,7 +795,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         const auto& state = materials[draw_materials[i]];
         const auto& box = batches[i].box;
         const float radius = XMVectorGetX(XMVector3Length(XMLoadFloat3(&box.Extents)));
-        if (state.blend || state.mask || state.bias || radius < pvs_min_radius) {
+        if (state.blend || state.mask || state.overlay || radius < pvs_min_radius) {
             batches[i].pvs_bits.clear();
         }
     }
@@ -872,14 +877,8 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
     std::ranges::transform(name, name.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
-    for (const auto part : {"decal", "blueprint", "graffiti", "sticker", "mural", "puddle"}) {
-        if (name.find(part) != std::string::npos) {
-            draw.bias = 2;
-        }
-    }
-    if (src.name.ends_with("__VB") && !draw.bias) {
-        draw.bias = 1;
-    }
+    draw.bias = depth_state(src.name, src.alpha_mode);
+    draw.overlay = draw.bias >= 2 * depth_sub_count;
     draw.two_sided = src.double_sided || draw.mask || draw.blend != 0;
     for (const auto part : {"plant", "tree", "leaf", "leav", "folia", "cloth", "palette"}) {
         draw.two_sided |= name.find(part) != std::string::npos;
@@ -930,8 +929,11 @@ void StaticMap::Impl::create_pipeline()
             desc.FrontCounterClockwise = true;
             desc.DepthClipEnable = true;
             desc.MultisampleEnable = true;
-            desc.DepthBias = i == 2 ? -16 : i == 1 ? -8 : 0;
-            desc.SlopeScaledDepthBias = i == 2 ? -4.0f : i == 1 ? -2.0f : 0;
+            // See map_depth_layer.hpp: the state index is layer * depth_sub_count + sub step.
+            const int layer = static_cast<int>(i / depth_sub_count);
+            const int step = static_cast<int>(i % depth_sub_count);
+            desc.DepthBias = -(layer * depth_bias_per_layer + step * depth_bias_per_sub);
+            desc.SlopeScaledDepthBias = -depth_slope_per_layer * static_cast<float>(layer);
             require(device->CreateRasterizerState(&desc, &raster[i][side]),
                     "CreateRasterizerState");
         }
