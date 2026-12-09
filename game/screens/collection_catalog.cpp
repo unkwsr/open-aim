@@ -160,6 +160,14 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                          std::string(label) + " MVP", ""});
     }
     for (const auto& item : {
+             SkinItem{"prime-kunai", "Prime Kunai", "prime-kunai", "Blue", "#4f63ff"},
+             SkinItem{"prime-kunai-orange", "Prime Kunai", "prime-kunai", "Orange", "#ff6a1f"},
+             SkinItem{"prime-kunai-cyan", "Prime Kunai", "prime-kunai", "Cyan", "#17e3b0"},
+             SkinItem{"prime-kunai-yellow", "Prime Kunai", "prime-kunai", "Yellow", "#ffc21a"},
+         }) {
+        add_skin(melee, item);
+    }
+    for (const auto& item : {
              SkinItem{"phaseguard-splitter", "Phaseguard Splitter", "phaseguard-splitter", "Orange", "#ff6817"},
              SkinItem{"phaseguard-splitter-blue", "Phaseguard Splitter", "phaseguard-splitter", "Blue", "#2160ff"},
              SkinItem{"phaseguard-splitter-black", "Phaseguard Splitter", "phaseguard-splitter", "Black", "#44bf2f"},
