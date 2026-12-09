@@ -444,6 +444,9 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && is_mystbloom) {
         bin = resolve(dir + "mystbloom-phantom.bin");
     }
+    if (!bin && id == "champions-vandal-mvp") {
+        bin = resolve(dir + "champions-vandal.bin");
+    }
     append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
@@ -455,13 +458,15 @@ Inputs Sources::viewmodel(const std::string& id) const
         is_sigil_2026 || is_sigil_2025 ||
         (is_splitter && id != "phaseguard-splitter") ||
         (is_prime_kunai && id != "prime-kunai") ||
-        (is_mystbloom && id != "mystbloom-phantom")) {
+        (is_mystbloom && id != "mystbloom-phantom") ||
+        id == "champions-vandal-mvp") {
         const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
             : is_sigil_2026 ? "vct-2026-sigil"
             : is_sigil_2025 ? "vct-2025-karambit"
             : is_splitter ? "phaseguard-splitter"
             : is_prime_kunai ? "prime-kunai"
             : is_mystbloom ? "mystbloom-phantom"
+            : id == "champions-vandal-mvp" ? "champions-vandal"
             : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {
             if (!resolve(dir + id + extension)) {

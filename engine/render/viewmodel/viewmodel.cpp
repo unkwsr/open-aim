@@ -657,6 +657,18 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             base_it != settings.end() && !base_it->is_null()) {
             mat.tint = vector4(*base_it);
         }
+        if (const auto unlit_it = settings.find("unlitColor");
+            unlit_it != settings.end() && unlit_it->is_array()) {
+            const auto u = unlit_it->get<std::array<float, 3>>();
+            if (settings.contains("championsOutline")) {
+                mat.transparent = true;
+                mat.tint = {0.f, 0.f, 0.f, 0.f};
+                mat.emissive = {0.f, 0.f, 0.f, 0.f};
+            } else {
+                mat.tint = {0.f, 0.f, 0.f, 1.f};
+                mat.emissive = {u[0], u[1], u[2], mat.emissive.w};
+            }
+        }
         mat.values.x = optional_float(settings, "normalScale",
             optional_float(spec, "normalScale", 1.f));
         mat.values.y = optional_float(settings, "normalScaleY",

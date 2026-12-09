@@ -69,7 +69,9 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
 
     make_weapon("vandal", "Vandal", "default-vandal", {
         {"default-vandal", "Vandal", "", "", ""},
-        {"champions-vandal", "Champions 2021 Vandal", "", "", ""},
+        {"champions-vandal", "Champions 2021 Vandal", "champions-vandal", "Normal", ""},
+        {"champions-vandal-mvp", "Champions 2021 Vandal", "champions-vandal", "MVP", ""},
+        {"vct-2025-vandal", "VCT 2025 Vandal", "", "", ""},
         {"rgx-vandal-yellow", "RGX 11z Pro Vandal", "rgx", "Yellow", "#f2c200"},
         {"rgx-vandal-blue", "RGX 11z Pro Vandal", "rgx", "Blue", "#2f7bff"},
         {"gaia-vandal-orange", "Gaia's Vengeance Vandal", "gaia", "Orange", "#e2551d"},
@@ -84,6 +86,12 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"prime-vandal-blue", "Prime Vandal", "prime-vandal", "Blue", "#3fff99"},
         {"prime-vandal-yellow", "Prime Vandal", "prime-vandal", "Yellow", "#f4d654"},
         {"singularity-vandal", "Singularity Vandal", "", "", ""},
+        {"rogue-vandal-white", "Rogue Vandal", "rogue-vandal", "White", "#e9eef2"},
+        {"rogue-vandal", "Rogue Vandal", "rogue-vandal", "Standard", "#26282c"},
+        {"evori-vandal-pink", "Evori Dreamwings Vandal", "evori-vandal", "Pink", "#f0a6d8"},
+        {"solarstride-vandal-blue", "Solarstride Vandal", "solarstride-vandal", "Blue", "#4b55c8"},
+        {"solarstride-vandal-purple", "Solarstride Vandal", "solarstride-vandal", "Purple", "#d8338f"},
+        {"prelude-vandal", "Prelude to Chaos Vandal", "prelude-vandal", "Purple", "#b502ff"},
     });
     make_weapon("phantom", "Phantom", "default", {
         {"default", "Phantom", "", "", ""},

@@ -96,3 +96,4 @@ Shader constant buffers:
 - FXC `ParticleSpawnRotationOffset` (`[-90, 0, 0]`) and `2.54` inch-to-cm `StartSize` on bind-pose glTF meshes can rotate/scale inspect ribbons off-screen; normalize per-system when `boneLocal` already puts vertices in gun space (`tools/skins/lib/ninja-mesh-vfx.cjs`).
 - Ports of three.js meshes to D3D11 must set `FrontCounterClockwise = TRUE` on cull states: with the D3D default, "back cull" drops the front faces, and fresnel shaders then show the full rim on every pixel (Reyna orb solid pink, Iso orb white) (`apps/client/agent_world_fx.cpp`).
 - three.js ShaderMaterials without `colorspace_fragment` write raw values; native targets are R8G8B8A8_UNORM, so port the colors as-is (no sRGB conversion).
+- Sub-parts (`magazine`) with `groups` indexing into `skinMaterials` (`materialIndex >= 1`) and no `<part>Materials` must keep `gun_materials` even if `spec.texture` is present (`engine/render/viewmodel/viewmodel.cpp`).
