@@ -96,6 +96,8 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"default", "Sheriff", "", "", ""},
         {"singularity-sheriff", "Singularity Sheriff", "", "", ""},
         {"arcane-sheriff", "Arcane Sheriff", "", "", ""},
+        {"kuronami-sheriff-white", "Kuronami Sheriff", "kuronami-sheriff", "White", "#e8edf0"},
+        {"kuronami-sheriff-black-red", "Kuronami Sheriff", "kuronami-sheriff", "Black/Red", "#54272d"},
     });
     make_weapon("guardian", "Guardian", "default", {
         {"default", "Guardian", "", "", ""},

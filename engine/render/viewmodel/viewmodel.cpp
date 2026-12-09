@@ -701,7 +701,10 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         mat.kuronami.x = kuronami == "standard-steel" ? 1.f
             : kuronami == "black-steel" ? 2.f
             : kuronami == "standard-water" ? 3.f
-            : kuronami == "black-water" ? 4.f : 0.f;
+            : kuronami == "black-water" ? 4.f
+            : kuronami == "sheriff-white-steel" ? 5.f
+            : kuronami == "sheriff-white-water" ? 6.f
+            : kuronami == "sheriff-black-water" ? 7.f : 0.f;
         const auto gaia_blue = optional_string(settings, "gaiaBlueFinish");
         mat.glow_mask.y = gaia_blue == "bark" ? 1.f : (gaia_blue == "crystal" ? 2.f : 0.f);
         mat.glow_mask.z = optional_float(settings, "displayBrightness", 0.f);
