@@ -937,17 +937,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         ads_held_ = ads;
         zoom2_held_ = zoom2;
     }
-    auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
-    if (intent_.zoom) {
-        if (*intent_.zoom <= 0) {
-            zoom = 1;
-        } else if (gun.tick + 1 > gun.zoomUnlockTick && !definition.levels.empty()) {
-            const auto idx = static_cast<std::size_t>(
-                std::clamp(*intent_.zoom, 1, static_cast<int>(definition.levels.size())) - 1);
-            const auto& level = definition.levels[idx];
-            zoom = (level.scoped ? player.scope : player.ads) / level.magnification;
-        }
-    }
+    const auto zoom = look_sensitivity(gun, definition, intent_.zoom, player.ads, player.scope);
     view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
                      settings.pitch_limit, zoom, player.invert_mouse_y);
     aim_spring_.configure(weapon().id);

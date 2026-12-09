@@ -231,6 +231,24 @@ double weapon_sensitivity(const WeaponState& state, const WeaponDefinition& weap
     return (level.scoped ? scopedMultiplier : adsMultiplier) / level.magnification;
 }
 
+double look_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
+                        std::optional<int> requestedZoom, double adsMultiplier,
+                        double scopedMultiplier)
+{
+    if (requestedZoom) {
+        if (*requestedZoom <= 0) {
+            return 1;
+        }
+        if (state.tick + 1 > state.zoomUnlockTick && !weapon.levels.empty()) {
+            const auto index = static_cast<std::size_t>(
+                std::clamp(*requestedZoom, 1, static_cast<int>(weapon.levels.size())) - 1);
+            const auto& level = weapon.levels[index];
+            return (level.scoped ? scopedMultiplier : adsMultiplier) / level.magnification;
+        }
+    }
+    return weapon_sensitivity(state, weapon, adsMultiplier, scopedMultiplier);
+}
+
 // port: app/site/next/js/CnrSARj_.js (beautified 3178-3198) @f74986c
 double weapon_movement_ratio(const WeaponState& state, const WeaponDefinition& weapon)
 {

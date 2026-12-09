@@ -228,6 +228,11 @@ void update_weapon_zoom(WeaponState& state, const WeaponDefinition& weapon,
                         std::optional<int> level = {});
 [[nodiscard]] double weapon_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
                                         double adsMultiplier = 1, double scopedMultiplier = 1);
+// Look scale for this frame. A zoom level the player has just asked for counts from the frame
+// the key is read, not from the next sim tick (upstream applies it on the input frame).
+[[nodiscard]] double look_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
+                                      std::optional<int> requestedZoom,
+                                      double adsMultiplier = 1, double scopedMultiplier = 1);
 [[nodiscard]] double weapon_movement_ratio(const WeaponState& state,
                                            const WeaponDefinition& weapon);
 // Step after movement, once per sim tick. The caller supplies the post-movement eye pose.

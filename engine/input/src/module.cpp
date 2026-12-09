@@ -45,12 +45,23 @@ void detail::MouseClip::on_window_message(UINT message, WPARAM state,
     }
 }
 
-void detail::MouseClip::update(const RECT* bounds, decltype(&ClipCursor) apply) noexcept
+void detail::MouseClip::update(const RECT* bounds, decltype(&ClipCursor) apply,
+                               decltype(&GetClipCursor) query) noexcept
 {
     if (!bounds) {
         if (clipped_ && apply(nullptr)) clipped_ = false;
-    } else if ((!clipped_ || !EqualRect(&bounds_, bounds)) && apply(bounds)) {
+        return;
+    }
+    bool stale = !clipped_ || !EqualRect(&bounds_, bounds);
+    if (!stale) {
+        RECT current{};
+        stale = !query(&current) || !EqualRect(&current, &held_);
+    }
+    if (stale && apply(bounds)) {
         bounds_ = *bounds;
+        held_ = *bounds;
+        RECT now{};
+        if (query(&now)) held_ = now;
         clipped_ = true;
     }
 }
@@ -120,10 +131,8 @@ void RawInput::set_capture(bool capture)
     }
 }
 
-const InputSample& RawInput::drain(bool capture)
+void RawInput::drain_buffered()
 {
-    begin_sample();
-    set_capture(capture && window_ && window_->focused());
     for (;;) {
         UINT size = static_cast<UINT>(buffer_.size());
         const UINT count = GetRawInputBuffer(reinterpret_cast<PRAWINPUT>(buffer_.data()),
@@ -139,6 +148,35 @@ const InputSample& RawInput::drain(bool capture)
             QueryPerformanceCounter(&now);
             consume(buffer_, count, now.QuadPart);
         }
+    }
+}
+
+void RawInput::drain_messages()
+{
+    // The window pump leaves WM_INPUT in the queue, so this is the only place it is read.
+    MSG message{};
+    while (PeekMessageW(&message, nullptr, WM_INPUT, WM_INPUT, PM_REMOVE)) {
+        UINT size = static_cast<UINT>(buffer_.size());
+        const UINT bytes = GetRawInputData(reinterpret_cast<HRAWINPUT>(message.lParam), RID_INPUT,
+                                           buffer_.data(), &size, sizeof(RAWINPUTHEADER));
+        // A report whose data is already gone (device removed) is skipped, not an error.
+        if (bytes == UINT(-1) || bytes == 0 || !captured_) {
+            continue;
+        }
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        consume(std::span<const std::byte>(buffer_.data(), bytes), 1, now.QuadPart);
+    }
+}
+
+const InputSample& RawInput::drain(bool capture)
+{
+    begin_sample();
+    set_capture(capture && window_ && window_->focused());
+    if (buffered_) {
+        drain_buffered();
+    } else {
+        drain_messages();
     }
     if (retimer_.enabled()) {
         if (!captured_) {
