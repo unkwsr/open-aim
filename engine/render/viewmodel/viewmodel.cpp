@@ -265,6 +265,11 @@ glm::vec4 vector4(const json& spec)
     return {values[0], values[1], values[2], values[3]};
 }
 
+bool has_blob(const assets::Pack& pack, std::string_view name)
+{
+    return std::ranges::find(pack.blobs, name, &assets::PackedBlob::name) != pack.blobs.end();
+}
+
 const assets::PackedBlob& blob(const assets::Pack& pack, std::string_view name)
 {
     const auto found = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
@@ -1540,11 +1545,26 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 for (auto& effect : descriptor.effects | std::views::filter(at_muzzle)) {
                     effect.on_fire = false;
                 }
-                effects = std::make_unique<vfx::System>(gpu, std::move(descriptor),
-                    parse(blob(pack, stem + ".vfx.json")), blob(pack, stem + ".vfx.bin").bytes,
-                    [&](const std::string& name, bool color) {
-                        return texture(name, color, {255, 255, 255, 255}).legacy.Get();
-                    });
+                std::optional<assets::Pack> vfx_pack_storage;
+                const assets::Pack* vfx_pack = &pack;
+                std::string vfx_stem = stem;
+                if (!has_blob(pack, vfx_stem + ".vfx.json") && entry->family == "kuronami-vandal") {
+                    const auto fallback = file.parent_path() / "kuronami-vandal-white.pack";
+                    if (std::filesystem::is_regular_file(fallback)) {
+                        vfx_pack_storage = assets::read_pack(fallback);
+                        vfx_pack = &*vfx_pack_storage;
+                        vfx_stem = "aim-viewmodel/kuronami-vandal-white";
+                    }
+                }
+                if (has_blob(*vfx_pack, vfx_stem + ".vfx.json") && has_blob(*vfx_pack, vfx_stem + ".vfx.bin")) {
+                    effects = std::make_unique<vfx::System>(gpu, std::move(descriptor),
+                        parse(blob(*vfx_pack, vfx_stem + ".vfx.json")),
+                        blob(*vfx_pack, vfx_stem + ".vfx.bin").bytes,
+                        [&](const std::string& name, bool color) {
+                            return texture_from(gpu, textures, *vfx_pack, name, color,
+                                                {255, 255, 255, 255}).legacy.Get();
+                        });
+                }
             }
         }
     }

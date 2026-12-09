@@ -411,6 +411,9 @@ Inputs Sources::viewmodel(const std::string& id) const
     Inputs inputs;
     append(inputs, require(dir + id + ".json"));
     // port: app/site/next/js/DXHU7cEs.js:22 (Naru Kami chromas share naru-kami.bin and .equip) @91eb5be
+    const bool is_kuronami_vandal =
+        id == "kuronami-vandal-standard" || id == "kuronami-vandal-purple" ||
+        id == "kuronami-vandal-white" || id == "kuronami-vandal-black-red";
     auto bin = resolve(dir + id + ".bin");
     if (!bin && av::melee::is_naru_kami(id)) {
         bin = resolve(dir + "naru-kami.bin");
@@ -418,16 +421,21 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && id == "gaia-vandal-blue") {
         bin = resolve(dir + "gaia-vandal-white.bin");
     }
+    if (!bin && is_kuronami_vandal) {
+        bin = resolve(dir + "kuronami-vandal-white.bin");
+    }
     append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
             append(inputs, require(dir + name));
         }
     }
-    if (av::melee::is_naru_kami(id) && id != "naru-kami") {
+    if ((av::melee::is_naru_kami(id) && id != "naru-kami") ||
+        (is_kuronami_vandal && id != "kuronami-vandal-white" && id != "kuronami-vandal-black-red")) {
+        const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white" : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {
             if (!resolve(dir + id + extension)) {
-                if (auto source = resolve(dir + "naru-kami" + extension)) {
+                if (auto source = resolve(dir + fallback_stem + extension)) {
                     append(inputs, std::move(*source), dir + id + extension);
                 }
             }
