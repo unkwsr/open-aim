@@ -79,6 +79,10 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"primordium-vandal-cobalt", "Primordium Vandal", "primordium", "Cobalt", "#3e64d8"},
         {"kuronami-vandal-standard", "Kuronami Vandal", "kuronami-vandal", "Standard", "#306a93"},
         {"kuronami-vandal-black-red", "Kuronami Vandal", "kuronami-vandal", "Black", "#8f343b"},
+        {"prime-vandal", "Prime Vandal", "prime-vandal", "Standard", "#4f5dff"},
+        {"prime-vandal-orange", "Prime Vandal", "prime-vandal", "Orange", "#e86a33"},
+        {"prime-vandal-blue", "Prime Vandal", "prime-vandal", "Blue", "#3fff99"},
+        {"prime-vandal-yellow", "Prime Vandal", "prime-vandal", "Yellow", "#f4d654"},
     });
     make_weapon("phantom", "Phantom", "default", {
         {"default", "Phantom", "", "", ""},
