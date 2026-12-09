@@ -415,6 +415,7 @@ Inputs Sources::viewmodel(const std::string& id) const
         id == "kuronami-vandal-standard" || id == "kuronami-vandal-purple" ||
         id == "kuronami-vandal-white" || id == "kuronami-vandal-black-red";
     const bool is_sigil_2026 = id.starts_with("vct-2026-sigil-");
+    const bool is_mystbloom = id.starts_with("mystbloom-phantom");
     auto bin = resolve(dir + id + ".bin");
     if (!bin && av::melee::is_naru_kami(id)) {
         bin = resolve(dir + "naru-kami.bin");
@@ -428,6 +429,9 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && is_sigil_2026) {
         bin = resolve(dir + "vct-2026-sigil.bin");
     }
+    if (!bin && is_mystbloom) {
+        bin = resolve(dir + "mystbloom-phantom.bin");
+    }
     append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
@@ -436,9 +440,10 @@ Inputs Sources::viewmodel(const std::string& id) const
     }
     if ((av::melee::is_naru_kami(id) && id != "naru-kami") ||
         (is_kuronami_vandal && id != "kuronami-vandal-white" && id != "kuronami-vandal-black-red") ||
-        is_sigil_2026) {
+        is_sigil_2026 || (is_mystbloom && id != "mystbloom-phantom")) {
         const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
             : is_sigil_2026 ? "vct-2026-sigil"
+            : is_mystbloom ? "mystbloom-phantom"
             : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {
             if (!resolve(dir + id + extension)) {

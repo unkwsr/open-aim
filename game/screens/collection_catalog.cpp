@@ -83,6 +83,11 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
     make_weapon("phantom", "Phantom", "default", {
         {"default", "Phantom", "", "", ""},
         {"blastx-phantom", "BlastX Phantom", "", "", ""},
+        {"oni-phantom", "Oni Phantom", "", "", ""},
+        {"mystbloom-phantom", "Mystbloom Phantom", "mystbloom-phantom", "Pink", "#e86fb4"},
+        {"mystbloom-phantom-blue", "Mystbloom Phantom", "mystbloom-phantom", "Blue", "#4f8ff7"},
+        {"mystbloom-phantom-orange", "Mystbloom Phantom", "mystbloom-phantom", "Orange", "#f08a3c"},
+        {"mystbloom-phantom-purple", "Mystbloom Phantom", "mystbloom-phantom", "Purple", "#9d62e8"},
         {"recon-phantom", "Recon Phantom", "recon", "Base", "#d9cfb4"},
         {"recon-phantom-red", "Recon Phantom", "recon", "Red Camo", "#b8303a"},
         {"helix-phantom-purple", "Helix Phantom", "", "", ""},
