@@ -25,6 +25,10 @@ cbuffer Frame : register(b0) {
     AgentShadowParams agentShadows;
     float4 skyGround;
     float4 skySH[9];
+    float4 arenaBoxes[24];
+    float4 arenaAxes[24];
+    float4 arenaBounds;
+    float4 arenaInfo;
 };
 
 struct Mapping {
@@ -139,6 +143,25 @@ float3 hemisphere(float3 n) {
     return lerp(skyGround.rgb, skyLight.rgb, .5 + .5 * n.y) + max(env, 0);
 }
 
+// openVaim training-arena-style.mjs arenaOcclusion: contact shading near the arena's boxes
+// and walls, applied to indirect diffuse only. 1 on every other map.
+float arena_occlusion(float3 world) {
+    if (arenaInfo.y <= 0) return 1;
+    float ao = 1;
+    float nearGround = exp(-max(world.y, 0) * 3);
+    [loop] for (uint j = 0; j < (uint)arenaInfo.x; ++j) {
+        float2 p = world.xz - arenaBoxes[j].xy;
+        float2 u = arenaAxes[j].xy;
+        float2 q = abs(float2(dot(p, u), dot(p, float2(-u.y, u.x)))) - arenaBoxes[j].zw;
+        float d = length(max(q, 0));
+        ao *= 1 - .32 * exp(-d * 3.1) * nearGround;
+    }
+    float edge = min(min(abs(world.x - arenaBounds.x), abs(world.x - arenaBounds.y)),
+                     min(abs(world.z - arenaBounds.z), abs(world.z - arenaBounds.w)));
+    ao *= 1 - .24 * exp(-edge * 2.8) * nearGround;
+    return max(ao, .42);
+}
+
 float3 srgb(float3 rgb) {
     return lerp(rgb * 12.92, 1.055 * pow(max(rgb, 0), 1 / 2.4) - .055,
                 step(.0031308, rgb));
@@ -251,7 +274,7 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
     float3 view = toEye * rsqrt(max(dot(toEye, toEye), 1e-8));
     float ndv = saturate(dot(normal, view));
     float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, normal) :
-        hemisphere(normal);
+        hemisphere(normal) * arena_occlusion(input.world);
     float3 rgb = diffuseColor * (light * ao / pi);
     rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
            sunColor.rgb * sun_shadow(input.world, input.depth, geometric);
@@ -358,7 +381,7 @@ float4 shade(Pixel input, bool front, bool masked) {
                 diffuse += lerp(.04, color.rgb, rm.y) * spec;
             }
         }
-        float3 ambient = hemisphere(normal);
+        float3 ambient = hemisphere(normal) * arena_occlusion(input.world);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
         float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
         rgb = diffuse * lit;

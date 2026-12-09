@@ -32,6 +32,8 @@ using namespace map_detail;
 using Float3 = std::array<float, 3>;
 using Float4 = std::array<float, 4>;
 
+#include "arena_occlusion.inc"
+
 constexpr const char* shader =
 #include "agents/ground_shadow_shader.inc"
 #include "ssao_shader.inc"
@@ -396,6 +398,12 @@ struct FrameConstants {
     Float4 sky_ground{0, 0, 0, 1};
     // Irradiance SH9 of the approved arena sky environment map (zero on other maps).
     std::array<Float4, 9> sky_sh{};
+    // Approved arena contact occlusion: footprints (cx, cz, halfX, halfZ), their axes (ux, uz),
+    // arena bounds (x0, x1, z0, z1) and info (footprint count, enabled).
+    std::array<Float4, 24> arena_boxes{};
+    std::array<Float4, 24> arena_axes{};
+    Float4 arena_bounds{};
+    Float4 arena_info{};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -758,6 +766,7 @@ struct StaticMap::Impl {
     bool arena{};
     Float3 arena_ground{};
     std::array<Float4, 9> arena_sh{};
+    const ArenaOcclusion* arena_occlusion{};
     MapTarget target;
     std::unique_ptr<MapVfxSystem> vfx;
     ComPtr<ID3D11VertexShader> vfx_vs;
@@ -784,6 +793,9 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
     pvs = std::make_unique<Pvs>(pvs_data);
     lighting = read_lighting(map_json(pack, id + ".lights.json"));
     arena = id == "aimrush1" || id == "aimrush2" || id == "fastreflex";
+    for (const auto& entry : arena_occlusions()) {
+        if (id == entry.id) arena_occlusion = &entry;
+    }
     if (arena) {
         arena_sh = arena_environment_sh(lighting.sky.color, lighting.sun.color,
                                         lighting.sun.direction);
@@ -1442,6 +1454,16 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     // Approved arenas render with ACES at exposure .82; other maps keep 1.
     constants.sky_ground = extend(m.arena_ground, m.arena ? .82f : 1.0f);
     constants.sky_sh = m.arena_sh;
+    if (const auto* occlusion = m.arena_occlusion) {
+        const auto count = std::min(occlusion->footprints.size(), constants.arena_boxes.size());
+        for (size_t i = 0; i < count; ++i) {
+            const auto& footprint = occlusion->footprints[i];
+            constants.arena_boxes[i] = footprint.shape;
+            constants.arena_axes[i] = {footprint.axis[0], footprint.axis[1], 0, 0};
+        }
+        constants.arena_bounds = occlusion->bounds;
+        constants.arena_info = {static_cast<float>(count), 1, 0, 0};
+    }
     constants.fog = clear;
     constants.fog[3] = environment.fog ? 1.0f : 0.0f;
     constants.fog_params = {environment.fog_near, environment.fog_far, 0, 0};
