@@ -261,6 +261,9 @@ float4 ps_main(Pixel i) : SV_Target {
     if (surface.w > .5) {
         orm = float3(glow.r, orm.g, orm.r);
         glow = color.rgb * glow.g;
+    } else if (kuronami.x > .5) {
+        float ao = kuronami.x > 5.5 ? 1.0 : glow.r;
+        orm = float3(ao, orm.g, orm.r);
     }
     if (iridescence.w > 1.5) {
         color.rgb = saturate(color.rgb + iridescence.z * blend_iridescence_grad(n, i.p));
@@ -276,7 +279,7 @@ float4 ps_main(Pixel i) : SV_Target {
         color.rgb = saturate(lerp(color.rgb, gradient, weight));
     }
     float roughness = max(.06, material.z * orm.g);
-    float metalness = saturate(material.w * (kuronami.x > .5 ? orm.r : orm.b));
+    float metalness = saturate(material.w * orm.b);
     float3 v = -normalize(i.p);
     if (lightingFlags.x > 0) {
         static const float pi = 3.14159265;
@@ -337,7 +340,7 @@ float4 ps_main(Pixel i) : SV_Target {
             rgb += armTint.rgb * armRim * .35;
         }
         if (kuronami.x > .5) {
-            rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.r, i.uv);
+            rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.b, i.uv);
         }
         rgb = aces(rgb);
         float gray = dot(rgb, luminance);
@@ -379,7 +382,7 @@ float4 ps_main(Pixel i) : SV_Target {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
         lit += armTint.rgb * armRim * .35;
     }
-    lit = apply_kuronami_after_lighting(lit, color.rgb, orm.r, i.uv);
+    lit = apply_kuronami_after_lighting(lit, color.rgb, orm.b, i.uv);
     float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
     return float4(srgb(lit) * brightness, color.a);
 }
