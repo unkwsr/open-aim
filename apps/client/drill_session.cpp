@@ -820,6 +820,45 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
         }
     }
     append_visual_mark_blocks(drill_.doc, blocks_, block_colors_);
+    // studio-light-native-v1: port of BiMsX6Xn.js r0 for drills without a map. Constants: sky
+    // light #f9fcff x .93, sun #ffe3c6 x 2.24 from azimuth 30 deg, elevation 60 deg, fills at
+    // the sun azimuth + 180 deg (elevation .44, sky color, x .3) and + 90 deg (.26, #b9c6d4,
+    // x .15), bounce #b0a08c from below x .12. Legacy lighting scales ambient 1.55, key 2.2.
+    if (!drill_.doc.environment.map || drill_.doc.environment.map->empty()) {
+        const auto& env = drill_.doc.environment;
+        const auto linear = [](const std::string& hex, av::sim::Vec3 fallback) {
+            const auto c = parse_block_hex_color(hex).value_or(fallback);
+            const auto one = [](double v) {
+                return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4);
+            };
+            return av::sim::Vec3{one(c.x), one(c.y), one(c.z)};
+        };
+        const double ambient = env.ambientIntensity * (env.legacy_lighting() ? 1.55 : 1.0);
+        const double key = env.keyLightIntensity * (env.legacy_lighting() ? 2.2 : 1.0);
+        const double sun_power = 2.24 * key;
+        const auto sky = linear(env.skyLightColor.value_or("#f9fcff"), {1, 1, 1});
+        StudioLight light;
+        constexpr double pi = 3.14159265358979323846;
+        av::sim::Vec3 dir{std::sin(pi / 6) * std::cos(pi / 3), std::sin(pi / 3),
+                          std::cos(pi / 6) * std::cos(pi / 3)};
+        if (env.sunDirection) dir = {env.sunDirection->x, env.sunDirection->y, env.sunDirection->z};
+        if (glm::length(dir) < 1e-6) dir = {0, 1, 0};
+        light.sun_direction = glm::normalize(dir);
+        light.sun = linear(env.sunColor.value_or("#ffe3c6"), {1, 1, 1}) * sun_power;
+        light.sky = sky * (.93 * ambient);
+        const double azimuth = std::atan2(light.sun_direction.x, light.sun_direction.z);
+        const auto toward = [&](double turn, double elevation) {
+            const double s = azimuth + turn, c = std::cos(elevation);
+            return av::sim::Vec3{std::sin(s) * c, std::sin(elevation), std::cos(s) * c};
+        };
+        light.fill_back_direction = toward(pi, .44);
+        light.fill_back = sky * (sun_power * .3);
+        light.fill_side_direction = toward(pi / 2, .26);
+        light.fill_side = linear("#b9c6d4", {1, 1, 1}) * (sun_power * .15);
+        light.bounce = linear(env.bounceColor.value_or("#b0a08c"), {1, 1, 1}) *
+                       (sun_power * env.bounceIntensity.value_or(.12));
+        studio_light_ = light;
+    }
     // studio-crates-native-v1: contact shadow boxes, as updateCrateOcclusion picks them: large
     // floors and walls first, then the nearest to the player spawn, at most 128.
     if (std::ranges::any_of(drill_.doc.blocks, [](const auto& b) {

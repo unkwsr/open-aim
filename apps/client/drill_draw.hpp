@@ -60,7 +60,8 @@ public:
               std::span<const std::optional<BlockSurface>> block_colors = {},
               // bot-render-pose-v1: clock for agent animation (render time). Negative = `seconds`.
               double agent_seconds = -1,
-              std::span<const CrateOccluder> crate_occluders = {});
+              std::span<const CrateOccluder> crate_occluders = {},
+              const StudioLight* studio_light = nullptr);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -87,7 +88,8 @@ private:
         std::array<float, 4> color;
         // studio-surface-native-v1: rgb seam color, w tile size in m (0 flat, < 0 squares).
         std::array<float, 4> surface{};
-        // studio-industrial-native-v1: xyz position in the block (m), w style; xyz half size.
+        // studio-industrial-native-v1: xyz position in the block (m), w style; xyz half size,
+        // w 1 = Studio-lit block (studio-light-native-v1).
         std::array<float, 4> local{};
         std::array<float, 4> half{};
     };
@@ -150,6 +152,16 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> crate_constants_, crate_boxes_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crate_box_view_;
     std::vector<CrateOccluder> crate_uploaded_;
+    // studio-light-native-v1: Studio sun light constants and the block shadow map.
+    Microsoft::WRL::ComPtr<ID3D11Buffer> light_constants_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> shadow_vs_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> shadow_dsv_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadow_srv_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> shadow_sampler_;
+    const StudioLight* studio_light_ = nullptr;
+    std::size_t shadow_vertices_ = 0;
+    std::vector<std::array<float, 3>> shadow_key_;
+    bool shadow_ready_ = false;
     unsigned crate_count_ = 0;
     std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};

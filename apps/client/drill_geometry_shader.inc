@@ -152,6 +152,54 @@ float3 studio_crate(float3 base, float3 seam, float scale, float kind, float3 wo
     return lerp(color, seam, saturate(mask));
 }
 
+// studio-light-native-v1: web Studio lights (BiMsX6Xn.js r0) and the sun shadow map (UL).
+cbuffer StudioLight : register(b2) {
+    row_major float4x4 shadowViewProjection;
+    float4 sunDirection;
+    float4 sunLight;
+    float4 skyLight;
+    float4 fillBackDirection;
+    float4 fillBack;
+    float4 fillSideDirection;
+    float4 fillSide;
+    float4 bounceLight;
+    float4 litFloor;
+    float4 shadowParams;
+};
+Texture2D<float> blockShadow : register(t18);
+SamplerComparisonState blockShadowSampler : register(s4);
+
+float4 shadow_vs(float3 position : POSITION, float4 color : COLOR, float4 surface : SURFACE0,
+                 float4 local : SURFACE1, float4 extent : SURFACE2) : SV_POSITION {
+    return mul(float4(position, 1), shadowViewProjection);
+}
+
+float block_shadow(float3 world, float3 normal) {
+    float4 p = mul(float4(world + normal * shadowParams.z, 1), shadowViewProjection);
+    float2 uv = p.xy / p.w * float2(.5, -.5) + .5;
+    float depth = p.z / p.w + shadowParams.y;
+    float lit = 0;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            lit += blockShadow.SampleCmpLevelZero(blockShadowSampler,
+                                                  uv + float2(x, y) * shadowParams.x, depth);
+    return lit / 9;
+}
+
+float3 to_linear(float3 c) { return c <= .04045 ? c / 12.92 : pow((c + .055) / 1.055, 2.4); }
+float3 to_display(float3 c) { c = max(c, 0); return c <= .0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - .055; }
+
+// The lit floor keeps the color it had before (the approved brightness); sides, shade and
+// shadow follow the web's light ratios.
+float3 studio_lit(float3 color, float3 world, float3 normal) {
+    float sun = max(0, dot(normal, sunDirection.xyz)) * block_shadow(world, normal);
+    float3 light = skyLight.rgb * (.5 * normal.y + .5) + sunLight.rgb * sun +
+                   fillBack.rgb * max(0, dot(normal, fillBackDirection.xyz)) +
+                   fillSide.rgb * max(0, dot(normal, fillSideDirection.xyz)) +
+                   bounceLight.rgb * max(0, -normal.y);
+    return to_display(to_linear(saturate(color)) * light / litFloor.rgb);
+}
+
 float4 ps(Vertex vertex) : SV_TARGET {
     // Derivatives stay outside the branch: the pattern runs for every pixel, flat blocks keep color.
     float3 base = vertex.color.rgb;
@@ -169,6 +217,11 @@ float4 ps(Vertex vertex) : SV_TARGET {
         vertex.color.rgb *= lerp(1, crate_occlusion(vertex.world), .6);
     }
     float3 normal = normalize(cross(ddy(vertex.world), ddx(vertex.world)));
+    if (sunDirection.w > .5 && vertex.extent.w > .5) {
+        // Face the camera: blocks draw with no culling, so take the side we see.
+        float3 facing = dot(normal, crateEye.xyz - vertex.world) < 0 ? -normal : normal;
+        vertex.color.rgb = studio_lit(vertex.color.rgb, vertex.world, facing);
+    }
     float visibility = agent_ground_visibility(vertex.world, normal, agentShadows);
     visibility *= sample_ssao(vertex.position.xy, vertex.depth, ssaoParams);
     return float4(vertex.color.rgb * visibility, vertex.color.a);

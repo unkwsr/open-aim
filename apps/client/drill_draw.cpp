@@ -33,6 +33,23 @@ constexpr char shader[] =
 #include "drill_geometry_shader.inc"
 ;
 
+// studio-light-native-v1
+constexpr UINT shadow_size = 4096;
+
+struct LightConstants {
+    XMFLOAT4X4 shadow_view_projection;
+    std::array<float, 4> sun_direction; // w 1 = Studio lighting on
+    std::array<float, 4> sun;
+    std::array<float, 4> sky;
+    std::array<float, 4> fill_back_direction;
+    std::array<float, 4> fill_back;
+    std::array<float, 4> fill_side_direction;
+    std::array<float, 4> fill_side;
+    std::array<float, 4> bounce;
+    std::array<float, 4> lit_floor; // light on an unshadowed floor, the brightness anchor
+    std::array<float, 4> shadow; // texel size, depth bias, normal bias, shadows on
+};
+
 struct CrateConstants {
     std::array<float, 4> eye;
     std::array<std::uint32_t, 4> count;
@@ -447,6 +464,30 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
         require(device->CreateShaderResourceView(crate_boxes_.Get(), nullptr, &crate_box_view_),
                 "Create crate box view");
     }
+    {
+        const D3D11_BUFFER_DESC ldesc{sizeof(LightConstants), D3D11_USAGE_DEFAULT,
+                                      D3D11_BIND_CONSTANT_BUFFER};
+        require(device->CreateBuffer(&ldesc, nullptr, &light_constants_), "Create light constants");
+        const auto svs = compile("shadow_vs", "vs_5_0");
+        require(device->CreateVertexShader(svs->GetBufferPointer(), svs->GetBufferSize(), nullptr,
+                                           &shadow_vs_), "Create block shadow vertex shader");
+        const D3D11_TEXTURE2D_DESC sdesc{shadow_size, shadow_size, 1, 1, DXGI_FORMAT_R32_TYPELESS,
+            {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE};
+        ComPtr<ID3D11Texture2D> shadow;
+        require(device->CreateTexture2D(&sdesc, nullptr, &shadow), "Create block shadow map");
+        D3D11_DEPTH_STENCIL_VIEW_DESC dsv{DXGI_FORMAT_D32_FLOAT, D3D11_DSV_DIMENSION_TEXTURE2D};
+        require(device->CreateDepthStencilView(shadow.Get(), &dsv, &shadow_dsv_), "Create block shadow dsv");
+        D3D11_SHADER_RESOURCE_VIEW_DESC srv{DXGI_FORMAT_R32_FLOAT, D3D11_SRV_DIMENSION_TEXTURE2D};
+        srv.Texture2D.MipLevels = 1;
+        require(device->CreateShaderResourceView(shadow.Get(), &srv, &shadow_srv_), "Create block shadow srv");
+        D3D11_SAMPLER_DESC cmp{};
+        cmp.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+        cmp.AddressU = cmp.AddressV = cmp.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+        cmp.BorderColor[0] = cmp.BorderColor[1] = cmp.BorderColor[2] = cmp.BorderColor[3] = 1;
+        cmp.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+        cmp.MaxLOD = D3D11_FLOAT32_MAX;
+        require(device->CreateSamplerState(&cmp, &shadow_sampler_), "Create block shadow sampler");
+    }
 
     const auto flash_vs = compile("vs", "vs_5_0", flash_shader, sizeof(flash_shader) - 1,
                                   "Drill flash");
@@ -719,8 +760,10 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      double player_floor, bool target_pulse,
                      std::optional<av::sim::Vec3> ball_color,
                      std::span<const std::optional<BlockSurface>> block_colors,
-                     double agent_seconds, std::span<const CrateOccluder> crate_occluders)
+                     double agent_seconds, std::span<const CrateOccluder> crate_occluders,
+                     const StudioLight* studio_light)
 {
+    studio_light_ = depth == nullptr ? studio_light : nullptr;
     if (!std::ranges::equal(crate_occluders, crate_uploaded_, [](const auto& a, const auto& b) {
             return a.box == b.box && a.axis == b.axis;
         })) {
@@ -768,7 +811,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         const auto normal = glm::normalize(glm::cross(block[1] - block[0], block[2] - block[0]));
         const auto look = (i < block_colors.size() && block_colors[i]) ? *block_colors[i]
                                                                         : BlockSurface{};
-        const auto shade = .6 + .4 * std::abs(normal.y);
+        // studio-light-native-v1: Studio arenas light the block in the shader instead.
+        const auto shade = studio_light_ ? 1.0 : .6 + .4 * std::abs(normal.y);
         const auto color = look.color * shade;
         const auto seam = look.seam * shade;
         const float size = look.simple ? -look.scale : look.scale;
@@ -783,8 +827,10 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                            float(d.x * sine + d.z * cosine), float(look.style)};
                 v.half = {float(look.half.x), float(look.half.y), float(look.half.z), 0};
             }
+            v.half[3] = studio_light_ ? 1.f : 0.f; // studio-light-native-v1: lit block
         }
     }
+    shadow_vertices_ = mesh_.size();
     for (std::size_t shape_index = 0; shape_index < shapes.size(); ++shape_index) {
         const auto& shape = shapes[shape_index];
         const Vec3 default_color = shape.zone == HitZone::head ? Vec3{1, .57, .24}
@@ -1472,6 +1518,88 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
         constants.ssao = arena_ao_.parameters(proj, width, height);
     }
     context->UpdateSubresource(transform_.Get(), 0, nullptr, &constants, 0, 0);
+    // studio-light-native-v1: light constants, and the block shadow map (BiMsX6Xn.js UL: an
+    // orthographic sun camera fitted to the arena bounds plus 8 m, 4096 texels, bias -5e-4,
+    // normal bias .05). Redrawn only when the block triangles or the sun change.
+    LightConstants light{};
+    const bool lit = studio_light_ && !effects;
+    if (lit) {
+        const auto& l = *studio_light_;
+        const auto f4 = [](const Vec3& v, float w = 0) {
+            return std::array<float, 4>{float(v.x), float(v.y), float(v.z), w};
+        };
+        light.sun_direction = f4(l.sun_direction, 1);
+        light.sun = f4(l.sun);
+        light.sky = f4(l.sky);
+        light.fill_back_direction = f4(l.fill_back_direction);
+        light.fill_back = f4(l.fill_back);
+        light.fill_side_direction = f4(l.fill_side_direction);
+        light.fill_side = f4(l.fill_side);
+        light.bounce = f4(l.bounce);
+        const auto up = l.sky + l.sun * std::max(0.0, l.sun_direction.y) +
+                        l.fill_back * std::max(0.0, l.fill_back_direction.y) +
+                        l.fill_side * std::max(0.0, l.fill_side_direction.y);
+        light.lit_floor = f4(glm::max(up, Vec3{1e-4, 1e-4, 1e-4}));
+        Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+        for (std::size_t i = 0; i < shadow_vertices_; ++i) {
+            const Vec3 p{mesh_[i].position[0], mesh_[i].position[1], mesh_[i].position[2]};
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+        if (shadow_vertices_ == 0) lo = {-22, -22, -22}, hi = {22, 22, 22};
+        const Vec3 e = l.sun_direction;
+        const Vec3 cam_up = std::abs(e.y) > .95 ? Vec3{0, 0, 1} : Vec3{0, 1, 0};
+        const Vec3 x = glm::normalize(glm::cross(cam_up, e));
+        const Vec3 y = glm::normalize(glm::cross(e, x));
+        Vec3 a{1e9, 1e9, 1e9}, b{-1e9, -1e9, -1e9};
+        for (int c = 0; c < 8; ++c) {
+            const Vec3 p{c & 1 ? hi.x : lo.x, c & 2 ? hi.y : lo.y, c & 4 ? hi.z : lo.z};
+            const Vec3 q{glm::dot(p, x), glm::dot(p, y), glm::dot(p, e)};
+            a = glm::min(a, q);
+            b = glm::max(b, q);
+        }
+        constexpr double margin = 8;
+        const Vec3 half = (b - a) * .5 + Vec3{margin, margin, margin};
+        const Vec3 center = x * ((a.x + b.x) / 2) + y * ((a.y + b.y) / 2) + e * ((a.z + b.z) / 2);
+        const Vec3 eye = center + e * (half.z + margin);
+        const auto sun_view = XMMatrixLookToRH(
+            XMVectorSet(float(eye.x), float(eye.y), float(eye.z), 1),
+            XMVectorSet(float(-e.x), float(-e.y), float(-e.z), 0),
+            XMVectorSet(float(y.x), float(y.y), float(y.z), 0));
+        const auto sun_projection = XMMatrixOrthographicOffCenterRH(
+            float(-half.x), float(half.x), float(-half.y), float(half.y), float(margin),
+            float(2 * half.z + margin));
+        XMStoreFloat4x4(&light.shadow_view_projection, sun_view * sun_projection);
+        light.shadow = {1.0f / shadow_size, -5e-4f, .05f, 1};
+        std::vector<std::array<float, 3>> key;
+        key.reserve(shadow_vertices_ + 1);
+        key.push_back({float(e.x), float(e.y), float(e.z)});
+        for (std::size_t i = 0; i < shadow_vertices_; ++i) key.push_back(mesh_[i].position);
+        if (!shadow_ready_ || key != shadow_key_) {
+            shadow_key_ = std::move(key);
+            shadow_ready_ = true;
+            ID3D11ShaderResourceView* none[1]{};
+            context->PSSetShaderResources(18, 1, none);
+            context->UpdateSubresource(light_constants_.Get(), 0, nullptr, &light, 0, 0);
+            context->ClearDepthStencilView(shadow_dsv_.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+            const D3D11_VIEWPORT sv{0, 0, float(shadow_size), float(shadow_size), 0, 1};
+            context->RSSetViewports(1, &sv);
+            context->OMSetRenderTargets(0, nullptr, shadow_dsv_.Get());
+            context->OMSetDepthStencilState(nullptr, 0);
+            context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+            context->RSSetState(raster_.Get());
+            constexpr UINT sstride = sizeof(Vertex), soffset = 0;
+            context->IASetVertexBuffers(0, 1, vertices_.GetAddressOf(), &sstride, &soffset);
+            context->IASetInputLayout(layout_.Get());
+            context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            context->VSSetShader(shadow_vs_.Get(), nullptr, 0);
+            context->VSSetConstantBuffers(2, 1, light_constants_.GetAddressOf());
+            context->PSSetShader(nullptr, nullptr, 0);
+            if (shadow_vertices_) context->Draw(static_cast<UINT>(shadow_vertices_), 0);
+        }
+    }
+    context->UpdateSubresource(light_constants_.Get(), 0, nullptr, &light, 0, 0);
+    context->PSSetConstantBuffers(2, 1, light_constants_.GetAddressOf());
     context->OMSetBlendState(effects ? effect_blend_.Get() : nullptr, nullptr, UINT_MAX);
     context->RSSetState(raster_.Get());
     constexpr UINT stride = sizeof(Vertex), offset = 0;
@@ -1517,14 +1645,16 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
                                    {effects ? 0u : crate_count_, 0, 0, 0}};
         context->UpdateSubresource(crate_constants_.Get(), 0, nullptr, &crate, 0, 0);
         context->PSSetConstantBuffers(1, 1, crate_constants_.GetAddressOf());
-        ID3D11ShaderResourceView* crate_views[3]{crate_labels_[0].Get(), crate_labels_[1].Get(),
-                                                 crate_box_view_.Get()};
-        context->PSSetShaderResources(15, 3, crate_views);
+        ID3D11ShaderResourceView* crate_views[4]{crate_labels_[0].Get(), crate_labels_[1].Get(),
+                                                 crate_box_view_.Get(),
+                                                 lit ? shadow_srv_.Get() : nullptr};
+        context->PSSetShaderResources(15, 4, crate_views);
         context->PSSetSamplers(3, 1, crate_sampler_.GetAddressOf());
+        context->PSSetSamplers(4, 1, shadow_sampler_.GetAddressOf());
     }
     context->Draw(count, 0);
-    ID3D11ShaderResourceView* unbind[6]{};
-    context->PSSetShaderResources(12, 6, unbind);
+    ID3D11ShaderResourceView* unbind[7]{};
+    context->PSSetShaderResources(12, 7, unbind);
 }
 
 // Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c

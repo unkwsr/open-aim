@@ -120,6 +120,21 @@ struct CrateOccluder {
     std::array<float, 4> axis{};
 };
 
+// studio-light-native-v1: the web's Studio arena lights (BiMsX6Xn.js r0, drills without a map):
+// hemisphere sky light (ground black), a sun that casts block shadows, two fill lights at the
+// sun's back and side, and a bounce light from below. Colors are linear, times intensity.
+// Directions point toward the light.
+struct StudioLight {
+    av::sim::Vec3 sun_direction{0, 1, 0};
+    av::sim::Vec3 sun{};
+    av::sim::Vec3 sky{};
+    av::sim::Vec3 fill_back_direction{0, 1, 0};
+    av::sim::Vec3 fill_back{};
+    av::sim::Vec3 fill_side_direction{0, 1, 0};
+    av::sim::Vec3 fill_side{};
+    av::sim::Vec3 bounce{};
+};
+
 struct DrillTracer {
     std::uint64_t id{};
     av::sim::Vec3 start, end;
@@ -389,6 +404,11 @@ public:
         return hidden_blocks_.empty() ? blocks_ : visible_blocks_;
     }
     [[nodiscard]] std::span<const CrateOccluder> crate_occluders() const { return crate_occluders_; }
+    // Set only for drills without a map (Studio arenas).
+    [[nodiscard]] const StudioLight* studio_light() const
+    {
+        return studio_light_ ? &*studio_light_ : nullptr;
+    }
     [[nodiscard]] std::span<const std::optional<BlockSurface>> block_colors() const
     {
         return hidden_blocks_.empty() ? block_colors_ : visible_block_colors_;
@@ -445,6 +465,7 @@ private:
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_, visible_blocks_;
     std::vector<std::optional<BlockSurface>> block_colors_, visible_block_colors_;
     std::vector<CrateOccluder> crate_occluders_;
+    std::optional<StudioLight> studio_light_;
     std::vector<std::pair<std::size_t, std::size_t>> hidden_blocks_, hidden_proj_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
