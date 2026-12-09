@@ -392,6 +392,10 @@ struct FrameConstants {
     Float4 sky_tint{1, 1, 1, 0};
     SsaoParams ssao{};
     agents::GroundShadowParams ground_shadows{};
+    // Hemisphere ground color (rgb) and tone mapping exposure (w).
+    Float4 sky_ground{0, 0, 0, 1};
+    // Irradiance SH9 of the approved arena sky environment map (zero on other maps).
+    std::array<Float4, 9> sky_sh{};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -407,6 +411,64 @@ Float4 scaled(const Float3& rgb, float factor)
 Float3 scaled3(const Float3& rgb, float factor)
 {
     return {rgb[0] * factor, rgb[1] * factor, rgb[2] * factor};
+}
+
+// The approved arena style keeps scene.environment, a PMREM of a 128x64 sky built from the
+// map's own sky and sun (BiMsX6Xn.js sL/aL): sky tinted 55% to white at the horizon, black
+// below, a sun glow. Standard materials get albedo * (blurred env) from it. Project that sky
+// on SH9 and convolve with the cosine lobe, so the shader returns irradiance E(n).
+std::array<Float4, 9> arena_environment_sh(const Float3& sky, const Float3& sun,
+                                           const Float3& sun_dir)
+{
+    constexpr int width = 128;
+    constexpr int height = 64;
+    constexpr float pi = std::numbers::pi_v<float>;
+    Float3 horizon{};
+    for (int i = 0; i < 3; ++i) horizon[i] = sky[i] + (1 - sky[i]) * .55f;
+    std::array<Float3, 9> sum{};
+    for (int row = 0; row < height; ++row) {
+        const float theta = (row + .5f) / height * pi;
+        const float u = std::cos(theta);
+        Float3 base{};
+        for (int i = 0; i < 3; ++i) {
+            base[i] = u >= 0 ? horizon[i] + (sky[i] - horizon[i]) * std::pow(u, .45f)
+                             : horizon[i] * (1 - std::min(1.0f, -u * 1.6f));
+        }
+        const float solid = (pi / height) * (2 * pi / width) * std::sin(theta);
+        for (int col = 0; col < width; ++col) {
+            const float phi = (col + .5f) / width * pi * 2 - pi;
+            const float x = std::sin(theta) * std::sin(phi);
+            const float y = u;
+            const float z = std::sin(theta) * std::cos(phi);
+            const float g = x * sun_dir[0] + y * sun_dir[1] + z * sun_dir[2];
+            const float angle = std::acos(std::clamp(g, -1.0f, 1.0f));
+            float glow = 0;
+            if (angle < .55f) {
+                const float a = 1 - angle / .55f;
+                glow = 1.4f * a * a;
+                if (angle < .12f) {
+                    const float b = 1 - angle / .12f;
+                    glow += 8 * b * b;
+                }
+            }
+            const std::array<float, 9> basis{
+                .282095f, .488603f * y, .488603f * z, .488603f * x, 1.092548f * x * y,
+                1.092548f * y * z, .315392f * (3 * z * z - 1), 1.092548f * x * z,
+                .546274f * (x * x - y * y)};
+            for (int k = 0; k < 9; ++k) {
+                for (int i = 0; i < 3; ++i) {
+                    sum[k][i] += (base[i] + sun[i] * glow) * basis[k] * solid;
+                }
+            }
+        }
+    }
+    constexpr std::array<float, 9> band{pi, 2 * pi / 3, 2 * pi / 3, 2 * pi / 3, pi / 4,
+                                        pi / 4, pi / 4, pi / 4, pi / 4};
+    std::array<Float4, 9> result{};
+    // Tuned by eye against the web (played 9 Dec): full strength read too bright.
+    constexpr float strength = .6f;
+    for (int k = 0; k < 9; ++k) result[k] = extend(scaled3(sum[k], band[k] * strength));
+    return result;
 }
 
 XMMATRIX camera_view_matrix(const MapCamera& camera)
@@ -692,6 +754,10 @@ struct StaticMap::Impl {
     std::vector<std::pair<float, unsigned>> transparent;
     std::unique_ptr<Pvs> pvs;
     Lighting lighting;
+    // Approved arena look (training-arena-style.mjs) for the two Aim Rush maps and Fast Reflex.
+    bool arena{};
+    Float3 arena_ground{};
+    std::array<Float4, 9> arena_sh{};
     MapTarget target;
     std::unique_ptr<MapVfxSystem> vfx;
     ComPtr<ID3D11VertexShader> vfx_vs;
@@ -717,6 +783,25 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
     }
     pvs = std::make_unique<Pvs>(pvs_data);
     lighting = read_lighting(map_json(pack, id + ".lights.json"));
+    arena = id == "aimrush1" || id == "aimrush2" || id == "fastreflex";
+    if (arena) {
+        arena_sh = arena_environment_sh(lighting.sky.color, lighting.sun.color,
+                                        lighting.sun.direction);
+        // The web hides the map lights and adds one rig: HemisphereLight #e6edf2 / #777568
+        // at 1.8 and four #fff0cf .55 suns around (-16, 26, -10) (one 2.2 sun here).
+        const auto linear = [](unsigned r, unsigned g, unsigned b) {
+            return Float3{srgb_to_linear(r / 255.0f), srgb_to_linear(g / 255.0f),
+                          srgb_to_linear(b / 255.0f)};
+        };
+        const float length = std::sqrt(16.0f * 16 + 26 * 26 + 10 * 10);
+        lighting.sun.direction = {-16 / length, 26 / length, -10 / length};
+        lighting.sun.color = linear(255, 240, 207);
+        lighting.sun.intensity = 2.2f;
+        lighting.sky.color = linear(230, 237, 242);
+        lighting.sky.intensity = 1.8f;
+        lighting.locals.clear();
+        arena_ground = scaled3(linear(119, 117, 104), 1.8f);
+    }
     create_pipeline();
     vfx = std::make_unique<MapVfxSystem>(pack, id);
     if (!vfx->emitters.empty()) {
@@ -1350,9 +1435,13 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     XMStoreFloat4x4(&constants.view_projection, view * projection);
     constants.eye = extend(camera.eye);
     constants.sun_direction = extend(m.lighting.sun.direction);
-    constants.sun_color = scaled(m.lighting.sun.color, m.lighting.sun.intensity * environment.key);
-    constants.sky_light = scaled(m.lighting.sky.color, m.lighting.sky.intensity *
-                                 environment.ambient);
+    const float key = m.arena ? 1.0f : environment.key;
+    const float ambient = m.arena ? 1.0f : environment.ambient;
+    constants.sun_color = scaled(m.lighting.sun.color, m.lighting.sun.intensity * key);
+    constants.sky_light = scaled(m.lighting.sky.color, m.lighting.sky.intensity * ambient);
+    // Approved arenas render with ACES at exposure .82; other maps keep 1.
+    constants.sky_ground = extend(m.arena_ground, m.arena ? .82f : 1.0f);
+    constants.sky_sh = m.arena_sh;
     constants.fog = clear;
     constants.fog[3] = environment.fog ? 1.0f : 0.0f;
     constants.fog_params = {environment.fog_near, environment.fog_far, 0, 0};
@@ -1658,8 +1747,10 @@ ViewmodelLighting StaticMap::viewmodel_lighting(const MapCamera& camera,
         return Float3{stored.x, stored.y, stored.z};
     };
     result.sun_direction = to_view_vec(m.lighting.sun.direction, false);
-    result.sun_color = scaled3(m.lighting.sun.color, m.lighting.sun.intensity * environment.key);
-    result.sky_color = scaled3(m.lighting.sky.color, m.lighting.sky.intensity * environment.ambient);
+    const float key = m.arena ? 1.0f : environment.key;
+    const float ambient = m.arena ? 1.0f : environment.ambient;
+    result.sun_color = scaled3(m.lighting.sun.color, m.lighting.sun.intensity * key);
+    result.sky_color = scaled3(m.lighting.sky.color, m.lighting.sky.intensity * ambient);
     result.sky_up = to_view_vec({0.0f, 1.0f, 0.0f}, false);
     XMFLOAT4X4 inv_view{};
     XMStoreFloat4x4(&inv_view, XMMatrixInverse(nullptr, view));

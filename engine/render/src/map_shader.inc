@@ -23,6 +23,8 @@ cbuffer Frame : register(b0) {
     float4 skyTint;
     SsaoParams ssaoParams;
     AgentShadowParams agentShadows;
+    float4 skyGround;
+    float4 skySH[9];
 };
 
 struct Mapping {
@@ -125,6 +127,16 @@ float3 aces(float3 color) {
     float3 b = color * (color * .983729 + .4329510) + .238081;
     return saturate(mul(float3x3(1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605,
                                  -.00327, -.07276, 1.07602), a / b));
+}
+
+// Hemisphere ambient: ground color below, sky above (ground is black on most maps).
+// Approved arenas add their sky environment map as SH9 irradiance (zero elsewhere).
+float3 hemisphere(float3 n) {
+    float3 env = skySH[0].rgb * .282095 +
+        (skySH[1].rgb * n.y + skySH[2].rgb * n.z + skySH[3].rgb * n.x) * .488603 +
+        (skySH[4].rgb * n.x * n.y + skySH[5].rgb * n.y * n.z + skySH[7].rgb * n.x * n.z) * 1.092548 +
+        skySH[6].rgb * (.315392 * (3 * n.z * n.z - 1)) + skySH[8].rgb * (.546274 * (n.x * n.x - n.y * n.y));
+    return lerp(skyGround.rgb, skyLight.rgb, .5 + .5 * n.y) + max(env, 0);
 }
 
 float3 srgb(float3 rgb) {
@@ -239,7 +251,7 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
     float3 view = toEye * rsqrt(max(dot(toEye, toEye), 1e-8));
     float ndv = saturate(dot(normal, view));
     float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, normal) :
-        skyLight.rgb * (.5 + .5 * normal.y);
+        hemisphere(normal);
     float3 rgb = diffuseColor * (light * ao / pi);
     rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
            sunColor.rgb * sun_shadow(input.world, input.depth, geometric);
@@ -346,7 +358,7 @@ float4 shade(Pixel input, bool front, bool masked) {
                 diffuse += lerp(.04, color.rgb, rm.y) * spec;
             }
         }
-        float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
+        float3 ambient = hemisphere(normal);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
         float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
         rgb = diffuse * lit;
@@ -363,7 +375,8 @@ float4 shade(Pixel input, bool front, bool masked) {
     }
     float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams) *
                        agent_ground_visibility(input.world, geometric, agentShadows);
-    rgb = aces(rgb * visibility + glow);
+    float exposure = skyGround.w > 0 ? skyGround.w : 1;
+    rgb = aces((rgb * visibility + glow) * exposure);
     if (valorant) {
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
