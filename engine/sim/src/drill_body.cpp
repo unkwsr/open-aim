@@ -289,6 +289,7 @@ std::span<const HitShape> DrillBodies::place(const ActorBody& body, const Pose& 
     double w = 0.0;
 
     const bool motionValid = !body.motion || body.motion->empty() || is_native_motion(*body.motion);
+    const bool template_low = body.motion && body.motion->starts_with("crouch");
     if (!motionValid) {
         motion = resolve_clip(clips_, "stand", suffix);
         crouchBlend = 0.0;
@@ -307,12 +308,16 @@ std::span<const HitShape> DrillBodies::place(const ActorBody& body, const Pose& 
         }
         crouchBlend = 0.0;
     } else if (!pose.moving) {
-        const std::string_view base = amount >= 1.0 ? "crouch" : "stand";
+        // crouch-template-hitbox-v1: BiMsX6Xn.js BA/hS takes body.motion, so a "crouch"
+        // template bot is hit as crouched, like it is drawn.
+        const bool low = amount >= 1.0 || template_low;
+        const std::string_view base = low ? "crouch" : "stand";
         motion = resolve_clip(clips_, base, suffix);
-        crouchBlend = amount >= 1.0 ? 0.0 : amount;
+        crouchBlend = low ? 0.0 : amount;
     } else {
-        const std::string family = amount >= 1.0 ? "crouchWalk" : pose.running ? "run" : "walk";
-        crouchBlend = amount >= 1.0 ? 0.0 : amount;
+        const bool low = amount >= 1.0 || template_low;
+        const std::string family = low ? "crouchWalk" : pose.running ? "run" : "walk";
+        crouchBlend = low ? 0.0 : amount;
         double vx = pose.velocity.x;
         double vz = pose.velocity.z;
         if (!pose.hasVelocity || !std::isfinite(vx) || !std::isfinite(vz)
