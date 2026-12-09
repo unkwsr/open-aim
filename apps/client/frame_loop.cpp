@@ -7,6 +7,7 @@
 #include "drill_draw.hpp"
 #include "ability_world_fx.hpp"
 #include "agent_world_fx.hpp" // agent-world-fx-v1
+#include "studio_sky.hpp" // studio-sky-native-v1
 #include "bladestorm_vfx.hpp" // jett-ult-v1
 #include "tourdeforce_vfx.hpp" // tourdeforce-vfx-v1
 #include "agent_smoke.hpp"
@@ -569,6 +570,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<DrillDraw> drill_draw;
     std::optional<AbilityWorldFx> ability_world_fx; // ability-world-fx-v1
     std::optional<AgentWorldFx> agent_world_fx; // agent-world-fx-v1
+    std::optional<StudioSky> studio_sky; // studio-sky-native-v1
     std::optional<BladeStormVfx> bladestorm_vfx; // jett-ult-v1
     std::optional<TourDeForceVfx> tourdeforce_vfx; // tourdeforce-vfx-v1
     std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
@@ -790,6 +792,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
         } else if (drill_draw) {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);
+            if (studio_sky && video.skybox) { // studio-sky-native-v1: Studio arena panorama
+                studio_sky->draw(renderer.context(), scene.target(), renderer.width(),
+                                 renderer.height(), frame.map_camera);
+            }
             draw_shapes(scene.target(), nullptr, renderer.width(), renderer.height());
         } else {
             renderer.clear(background);
@@ -1888,6 +1894,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                             std::string("ability world fx off: ") + e.what());
                                 }
                             }
+                            if (!studio_sky) { // studio-sky-native-v1
+                                try {
+                                    studio_sky.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("studio sky off: ") + e.what());
+                                }
+                            }
                             if (!agent_world_fx) { // agent-world-fx-v1
                                 try {
                                     agent_world_fx.emplace(renderer.device(), root);
@@ -2149,6 +2163,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 } catch (const std::exception& e) {
                                     av::log(av::LogLevel::warning,
                                             std::string("ability world fx off: ") + e.what());
+                                }
+                            }
+                            if (!studio_sky) { // studio-sky-native-v1
+                                try {
+                                    studio_sky.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("studio sky off: ") + e.what());
                                 }
                             }
                             if (!agent_world_fx) { // agent-world-fx-v1
