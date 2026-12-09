@@ -1005,3 +1005,65 @@ TEST_CASE("Naru Kami melee audio selects melee-naru-kami pack and kunai variants
         CHECK(std::ranges::any_of(samples, [](float sample) { return std::abs(sample) > .005f; }));
     }
 }
+
+TEST_CASE("Gun skins resolve fire variants and kill sequences 1..5")
+{
+    if (!fs::is_directory(test::root / "assets-local/content/audio/media")) {
+        return;
+    }
+    AssetsOverride assets(test::root / "assets-local");
+    av::audio::Bank bank(test::root);
+    struct Case {
+        const char* weapon;
+        const char* skin;
+        int fire_shots;
+    };
+    constexpr Case cases[] = {
+        {"vandal", "rgx-vandal-yellow", 1},
+        {"vandal", "gaia-vandal-blue", 1},
+        {"vandal", "champions-vandal", 1},
+        {"vandal", "champions-vandal-mvp", 1},
+        {"vandal", "primordium-vandal", 1},
+        {"vandal", "kuronami-vandal-white", 5},
+        {"vandal", "kuronami-vandal-purple", 5},
+        {"vandal", "prime-vandal", 5},
+        {"vandal", "prime-vandal-orange", 5},
+        {"vandal", "singularity-vandal", 5},
+        {"vandal", "rogue-vandal", 5},
+        {"vandal", "rogue-vandal-white", 5},
+        {"vandal", "evori-vandal-pink", 5},
+        {"vandal", "solarstride-vandal", 5},
+        {"vandal", "solarstride-vandal-gold", 5},
+        {"vandal", "prelude-vandal", 5},
+        {"vandal", "vct-2025-vandal", 5},
+        {"phantom", "blastx-phantom", 1},
+        {"phantom", "recon-phantom", 1},
+        {"phantom", "recon-phantom-red", 1},
+        {"phantom", "helix-phantom-purple", 1},
+        {"phantom", "oni-phantom", 1},
+        {"phantom", "mystbloom-phantom", 5},
+        {"phantom", "mystbloom-phantom-blue", 5},
+        {"ghost", "phaseguard-ghost", 5},
+        {"sheriff", "arcane-sheriff", 1},
+        {"sheriff", "singularity-sheriff", 1},
+        {"sheriff", "kuronami-sheriff-white", 5},
+        {"sheriff", "kuronami-sheriff-black-red", 5},
+        {"operator", "rogue-operator", 1},
+        {"guardian", "prime-guardian", 1},
+    };
+    for (const auto& entry : cases) {
+        const std::string_view weapon = entry.weapon;
+        const std::string_view skin = entry.skin;
+        CAPTURE(weapon);
+        CAPTURE(skin);
+        Mixer mixer;
+        mixer.volume(1);
+        for (int shot = 0; shot < entry.fire_shots; ++shot) {
+            CHECK(bank.play(mixer, av::audio::Cue::fire, weapon, skin, 0));
+        }
+        for (unsigned stage = 1; stage <= 5; ++stage) {
+            CAPTURE(stage);
+            CHECK(bank.play(mixer, av::audio::Cue::kill, weapon, skin, stage));
+        }
+    }
+}
