@@ -293,6 +293,8 @@ void DrillShotEffects::clear()
 {
     tracers_.clear();
     tracer_counts_.clear();
+    original_skips_.clear();
+    spray_shot_ = 0;
     decals_.clear();
     bursts_.clear();
     sync_bursts();
@@ -391,6 +393,39 @@ void DrillShotEffects::sync_bursts()
     combined_bursts_.insert(combined_bursts_.end(), ability_bursts_.begin(), ability_bursts_.end());
 }
 
+namespace {
+// tracer1p-v1: app/site/next/js/OkAdunfX.js qc/v1/Ir (the Original first-person tracer).
+struct BeamClass {
+    float forward;
+    bool cycle; // intensityCycle [1, .1, .02, .02], else [1]
+    int skip;   // roundsBetweenTracers (hip fire)
+};
+
+std::optional<BeamClass> beam_class(std::string_view weapon)
+{
+    if (weapon == "classic") return BeamClass{.1f, false, 0};
+    if (weapon == "phantom" || weapon == "spectre") return BeamClass{.2f, true, 0};
+    if (weapon == "ghost") return BeamClass{1.f, true, 0};
+    if (weapon == "bucky") return BeamClass{.1f, true, 2};
+    if (weapon == "judge") return BeamClass{.1f, true, 1};
+    for (const auto* name : {"ares", "bulldog", "frenzy", "warden", "bandit", "guardian", "odin",
+                             "headhunter", "sheriff", "shorty", "stinger", "vandal"}) {
+        if (weapon == name) return BeamClass{.1f, true, 0};
+    }
+    return std::nullopt; // Operator, Marshal, Outlaw use contrails; keep the plain line.
+}
+
+// OkAdunfX.js E1: startAlpha [.8, 1] picked by a hash of the shot seed.
+float beam_start_alpha(std::uint32_t seed)
+{
+    std::uint32_t n = seed * 2654435761u ^ 2135587861u;
+    n = (n ^ (n >> 15)) * 2246822507u;
+    n = (n ^ (n >> 13)) * 3266489909u;
+    n ^= n >> 16;
+    return .8f + .2f * static_cast<float>(n / 4294967296.0);
+}
+} // namespace
+
 bool DrillShotEffects::tracer_selected(bool enemy, std::string key,
                                       std::optional<std::uint32_t> seed)
 {
@@ -460,6 +495,33 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
     if (draw_tracer && tracer_settings_.custom && !is_bladestorm && !is_tour) {
         look = tracer_settings_.player_look(skin);
     }
+    // tracer1p-v1: Original tracers draw VALORANT's first-person beam. The web picks the
+    // brightness from floor(recoil stability) % 4; native has no stability value, so the shot
+    // index in the current spray stands in for it (a pause over .35 s starts a new spray).
+    std::optional<BeamClass> beam;
+    float beam_intensity = 1;
+    bool skip_tracer = false;
+    if (!is_bladestorm && !is_tour && !pellets.empty()) {
+        spray_shot_ = seconds - last_shot_seconds_ < .35 ? spray_shot_ + 1 : 0;
+        last_shot_seconds_ = seconds;
+    }
+    if (draw_tracer && !look && !is_bladestorm && !is_tour) {
+        beam = beam_class(weapon);
+        if (beam && beam->skip > 0) {
+            auto& left = original_skips_[std::string(weapon)];
+            if (left > 0) {
+                --left;
+                skip_tracer = true;
+            } else {
+                left = beam->skip;
+            }
+        }
+        if (beam && beam->cycle) {
+            constexpr std::array cycle{1.f, .1f, .02f, .02f};
+            beam_intensity = cycle[static_cast<std::size_t>(spray_shot_) % cycle.size()];
+        }
+    }
+    const auto tick = static_cast<std::uint32_t>(std::llround(seconds / av::sim::tick_seconds));
     int pellet_idx = 0;
     for (const auto& pellet : pellets) {
         const auto offset = forward * .42 + right * .17 - up * .18;
@@ -467,7 +529,7 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             : pellet.origin + pellet.direction * (look ? 200.0 : std::min(pellet.range, 100.0));
         // Keep the start on the player's side of surfaces hit at point-blank range.
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
-        if (draw_tracer) {
+        if (draw_tracer && !skip_tracer) {
             DrillTracer tr{next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look};
             if (is_bladestorm) {
                 tr.bladestorm = true;
@@ -476,6 +538,9 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
                                              : std::clamp(5 - blade_throw_index, 0, 4);
             } else if (is_tour) {
                 tr.tourdeforce = true;
+            } else if (beam) {
+                tr.beam_alpha = beam_start_alpha(tick * 64 + pellet_idx) * beam_intensity;
+                tr.beam_forward = beam->forward;
             }
             add_tracer(std::move(tr));
         }

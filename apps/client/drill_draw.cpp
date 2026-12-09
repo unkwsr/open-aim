@@ -1,4 +1,5 @@
 #include "drill_draw.hpp"
+#include "tracer1p.hpp"
 #include "../installer_common/theme.hpp"
 
 #include <charconv>
@@ -438,6 +439,8 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
         D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
         D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
     require(device->CreateBlendState(&blend, &effect_blend_), "Create drill effects blend");
+    blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+    require(device->CreateBlendState(&blend, &beam_blend_), "Create tracer beam blend");
     D3D11_DEPTH_STENCIL_DESC depth{};
     depth.DepthEnable = TRUE;
     depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
@@ -914,8 +917,54 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             ribbon(line, cyan * brightness, .95f, side, 2.5);
         }
     }
+    beam_mesh_.clear();
     for (const auto& tracer : tracers) {
         if (tracer.bladestorm || tracer.tourdeforce) {
+            continue;
+        }
+        if (tracer.beam_alpha >= 0 && !tracer.look) {
+            // tracer1p-v1: OkAdunfX.js R1/Qc/_1/L1 and the jc tone pass.
+            const double age = seconds - tracer.seconds;
+            auto delta = tracer.end - tracer.start;
+            const double full = glm::length(delta);
+            if (age < 0 || full < 1e-6) continue;
+            const auto dir = delta / full;
+            const auto start = tracer.start + dir * double(tracer.beam_forward);
+            const double span = glm::dot(tracer.end - start, dir);
+            const double life = std::min(tracer1p::post_impact_life, tracer1p::lifetime);
+            if (span <= 0 || age >= life) continue;
+            const double tail = std::max(tracer1p::speed, span / std::min(life, .025)) * age;
+            if (tail >= span) continue;
+            const double life_t = age / tracer1p::lifetime;
+            const Vec3 hdr = Vec3{15, 3, .3} + (Vec3{1, 1, 1} - Vec3{15, 3, .3}) * life_t;
+            const auto from = start + dir * tail;
+            auto side = glm::cross(dir, from - eye);
+            if (glm::dot(side, side) < 1e-16) continue;
+            side = glm::normalize(side) * tracer1p::half_width;
+            constexpr std::array along{0., .01, .025, .05, .1, 1.};
+            constexpr int across = 12;
+            const auto sample = [&](double u, double v) {
+                const double t = tracer1p::cross_profile(v);
+                const double k = u <= 0 ? 0 : std::pow(10 * u, .8);
+                const double a = std::clamp(k * t * tracer.beam_alpha, 0., 1.);
+                const auto mapped = tracer1p::ue_filmic(hdr * (t * a));
+                const Vec3 color{tracer1p::to_srgb(mapped.x), tracer1p::to_srgb(mapped.y),
+                                 tracer1p::to_srgb(mapped.z)};
+                const auto p = from + (tracer.end - from) * u + side * (1 - 2 * v);
+                beam_mesh_.push_back({{float(p.x), float(p.y), float(p.z)},
+                                      {float(color.x), float(color.y), float(color.z), float(a)}});
+            };
+            for (std::size_t i = 1; i < along.size(); ++i) {
+                for (int j = 1; j <= across; ++j) {
+                    const double v0 = double(j - 1) / across, v1 = double(j) / across;
+                    sample(along[i - 1], v0);
+                    sample(along[i - 1], v1);
+                    sample(along[i], v1);
+                    sample(along[i - 1], v0);
+                    sample(along[i], v1);
+                    sample(along[i], v0);
+                }
+            }
             continue;
         }
         auto start = tracer.start;
@@ -1092,9 +1141,14 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
     }
     (void)blind;
+    if (!beam_mesh_.empty()) {
+        beam_begin_ = mesh_.size();
+        mesh_.insert(mesh_.end(), beam_mesh_.begin(), beam_mesh_.end());
+    }
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, true);
     }
+    beam_begin_ = static_cast<std::size_t>(-1);
     draw_impact_sprites(context, target, depth, width, height, camera, seconds, decals,
                         active_bursts);
     draw_blood_emitters(context, target, depth, width, height, camera);
@@ -1652,7 +1706,14 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
         context->PSSetSamplers(3, 1, crate_sampler_.GetAddressOf());
         context->PSSetSamplers(4, 1, shadow_sampler_.GetAddressOf());
     }
-    context->Draw(count, 0);
+    if (effects && beam_begin_ < count) {
+        const auto first = static_cast<UINT>(beam_begin_);
+        if (first) context->Draw(first, 0);
+        context->OMSetBlendState(beam_blend_.Get(), nullptr, UINT_MAX);
+        context->Draw(count - first, first);
+    } else {
+        context->Draw(count, 0);
+    }
     ID3D11ShaderResourceView* unbind[7]{};
     context->PSSetShaderResources(12, 7, unbind);
 }

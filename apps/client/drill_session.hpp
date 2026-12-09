@@ -151,6 +151,9 @@ struct DrillTracer {
     int knife_index{0};
     // tourdeforce-vfx-v1: Chamber Tour de Force beam tracer.
     bool tourdeforce{false};
+    // tracer1p-v1: VALORANT's first-person beam (Original tracers). beam_alpha < 0 = not a beam.
+    float beam_alpha{-1};
+    float beam_forward{};
 };
 
 struct DrillDecal {
@@ -277,6 +280,10 @@ private:
                    std::optional<std::uint32_t> prediction = {});
     TracerSettings tracer_settings_;
     std::unordered_map<std::string, std::uint32_t> tracer_counts_;
+    // tracer1p-v1: rounds left to skip per gun, and the spray shot index for the intensity cycle.
+    std::unordered_map<std::string, int> original_skips_;
+    double last_shot_seconds_{-1e9};
+    int spray_shot_{};
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;

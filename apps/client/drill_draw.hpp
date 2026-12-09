@@ -142,6 +142,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> decal_raster_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> decal_texture_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> effect_blend_;
+    // tracer1p-v1: Original tracer beams, tone mapped on the CPU and blended premultiplied
+    // (the web's tone pass: One, OneMinusSrcAlpha), drawn after the other effects.
+    Microsoft::WRL::ComPtr<ID3D11BlendState> beam_blend_;
+    std::vector<Vertex> beam_mesh_;
+    std::size_t beam_begin_ = static_cast<std::size_t>(-1);
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> effect_depth_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
