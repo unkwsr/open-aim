@@ -146,6 +146,27 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         add_skin(melee, {base_id + "-mvp", "VCT 2026 Sigil", "vct-2026-sigil",
                          std::string(label) + " MVP", ""});
     }
+    const std::array<std::array<const char*, 3>, 5> karambits2025{{
+        {"standard", "Standard", "#d7c295"},
+        {"cn", "CN", "#a72c64"},
+        {"pacific", "Pacific", "#1ea7b8"},
+        {"americas", "Americas", "#c2402a"},
+        {"emea", "EMEA", "#87a06a"},
+    }};
+    for (const auto& [color, label, swatch] : karambits2025) {
+        const std::string base_id = std::string("vct-2025-karambit-") + color;
+        add_skin(melee, {base_id, "VCT 2025 Karambit", "vct-2025-karambit", label, swatch});
+        add_skin(melee, {base_id + "-mvp", "VCT 2025 Karambit", "vct-2025-karambit",
+                         std::string(label) + " MVP", ""});
+    }
+    for (const auto& item : {
+             SkinItem{"phaseguard-splitter", "Phaseguard Splitter", "phaseguard-splitter", "Orange", "#ff6817"},
+             SkinItem{"phaseguard-splitter-blue", "Phaseguard Splitter", "phaseguard-splitter", "Blue", "#2160ff"},
+             SkinItem{"phaseguard-splitter-black", "Phaseguard Splitter", "phaseguard-splitter", "Black", "#44bf2f"},
+             SkinItem{"phaseguard-splitter-gold", "Phaseguard Splitter", "phaseguard-splitter", "Gold", "#d99414"},
+         }) {
+        add_skin(melee, item);
+    }
     // port: open-aim app/collection.js:100-103 (naru-kami-v1) @91eb5be
     for (const auto& item : {
              SkinItem{"naru-kami", "Kuronami Naru-Kami", "naru-kami", "Standard", "#2d6cff"},

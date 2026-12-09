@@ -415,6 +415,8 @@ Inputs Sources::viewmodel(const std::string& id) const
         id == "kuronami-vandal-standard" || id == "kuronami-vandal-purple" ||
         id == "kuronami-vandal-white" || id == "kuronami-vandal-black-red";
     const bool is_sigil_2026 = id.starts_with("vct-2026-sigil-");
+    const bool is_sigil_2025 = id.starts_with("vct-2025-karambit-");
+    const bool is_splitter = id.starts_with("phaseguard-splitter");
     const bool is_mystbloom = id.starts_with("mystbloom-phantom");
     auto bin = resolve(dir + id + ".bin");
     if (!bin && av::melee::is_naru_kami(id)) {
@@ -429,6 +431,12 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && is_sigil_2026) {
         bin = resolve(dir + "vct-2026-sigil.bin");
     }
+    if (!bin && is_sigil_2025) {
+        bin = resolve(dir + "vct-2025-karambit.bin");
+    }
+    if (!bin && is_splitter) {
+        bin = resolve(dir + "phaseguard-splitter.bin");
+    }
     if (!bin && is_mystbloom) {
         bin = resolve(dir + "mystbloom-phantom.bin");
     }
@@ -440,9 +448,13 @@ Inputs Sources::viewmodel(const std::string& id) const
     }
     if ((av::melee::is_naru_kami(id) && id != "naru-kami") ||
         (is_kuronami_vandal && id != "kuronami-vandal-white" && id != "kuronami-vandal-black-red") ||
-        is_sigil_2026 || (is_mystbloom && id != "mystbloom-phantom")) {
+        is_sigil_2026 || is_sigil_2025 ||
+        (is_splitter && id != "phaseguard-splitter") ||
+        (is_mystbloom && id != "mystbloom-phantom")) {
         const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
             : is_sigil_2026 ? "vct-2026-sigil"
+            : is_sigil_2025 ? "vct-2025-karambit"
+            : is_splitter ? "phaseguard-splitter"
             : is_mystbloom ? "mystbloom-phantom"
             : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {

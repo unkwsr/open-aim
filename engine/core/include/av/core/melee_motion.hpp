@@ -32,6 +32,7 @@ enum class NaruForm : std::uint8_t { katana, kunai };
     }
     if (id.starts_with("vct-2025-karambit-")) return "vct-2025-karambit.motions";
     if (id.starts_with("prime-kunai")) return "prime-kunai.motions";
+    if (id.starts_with("phaseguard-splitter")) return "phaseguard-splitter.motions";
     if (id.starts_with("naru-kami")) return "naru-kami.motions";
     if (id == "champions-2021-karambit" || id == "champions-2021-karambit-mvp") {
         return "champions-2021-karambit.motions";
@@ -64,7 +65,7 @@ enum class NaruForm : std::uint8_t { katana, kunai };
 [[nodiscard]] inline unsigned swing_count(std::string_view id, bool naru_kunai = false) noexcept
 {
     if (id == "xenohunter-knife") return 7;
-    if (id.starts_with("vct-2026-sigil-")) return 5;
+    if (id.starts_with("vct-2026-sigil-") || id.starts_with("phaseguard-splitter")) return 5;
     if (id.starts_with("naru-kami")) return naru_kunai ? 3 : 4;
     if (id.starts_with("vct-2025-karambit-") || id.starts_with("prime-kunai") ||
         id == "silkleaf-fan" || id == "damascus-karambit" ||
