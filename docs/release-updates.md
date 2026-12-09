@@ -10,6 +10,10 @@ Players can update now, skip that version, or snooze automatic checks for seven 
 2. Run the normal Windows build and publish a non-draft, non-prerelease GitHub release with `openVaim-Setup.exe` attached. The portable `openVaim.exe` can be attached too.
 3. GitHub's release asset API must report its SHA-256 `digest`. The app requires this digest, the exact installer name and an official repository download URL. Missing or incomplete assets produce a recoverable error instead of executing an unverified download. No update server, token or `latest.yml` is needed.
 
+To build in CI, run **Actions → Windows installer → Run workflow** on the release branch.
+The workflow builds the x64 NSIS installer and attaches it to a draft using the app version.
+The workflow summary links to the draft for review and manual publication.
+
 Users on versions predating this feature must install a release containing it manually once.
 
 For quick updates, generate the manifest and packs with `scripts/build-update-pack.mjs` and upload
