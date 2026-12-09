@@ -496,7 +496,11 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
             const auto material = group.at("materialIndex").get<std::size_t>();
             if (first > indices.size() || length > indices.size() - first ||
                 material >= materials.size()) {
-                throw std::runtime_error("Invalid viewmodel material group");
+                throw std::runtime_error(
+                    "Invalid viewmodel material group in " + name + ": start=" +
+                    std::to_string(first) + " count=" + std::to_string(length) +
+                    " indices=" + std::to_string(indices.size()) + " mat=" +
+                    std::to_string(material) + " mats=" + std::to_string(materials.size()));
             }
             result.groups.push_back({first, length, materials[material]});
         }
@@ -700,6 +704,7 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             : kuronami == "black-water" ? 4.f : 0.f;
         const auto gaia_blue = optional_string(settings, "gaiaBlueFinish");
         mat.glow_mask.y = gaia_blue == "bark" ? 1.f : (gaia_blue == "crystal" ? 2.f : 0.f);
+        mat.glow_mask.z = optional_float(settings, "displayBrightness", 0.f);
         const bool decal_mask = kuronami == "decal";
         const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
             !aem.empty() && !kuronami.empty();
@@ -1502,7 +1507,18 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                                  {"roughness", .1f}, {"metalness", .6f}, {"alphaMode", "BLEND"}};
                 parts = materials(json::object(), json::array({glass}));
             } else if (part != "gun" && spec.contains("texture")) {
-                parts = materials(spec, manifest.value(part + "Materials", default_material));
+                const auto max_group_material = [&]() -> std::size_t {
+                    std::size_t max_idx = 0;
+                    if (spec.contains("groups") && spec.at("groups").is_array()) {
+                        for (const auto& g : spec.at("groups")) {
+                            max_idx = std::max(max_idx, g.value("materialIndex", std::size_t{0}));
+                        }
+                    }
+                    return max_idx;
+                }();
+                if (manifest.contains(part + "Materials") || max_group_material < default_material.size()) {
+                    parts = materials(spec, manifest.value(part + "Materials", default_material));
+                }
             }
             meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
         }

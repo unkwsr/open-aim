@@ -103,6 +103,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
     make_weapon("ghost", "Ghost", "default", {
         {"default", "Ghost", "", "", ""},
         {"smite-ghost", "Smite Ghost", "", "", ""},
+        {"phaseguard-ghost", "Phaseguard Ghost", "", "", ""},
     });
 
     WeaponCollection melee{"melee", "Melee", "default", {}};

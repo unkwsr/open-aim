@@ -12,7 +12,7 @@ cbuffer Model : register(b0) {
     float4 tint;
     float4 material;
     float4 emissive;
-    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha; y: 1 = gaia blue bark, 2 = crystal
+    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha; y: 1 = gaia blue bark, 2 = crystal; z: displayBrightness
     float4 kuronami;  // x: 1 standard steel, 2 black steel, 3 standard water, 4 black water
     float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
@@ -304,7 +304,8 @@ float4 ps_main(Pixel i) : SV_Target {
         rgb = aces(rgb);
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
-        return float4(srgb(rgb), color.a);
+        float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+        return float4(srgb(rgb) * brightness, color.a);
     }
     float3 l = normalize(float3(.6, 1, .8));
     float3 h = normalize(l - normalize(i.p));
@@ -349,7 +350,8 @@ float4 ps_main(Pixel i) : SV_Target {
         float2 wuv = i.uv + float2(.030, .050) * viewTime.x;
         lit = kuronami_water(lit, glowMap.Sample(materialSampler, wuv).rgb, i.uv);
     }
-    return float4(srgb(lit), color.a);
+    float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+    return float4(srgb(lit) * brightness, color.a);
 }
 
 float4 ps_emissive(Pixel i) : SV_Target {
