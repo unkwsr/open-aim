@@ -1,6 +1,11 @@
 #include "host_settings.hpp"
 #include "host_settings_crosshair.hpp"
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -282,6 +287,22 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (d.contains("invertMouseY") && d["invertMouseY"].is_boolean()) {
                 settings.invert_mouse_y = d["invertMouseY"].get<bool>();
             }
+            // native-video-v1: Video > Frame rate (video-settings.js): Match display = the monitor's
+            // refresh rate, Unlimited = 0, Custom = maxFps.
+            if (d.contains("frameMode") && d["frameMode"].is_string()) {
+                const auto mode = d["frameMode"].get<std::string>();
+                const int max_fps = d.contains("maxFps") && d["maxFps"].is_number()
+                    ? static_cast<int>(d["maxFps"].get<double>()) : 0;
+                if (mode == "refresh") {
+                    DEVMODEW dm{};
+                    dm.dmSize = sizeof dm;
+                    settings.cap = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) &&
+                            dm.dmDisplayFrequency > 1
+                        ? static_cast<int>(dm.dmDisplayFrequency) : 0;
+                } else {
+                    settings.cap = max_fps > 0 ? std::clamp(max_fps, 30, 10000) : 0;
+                }
+            }
             // native-input-settings-v1: trainer Settings > General > Mouse rows for the native game.
             if (d.contains("rawInputBuffer") && d["rawInputBuffer"].is_boolean()) {
                 settings.raw_input_buffer = d["rawInputBuffer"].get<bool>();
@@ -556,6 +577,32 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         const int aa = *v == "off" ? 0 : *v == "smaa" ? 1 : *v == "msaa" ? 3 : -1;
         if (aa >= 0) { settings.anti_aliasing = aa; ok("aim-anti-aliasing-v1"); }
         else bad("aim-anti-aliasing-v1");
+    }
+    // native-video-v1: Settings > Video > Native engine (native-video-setting.js), applied last.
+    if (const auto* v = text(storage, "aim-native-video-v1")) {
+        if (const auto nv = object(*v)) {
+            const auto& o = *nv;
+            const auto pick = [&](const char* key, std::initializer_list<int> allowed, int& out) {
+                if (o.contains(key) && o[key].is_number_integer()) {
+                    const int value = o[key].get<int>();
+                    if (std::ranges::find(allowed, value) != allowed.end()) out = value;
+                }
+            };
+            const auto on = [&](const char* key, bool& out) {
+                if (o.contains(key) && o[key].is_boolean()) out = o[key].get<bool>();
+            };
+            pick("aa", {0, 1, 2, 3}, settings.anti_aliasing);
+            pick("af", {1, 2, 4, 8, 16}, settings.anisotropic_filtering);
+            pick("agentShadows", {0, 1}, settings.agent_shadows);
+            on("sunShadows", settings.sun_shadows);
+            on("cascades", settings.shadow_cascades);
+            on("ssao", settings.ssao);
+            on("mapVfx", settings.map_vfx);
+            on("valorantLighting", settings.valorant_lighting);
+            ok("aim-native-video-v1");
+        } else {
+            bad("aim-native-video-v1");
+        }
     }
     return report;
 }

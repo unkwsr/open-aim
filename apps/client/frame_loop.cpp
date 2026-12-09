@@ -1562,9 +1562,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         // Keep the online clock advancing between background presents.
         const bool pace_online = online && !menu_open && !focused && (background_cap || minimized);
-        const unsigned loop_cap = focused ? cap : pace_online
+        // native-video-v1: the FPS cap follows the settings (trainer Frame rate or the native menu) live.
+        const unsigned live_cap = menus && !options.smoke ? static_cast<unsigned>(std::max(0, player.cap)) : cap;
+        const unsigned loop_cap = focused ? live_cap : pace_online
             ? std::max<unsigned>(av::net::tickRate, background_cap)
-            : minimized ? 20U : background_cap ? background_cap : cap;
+            : minimized ? 20U : background_cap ? background_cap : live_cap;
         if (!pacing_configured || focused != foreground || loop_cap != pacing_fps) {
             foreground = focused;
             pacing_fps = loop_cap;
