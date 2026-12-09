@@ -359,6 +359,7 @@ struct MaterialDraw {
     bool overlay{};
     bool two_sided{};
     bool mask{};
+    bool no_shadow{};
 };
 
 struct LocalConstants {
@@ -743,6 +744,8 @@ struct StaticMap::Impl {
     ComPtr<ID3D11ShaderResourceView> sky_texture;
     MapSky sky;
     Samplers samplers;
+    // Approved arena AG_* textures: mipmapped with anisotropy 16, whatever the video setting.
+    std::map<std::pair<UINT, UINT>, ComPtr<ID3D11SamplerState>> arena_samplers;
     unsigned anisotropy{};
     bool valorant_lighting{};
     ID3D11SamplerState* linear_clamp{};
@@ -907,6 +910,12 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
     data.base_color = src.base_color;
     data.emissive = extend(src.emissive, src.alpha_cutoff);
     data.surface = {src.roughness, src.metallic, src.normal_scale, src.occlusion_strength};
+    // Approved arena materials (training-arena-style.mjs): the crate color is set to
+    // (1.35, 1.15, 1) and the training floor casts no shadow.
+    if (arena && src.name.starts_with("AG_OrangeCrate")) {
+        data.base_color = {1.35f, 1.15f, 1.0f, src.base_color[3]};
+    }
+    draw.no_shadow = arena && src.name.starts_with("AG_TrainingFloor");
     if (atlas) {
         data.lightmap = {atlas->k, atlas->range, atlas->l0, atlas->packed ? 1.0f : 0.0f};
         draw.views[5] = baked[0];
@@ -928,6 +937,22 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
                          {std::cos(slot.rotation), std::sin(slot.rotation),
                           static_cast<float>(slot.uv_set), 0}};
         draw.samplers[i] = sampler(device.Get(), samplers, slot);
+        // training-arena-style.mjs sets map.anisotropy = 16 on AG_* materials; without it
+        // the crate and wall lines shimmer when the view moves.
+        if (arena && src.name.starts_with("AG_") && draw.views[i]) {
+            draw.views[i] = draw.valorant_views[i];
+            D3D11_SAMPLER_DESC desc{};
+            draw.samplers[i]->GetDesc(&desc);
+            auto& state = arena_samplers[{desc.AddressU, desc.AddressV}];
+            if (!state) {
+                desc.Filter = D3D11_FILTER_ANISOTROPIC;
+                desc.MaxAnisotropy = 16;
+                desc.MaxLOD = D3D11_FLOAT32_MAX;
+                require(device->CreateSamplerState(&desc, &state), "Create arena sampler");
+            }
+            draw.samplers[i] = state.Get();
+            draw.valorant_samplers[i] = state.Get();
+        }
     }
     if (draw.views[1] && texture_formats.at(src.normal_texture.texture) ==
                              assets::TextureFormat::bc5) {
@@ -1203,6 +1228,9 @@ void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context, const XMFLOAT4
         }
         const auto material = material_index(i);
         const auto& state = materials[material];
+        if (state.no_shadow) {
+            continue;
+        }
         if (state.mask && material != previous_mask) {
             previous_mask = material;
             ID3D11Buffer* value = state.constants.Get();
