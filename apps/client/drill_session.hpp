@@ -96,6 +96,16 @@ private:
 // Instance id of the one remote player agent in an online match.
 inline constexpr std::uint32_t remote_agent_id = 1;
 
+// studio-surface-native-v1: Studio block look per triangle. scale 0 draws flat color; otherwise
+// the web tile pattern (CnrSARj_.js alSurfacePattern) with seam joints every `scale` m.
+// simple = surfaceStyle "squares" (thin joints, no per-tile shade).
+struct BlockSurface {
+    av::sim::Vec3 color{.24, .32, .39};
+    av::sim::Vec3 seam{.24, .32, .39};
+    float scale = 0;
+    bool simple = false;
+};
+
 struct DrillTracer {
     std::uint64_t id{};
     av::sim::Vec3 start, end;
@@ -364,7 +374,7 @@ public:
     {
         return hidden_blocks_.empty() ? blocks_ : visible_blocks_;
     }
-    [[nodiscard]] std::span<const std::optional<av::sim::Vec3>> block_colors() const
+    [[nodiscard]] std::span<const std::optional<BlockSurface>> block_colors() const
     {
         return hidden_blocks_.empty() ? block_colors_ : visible_block_colors_;
     }
@@ -418,7 +428,7 @@ private:
     av::sim::WeaponRules weapons_;
     std::filesystem::path collision_path_;
     std::vector<av::sim::Triangle> blocks_, projectile_blocks_, visible_blocks_;
-    std::vector<std::optional<av::sim::Vec3>> block_colors_, visible_block_colors_;
+    std::vector<std::optional<BlockSurface>> block_colors_, visible_block_colors_;
     std::vector<std::pair<std::size_t, std::size_t>> hidden_blocks_, hidden_proj_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;

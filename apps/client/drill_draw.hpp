@@ -57,7 +57,7 @@ public:
               std::uint64_t effects_epoch = 0,
               std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
               bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt,
-              std::span<const std::optional<av::sim::Vec3>> block_colors = {},
+              std::span<const std::optional<BlockSurface>> block_colors = {},
               // bot-render-pose-v1: clock for agent animation (render time). Negative = `seconds`.
               double agent_seconds = -1);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
@@ -84,6 +84,8 @@ private:
     struct Vertex {
         std::array<float, 3> position;
         std::array<float, 4> color;
+        // studio-surface-native-v1: rgb seam color, w tile size in m (0 flat, < 0 squares).
+        std::array<float, 4> surface{};
     };
     struct SpriteVertex {
         std::array<float, 3> position;

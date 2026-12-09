@@ -345,6 +345,7 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     const D3D11_INPUT_ELEMENT_DESC layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"SURFACE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 28, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
     require(device->CreateInputLayout(layout, static_cast<UINT>(std::size(layout)),
         vs->GetBufferPointer(), vs->GetBufferSize(), &layout_), "Create drill input layout");
@@ -641,7 +642,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
                      double player_floor, bool target_pulse,
                      std::optional<av::sim::Vec3> ball_color,
-                     std::span<const std::optional<av::sim::Vec3>> block_colors,
+                     std::span<const std::optional<BlockSurface>> block_colors,
                      double agent_seconds)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
@@ -677,12 +678,15 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     for (std::size_t i = 0; i < blocks.size(); ++i) {
         const auto& block = blocks[i];
         const auto normal = glm::normalize(glm::cross(block[1] - block[0], block[2] - block[0]));
-        const auto base = (i < block_colors.size() && block_colors[i])
-            ? *block_colors[i]
-            : Vec3{.24, .32, .39};
-        const auto color = base * (.6 + .4 * std::abs(normal.y));
+        const auto look = (i < block_colors.size() && block_colors[i]) ? *block_colors[i]
+                                                                        : BlockSurface{};
+        const auto shade = .6 + .4 * std::abs(normal.y);
+        const auto color = look.color * shade;
+        const auto seam = look.seam * shade;
+        const float size = look.simple ? -look.scale : look.scale;
         for (const auto& p : block) {
             vertex(p, color);
+            mesh_.back().surface = {float(seam.x), float(seam.y), float(seam.z), size};
         }
     }
     for (std::size_t shape_index = 0; shape_index < shapes.size(); ++shape_index) {

@@ -598,7 +598,7 @@ std::optional<av::sim::Vec3> parse_block_hex_color(std::string_view hex)
 
 // floor-marks-native-v1: visual triangles for non-collidable, non-transparent blocks (Studio paint/arrow/wall marks).
 void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim::Triangle>& out,
-                               std::vector<std::optional<av::sim::Vec3>>& colors)
+                               std::vector<std::optional<BlockSurface>>& colors)
 {
     colors.resize(out.size(), std::nullopt);
     constexpr double pi = 3.14159265358979323846;
@@ -623,7 +623,9 @@ void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim
         };
         const auto push_tri = [&](const av::sim::Triangle& tri) {
             out.push_back(tri);
-            colors.push_back(mark_color);
+            colors.push_back(mark_color ? std::optional<BlockSurface>(BlockSurface{
+                                              .color = *mark_color, .seam = *mark_color})
+                                        : std::nullopt);
         };
         const auto face = [&](av::sim::Vec3 a, av::sim::Vec3 b, av::sim::Vec3 c, av::sim::Vec3 d) {
             push_tri({vertex(a), vertex(b), vertex(c)});
@@ -776,10 +778,25 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
         std::size_t offset = 0;
         av::sim::SceneDoc single;
         single.blocks.resize(1);
+        block_colors_.assign(blocks_.size(), std::nullopt);
         for (const auto& block : drill_.doc.blocks) {
             if (!block.collidable) continue;
             single.blocks[0] = block;
             const auto count = av::sim::drill_blocks(single, false).size();
+            // studio-surface-native-v1: the block's own color and tile joints (web block material).
+            if (const auto color = parse_block_hex_color(block.color)) {
+                BlockSurface look{.color = *color, .seam = *color};
+                if (block.surface) {
+                    look.seam = block.surfaceSeam
+                        ? parse_block_hex_color(*block.surfaceSeam).value_or(*color * .6)
+                        : *color * .6;
+                    look.scale = static_cast<float>(std::max(.05, block.surfaceScale.value_or(1.2)));
+                    look.simple = block.surfaceStyle.value_or("") == "squares";
+                }
+                for (std::size_t i = offset; i < offset + count && i < block_colors_.size(); ++i) {
+                    block_colors_[i] = look;
+                }
+            }
             if (block.transparent.value_or(false)) {
                 for (std::size_t i = offset; i < offset + count && i < blocks_.size(); ++i) {
                     blocks_[i] = {blocks_[i][0], blocks_[i][0], blocks_[i][0]};
