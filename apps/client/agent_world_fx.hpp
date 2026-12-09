@@ -137,6 +137,8 @@ private:
     void draw_reyna(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
                     unsigned width, unsigned height, double seconds, std::int64_t tick,
                     const av::sim::AbilityState&);
+    void draw_bot_shields(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&, double seconds,
+                          std::span<const av::sim::DrillBot> bots);
     void draw_iso(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
                   unsigned width, unsigned height, double seconds, std::int64_t tick,
                   const av::sim::AbilityState&, std::span<const av::sim::DrillBot> bots);

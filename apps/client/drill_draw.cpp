@@ -769,7 +769,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         }
     }
     for (const auto& tracer : tracers) {
-        if (tracer.bladestorm) {
+        if (tracer.bladestorm || tracer.tourdeforce) {
             continue;
         }
         auto start = tracer.start;

@@ -1969,7 +1969,8 @@ struct DrillRound::State {
             }
             if (!replay) {
                 bot.view.ccDismiss = false;
-                bot.view.isoShield = false;
+                // duel-shield-keep-v1: the Kill Contract duel bot owns its shield (step_iso_duel); only copycats clear it here.
+                if (!isoDuel.enabled) bot.view.isoShield = false;
                 continue;
             }
             auto& cc = copycats[bot.view.id];

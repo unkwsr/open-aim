@@ -208,7 +208,7 @@ std::vector<CrosshairRect> crosshair_rects(const json& profile, const CrosshairI
 bool sniper_scope(std::wstring_view id)
 {
     return id == L"marshal" || id == L"outlaw" || id == L"operator" ||
-        id == L"rogue-operator" || id == L"warden";
+        id == L"rogue-operator" || id == L"warden" || id == L"tourdeforce";
 }
 
 struct Crosshair::Impl {
@@ -219,6 +219,7 @@ struct Crosshair::Impl {
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11ShaderResourceView> housing;
     ComPtr<ID3D11ShaderResourceView> warden_housing;
+    ComPtr<ID3D11ShaderResourceView> tour_housing;
     ComPtr<ID3D11SamplerState> sampler;
 };
 
@@ -282,7 +283,8 @@ Crosshair::Crosshair(ID3D11Device* device, const std::filesystem::path& root, bo
     };
     gpu.housing = upload_scope("media/sniper-scope/reference.jpg", "scope housing");
     gpu.warden_housing = upload_scope("aim-ads/warden/overlay.png", "warden scope overlay");
-    if (!gpu.housing && !gpu.warden_housing) {
+    gpu.tour_housing = upload_scope("aim-ads/tour-de-force/overlay.png", "tourdeforce scope overlay");
+    if (!gpu.housing && !gpu.warden_housing && !gpu.tour_housing) {
         return;
     }
     D3D11_SAMPLER_DESC sampler{};
@@ -314,12 +316,13 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     auto& gpu = *impl_;
     Constants cb;
     cb.center = {static_cast<float>(width / 2), static_cast<float>(height / 2)};
-    const auto& scope_srv = input.warden_scope ? gpu.warden_housing : gpu.housing;
+    const auto& scope_srv = input.tour_scope ? gpu.tour_housing
+        : input.warden_scope ? gpu.warden_housing : gpu.housing;
     cb.stretch = std::clamp(input.stretch, .25f, 4.f);
     cb.scope = scope;
     cb.count = static_cast<unsigned>(rects.size());
     cb.textured = scope_srv ? 1 : 0;
-    cb.scope_style = input.warden_scope ? 1 : 0;
+    cb.scope_style = input.tour_scope ? 2 : input.warden_scope ? 1 : 0;
     cb.spread_radius = ring;
     if (scope > 0) {
         const auto sniper = profile.value("advancedOptions", false) ? profile : json::object();

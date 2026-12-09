@@ -8,6 +8,7 @@
 #include "ability_world_fx.hpp"
 #include "agent_world_fx.hpp" // agent-world-fx-v1
 #include "bladestorm_vfx.hpp" // jett-ult-v1
+#include "tourdeforce_vfx.hpp" // tourdeforce-vfx-v1
 #include "agent_smoke.hpp"
 #include "host_link.hpp"
 #include "host_settings.hpp"
@@ -567,6 +568,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<AbilityWorldFx> ability_world_fx; // ability-world-fx-v1
     std::optional<AgentWorldFx> agent_world_fx; // agent-world-fx-v1
     std::optional<BladeStormVfx> bladestorm_vfx; // jett-ult-v1
+    std::optional<TourDeForceVfx> tourdeforce_vfx; // tourdeforce-vfx-v1
     std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
     wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
     std::optional<KillBanner> kill_banner;
@@ -596,8 +598,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         view.pitch = pose.camera.pitch * degrees;
     }
     if (options.crosshair || map || viewmodel) {
-        crosshair.emplace(renderer.device(), av::executable_folder(),
-                          av::sniper_scope(options.viewmodel));
+        crosshair.emplace(renderer.device(), av::executable_folder(), true);
     }
 
     const auto marker = [&](Frame& frame, FrameStep step, LatencyMarker name) {
@@ -737,6 +738,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     if (!blade_trails.empty()) {
                         bladestorm_vfx->draw(renderer.context(), target, depth, w, h,
                                              frame.map_camera, blade_trails, frame.drill_seconds);
+                    }
+                }
+                // tourdeforce-vfx-v1: Chamber Tour de Force beam tracer.
+                if (tourdeforce_vfx && !frame.tracers.empty()) {
+                    std::vector<TourDeForceTrail> tour_trails;
+                    for (const auto& tracer : frame.tracers) {
+                        if (tracer.tourdeforce) {
+                            tour_trails.push_back({tracer.start, tracer.end, tracer.seconds});
+                        }
+                    }
+                    if (!tour_trails.empty()) {
+                        tourdeforce_vfx->draw(renderer.context(), target, depth, w, h,
+                                              frame.map_camera, tour_trails, frame.drill_seconds);
                     }
                 }
                 // agent-smoke-v1: the real VALORANT Cloudburst cloud on top of the shell
@@ -1880,6 +1894,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                             std::string("bladestorm vfx off: ") + e.what());
                                 }
                             }
+                            if (!tourdeforce_vfx) { // tourdeforce-vfx-v1
+                                try {
+                                    tourdeforce_vfx.emplace(renderer.device());
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("tourdeforce vfx off: ") + e.what());
+                                }
+                            }
                             if (!agent_smoke) {
                                 try {
                                     agent_smoke.emplace(renderer.device(), root);
@@ -2067,7 +2089,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     }
                                 }
                             }
-                            crosshair.emplace(renderer.device(), root, av::sniper_scope(weapon));
+                            crosshair.emplace(renderer.device(), root, true);
                             host_timings["viewmodelMs"] = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - skin_stage).count();
                         });
@@ -2133,6 +2155,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 } catch (const std::exception& e) {
                                     av::log(av::LogLevel::warning,
                                             std::string("bladestorm vfx off: ") + e.what());
+                                }
+                            }
+                            if (!tourdeforce_vfx) { // tourdeforce-vfx-v1
+                                try {
+                                    tourdeforce_vfx.emplace(renderer.device());
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("tourdeforce vfx off: ") + e.what());
                                 }
                             }
                             if (!agent_smoke) {
@@ -2846,6 +2876,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 frame.hud.ads = true;
                 frame.hud.scope = options.weapon_view.ads;
                 frame.hud.warden_scope = options.viewmodel == L"warden";
+                frame.hud.tour_scope = options.viewmodel == L"tourdeforce";
             }
         }
         frame.weapon.left_handed = left_handed;

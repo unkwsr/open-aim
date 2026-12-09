@@ -99,6 +99,11 @@ private:
         bool airborne{}, reloading{};
     };
     std::map<std::uint32_t, ActorFoley> actor_foley_;
+    struct BotShieldSeen {
+        std::uint64_t born{};
+        bool shield{};
+    };
+    std::map<decltype(av::sim::DrillBot::id), BotShieldSeen> bot_shields_;
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     std::int64_t melee_tick_{-1};

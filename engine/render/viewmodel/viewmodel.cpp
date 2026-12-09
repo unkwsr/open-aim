@@ -2,6 +2,7 @@
 #include "agents/kayo_tints.hpp"
 #include "av/render/scene_target.hpp"
 #include "fpgraph.hpp"
+#include "headhunter_sight.hpp"
 #include "muzzle.hpp"
 #include "procedural.hpp"
 #include "rig.hpp"
@@ -764,6 +765,7 @@ struct Viewmodel::Impl {
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
+        float hh_sight_fade{};
         bool visual_kunai{};
     };
 
@@ -834,6 +836,82 @@ struct Viewmodel::Impl {
     float ads_x{};
     float hip_y{};
     float ads_y{};
+    float ads_pitch{};
+    // headhunter-ads-v1: Headhunter ADS transition, flaps, and sight (DXHU7cEs.js __aimHH).
+    struct HeadhunterTransition {
+        std::array<Pose, 2> start{};
+        std::array<Pose, 2> end{};
+        Pose last{};
+        Pose from{};
+        float previous{0.f};
+        int direction{1};
+        float changed{-1e9f};
+        float last_time{-1e9f};
+        bool ready{false};
+
+        void init(const Clip& in_clip, const Clip& out_clip, const Pose& bind) {
+            const std::array<const Clip*, 2> pair{&in_clip, &out_clip};
+            for (int i = 0; i < 2; ++i) {
+                start[i] = bind;
+                pair[i]->sample(0.f, false, start[i]);
+                end[i] = bind;
+                pair[i]->sample(pair[i]->duration, false, end[i]);
+            }
+            last.assign(bind.size(), {});
+            from.assign(bind.size(), {});
+            ready = true;
+        }
+
+        void apply(float progress, float seconds, const Clip& in_clip, const Clip& out_clip,
+                   Pose& bones) {
+            if (!ready) return;
+            const float value = std::clamp(progress, 0.f, 1.f);
+            if (seconds < last_time) {
+                previous = value;
+                changed = -1e9f;
+                for (auto& b : last) { b.position = {}; b.rotation = {1, 0, 0, 0}; }
+            }
+            last_time = seconds;
+            const int next = value > previous + 1e-6f ? 1 : (value < previous - 1e-6f ? -1 : direction);
+            if (next != direction) {
+                from = last;
+                direction = next;
+                changed = seconds;
+            }
+            previous = value;
+            if (value <= 0.f || value >= 1.f) {
+                for (auto& b : last) { b.position = {}; b.rotation = {1, 0, 0, 0}; }
+                return;
+            }
+            const int index = direction > 0 ? 0 : 1;
+            const float u = direction > 0 ? value : 1.f - value;
+            const Clip& clip = index ? out_clip : in_clip;
+            const Pose saved = bones;
+            clip.sample(u * clip.duration, false, bones);
+            const float blend = std::clamp((seconds - changed) / .035f, 0.f, 1.f);
+            const float smooth = blend * blend * (3.f - 2.f * blend);
+            for (std::size_t i = 0; i < bones.size(); ++i) {
+                const glm::vec3 base_p = glm::mix(start[index][i].position, end[index][i].position, u);
+                const glm::quat base_q = glm::slerp(start[index][i].rotation, end[index][i].rotation, u);
+                glm::vec3 dp = bones[i].position - base_p;
+                glm::quat dq = glm::normalize(glm::conjugate(base_q) * bones[i].rotation);
+                if (smooth < 1.f) {
+                    dp = glm::mix(dp, from[i].position, 1.f - smooth);
+                    dq = glm::slerp(dq, from[i].rotation, 1.f - smooth);
+                }
+                last[i].position = dp;
+                last[i].rotation = dq;
+                bones[i].position = saved[i].position + dp;
+                bones[i].rotation = glm::normalize(saved[i].rotation * dq);
+            }
+        }
+    };
+    bool is_headhunter{false};
+    int hh_r_flap{-1};
+    int hh_l_flap{-1};
+    HeadhunterTransition hh_arms_tr;
+    HeadhunterTransition hh_gun_tr;
+    std::unique_ptr<HeadhunterSight> hh_sight;
     int attach_bone{};
     glm::vec3 movement_pivot{};
     glm::vec3 punch_pivot{};
@@ -1152,6 +1230,18 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     if (muzzle_bone_ < 0) {
         muzzle_bone_ = gun.index("MuzzlePoint");
     }
+    is_headhunter = id == "headhunter";
+    if (is_headhunter) {
+        hh_r_flap = gun.index("R_flap");
+        hh_l_flap = gun.index("L_flap");
+        if (clips.contains("armsAdsIn") && clips.contains("armsAdsOut")) {
+            hh_arms_tr.init(clips.at("armsAdsIn"), clips.at("armsAdsOut"), arms.bind);
+        }
+        if (clips.contains("gunAdsIn") && clips.contains("gunAdsOut")) {
+            hh_gun_tr.init(clips.at("gunAdsIn"), clips.at("gunAdsOut"), gun.bind);
+        }
+        hh_sight = std::make_unique<HeadhunterSight>(device.Get(), root);
+    }
     is_bladestorm = id == "bladestorm" || manifest.contains("bladeStormMotion");
     if (is_bladestorm) {
         for (std::size_t i = 0; i < 5; ++i) {
@@ -1212,7 +1302,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     const auto idle_world = arms.world(idle_arms);
     punch_pivot = glm::vec3(idle_world[attach_bone][3]);
     movement_pivot = ik.wgo >= 0 ? glm::vec3(idle_world[ik.wgo][3]) : punch_pivot;
-    if (const auto clip = clips.find("armsAds"); clip != clips.end()) {
+    if (const auto clip = clips.find("armsAds"); clip != clips.end() && !is_headhunter) {
         auto pose = idle_arms;
         clip->second.sample(0, false, pose);
         ads_x = -(camera * arms.world(pose)[attach_bone])[3].x;
@@ -1220,6 +1310,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     if (const auto offset = manifest.find("viewOffsetCm"); offset != manifest.end()) {
         hip_y = offset->value("hipY", 0.f) / 100;
         ads_y = offset->value("adsY", 0.f) / 100;
+        ads_pitch = offset->value("adsPitch", 0.f);
     }
     const auto layers = FileLayers::from_content(root);
     const auto weapon = graph_stem(id);
@@ -1774,7 +1865,43 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                           1.f - .6f * fallback_envelope);
     }
     const float slot_ads = equip || reload || (!native_frame && ads_pose.empty()) ? 0.f : ads;
-    if (!native_frame && slot_ads > 0) blend_pose(a, ads_pose, slot_ads);
+    if (!is_headhunter && !native_frame && slot_ads > 0) blend_pose(a, ads_pose, slot_ads);
+    if (is_headhunter && !reload && !equip && !inspect) {
+        // headhunter-ads-v1: port DXHU7cEs.js __aimHH (armsAdsIdle/Fire, transition, flaps).
+        const Pose hip_a = a;
+        const Pose hip_g = g;
+        if (ads > 0.f) {
+            const auto fire_it = clips.find("armsAdsFire");
+            if (input.fire_seconds >= 0.f && fire_it != clips.end() &&
+                input.fire_seconds < fire_it->second.duration) {
+                sample("armsAdsFire", input.fire_seconds, false, a);
+                sample("gunAdsFire", input.fire_seconds, false, g);
+            } else {
+                sample("armsAdsIdle", 0.f, false, a);
+                sample("gunAdsIdle", 0.f, false, g);
+            }
+            if (ads < 1.f) {
+                Pose target_a = std::move(a);
+                Pose target_g = std::move(g);
+                a = hip_a;
+                g = hip_g;
+                blend_pose(a, target_a, ads);
+                blend_pose(g, target_g, ads);
+            }
+        }
+        if (ads > 0.f) {
+            if (hh_r_flap >= 0) {
+                g[static_cast<std::size_t>(hh_r_flap)].rotation =
+                    glm::angleAxis(-0.45f * ads, glm::vec3{0.f, 0.f, 1.f}) *
+                    g[static_cast<std::size_t>(hh_r_flap)].rotation;
+            }
+            if (hh_l_flap >= 0) {
+                g[static_cast<std::size_t>(hh_l_flap)].rotation =
+                    glm::angleAxis(0.45f * ads, glm::vec3{0.f, 0.f, 1.f}) *
+                    g[static_cast<std::size_t>(hh_l_flap)].rotation;
+            }
+        }
+    }
     if (blade_motion) {
         // jett-ult-v1: port DXHU7cEs.js blade-storm-montage-motion (applyBladeThrow).
         if (equip || input.seconds < blade_state.last_time ||
@@ -1924,7 +2051,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1},
-        {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads), 0});
+        {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads), 0}) *
+        glm::rotate(glm::mat4{1}, ads_pitch * slot_ads, {1.f, 0.f, 0.f});
     const auto melee_xform = is_melee
         ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
           glm::rotate(glm::mat4{1}, melee_airborne.pitch(), {1.f, 0.f, 0.f})
@@ -1940,6 +2068,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
     }
     pose.ads = ads;
+    pose.hh_sight_fade = (is_headhunter && !reload && !equip && !inspect && ads > 1e-4f) ? ads : 0.f;
     pose.visual_kunai = visual_kunai;
     if (muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < pose.gw.size()) {
         const auto p = glm::vec3(pose.gun_mount *
@@ -2157,6 +2286,9 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             true,
         };
         naru_fx->draw(context, target, fx_frame);
+    }
+    if (hh_sight && is_headhunter && pose.hh_sight_fade > 1e-4f) {
+        hh_sight->draw(context, target, w, h, cb.projection, pose.hh_sight_fade);
     }
     if (effects) {
         effects->begin_hdr(context, target, depth.Get());

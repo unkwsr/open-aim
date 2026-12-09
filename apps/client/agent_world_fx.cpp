@@ -1138,9 +1138,11 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
                         std::span<const av::sim::DrillBot> bots)
 {
     if (!width || !height) return;
-    if (state.agent != av::sim::AgentId::reyna &&
-        state.agent != av::sim::AgentId::iso &&
-        state.agent != av::sim::AgentId::raze) {
+    const bool any_shield = !shields_.empty() || !bot_bursts_.empty() ||
+        std::any_of(bots.begin(), bots.end(), [](const av::sim::DrillBot& b) { return b.alive && b.isoShield; });
+    const bool agent_fx = state.agent == av::sim::AgentId::reyna ||
+        state.agent == av::sim::AgentId::iso || state.agent == av::sim::AgentId::raze;
+    if (!agent_fx && !any_shield) {
         reset();
         return;
     }
@@ -1165,9 +1167,10 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
         draw_reyna(context, &matrix.m[0][0], camera, width, height, seconds, tick, state);
     } else if (state.agent == av::sim::AgentId::iso) {
         draw_iso(context, &matrix.m[0][0], camera, width, height, seconds, tick, state, bots);
-    } else {
+    } else if (state.agent == av::sim::AgentId::raze) {
         draw_raze(context, &matrix.m[0][0], camera, seconds, tick, state);
     }
+    draw_bot_shields(context, &matrix.m[0][0], camera, seconds, bots);
     draw_particles(context, &matrix.m[0][0], camera, width, height);
     if (raze_vfx_) {
         if (state.agent == av::sim::AgentId::raze)
@@ -1600,6 +1603,44 @@ void AgentWorldFx::draw_iso(ID3D11DeviceContext* context, const float* vp, const
         else draw_orb(e.orb, std::max(.05f, float(1.0 - u * u)), float(1.0 - u), false, 0.f, true);
     }
 
+    // bot-shield-any-agent-v1: the bot shield draws in draw_bot_shields for every player agent.
+    // Screen edge while the shield is up (iso-display.mjs:58-67, 154-161).
+    const float shield_w = state.isoShield ? 1.f : 0.f;
+    const float form_t = state.isoShieldAt >= 0 ? float(double(tick - state.isoShieldAt) * tick_seconds) : 1e9f;
+    const float brk_t = state.isoBreakAt >= 0 ? float(double(tick - state.isoBreakAt) * tick_seconds) : 1e9f;
+    const float form_w = form_t >= 0.f && form_t < .45f ? (1.f - form_t / .45f) * (1.f - form_t / .45f) : 0.f;
+    const float brk_w = brk_t >= 0.f && brk_t < .35f ? (1.f - brk_t / .35f) * (1.f - brk_t / .35f) : 0.f;
+    if (shield_w + form_w + brk_w > .001f) {
+        bind_quad(context);
+        context->RSSetState(no_cull_.Get());
+        context->OMSetBlendState(premul_blend_.Get(), nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(depth_none_.Get(), 0);
+        QuadConstants c{};
+        c.tint[0] = shield_w;
+        c.tint[1] = form_w;
+        c.tint[2] = brk_w;
+        c.tint[3] = float(seconds);
+        c.params[1] = 12.f;
+        c.params[2] = height ? float(width) / float(height) : 1.78f;
+        context->UpdateSubresource(quad_constants_.Get(), 0, nullptr, &c, 0, 0);
+        context->Draw(6, 0);
+    }
+}
+
+void AgentWorldFx::draw_bot_shields(ID3D11DeviceContext* context, const float* vp, const av::MapCamera& camera,
+                                    double seconds, std::span<const av::sim::DrillBot> bots)
+{
+    // bot-shield-any-agent-v1: the Kill Contract duel bot carries the shield whoever the player plays.
+    const auto forward = av::map_forward(camera.yaw, camera.pitch);
+    XMVECTOR f = XMVectorSet(forward[0], forward[1], forward[2], 0);
+    XMVECTOR r = XMVector3Normalize(XMVector3Cross(f, XMVectorSet(0, 1, 0, 0)));
+    XMVECTOR u = XMVector3Cross(r, f);
+    XMFLOAT3 right{}, up{};
+    XMStoreFloat3(&right, r);
+    XMStoreFloat3(&up, u);
+    const float right_v[3] = {right.x, right.y, right.z};
+    const float up_v[3] = {up.x, up.y, up.z};
+
     // Shield on a bot: iso-shield-port-v1, iso-bot-shield.mjs 154-250 with the real meshes (iso-shield3p/meshes.json).
     // Root = the bot's feet; the capsule meshes sit at CENTER + .02 and turn to the camera around Y (faceCam).
     constexpr float kCenter = .97f + .02f;
@@ -1809,27 +1850,6 @@ void AgentWorldFx::draw_iso(ID3D11DeviceContext* context, const float* vp, const
                                    (3.f + (.422f - 3.f) * u) * .6f, 1.f};
             sprite(pos, sh.size, tint, sh.rot);
         }
-    }
-    // Screen edge while the shield is up (iso-display.mjs:58-67, 154-161).
-    const float shield_w = state.isoShield ? 1.f : 0.f;
-    const float form_t = state.isoShieldAt >= 0 ? float(double(tick - state.isoShieldAt) * tick_seconds) : 1e9f;
-    const float brk_t = state.isoBreakAt >= 0 ? float(double(tick - state.isoBreakAt) * tick_seconds) : 1e9f;
-    const float form_w = form_t >= 0.f && form_t < .45f ? (1.f - form_t / .45f) * (1.f - form_t / .45f) : 0.f;
-    const float brk_w = brk_t >= 0.f && brk_t < .35f ? (1.f - brk_t / .35f) * (1.f - brk_t / .35f) : 0.f;
-    if (shield_w + form_w + brk_w > .001f) {
-        bind_quad(context);
-        context->RSSetState(no_cull_.Get());
-        context->OMSetBlendState(premul_blend_.Get(), nullptr, UINT_MAX);
-        context->OMSetDepthStencilState(depth_none_.Get(), 0);
-        QuadConstants c{};
-        c.tint[0] = shield_w;
-        c.tint[1] = form_w;
-        c.tint[2] = brk_w;
-        c.tint[3] = float(seconds);
-        c.params[1] = 12.f;
-        c.params[2] = height ? float(width) / float(height) : 1.78f;
-        context->UpdateSubresource(quad_constants_.Get(), 0, nullptr, &c, 0, 0);
-        context->Draw(6, 0);
     }
 }
 

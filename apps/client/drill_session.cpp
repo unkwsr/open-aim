@@ -275,7 +275,10 @@ void DrillShotEffects::expire(double seconds)
         return seconds - decal.seconds >= decal.duration;
     });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
-        return seconds - tracer.seconds >= (tracer.look ? tracer.look->lifetime : tracer_lifetime);
+        const double life = tracer.tourdeforce ? 1.2
+            : tracer.bladestorm ? 0.4
+            : (tracer.look ? tracer.look->lifetime : tracer_lifetime);
+        return seconds - tracer.seconds >= life;
     });
     std::erase_if(bursts_, [this, seconds](const DrillHitBurst& burst) {
         return seconds - burst.seconds >= burst_life_;
@@ -450,11 +453,12 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
         confirm_hit(hit.point, *hit.zone, direction, human, seconds, *hit.actor);
     };
     const bool is_bladestorm = weapon == "bladestorm";
-    const bool draw_tracer = !pellets.empty() && (is_bladestorm || tracer_selected(false, std::string(weapon)));
+    const bool is_tour = weapon == "tourdeforce";
+    const bool draw_tracer = !pellets.empty() &&
+        (is_bladestorm || is_tour || tracer_selected(false, std::string(weapon)));
     std::optional<TracerLook> look;
-    if (draw_tracer && tracer_settings_.custom && !is_bladestorm) {
-        look = weapon == "tourdeforce" ? TracerLook{true, "#ffd52a", 2.5, .045, 30, .18}
-                                        : tracer_settings_.player_look(skin);
+    if (draw_tracer && tracer_settings_.custom && !is_bladestorm && !is_tour) {
+        look = tracer_settings_.player_look(skin);
     }
     int pellet_idx = 0;
     for (const auto& pellet : pellets) {
@@ -470,6 +474,8 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
                 tr.blade_burst = blade_burst;
                 tr.knife_index = blade_burst ? std::clamp(pellet_idx, 0, 4)
                                              : std::clamp(5 - blade_throw_index, 0, 4);
+            } else if (is_tour) {
+                tr.tourdeforce = true;
             }
             add_tracer(std::move(tr));
         }
@@ -1423,7 +1429,10 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     const auto& spread = spray.spread;
     const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;
     model.firing_error = static_cast<float>(std::lerp(spread.start, spread.target, progress));
-    if (gun.zoomLevel > 0) {
+    if (weapon().id == "headhunter") {
+        // OkAdunfX.js:289631: Headhunter ADS scales viewModelFov by (1 - 0.44286 * ads).
+        model.fov_horizontal *= (1.f - 0.44286f * model.ads);
+    } else if (gun.zoomLevel > 0) {
         const auto fov = weapon().levels.at(gun.zoomLevel - 1).viewmodelFovDegrees;
         if (fov > 0) {
             model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
@@ -1566,6 +1575,7 @@ static av::CrosshairInput weapon_crosshair(const WeaponDefinition& weapon, const
     crosshair.ads = level > 0;
     crosshair.scope = crosshair.ads && weapon.levels.at(level - 1).scoped ? 1.f : 0.f;
     crosshair.warden_scope = crosshair.scope > 0 && weapon.id == "warden";
+    crosshair.tour_scope = crosshair.scope > 0 && weapon.id == "tourdeforce";
     const auto pixels = [height](double angle) {
         return static_cast<float>(height * std::tan(angle * radians));
     };

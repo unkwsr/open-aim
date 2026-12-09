@@ -107,6 +107,8 @@ struct DrillTracer {
     bool bladestorm{false};
     bool blade_burst{false};
     int knife_index{0};
+    // tourdeforce-vfx-v1: Chamber Tour de Force beam tracer.
+    bool tourdeforce{false};
 };
 
 struct DrillDecal {
