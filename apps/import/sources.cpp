@@ -499,6 +499,13 @@ Inputs Sources::viewmodel(const std::string& id) const
         append(inputs, require(normalized), {},
                is_image(ref) ? std::optional{usage_for(ref)} : std::nullopt);
     }
+    if ((is_sigil_2026 || is_sigil_2025) && id.ends_with("-mvp")) {
+        for (const auto* tex : {"vct-2026-sigil-outline-smoke.png", "vct-2026-sigil-outline-scroll.png"}) {
+            if (auto src = resolve(dir + tex)) {
+                append(inputs, std::move(*src), {}, ImageUsage::linear);
+            }
+        }
+    }
     return inputs;
 }
 

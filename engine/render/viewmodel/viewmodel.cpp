@@ -125,16 +125,21 @@ void require(HRESULT status, const char* action)
     }
 }
 
-ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
+ComPtr<ID3DBlob> compile_source(const char* src, std::size_t len, const char* entry, const char* profile)
 {
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> error;
-    if (FAILED(D3DCompile(shader, sizeof(shader) - 1, "viewmodel", nullptr, nullptr, entry,
+    if (FAILED(D3DCompile(src, len, "viewmodel", nullptr, nullptr, entry,
                           profile, D3DCOMPILE_ENABLE_STRICTNESS, 0, &code, &error))) {
         throw std::runtime_error(error ? static_cast<const char*>(error->GetBufferPointer())
                                        : "Could not compile viewmodel shader");
     }
     return code;
+}
+
+ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
+{
+    return compile_source(shader, sizeof(shader) - 1, entry, profile);
 }
 
 ComPtr<ID3D11Buffer> buffer(ID3D11Device* device, unsigned bytes, unsigned binding,
@@ -953,6 +958,32 @@ struct Viewmodel::Impl {
     HeadhunterTransition hh_arms_tr;
     HeadhunterTransition hh_gun_tr;
     std::unique_ptr<HeadhunterSight> hh_sight;
+    struct SigilOutline {
+        struct Vertex { glm::vec3 p; glm::vec3 n; glm::vec2 uv; };
+        struct Constants {
+            glm::mat4 model_view;
+            glm::mat4 projection;
+            glm::vec4 color_opacity;
+            glm::vec4 params;
+        };
+        ComPtr<ID3D11Buffer> vertices;
+        ComPtr<ID3D11Buffer> indices;
+        ComPtr<ID3D11Buffer> constants;
+        ComPtr<ID3D11VertexShader> vs;
+        ComPtr<ID3D11PixelShader> ps;
+        ComPtr<ID3D11InputLayout> layout;
+        ComPtr<ID3D11RasterizerState> cull_front;
+        ComPtr<ID3D11RasterizerState> cull_back;
+        ID3D11ShaderResourceView* smoke{};
+        ID3D11ShaderResourceView* scroll{};
+        unsigned index_count{};
+        glm::vec3 color{1.f};
+        float near_width{};
+        float far_width{};
+        float distance_m{.8f};
+        float speed{.15f};
+    };
+    std::optional<SigilOutline> sigil_outline;
     int attach_bone{};
     int dual_left_root{-1};
     int dual_left_attach{-1};
@@ -1563,6 +1594,91 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             }
             meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
         }
+    }
+    if (gun_spec.contains("sigilOutline") && gun_spec.at("sigilOutline").is_object() &&
+        manifest.at("offsets").contains("gunAura.mesh")) {
+        const auto& spec = gun_spec.at("sigilOutline");
+        const auto verts = spec.at("verts").get<std::size_t>();
+        const auto idx_count = spec.at("indices").get<std::size_t>();
+        auto data = section(manifest, payload, "gunAura.mesh");
+        const auto pos = take<glm::vec3>(data, verts);
+        const auto norm = take<glm::vec3>(data, verts);
+        const auto uv = take<glm::vec2>(data, verts);
+        const auto idx = take<std::uint16_t>(data, idx_count);
+        std::vector<SigilOutline::Vertex> interleaved(verts);
+        for (std::size_t i = 0; i < verts; ++i) {
+            interleaved[i] = {pos[i], norm[i], uv[i]};
+        }
+        SigilOutline outline;
+        outline.vertices = buffer(gpu, static_cast<unsigned>(verts * sizeof(SigilOutline::Vertex)),
+                                  D3D11_BIND_VERTEX_BUFFER, interleaved.data());
+        outline.indices = buffer(gpu, static_cast<unsigned>(idx_count * sizeof(std::uint16_t)),
+                                 D3D11_BIND_INDEX_BUFFER, idx.data());
+        outline.constants = buffer(gpu, sizeof(SigilOutline::Constants), D3D11_BIND_CONSTANT_BUFFER);
+        outline.index_count = static_cast<unsigned>(idx_count);
+        const auto col = spec.at("color");
+        outline.color = {col.at(0).get<float>(), col.at(1).get<float>(), col.at(2).get<float>()};
+        outline.near_width = spec.at("near").get<float>();
+        outline.far_width = spec.at("far").get<float>();
+        outline.distance_m = spec.at("distance").get<float>() / 100.f;
+        outline.speed = spec.at("speed").get<float>();
+        outline.smoke = texture("vct-2026-sigil-outline-smoke.png", false, {255, 255, 255, 255}).legacy.Get();
+        outline.scroll = texture("vct-2026-sigil-outline-scroll.png", false, {255, 255, 255, 255}).legacy.Get();
+        static constexpr char outline_hlsl[] = R"HLSL(
+cbuffer Outline : register(b0) {
+    row_major float4x4 modelView;
+    row_major float4x4 projection;
+    float4 colorOpacity;
+    float4 params;
+};
+Texture2D smokeMap : register(t0);
+Texture2D scrollMap : register(t1);
+SamplerState wrapSampler : register(s0);
+struct Vertex { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD; };
+struct Pixel { float4 clip : SV_Position; float2 uv : TEXCOORD; };
+float3 srgb(float3 c) {
+    return lerp(12.92 * c, 1.055 * pow(max(c, 0), 1.0 / 2.4) - .055, step(.0031308, c));
+}
+Pixel vs_main(Vertex v) {
+    float4 viewPos = mul(modelView, float4(v.p, 1));
+    float dist = length(viewPos.xyz);
+    float w = lerp(params.x, params.y, saturate(dist / max(params.z, 1e-4)));
+    float3 displaced = v.p + v.n * w;
+    Pixel o;
+    o.clip = mul(projection, mul(modelView, float4(displaced, 1)));
+    o.uv = v.uv;
+    return o;
+}
+float4 ps_main(Pixel i) : SV_Target {
+    float2 drift = float2(params.w, 0);
+    float smoke = smokeMap.Sample(wrapSampler, i.uv + drift).r;
+    float scroll = scrollMap.Sample(wrapSampler, i.uv - drift).r;
+    float a = colorOpacity.a * lerp(.25, 1.0, max(smoke, scroll));
+    return float4(srgb(colorOpacity.rgb), a);
+}
+)HLSL";
+        const auto ovs = compile_source(outline_hlsl, sizeof(outline_hlsl) - 1, "vs_main", "vs_5_0");
+        const auto ops = compile_source(outline_hlsl, sizeof(outline_hlsl) - 1, "ps_main", "ps_5_0");
+        require(gpu->CreateVertexShader(ovs->GetBufferPointer(), ovs->GetBufferSize(), nullptr, &outline.vs), "Create sigil outline VS");
+        require(gpu->CreatePixelShader(ops->GetBufferPointer(), ops->GetBufferSize(), nullptr, &outline.ps), "Create sigil outline PS");
+        const std::array<D3D11_INPUT_ELEMENT_DESC, 3> oinputs{{
+            {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(SigilOutline::Vertex, p), D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(SigilOutline::Vertex, n), D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(SigilOutline::Vertex, uv), D3D11_INPUT_PER_VERTEX_DATA, 0},
+        }};
+        require(gpu->CreateInputLayout(oinputs.data(), static_cast<unsigned>(oinputs.size()),
+                                       ovs->GetBufferPointer(), ovs->GetBufferSize(), &outline.layout),
+                "Create sigil outline input layout");
+        D3D11_RASTERIZER_DESC ord{};
+        ord.FillMode = D3D11_FILL_SOLID;
+        ord.FrontCounterClockwise = TRUE;
+        ord.DepthClipEnable = TRUE;
+        ord.MultisampleEnable = TRUE;
+        ord.CullMode = D3D11_CULL_FRONT;
+        require(gpu->CreateRasterizerState(&ord, &outline.cull_front), "Create sigil outline front cull");
+        ord.CullMode = D3D11_CULL_BACK;
+        require(gpu->CreateRasterizerState(&ord, &outline.cull_back), "Create sigil outline back cull");
+        sigil_outline = std::move(outline);
     }
 
     // Skin effects (docs/SKINS_VFX.md): skins listed in data/skins/registry.json bring a descriptor
@@ -2394,6 +2510,40 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     }
     if (hh_sight && is_headhunter && pose.hh_sight_fade > 1e-4f) {
         hh_sight->draw(context, target, w, h, cb.projection, pose.hh_sight_fade);
+    }
+    if (sigil_outline && !arms_only) {
+        const auto& o = *sigil_outline;
+        context->IASetInputLayout(o.layout.Get());
+        context->VSSetShader(o.vs.Get(), nullptr, 0);
+        context->PSSetShader(o.ps.Get(), nullptr, 0);
+        context->VSSetConstantBuffers(0, 1, o.constants.GetAddressOf());
+        context->PSSetConstantBuffers(0, 1, o.constants.GetAddressOf());
+        context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+        const std::array<ID3D11ShaderResourceView*, 2> osrvs{o.smoke, o.scroll};
+        context->PSSetShaderResources(0, 2, osrvs.data());
+        context->OMSetBlendState(blend.Get(), nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(blend_depth.Get(), 0);
+        context->RSSetState(input.left_handed ? o.cull_back.Get() : o.cull_front.Get());
+        const UINT stride = sizeof(SigilOutline::Vertex);
+        const UINT offset = 0;
+        context->IASetVertexBuffers(0, 1, o.vertices.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(o.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        SigilOutline::Constants ocb{};
+        ocb.model_view = gun_mount;
+        ocb.projection = cb.projection;
+        for (const auto& [width_scale, opacity] : std::array<std::pair<float, float>, 2>{{{4.2f, .32f}, {1.7f, .78f}}}) {
+            ocb.color_opacity = {o.color, opacity};
+            ocb.params = {o.near_width * width_scale, o.far_width * width_scale, o.distance_m,
+                          input.seconds * o.speed};
+            context->UpdateSubresource(o.constants.Get(), 0, nullptr, &ocb, 0, 0);
+            context->DrawIndexed(o.index_count, 0, 0);
+        }
+        context->RSSetState(raster.Get());
+        context->IASetInputLayout(layout.Get());
+        context->VSSetShader(vs.Get(), nullptr, 0);
+        context->PSSetShader(ps.Get(), nullptr, 0);
+        context->VSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
     }
     if (effects) {
         effects->begin_hdr(context, target, depth.Get());
