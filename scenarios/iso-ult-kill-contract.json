@@ -40277,11 +40277,11 @@
        "kind": "shooter",
        "difficulty": "easy",
        "reaction": [
-        0.5,
-        0.62
+        0.9,
+        1.1
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 4.5,
+       "aimErrorDeg": 9,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [
