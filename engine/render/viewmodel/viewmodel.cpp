@@ -627,6 +627,10 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         Material& mat = result.emplace_back();
         mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
         const auto emit = [&]() -> std::array<float, 3> {
+            if (const auto it = settings.find("emissiveFromBase");
+                it != settings.end() && it->is_array()) {
+                return it->get<std::array<float, 3>>();
+            }
             if (const auto it = settings.find("emissiveFactor");
                 it != settings.end() && it->is_array()) {
                 return it->get<std::array<float, 3>>();
@@ -652,7 +656,7 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             optional_float(spec, "metalness", is_arms ? 0.f : .15f));
         if (!is_arms) {
             mat.surface.x = settings.empty() ? .45f : 1.f;
-            mat.surface.y = .45f;
+            mat.surface.y = optional_float(settings, "envMapIntensity", .45f);
         }
         const auto maps_it = settings.find("materialMaps");
         const json maps = (maps_it != settings.end() && maps_it->is_object())
@@ -678,15 +682,19 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             optional_string(settings, "ormMap",
                 optional_bool(settings, "ormTexture", true)
                     ? optional_string(spec, "ormTexture") : ""));
-        const auto explicit_emissive = optional_string(maps, "emissiveMap",
-            optional_bool(settings, "emissiveTexture", true)
-                ? optional_string(spec, "emissiveTexture") : "");
+        const auto explicit_emissive = settings.contains("emissiveFromBase")
+            ? color
+            : optional_string(maps, "emissiveMap",
+                optional_bool(settings, "emissiveTexture", true)
+                    ? optional_string(spec, "emissiveTexture") : "");
         const auto aem = optional_string(maps, "aoMap");
         const auto kuronami = optional_string(settings, "kuronamiMaps");
         mat.kuronami.x = kuronami == "standard-steel" ? 1.f
             : kuronami == "black-steel" ? 2.f
             : kuronami == "standard-water" ? 3.f
             : kuronami == "black-water" ? 4.f : 0.f;
+        const auto gaia_blue = optional_string(settings, "gaiaBlueFinish");
+        mat.glow_mask.y = gaia_blue == "bark" ? 1.f : (gaia_blue == "crystal" ? 2.f : 0.f);
         const bool decal_mask = kuronami == "decal";
         const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
             !aem.empty() && !kuronami.empty();

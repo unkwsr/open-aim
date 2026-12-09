@@ -12,7 +12,7 @@ cbuffer Model : register(b0) {
     float4 tint;
     float4 material;
     float4 emissive;
-    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha
+    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha; y: 1 = gaia blue bark, 2 = crystal
     float4 kuronami;  // x: 1 standard steel, 2 black steel, 3 standard water, 4 black water
     float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
@@ -188,10 +188,30 @@ float3 kuronami_water(float3 base, float3 aem, float2 uv) {
     return base + crystal * 1.75 * float3(.15, .65, 1.20) + base * .46 + grad * smoke;
 }
 
+float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
+    if (glowMask.y < .5) {
+        return float3(0, 0, 0);
+    }
+    if (glowMask.y < 1.5) {
+        float vein = glow.g;
+        float feather = glowMap.SampleBias(materialSampler, uv, 2.25).g;
+        float core = smoothstep(.025, .60, vein);
+        return float3(.015, .42, 1.06) * core +
+               float3(.012, .14, .47) * max(0.0, feather - vein) * .62;
+    }
+    float rim = pow(1.0 - abs(dot(n, v)), 3.0);
+    float3 halfAngle = normalize(v + normalize(float3(-.55, .84, .76)));
+    float glint = pow(max(0.0, dot(n, halfAngle)), 28.0);
+    return float3(.025, .25, .54) * rim + float3(.55, .77, 1.0) * glint * .34;
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     clip(color.a - emissive.w);
     color.rgb = pow(max(color.rgb, 0), surface.x);
+    if (glowMask.y > .5 && glowMask.y < 1.5) {
+        color.rgb = pow(max(color.rgb, 0), .75) * float3(1.12, 1.05, .99);
+    }
     float mask = sample_arm_mask(i.uv);
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         color.rgb = lerp(color.rgb, color.rgb * armTint.rgb * 1.4, .45);
@@ -271,7 +291,7 @@ float4 ps_main(Pixel i) : SV_Target {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
             }
-            rgb += display_emission(emitTint, emitMask);
+            rgb += display_emission(emitTint, emitMask) + gaia_blue_emission(n, v, i.uv, glow);
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -314,7 +334,7 @@ float4 ps_main(Pixel i) : SV_Target {
             float m = glowMask.x < 1.5 ? glow.g : color.a;
             emitMask = m.xxx;
         }
-        lit += display_emission(emitTint, emitMask);
+        lit += display_emission(emitTint, emitMask) + gaia_blue_emission(n, v, i.uv, glow);
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -351,6 +371,6 @@ float4 ps_emissive(Pixel i) : SV_Target {
         float m = glowMask.x < 1.5 ? glow.g : color.a;
         emitMask = m.xxx;
     }
-    return float4(emissive.rgb * emitTint * emitMask, 0);
+    return float4(emissive.rgb * emitTint * emitMask + gaia_blue_emission(sample_normal(i), -normalize(i.p), i.uv, glow), 0);
 }
 )HLSL"

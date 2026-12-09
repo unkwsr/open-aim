@@ -415,6 +415,9 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && av::melee::is_naru_kami(id)) {
         bin = resolve(dir + "naru-kami.bin");
     }
+    if (!bin && id == "gaia-vandal-blue") {
+        bin = resolve(dir + "gaia-vandal-white.bin");
+    }
     append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
