@@ -18,9 +18,13 @@ enum class MapPass : unsigned {
     ssao_depth,
     ssao_ao,
     map_draw,
+    // Client passes after the map, timed when the frame loop owns the profiler frame.
+    viewmodel,
+    finish,
+    ui,
 };
 
-inline constexpr unsigned map_pass_count = 7;
+inline constexpr unsigned map_pass_count = 10;
 
 [[nodiscard]] const char* map_pass_name(MapPass pass);
 
@@ -42,7 +46,8 @@ public:
     MapGpuProfiler(const MapGpuProfiler&) = delete;
     MapGpuProfiler& operator=(const MapGpuProfiler&) = delete;
 
-    void begin_frame(ID3D11DeviceContext* context);
+    // Returns true when this call opened the frame, so a nested caller leaves it open.
+    bool begin_frame(ID3D11DeviceContext* context);
     void end_frame(ID3D11DeviceContext* context);
     void begin_pass(ID3D11DeviceContext* context, MapPass pass);
     void end_pass(ID3D11DeviceContext* context);

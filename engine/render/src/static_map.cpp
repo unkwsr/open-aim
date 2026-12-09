@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -641,6 +642,13 @@ struct StaticMap::Impl {
     std::array<ComPtr<ID3D11DepthStencilView>, 3> cascade_dsv;
     ComPtr<ID3D11ShaderResourceView> cascade_view;
     std::optional<ShadowCascade> far_cascade;
+    // The near cascades as last drawn. A frame with the same fit reuses the depth as is.
+    std::array<std::optional<ShadowCascade>, 3> drawn_cascades;
+    void reset_cascades()
+    {
+        far_cascade.reset();
+        drawn_cascades.fill(std::nullopt);
+    }
     Float3 far_eye{};
     std::optional<Float3> cascade_sun;
     std::vector<BoundingBox> cascade_batch_bounds;
@@ -1274,16 +1282,14 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
 {
     auto& m = *impl_;
     MapDrawStats stats;
-    if (profiler) {
-        profiler->begin_frame(context);
-    }
+    const bool owns_profile = profiler && profiler->begin_frame(context);
     if (m.visual_enabled != video.map_vfx) {
         m.visual_enabled = video.map_vfx;
         m.shadow_ready = false;
-        m.far_cascade.reset();
+        m.reset_cascades();
     }
     if (m.anisotropy != video.anisotropy) {
-        m.far_cascade.reset();
+        m.reset_cascades();
         for (auto& [key, state] : m.samplers) {
             auto* previous = state.Get();
             set_texture_filter(m.device.Get(), state, video.anisotropy);
@@ -1392,7 +1398,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         const auto light = shadow_light_view(sun);
         if (m.cascade_sun != m.lighting.sun.direction) {
             m.cascade_sun = m.lighting.sun.direction;
-            m.far_cascade.reset();
+            m.reset_cascades();
             m.cascade_batch_bounds.resize(m.batches.size());
             for (std::size_t i = 0; i < m.batches.size(); ++i) {
                 m.batches[i].box.Transform(m.cascade_batch_bounds[i], light);
@@ -1410,9 +1416,14 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             const bool reuse = cache && m.far_cascade &&
                 XMVectorGetX(XMVector3LengthSq(eye - cached_eye)) <= max_eye_shift * max_eye_shift &&
                 m.far_cascade->casters.Contains(cascade.casters) == CONTAINS;
+            // Static casters and an identical fit give identical depth, so skip the redraw.
+            // The fit snaps to texels and changes whenever the camera moves or turns.
+            const auto& drawn = m.drawn_cascades[i];
+            const bool unchanged = !cache && !(m.visual_enabled && m.animated_cutouts) &&
+                drawn && std::memcmp(&drawn->matrix, &cascade.matrix, sizeof cascade.matrix) == 0;
             if (reuse) {
                 cascade = *m.far_cascade;
-            } else {
+            } else if (!unchanged) {
                 if (cache) {
                     // Extra coverage keeps the cached depth and its matrix valid after small turns.
                     cascade = fit_shadow_cascade(i, view, projection, light, m.map_bounds, 4);
@@ -1426,6 +1437,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                     profiler->begin_pass(context, static_cast<MapPass>(
                         static_cast<unsigned>(MapPass::cascade0) + i));
                 }
+                m.drawn_cascades[i] = cascade;
                 m.render_shadow(context, cascade.matrix, m.cascade_dsv[i].Get(), cascade_size,
                                 seconds, &cascade.casters);
                 if (profiler) profiler->end_pass(context);
@@ -1572,6 +1584,17 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
     }
     bind_geometry();
+    // Depth prepass for solid batches, so the lit shader runs about once per pixel. It uses the
+    // same vertex shader and raster states, so depth matches the lit pass, and LESS_EQUAL still
+    // lets the last coplanar draw win. Cutouts stay out because only the lit pass alpha tests.
+    context->OMSetRenderTargets(0, nullptr, m.target.dsv.Get());
+    for (const auto index : m.visible_opaque) {
+        if (!m.materials[m.material_index(index)].mask) {
+            draw_batch(index, true);
+        }
+    }
+    previous = UINT_MAX;
+    context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
     for (const auto index : m.visible_opaque) {
         draw_batch(index, false);
     }
@@ -1610,7 +1633,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     } else {
         context->OMSetRenderTargets(1, &output, nullptr);
     }
-    if (profiler) {
+    if (owns_profile) {
         profiler->end_frame(context);
     }
     return stats;
@@ -1671,6 +1694,9 @@ const char* map_pass_name(MapPass pass)
     case MapPass::ssao_depth: return "ssao_depth";
     case MapPass::ssao_ao: return "ssao_ao";
     case MapPass::map_draw: return "map_draw";
+    case MapPass::viewmodel: return "viewmodel";
+    case MapPass::finish: return "finish";
+    case MapPass::ui: return "ui";
     }
     return "unknown";
 }
@@ -1791,16 +1817,16 @@ MapGpuProfiler::MapGpuProfiler(ID3D11Device* device, unsigned history)
 
 MapGpuProfiler::~MapGpuProfiler() = default;
 
-void MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
+bool MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
 {
     auto& m = *impl_;
     if (m.recording >= 0) {
-        return;
+        return false;
     }
     auto& slot = m.slots[m.next_slot];
     if (slot.pending && !m.collect_slot(context, slot, false)) {
         ++m.skipped_frames;
-        return;
+        return false;
     }
     m.recording = static_cast<int>(m.next_slot);
     slot.marks.fill(0);
@@ -1810,6 +1836,7 @@ void MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
     context->Begin(slot.disjoint.Get());
     context->End(slot.stamps[0].Get());
     m.next_slot = (m.next_slot + 1) % m.slots.size();
+    return true;
 }
 
 void MapGpuProfiler::end_frame(ID3D11DeviceContext* context)
