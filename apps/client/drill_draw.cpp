@@ -346,6 +346,8 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"SURFACE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 28, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"SURFACE", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"SURFACE", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 60, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
     require(device->CreateInputLayout(layout, static_cast<UINT>(std::size(layout)),
         vs->GetBufferPointer(), vs->GetBufferSize(), &layout_), "Create drill input layout");
@@ -684,9 +686,17 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         const auto color = look.color * shade;
         const auto seam = look.seam * shade;
         const float size = look.simple ? -look.scale : look.scale;
+        const double sine = std::sin(look.yaw), cosine = std::cos(look.yaw);
         for (const auto& p : block) {
             vertex(p, color);
-            mesh_.back().surface = {float(seam.x), float(seam.y), float(seam.z), size};
+            auto& v = mesh_.back();
+            v.surface = {float(seam.x), float(seam.y), float(seam.z), size};
+            if (look.style) {
+                const auto d = Vec3(p) - look.center;
+                v.local = {float(d.x * cosine - d.z * sine), float(d.y),
+                           float(d.x * sine + d.z * cosine), float(look.style)};
+                v.half = {float(look.half.x), float(look.half.y), float(look.half.z), 0};
+            }
         }
     }
     for (std::size_t shape_index = 0; shape_index < shapes.size(); ++shape_index) {

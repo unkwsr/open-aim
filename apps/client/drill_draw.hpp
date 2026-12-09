@@ -86,6 +86,9 @@ private:
         std::array<float, 4> color;
         // studio-surface-native-v1: rgb seam color, w tile size in m (0 flat, < 0 squares).
         std::array<float, 4> surface{};
+        // studio-industrial-native-v1: xyz position in the block (m), w style; xyz half size.
+        std::array<float, 4> local{};
+        std::array<float, 4> half{};
     };
     struct SpriteVertex {
         std::array<float, 3> position;

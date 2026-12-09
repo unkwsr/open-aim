@@ -791,7 +791,15 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
                         ? parse_block_hex_color(*block.surfaceSeam).value_or(*color * .6)
                         : *color * .6;
                     look.scale = static_cast<float>(std::max(.05, block.surfaceScale.value_or(1.2)));
-                    look.simple = block.surfaceStyle.value_or("") == "squares";
+                    const auto style = block.surfaceStyle.value_or("");
+                    look.simple = style == "squares";
+                    // studio-industrial-native-v1
+                    if (style.starts_with("industrial")) {
+                        look.style = style == "industrial-grid" ? 2 : 1;
+                        look.center = {block.position.x, block.position.y, block.position.z};
+                        look.half = av::sim::Vec3{block.size.x, block.size.y, block.size.z} * .5;
+                        look.yaw = block.rotationY;
+                    }
                 }
                 for (std::size_t i = offset; i < offset + count && i < block_colors_.size(); ++i) {
                     block_colors_[i] = look;

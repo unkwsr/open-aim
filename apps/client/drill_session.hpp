@@ -99,11 +99,17 @@ inline constexpr std::uint32_t remote_agent_id = 1;
 // studio-surface-native-v1: Studio block look per triangle. scale 0 draws flat color; otherwise
 // the web tile pattern (CnrSARj_.js alSurfacePattern) with seam joints every `scale` m.
 // simple = surfaceStyle "squares" (thin joints, no per-tile shade).
+// style 1 "industrial", 2 "industrial-grid" (web aimIndustrialSurface): concrete with bevelled
+// block edges, which needs the block's center, half size and yaw.
 struct BlockSurface {
     av::sim::Vec3 color{.24, .32, .39};
     av::sim::Vec3 seam{.24, .32, .39};
     float scale = 0;
     bool simple = false;
+    int style = 0;
+    av::sim::Vec3 center{};
+    av::sim::Vec3 half{};
+    double yaw = 0;
 };
 
 struct DrillTracer {
