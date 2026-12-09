@@ -284,10 +284,11 @@ def export_model(source, out, donor_dir):
         "gunIdle": (dict(regular_gun[0], frames=1, duration=1), gun_idle_data),
     }.items():
         model.add(name + ".anim", data)
-        anims[name] = spec
+        # The ability rig copies poses from clips explicitly targeting arms.
+        anims[name] = dict(spec, rig="gun" if name == "gunIdle" else "arms")
     spec, data = alien_equip
     model.add("armsAlienIdle.anim", data[-len(arms["names"]) * TRS.size:])
-    anims["armsAlienIdle"] = dict(spec, frames=1, duration=1)
+    anims["armsAlienIdle"] = dict(spec, frames=1, duration=1, rig="arms")
     # The loader requires its legacy walk slot during equip. A fixed pose
     # also avoids substituting the donor's absolute walking grip there.
     anims["armsWalk"] = anims["armsIdle"]
@@ -427,7 +428,9 @@ def verify(view, collection, media):
                 if "groups" in spec:
                     require(sum(g["count"] for g in spec["groups"]) == 3*tris, f"Invalid mesh groups for {rig}")
             for key, spec in manifest["anims"].items():
-                verify_trs(key + ".anim", spec, 3 if key.startswith("gun") else 104)
+                rig = "gun" if key.startswith("gun") else "arms"
+                require(spec.get("rig") == rig, f"{key} must target the {rig} rig")
+                verify_trs(key + ".anim", spec, len(manifest[rig]["skeleton"]["names"]))
         elif "montages" in manifest:
             for key, spec in manifest["montages"].items():
                 verify_trs(key + ".anim", spec, 104)
