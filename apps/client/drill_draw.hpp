@@ -9,6 +9,7 @@
 #include "impact_emitters.hpp"
 
 #include <array>
+#include <map>
 #include <optional>
 #include <unordered_map>
 
@@ -29,9 +30,15 @@ public:
         resolved_tracers_.clear();
         clear_blood_emitters();
     }
+    // Tracers with a shooter agent start at that agent's third-person muzzle.
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
                          float viewmodel_fov_degrees,
                          const std::optional<std::array<float, 3>>& muzzle_view);
+    // Poses of the actors that can be hit this frame, so their blood follows them.
+    void set_blood_anchors(std::span<const BloodAnchorPose> poses)
+    {
+        blood_anchors_.assign(poses.begin(), poses.end());
+    }
     const av::agents::GroundShadows& prepare_agent_shadows(
         ID3D11DeviceContext*, av::AgentShadowMode, std::span<const av::agents::Instance>,
         const av::MapCamera&);
@@ -49,7 +56,9 @@ public:
               std::uint64_t effects_epoch = 0,
               std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
               bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt,
-              std::span<const std::optional<av::sim::Vec3>> block_colors = {});
+              std::span<const std::optional<av::sim::Vec3>> block_colors = {},
+              // bot-render-pose-v1: clock for agent animation (render time). Negative = `seconds`.
+              double agent_seconds = -1);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -61,9 +70,10 @@ private:
     void draw_geometry(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                        unsigned width, unsigned height, const av::MapCamera&, bool effects,
                        bool ssao = false);
-    void draw_bursts(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
-                     unsigned width, unsigned height, const av::MapCamera&, double seconds,
-                     std::span<const DrillHitBurst>);
+    void draw_impact_sprites(ID3D11DeviceContext*, ID3D11RenderTargetView*,
+                             ID3D11DepthStencilView*, unsigned width, unsigned height,
+                             const av::MapCamera&, double seconds, std::span<const DrillDecal>,
+                             std::span<const DrillHitBurst>);
     void clear_blood_emitters();
     void update_blood_emitters(double seconds, const av::MapCamera&,
                                std::span<const DrillBloodImpact>, std::uint64_t effects_epoch);
@@ -77,10 +87,12 @@ private:
     struct SpriteVertex {
         std::array<float, 3> position;
         std::array<float, 2> uv;
+        float opacity{1.f};
     };
     struct SpriteConstants {
         std::array<std::array<float, 4>, 4> camera;
         std::array<float, 4> uv;
+        std::array<float, 4> tint{1, 1, 1, 0};
     };
     struct EmitterBatchVertex {
         float corner[2];
@@ -118,6 +130,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> flash_depth_;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> raster_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> decal_raster_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> decal_texture_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> effect_blend_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> effect_depth_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
@@ -143,6 +157,12 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> emitter_indices_, emitter_constants_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> emitter_blend_;
     EmitterBatchSet blood_headshot_, blood_body_, blood_leg_;
+    struct BloodAnchorLast {
+        av::sim::Vec3 origin;
+        double yaw;
+    };
+    std::vector<BloodAnchorPose> blood_anchors_;
+    std::map<std::uint64_t, BloodAnchorLast> blood_anchor_last_;
     std::vector<DrillHitBurst> fallback_bursts_, merged_bursts_;
     std::mt19937 fallback_random_{1};
     int fallback_previous_burst_{-1};

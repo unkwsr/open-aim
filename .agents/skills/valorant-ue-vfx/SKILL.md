@@ -94,3 +94,5 @@ Shader constant buffers:
 - `ParticleModulePivotOffset` is baked by Cascade even when `bEnabled == false`; all other disabled modules are skipped (`tools/skins/lib/cascade.cjs`).
 - Axis-locked sprites pointing down the barrel (`"axis": "x"`) must project `along` onto the camera plane in `vs_main` to avoid foreshortening (`engine/render/vfx/shader.inc`).
 - FXC `ParticleSpawnRotationOffset` (`[-90, 0, 0]`) and `2.54` inch-to-cm `StartSize` on bind-pose glTF meshes can rotate/scale inspect ribbons off-screen; normalize per-system when `boneLocal` already puts vertices in gun space (`tools/skins/lib/ninja-mesh-vfx.cjs`).
+- Ports of three.js meshes to D3D11 must set `FrontCounterClockwise = TRUE` on cull states: with the D3D default, "back cull" drops the front faces, and fresnel shaders then show the full rim on every pixel (Reyna orb solid pink, Iso orb white) (`apps/client/agent_world_fx.cpp`).
+- three.js ShaderMaterials without `colorspace_fragment` write raw values; native targets are R8G8B8A8_UNORM, so port the colors as-is (no sRGB conversion).

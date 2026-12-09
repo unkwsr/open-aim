@@ -173,6 +173,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/viewmodel/procedural.cpp
         engine/render/viewmodel/naru_kami_fx.cpp
         engine/render/viewmodel/viewmodel.cpp
+        engine/render/viewmodel/muzzle.cpp
         engine/render/vfx/descriptor.cpp
         engine/render/vfx/system.cpp
         engine/render/crosshair.cpp

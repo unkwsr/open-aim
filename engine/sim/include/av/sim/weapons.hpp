@@ -129,6 +129,10 @@ struct WeaponShotBurst {
     std::int64_t first_tick{-1};
     std::int64_t interval_ticks{};
     unsigned index{};
+    // muzzle-port-v1 (aimval 43c1487): shot-time ADS and spread pick the muzzle flash system.
+    bool zoomed{};
+    float spread_degrees{};
+    float firing_degrees{};
 };
 
 struct MeleeEvent {

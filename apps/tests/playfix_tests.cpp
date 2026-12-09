@@ -283,12 +283,23 @@ TEST_CASE("Playfix wall impact normals and round-scoped effects follow a resolve
     CHECK(effects.tracers().empty());
     REQUIRE(effects.decals().size() == 1);
 
-    for (std::size_t i = 0; i < DrillShotEffects::max_decals; ++i) {
-        effects.add(std::span(&pellet, 1), {}, 2. + i);
-        effects.expire(2. + i);
+    // The reference keeps every unexpired hole, including pellet-heavy bursts.
+    for (std::size_t i = 0; i < 128; ++i) {
+        effects.add(std::span(&pellet, 1), {}, 2.);
     }
-    REQUIRE(effects.decals().size() == DrillShotEffects::max_decals);
-    CHECK(effects.decals().front().seconds == 2.);
+    REQUIRE(effects.decals().size() == 129);
+    CHECK(effects.decals().front().size == doctest::Approx(.22));
+    CHECK(effects.decals().front().opacity(2.75) == 1.f);
+    CHECK(effects.decals().front().opacity(2.875) == .5f);
+    effects.expire(3.);
+    REQUIRE(effects.decals().size() == 128);
+    effects.expire(4.);
+    CHECK(effects.decals().empty());
+    auto distant = pellet;
+    distant.holes.front().point = distant.origin + Vec3{0, 0, -45};
+    effects.add(std::span(&distant, 1), {}, 4.);
+    REQUIRE(effects.decals().size() == 1);
+    CHECK(effects.decals().front().size == doctest::Approx(.55));
     CHECK(DrillShotEffects{}.decals().empty());
 }
 
@@ -358,17 +369,19 @@ TEST_CASE("Playfix offscreen arena renders the fresh shot and keeps the dark imp
     const auto before = render({}, {}, 0, "arena-before.ppm");
     const auto fresh = render(effects.tracers(), effects.decals(), session.result().time,
                               "arena-fresh.ppm");
-    const auto flash = render({}, effects.decals(), session.result().time, nullptr);
+    const auto impact = render({}, effects.decals(), session.result().time, nullptr);
     session.advance(.2, nullptr);
     const auto persistent = render(effects.tracers(), effects.decals(), session.result().time,
                                    "arena-persistent.ppm");
     REQUIRE(effects.tracers().empty());
     CHECK(std::ranges::count_if(fresh, [&, i = std::size_t{}](auto channel) mutable {
-        return channel > flash[i++] + 30;
+        return channel > impact[i++] + 30;
     }) > 10);
     CHECK(std::ranges::count_if(persistent, [&, i = std::size_t{}](auto channel) mutable {
         return channel + 10 < before[i++];
     }) > 0);
+    const auto faded = render({}, effects.decals(), session.result().time + 2., nullptr);
+    CHECK(faded == before);
 }
 
 TEST_CASE("Playfix presets produce distinct static crosses and a small dot")

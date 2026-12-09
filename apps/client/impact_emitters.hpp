@@ -3,6 +3,7 @@
 
 #include "av/render/static_map.hpp"
 #include "av/sim/collision.hpp"
+#include "av/sim/hitscan.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <optional>
 #include <random>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -22,6 +24,23 @@ inline constexpr double impact_tick_rate = 128.0;
 [[nodiscard]] inline constexpr double seconds_to_impact_tick(double seconds) noexcept
 {
     return seconds * impact_tick_rate;
+}
+
+// Where the parts of a hit actor are this frame. Blood spawned on a part follows its origin and
+// turns with the actor's yaw for its whole lifetime.
+struct BloodAnchorPose {
+    std::uint32_t actor{};
+    double yaw{};
+    std::array<Vec3, 3> zone{}; // Mean centre of the head, body and legs shapes (HitZone order).
+};
+
+[[nodiscard]] BloodAnchorPose blood_anchor_pose(std::uint32_t actor, double yaw,
+                                                std::span<const av::sim::HitShape> shapes);
+
+// Zero means the blood is not attached to anything.
+[[nodiscard]] inline std::uint64_t blood_anchor_key(std::uint32_t actor, av::sim::HitZone zone) noexcept
+{
+    return actor ? (std::uint64_t(actor) << 2 | std::uint64_t(zone)) + 1 : 0;
 }
 
 struct EmitterCurve {
@@ -60,7 +79,11 @@ public:
 
     explicit ImpactEmitters(const nlohmann::json& data, unsigned seed = 0);
 
-    bool spawn(Vec3 point, double tick, std::optional<Vec3> dir, Vec3 camera);
+    bool spawn(Vec3 point, double tick, std::optional<Vec3> dir, Vec3 camera,
+               std::uint64_t anchor = 0);
+    // Moves the live particles of an anchor with their actor: translates from one origin to the
+    // next and turns them about the new origin by the yaw change.
+    void follow(std::uint64_t anchor, Vec3 from, Vec3 to, double yaw_change);
     void update(double tick, const av::MapCamera& camera);
 
     [[nodiscard]] const std::vector<EmitterVertex>& vertices() const;
@@ -136,6 +159,7 @@ private:
         Vec3 acc{0.0, 0.0, 0.0};
         float mode = 0.0f;
         std::array<float, 3> tint{1.0f, 1.0f, 1.0f};
+        std::uint64_t anchor = 0;
     };
 
     double rnd();
@@ -153,6 +177,7 @@ private:
     std::vector<Particle> spare_;
     std::vector<EmitterVertex> vertices_;
     std::optional<double> last_tick_;
+    std::uint64_t spawn_anchor_ = 0;
 
     // Scratch vectors matching upstream F, R, U, tmp, D and curve outputs.
     Vec3 F_{0.0, 0.0, 0.0};

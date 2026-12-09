@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <numbers>
 #include <stdexcept>
 #include <glm/geometric.hpp>
@@ -271,8 +272,7 @@ void DrillShotEffects::set_bullet_holes(
 void DrillShotEffects::expire(double seconds)
 {
     std::erase_if(decals_, [seconds](const DrillDecal& decal) {
-        if (decal.predicted) return seconds - decal.seconds >= impact_flash_lifetime;
-        return decal.lifetime > 0.0 && seconds - decal.seconds >= decal.lifetime;
+        return seconds - decal.seconds >= decal.duration;
     });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
         return seconds - tracer.seconds >= (tracer.look ? tracer.look->lifetime : tracer_lifetime);
@@ -331,14 +331,6 @@ void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
                                        DrillHitBurst::Kind::cloud_zone,
                                        static_cast<float>(cb.radius * scale)});
         }
-    }
-    for (const auto& orb : av.reynaOrbs) {
-        ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
-                                   DrillHitBurst::Kind::reyna_orb, 1.f});
-    }
-    if (av.reynaDevouring) {
-        ability_bursts_.push_back({av.reynaHealPos, 0, seconds, false,
-                                   DrillHitBurst::Kind::reyna_beam, 1.f});
     }
     for (const auto& orb : av.isoOrbs) {
         ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
@@ -417,9 +409,27 @@ void DrillShotEffects::add_tracer(DrillTracer tracer)
     tracers_.push_back(std::move(tracer));
 }
 
+float DrillDecal::opacity(double now) const
+{
+    return static_cast<float>(std::clamp((duration - (now - seconds)) / .25, 0., 1.));
+}
+
+void DrillShotEffects::add_decal(const WallImpact& impact, const Vec3& origin, double seconds,
+                                 std::optional<std::uint32_t> prediction)
+{
+    if (bullet_holes_ == "off") {
+        return;
+    }
+    const double distance = glm::length(impact.point - origin);
+    const double size = .22 * std::lerp(1., 2.5, std::clamp((distance - 7.) / 30., 0., 1.))
+        * static_cast<double>(bullet_hole_scale_);
+    const double duration = bullet_hole_seconds_ > 0.0 ? bullet_hole_seconds_ : DrillDecal::lifetime;
+    decals_.push_back({impact, seconds, size, prediction, bullet_hole_tint_, duration});
+}
+
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
                            bool predicted, std::span<const DrillBot> bots,
-                           std::string_view weapon, std::string_view skin)
+                           std::string_view weapon, std::string_view skin, std::uint32_t shot_id)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
     const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
@@ -436,7 +446,7 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
                 human = bot->body->shape == BodyShape::humanoid;
             }
         }
-        confirm_hit(hit.point, *hit.zone, direction, human, seconds);
+        confirm_hit(hit.point, *hit.zone, direction, human, seconds, *hit.actor);
     };
     const bool draw_tracer = !pellets.empty() && tracer_selected(false, std::string(weapon));
     std::optional<TracerLook> look;
@@ -452,14 +462,9 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
         if (draw_tracer)
             add_tracer({next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look});
-        if (bullet_holes_ != "off") {
-            for (const auto& impact : pellet.holes) {
-                if (decals_.size() == max_decals) {
-                    decals_.erase(decals_.begin());
-                }
-                decals_.push_back({impact, seconds, predicted, bullet_hole_tint_,
-                                   bullet_hole_scale_, bullet_hole_seconds_});
-            }
+        for (const auto& impact : pellet.holes) {
+            add_decal(impact, pellets.front().origin, seconds, predicted ? std::optional{shot_id}
+                                                                         : std::nullopt);
         }
         if (!predicted && pellet.first) {
             spawn_hit(*pellet.first, pellet.direction);
@@ -485,13 +490,18 @@ void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double 
         const auto look = tracer_settings_.custom
             ? std::optional{enemy ? tracer_settings_.enemy : tracer_settings_.player} : std::nullopt;
         const auto end = shot.contact ? impact : origin + direction * (look ? 200.0 : 100.0);
-        add_tracer({0, origin, end, seconds, look});
+        add_tracer({next_tracer_id_++, origin, end, seconds, look, enemy ? remote_agent_id : 0});
     }
-    if (bullet_holes_ != "off" && shot.contact && glm::dot(normal, normal) > 1e-6) {
-        if (decals_.size() == max_decals) decals_.erase(decals_.begin());
-        // The predicted spark already covered the immediate flash when this is our shot.
-        decals_.push_back({{impact, normal}, seconds - (own_prediction ? impact_flash_lifetime : 0),
-                           false, bullet_hole_tint_, bullet_hole_scale_, bullet_hole_seconds_});
+    double born = seconds;
+    if (own_prediction) {
+        std::erase_if(decals_, [&](const DrillDecal& decal) {
+            if (decal.prediction != shot.shot) return false;
+            born = std::min(born, decal.seconds);
+            return true;
+        });
+    }
+    if (shot.contact && glm::dot(normal, normal) > 1e-6) {
+        add_decal({impact, normal}, origin, born);
     }
 }
 
@@ -501,14 +511,7 @@ void DrillShotEffects::add_remote(const PelletResult& shot, double seconds, std:
         const auto look = tracer_settings_.custom ? std::optional{tracer_settings_.enemy} : std::nullopt;
         const auto end = shot.first ? shot.first->point :
             shot.origin + shot.direction * (look ? 200.0 : std::min(shot.range, 100.0));
-        add_tracer({0, shot.origin, end, seconds, look});
-    }
-    if (bullet_holes_ != "off") {
-        for (const auto& contact : shot.holes) {
-            if (decals_.size() == max_decals) decals_.erase(decals_.begin());
-            decals_.push_back({contact, seconds, false, bullet_hole_tint_,
-                               bullet_hole_scale_, bullet_hole_seconds_});
-        }
+        add_tracer({next_tracer_id_++, shot.origin, end, seconds, look, shooter});
     }
 }
 
@@ -530,7 +533,7 @@ void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
 }
 
 void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3> direction,
-                                   bool human, double seconds)
+                                   bool human, double seconds, std::uint32_t actor)
 {
     if (!hit_bursts_) return;
     const ImpactRoute route = route_impact_effect(headshot_effect_, zone, human);
@@ -539,7 +542,7 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
         if (blood_impacts_.size() >= 128) {
             blood_impacts_.erase(blood_impacts_.begin());
         }
-        blood_impacts_.push_back({next_blood_impact_id_++, point, direction, zone, seconds});
+        blood_impacts_.push_back({next_blood_impact_id_++, point, direction, zone, seconds, actor});
         return;
     }
     const bool headshot = route == ImpactRoute::headshot_flipbook;
@@ -748,6 +751,25 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
+    // transparent-walls-v1 (aimval 8850798): transparent drill walls keep pawn collision but are
+    // never drawn (and get no head-wall lines). Their triangles collapse in place so the
+    // per-triangle colour and drop-block ranges keep their indices.
+    {
+        std::size_t offset = 0;
+        av::sim::SceneDoc single;
+        single.blocks.resize(1);
+        for (const auto& block : drill_.doc.blocks) {
+            if (!block.collidable) continue;
+            single.blocks[0] = block;
+            const auto count = av::sim::drill_blocks(single, false).size();
+            if (block.transparent.value_or(false)) {
+                for (std::size_t i = offset; i < offset + count && i < blocks_.size(); ++i) {
+                    blocks_[i] = {blocks_[i][0], blocks_[i][0], blocks_[i][0]};
+                }
+            }
+            offset += count;
+        }
+    }
     append_visual_mark_blocks(drill_.doc, blocks_, block_colors_);
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
@@ -997,6 +1019,10 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         previous_ = round_.player();
         previous_weapon_ = round_.weapon_state();
         previous_time_ = result().time;
+        previous_bot_poses_.clear();
+        for (const auto& bot : round_.bots()) {
+            previous_bot_poses_.emplace(bot.id, av::sim::bot_pose(bot));
+        }
         const auto kills = result().kills;
         round_.step(input);
         if (round_.has_drop_blocks()) {
@@ -1133,6 +1159,36 @@ double DrillSession::alpha() const
                       0.0, 1.0);
 }
 
+// bot-render-pose-v1: port of aimval ff76063.
+av::sim::DrillBodies::Pose interpolate_bot_pose(const av::sim::DrillBodies::Pose& previous,
+                                                const av::sim::DrillBodies::Pose& current,
+                                                double alpha, double teleport_m)
+{
+    const double t = std::clamp(alpha, 0.0, 1.0);
+    const auto delta = current.position - previous.position;
+    if (glm::dot(delta, delta) > teleport_m * teleport_m) return current;
+    auto pose = current;
+    pose.position = previous.position + delta * t;
+    pose.yaw = previous.yaw + std::remainder(current.yaw - previous.yaw, 2 * std::numbers::pi) * t;
+    pose.crouch = std::lerp(previous.crouch, current.crouch, t);
+    pose.pitch = std::lerp(previous.pitch, current.pitch, t);
+    if (current.walkTime >= previous.walkTime) {
+        pose.walkTime = std::lerp(previous.walkTime, current.walkTime, t);
+    }
+    return pose;
+}
+
+av::sim::DrillBodies::Pose DrillSession::bot_draw_pose(const av::sim::DrillBot& bot,
+                                                       double alpha) const
+{
+    const auto current = av::sim::bot_pose(bot);
+    // AIMVAL_BOT_TICK_POSE=1 draws bots at the tick pose again (A/B).
+    static const bool tick_pose = std::getenv("AIMVAL_BOT_TICK_POSE") != nullptr;
+    const auto previous = previous_bot_poses_.find(bot.id);
+    if (tick_pose || previous == previous_bot_poses_.end()) return current;
+    return interpolate_bot_pose(previous->second, current, alpha);
+}
+
 av::MapCamera DrillSession::camera(double fov) const
 {
     return camera(fov, alpha());
@@ -1186,6 +1242,9 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
     view.fire_seconds = static_cast<float>((render_tick - shots.last_tick) * tick_seconds);
     view.fire_burst_span = static_cast<float>((shots.last_tick - shots.first_tick) * tick_seconds);
     view.fire_burst_index = shots.index;
+    view.muzzle_zoomed = shots.zoomed; // muzzle-port-v1
+    view.muzzle_spread = shots.spread_degrees;
+    view.muzzle_firing_error = shots.firing_degrees;
     const double rate = current.zoomLevel > 0 ? weapon.zoomFireRate : weapon.fireRate;
     view.fire_interval_seconds = shots.interval_ticks > 0
         ? static_cast<float>(shots.interval_ticks * tick_seconds)
@@ -1211,6 +1270,16 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.fov_horizontal = viewmodel_fov_;
     const double seconds = std::lerp(previous_time_, result().time, interp);
     const auto av = round_.abilities();
+    // agent-arms-v1: port DXHU7cEs.js ao() playerArms pick. Raze/Iso/Reyna/Chamber/Neon wear their
+    // own arms; every other round wears Jett's (web default es-player-model = jett).
+    switch (av.agent) {
+    case av::sim::AgentId::neon: model.player_arms = "neon-player-arms"; break;
+    case av::sim::AgentId::chamber: model.player_arms = "chamber-player-arms"; break;
+    case av::sim::AgentId::reyna: model.player_arms = "reyna-player-arms"; break;
+    case av::sim::AgentId::iso: model.player_arms = "iso-player-arms"; break;
+    case av::sim::AgentId::raze: model.player_arms = "raze-player-arms"; break;
+    default: model.player_arms = "jett-player-arms"; break;
+    }
     // agent-kits-v1: port DXHU7cEs.js __aimReynaClip / __aimIsoClip / __aimRazeClip.
     if (av.agent == av::sim::AgentId::reyna) {
         constexpr double inSec = 0.08, outSec = 0.15;
@@ -1328,7 +1397,128 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
             model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
         }
     }
+    jett_neon_hands(model, seconds, std::hypot(vel.x, vel.z), current_player.grounded);
     return model;
+}
+
+// jett-neon-hands-v1: port of DXHU7cEs.js aV (Jett kit clip pick) + __aimNeonClip, with the
+// dash/smoke records from OkAdunfX.js k(). Clip lengths are the jett-kit / neon-kit anim lengths.
+void DrillSession::jett_neon_hands(av::ViewmodelInput& model, double seconds, double speed,
+                                   bool grounded) const
+{
+    using av::sim::tick_seconds;
+    const auto& st = round_.ability_state();
+    const double now = result().time;
+    const auto loop = [](double t, double len) { return std::fmod(std::max(0.0, t), len); };
+    if (st.agent == av::sim::AgentId::jett && st.enabled) {
+        auto& J = jett_hands_;
+        if (st.tailwindPhase == 3) {
+            const double at = static_cast<double>(st.tailwindSince) * tick_seconds;
+            if (std::abs(J.dashAt - at) > 1e-6) {
+                const double yaw = view_.yaw * radians;
+                const double n = -st.tailwindDirX * std::sin(yaw) - st.tailwindDirZ * std::cos(yaw);
+                const double e = st.tailwindDirX * std::cos(yaw) - st.tailwindDirZ * std::sin(yaw);
+                J.dashAt = at;
+                J.dashDir = std::abs(n) >= std::abs(e) ? (n >= 0 ? 'N' : 'S') : (e >= 0 ? 'E' : 'W');
+            }
+        }
+        const auto& cb = st.cloudburst;
+        if (cb.phase == 1) {
+            const double at = static_cast<double>(cb.since) * tick_seconds;
+            if (std::abs(J.smokeAt - at) > 1e-6) {
+                J.smokeAt = at;
+                J.smokeReleased = -1;
+            }
+        }
+        if (J.smokeAt >= 0 && J.smokeReleased < 0 && (!cb.bending || cb.phase == 2)) {
+            J.smokeReleased = now;
+        }
+        if (J.dashAt > now) J.dashAt = -1;
+        if (J.smokeAt > now) J.smokeAt = -1;
+
+        const auto weight = [](double a, double b, double in, double out) {
+            return (in > 0 ? std::min(1.0, a / in) : 1.0)
+                * (b > 0 ? (out > 0 ? std::max(0.0, 1.0 - b / out) : 0.0) : 1.0);
+        };
+        struct Pick { double at; const char* clip; double time; double weight; };
+        std::optional<Pick> pick;
+        const double updraftAt = st.updraftAt >= 0 ? static_cast<double>(st.updraftAt) * tick_seconds : -1;
+        if (updraftAt >= 0) {
+            constexpr double len = 0.8333333;
+            const double t = seconds - updraftAt;
+            if (t >= 0 && t < len) pick = Pick{updraftAt, "updraft", t, 1.0};
+        }
+        if (J.dashAt >= 0) {
+            const double len = J.dashDir == 'W' ? 0.8 : J.dashDir == 'E' ? 0.63333 : 0.61667;
+            static constexpr const char* names[] = {"dashN", "dashS", "dashE", "dashW"};
+            const char* name = names[J.dashDir == 'N' ? 0 : J.dashDir == 'S' ? 1 : J.dashDir == 'E' ? 2 : 3];
+            const double t = seconds - J.dashAt;
+            if (t >= 0 && t < len + 0.05) {
+                pick = Pick{J.dashAt, name, std::min(t, len), weight(t, t - len, 0, 0.05)};
+            }
+        }
+        if (J.smokeAt >= 0 && (!pick || J.smokeAt > pick->at)) {
+            constexpr double intro = 0.15, loopLen = 1.0, outro = 0.5;
+            const double h = seconds - J.smokeAt;
+            const double introEnd = J.smokeAt + intro;
+            const double release = std::max(introEnd, J.smokeReleased >= 0 ? J.smokeReleased : 1e300);
+            const double end = release + outro;
+            if (h >= 0 && seconds < end) {
+                pick = seconds < introEnd ? Pick{J.smokeAt, "smokeIntro", h, 1.0}
+                    : seconds < release ? Pick{J.smokeAt, "smokeLoop", loop(seconds - introEnd, loopLen), 1.0}
+                    : Pick{J.smokeAt, "smokeOutro", seconds - release, 1.0};
+            }
+        }
+        if (pick) {
+            // A shot or weapon draw after the cast ends the hand clip once it is "ready".
+            const double ready = pick->at == updraftAt ? 0.6 : pick->at == J.dashAt ? 0.45 : 0.4;
+            double action = equip_start_;
+            if (model.fire_seconds >= 0) action = std::max(action, seconds - model.fire_seconds);
+            if (!(action > pick->at && seconds - pick->at >= ready)) {
+                model.ability_kit = "jett-kit";
+                model.ability_clip = pick->clip;
+                model.ability_clip_time = static_cast<float>(pick->time);
+                model.ability_clip_weight = static_cast<float>(std::clamp(pick->weight, 0.0, 1.0));
+            }
+        }
+    } else if (st.agent == av::sim::AgentId::neon && st.enabled) {
+        // __aimNeonClip. Not ported: sprintAdd (additive layer) and the 0.1 s clip crossfade.
+        constexpr double equipLen = 1.05026, idleLen = 1.98347, walkLen = 0.85031, jumpLen = 2.48344,
+                         landLen = 0.81699, crouchLen = 0.51717, unequip = 0.2;
+        const double equipAt = static_cast<double>(st.highGearAt) * tick_seconds;
+        const double jumpAt = st.jumpAt >= 0 ? static_cast<double>(st.jumpAt) * tick_seconds : -1;
+        const double landAt = st.landAt >= 0 ? static_cast<double>(st.landAt) * tick_seconds : -1;
+        const double crouchAt = st.crouchAt >= 0 ? static_cast<double>(st.crouchAt) * tick_seconds : -1;
+        const auto pose = [&](const char*& clip, double& time) {
+            const double t = seconds - equipAt;
+            if (t < equipLen) { clip = "equip"; time = t; return; }
+            if (!grounded && jumpAt >= 0) { clip = "jump"; time = std::min(jumpLen, std::max(0.0, seconds - jumpAt)); return; }
+            if (landAt >= 0 && seconds - landAt < landLen && !(jumpAt > landAt)) {
+                clip = "land"; time = std::max(0.0, seconds - landAt); return;
+            }
+            if (st.crouchHeld && crouchAt >= 0) {
+                clip = "crouchIn"; time = std::min(crouchLen, std::max(0.0, seconds - crouchAt)); return;
+            }
+            const bool moving = speed > 1;
+            clip = moving ? "walk" : "idle";
+            time = loop(t - equipLen, moving ? walkLen : idleLen);
+        };
+        const char* clip = nullptr;
+        double time = 0, w = 0;
+        if (st.highGear) {
+            if (seconds >= equipAt) { pose(clip, time); w = 1; }
+        } else {
+            const double awayAt = static_cast<double>(st.highGearAwayAt) * tick_seconds;
+            const double t = seconds - awayAt;
+            if (awayAt >= equipAt && t >= 0 && t < unequip) { pose(clip, time); w = 1 - t / unequip; }
+        }
+        if (clip) {
+            model.ability_kit = "neon-kit";
+            model.ability_clip = clip;
+            model.ability_clip_time = static_cast<float>(time);
+            model.ability_clip_weight = static_cast<float>(w);
+        }
+    }
 }
 
 double DrillSession::equip_seconds() const

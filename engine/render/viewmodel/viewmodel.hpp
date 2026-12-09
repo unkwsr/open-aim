@@ -72,6 +72,15 @@ struct ViewmodelInput {
     std::string ability_clip;
     float ability_clip_time{0.f};
     float ability_clip_weight{0.f};
+    // agent-arms-v1: 1P arms of the round's agent ("jett-player-arms", "reyna-player-arms", ...).
+    // Empty = the weapon pack's own arms.
+    std::string player_arms;
+    // muzzle-port-v1 (aimval 43c1487): openVaim muzzle particles.
+    float muzzle_spread{};
+    float muzzle_firing_error{};
+    std::optional<bool> muzzle_zoomed;
+    MapCamera world_camera{};
+    bool fixed_fire_pose{false};
 };
 
 class Viewmodel {

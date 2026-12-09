@@ -528,6 +528,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             const auto pack = viewmodel_pack(root, options.viewmodel);
             av::Viewmodel viewmodel(output.device.Get(), pack, root, pack.stem().string());
             if (!scope) {
+                weapon_view.world_camera = pose.camera; // muzzle-port-v1
                 weapon_view.valorant_lighting = options.map_video.valorant_lighting;
                 if (options.map_video.valorant_lighting) {
                     weapon_view.map_lighting = map.viewmodel_lighting(pose.camera, pose.environment, video);

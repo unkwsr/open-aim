@@ -2,6 +2,7 @@
 #include "impact_emitters.hpp"
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -328,8 +329,42 @@ double ImpactEmitters::rnd()
     return dist_(rng_);
 }
 
-bool ImpactEmitters::spawn(Vec3 point, double tick, std::optional<Vec3> dir, Vec3 camera)
+BloodAnchorPose blood_anchor_pose(std::uint32_t actor, double yaw,
+                                  std::span<const av::sim::HitShape> shapes)
 {
+    BloodAnchorPose pose;
+    pose.actor = actor;
+    pose.yaw = yaw;
+    std::array<int, 3> count{};
+    for (const auto& shape : shapes) {
+        const auto zone = static_cast<std::size_t>(shape.zone);
+        if (zone < pose.zone.size()) {
+            pose.zone[zone] += shape.center;
+            ++count[zone];
+        }
+    }
+    for (std::size_t i = 0; i < pose.zone.size(); ++i) {
+        if (count[i]) pose.zone[i] /= count[i];
+    }
+    return pose;
+}
+
+void ImpactEmitters::follow(std::uint64_t anchor, Vec3 from, Vec3 to, double yaw_change)
+{
+    if (!anchor) return;
+    const auto turn = glm::angleAxis(yaw_change, Vec3{0, 1, 0});
+    for (auto& p : live_) {
+        if (p.anchor != anchor) continue;
+        p.pos = to + turn * (p.pos - from);
+        p.vel = turn * p.vel;
+        p.acc = turn * p.acc;
+    }
+}
+
+bool ImpactEmitters::spawn(Vec3 point, double tick, std::optional<Vec3> dir, Vec3 camera,
+                           std::uint64_t anchor)
+{
+    spawn_anchor_ = anchor;
     if (emitters_.empty()) {
         return false;
     }
@@ -427,6 +462,7 @@ bool ImpactEmitters::spawn(Vec3 point, double tick, std::optional<Vec3> dir, Vec
 
             p.mode = e.mode;
             p.tint = e.tint;
+            p.anchor = spawn_anchor_;
             live_.push_back(std::move(p));
         }
     }

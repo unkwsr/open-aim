@@ -375,6 +375,9 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
             } else {
                 shots = {state.tick, state.tick, 0, 0};
             }
+            shots.zoomed = ads; // muzzle-port-v1
+            shots.spread_degrees = static_cast<float>(result->spreadDegrees);
+            shots.firing_degrees = static_cast<float>(result->firingDegrees);
             if (finiteAmmo) {
                 state.magazine -= (model.knifeBurst || model.classicBurst) && input.alternate
                     ? static_cast<int>(result->pelletCount) : 1;

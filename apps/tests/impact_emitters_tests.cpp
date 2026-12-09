@@ -1,6 +1,7 @@
 // Upstream app/site/next/js/OkAdunfX.js valHeadshotRenderer, openVaim 1.5.0.
 #include "../client/impact_emitters.hpp"
 
+#include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 
 #include <doctest/doctest.h>
@@ -263,4 +264,72 @@ TEST_CASE("ImpactEmitters produces finite floats for all three upstream blood fi
             }
         }
     }
+}
+
+TEST_CASE("Blood anchored to an actor follows it, an unanchored impact stays")
+{
+    const auto layers = av::FileLayers::from_content(AV_TEST_SOURCE_ROOT);
+    const auto file = layers.resolve("aim-impact/val-bodyshot-blood/emitters.json");
+    if (!file) {
+        MESSAGE("Needs the openVaim aim-impact emitters (AIMVAL_UPSTREAM)");
+        return;
+    }
+    const auto data = av::read_json(*file);
+    const auto camera = default_camera();
+    constexpr double tick_step = 128.0 / 60.0;
+
+    // Mean position of the live particles as drawn.
+    const auto centre = [](const ImpactEmitters& emitters) {
+        Vec3 sum{};
+        for (const auto& v : emitters.vertices()) sum += Vec3(v.c[0], v.c[1], v.c[2]);
+        return sum / double(std::max<std::size_t>(1, emitters.vertices().size()));
+    };
+
+    const Vec3 hit{0.0, 1.2, 0.0};
+    ImpactEmitters fixed(data, 7), attached(data, 7);
+    const auto key = aimval::blood_anchor_key(3, av::sim::HitZone::body);
+    REQUIRE(key != 0);
+    REQUIRE(fixed.spawn(hit, 0, Vec3{0, 0, -1}, {0.0, 1.6, 5.0}));
+    REQUIRE(attached.spawn(hit, 0, Vec3{0, 0, -1}, {0.0, 1.6, 5.0}, key));
+
+    // The actor strafes 3 m along +X over 6 frames, with the body origin tracking it.
+    Vec3 origin{0.0, 1.2, 0.0};
+    double tick = 0;
+    for (int frame = 0; frame < 6; ++frame) {
+        tick += tick_step;
+        const Vec3 next{origin.x + 0.5, origin.y, origin.z};
+        attached.follow(key, origin, next, 0.0);
+        origin = next;
+        fixed.update(tick, camera);
+        attached.update(tick, camera);
+    }
+    REQUIRE_FALSE(fixed.vertices().empty());
+    REQUIRE(fixed.vertices().size() == attached.vertices().size());
+    const auto moved = centre(attached) - centre(fixed);
+    INFO("offset between followed and fixed blood ", moved.x, " ", moved.y, " ", moved.z);
+    CHECK(origin.x == doctest::Approx(3.0));
+    CHECK(moved.x == doctest::Approx(3.0).epsilon(0.001));
+    CHECK(moved.y == doctest::Approx(0.0).epsilon(0.001));
+    CHECK(moved.z == doctest::Approx(0.0).epsilon(0.001));
+}
+
+TEST_CASE("Blood anchor pose averages each zone and keys per actor and zone")
+{
+    using av::sim::HitShape;
+    using av::sim::HitShapeKind;
+    using av::sim::HitZone;
+    const std::array shapes{
+        HitShape{HitShapeKind::sphere, HitZone::head, {0, 2, 0}},
+        HitShape{HitShapeKind::sphere, HitZone::head, {0, 1.8, 0}},
+        HitShape{HitShapeKind::sphere, HitZone::body, {0, 1.2, 0}},
+        HitShape{HitShapeKind::sphere, HitZone::legs, {0, 0.4, 0}},
+    };
+    const auto pose = aimval::blood_anchor_pose(5, 1.5, shapes);
+    CHECK(pose.actor == 5);
+    CHECK(pose.zone[0].y == doctest::Approx(1.9));
+    CHECK(pose.zone[1].y == doctest::Approx(1.2));
+    CHECK(pose.zone[2].y == doctest::Approx(0.4));
+    CHECK(aimval::blood_anchor_key(0, HitZone::head) == 0);
+    CHECK(aimval::blood_anchor_key(5, HitZone::head) != aimval::blood_anchor_key(5, HitZone::body));
+    CHECK(aimval::blood_anchor_key(5, HitZone::head) != aimval::blood_anchor_key(6, HitZone::head));
 }

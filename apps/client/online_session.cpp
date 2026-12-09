@@ -971,7 +971,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             const auto resolved = av::sim::resolve_weapon_shot(connection_.terrain->projectiles,
                 weapons_, loadout_.weapon(), *predicted_shot_, {});
             shot_effects_.add(resolved.pellets, state.view, seconds(), true, {},
-                              loadout_.weapon().id, tracer_skins_[active_slot()]);
+                              loadout_.weapon().id, tracer_skins_[active_slot()], predicted_shot_id_);
             predicted_ids_[predicted_shot_id_ % predicted_ids_.size()] = predicted_shot_id_;
         }
         if (gun_.reloadEndTick || (predicted_shot_ && loadout_.weapon().unscopeAfterShot))
@@ -1170,7 +1170,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
                     ? std::optional<av::sim::Vec3>(glm::normalize(delta))
                     : std::nullopt;
                 confirmed_hit_until_ = seconds() + .16;
-                shot_effects_.confirm_hit(point, zone, dir, true, seconds());
+                shot_effects_.confirm_hit(point, zone, dir, true, seconds(), remote_agent_id);
                 if (audio && (hit_audio_shot_ != hit->shot || (head && !hit_audio_head_))) {
                     audio->confirm_hit(weapon(), head);
                     hit_audio_shot_ = hit->shot;

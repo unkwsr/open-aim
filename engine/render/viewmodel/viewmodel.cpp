@@ -2,6 +2,7 @@
 #include "agents/kayo_tints.hpp"
 #include "av/render/scene_target.hpp"
 #include "fpgraph.hpp"
+#include "muzzle.hpp"
 #include "procedural.hpp"
 #include "rig.hpp"
 #include "vfx/system.hpp"
@@ -28,6 +29,7 @@
 #include <iomanip>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <unordered_map>
 
@@ -746,6 +748,11 @@ struct Viewmodel::Impl {
         std::unordered_map<std::string, Clip> clips;
         ViewTextures textures;
         std::vector<int> bone_map;
+        // raze-hands-v1: Raze's kit mesh is only the Showstopper launcher (no arm vertices).
+        // The web keeps the player arms visible and copies the kit pose onto them by bone name
+        // (DXHU7cEs.js __aimButterflyJettMap), drawing the launcher on top during clips.
+        bool launcher_only{};
+        std::vector<int> arms_from_kit;
     };
 
     struct EvaluatedPose {
@@ -798,6 +805,7 @@ struct Viewmodel::Impl {
          const std::filesystem::path& root, std::string_view id);
     void prepare(const ViewmodelInput& input);
     void load_kayo_arms();
+    void load_player_arms(const std::string& name);
     std::shared_ptr<const AgentKit> load_agent_kit(std::string_view kit_name);
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
@@ -854,6 +862,9 @@ struct Viewmodel::Impl {
     std::vector<Mesh> meshes;
     ViewTextures textures;
     std::unique_ptr<vfx::System> effects;
+    // muzzle-port-v1: openVaim stock muzzle particles (aimval 43c1487 + 58e0800).
+    std::unique_ptr<MuzzleFlash> muzzle;
+    ComPtr<ID3D11DepthStencilState> muzzle_mask, muzzle_mask_alpha;
     std::optional<av::agents::KayoTintTable> tints;
     std::array<std::filesystem::path, 4> kayo_pack_candidates;
     bool kayo_load_attempted{};
@@ -862,7 +873,88 @@ struct Viewmodel::Impl {
     std::filesystem::path asset_root;
     std::unordered_map<std::string, std::shared_ptr<const AgentKit>> agent_kits;
     std::unordered_set<std::string> agent_kit_attempted;
+    // agent-arms-v1: agent arms share the weapon arm rig (web __aimUsePlayerArms), only the mesh changes.
+    struct PlayerArms {
+        ComPtr<ID3D11Device> device;
+        Mesh mesh;
+        ViewTextures textures;
+    };
+    bool agent_arms_allowed{true};
+    std::string player_arms_name;
+    std::shared_ptr<const PlayerArms> player_arms;
+    std::unordered_map<std::string, std::shared_ptr<const PlayerArms>> player_arms_loaded;
+    std::unordered_set<std::string> player_arms_failed;
+    [[nodiscard]] const Mesh& arms_mesh(const Mesh& m) const
+    {
+        return m.arms && player_arms ? player_arms->mesh : m;
+    }
 };
+
+// agent-arms-v1: port of DXHU7cEs.js __aimLoadPlayerArms + __aimUsePlayerArms. The agent's
+// <agent>-player-arms.json/.bin/.png come straight from the web game's aim-viewmodel folder.
+void Viewmodel::Impl::load_player_arms(const std::string& name)
+{
+    player_arms_name = name;
+    player_arms.reset();
+    if (name.empty() || !agent_arms_allowed || player_arms_failed.contains(name)) {
+        return;
+    }
+    if (const auto it = player_arms_loaded.find(name); it != player_arms_loaded.end()) {
+        player_arms = it->second;
+        return;
+    }
+    std::vector<std::filesystem::path> dirs{
+        asset_root / "aim-viewmodel",
+        pack_root(asset_root) / "aim-viewmodel",
+        asset_root.parent_path() / "aim-viewmodel",
+        asset_root.parent_path() / "original" / "app" / "site" / "aim-viewmodel",
+    };
+    if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+        dirs.insert(dirs.begin(), std::filesystem::path(upstream) / "app" / "site" / "aim-viewmodel");
+    }
+    std::error_code ec;
+    for (const auto& dir : dirs) {
+        const auto json_path = dir / (name + ".json");
+        const auto bin_path = dir / (name + ".bin");
+        if (!std::filesystem::is_regular_file(json_path, ec)
+            || !std::filesystem::is_regular_file(bin_path, ec)) {
+            continue;
+        }
+        try {
+            auto manifest = parse(assets::PackedBlob{name + ".json", assets::read_asset_bytes(json_path)});
+            const auto bin_bytes = assets::read_asset_bytes(bin_path);
+            const auto& spec = manifest.at("arms");
+            const auto source = read_rig(spec.at("skeleton"));
+            // Web throws when the rigs differ; here we keep the weapon's own arms instead.
+            if (source.names != arms.names || source.parents != arms.parents) {
+                throw std::runtime_error("agent arm rig does not match the weapon arm rig");
+            }
+            manifest["offsets"] = json::object({{"arms.mesh", json::array({0, bin_bytes.size()})}});
+            assets::Pack mem_pack;
+            if (spec.contains("texture") && spec.at("texture").is_string()) {
+                const auto tex_name = spec.at("texture").get<std::string>();
+                const auto tex_path = dir / tex_name;
+                if (std::filesystem::is_regular_file(tex_path, ec)) {
+                    mem_pack.images.push_back({"aim-viewmodel/" + tex_name,
+                        assets::decode_image(assets::read_asset_bytes(tex_path), tex_name,
+                                             assets::ImageUsage::color)});
+                }
+            }
+            auto loaded = std::make_shared<PlayerArms>();
+            loaded->device = device;
+            const auto mats = materials_from(device.Get(), loaded->textures, mem_pack, spec,
+                                             json::array({json::object()}), true);
+            loaded->mesh = mesh(device.Get(), manifest, bin_bytes, "arms", arms, true, mats);
+            player_arms_loaded.emplace(name, loaded);
+            player_arms = std::move(loaded);
+            return;
+        } catch (const std::exception& exception) {
+            av::log(LogLevel::warning, "agent arms " + name + " unavailable: " + exception.what());
+            break;
+        }
+    }
+    player_arms_failed.insert(name);
+}
 
 std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit(std::string_view kit_name)
 {
@@ -874,12 +966,16 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
         return nullptr;
     }
     agent_kit_attempted.insert(key);
-    const std::array<std::filesystem::path, 4> dirs{
+    std::vector<std::filesystem::path> dirs{
         asset_root / "aim-viewmodel",
         pack_root(asset_root) / "aim-viewmodel",
         asset_root.parent_path() / "aim-viewmodel",
         asset_root.parent_path() / "original" / "app" / "site" / "aim-viewmodel",
     };
+    // jett-neon-hands-v1: kits live in the web game's folder (AIMVAL_UPSTREAM), like agent arms.
+    if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+        dirs.insert(dirs.begin(), std::filesystem::path(upstream) / "app" / "site" / "aim-viewmodel");
+    }
     std::error_code ec;
     for (const auto& dir : dirs) {
         const auto json_path = dir / (key + ".json");
@@ -906,7 +1002,12 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
             assets::Pack mem_pack;
             if (spec.contains("texture") && spec.at("texture").is_string()) {
                 const auto tex_name = spec.at("texture").get<std::string>();
-                const auto tex_path = dir / tex_name;
+                auto tex_path = dir / tex_name;
+                // jett-neon-hands-v1: jett-kit.json names jett.arms.png, which the web game does
+                // not ship; its Jett arms texture is the one jett-player-arms.json uses.
+                if (!std::filesystem::is_regular_file(tex_path, ec) && tex_name == "jett.arms.png") {
+                    tex_path = dir / "blackmarket-butterfly-jett-arms.png";
+                }
                 if (std::filesystem::is_regular_file(tex_path, ec)) {
                     const auto img_bytes = assets::read_asset_bytes(tex_path);
                     mem_pack.images.push_back({
@@ -931,6 +1032,10 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
                 }
             }
             loaded->bone_map = map_arm_bones(loaded->rig, arms);
+            loaded->launcher_only = manifest.value("kind", std::string{}) == "raze";
+            if (loaded->launcher_only) {
+                loaded->arms_from_kit = map_arm_bones(arms, loaded->rig);
+            }
             cached = loaded;
             agent_kits.emplace(key, loaded);
             return loaded;
@@ -988,6 +1093,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                       const std::filesystem::path& root, std::string_view id)
     : device(gpu), asset_root(root)
 {
+    // agent-arms-v1: web keeps Damascus Karambit's own arms for every agent.
+    agent_arms_allowed = id != "damascus-karambit";
     if (av::agents::find_kayo_tints_file(root)) {
         tints = av::agents::load_kayo_tints(root);
     }
@@ -1248,16 +1355,69 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
 
     // Skin effects (docs/SKINS_VFX.md): skins listed in data/skins/registry.json bring a descriptor
     // and the meshes the importer packed next to the viewmodel.
+    // muzzle-port-v1: the stock muzzle system is keyed by base weapon (skins use their family's weapon).
+    std::string weapon_key(id);
+    if (weapon_key == "viewmodel" || weapon_key == "default-vandal") {
+        weapon_key = "vandal";
+    } else if (weapon_key.starts_with("default-")) {
+        weapon_key.erase(0, 8);
+    }
     const auto registry_path = root / "data/skins/registry.json";
     if (std::filesystem::is_regular_file(registry_path)) {
-        if (const auto entry = vfx::find_skin(read_json(registry_path), id);
-            entry && !entry->vfx.empty() && std::filesystem::is_regular_file(root / entry->vfx)) {
-            effects = std::make_unique<vfx::System>(gpu,
-                vfx::parse_descriptor(read_json(root / entry->vfx), entry->chroma),
-                parse(blob(pack, stem + ".vfx.json")), blob(pack, stem + ".vfx.bin").bytes,
-                [&](const std::string& name, bool color) {
-                    return texture(name, color, {255, 255, 255, 255}).legacy.Get();
+        const auto registry = read_json(registry_path);
+        if (const auto entry = vfx::find_skin(registry, id)) {
+            if (registry.contains("skins") && registry.at("skins").is_array()) {
+                for (const auto& skin : registry.at("skins")) {
+                    if (skin.value("family", std::string{}) == entry->family &&
+                        skin.contains("weapon") && skin.at("weapon").is_string()) {
+                        weapon_key = skin.at("weapon").get<std::string>();
+                        break;
+                    }
+                }
+            }
+            if (!entry->vfx.empty() && std::filesystem::is_regular_file(root / entry->vfx)) {
+                auto descriptor = vfx::parse_descriptor(read_json(root / entry->vfx), entry->chroma);
+                // muzzle-port-v1: the stock muzzle system draws the shot flash; skin fire-only
+                // muzzle effects would double it.
+                const auto at_muzzle = [](const vfx::Effect& effect) {
+                    return effect.bone == "Muzzle" || effect.bone == "MuzzlePoint";
+                };
+                std::erase_if(descriptor.effects, [&](const vfx::Effect& effect) {
+                    return at_muzzle(effect) && effect.on_fire &&
+                        !(effect.on_idle || effect.on_ads || effect.on_equip ||
+                          effect.on_reload || effect.on_inspect);
                 });
+                for (auto& effect : descriptor.effects | std::views::filter(at_muzzle)) {
+                    effect.on_fire = false;
+                }
+                effects = std::make_unique<vfx::System>(gpu, std::move(descriptor),
+                    parse(blob(pack, stem + ".vfx.json")), blob(pack, stem + ".vfx.bin").bytes,
+                    [&](const std::string& name, bool color) {
+                        return texture(name, color, {255, 255, 255, 255}).legacy.Get();
+                    });
+            }
+        }
+    }
+    if (muzzle_bone_ >= 0) {
+        try {
+            const auto layers = FileLayers::upward(root);
+            muzzle = MuzzleFlash::load(gpu, root, weapon_key,
+                [&](const std::string& name, bool color) -> ID3D11ShaderResourceView* {
+                    const auto key = "upstream:" + name + (color ? ":color" : ":linear");
+                    if (const auto it = textures.find(key); it != textures.end()) {
+                        return it->second.legacy.Get();
+                    }
+                    const auto file = layers.resolve(std::filesystem::path("aim-viewmodel") / name);
+                    if (!file) return nullptr;
+                    const auto bytes = assets::read_asset_bytes(*file);
+                    const auto decoded = assets::decode_image(bytes, name,
+                        color ? assets::ImageUsage::color : assets::ImageUsage::linear);
+                    return textures.emplace(key, upload(gpu, decoded, color, false))
+                        .first->second.legacy.Get();
+                });
+        } catch (const std::exception& exception) {
+            muzzle.reset();
+            av::log(LogLevel::warning, std::string("Muzzle flash unavailable: ") + exception.what());
         }
     }
 
@@ -1317,6 +1477,19 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     alpha_depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     alpha_depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
     require(gpu->CreateDepthStencilState(&alpha_depth, &blend_depth), "Create viewmodel glass depth");
+    if (muzzle) {
+        // muzzle-port-v1: the held model writes stencil 1 so the flash can be masked against it.
+        auto mask = alpha_depth;
+        mask.StencilEnable = true;
+        mask.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
+        mask.StencilWriteMask = D3D11_DEFAULT_STENCIL_WRITE_MASK;
+        mask.FrontFace = mask.BackFace = {D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP,
+                                         D3D11_STENCIL_OP_REPLACE, D3D11_COMPARISON_ALWAYS};
+        require(gpu->CreateDepthStencilState(&mask, &muzzle_mask_alpha), "Create muzzle glass mask");
+        mask.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+        mask.DepthFunc = D3D11_COMPARISON_LESS;
+        require(gpu->CreateDepthStencilState(&mask, &muzzle_mask), "Create muzzle viewmodel mask");
+    }
 }
 
 void Viewmodel::Impl::resize(unsigned w, unsigned h, unsigned aa)
@@ -1592,8 +1765,22 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                 }
                 pose.kit_aw = kit->rig.world(kp);
                 pose.active_kit = kit;
+                if (kit->launcher_only) {
+                    // raze-hands-v1: player arms take the kit pose bone-for-bone.
+                    const auto n = std::min(a.size(), kit->arms_from_kit.size());
+                    for (std::size_t i = 0; i < n; ++i) {
+                        const int src = kit->arms_from_kit[i];
+                        if (src >= 0 && static_cast<std::size_t>(src) < kp.size()) {
+                            a[i] = kp[static_cast<std::size_t>(src)];
+                        }
+                    }
+                    pose.aw = arms.world(a);
+                }
             }
         }
+    }
+    if (input.player_arms != player_arms_name) {
+        load_player_arms(input.player_arms);
     }
     if (input.kayo_arms_enabled && input.team_tint >= 0) {
         if (!kayo_load_attempted) {
@@ -1663,6 +1850,11 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     const auto& mount = pose.mount;
     const auto& gun_mount = pose.gun_mount;
     const float ads = pose.ads;
+    // muzzle-port-v1: with a muzzle system the held model also marks stencil 1.
+    const auto model_depth = [&](bool transparent) -> ID3D11DepthStencilState* {
+        return muzzle ? (transparent ? muzzle_mask_alpha.Get() : muzzle_mask.Get())
+                      : (transparent ? blend_depth.Get() : nullptr);
+    };
     constexpr float reference_aspect = 16.f / 9;
     const auto aspect = static_cast<float>(w) / static_cast<float>(h);
     const auto fov = glm::radians(std::clamp(input.fov_horizontal, 10.f, 170.f));
@@ -1695,7 +1887,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     context->OMSetRenderTargets(1, &target, depth.Get());
     context->OMSetDepthStencilState(nullptr, 0);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
-    context->ClearDepthStencilView(depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+    context->ClearDepthStencilView(depth.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
     const D3D11_VIEWPORT viewport{0, 0, static_cast<float>(w), static_cast<float>(h), 0, 1};
     context->RSSetViewports(1, &viewport);
     context->RSSetState(raster.Get());
@@ -1739,7 +1931,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         for (const auto& group : active_mesh.groups) {
             const auto transparent = group.material.transparent;
             context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
-            context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
+            context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
             cb.emissive = group.material.emissive;
@@ -1756,12 +1948,18 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->PSSetShaderResources(0, 6, bound_textures.data());
             context->DrawIndexed(group.count, group.first, 0);
         }
-        return;
+        if (!active_kit->launcher_only) {
+            return;
+        }
     }
+    const bool arms_only = active_kit && !kit_aw.empty() && active_kit->launcher_only;
     for (const auto& m : meshes) {
+        if (arms_only && !m.arms) {
+            continue;  // raze-hands-v1: hideGun during Raze clips.
+        }
         const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
             input.team_tint >= 0 && !kaw.empty();
-        const auto& active_mesh = use_kayo ? kayo_arms->mesh : m;
+        const auto& active_mesh = use_kayo ? kayo_arms->mesh : arms_mesh(m);
         const auto& rig = use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
         const auto& world = use_kayo ? kaw : (m.arms ? aw : gw);
         const auto& origin = m.arms ? mount : gun_mount;
@@ -1775,7 +1973,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         for (const auto& group : active_mesh.groups) {
             const auto transparent = group.material.transparent;
             context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
-            context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
+            context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
             cb.emissive = group.material.emissive;
@@ -1838,7 +2036,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         for (const auto& group : active_mesh.groups) {
             const auto transparent = group.material.transparent;
             context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
-            context->OMSetDepthStencilState(transparent ? blend_depth.Get() : nullptr, 0);
+            context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
             cb.emissive = group.material.emissive;
@@ -1855,12 +2053,17 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->PSSetShaderResources(0, 6, bound_textures.data());
             context->DrawIndexed(group.count, group.first, 0);
         }
-        return;
+        if (!active_kit->launcher_only) {
+            return;
+        }
     }
     for (const auto& m : meshes) {
+            if (arms_only && !m.arms) {
+                continue;
+            }
             const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
                 input.team_tint >= 0 && !kaw.empty();
-            const auto& active_mesh = use_kayo ? kayo_arms->mesh : m;
+            const auto& active_mesh = use_kayo ? kayo_arms->mesh : arms_mesh(m);
             const auto has_emit = std::ranges::any_of(active_mesh.groups, [](const Group& g) {
                 return !g.material.transparent &&
                     (g.material.emissive.x > 0 || g.material.emissive.y > 0 ||
@@ -1922,7 +2125,13 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                                      effects->placements(effect_frame));
             }
         }
-        effects->draw(context, effect_frame);
+        if (!arms_only) {
+            effects->draw(context, effect_frame);
+        }
+    }
+    if (muzzle && muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < gw.size()) {
+        muzzle->draw(context, target, depth.Get(), w, h, input,
+                     gun_mount * gw[static_cast<std::size_t>(muzzle_bone_)], muzzle_local_offset_);
     }
     ID3D11ShaderResourceView* null_shadow = nullptr;
     context->PSSetShaderResources(6, 1, &null_shadow);

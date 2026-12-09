@@ -5,6 +5,9 @@
 #include "death_camera.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
+#include "ability_world_fx.hpp"
+#include "agent_world_fx.hpp" // agent-world-fx-v1
+#include "agent_smoke.hpp"
 #include "host_link.hpp"
 #include "host_settings.hpp"
 #include "ingame_hud.hpp"
@@ -120,6 +123,7 @@ struct Frame {
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::vector<DrillHitBurst> bursts;
     std::vector<DrillBloodImpact> blood_impacts;
+    std::vector<BloodAnchorPose> blood_anchors;
     std::uint64_t effects_epoch{};
     std::vector<DrillKillEvent> kills;
     std::string kill_skin;
@@ -132,6 +136,7 @@ struct Frame {
     std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines;
     double player_floor{};
     double drill_seconds{};
+    double agent_seconds{-1}; // bot-render-pose-v1
     unsigned visible_bots{};
     bool script_target{};
     std::string room_status;
@@ -554,6 +559,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const bool playback = options.capture && !options.smoke && !options.play_test &&
                           !options.menu_capture && !options.menu_flow && !options.latency_report;
     std::optional<DrillDraw> drill_draw;
+    std::optional<AbilityWorldFx> ability_world_fx; // ability-world-fx-v1
+    std::optional<AgentWorldFx> agent_world_fx; // agent-world-fx-v1
+    std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
     wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
     std::optional<KillBanner> kill_banner;
     const CollectionCatalog catalog = CollectionCatalog::load(av::executable_folder() / "data");
@@ -658,6 +666,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (drill_draw) {
             agent_shadows = &drill_draw->prepare_agent_shadows(renderer.context(),
                 options.agent_shadows.value_or(agent_shadow_mode), frame.agents, frame.map_camera);
+            drill_draw->set_blood_anchors(frame.blood_anchors);
         }
         std::optional<std::array<float, 3>> muzzle_view;
         if (frame.viewmodel && frame.hud.scope == 0) {
@@ -686,9 +695,50 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.player_floor, draw_settings.target_pulse,
                              parse_hex_rgb(draw_settings.ball_color), // settings-forward-v1
                              drill ? drill->block_colors()
-                                   : std::span<const std::optional<av::sim::Vec3>>{});
+                                   : std::span<const std::optional<av::sim::Vec3>>{},
+                             frame.agent_seconds);
             wall_spray_renderer.draw(renderer.device(), renderer.context(), target, depth, w, h,
                                      frame.map_camera, 0);
+            // ability-world-fx-v1: Jett Cloudburst ball/trail/smoke in the world.
+            if (drill) {
+                if (ability_world_fx) {
+                    ability_world_fx->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+                                           frame.drill_seconds,
+                                           static_cast<std::int64_t>(drill->round().tick()),
+                                           drill->round().ability_state(),
+                                           drill->round().cloudburst_rules());
+                }
+                // agent-world-fx-v1: Iso shield orb/bar and bot shield, Raze satchel/blast/rocket.
+                if (agent_world_fx) {
+                    agent_world_fx->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+                                         frame.drill_seconds,
+                                         static_cast<std::int64_t>(drill->round().tick()),
+                                         drill->round().ability_state(), drill->round().bots());
+                }
+                // agent-smoke-v1: the real VALORANT Cloudburst cloud on top of the shell
+                // (OkAdunfX.js createPlayerSmokeNodes: id player-jett-<born>, y - .65, team enemy).
+                if (agent_smoke) {
+                    std::vector<SmokeNode> smoke_nodes;
+                    const auto& abilities = drill->round().ability_state();
+                    if (abilities.agent == av::sim::AgentId::jett && abilities.enabled) {
+                        for (const auto& zone : abilities.cloudburst.zones) {
+                            if (zone.bornTick < 0) continue;
+                            SmokeNode node;
+                            node.id = "player-jett-" + std::to_string(zone.bornTick);
+                            node.agent = "jett";
+                            node.team = "enemy";
+                            node.at = double(zone.bornTick) * av::sim::tick_seconds;
+                            node.position = {float(zone.position.x), float(zone.position.y - .65),
+                                             float(zone.position.z)};
+                            smoke_nodes.push_back(std::move(node));
+                        }
+                    }
+                    // Same clock as the zones' bornTick.
+                    agent_smoke->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+                                      double(drill->round().tick()) * av::sim::tick_seconds,
+                                      smoke_nodes);
+                }
+            }
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), renderer.width(),
@@ -707,6 +757,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (frame.viewmodel && frame.hud.scope == 0) {
             auto weapon = frame.weapon;
+            weapon.world_camera = frame.map_camera; // muzzle-port-v1
             weapon.anisotropy = video.anisotropy;
             weapon.valorant_lighting = video.valorant_lighting;
             if (map && video.valorant_lighting) {
@@ -1754,6 +1805,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 loaded_map = connection.map;
                             }
                             if (!drill_draw) drill_draw.emplace(renderer.device(), root);
+                            if (!ability_world_fx) {
+                                try {
+                                    ability_world_fx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("ability world fx off: ") + e.what());
+                                }
+                            }
+                            if (!agent_world_fx) { // agent-world-fx-v1
+                                try {
+                                    agent_world_fx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("agent world fx off: ") + e.what());
+                                }
+                            }
+                            if (!agent_smoke) {
+                                try {
+                                    agent_smoke.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("agent smoke off: ") + e.what());
+                                }
+                            }
                             drill_draw->reset(connection.map);
                             if (!kill_banner) kill_banner.emplace(renderer.device(), root);
                             if (!online_bodies) {
@@ -1977,6 +2052,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             buy_original_armor = std::string(drill->armor_kind());
                             if (!drill_draw) {
                                 drill_draw.emplace(renderer.device(), root);
+                            if (!ability_world_fx) {
+                                try {
+                                    ability_world_fx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("ability world fx off: ") + e.what());
+                                }
+                            }
+                            if (!agent_world_fx) { // agent-world-fx-v1
+                                try {
+                                    agent_world_fx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("agent world fx off: ") + e.what());
+                                }
+                            }
+                            if (!agent_smoke) {
+                                try {
+                                    agent_smoke.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("agent smoke off: ") + e.what());
+                                }
+                            }
                             }
                             drill_draw->reset(chosen.map);
                             if (map_future.valid()) {
@@ -2398,6 +2497,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
 
             frame.script_target = drill->script_seeing_target();
             frame.drill_seconds = drill->result().time;
+            // bot-render-pose-v1: AIMVAL_BOT_TICK_POSE=1 restores the tick clock (A/B).
+            static const bool bot_tick_time = std::getenv("AIMVAL_BOT_TICK_POSE") != nullptr;
+            frame.agent_seconds = bot_tick_time ? -1 : drill->render_seconds(alpha);
             frame.flash_rules = flash_rules;
             frame.blind = drill->blind();
             const auto throws = drill->flash_throws();
@@ -2407,12 +2509,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
                     av::sim::DrillBodies::Shapes buffer;
-                    const auto shapes =
-                        drill->bodies().place(*bot.body, av::sim::bot_pose(bot), buffer);
+                    // bot-render-pose-v1: draw bots at render time like the camera.
+                    const auto pose = drill->bot_draw_pose(bot, alpha);
+                    const auto shapes = drill->bodies().place(*bot.body, pose, buffer);
+                    frame.blood_anchors.push_back(blood_anchor_pose(bot.id, pose.yaw, shapes));
                     if (bot.body->shape != av::sim::BodyShape::sphere && drill_draw->has_agents()) {
                         av::agents::Instance agent{bot.id, bot.bornTick,
-                            glm::vec3(bot.position + bot.offset), float(bot.yaw),
-                            float(bot.scale * bot.body->hitbox_scale()), float(bot.crouch),
+                            glm::vec3(pose.position), float(pose.yaw),
+                            float(bot.scale * bot.body->hitbox_scale()), float(pose.crouch),
                             bot.body->look ? std::string_view(*bot.body->look) : std::string_view{},
                             bot.body->animation_motion(),
                             bot.body->weapon ? std::string_view(*bot.body->weapon)
@@ -2602,6 +2706,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (!drill_draw->has_agents()) {
                     frame.shapes.assign(shapes.begin(), shapes.end());
                 }
+                frame.blood_anchors.push_back(
+                    blood_anchor_pose(remote_agent_id, yaw, shapes));
                 {
                     // The agent rig uses the drill actor's +Z forward convention.
                     const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
@@ -2698,6 +2804,59 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     tag += hud_keybind_label(menus->settings().binds, "buyMenu", "B") + " buy menu";
                 }
                 frame.ingame_hud.arena_tag = std::move(tag);
+            }
+            {
+                // screen-fx-v1 (brief 7): fill the 2D ability screen effects. Reads the sim state
+                // as it is; no new sim field was needed.
+                static constexpr double kTickSeconds = 1.0 / 128.0; // 128 Hz sim
+                auto& fx = frame.ingame_hud.screen_fx;
+                fx = AbilityScreenFxInput{};
+                if (drill) {
+                    const auto& rnd = drill->round();
+                    const auto& st = rnd.ability_state();
+                    const auto& ab = rnd.abilities();
+                    const auto now_tick = static_cast<std::int64_t>(rnd.tick());
+                    const auto since = [now_tick](std::int64_t at) {
+                        return at < 0 ? -1.f
+                                      : static_cast<float>(static_cast<double>(now_tick - at) *
+                                                           kTickSeconds);
+                    };
+                    fx.enabled = ab.enabled;
+                    fx.time = static_cast<float>(rnd.result().time);
+                    if (ab.agent == av::sim::AgentId::jett) {
+                        fx.jett_phase = st.tailwindPhase;
+                        fx.jett_phase_seconds = std::max(0.f, since(st.tailwindSince));
+                        fx.jett_dir_x = static_cast<float>(st.tailwindDirX);
+                        fx.jett_dir_z = static_cast<float>(st.tailwindDirZ);
+                        fx.jett_yaw = static_cast<float>(rnd.player().view.yaw);
+                    } else if (ab.agent == av::sim::AgentId::reyna) {
+                        // reyna-display.mjs:307 fadeIn(.08 s) * min(1, seconds/.15).
+                        if (ab.reynaDismissing && ab.reynaDismissAt >= 0) {
+                            fx.reyna_dismiss =
+                                std::min(1.f, std::max(0.f, since(ab.reynaDismissAt)) / .08f) *
+                                std::min(1.f, ab.reynaDismissSeconds / .15f);
+                        }
+                        // reyna-display.mjs:308 devour weight = min(1, seconds/.2).
+                        if (ab.reynaDevouring) {
+                            fx.reyna_devour = std::clamp(
+                                static_cast<float>(static_cast<double>(st.reHealUntil - now_tick) *
+                                                   kTickSeconds) / .2f, 0.f, 1.f);
+                        }
+                    } else if (ab.agent == av::sim::AgentId::iso) {
+                        // iso-display.mjs:157-160: form .45 s, break .35 s, both (1-t/L)^2.
+                        fx.iso_shield = ab.isoShield ? 1.f : 0.f;
+                        const float form_t = since(st.isoShieldAt);
+                        if (form_t >= 0.f && form_t < .45f) {
+                            const float u = 1.f - form_t / .45f;
+                            fx.iso_form = u * u;
+                        }
+                        const float break_t = since(st.isoBreakAt);
+                        if (break_t >= 0.f && break_t < .35f) {
+                            const float u = 1.f - break_t / .35f;
+                            fx.iso_break = u * u;
+                        }
+                    }
+                }
             }
             if (buy_open && drill) {
                 BuyMenuHud buy;

@@ -2,6 +2,7 @@
 
 #include "player_settings.hpp"
 #include "shot_error_graph.hpp"
+#include "ability_screen_fx.hpp"
 #include "angle_aids.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -233,6 +234,9 @@ struct IngameHudData {
     // agent-kits-v1: Raze Blast Pack / Showstopper HUD state.
     float raze_ult_seconds{};
     bool raze_satchel_active{};
+
+    // screen-fx-v1 (brief 7): 2D ability screen effects, drawn under the HUD.
+    AbilityScreenFxInput screen_fx;
 
     // Top to bottom: melee, secondary, primary (empty slots omitted).
     std::vector<WeaponSlotHud> weapons;

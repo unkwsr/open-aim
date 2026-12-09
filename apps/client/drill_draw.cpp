@@ -12,6 +12,7 @@
 #include <DirectXMath.h>
 #include <d3dcompiler.h>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -78,17 +79,27 @@ constexpr char flash_shader[] = R"(
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (textured, camera facing).
 constexpr char burst_shader[] = R"(
-    cbuffer Camera : register(b0) { row_major float4x4 camera; float4 uv; };
+    cbuffer Camera : register(b0) { row_major float4x4 camera; float4 uv; float4 tint; };
     Texture2D atlas : register(t0);
     SamplerState spriteSampler : register(s0);
-    struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
-    Vertex vs(float3 position : POSITION, float2 texcoord : TEXCOORD0) {
+    struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float alpha : COLOR0; };
+    Vertex vs(float3 position : POSITION, float2 texcoord : TEXCOORD0, float alpha : COLOR0) {
         Vertex output;
         output.position = mul(float4(position, 1), camera);
         output.uv = texcoord * uv.xy + uv.zw;
+        output.alpha = alpha;
         return output;
     }
-    float4 ps(Vertex vertex) : SV_TARGET { return atlas.Sample(spriteSampler, vertex.uv); }
+    float4 ps(Vertex vertex) : SV_TARGET {
+        float4 sampleColor = atlas.Sample(spriteSampler, vertex.uv);
+        if (tint.w > 0) {
+            float radius = length(vertex.uv - 0.5) * (128.0 / 62.0);
+            float opacity = radius <= .45 ? lerp(1, .85, radius / .45)
+                                          : .85 * saturate((1 - radius) / .55);
+            sampleColor = float4(1, 1, 1, opacity);
+        }
+        return sampleColor * float4(tint.xyz, vertex.alpha);
+    }
 )";
 
 // Upstream app/site/next/js/OkAdunfX.js:4162-4165 (valHeadshotRenderer batched VS/FS).
@@ -343,6 +354,9 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     raster.DepthClipEnable = TRUE;
     raster.MultisampleEnable = TRUE;
     require(device->CreateRasterizerState(&raster, &raster_), "Create drill rasterizer");
+    raster.DepthBias = -20;
+    raster.SlopeScaledDepthBias = -5.f;
+    require(device->CreateRasterizerState(&raster, &decal_raster_), "Create impact rasterizer");
     D3D11_BLEND_DESC blend{};
     blend.RenderTarget[0] = {TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA,
         D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
@@ -389,6 +403,7 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     const D3D11_INPUT_ELEMENT_DESC sprite_layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32_FLOAT, 0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
     require(device->CreateInputLayout(sprite_layout, static_cast<UINT>(std::size(sprite_layout)),
         burst_vs->GetBufferPointer(), burst_vs->GetBufferSize(), &burst_layout_),
@@ -462,6 +477,9 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
             "Create emitter index buffer");
 
     const auto layers = av::FileLayers::upward(root);
+    if (const auto file = layers.resolve("aim-impact/bullet-hole.png")) {
+        decal_texture_ = load_sprite(device, *file);
+    }
     std::random_device rd;
     for (const auto& [set, dir] : {
              std::pair{&blood_headshot_, "aim-impact/val-headshot-blood"},
@@ -567,6 +585,18 @@ void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCam
         }
         if (const auto it = resolved_tracers_.find(tracer.id); it != resolved_tracers_.end()) {
             tracer.start = it->second;
+        } else if (tracer.shooter) {
+            // The muzzle is the one from the last draw. A target closer than the muzzle keeps the
+            // shot origin so the tracer never points backwards.
+            auto start = tracer.start;
+            if (const auto muzzle = agents_.muzzle(tracer.shooter)) {
+                const av::sim::Vec3 point{muzzle->x, muzzle->y, muzzle->z};
+                if (glm::dot(tracer.end - point, tracer.end - tracer.start) > 0) {
+                    start = point;
+                }
+            }
+            resolved_tracers_.emplace(tracer.id, start);
+            tracer.start = start;
         } else if (muzzle_view) {
             const auto start = tracer_world_start(
                 camera, viewmodel_fov_degrees, *muzzle_view, tracer.end);
@@ -602,7 +632,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
                      double player_floor, bool target_pulse,
                      std::optional<av::sim::Vec3> ball_color,
-                     std::span<const std::optional<av::sim::Vec3>> block_colors)
+                     std::span<const std::optional<av::sim::Vec3>> block_colors,
+                     double agent_seconds)
 {
     update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
     std::span<const DrillHitBurst> active_bursts = bursts;
@@ -692,46 +723,11 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, false, ssao && !mapped);
     }
-    agents_.draw(context, target, depth, width, height, camera, environment, mapped, seconds,
-                 agents, anisotropy, &ground_shadows_, map_shadows_bound);
+    agents_.draw(context, target, depth, width, height, camera, environment, mapped,
+                 agent_seconds >= 0 ? agent_seconds : seconds, agents, anisotropy, &ground_shadows_, map_shadows_bound);
 
     mesh_.clear();
     const Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
-    for (const auto& decal : decals) {
-        const auto& point = decal.impact.point;
-        const auto& normal = decal.impact.normal;
-        if (glm::dot(eye - point, normal) <= 0) {
-            continue;
-        }
-        const Vec3 axis = std::abs(normal.y) < .9 ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
-        const auto tangent = glm::normalize(glm::cross(axis, normal));
-        const auto bitangent = glm::cross(normal, tangent);
-        const auto center = point + normal * .002;
-        const double flash = std::clamp(
-            1 - (seconds - decal.seconds) / DrillShotEffects::impact_flash_lifetime, 0., 1.);
-        const auto base = decal.tint.value_or(Vec3{.018, .014, .012});
-        const auto core = base + Vec3{1, .72, .44} * flash;
-        const Vec3 charred = decal.tint ? (*decal.tint * .45) : Vec3{.056, .044, .035};
-        constexpr double rim[]{1.0, .73, 1.08, .87, .97, .77, 1.02, .92};
-        const auto edge = [&](std::size_t index) {
-            const double angle = index * (2 * std::numbers::pi / std::size(rim));
-            return center + (tangent * std::cos(angle) + bitangent * std::sin(angle))
-                * (.034 * static_cast<double>(decal.scale) * rim[index]);
-        };
-        for (std::size_t i = 0; i < std::size(rim); ++i) {
-            const auto a = edge(i);
-            const auto b = edge((i + 1) % std::size(rim));
-            vertex(center, core, .98f);
-            vertex(glm::mix(center, a, .62), charred, .85f);
-            vertex(glm::mix(center, b, .62), charred, .85f);
-            vertex(glm::mix(center, a, .62), charred, .85f);
-            vertex(a, charred, 0.f);
-            vertex(b, charred, 0.f);
-            vertex(glm::mix(center, a, .62), charred, .85f);
-            vertex(b, charred, 0.f);
-            vertex(glm::mix(center, b, .62), charred, .85f);
-        }
-    }
     if (!head_wall_lines.empty()) {
         namespace theme = av::installer::theme;
         constexpr auto rgb = theme::platinum;
@@ -889,31 +885,10 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             }
             continue;
         }
-        if (burst.kind == DrillHitBurst::Kind::iso_orb) {
-            const float bob = static_cast<float>(std::sin(seconds * 2.2 + burst.variant) * 0.03);
-            billboard({burst.point.x, burst.point.y + bob, burst.point.z},
-                      0.55, Vec3{0.35, 0.92, 1.0}, 0.95f, Vec3{0.42, 0.25, 1.0}, 0.65f);
-            continue;
-        }
-        if (burst.kind == DrillHitBurst::Kind::iso_shield) {
-            billboard(burst.point, 1.15, Vec3{0.28, 0.72, 1.0}, 0.18f,
-                      Vec3{0.48, 0.32, 1.0}, 0.55f);
-            continue;
-        }
-        if (burst.kind == DrillHitBurst::Kind::raze_satchel) {
-            billboard(burst.point, 0.22, Vec3{1.0, 0.72, 0.25}, 0.95f, Vec3{1.0, 0.35, 0.05}, 0.65f);
-            continue;
-        }
-        if (burst.kind == DrillHitBurst::Kind::raze_rocket) {
-            billboard(burst.point, 0.30, Vec3{1.0, 0.85, 0.45}, 1.0f, Vec3{1.0, 0.40, 0.08}, 0.75f);
-            continue;
-        }
-        if (burst.kind == DrillHitBurst::Kind::raze_boom) {
-            const double age = seconds - burst.seconds;
-            if (age < 0 || age > 0.35) continue;
-            const float alpha = static_cast<float>(1.0 - age / 0.35);
-            billboard(burst.point, burst.scale * (0.4 + age * 2.5),
-                      Vec3{1.0, 0.75, 0.35}, alpha, Vec3{1.0, 0.25, 0.05}, alpha * 0.6f);
+        // agent-world-fx-v1: Iso orbs/shield and Raze satchel/rocket/blast are drawn by AgentWorldFx.
+        if (burst.kind == DrillHitBurst::Kind::iso_orb || burst.kind == DrillHitBurst::Kind::iso_shield ||
+            burst.kind == DrillHitBurst::Kind::raze_satchel || burst.kind == DrillHitBurst::Kind::raze_rocket ||
+            burst.kind == DrillHitBurst::Kind::raze_boom) {
             continue;
         }
         if (burst.kind == DrillHitBurst::Kind::cloud_ball) {
@@ -962,7 +937,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, true);
     }
-    draw_bursts(context, target, depth, width, height, camera, seconds, active_bursts);
+    draw_impact_sprites(context, target, depth, width, height, camera, seconds, decals,
+                        active_bursts);
     draw_blood_emitters(context, target, depth, width, height, camera);
     for (const auto& burst : active_bursts) {
         if (burst.kind != DrillHitBurst::Kind::hold_dot) {
@@ -1023,6 +999,7 @@ void DrillDraw::clear_blood_emitters()
     fallback_previous_burst_ = -1;
     last_blood_impact_id_ = 0;
     last_effects_epoch_ = 0;
+    blood_anchor_last_.clear();
 }
 
 void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camera,
@@ -1040,6 +1017,7 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
             fallback_bursts_.clear();
             fallback_previous_burst_ = -1;
             last_blood_impact_id_ = 0;
+            blood_anchor_last_.clear();
         }
         last_effects_epoch_ = effects_epoch;
     }
@@ -1054,7 +1032,16 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
                   : impact.zone == HitZone::legs ? &blood_leg_
                                                  : &blood_body_;
         const double spawn_tick = seconds_to_impact_tick(impact.seconds);
-        if (set->sim && set->sim->spawn(impact.point, spawn_tick, impact.direction, camera_eye)) {
+        const auto key = blood_anchor_key(impact.actor, impact.zone);
+        if (key) {
+            const auto pose = std::ranges::find(blood_anchors_, impact.actor, &BloodAnchorPose::actor);
+            if (pose != blood_anchors_.end()) {
+                blood_anchor_last_.try_emplace(
+                    key, BloodAnchorLast{pose->zone[static_cast<std::size_t>(impact.zone)], pose->yaw});
+            }
+        }
+        if (set->sim &&
+            set->sim->spawn(impact.point, spawn_tick, impact.direction, camera_eye, key)) {
             continue;
         }
         const bool headshot = impact.zone == HitZone::head && !burst_atlases_.empty();
@@ -1071,6 +1058,31 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
             fallback_bursts_.erase(fallback_bursts_.begin());
         }
         fallback_bursts_.push_back({impact.point, variant, impact.seconds, headshot});
+    }
+
+    // Blood follows the part it hit. An actor that is gone leaves its blood where it was.
+    for (auto it = blood_anchor_last_.begin(); it != blood_anchor_last_.end();) {
+        const auto key = it->first;
+        const bool live = std::ranges::any_of(blood_impacts, [key](const DrillBloodImpact& impact) {
+            return blood_anchor_key(impact.actor, impact.zone) == key;
+        });
+        if (!live) {
+            it = blood_anchor_last_.erase(it);
+            continue;
+        }
+        const auto actor = static_cast<std::uint32_t>((key - 1) >> 2);
+        const auto zone = static_cast<std::size_t>((key - 1) & 3);
+        const auto pose = std::ranges::find(blood_anchors_, actor, &BloodAnchorPose::actor);
+        if (pose != blood_anchors_.end() && zone < pose->zone.size()) {
+            auto& last = it->second;
+            for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+                if (set->sim) {
+                    set->sim->follow(key, last.origin, pose->zone[zone], pose->yaw - last.yaw);
+                }
+            }
+            last = {pose->zone[zone], pose->yaw};
+        }
+        ++it;
     }
 
     std::erase_if(fallback_bursts_, [this, seconds](const DrillHitBurst& burst) {
@@ -1184,12 +1196,13 @@ void DrillDraw::draw_blood_emitters(ID3D11DeviceContext* context, ID3D11RenderTa
     context->RSSetState(nullptr);
 }
 
-void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
-                            ID3D11DepthStencilView* depth, unsigned width, unsigned height,
-                            const av::MapCamera& camera, double seconds,
-                            std::span<const DrillHitBurst> bursts)
+void DrillDraw::draw_impact_sprites(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                                    ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                                    const av::MapCamera& camera, double seconds,
+                                    std::span<const DrillDecal> decals,
+                                    std::span<const DrillHitBurst> bursts)
 {
-    if (bursts.empty() || burst_atlases_.empty() || !width || !height) {
+    if ((decals.empty() && (bursts.empty() || burst_atlases_.empty())) || !width || !height) {
         return;
     }
     const auto direction = av::map_forward(camera.yaw, camera.pitch);
@@ -1226,38 +1239,21 @@ void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView
     context->PSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
     context->PSSetSamplers(0, 1, burst_sampler_.GetAddressOf());
 
-    for (const auto& burst : bursts) {
-        if (!burst.headshot) continue;
-        const auto age = seconds - burst.seconds;
-        if (age < 0 || age >= burst_life_) {
-            continue;
-        }
-        const auto frame = std::min(burst_frames_ - 1,
-            static_cast<unsigned>(age / burst_life_ * burst_frames_));
-        const auto column = frame % burst_columns_, row = frame / burst_columns_;
-        SpriteConstants constants{};
-        std::memcpy(&constants.camera, &matrix, sizeof(matrix));
-        constants.uv = {1.f / burst_columns_, 1.f / burst_rows_,
-                        float(column) / burst_columns_, float(row) / burst_rows_};
-        auto away = eye - burst.point;
-        const auto length = glm::length(away);
-        const Vec3 toward = length > 1e-9 ? away / length * double(burst_lift_) : Vec3{};
-        const auto center = burst.point + toward + up * lift_offset;
-        const auto a = center - right * half - up * half;
-        const auto b = center + right * half - up * half;
-        const auto c = center + right * half + up * half;
-        const auto d = center - right * half + up * half;
+    const auto append_quad = [&](const Vec3& center, const Vec3& x, const Vec3& y, float alpha) {
+        const auto a = center - x - y, b = center + x - y;
+        const auto c = center + x + y, d = center - x + y;
         const auto push = [&](const Vec3& p, float u, float v) {
-            burst_mesh_.push_back({{float(p.x), float(p.y), float(p.z)}, {u, v}});
+            burst_mesh_.push_back({{float(p.x), float(p.y), float(p.z)}, {u, v}, alpha});
         };
-        burst_mesh_.clear();
         push(a, 0, 1);
         push(b, 1, 1);
         push(c, 1, 0);
         push(a, 0, 1);
         push(c, 1, 0);
         push(d, 0, 0);
-
+    };
+    const auto draw_sprites = [&](const SpriteConstants& constants, ID3D11ShaderResourceView* atlas) {
+        if (burst_mesh_.empty()) return;
         if (burst_mesh_.size() > burst_capacity_) {
             burst_capacity_ = static_cast<unsigned>(burst_mesh_.size() * 2);
             const D3D11_BUFFER_DESC desc{burst_capacity_ * static_cast<UINT>(sizeof(SpriteVertex)),
@@ -1274,9 +1270,50 @@ void DrillDraw::draw_bursts(ID3D11DeviceContext* context, ID3D11RenderTargetView
         context->UpdateSubresource(burst_constants_.Get(), 0, nullptr, &constants, 0, 0);
         constexpr UINT stride = sizeof(SpriteVertex), offset = 0;
         context->IASetVertexBuffers(0, 1, burst_vertices_.GetAddressOf(), &stride, &offset);
-        const auto& atlas = burst_atlases_[burst.variant % burst_atlases_.size()];
-        context->PSSetShaderResources(0, 1, atlas.GetAddressOf());
+        context->PSSetShaderResources(0, 1, &atlas);
         context->Draw(static_cast<UINT>(burst_mesh_.size()), 0);
+        burst_mesh_.clear();
+    };
+
+    SpriteConstants constants{};
+    std::memcpy(&constants.camera, &matrix, sizeof(matrix));
+    constants.uv = {1, 1, 0, 0};
+    const auto decal_tint = !decals.empty() && decals.front().tint
+        ? *decals.front().tint : Vec3{23. / 255, 18. / 255, 15. / 255};
+    constants.tint = {float(decal_tint.x), float(decal_tint.y), float(decal_tint.z),
+                      decal_texture_ ? 0.f : 1.f};
+    for (const auto& decal : decals) {
+        const auto alpha = decal.opacity(seconds);
+        if (alpha <= 0 || seconds < decal.seconds) continue;
+        const auto& point = decal.impact.point;
+        const auto n = glm::normalize(decal.impact.normal);
+        const auto rotation = n.z < -1. + 1e-10 ? glm::dquat{0, 0, -1, 0}
+            : glm::normalize(glm::dquat{1 + n.z, -n.y, n.x, 0});
+        const double hash = std::sin(glm::dot(point, Vec3{12.9898, 78.233, 37.719})) * 43758.5453;
+        const double angle = (hash - std::floor(hash)) * 2 * std::numbers::pi;
+        const double extent = decal.size * .5;
+        const auto x = rotation * Vec3{std::cos(angle), std::sin(angle), 0} * extent;
+        const auto y = rotation * Vec3{-std::sin(angle), std::cos(angle), 0} * extent;
+        append_quad(point, x, y, alpha);
+    }
+    context->RSSetState(decal_raster_.Get());
+    draw_sprites(constants, decal_texture_.Get());
+    context->RSSetState(raster_.Get());
+    constants.tint = {1, 1, 1, 0};
+
+    for (const auto& burst : bursts) {
+        const auto age = seconds - burst.seconds;
+        if (!burst.headshot || burst_atlases_.empty() || age < 0 || age >= burst_life_) continue;
+        const auto frame = std::min(burst_frames_ - 1,
+            static_cast<unsigned>(age / burst_life_ * burst_frames_));
+        const auto column = frame % burst_columns_, row = frame / burst_columns_;
+        constants.uv = {1.f / burst_columns_, 1.f / burst_rows_,
+                        float(column) / burst_columns_, float(row) / burst_rows_};
+        auto away = eye - burst.point;
+        const auto length = glm::length(away);
+        const Vec3 toward = length > 1e-9 ? away / length * double(burst_lift_) : Vec3{};
+        append_quad(burst.point + toward + up * lift_offset, right * half, up * half, 1.f);
+        draw_sprites(constants, burst_atlases_[burst.variant % burst_atlases_.size()].Get());
     }
     ID3D11ShaderResourceView* none = nullptr;
     context->PSSetShaderResources(0, 1, &none);
