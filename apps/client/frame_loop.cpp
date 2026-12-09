@@ -10,6 +10,7 @@
 #include "studio_sky.hpp" // studio-sky-native-v1
 #include "bladestorm_vfx.hpp" // jett-ult-v1
 #include "tourdeforce_vfx.hpp" // tourdeforce-vfx-v1
+#include "contrail_vfx.hpp" // contrail-v1
 #include "agent_smoke.hpp"
 #include "host_link.hpp"
 #include "host_settings.hpp"
@@ -573,6 +574,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<StudioSky> studio_sky; // studio-sky-native-v1
     std::optional<BladeStormVfx> bladestorm_vfx; // jett-ult-v1
     std::optional<TourDeForceVfx> tourdeforce_vfx; // tourdeforce-vfx-v1
+    std::optional<ContrailVfx> contrail_vfx; // contrail-v1
     std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
     wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
     std::optional<KillBanner> kill_banner;
@@ -757,6 +759,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     if (!tour_trails.empty()) {
                         tourdeforce_vfx->draw(renderer.context(), target, depth, w, h,
                                               frame.map_camera, tour_trails, frame.drill_seconds);
+                    }
+                }
+                // contrail-v1: Operator, Marshal and Outlaw contrails (Original tracers).
+                if (contrail_vfx && !frame.tracers.empty()) {
+                    std::vector<ContrailTrail> contrails;
+                    for (const auto& tracer : frame.tracers) {
+                        if (tracer.contrail) {
+                            contrails.push_back({tracer.start, tracer.end, tracer.seconds,
+                                                 tracer.contrail_hit,
+                                                 static_cast<ContrailKind>(tracer.contrail)});
+                        }
+                    }
+                    if (!contrails.empty()) {
+                        contrail_vfx->draw(renderer.context(), target, depth, w, h,
+                                           frame.map_camera, contrails, frame.drill_seconds);
                     }
                 }
                 // agent-smoke-v1: the real VALORANT Cloudburst cloud on top of the shell
@@ -1934,6 +1951,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                             std::string("tourdeforce vfx off: ") + e.what());
                                 }
                             }
+                            if (!contrail_vfx) { // contrail-v1
+                                try {
+                                    contrail_vfx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("contrail vfx off: ") + e.what());
+                                }
+                            }
                             if (!agent_smoke) {
                                 try {
                                     agent_smoke.emplace(renderer.device(), root);
@@ -2203,6 +2228,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 } catch (const std::exception& e) {
                                     av::log(av::LogLevel::warning,
                                             std::string("tourdeforce vfx off: ") + e.what());
+                                }
+                            }
+                            if (!contrail_vfx) { // contrail-v1
+                                try {
+                                    contrail_vfx.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("contrail vfx off: ") + e.what());
                                 }
                             }
                             if (!agent_smoke) {

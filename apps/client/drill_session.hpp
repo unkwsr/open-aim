@@ -154,6 +154,9 @@ struct DrillTracer {
     // tracer1p-v1: VALORANT's first-person beam (Original tracers). beam_alpha < 0 = not a beam.
     float beam_alpha{-1};
     float beam_forward{};
+    // contrail-v1: Operator (1), Marshal (2) and Outlaw (3) contrails, 0 for none.
+    std::uint8_t contrail{};
+    bool contrail_hit{};
 };
 
 struct DrillDecal {

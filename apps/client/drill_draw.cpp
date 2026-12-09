@@ -919,7 +919,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     }
     beam_mesh_.clear();
     for (const auto& tracer : tracers) {
-        if (tracer.bladestorm || tracer.tourdeforce) {
+        if (tracer.bladestorm || tracer.tourdeforce || tracer.contrail) {
             continue;
         }
         if (tracer.beam_alpha >= 0 && !tracer.look) {

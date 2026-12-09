@@ -17,6 +17,21 @@
 namespace aimval {
 namespace {
 
+// contrail-v1: OkAdunfX.js Ir/Zc, contrailBolt (Operator), contrailLever (Marshal),
+// contrailDs (Outlaw). Seconds match contrail_lifetime in contrail_vfx.cpp.
+std::uint8_t contrail_class(std::string_view weapon)
+{
+    if (weapon == "operator") return 1;
+    if (weapon == "marshal") return 2;
+    if (weapon == "outlaw") return 3;
+    return 0;
+}
+
+double contrail_life(std::uint8_t kind)
+{
+    return kind == 1 ? 1.5 : kind ? 1.0 : 0.0;
+}
+
 namespace fs = std::filesystem;
 using namespace av::sim;
 constexpr double radians = std::numbers::pi / 180;
@@ -275,7 +290,8 @@ void DrillShotEffects::expire(double seconds)
         return seconds - decal.seconds >= decal.duration;
     });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
-        const double life = tracer.tourdeforce ? 1.2
+        const double life = tracer.contrail ? contrail_life(tracer.contrail)
+            : tracer.tourdeforce ? 1.2
             : tracer.bladestorm ? 0.4
             : (tracer.look ? tracer.look->lifetime : tracer_lifetime);
         return seconds - tracer.seconds >= life;
@@ -412,8 +428,9 @@ std::optional<BeamClass> beam_class(std::string_view weapon)
                              "headhunter", "sheriff", "shorty", "stinger", "vandal"}) {
         if (weapon == name) return BeamClass{.1f, true, 0};
     }
-    return std::nullopt; // Operator, Marshal, Outlaw use contrails; keep the plain line.
+    return std::nullopt; // Operator, Marshal, Outlaw use contrails.
 }
+
 
 // OkAdunfX.js E1: startAlpha [.8, 1] picked by a hash of the shot seed.
 float beam_start_alpha(std::uint32_t seed)
@@ -525,8 +542,12 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
     int pellet_idx = 0;
     for (const auto& pellet : pellets) {
         const auto offset = forward * .42 + right * .17 - up * .18;
+        const auto contrail = draw_tracer && !look && !is_bladestorm && !is_tour
+            ? contrail_class(weapon) : std::uint8_t{0};
+        // B1.add: a contrail that misses runs 200 m.
         const auto end = pellet.first ? pellet.first->point
-            : pellet.origin + pellet.direction * (look ? 200.0 : std::min(pellet.range, 100.0));
+            : pellet.origin + pellet.direction *
+                  (look || contrail ? 200.0 : std::min(pellet.range, 100.0));
         // Keep the start on the player's side of surfaces hit at point-blank range.
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
         if (draw_tracer && !skip_tracer) {
@@ -538,6 +559,9 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
                                              : std::clamp(5 - blade_throw_index, 0, 4);
             } else if (is_tour) {
                 tr.tourdeforce = true;
+            } else if (contrail) {
+                tr.contrail = contrail;
+                tr.contrail_hit = pellet.first.has_value();
             } else if (beam) {
                 tr.beam_alpha = beam_start_alpha(tick * 64 + pellet_idx) * beam_intensity;
                 tr.beam_forward = beam->forward;
