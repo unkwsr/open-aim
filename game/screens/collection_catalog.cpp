@@ -83,6 +83,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"prime-vandal-orange", "Prime Vandal", "prime-vandal", "Orange", "#e86a33"},
         {"prime-vandal-blue", "Prime Vandal", "prime-vandal", "Blue", "#3fff99"},
         {"prime-vandal-yellow", "Prime Vandal", "prime-vandal", "Yellow", "#f4d654"},
+        {"singularity-vandal", "Singularity Vandal", "", "", ""},
     });
     make_weapon("phantom", "Phantom", "default", {
         {"default", "Phantom", "", "", ""},

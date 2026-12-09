@@ -71,6 +71,7 @@ struct Material {
     // intensity is off.
     glm::vec4 iridescence{0};
     bool transparent{};
+    bool additive{};
 };
 
 struct Group {
@@ -634,7 +635,8 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
     std::vector<Material> result;
     for (const auto& settings : overrides) {
         Material& mat = result.emplace_back();
-        mat.transparent = optional_string(settings, "alphaMode") == "BLEND";
+        mat.additive = optional_bool(settings, "additive", false);
+        mat.transparent = mat.additive || optional_string(settings, "alphaMode") == "BLEND";
         const auto emit = [&]() -> std::array<float, 3> {
             if (const auto it = settings.find("emissiveFromBase");
                 it != settings.end() && it->is_array()) {
@@ -664,8 +666,9 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         mat.values.w = optional_float(settings, "metalness",
             optional_float(spec, "metalness", is_arms ? 0.f : .15f));
         if (!is_arms) {
-            mat.surface.x = settings.empty() ? .45f : 1.f;
+            mat.surface.x = optional_float(settings, "albedoLift", settings.empty() ? .45f : 1.f);
             mat.surface.y = optional_float(settings, "envMapIntensity", .45f);
+            mat.glow_mask.w = optional_float(settings, "albedoFloor", 0.f);
         }
         const auto maps_it = settings.find("materialMaps");
         const json maps = (maps_it != settings.end() && maps_it->is_object())
@@ -714,7 +717,11 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         const auto glow = has_sigil ? aem
             : !explicit_emissive.empty() ? explicit_emissive
             : aem_mask ? aem : "";
-        if (decal_mask) {
+        const auto alpha_map = optional_string(maps, "alphaMap");
+        const auto iri_mask = optional_string(maps, "iridescenceMask");
+        if (!alpha_map.empty() && iri_mask.empty()) {
+            mat.glow_mask.x = 3.f;
+        } else if (decal_mask) {
             mat.glow_mask.x = 2.f;
         } else if (aem_mask) {
             mat.glow_mask.x = 1.f;
@@ -750,7 +757,7 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             &texture_from(gpu, textures, source_pack, normal, false, {128, 128, 255, 255}),
             &texture_from(gpu, textures, source_pack, orm, false, {255, 255, 255, 255}),
             &texture_from(gpu, textures, source_pack, glow, !linear_glow, {255, 255, 255, 255}),
-            &texture_from(gpu, textures, source_pack, optional_string(maps, "iridescenceMask"), false, {0, 0, 0, 255}),
+            &texture_from(gpu, textures, source_pack, !alpha_map.empty() && iri_mask.empty() ? alpha_map : iri_mask, false, {0, 0, 0, 255}),
             &texture_from(gpu, textures, source_pack, optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
         for (std::size_t slot = 0; slot < bound.size(); ++slot) {
             mat.textures[slot] = bound[slot]->legacy.Get();
@@ -846,6 +853,7 @@ struct Viewmodel::Impl {
     ComPtr<ID3D11SamplerState> valorant_clamped;
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11BlendState> blend;
+    ComPtr<ID3D11BlendState> additive_blend;
     ComPtr<ID3D11DepthStencilState> blend_depth;
     ComPtr<ID3D11DepthStencilView> depth;
     unsigned width{};
@@ -1661,6 +1669,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     target.BlendOp = target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
     target.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     require(gpu->CreateBlendState(&blending, &blend), "Create viewmodel transparency");
+    target.DestBlend = D3D11_BLEND_ONE;
+    target.DestBlendAlpha = D3D11_BLEND_ONE;
+    require(gpu->CreateBlendState(&blending, &additive_blend), "Create viewmodel additive");
     D3D11_DEPTH_STENCIL_DESC alpha_depth{};
     alpha_depth.DepthEnable = true;
     alpha_depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
@@ -2242,7 +2253,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
         for (const auto& group : active_mesh.groups) {
             const auto transparent = group.material.transparent;
-            context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
+            context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
             context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
@@ -2289,7 +2300,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             }
             const auto& group = active_mesh.groups[group_index];
             const auto transparent = group.material.transparent;
-            context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
+            context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
             context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
@@ -2355,7 +2366,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         context->IASetIndexBuffer(active_mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
         for (const auto& group : active_mesh.groups) {
             const auto transparent = group.material.transparent;
-            context->OMSetBlendState(transparent ? blend.Get() : nullptr, nullptr, UINT_MAX);
+            context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
             context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;

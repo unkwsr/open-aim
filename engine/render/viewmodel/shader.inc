@@ -12,7 +12,7 @@ cbuffer Model : register(b0) {
     float4 tint;
     float4 material;
     float4 emissive;
-    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha; y: 1 = gaia blue bark, 2 = crystal; z: displayBrightness
+    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha, 3 = alphaMap; y: 1 = gaia blue bark, 2 = crystal; z: displayBrightness; w: albedoFloor
     float4 kuronami;  // x: 1 std-steel, 2 blk-steel, 3 std-water, 4 blk-water, 5 shf-w-steel, 6 shf-w-water, 7 shf-b-water
     float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
@@ -228,8 +228,11 @@ float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
 
 float4 ps_main(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
+    if (glowMask.x > 2.5) {
+        color.a *= iridescenceMask.Sample(materialSampler, i.uv).g;
+    }
     clip(color.a - emissive.w);
-    color.rgb = pow(max(color.rgb, 0), surface.x);
+    color.rgb = glowMask.w + (1.0 - glowMask.w) * pow(max(color.rgb, 0), surface.x);
     if (glowMask.y > .5 && glowMask.y < 1.5) {
         color.rgb = pow(max(color.rgb, 0), .75) * float3(1.12, 1.05, .99);
     }
@@ -308,7 +311,7 @@ float4 ps_main(Pixel i) : SV_Target {
             }
             float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
             float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
-            if (glowMask.x > .5) {
+            if (glowMask.x > .5 && glowMask.x < 2.5) {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
             }
@@ -351,7 +354,7 @@ float4 ps_main(Pixel i) : SV_Target {
         }
         float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
         float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
-        if (glowMask.x > .5) {
+        if (glowMask.x > .5 && glowMask.x < 2.5) {
             float m = glowMask.x < 1.5 ? glow.g : color.a;
             emitMask = m.xxx;
         }
@@ -381,7 +384,7 @@ float4 ps_emissive(Pixel i) : SV_Target {
     float3 emitMask = armMaskInfo.y > 0
         ? (armTint.a > 0.5 ? sample_arm_mask(i.uv).xxx : float3(0, 0, 0))
         : glow;
-    if (glowMask.x > .5) {
+    if (glowMask.x > .5 && glowMask.x < 2.5) {
         float m = glowMask.x < 1.5 ? glow.g : color.a;
         emitMask = m.xxx;
     }
