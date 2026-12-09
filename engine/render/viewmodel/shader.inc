@@ -188,11 +188,26 @@ float3 kuronami_water(float3 base, float3 aem, float2 uv) {
     return base + crystal * 1.75 * float3(.15, .65, 1.20) + base * .46 + grad * smoke;
 }
 
-float3 apply_kuronami_after_lighting(float3 lit, float3 base_rgb, float2 uv) {
-    if (kuronami.x > .5 && kuronami.x < 2.5) {
-        float2 wuv = uv + float2(.015, .025) * viewTime.x;
-        float crystal = pow(saturate(glowMap.Sample(materialSampler, wuv).b), .66);
-        lit += crystal * (kuronami.x < 1.5 ? float3(.10, .38, .70) : float3(.04, .06, .09));
+float3 apply_kuronami_after_lighting(float3 lit, float3 base_rgb, float kuronami_metal, float2 uv) {
+    if (kuronami.x > .5 && kuronami.x < 1.5) {
+        float3 authoredSteel = pow(max(base_rgb, 0), .72);
+        float silver = smoothstep(.32, .87, kuronami_metal);
+        float blueSteel = smoothstep(.005, .045, base_rgb.b - base_rgb.r);
+        float steelValue = dot(authoredSteel, float3(.2126, .7152, .0722));
+        float3 coolSteel = lerp(authoredSteel, steelValue * float3(.90, 1.02, 1.20), .32);
+        float3 restored = lerp(coolSteel, authoredSteel * 1.06, silver);
+        float coverage = max(.91 * silver, .80 * blueSteel);
+        lit = lerp(lit, max(lit, restored), coverage);
+    } else if (kuronami.x > 1.5 && kuronami.x < 2.5) {
+        float3 authored = pow(max(base_rgb, 0), .64);
+        float silver = smoothstep(.32, .84, kuronami_metal);
+        float value = dot(authored, float3(.2126, .7152, .0722));
+        float3 burgundy = lerp(authored, value * float3(1.05, .97, .97), .46);
+        float trimContrast = lerp(.24, 1.0, smoothstep(.23, .51, value));
+        float3 trim = lerp(authored, value.xxx, .62) * float3(1.26, 1.22, 1.22) * trimContrast;
+        float3 restored = lerp(burgundy, trim, silver);
+        float shadowLift = lerp(.68, 1.0, smoothstep(.025, .24, value));
+        lit = lerp(lit, max(lit, restored), lerp(.76, .96, silver) * shadowLift);
     } else if (kuronami.x > 2.5 && kuronami.x < 4.5) {
         float2 wuv = uv + float2(.030, .050) * viewTime.x;
         lit = kuronami_water(lit, glowMap.Sample(materialSampler, wuv).rgb, uv);
@@ -261,7 +276,7 @@ float4 ps_main(Pixel i) : SV_Target {
         color.rgb = saturate(lerp(color.rgb, gradient, weight));
     }
     float roughness = max(.06, material.z * orm.g);
-    float metalness = saturate(material.w * orm.b);
+    float metalness = saturate(material.w * (kuronami.x > .5 ? orm.r : orm.b));
     float3 v = -normalize(i.p);
     if (lightingFlags.x > 0) {
         static const float pi = 3.14159265;
@@ -321,8 +336,8 @@ float4 ps_main(Pixel i) : SV_Target {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
             rgb += armTint.rgb * armRim * .35;
         }
-        if (kuronami.x > 2.5) {
-            rgb = apply_kuronami_after_lighting(rgb, color.rgb, i.uv);
+        if (kuronami.x > .5) {
+            rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.r, i.uv);
         }
         rgb = aces(rgb);
         float gray = dot(rgb, luminance);
@@ -364,7 +379,7 @@ float4 ps_main(Pixel i) : SV_Target {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
         lit += armTint.rgb * armRim * .35;
     }
-    lit = apply_kuronami_after_lighting(lit, color.rgb, i.uv);
+    lit = apply_kuronami_after_lighting(lit, color.rgb, orm.r, i.uv);
     float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
     return float4(srgb(lit) * brightness, color.a);
 }

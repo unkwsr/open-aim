@@ -954,6 +954,9 @@ struct Viewmodel::Impl {
     HeadhunterTransition hh_gun_tr;
     std::unique_ptr<HeadhunterSight> hh_sight;
     int attach_bone{};
+    int dual_left_root{-1};
+    int dual_left_attach{-1};
+    std::vector<std::uint8_t> dual_left_mask;
     glm::vec3 movement_pivot{};
     glm::vec3 punch_pivot{};
     bool scale_fire_to_interval{};
@@ -1266,6 +1269,21 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     attach_bone = arms.index(attach.at("bone").get<std::string>());
     if (attach_bone < 0) {
         throw std::runtime_error("Missing viewmodel attachment bone");
+    }
+    if (const auto dual_it = manifest.find("dualMelee");
+        dual_it != manifest.end() && dual_it->is_object()) {
+        dual_left_root = gun.index(dual_it->at("leftRoot").get<std::string>());
+        dual_left_attach = arms.index(dual_it->at("leftAttachBone").get<std::string>());
+        if (dual_left_root >= 0 && dual_left_attach >= 0) {
+            dual_left_mask.assign(gun.parents.size(), 0);
+            dual_left_mask[static_cast<std::size_t>(dual_left_root)] = 1;
+            for (std::size_t i = 0; i < gun.parents.size(); ++i) {
+                const int parent = gun.parents[i];
+                if (parent >= 0 && dual_left_mask[static_cast<std::size_t>(parent)]) {
+                    dual_left_mask[i] = 1;
+                }
+            }
+        }
     }
     muzzle_bone_ = gun.index("Muzzle");
     if (muzzle_bone_ < 0) {
@@ -2136,6 +2154,23 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             offset * glm::scale(glm::mat4{1}, glm::vec3{.01f, .01f, -.01f}) * attachment;
     } else {
         pose.gun_mount = pose.mount * pose.aw[static_cast<std::size_t>(gun_bone)] * attachment;
+    }
+    if (dual_left_root >= 0 && dual_left_attach >= 0) {
+        const glm::mat4 left_in_gun_mount =
+            glm::inverse(pose.aw[static_cast<std::size_t>(gun_bone)] * attachment) *
+            (pose.aw[static_cast<std::size_t>(dual_left_attach)] * attachment);
+        for (std::size_t i = 0; i < pose.gw.size(); ++i) {
+            if (!dual_left_mask[i]) {
+                continue;
+            }
+            const glm::mat4 local = glm::translate(glm::mat4{1}, g[i].position) *
+                glm::mat4_cast(g[i].rotation) * glm::scale(glm::mat4{1}, g[i].scale);
+            if (static_cast<int>(i) == dual_left_root) {
+                pose.gw[i] = left_in_gun_mount * local;
+            } else {
+                pose.gw[i] = pose.gw[static_cast<std::size_t>(gun.parents[i])] * local;
+            }
+        }
     }
     pose.ads = ads;
     pose.hh_sight_fade = (is_headhunter && !reload && !equip && !inspect && ads > 1e-4f) ? ads : 0.f;
