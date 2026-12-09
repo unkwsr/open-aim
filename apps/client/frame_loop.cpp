@@ -1310,6 +1310,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool foreground = true;
     unsigned pacing_fps{};
     bool pacing_configured = false;
+    auto reflex_mode = options.reflex; // native-input-settings-v1: the trainer can change it per round
     unsigned background_cap{};
     std::uint64_t next_background_frame{};
     bool online_in_summary = false;
@@ -1457,6 +1458,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         host_rank_id = std::string(rank_ids.at(static_cast<std::size_t>(*rank)));
                     }
                 }
+                if (const auto mode = static_cast<av::ReflexMode>(player.reflex); mode != reflex_mode) {
+                    reflex_mode = mode;
+                    pacing_configured = false;
+                }
                 menus->use_host_settings(std::move(player), std::move(prefs));
             } catch (const std::exception& error) {
                 return refuse(error.what());
@@ -1565,7 +1570,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             pacing_fps = loop_cap;
             pacing_configured = true;
             priority.update(options.capture && foreground);
-            latency.configure(options.reflex, pacing_fps, foreground ? settings.spin_us : 0,
+            latency.configure(reflex_mode, pacing_fps, foreground ? settings.spin_us : 0,
                               foreground);
         }
         if (menu_open) {

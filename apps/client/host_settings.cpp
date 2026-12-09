@@ -282,6 +282,16 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (d.contains("invertMouseY") && d["invertMouseY"].is_boolean()) {
                 settings.invert_mouse_y = d["invertMouseY"].get<bool>();
             }
+            // native-input-settings-v1: trainer Settings > General > Mouse rows for the native game.
+            if (d.contains("rawInputBuffer") && d["rawInputBuffer"].is_boolean()) {
+                settings.raw_input_buffer = d["rawInputBuffer"].get<bool>();
+            }
+            if (d.contains("nvidiaReflex") && d["nvidiaReflex"].is_string()) {
+                const auto mode = d["nvidiaReflex"].get<std::string>();
+                if (mode == "off") settings.reflex = 0;
+                else if (mode == "on") settings.reflex = 1;
+                else if (mode == "boost") settings.reflex = 2;
+            }
             if (d.contains("defaultToWalk") && d["defaultToWalk"].is_boolean()) {
                 settings.default_to_walk = d["defaultToWalk"].get<bool>();
             }
