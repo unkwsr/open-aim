@@ -149,11 +149,13 @@ struct Frame {
     std::vector<std::filesystem::path> script_shots;
 };
 
-void place_agent_head(av::agents::Instance& agent, std::span<const av::sim::HitShape> shapes)
+void place_agent_head(av::agents::Instance& agent, std::span<const av::sim::HitShape> shapes,
+                      const av::sim::DrillBodies& bodies)
 {
     unsigned head = 0;
-    for (const auto& shape : shapes) {
-        if (shape.zone == av::sim::HitZone::head && head < agent.head.size()) {
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        const auto& shape = shapes[i];
+        if (shape.zone == av::sim::HitZone::head && bodies.is_skull(i) && head < agent.head.size()) {
             const auto axis = shape.orientation * av::sim::Vec3(0, 1, 0);
             agent.head[head++] = {glm::vec3(shape.center), glm::vec3(axis),
                                   float(shape.radius), float(shape.halfLength)};
@@ -2640,7 +2642,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             }
                         }
                         agent.xray = xray_id && bot.id == *xray_id;
-                        place_agent_head(agent, shapes);
+                        place_agent_head(agent, shapes, drill->bodies());
                         frame.agents.push_back(agent);
                         continue;
                     }
@@ -2852,7 +2854,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 : menus->duel_opponent_color);
                         agent.tint_enabled = options.online.kayo_tint && menus->settings().kayo_tint;
                     }
-                    place_agent_head(agent, shapes);
+                    place_agent_head(agent, shapes, *online_bodies);
                     if (const auto death = online->opponent_death_age()) {
                         // openVaim 1.5.0 bot-ragdoll-v1: Off removes the body
                         // at the kill instead of playing the death motion.

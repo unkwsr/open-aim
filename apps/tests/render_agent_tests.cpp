@@ -171,8 +171,9 @@ TEST_CASE("agent idle and crouch head roots match drill head volumes")
         av::sim::DrillBodies::Shapes buffer;
         const auto shapes = bodies.place(body, {{}, 0, 1, crouch}, buffer);
         std::vector<HeadCapsule> caps;
-        for (const auto& shape : shapes) {
-            if (shape.zone == av::sim::HitZone::head) {
+        for (std::size_t i = 0; i < shapes.size(); ++i) {
+            const auto& shape = shapes[i];
+            if (shape.zone == av::sim::HitZone::head && bodies.is_skull(i)) {
                 const auto axis = shape.orientation * av::sim::Vec3(0, 1, 0);
                 caps.push_back({glm::vec3(shape.center), glm::vec3(axis),
                                 float(shape.radius), float(shape.halfLength)});
@@ -187,8 +188,9 @@ TEST_CASE("agent idle and crouch head roots match drill head volumes")
                 rig.align_head(model, matrices, caps);
                 const auto head = glm::vec3((model * matrices[rig.head()])[3]);
                 float error = 10;
-                for (const auto& shape : shapes) {
-                    if (shape.zone == av::sim::HitZone::head) {
+                for (std::size_t i = 0; i < shapes.size(); ++i) {
+                    const auto& shape = shapes[i];
+                    if (shape.zone == av::sim::HitZone::head && bodies.is_skull(i)) {
                         auto offset = glm::inverse(shape.orientation) *
                             (glm::dvec3(head) - shape.center);
                         offset.y -= std::clamp(offset.y, -shape.halfLength, shape.halfLength);

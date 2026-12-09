@@ -247,6 +247,7 @@ DrillBodies DrillBodies::load(const std::filesystem::path& file)
             throw std::runtime_error("Unknown attachment bone");
         }
         result.attachments_[i].bone = static_cast<std::uint16_t>(boneIt - names.begin());
+        result.skull_[i] = att.at("bone").get<std::string>() == "Head";
         const auto centerCm = vector(att.at("centerCm"));
         const auto& q = att.at("quaternion");
         glm::dquat rot(q.at(3).get<double>(), q.at(0).get<double>(),

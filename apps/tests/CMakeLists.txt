@@ -6,6 +6,7 @@ add_executable(aimval_tests
     sim_movement.cpp
     sim_trace.cpp
     sim_weapons.cpp
+    sim_head_hitbox_tests.cpp
     sim_weapon_trace.cpp
     sim_weapon_benchmark.cpp
     sim_scene_doc_tests.cpp
@@ -60,6 +61,7 @@ if(NOT AIMVAL_HEADLESS)
         render_free_camera_tests.cpp
         render_pvs_tests.cpp
         render_agent_tests.cpp
+        render_agent_combat_tests.cpp
         render_viewmodel_tests.cpp
         render_viewmodel_crosshair_tests.cpp
         render_vfx_tests.cpp
