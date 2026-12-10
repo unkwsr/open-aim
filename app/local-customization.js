@@ -129,6 +129,7 @@
   function prepareSelectedAudio(){
     const jobs=[tourReady,buckyAltReady,defaultKillsReady,rifleReady('default-vandal')];
     const vandal=window.__aimVandalSkin,phantom=window.__aimPhantomSkin,sheriff=window.__aimSheriffSkin,operator=window.__aimOperatorSkin;
+    if(vandal==='holo-meridian')jobs.push(rifleReady('holo-meridian'));
     if(vandal?.startsWith('rgx-vandal-'))jobs.push(rgxReady);
     if(vandal?.startsWith('gaia-vandal-'))jobs.push(skinReady,gaiaKillsReady);
     if(vandal==='champions-vandal'||vandal==='champions-vandal-mvp')jobs.push(championsReady,championsActions.then(m=>m.ready(context)));
@@ -307,7 +308,7 @@
         return play('midas-' + take, ctx, destination, false, midasBuffers.get(take), 0.75);
       }
       if(weapon==='vandal'&&/^champions-vandal(?:-mvp)?$/.test(window.__aimVandalSkin||''))championsActions.then(m=>m.stopInspect());
-      if(weapon==='vandal'&&window.__aimVandalSkin==='holo-meridian-level-2')return window.__aimVandalAudio?.fire(ctx,destination)??false;
+      if(weapon==='vandal'&&(window.__aimVandalSkin==='holo-meridian'||window.__aimVandalSkin==='holo-meridian-level-2'))return window.__aimVandalAudio?.fire(ctx,destination)??false;
       if(weapon==='bucky-alt')return play('bucky-alt-fire',ctx,destination,false,buckyAltBuffers[buckyAltIndex++%3],.5);if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('kuronami-vandal-'))return play('kuronami-fire',ctx,destination,false,kuronamiFireBuffers[kuronamiFireIndex++%5],0.8);return weapon==='vandal'&&window.__aimVandalSkin?.startsWith('primordium-vandal') ? play('primordium-fire',ctx,destination,false,primordiumFireBuffer,.65) : weapon==='sheriff'&&window.__aimSheriffSkin==='arcane-sheriff' ? (window.__aimArcaneAudio?.playFire(ctx,destination)??false) : weapon==='tourdeforce' ? play('tour-de-force-fire',ctx,destination,false,tourFireBuffers[tourFireIndex++%5],.85) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('gaia-vandal-') ? play('gaia-fire',ctx,destination,false,gaiaFireBuffer,0.55) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('rgx-vandal-') ? play('rgx-fire',ctx,destination,false,rgxBuffers.get('fire'),RGX_VOLUME) : weapon==='vandal'&&(window.__aimVandalSkin==='champions-vandal'||window.__aimVandalSkin==='champions-vandal-mvp') ? play('champions-fire',ctx,destination,false,championsBuffers.get('fire'),0.75) : weapon==='phantom'&&window.__aimPhantomSkin==='blastx-phantom' ? play('blastx-fire',ctx,destination,false,blastBuffers.get('fire'),1) : weapon==='phantom'&&window.__aimPhantomSkin==='helix-phantom-purple' ? play('helix-fire',ctx,destination,false,helixFireBuffer,1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('mystbloom-phantom') ? play('mystbloom-fire',ctx,destination,false,mystbloomFire[mystbloomIndex++%5],1) : weapon==='sheriff'&&window.__aimSheriffSkin==='singularity-sheriff' ? play('singularity-fire',ctx,destination,false,singularityBuffers.get('fire'),1) : weapon==='operator'&&window.__aimOperatorSkin==='rogue-operator' ? play('rogue-fire',ctx,destination,false,rogueBuffers.get('fire'),1.15) : weapon==='guardian'&&window.__aimGuardianSkin==='prime-guardian' ? playGuardian('fire',ctx,destination) : false;},
     playSkinKill: (ctx,destination,count,weapon) => {
       const slot='kill'+((Math.max(1,Math.floor(count))-1)%5+1);

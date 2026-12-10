@@ -319,6 +319,9 @@ class Model:
                               metalness=pbr.get('metallicFactor',1 if maps['metalnessMap'] else 0),
                               roughness=pbr.get('roughnessFactor',1 if maps['roughnessMap'] else .55),
                               normalScale=1,normalScaleY=-1,doubleSided=material.get('doubleSided',False)))
+            if mid == 0:
+                # Keep the new rifle bodies readable under the first-person lighting.
+                specs[-1].update(albedoLift=.58, albedoFloor=.008)
         return specs
 
 
