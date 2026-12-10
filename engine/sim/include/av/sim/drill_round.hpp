@@ -118,6 +118,7 @@ struct DrillFlash {
     double yawDeg = 0, pitchDeg = 0, angleDeg = 0, fraction = 0;
     // "" for a blind, otherwise "occluded", "turned-away" or "below-threshold".
     std::string_view blocked;
+    std::string agent = "phoenix"; // agent-flash-v1
 };
 
 struct DrillBlind {
@@ -146,7 +147,47 @@ struct DrillFlashThrow {
     double scale = 1;
     bool right = true;
     std::string agent; // "phoenix", "kayo", "breach" and so on.
+    // agent-flash-v1: the web shot (BiMsX6Xn.js V8). target is the aim point, boom the pop.
+    Vec3 boom{};
+    double teleAt = 0, endAt = 0;
+    Vec3 normal{0, 1, 0};
+    double swing = 0;
+    bool hasRebound = false;
+    Vec3 rebound{};
+    bool fizzle = false;
+    double brokenAt = -1;     // -1: not destroyed
+    bool kUnder = false;
+    double kBounce = -1;      // -1: no bounce
+    std::vector<double> kpath; // Kayo flight, x y z every 0.05 s
+    bool flashed = false;     // the pop blinded for more than 0.1 s (Zh `flashed`)
 };
+
+// agent-flash-v1: port of BiMsX6Xn.js cI (launch timings), J5 (flight point), $5 (blind),
+// e8 (Reyna view cone) for the non-Phoenix flash agents.
+struct FlashAgentLaunch {
+    double tele = 0, pop = 0, end = 0;
+    Vec3 boom{};
+    double maxDuration = 0;
+    bool fizzle = false;
+};
+[[nodiscard]] FlashAgentLaunch flash_agent_launch(std::string_view agent, Vec3 origin, Vec3 target,
+                                                  Vec3 normal, double swing,
+                                                  const Vec3* rebound);
+[[nodiscard]] Vec3 flash_agent_point(const DrillFlashThrow& shot, double t);
+[[nodiscard]] Vec3 flash_agent_point(std::string_view agent, Vec3 origin, Vec3 target, Vec3 normal,
+                                     double swing, const Vec3* rebound, double t);
+struct FlashBlindAgent {
+    double seconds = 0, yawDeg = 0, pitchDeg = 0, angleDeg = 0, fraction = 0;
+    std::string_view blocked;
+};
+[[nodiscard]] FlashBlindAgent flash_blind_agent(std::string_view agent, Vec3 eye, double yaw,
+                                                double pitch, Vec3 source, bool blocked,
+                                                double maxBlind);
+[[nodiscard]] bool reyna_in_view(Vec3 eye, double yaw, double pitch, Vec3 source);
+struct FlashViewAngles {
+    double yawDeg = 0, pitchDeg = 0, angleDeg = 0, distance = 0;
+};
+[[nodiscard]] FlashViewAngles flash_view_angles(Vec3 eye, double yaw, double pitch, Vec3 source);
 
 struct FlashBlindInput {
     Vec3 eye{};
@@ -365,6 +406,8 @@ public:
     [[nodiscard]] std::span<const DrillFlash> flashes() const;
     [[nodiscard]] std::span<const DrillFlashThrow> flash_throws() const;
     [[nodiscard]] const DrillBlind& blind() const;
+    // agent-flash-v1: a Reyna eye is in view this tick (web player.nearsight).
+    [[nodiscard]] bool nearsight() const;
     [[nodiscard]] const FlashRules& flash_rules() const;
     [[nodiscard]] const AbilityView& abilities() const;
     [[nodiscard]] const AbilityState& ability_state() const;

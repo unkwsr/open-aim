@@ -155,17 +155,66 @@ void launch_flash(Bot& bot, const BehaviorFlashStop& flash, const Frame& frame)
 {
     const auto& rules = frame.settings.flash;
     auto& throw_ = bot.flashThrow;
+    throw_ = {};
     throw_.active = true;
     throw_.resolved = false;
     throw_.agent = flash.agent.value_or("phoenix");
     throw_.thrownAt = frame.elapsed;
-    throw_.detonateAt = frame.elapsed + rules.pop;
     throw_.origin = bot.view.position + bot.view.offset + Vec3{0, rules.throwHeight, 0};
     throw_.target = point(flash.target);
-    throw_.right = flash.curve.value_or("right") != "left";
-    flash_throw_curve(rules, throw_.origin, throw_.target, throw_.right, throw_.yaw,
-                      throw_.scale);
     bot.cross.pauseUntil = frame.elapsed + std::max(0.0, flash.wait);
+    if (throw_.agent == "phoenix") {
+        throw_.detonateAt = frame.elapsed + rules.pop;
+        throw_.teleAt = throw_.detonateAt - .3;
+        throw_.endAt = throw_.detonateAt;
+        throw_.boom = throw_.target;
+        throw_.maxBlind = rules.maxBlind;
+        throw_.right = flash.curve.value_or("right") != "left";
+        flash_throw_curve(rules, throw_.origin, throw_.target, throw_.right, throw_.yaw,
+                          throw_.scale);
+        return;
+    }
+    // agent-flash-v1: port of BiMsX6Xn.js F0 for the other agents.
+    const std::string& r = throw_.agent;
+    Vec3 a{0, 1, 0};
+    if (flash.normal) {
+        const Vec3 n = point(*flash.normal);
+        const double l = glm::length(n);
+        if (l > 1e-9) a = n / l;
+    }
+    const double o = r == "skye" ? (flash.curve == "left" ? -1.0 : flash.curve == "right" ? 1.0 : 0.0) : 0.0;
+    const Vec3* c = nullptr;
+    Vec3 rebound{};
+    if (r == "yoru") {
+        if (const auto it = flash.extras.find("rebound"); it != flash.extras.end() && it->is_object()) {
+            rebound = {it->value("x", 0.0), it->value("y", 0.0), it->value("z", 0.0)};
+            c = &rebound;
+        }
+    }
+    const auto l = flash_agent_launch(r, throw_.origin, throw_.target, a, o, c);
+    throw_.detonateAt = frame.elapsed + l.pop;
+    throw_.boom = l.boom;
+    throw_.teleAt = frame.elapsed + l.tele;
+    throw_.endAt = r == "reyna" ? frame.elapsed + l.end : throw_.detonateAt;
+    if (r == "yoru" || r == "vyse") {
+        throw_.normal = a;
+        throw_.hasNormal = true;
+    }
+    if (r == "skye") throw_.swing = o;
+    if (c) {
+        throw_.hasRebound = true;
+        throw_.rebound = rebound;
+    }
+    throw_.maxBlind = l.maxDuration;
+    if (r == "kayo") {
+        if (const auto it = flash.extras.find("throw"); it != flash.extras.end() && *it == "under") {
+            throw_.kUnder = true;
+            throw_.detonateAt = frame.elapsed + .7;
+            throw_.teleAt = throw_.detonateAt - .3;
+            throw_.endAt = throw_.detonateAt;
+        }
+    }
+    throw_.fizzle = l.fizzle;
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44679-44771) @f74986c

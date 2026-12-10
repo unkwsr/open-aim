@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <glm/vec3.hpp>
 #include <memory>
@@ -11,7 +12,8 @@ namespace av::audio {
 enum class VoiceGroup { general, local_player, feedback, kill, action, ambience, remote_action, announcer,
                         ability_loop, ability_slide, ability_air,
                         remote_ability_loop, remote_ability_slide, remote_ability_air,
-                        cloud_flight, cloud_zone0, cloud_zone1, cloud_zone2 };
+                        cloud_flight, cloud_zone0, cloud_zone1, cloud_zone2,
+                        reyna_eye };
 
 class Mixer {
 public:
@@ -31,6 +33,10 @@ public:
     void stop(VoiceGroup group);
     void fade(VoiceGroup group, unsigned milliseconds);
     void move(VoiceGroup group, glm::vec3 position, float gain);
+    // flash-audio-follow-v1: the id of the voice the last successful play() started, and a move
+    // of that one voice. move_voice returns false once the voice has ended or was reused.
+    [[nodiscard]] std::uint64_t last_voice() const;
+    bool move_voice(std::uint64_t voice, glm::vec3 position, float gain);
     bool render(std::span<float> samples);
     [[nodiscard]] bool playback_device_open() const;
 

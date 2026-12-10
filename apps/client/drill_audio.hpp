@@ -106,6 +106,26 @@ private:
         bool shield{};
     };
     std::map<decltype(av::sim::DrillBot::id), BotShieldSeen> bot_shields_;
+    // flash-audio-v1: which Phoenix flash sounds already played, per throw (bot id, thrownAt).
+    struct FlashSoundSeen {
+        bool pre{}, post{}, broken{};
+    };
+    std::map<std::pair<std::uint32_t, double>, FlashSoundSeen> flash_sounds_;
+    std::uint64_t flash_tick_{};
+    std::size_t flash_pops_{}; // agent-flash-v1: flashes() already given a pop sound
+    void flash_step(const av::sim::DrillRound& round);
+    void agent_flash_step(const av::sim::DrillRound& round, double now);
+    // flash-audio-follow-v1: positioned flash voices follow the flash (web Kp frame: panner
+    // position and min(1.5, 10 / distance) gain updated every frame).
+    struct FlashVoice {
+        std::uint64_t id{};
+        av::sim::DrillFlashThrow shot;
+        bool orb{};
+        float volume{1};
+    };
+    std::vector<FlashVoice> flash_voices_;
+    void track_flash_voice(const av::sim::DrillFlashThrow& shot, bool orb, float volume);
+    void follow_flash_voices(const av::sim::DrillRound& round, double now);
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     std::int64_t melee_tick_{-1};

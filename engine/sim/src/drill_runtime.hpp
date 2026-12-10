@@ -409,6 +409,17 @@ struct Bot {
         bool right = true;
         // The flash agent of the stop (web Z.fa). Phoenix when the stop names none.
         std::string agent = "phoenix";
+        // agent-flash-v1: the web cross fields (boom, tele/end, normal, swing, rebound, Kayo).
+        Vec3 boom{};
+        double teleAt = -1, endAt = -1, maxBlind = 0, swing = 0, brokenAt = -1;
+        Vec3 normal{0, 1, 0};
+        bool hasNormal = false, hasRebound = false, fizzle = false, kUnder = false, kayoFlown = false;
+        Vec3 rebound{};
+        double kBounce = -1;
+        std::vector<double> kpath;
+        int nearTicks = 0;
+        double eyeHp = -1; // reyna-eye-shot-v1 (gHp), set on the first hit
+        bool flashed = false;
     } flashThrow;
 };
 

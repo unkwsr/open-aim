@@ -23,7 +23,7 @@ target_sources(aimval PRIVATE ingame_hud.cpp)
 # screen-fx-v1 (brief 7): 2D ability screen effects.
 target_sources(aimval PRIVATE ability_screen_fx.cpp)
 # agent-world-fx-v1 (brief 8): Iso shield orb / bot shield and Raze satchel / rocket world effects.
-target_sources(aimval PRIVATE agent_world_fx.cpp raze_vfx.cpp bladestorm_vfx.cpp tourdeforce_vfx.cpp contrail_vfx.cpp iso_arena_vfx.cpp)
+target_sources(aimval PRIVATE agent_world_fx.cpp flash_fx.cpp raze_vfx.cpp bladestorm_vfx.cpp tourdeforce_vfx.cpp contrail_vfx.cpp iso_arena_vfx.cpp)
 # studio-sky-native-v1: Autumn Field panorama behind Studio arenas.
 target_sources(aimval PRIVATE studio_sky.cpp)
 target_link_libraries(aimval PRIVATE av_assets)

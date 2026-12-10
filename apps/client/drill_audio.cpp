@@ -622,6 +622,191 @@ void DrillAudio::melee_inspect(av::melee::NaruForm form)
 }
 
 // Upstream app/site/aim-audio/hit-feedback.mjs:83-101 @ f74986c (per actor).
+// flash-audio-v1: app/site/next/js/OkAdunfX.js Kp (flash audio) and Pa.phoenix:
+// phx-pre plays from the flying ball so it ends at the pop, phx-post plays at the pop
+// (not positioned, volume .3, always). Positioned gain is min(1.5, 10 / distance).
+void DrillAudio::flash_step(const av::sim::DrillRound& round)
+{
+    constexpr double pre_seconds = .43; // length of media/phx-pre.pvldPD3r.ogg
+    const auto tick = static_cast<std::uint64_t>(round.tick());
+    if (tick < flash_tick_) flash_sounds_.clear();
+    flash_tick_ = tick;
+    const double now = static_cast<double>(tick) * av::sim::tick_seconds;
+    const auto& rules = round.flash_rules();
+    if (tick < flash_tick_ || round.flashes().size() < flash_pops_) flash_pops_ = 0;
+    agent_flash_step(round, now);
+    for (const auto& flash : round.flash_throws()) {
+        if (!flash.agent.empty() && flash.agent != "phoenix") continue;
+        const auto key = std::pair{flash.id, flash.thrownAt};
+        const bool fresh = !flash_sounds_.contains(key);
+        auto& seen = flash_sounds_[key];
+        if (fresh && now >= flash.detonateAt) seen.pre = true; // web: only scheduled before the pop
+        const double start = flash.detonateAt - pre_seconds;
+        if (!seen.pre && now >= start && now < flash.detonateAt) {
+            seen.pre = true;
+            // flash-audio-follow-v1: web $p, the ball now (clamped to the pop), then followed.
+            const double t = std::clamp(now - flash.thrownAt, 0.0, rules.pop);
+            const auto ball = av::sim::flash_arc_point(rules, flash.origin, flash.yaw, flash.right,
+                                                       flash.scale, t);
+            const auto p = position(ball);
+            const float gain = std::min(1.5f, 10.f / std::max(.01f, glm::length(p - listener_)));
+            if (const auto file = bank_.resolve("media/phx-pre.pvldPD3r.ogg")) {
+                if (mixer.play(*file, gain, 1, p, av::audio::VoiceGroup::general, 0, false,
+                               std::max(0.0, now - start)))
+                    track_flash_voice(flash, true, 1);
+            }
+        }
+        if (!seen.post && now >= flash.detonateAt) {
+            seen.post = true;
+            if (const auto file = bank_.resolve("media/phx-post.D1ldfGxT.ogg")) {
+                mixer.play(*file, .3f, 1, std::nullopt, av::audio::VoiceGroup::general);
+            }
+        }
+    }
+    std::erase_if(flash_sounds_, [now](const auto& entry) { return entry.first.second < now - 5; });
+    follow_flash_voices(round, now);
+}
+
+void DrillAudio::track_flash_voice(const av::sim::DrillFlashThrow& shot, bool orb, float volume)
+{
+    flash_voices_.push_back({mixer.last_voice(), shot, orb, volume});
+}
+
+// port: OkAdunfX.js Kp frame (panner follows `where`, gain Kl(distance) * volume) and $p.
+void DrillAudio::follow_flash_voices(const av::sim::DrillRound& round, double now)
+{
+    const auto& rules = round.flash_rules();
+    std::erase_if(flash_voices_, [&](const FlashVoice& v) {
+        const auto& s = v.shot;
+        av::sim::Vec3 at = s.boom;
+        if (v.orb) {
+            const double n = std::max(0.0, now - s.thrownAt);
+            if (s.agent.empty() || s.agent == "phoenix")
+                at = av::sim::flash_arc_point(rules, s.origin, s.yaw, s.right, s.scale, std::min(n, rules.pop));
+            else
+                at = av::sim::flash_agent_point(s, s.agent == "skye" ? std::min(n, s.teleAt - s.thrownAt) : n);
+        }
+        const auto p = position(at);
+        const float gain = std::min(1.5f, 10.f / std::max(.01f, glm::length(p - listener_))) * v.volume;
+        return !mixer.move_voice(v.id, p, gain);
+    });
+}
+
+// agent-flash-v1: app/site/next/js/OkAdunfX.js Kp with La / Pa for Kayo, Reyna, Breach, Skye
+// and Yoru. beforePop lanes start so they end at the pop (from the flash "orb" or the "boom"),
+// pop lanes play on the flash event: "hit" when it counts as a blind (Z5), else "dodge".
+// Reyna pops at detonateAt: hit while the player is nearsighted. Positioned gain is
+// min(1.5, 10 / distance) times the lane volume. The mixer cannot move a playing voice, so a
+// positioned sound stays where it starts (as the Phoenix pre sound here).
+namespace {
+struct FlashLane {
+    const char* clip;
+    double seconds; // clip length
+    bool orb;       // spatial "orb" (else "boom" or none)
+    bool spatial;
+    int when;       // 0 always, 1 hit, 2 dodge
+    float volume;
+};
+struct FlashLanes {
+    std::string_view agent;
+    std::array<FlashLane, 3> lanes;
+    int count;
+};
+constexpr FlashLane lane_none{nullptr, 0, false, false, 0, 1};
+constexpr std::array<FlashLanes, 5> flash_lanes{{
+    {"kayo", {{{"media/kyo-pop.DJAcj8Rm.ogg", .908, false, true, 1, 1}, {"media/kyo-pop.DJAcj8Rm.ogg", .908, false, true, 2, 1}, lane_none}}, 2},
+    {"reyna", {{{"media/rey-pre.B0Dm6k8u.ogg", .54, true, true, 0, 1}, {"media/rey-post.B3i8rquq.ogg", 3.56, false, false, 1, 1}, {"media/rey-eye.BVuQbuR5.ogg", 2.63, false, true, 2, 1}}}, 3},
+    {"breach", {{{"media/brc-pre.CZdcg1u_.ogg", .61, false, true, 0, 1}, {"media/brc-post.BOn6I2PF.ogg", 2.58, false, false, 1, 1}, lane_none}}, 2},
+    {"skye", {{{"media/sky-pre.BhvXmRmr.ogg", .49, true, true, 0, 1}, {"media/sky-post.ChrjcCJ6.ogg", 1.96, false, false, 1, 1}, {"media/sky-pop.BOyIyLmV.ogg", 2.4, false, true, 2, 1}}}, 3},
+    {"yoru", {{{"media/yru-pre.BECko5qA.ogg", 1.45, true, true, 0, 1}, {"media/yru-post.Bgf_dYrt.ogg", 1.17, false, false, 0, .3f}, lane_none}}, 2},
+}};
+const FlashLanes* lanes_of(std::string_view agent)
+{
+    for (const auto& l : flash_lanes)
+        if (l.agent == agent) return &l;
+    return nullptr;
+}
+bool is_pre(const FlashLane& lane) { return lane.when == 0 && lane.spatial && std::string_view(lane.clip).find("-pre.") != std::string_view::npos; }
+} // namespace
+
+void DrillAudio::agent_flash_step(const av::sim::DrillRound& round, double now)
+{
+    constexpr double Gp = .12; // schedule look-ahead
+    // reyna-eye-shot-v1: Reyna sounds share one group so a broken eye can cut them (web h():
+    // 0.08 s fade).
+    const auto play = [&](const FlashLane& lane, std::optional<glm::vec3> where, double offset, double delay,
+                          av::audio::VoiceGroup group = av::audio::VoiceGroup::general,
+                          const av::sim::DrillFlashThrow* follow = nullptr) {
+        if (offset >= lane.seconds) return;
+        float gain = lane.volume;
+        if (where) gain = std::min(1.5f, 10.f / std::max(.01f, glm::length(*where - listener_))) * lane.volume;
+        if (const auto file = bank_.resolve(lane.clip)) {
+            if (mixer.play(*file, gain, 1, where, group,
+                           static_cast<unsigned>(std::max(0.0, delay) * 1000), false, std::max(0.0, offset))
+                && where && follow)
+                track_flash_voice(*follow, lane.orb, lane.volume);
+        }
+    };
+    for (const auto& flash : round.flash_throws()) {
+        const auto* lanes = lanes_of(flash.agent);
+        if (!lanes) continue;
+        const auto key = std::pair{flash.id, flash.thrownAt};
+        const bool fresh = !flash_sounds_.contains(key);
+        auto& seen = flash_sounds_[key];
+        if (fresh && (flash.fizzle || now >= flash.detonateAt)) seen.pre = true;
+        if (!seen.pre) {
+            for (int i = 0; i < lanes->count; ++i) {
+                const auto& lane = lanes->lanes[std::size_t(i)];
+                if (!is_pre(lane)) continue;
+                const double g = flash.detonateAt - lane.seconds;
+                if (now < g - Gp) continue;
+                seen.pre = true;
+                // web: the panner starts at where(now).
+                av::sim::Vec3 p = flash.boom;
+                if (lane.orb) {
+                    const double t = std::max(0.0, now - flash.thrownAt);
+                    p = av::sim::flash_agent_point(flash, flash.agent == "skye" ? std::min(t, flash.teleAt - flash.thrownAt) : t);
+                }
+                play(lane, position(p), now - g, g - now,
+                     flash.agent == "reyna" ? av::audio::VoiceGroup::reyna_eye : av::audio::VoiceGroup::general,
+                     &flash);
+            }
+        }
+        // Reyna: the pop is decided by nearsight when the eye opens.
+        if (flash.agent == "reyna" && !seen.post && now >= flash.detonateAt && flash.brokenAt < 0) {
+            seen.post = true;
+            const bool hit = round.nearsight();
+            for (int i = 0; i < lanes->count; ++i) {
+                const auto& lane = lanes->lanes[std::size_t(i)];
+                if (is_pre(lane) || (lane.when == 1 && !hit) || (lane.when == 2 && hit)) continue;
+                play(lane, lane.spatial ? std::optional(position(flash.boom)) : std::nullopt, now - flash.detonateAt, 0,
+                     av::audio::VoiceGroup::reyna_eye, &flash);
+            }
+        }
+        if (flash.agent == "reyna" && flash.brokenAt >= 0 && !seen.broken) {
+            seen.broken = true;
+            mixer.fade(av::audio::VoiceGroup::reyna_eye, 80);
+        }
+    }
+    // popped: one pop per flash event (not Reyna, not a destroyed one).
+    const auto flashes = round.flashes();
+    for (; flash_pops_ < flashes.size(); ++flash_pops_) {
+        const auto& f = flashes[flash_pops_];
+        if (f.agent == "reyna" || f.agent == "phoenix" || f.blocked == "destroyed") continue;
+        const auto* lanes = lanes_of(f.agent);
+        if (!lanes) continue;
+        const bool hit = av::sim::flash_counts_as_blind(round.flash_rules(), f);
+        av::sim::DrillFlashThrow at{};
+        at.boom = f.source; // a pop stays at the source; its gain follows the listener
+        for (int i = 0; i < lanes->count; ++i) {
+            const auto& lane = lanes->lanes[std::size_t(i)];
+            if (is_pre(lane) || (lane.when == 1 && !hit) || (lane.when == 2 && hit)) continue;
+            play(lane, lane.spatial ? std::optional(position(f.source)) : std::nullopt, 0, 0,
+                 av::audio::VoiceGroup::general, &at);
+        }
+    }
+}
+
 void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
 {
     using av::audio::Cue;
@@ -638,6 +823,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     ability_step(round.ability_state(), round.abilities(), round.ability_events(), round.tick(),
                  result.shots > shots_, alternate, static_cast<unsigned>(round.pellets().size()));
     neon_foley(round.ability_state(), round.abilities(), round.player(), round.tick());
+    flash_step(round);
     // bot-shield-break-audio-v1: copycat-audio.mjs:57, iso/shield-break at the bot (+1 m) when its shield goes
     // 1 -> 0 while it lives (level .5). Covers the Kill Contract duel bot and Iso copycats.
     for (const auto& bot : round.bots()) {

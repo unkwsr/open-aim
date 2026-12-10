@@ -125,6 +125,7 @@ struct Frame {
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
     std::vector<av::sim::DrillFlashThrow> flash_throws;
+    bool nearsight = false; // agent-flash-v1: Reyna eye in view
     std::vector<CloudburstVisual> clouds;
     av::sim::DrillBlind blind;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
@@ -886,6 +887,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
             renderer.draw_reference(frame.yaw, frame.pitch, settings.fov_16_9, scene.target(),
                                     layout.scene_width, layout.scene_height);
         }
+        // flash-fx-v1: web draws the flash particles and Reyna nearsight in the world overlay
+        // (OkAdunfX.js setWorldOverlay ... d.render), before the gun, so the gun stays on top;
+        // items behind walls are skipped like Lm.apply (sight line camera -> item).
+        if (drill_draw && frame.flash_rules && !frame.flash_throws.empty()) {
+            const av::sim::ProjectileWorld* sight = drill ? drill->camera_world() : nullptr;
+            drill_draw->draw_flash_particles(
+                renderer.context(), scene.target(), layout.scene_width, layout.scene_height,
+                frame.map_camera, frame.drill_seconds, frame.flash_throws, *frame.flash_rules,
+                frame.nearsight, [sight](av::sim::Vec3 from, av::sim::Vec3 to) {
+                    return sight && !sight->sight_clear(from, to);
+                });
+        }
         if (frame.viewmodel && frame.hud.scope == 0) {
             auto weapon = frame.weapon;
             weapon.world_camera = frame.map_camera; // muzzle-port-v1
@@ -930,6 +943,20 @@ nlohmann::json run(const Options& options, const Settings& settings,
         } else {
             scene.finish(renderer.context(), renderer.target(), frame.fade, &game_frame);
         }
+        // port: app/site/next/js/Bhns2eNL.js (the wash fades for 0.05 s after the blind).
+        // The web draws the whiteout over the 3D canvas (world + gun); the crosshair and HUD
+        // are page elements on top of it, so draw it before them.
+        if (drill_draw && frame.flash_rules && !frame.combat_report && frame.fade == 0 &&
+            frame.blind.from >= 0) {
+            const double age = frame.drill_seconds - frame.blind.from;
+            if (age >= 0 && age < frame.blind.seconds + .05) {
+                drill_draw->draw_blind(renderer.context(), hud_target,
+                                       hud_w, hud_h, frame.map_camera,
+                                       frame.blind.source, frame.drill_seconds, age,
+                                       frame.blind.seconds, draw_settings.flash_look,
+                                       draw_settings.flash_soft_luma, frame.blind.agent);
+            }
+        }
         if (crosshair && !frame.combat_report && frame.fade == 0) {
             auto hud = frame.hud;
             hud.stretch = static_cast<float>(screen.stretch_x);
@@ -941,19 +968,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (ingame_hud && frame.ingame_hud.active && frame.fade < 1) {
             ingame_hud->draw(renderer.context(), hud_target, hud_w,
                              hud_h, frame.ingame_hud);
-        }
-        // M5.6: the flash whiteout sits over the gun and crosshair, like the real flash.
-        // port: app/site/next/js/Bhns2eNL.js (the wash fades for 0.05 s after the blind).
-        if (drill_draw && frame.flash_rules && !frame.combat_report && frame.fade == 0 &&
-            frame.blind.from >= 0) {
-            const double age = frame.drill_seconds - frame.blind.from;
-            if (age >= 0 && age < frame.blind.seconds + .05) {
-                drill_draw->draw_blind(renderer.context(), hud_target,
-                                       hud_w, hud_h, frame.map_camera,
-                                       frame.blind.source, frame.drill_seconds, age,
-                                       frame.blind.seconds, draw_settings.flash_look,
-                                       draw_settings.flash_soft_luma, frame.blind.agent);
-            }
         }
         if (frame.combat_report && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
@@ -2508,6 +2522,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.agent_seconds = bot_tick_time ? -1 : drill->render_seconds(alpha);
             frame.flash_rules = flash_rules;
             frame.blind = drill->blind();
+            frame.nearsight = drill->nearsight();
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
             const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
@@ -2793,6 +2808,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 frame.damage_angle.reset(); // The HUD draws the web arc instead of the overlay one.
                 frame.ingame_hud.hit_flash = damage_arc_yaw && age >= 0 && age < .18; // web y2
+                frame.ingame_hud.blinded = frame.blind.active(frame.drill_seconds);
                 // web-hud-v1: HudScoreboard chips (OkAdunfX.js rM()) and the vitals threat flag (Bs).
                 const auto& res = drill->result();
                 const auto& doc = drill->drill_file().doc;

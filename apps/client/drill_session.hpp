@@ -420,6 +420,7 @@ public:
         return round_.flash_throws();
     }
     [[nodiscard]] const av::sim::DrillBlind& blind() const { return round_.blind(); }
+    [[nodiscard]] bool nearsight() const { return round_.nearsight(); }
     [[nodiscard]] const av::sim::FlashRules& flash_rules() const { return round_.flash_rules(); }
     [[nodiscard]] std::span<const av::sim::Triangle> blocks() const
     {

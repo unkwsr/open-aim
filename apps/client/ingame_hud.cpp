@@ -1498,7 +1498,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
     // .al-minimap: top 30px, left 16px (theme), size = minimapSize CSS px.
     const float mm_size = static_cast<float>(std::clamp(data.web_minimap.size, 140, 320));
     const float mm_left = 16.f, mm_top = 30.f;
-    draw_web_minimap_image(ctx, width, height, data, mm_left, mm_top, mm_size);
+    if (!data.blinded) draw_web_minimap_image(ctx, width, height, data, mm_left, mm_top, mm_size);
 
     // 2. ImGui pass.
     auto* previous = ImGui::GetCurrentContext();
@@ -1521,7 +1521,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
     draw_angle_aids(*dl, data, {cx, H * .5f}, scale);
 
     // --- Minimap ring, player face, bot dots (OkAdunfX.js v(), p(), aim-minimap-ring).
-    {
+    // The web hides the whole minimap while you are flashed (v-show !blinded).
+    if (!data.blinded) {
         const float radius = mm_size * .5f;
         const ImVec2 mc{mm_left + radius, mm_top + radius};
         dl->AddCircle(mc, std::max(0.f, radius - 1.5f), web_rgba(255, 255, 255, .38f), 96, 1.f);

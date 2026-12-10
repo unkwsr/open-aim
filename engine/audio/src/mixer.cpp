@@ -241,6 +241,21 @@ void Mixer::move(VoiceGroup group, glm::vec3 position, float gain)
     }
 }
 
+std::uint64_t Mixer::last_voice() const { return state_->serial; }
+
+bool Mixer::move_voice(std::uint64_t id, glm::vec3 position, float gain)
+{
+    for (auto& voice : state_->voices) {
+        if (voice.serial != id) continue;
+        if (ma_sound_at_end(&voice.sound)) return false;
+        ma_sound_set_position(&voice.sound, position.x, position.y, position.z);
+        voice.gain = gain;
+        ma_sound_set_volume(&voice.sound, gain * state_->channel_gain(voice.group));
+        return true;
+    }
+    return false;
+}
+
 bool Mixer::render(std::span<float> samples)
 {
     if (!state_->ready || playback_device_open() || samples.size() % channels) {

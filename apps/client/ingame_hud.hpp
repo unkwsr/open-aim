@@ -209,6 +209,7 @@ struct IngameHudData {
     std::optional<WebChips> web_chips; // Drills only.
     bool threat{true};   // Web shows health/armour only when a bot can shoot (Bs).
     bool hit_flash{};    // HP turns red for 0.18 s after a hit (is-hit).
+    bool blinded{};      // Flashed: the web hides the minimap (OkAdunfX.js blinded prop).
 
     double timer_seconds{};
     std::optional<av::sim::DrillWaves> waves;

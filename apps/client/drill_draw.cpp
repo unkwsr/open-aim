@@ -233,6 +233,12 @@ std::filesystem::path find_flash_glow(const std::filesystem::path& root)
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         candidates.push_back(std::filesystem::path(upstream) / "app" / "site" / "aim-impact"
                              / "flash-glow.png");
+        // The web serves /aim-impact from base/ (original/base/aim-impact/flash-glow.png).
+        candidates.push_back(std::filesystem::path(upstream) / "base" / "aim-impact"
+                             / "flash-glow.png");
+    }
+    if (const auto* assets = _wgetenv(L"AIMVAL_ASSETS"); assets && *assets) {
+        candidates.push_back(std::filesystem::path(assets) / "aim-impact" / "flash-glow.png");
     }
     candidates.push_back(root / "assets-local" / "aim-impact" / "flash-glow.png");
     candidates.push_back(root / ".." / "original" / "base" / "aim-impact" / "flash-glow.png");
@@ -748,6 +754,7 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
             flash_glow_ = load_emitter_texture(device, file);
         }
     }
+    flash_fx_ = std::make_unique<FlashFx>(device, root);
 
     const auto burst_vs = compile("vs", "vs_5_0", burst_shader, sizeof(burst_shader) - 1,
                                   "Drill impact sprite");
@@ -1469,57 +1476,6 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         billboard(burst.point, .09 + age * .3, Vec3{1, .88, .66}, opacity,
                   Vec3{1, .3, .12}, opacity * .5f);
     }
-    // port: app/site/next/js/OkAdunfX.js (the phoenix projectile, Rt and the apply loop):
-    // an orange ball with a wide glow, a cream shine, a warm ribbon trail and a hot pop.
-    struct FlashQuad {
-        Vec3 center;
-        double size;
-        Vec3 color;
-        float alpha;
-    };
-    std::vector<FlashQuad> flash_quads;
-    {
-        const Vec3 ball_color{.867, .416, .251};   // #dd6a40
-        const Vec3 rim_edge{.753, .188, .165};     // #c0302a
-        const Vec3 rim_hot{.855, .322, .184};      // #da522f
-        const Vec3 trail_warm{.694, .149, .122};   // #b1261f
-        const Vec3 shine{.945, .863, .682};        // #f1dcae
-        constexpr double ball_radius = .14, glow_scale = 6, trail_seconds = .5;
-        constexpr int trail_samples = 20;
-        constexpr double trail_half_width = .26, pop_seconds = .18, pop_size = 3;
-        const auto arc = [&](const DrillFlashThrow& flash, double t) {
-            return flash_arc_point(flashRules, flash.origin, flash.yaw, flash.right, flash.scale,
-                                   std::clamp(t, 0.0, flashRules.pop));
-        };
-        for (const auto& flash : flash_throws) {
-            const double age = seconds - flash.thrownAt;
-            if (age < 0) {
-                continue;
-            }
-            if (age < flashRules.pop) {
-                const auto ball = arc(flash, age);
-                const double glow = std::min(1.0, age / flashRules.pop) * .6;
-                flash_quads.push_back({ball, ball_radius * 2, ball_color, 1.f});
-                flash_quads.push_back({ball, ball_radius * 2 * glow_scale,
-                                       rim_edge + (rim_hot - rim_edge) * glow, 1.f});
-                flash_quads.push_back({ball, .5, shine, 1.f});
-                const double window = std::min(trail_seconds, age);
-                for (int i = 0; i <= trail_samples; ++i) {
-                    const double k = double(i) / trail_samples;
-                    const auto point = arc(flash, age - window * k);
-                    flash_quads.push_back({point, trail_half_width * 2 * (1 - k), trail_warm,
-                                           float(1 - k)});
-                }
-            } else {
-                const double burst = age - flashRules.pop;
-                if (burst <= pop_seconds) {
-                    const double k = burst / pop_seconds;
-                    flash_quads.push_back({flash.target, pop_size * (.35 + .65 * k), rim_hot,
-                                           float((1 - k) * (1 - k))});
-                }
-            }
-        }
-    }
     (void)blind;
     if (!beam_mesh_.empty()) {
         beam_begin_ = mesh_.size();
@@ -1529,75 +1485,10 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         draw_geometry(context, target, depth, width, height, camera, true);
     }
     beam_begin_ = static_cast<std::size_t>(-1);
-    if (!flash_quads.empty() && flash_glow_ && depth) {
-        const auto fwd = av::map_forward(camera.yaw, camera.pitch);
-        const Vec3 forward{fwd[0], fwd[1], fwd[2]};
-        auto side = glm::cross(forward, Vec3{0, 1, 0});
-        if (glm::length(side) < 1e-6) {
-            side = glm::cross(forward, Vec3{0, 0, 1});
-        }
-        const auto right = glm::normalize(side);
-        const auto up = glm::cross(right, forward);
-        const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
-        const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
-                                                         float(width) / height, .1f, 200);
-        auto view = XMMatrixLookToRH(
-            XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
-            XMVectorSet(forward.x, forward.y, forward.z, 0), XMVectorSet(0, 1, 0, 0));
-        if (camera.roll != 0) {
-            view = view * XMMatrixRotationZ(camera.roll);
-        }
-        XMFLOAT4X4 matrix;
-        XMStoreFloat4x4(&matrix, view * projection);
-        context->OMSetRenderTargets(1, &target, depth);
-        context->OMSetBlendState(effect_blend_.Get(), nullptr, UINT_MAX);
-        context->OMSetDepthStencilState(effect_depth_.Get(), 0);
-        const D3D11_VIEWPORT flash_viewport{0, 0, float(width), float(height), 0, 1};
-        context->RSSetViewports(1, &flash_viewport);
-        context->RSSetState(raster_.Get());
-        context->IASetInputLayout(burst_layout_.Get());
-        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        context->VSSetShader(burst_vs_.Get(), nullptr, 0);
-        context->VSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
-        context->PSSetShader(burst_ps_.Get(), nullptr, 0);
-        context->PSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
-        context->PSSetSamplers(0, 1, burst_sampler_.GetAddressOf());
-        context->PSSetShaderResources(0, 1, flash_glow_.GetAddressOf());
-        SpriteConstants constants{};
-        std::memcpy(&constants.camera, &matrix, sizeof(matrix));
-        constants.uv = {1, 1, 0, 0};
-        for (const auto& quad : flash_quads) {
-            const auto x = right * (quad.size * .5), y = up * (quad.size * .5);
-            const auto push = [&](const Vec3& p, float u, float v) {
-                burst_mesh_.push_back({{float(p.x), float(p.y), float(p.z)}, {u, v}, quad.alpha});
-            };
-            const auto a = quad.center - x - y, b = quad.center + x - y;
-            const auto c = quad.center + x + y, d = quad.center - x + y;
-            push(a, 0, 1); push(b, 1, 1); push(c, 1, 0);
-            push(a, 0, 1); push(c, 1, 0); push(d, 0, 0);
-            if (burst_mesh_.size() > burst_capacity_) {
-                burst_capacity_ = static_cast<unsigned>(burst_mesh_.size() * 2);
-                const D3D11_BUFFER_DESC desc{burst_capacity_ * static_cast<UINT>(sizeof(SpriteVertex)),
-                    D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE};
-                require(device_->CreateBuffer(&desc, nullptr, burst_vertices_.ReleaseAndGetAddressOf()),
-                        "Create sprite vertex buffer");
-            }
-            D3D11_MAPPED_SUBRESOURCE mapping{};
-            require(context->Map(burst_vertices_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapping),
-                    "Map sprite vertices");
-            std::memcpy(mapping.pData, burst_mesh_.data(), burst_mesh_.size() * sizeof(SpriteVertex));
-            context->Unmap(burst_vertices_.Get(), 0);
-            constants.tint = {float(quad.color.x), float(quad.color.y), float(quad.color.z), 0.f};
-            context->UpdateSubresource(burst_constants_.Get(), 0, nullptr, &constants, 0, 0);
-            constexpr UINT stride = sizeof(SpriteVertex), offset = 0;
-            context->IASetVertexBuffers(0, 1, burst_vertices_.GetAddressOf(), &stride, &offset);
-            context->Draw(static_cast<UINT>(burst_mesh_.size()), 0);
-            burst_mesh_.clear();
-        }
-        ID3D11ShaderResourceView* none = nullptr;
-        context->PSSetShaderResources(0, 1, &none);
-        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
-        context->OMSetDepthStencilState(nullptr, 0);
+    // flash-fx-v1: the phoenix trail ribbon (ih Ct), in the world pass with the scene depth.
+    if (flash_fx_) {
+        flash_fx_->draw_trail(context, target, depth, width, height, camera, seconds, flash_throws,
+                              flashRules);
     }
     draw_impact_sprites(context, target, depth, width, height, camera, seconds, decals,
                         active_bursts);
@@ -2240,27 +2131,35 @@ void DrillDraw::draw_blind(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     if (wash <= .001) {
         return;
     }
-    const auto direction = av::map_forward(camera.yaw, camera.pitch);
-    auto view = XMMatrixLookToRH(
-        XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
-        XMVectorSet(direction[0], direction[1], direction[2], 0), XMVectorSet(0, 1, 0, 0));
-    if (camera.roll != 0.f) {
-        view = view * XMMatrixRotationZ(camera.roll);
+    // Bhns2eNL.js apply(): the source is projected once, when a new flash starts (a4 !== id),
+    // and stays at that screen spot while you turn.
+    const double blind_key = now - age;
+    if (blind_key != blind_key_) {
+        blind_key_ = blind_key;
+        const auto direction = av::map_forward(camera.yaw, camera.pitch);
+        auto view = XMMatrixLookToRH(
+            XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
+            XMVectorSet(direction[0], direction[1], direction[2], 0), XMVectorSet(0, 1, 0, 0));
+        if (camera.roll != 0.f) {
+            view = view * XMMatrixRotationZ(camera.roll);
+        }
+        const float tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
+        const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
+                                                         float(width) / float(height), .1f, 1e4f);
+        const auto clip = XMVector4Transform(
+            XMVectorSet(float(source.x), float(source.y), float(source.z), 1), view * projection);
+        const float w = XMVectorGetW(clip);
+        blind_src_x_ = .5f;
+        blind_src_y_ = .5f;
+        blind_in_front_ = 0.f;
+        if (std::abs(w) > 1e-6f) {
+            // three.js Vector3.project divides by w too; behind the camera z/w lands past 1.
+            blind_src_x_ = XMVectorGetX(clip) / w * .5f + .5f;
+            blind_src_y_ = XMVectorGetY(clip) / w * .5f + .5f;
+            blind_in_front_ = w > 0 && XMVectorGetZ(clip) / w < 1.f ? 1.f : 0.f;
+        }
     }
-    const float tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
-    const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
-                                                     float(width) / float(height), .1f, 1e4f);
-    const auto clip = XMVector4Transform(
-        XMVectorSet(float(source.x), float(source.y), float(source.z), 1), view * projection);
-    const float w = XMVectorGetW(clip);
-    float src_x = .5f, src_y = .5f, in_front = 0.f;
-    if (std::abs(w) > 1e-6f) {
-        const float ndc_x = XMVectorGetX(clip) / w, ndc_y = XMVectorGetY(clip) / w;
-        const float ndc_z = XMVectorGetZ(clip) / w;
-        src_x = ndc_x * .5f + .5f;
-        src_y = ndc_y * .5f + .5f;
-        in_front = ndc_z < 1.f ? 1.f : 0.f;
-    }
+    const float src_x = blind_src_x_, src_y = blind_src_y_, in_front = blind_in_front_;
     const auto look = flash_agent_look(flash_agent);
     FlashConstants constants;
     constants.src = {src_x, src_y, float(width) / float(height), float(animated ? now : 0.0)};

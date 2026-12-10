@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <unordered_set>
 #include <av/core/json.hpp>
@@ -168,6 +169,7 @@ struct DrillRound::State {
     std::vector<DrillFlash> flashes;
     std::vector<DrillFlashThrow> flashThrows;
     DrillBlind blind;
+    bool nearsight = false; // agent-flash-v1
     ResolvedShot resolved;
     std::vector<DrillBodies::Shapes> shapes;
     std::vector<ShotTarget> targets;
@@ -1254,6 +1256,35 @@ struct DrillRound::State {
         }
     }
 
+    // reyna-eye-shot-v1: the nearest open Reyna eye on this pellet's line takes the bullet.
+    // Returns the distance it stopped at (infinity when no eye was hit).
+    double reyna_eye_shot(const PelletResult& pellet)
+    {
+        constexpr double radius = .6, health = 60, middle = .3;
+        const double now = double(tick) * tick_seconds;
+        Bot::FlashThrow* best = nullptr;
+        double bestT = std::numeric_limits<double>::infinity();
+        for (auto& bot : actors) {
+            auto& c = bot.flashThrow;
+            if (!c.active || c.agent != "reyna" || c.resolved || c.brokenAt >= 0) continue;
+            if (now < c.detonateAt || now >= c.endAt) continue;
+            const HitShape shape{HitShapeKind::sphere, HitZone::body, c.boom, {1, 0, 0, 0}, radius};
+            const auto t = ray_hit_shape(pellet.origin, pellet.direction, shape);
+            if (!t || *t >= pellet.range || *t >= bestT) continue;
+            if (pellet.first && pellet.first->distance < *t) continue;
+            best = &c;
+            bestT = *t;
+        }
+        if (!best) return std::numeric_limits<double>::infinity();
+        if (best->eyeHp < 0) best->eyeHp = health;
+        const Vec3 toCenter = best->boom - pellet.origin;
+        const double along = glm::dot(toCenter, pellet.direction);
+        const double miss = glm::length(toCenter - pellet.direction * along);
+        best->eyeHp = miss <= middle ? 0 : best->eyeHp - weapon_damage(*weapon, HitZone::body, bestT);
+        if (!(best->eyeHp > 0)) best->brokenAt = now;
+        return bestT;
+    }
+
     // port: app/site/next/js/CnrSARj_.js (beautified 2653-2678) @f74986c
     void player_shot(const WeaponShot& shot)
     {
@@ -1263,8 +1294,13 @@ struct DrillRound::State {
         resolved = resolve_weapon_shot(projectiles, weapons, *weapon, shot, targets);
         const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
         for (const auto& pellet : resolved.pellets) {
+            // reyna-eye-shot-v1: port of CnrSARj_.js nE / HE. A Reyna eye between detonateAt and
+            // endAt is a 0.6 m sphere with 60 HP that takes body damage (2 Vandal bullets).
+            // Added on request: a bullet through the middle (within 0.3 m of the centre)
+            // breaks it at once.
+            const double eyeAt = reyna_eye_shot(pellet);
             const auto damage = [&](const ShotImpact& hit) {
-                if (!hit.actor || !hit.zone) {
+                if (!hit.actor || !hit.zone || hit.distance > eyeAt) {
                     return;
                 }
                 // Ported from open-aim/app/site/next/js/index.uPZ7wDgX.js @ 91eb5be (rules.headshotOnly).
@@ -2235,9 +2271,50 @@ struct DrillRound::State {
     // blocked by walls and smokes; the blind then depends on the player's view angles.
     void resolve_flashes(const Frame& frame, Vec3 eye, const ProjectileWorld& walls)
     {
+        // Web `ew`: walls (0.05 m short of the source) and smokes block the line.
+        const auto sight_blocked = [&](Vec3 from, Vec3 to) {
+            const auto delta = to - from;
+            const double distance = glm::length(delta);
+            if (distance > 1e-4) {
+                for (const auto& hit : walls.crossings(from, delta / distance, distance)) {
+                    if (hit.entering && hit.distance < distance - tuning.flash.occlusionMargin) {
+                        return true;
+                    }
+                }
+            }
+            return smoke_blocks(from, to, frame);
+        };
+        bool near = false;
         for (auto& bot : actors) {
             auto& throw_ = bot.flashThrow;
             if (!throw_.active || throw_.resolved) {
+                continue;
+            }
+            // agent-flash-v1 / kayo-sim-v1: the Kayo knife flies, bounces and pops on its path.
+            if (throw_.agent == "kayo" && throw_.thrownAt >= 0 && !throw_.kayoFlown) {
+                kayo_flight(throw_, walls);
+            }
+            // agent-flash-v1: a Reyna eye blinds while it is in view (web GE).
+            if (throw_.agent == "reyna") {
+                const double x = frame.elapsed;
+                const double QA = throw_.detonateAt, j = throw_.endAt;
+                const double wA = throw_.brokenAt >= 0 && throw_.brokenAt < j ? throw_.brokenAt : j;
+                if (x >= QA && x < wA && reyna_in_view(eye, player.view.yaw, player.view.pitch, throw_.boom)
+                    && !sight_blocked(eye, throw_.boom)) {
+                    ++throw_.nearTicks;
+                    near = true;
+                }
+                if (x >= wA) {
+                    throw_.resolved = true;
+                    const double seconds = throw_.nearTicks * tick_seconds;
+                    const auto angles = flash_view_angles(eye, player.view.yaw, player.view.pitch, throw_.boom);
+                    flashes.push_back({bot.view.id, throw_.boom, seconds, angles.yawDeg, angles.pitchDeg,
+                                       angles.angleDeg, seconds > 0 ? 1.0 : 0.0,
+                                       wA < j ? "destroyed" : seconds > 0 ? std::string_view{} : "turned-away",
+                                       "reyna"});
+                    throw_.flashed = seconds > .1;
+                    count_flash();
+                }
                 continue;
             }
             if (throw_.detonateAt > frame.elapsed + 1e-9
@@ -2245,35 +2322,130 @@ struct DrillRound::State {
                 continue;
             }
             throw_.resolved = true;
-            const auto delta = throw_.target - eye;
-            const double distance = glm::length(delta);
-            bool blocked = false;
-            if (distance > 1e-4) {
-                for (const auto& hit : walls.crossings(eye, delta / distance, distance)) {
-                    if (hit.entering && hit.distance < distance - tuning.flash.occlusionMargin) {
-                        blocked = true;
-                        break;
-                    }
+            if (throw_.fizzle || throw_.brokenAt >= 0) {
+                continue;
+            }
+            const Vec3 V = throw_.boom;
+            Vec3 test = V;
+            if (throw_.agent == "breach") {
+                // aim-breach-blind: test sight 1 m (its max air gap) toward the eye.
+                const Vec3 d = eye - V;
+                const double L = glm::length(d);
+                const double k = L > 1e-6 ? std::min(1.0, L * .9) / L : 0;
+                test = V + d * k;
+            }
+            const bool blocked = sight_blocked(eye, test);
+            if (throw_.agent == "phoenix") {
+                const auto blindness = flash_blind(tuning.flash,
+                    {eye, player.view.yaw, player.view.pitch, V, blocked});
+                flashes.push_back({bot.view.id, V, blindness.seconds, blindness.yawDeg,
+                                   blindness.pitchDeg, blindness.angleDeg, blindness.fraction,
+                                   blindness.blocked, "phoenix"});
+            } else {
+                const auto blindness = flash_blind_agent(throw_.agent, eye, player.view.yaw,
+                    player.view.pitch, V, blocked, throw_.maxBlind);
+                flashes.push_back({bot.view.id, V, blindness.seconds, blindness.yawDeg,
+                                   blindness.pitchDeg, blindness.angleDeg, blindness.fraction,
+                                   blindness.blocked, throw_.agent});
+            }
+            const double seconds = flashes.back().seconds;
+            throw_.flashed = seconds > .1;
+            if (seconds > 0) {
+                blind = {V, throw_.detonateAt, throw_.detonateAt + seconds, seconds, throw_.agent};
+            }
+            count_flash();
+        }
+        nearsight = near;
+    }
+
+    void count_flash()
+    {
+        ++this->result.flashesFaced;
+        if (flash_counts_as_blind(tuning.flash, flashes.back())) {
+            ++this->result.flashesBlinded;
+            this->result.flashBlindSeconds += flashes.back().seconds;
+        }
+    }
+
+    // port: BiMsX6Xn.js __aimKyoFlight (kayo-sim-v1): 1/120 s steps, gravity 2.94, bounces
+    // keep 0.4 of the velocity, the fuse is cut to 0.5 s after the first bounce.
+    void kayo_flight(Bot::FlashThrow& c, const ProjectileWorld& walls)
+    {
+        c.kayoFlown = true;
+        c.kpath.clear();
+        c.kBounce = -1;
+        constexpr double fuseFull = 1.3, fuseUnder = .7, telegraph = .3, speed = 18, gravityReal = 9.8 * .3,
+                         afterBounce = .5;
+        const double fuse = c.kUnder ? fuseUnder : fuseFull;
+        const Vec3 o = c.origin;
+        const double floorY = o.y - 1.2;
+        struct Hit { double t; Vec3 n; };
+        const bool world = walls.triangle_count() > 0;
+        const auto ray = [&](Vec3 p, Vec3 d, double L) -> std::optional<Hit> {
+            if (world) {
+                const auto h = walls.raycast_solid(p, d, L);
+                if (!h) return std::nullopt;
+                return Hit{h->distance, h->normal};
+            }
+            if (d.y >= 0) return std::nullopt;
+            const double q = (p.y - floorY) / -d.y;
+            return q >= 0 && q < L ? std::optional<Hit>{Hit{q, {0, 1, 0}}} : std::nullopt;
+        };
+        const Vec3 tgt = c.target;
+        const Vec3 d0 = tgt - o;
+        double L0 = glm::length(d0);
+        if (L0 == 0) L0 = 1;
+        Vec3 v = d0 / L0 * speed, p = o;
+        double t = 0, end = fuse, bounce = -1, rec = .05;
+        constexpr double st = 1.0 / 120;
+        std::vector<double> pts{o.x, o.y, o.z};
+        for (int k = 0; k < 4000 && t < end - 1e-9; ++k) {
+            const double h = std::min(st, end - t);
+            v.y -= gravityReal * h;
+            double rem = h;
+            int g = 0;
+            while (rem > 1e-9 && g++ < 4) {
+                const Vec3 m = v * rem;
+                const double M = glm::length(m);
+                if (M < 1e-7) break;
+                const auto q = ray(p, m / M, M);
+                if (!q || !(q->t < M)) {
+                    p = p + m;
+                    break;
+                }
+                const double f = std::max(0.0, q->t - .01) / M;
+                p = p + m * f;
+                rem *= 1 - f;
+                Vec3 n = q->n;
+                double vn = glm::dot(v, n);
+                if (vn > 0) {
+                    n = -n;
+                    vn = -vn;
+                }
+                const Vec3 u = v - n * vn;
+                v = u * .4 - n * (vn * .4);
+                if (bounce < 0) {
+                    bounce = t + h - rem;
+                    end = std::min(fuse, bounce + afterBounce);
+                }
+                if (glm::length(v) < 1) {
+                    v = {0, 0, 0};
+                    break;
                 }
             }
-            if (!blocked) {
-                blocked = smoke_blocks(eye, throw_.target, frame);
-            }
-            const auto blindness = flash_blind(tuning.flash,
-                {eye, player.view.yaw, player.view.pitch, throw_.target, blocked});
-            flashes.push_back({bot.view.id, throw_.target, blindness.seconds, blindness.yawDeg,
-                               blindness.pitchDeg, blindness.angleDeg, blindness.fraction,
-                               blindness.blocked});
-            ++this->result.flashesFaced;
-            if (blindness.seconds > 0) {
-                blind = {throw_.target, throw_.detonateAt, throw_.detonateAt + blindness.seconds,
-                         blindness.seconds, throw_.agent};
-            }
-            if (flash_counts_as_blind(tuning.flash, flashes.back())) {
-                ++this->result.flashesBlinded;
-                this->result.flashBlindSeconds += flashes.back().seconds;
+            t += h;
+            for (; t >= rec - 1e-9; rec += .05) {
+                pts.insert(pts.end(), {p.x, p.y, p.z});
             }
         }
+        pts.insert(pts.end(), {p.x, p.y, p.z});
+        for (auto& x : pts) x = std::round(x * 1e3) / 1e3;
+        c.kpath = std::move(pts);
+        c.kBounce = bounce < 0 ? -1 : std::round(bounce * 1e4) / 1e4;
+        c.boom = p;
+        c.detonateAt = c.thrownAt + end;
+        c.teleAt = c.detonateAt - telegraph;
+        c.endAt = c.detonateAt;
     }
 
     // round-record-v1: one recorder tick (drill_record.hpp).
@@ -2666,14 +2838,27 @@ struct DrillRound::State {
             expired += bot.expiredTick == tick;
         }
         for (const auto& bot : actors) {
-            // Keep the throw visible for a moment past the pop so the client can draw the
-            // burst, even when the player turned away from it.
-            if (bot.flashThrow.active
-                && bot.flashThrow.detonateAt + 0.25 > frame.elapsed) {
-                const auto& throw_ = bot.flashThrow;
-                flashThrows.push_back({bot.view.id, throw_.origin, throw_.target,
-                                       throw_.thrownAt, throw_.detonateAt, throw_.yaw,
-                                       throw_.scale, throw_.right, throw_.agent});
+            // agent-flash-v1: keep the shot while its effects play (web keeps the cross shot until
+            // the next throw; the longest system, brc.action, lasts 2.5 s after the pop).
+            const auto& throw_ = bot.flashThrow;
+            if (throw_.active && std::max(throw_.detonateAt, throw_.endAt) + 3 > frame.elapsed) {
+                DrillFlashThrow t{bot.view.id, throw_.origin, throw_.target, throw_.thrownAt,
+                                  throw_.detonateAt, throw_.yaw, throw_.scale, throw_.right,
+                                  throw_.agent};
+                t.boom = throw_.boom;
+                t.teleAt = throw_.teleAt;
+                t.endAt = throw_.endAt;
+                t.normal = throw_.normal;
+                t.swing = throw_.swing;
+                t.hasRebound = throw_.hasRebound;
+                t.rebound = throw_.rebound;
+                t.fizzle = throw_.fizzle;
+                t.brokenAt = throw_.brokenAt;
+                t.kUnder = throw_.kUnder;
+                t.kBounce = throw_.kBounce;
+                t.kpath = throw_.kpath;
+                t.flashed = throw_.flashed;
+                flashThrows.push_back(std::move(t));
             }
         }
 
@@ -2998,6 +3183,7 @@ std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }
 std::span<const DrillFlashThrow> DrillRound::flash_throws() const { return state_->flashThrows; }
 const DrillBlind& DrillRound::blind() const { return state_->blind; }
+bool DrillRound::nearsight() const { return state_->nearsight; }
 const FlashRules& DrillRound::flash_rules() const { return state_->tuning.flash; }
 const AbilityView& DrillRound::abilities() const { return state_->abilityView; }
 const AbilityState& DrillRound::ability_state() const { return state_->ability; }

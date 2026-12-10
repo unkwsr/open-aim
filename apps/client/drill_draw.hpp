@@ -1,5 +1,7 @@
 #pragma once
 
+#include "flash_fx.hpp"
+
 #include "av/render/static_map.hpp"
 #include "av/sim/hitscan.hpp"
 #include "agents/agent_renderer.hpp"
@@ -81,6 +83,18 @@ public:
                     double now, double age, double seconds,
                     std::string_view flash_look = "full", float flash_soft_luma = 0.4f,
                     std::string_view flash_agent = "");
+    // flash-fx-v1: phoenix flash particles (web Em.render), after the world and the gun.
+    void draw_flash_particles(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                              unsigned width, unsigned height, const av::MapCamera& camera,
+                              double now, std::span<const av::sim::DrillFlashThrow> throws,
+                              const av::sim::FlashRules& rules, bool nearsight,
+                              const FlashFx::Blocked& blocked)
+    {
+        if (flash_fx_) {
+            flash_fx_->draw_particles(context, target, width, height, camera, now, throws, rules,
+                                      nearsight, blocked);
+        }
+    }
     [[nodiscard]] std::size_t blood_live_count() const;
 
 private:
@@ -154,6 +168,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D11BlendState> flash_blend_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> flash_depth_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> flash_glow_;
+    std::unique_ptr<FlashFx> flash_fx_;
+    double blind_key_{-1};
+    float blind_src_x_{.5f}, blind_src_y_{.5f}, blind_in_front_{};
     Microsoft::WRL::ComPtr<ID3D11SamplerState> flash_sampler_;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> raster_;
