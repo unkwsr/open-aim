@@ -40,10 +40,8 @@ public:
     MenuAction draw(const av::D3D11Renderer&, Screen, bool escape, double fov,
                     bool reflex_available, float combat_report_opacity = 1);
     bool message(unsigned, std::uintptr_t, std::intptr_t);
-    void draw_online_hud(const av::D3D11Renderer&, const std::string&);
     [[nodiscard]] std::string creator_place() const;
     void invalidate() { update_ = true; }
-    void invalidate_duel_panel() { update_duel_panel_ = true; }
     void reload_locale();
 
     static std::string markup(std::string_view plain);
@@ -72,20 +70,12 @@ private:
     bool handle_lobby_input(Rml::Element* element, bool commit_or_enter);
     bool handle_lobby_keydown(Rml::Event& event);
     void handle_lobby_hover(Rml::Element* element);
-    void initialize_duel_panel();
-    void update_duel_panel();
-    void change_duel_panel_control(Rml::Element&);
     std::string lobby_row(const nlohmann::json& entry) const;
-    void update_online();
-    void update_duel_lobby();
-    void update_servers();
     void update_settings();
     void update_collection();
     void update_agent_picker();
     void update_creator();
-    void update_duel_setups();
     void update_combat_report();
-    void update_duel_summary();
     void update_buy_menu();
     void apply_translations();
 
@@ -95,8 +85,6 @@ private:
     bool handle_creator_action(const std::string& action, Rml::Element* element);
     void handle_creator_map(Rml::Event& event);
     void handle_creator_hunter_drag(Rml::Event& event);
-    bool handle_duel_setup_action(const std::string&, Rml::Element*, Rml::Event*);
-    void load_duel_setups(std::string map);
     bool handle_creator_field(const std::string& field, const std::string& raw);
 
     void creator_new();
@@ -135,11 +123,8 @@ private:
     Screen screen_{Screen::playing};
     MenuAction action_{MenuAction::none};
     bool update_{true};
-    bool update_duel_panel_{true};
-    std::array<std::string, 4> duel_panel_markup_;
     int drill_columns_{4};
     std::string error_;
-    std::string room_status_;
     std::filesystem::path data_;
 
     // S13 Training lobby state
@@ -178,7 +163,6 @@ private:
     std::string lobby_hovered_map_;
     bool lobby_full_map_{};
     bool lobby_stats_open_{};
-    bool lobby_duels_open_{};
     bool lobby_renaming_{};
     bool lobby_state_loaded_{};
     bool lobby_picker_on_show_{};
@@ -246,11 +230,6 @@ private:
     double creator_cursor_x_{0.0}, creator_cursor_y_{0.0};
     bool creator_cursor_top_{};
     double creator_cursor_z_{-2.0};
-    CreatorMap duel_map_;
-    nlohmann::json duel_drafts_, duel_approved_;
-    std::string duel_map_id_;
-    std::size_t duel_selected_{};
-    bool duel_defender_{};
     std::string buy_menu_weapon_;
 };
 

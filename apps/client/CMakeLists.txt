@@ -29,8 +29,7 @@ target_sources(aimval PRIVATE studio_sky.cpp)
 target_link_libraries(aimval PRIVATE av_assets)
 target_sources(aimval PRIVATE drill_audio.cpp)
 target_link_libraries(aimval PRIVATE av_audio)
-target_sources(aimval PRIVATE online_session.cpp duel_announcer.cpp)
-target_link_libraries(aimval PRIVATE av_net winhttp)
+target_sources(aimval PRIVATE loadout_rules.cpp)
 target_link_libraries(aimval PRIVATE windowscodecs ole32 d3dcompiler)
 
 find_package(imgui CONFIG REQUIRED)
@@ -45,7 +44,6 @@ target_sources(aimval PRIVATE
     ../../game/screens/screen_settings.cpp
     ../../game/screens/screen_collection.cpp
     ../../game/screens/screen_creator.cpp
-    ../../game/screens/screen_duel_setups.cpp
     ../../game/screens/creator_map.cpp
     ../../game/screens/creator_detailed.cpp
     ../../game/screens/i18n.cpp

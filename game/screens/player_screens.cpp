@@ -1,9 +1,7 @@
 #include "player_screens.hpp"
-#include "duel_preview.hpp"
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
-#include "av/net/map_assets.hpp"
 #include "av/sim/scene_doc.hpp"
 #include "updates.hpp"
 
@@ -95,16 +93,9 @@ const char* document_name(Screen screen)
     case Screen::pause: return "ui/screens/pause.rml";
     case Screen::results: return "ui/screens/results.rml";
     case Screen::loading: return "ui/screens/loading.rml";
-    case Screen::connecting: return "ui/screens/loading.rml";
-    case Screen::online: return "ui/screens/online.rml";
-    case Screen::duel_lobby: return "ui/screens/duel_lobby.rml";
-    case Screen::servers: return "ui/screens/servers.rml";
-    case Screen::online_hud: return "ui/screens/online_hud.rml";
-    case Screen::duel_setups: return "ui/screens/duel_setups.rml";
     case Screen::combat_report: return "ui/screens/combat_report.rml";
     case Screen::match_overlay: return "ui/screens/match_overlay.rml";
     case Screen::buy_menu: return "ui/screens/buy_menu.rml";
-    case Screen::duel_summary: return "ui/screens/duel_summary.rml";
     default: throw std::logic_error("No RmlUi document for this screen");
     }
 }
@@ -183,73 +174,6 @@ void PlayerScreens::update_combat_report()
             std::lround(opp.damage_taken));
     }
     set_text(document_, "cr-body", rows);
-}
-
-void PlayerScreens::update_duel_summary()
-{
-    const auto& summary = menus_.duel_summary_;
-    if (!document_ || !summary) return;
-    const bool in_party = !menus_.party_state.is_null();
-    document_->GetElementById("summary-rematch")->SetProperty("display", in_party ? "block" : "none");
-    set_text(document_, "summary-leave", in_party ? "Back to lobby" : "Back to menu");
-    const auto ms = [](std::optional<double> value) {
-        return value ? std::format("{:.0f} ms", *value) : std::string("-");
-    };
-    const auto percent = [](std::optional<double> value) {
-        return value ? std::format("{:.0f}%", *value * 100) : std::string("-");
-    };
-    const auto yes_no = [](std::optional<bool> value) {
-        if (!value) return std::string("-");
-        return *value ? std::string("Yes") : std::string("No");
-    };
-    set_text(document_, "summary-score", std::format("{} - {}", summary->wins, summary->losses));
-    set_text(document_, "summary-map",
-             markup(summary->map.empty() ? "Duel" : menus_.map_name(summary->map)));
-    set_text(document_, "summary-opponent", markup(summary->opponent));
-    set_text(document_, "summary-scenes", std::format("{}", summary->scenes));
-    set_text(document_, "summary-won", std::format("{}", summary->wins));
-    set_text(document_, "summary-lost", std::format("{}", summary->losses));
-    set_text(document_, "summary-skipped", std::format("{}", summary->skipped));
-    set_text(document_, "summary-reaction", ms(summary->reactionMs));
-    set_text(document_, "summary-ttk", ms(summary->timeToKillMs));
-    set_text(document_, "summary-first-shot", percent(summary->firstShotAccuracy));
-    set_text(document_, "summary-counter-strafe", percent(summary->counterStrafeRate));
-    set_text(document_, "summary-damage-dealt", std::format("{:.0f}", summary->damageDealt / 100.0));
-    set_text(document_, "summary-damage-taken", std::format("{:.0f}", summary->damageTaken / 100.0));
-    set_text(document_, "summary-hits", std::format("{} / {} / {}", summary->hits[0],
-                                                   summary->hits[1], summary->hits[2]));
-    set_text(document_, "summary-win-rate",
-             summary->scenes ? std::format("{:.0f}%", 100.0 * summary->wins / summary->scenes)
-                             : std::string("-"));
-    std::string rows;
-    for (const auto& round : summary->rounds) {
-        const auto result = round.skipped ? std::string("Skipped")
-            : round.won ? std::string("Won")
-            : round.outcome == av::sim::DuelOutcome::timeout ? std::string("Draw")
-            : round.outcome == av::sim::DuelOutcome::trade ? std::string("Trade")
-            : round.outcome == av::sim::DuelOutcome::abandoned ? std::string("Abandoned")
-            : std::string("Lost");
-        const auto result_class = round.won ? "es-green"
-            : round.skipped || round.outcome == av::sim::DuelOutcome::timeout ? "es-muted"
-            : "es-red-2";
-        const auto scene = !round.sceneId.empty() ? markup(round.sceneId)
-            : std::format("Scene {}", round.scene);
-        rows += std::format(
-            "<div class='summary-round-row es-line'><span>{}</span>"
-            "<span class='{}'>{}</span><span>{}</span><span>{}</span>"
-            "<span>{}</span><span>{}</span><span>{}</span></div>",
-            scene, result_class, result,
-            round.skipped ? std::string("-")
-                : std::format("{:.0f}/{:.0f}", round.damageDealt / 100.0,
-                              round.damageTaken / 100.0),
-            round.skipped ? std::string("-") : ms(round.reactionMs),
-            round.skipped ? std::string("-") : ms(round.timeToKillMs),
-            round.skipped ? std::string("-") : yes_no(round.firstShotHit),
-            round.skipped ? std::string("-") : yes_no(round.counterStrafe));
-    }
-    set_text(document_, "summary-rounds",
-             rows.empty() ? "<div class='duel-panel-empty es-muted'>No scenes recorded</div>"
-                          : rows);
 }
 
 void PlayerScreens::set_text(Rml::ElementDocument* doc, const char* id, const std::string& rml)
@@ -413,42 +337,6 @@ void PlayerScreens::apply_translations()
     }
 }
 
-void PlayerScreens::update_online()
-{
-    std::string maps, ranks, weapons = "<option value='any'>Any</option>";
-    for (const auto& map : menus_.maps_) {
-        if (av::net::map_assets(map)) {
-            maps += std::format("<option value='{}'>{}</option>", markup(map),
-                                markup(menus_.map_name(map)));
-        }
-    }
-    for (const auto rank : rank_ids) {
-        ranks += std::format("<option value='{}'>{}</option>", rank, title_case(rank));
-    }
-    set_text(document_, "room-map", maps);
-    set_text(document_, "room-rank", ranks);
-    const auto rules = av::read_json(data_ / "rulesets/duels.json");
-    for (const auto& tier : rules.at("loadouts")) {
-        const auto label = tier.at("name").get<std::string>();
-        for (const auto& entry : tier.at("weapons")) {
-            const auto weapon = entry.get<std::string>();
-            weapons += std::format("<option value='{}' {}>{} / {}</option>",
-                markup(weapon), weapon == "vandal" ? "selected='selected'" : "",
-                markup(label), markup(title_case(weapon)));
-        }
-    }
-    set_text(document_, "room-weapon", weapons);
-}
-
-void PlayerScreens::draw_online_hud(const av::D3D11Renderer& renderer, const std::string& status)
-{
-    if (room_status_ != status) {
-        room_status_ = status;
-        update_ = true;
-    }
-    (void)draw(renderer, Screen::online_hud, false, fov_, reflex_available_);
-}
-
 bool PlayerScreens::has_asset(std::string_view virtual_path) const
 {
     if (virtual_path.empty()) {
@@ -456,135 +344,6 @@ bool PlayerScreens::has_asset(std::string_view virtual_path) const
     }
     const auto rel = virtual_path.front() == '/' ? virtual_path.substr(1) : virtual_path;
     return av::FileLayers::from_content(data_).resolve(std::filesystem::path(rel)).has_value();
-}
-
-void PlayerScreens::update_duel_lobby()
-{
-    const auto& lobby = menus_.party_state;
-    if (lobby.is_null()) return;
-    const auto map = lobby.at("map").get<std::string>();
-    const auto image = cover(map);
-    set_text(document_, "duel-map", std::format(
-        "{}<div class='duel-map-label es-scrim'><strong>{}</strong><span class='es-soft'>{}</span></div>",
-        image.empty() ? "" : std::format("<img src='{}'/>", markup(image)),
-        markup(lobby.at("mapName").get<std::string>()),
-        markup(title_case(lobby.at("weapon").get<std::string>()))));
-    set_text(document_, "match-code", markup(lobby.at("code").get<std::string>()));
-    const auto& players = lobby.at("players");
-    const bool host = lobby.value("host", false);
-    const auto& bot = lobby.at("bot");
-    const auto show_seconds = [&](const char* key, std::string_view fallback) {
-        const auto& seconds = lobby.at(key);
-        return seconds.is_null() ? std::string(fallback) : seconds.dump();
-    };
-    auto* settings = document_->GetElementById("duel-settings");
-    const auto revision = lobby.at("revision").get<int>();
-    if (settings && settings->GetAttribute<int>("revision", -1) != revision) {
-        settings->SetAttribute("revision", revision);
-        const int scenes = lobby.at("scenes").get<int>();
-        if (host) {
-            const auto option = [](std::string_view id, std::string_view label, bool selected) {
-                return std::format("<option value='{}'{}>{}</option>", markup(id),
-                    selected ? " selected='selected'" : "", markup(label));
-            };
-            const auto field = [](std::string_view id, std::string_view title, std::string content) {
-                return std::format("<div class='duel-settings-field'><label for='{}'>{}</label>{}</div>",
-                    id, title, content);
-            };
-            const auto select = [&](std::string_view id, std::string_view title, std::string options) {
-                return field(id, title, std::format("<select class='es-control' id='{}'>{}</select>",
-                    id, options));
-            };
-            auto maps = option("random", "Random", map == "random");
-            for (const auto id : av::sim::upstream_map_ids()) {
-                maps += option(id, menus_.map_name(std::string(id)), map == id);
-            }
-            const auto weapon = lobby.at("weapon").get<std::string>();
-            std::string weapons = option("any", "Any", weapon == "any");
-            std::string counts;
-            for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
-                for (const auto& id : list) weapons += option(id, title_case(id), weapon == id);
-                weapons += option("random-" + tier, "Random from " + tier, weapon == "random-" + tier);
-            }
-            for (const int count : {0, 50, 100, 200}) {
-                const auto id = std::to_string(count);
-                counts += option(id, count ? id : "Unlimited", count == scenes);
-            }
-            const auto timing = [&](const char* id, const char* title, const char* key) {
-                return field(id, title, std::format(
-                    "<input class='es-input' id='{}' type='text' maxlength='12' "
-                    "placeholder='Scene default' value='{}'/>", id, show_seconds(key, "")));
-            };
-            auto controls = select("party-map", "Map", std::move(maps)) +
-                select("party-weapon", "Weapon", std::move(weapons)) +
-                select("party-scenes", "Scenes", std::move(counts));
-            if (players.size() == 1) {
-                auto ranks = option("", "Off", bot.is_null());
-                for (const auto id : rank_ids) {
-                    ranks += option(id, title_case(id),
-                        !bot.is_null() && bot.get_ref<const std::string&>() == id);
-                }
-                controls += select("party-bot", "Solo bot rank", std::move(ranks));
-            }
-            controls += timing("party-freeze", "Freeze (s)", "freezeSeconds") +
-                        timing("party-limit", "Time limit (s)", "timeLimitSeconds");
-            controls += "<div class='duel-actions'><button action='party-timing' "
-                        "class='es-control'>Apply timing</button>";
-            if (players.size() == 2)
-                controls += "<button action='party-kick' class='es-control'>Kick guest</button>";
-            settings->SetInnerRML("<div class='duel-settings'>" + controls + "</div></div>");
-        } else {
-            settings->SetInnerRML(std::format(
-                "<div class='duel-settings es-soft'>Scenes: {}<br/>Freeze (s): {}<br/>"
-                "Time limit (s): {}</div>",
-                scenes ? std::to_string(scenes) : "Unlimited",
-                show_seconds("freezeSeconds", "Scene default"),
-                show_seconds("timeLimitSeconds", "Scene default")));
-        }
-    }
-    set_text(document_, "duel-count", std::format("{}/2 players", players.size()));
-    static constexpr std::array<const char*, 8> color_names{
-        "Purple", "Blue", "Cyan", "Green", "Yellow", "Orange", "Pink", "Red"};
-    static constexpr std::array<const char*, 8> color_hexes{
-        "#B35DFF", "#3DA4F6", "#2EC6D3", "#89CA63", "#DECB37", "#EA8F5B", "#D780DC", "#ED499D"};
-    std::string roster;
-    bool ready = false;
-    int own_color = std::clamp(menus_.settings_.duel_color, 0, 7);
-    for (const auto& player : players) {
-        const bool you = player.at("you") == true;
-        const bool member_ready = player.at("ready") == true;
-        const int seat_color = std::clamp(player.value("color", 0), 0, 7);
-        if (you) {
-            ready = member_ready;
-            own_color = seat_color;
-        }
-        roster += std::format(
-            "<div class='duel-seat es-raised'><span class='duel-seat-name'>"
-            "<span class='duel-swatch' style='background-color: {};'></span>"
-            "<span class='duel-seat-label'>{}{}</span></span>"
-            "<span class='duel-seat-state {}'>{}</span></div>",
-            color_hexes[seat_color],
-            markup(player.at("name").get<std::string>()), you ? " (you)" : "",
-            member_ready ? "es-green" : "es-muted", member_ready ? "Ready" : "Not ready");
-    }
-    if (!bot.is_null()) {
-        roster += std::format("<div class='duel-seat es-raised'>{} bot</div>",
-            markup(title_case(bot.get<std::string>())));
-    } else if (players.size() == 1) {
-        roster += "<div class='duel-seat es-stage es-muted'>Open slot</div>";
-    }
-    set_text(document_, "duel-roster", roster);
-    std::string colors_markup;
-    for (int i = 0; i < 8; ++i) {
-        colors_markup += std::format(
-            "<button action='duel-color' index='{}' class='es-control duel-color-btn {}'>"
-            "<span class='duel-swatch' style='background-color: {};'></span>{}</button>",
-            i, own_color == i ? "es-red-wash" : "", color_hexes[i], color_names[i]);
-    }
-    set_text(document_, "duel-colors", colors_markup);
-    set_text(document_, "duel-preview",
-             duel_preview_markup(own_color, has_asset("/ui/hud/combat_report/agent_kayo.png")));
-    set_text(document_, "party-ready", ready ? "Unready" : "Ready");
 }
 
 std::string PlayerScreens::lobby_row(const nlohmann::json& entry) const
@@ -600,180 +359,6 @@ std::string PlayerScreens::lobby_row(const nlohmann::json& entry) const
             markup(entry.at("name").get<std::string>()),
             markup(title_case(entry.at("weapon").get<std::string>())),
             entry.at("count").get<int>(), markup(entry.at("code").get<std::string>()));
-}
-
-void PlayerScreens::update_servers()
-{
-    const auto& rooms = menus_.servers;
-    std::string rows;
-    for (const auto& entry : rooms) rows += lobby_row(entry);
-    if (rows.empty()) {
-        rows = rooms.is_null() ? "<div class='server-empty es-muted'>Finding lobbies...</div>"
-                               : "<div class='server-empty es-muted'>No open duel lobbies</div>";
-    }
-    set_text(document_, "server-list", rows);
-}
-
-void PlayerScreens::initialize_duel_panel()
-{
-    const auto select = [&](const char* id) -> Rml::ElementFormControlSelect& {
-        return *static_cast<Rml::ElementFormControlSelect*>(document_->GetElementById(id));
-    };
-    auto& maps = select("panel-map");
-    maps.Add("Random", "random");
-    for (const auto id : av::sim::upstream_map_ids()) {
-        maps.Add(markup(menus_.map_name(std::string(id))), std::string(id));
-    }
-    maps.SetValue(menus_.settings_.duel_map);
-    auto& weapons = select("panel-weapon");
-    weapons.Add("Any", "any");
-    for (const auto& [tier, list] : menus_.duel_weapon_tiers_) {
-        for (const auto& weapon : list) weapons.Add(markup(title_case(weapon)), weapon);
-        weapons.Add(markup("Random from " + tier), "random-" + tier);
-    }
-    weapons.SetValue(menus_.settings_.duel_weapon);
-    auto& bots = select("panel-bot-rank");
-    for (const auto rank : rank_ids) bots.Add(title_case(rank), std::string(rank));
-    bots.SetValue(std::string(rank_ids.at(menus_.settings_.duel_bot_rank)));
-    static_cast<Rml::ElementFormControl*>(document_->GetElementById("panel-code"))
-        ->SetValue(menus_.duel_panel_code_);
-    duel_panel_markup_ = {};
-    update_duel_panel_ = true;
-}
-
-void PlayerScreens::change_duel_panel_control(Rml::Element& target)
-{
-    auto& field = static_cast<Rml::ElementFormControl&>(target);
-    auto value = field.GetValue();
-    if (target.GetId() == "panel-code") {
-        for (auto& c : value) {
-            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-        }
-        menus_.duel_panel_code_ = value;
-        if (field.GetValue() != value) field.SetValue(value);
-        return;
-    }
-    if (value.empty()) return;
-    auto& settings = menus_.settings_;
-    if (target.GetId() == "panel-map") settings.duel_map = value;
-    if (target.GetId() == "panel-weapon") settings.duel_weapon = value;
-    if (target.GetId() == "panel-bot-rank") {
-        const auto rank = std::ranges::find(rank_ids, value);
-        if (rank == rank_ids.end()) return;
-        settings.duel_bot_rank = static_cast<int>(rank - rank_ids.begin());
-    }
-    menus_.save();
-}
-
-void PlayerScreens::update_duel_panel()
-{
-    const auto& result = menus_.duel_list_;
-    const auto empty = [](std::string_view value) {
-        return std::format("<div class='duel-panel-empty es-muted'>{}</div>", value);
-    };
-    std::string lobbies;
-    if (menus_.duel_list_failed_) {
-        lobbies = empty("Lobby service unavailable");
-    } else if (!result.is_null()) {
-        const auto& rooms = result.at("rooms");
-        for (std::size_t i = 0; i < std::min<std::size_t>(rooms.size(), 8); ++i) {
-            try {
-                lobbies += lobby_row(rooms[i]);
-            } catch (const nlohmann::json::exception&) {
-                // Ignore malformed rows.
-            }
-        }
-        if (lobbies.empty()) lobbies = empty("No open duel lobbies");
-    }
-
-    auto stats = std::string("<div class='duel-panel-stat-row es-muted'>"
-                             "<span></span><span>Players</span><span>Bots</span></div>");
-    const auto stat = [&](std::string_view label, auto format) {
-        stats += std::format("<div class='duel-panel-stat-row'><span class='es-soft'>{}</span>"
-                             "<span>{}</span><span>{}</span></div>", label,
-                             format(menus_.duel_stats_[0]), format(menus_.duel_stats_[1]));
-    };
-    const auto ms = [](std::optional<double> value) {
-        return value ? std::format("{:.0f}", *value) : std::string("-");
-    };
-    const auto percent = [](std::optional<double> value) {
-        return value ? std::format("{:.0f}%", *value * 100) : std::string("-");
-    };
-    stat("Scenes", [](const auto& s) { return s.scenes; });
-    stat("Won", [](const auto& s) { return s.won; });
-    stat("Win rate", [](const auto& s) {
-        return s.scenes ? std::format("{:.0f}%", 100.0 * s.won / s.scenes) : std::string("-");
-    });
-    stat("Reaction (ms)", [&](const auto& s) { return ms(s.reactionMs); });
-    stat("Time to kill (ms)", [&](const auto& s) { return ms(s.timeToKillMs); });
-    stat("First shot", [&](const auto& s) { return percent(s.firstShotAccuracy); });
-    stat("Counter strafe", [&](const auto& s) { return percent(s.counterStrafeRate); });
-
-    std::string history;
-    for (std::size_t i = 0; i < menus_.duel_history_.size(); ++i) {
-        const auto& record = menus_.duel_history_[i];
-        const auto opponent = record.opponent.empty()
-            ? (record.bot ? std::string("Bot") : std::string("Opponent")) : record.opponent;
-        const auto result = record.skipped ? std::string("Skipped")
-            : record.won ? std::string("Won")
-            : record.outcome == av::sim::DuelOutcome::timeout ? std::string("Draw")
-            : record.outcome == av::sim::DuelOutcome::trade ? std::string("Trade")
-            : record.outcome == av::sim::DuelOutcome::abandoned ? std::string("Abandoned")
-            : std::string("Lost");
-        const auto result_class = record.won ? "es-green"
-            : record.skipped || record.outcome == av::sim::DuelOutcome::timeout ? "es-muted"
-            : "es-red-2";
-        const auto scene = record.sceneId.empty()
-            ? std::format("Scene {}", record.scene) : record.sceneId;
-        history += std::format(
-            "<button class='duel-panel-history-row es-line' action='open-duel-history' index='{}'>"
-            "<span class='duel-panel-history-result {}'>{}</span>"
-            "<span class='duel-panel-history-meta'>{}</span>"
-            "<span class='duel-panel-history-scene es-muted'>{}</span></button>",
-            i, result_class, result,
-            markup(record.map.empty() ? "Duel" : menus_.map_name(record.map)),
-            markup(opponent), markup(scene));
-    }
-    if (history.empty()) {
-        history = "<div class='duel-panel-empty es-muted'>No Duel scenes yet</div>";
-    }
-
-    std::string board;
-    const auto leaderboard = result.find("leaderboard");
-    if (leaderboard != result.end() && leaderboard->is_array()) {
-        board = "<div class='duel-panel-board-row es-muted'><span>Rank</span><span>Name</span>"
-                "<span>Wins</span><span>Losses</span><span>Win rate</span></div>";
-        for (std::size_t i = 0; i < std::min<std::size_t>(leaderboard->size(), 10); ++i) {
-            const auto& row = (*leaderboard)[i];
-            try {
-                const auto name = row.at("name").get<std::string>();
-                board += std::format("<div class='duel-panel-board-row {}'><span>{}</span>"
-                    "<span>{}</span><span>{}</span><span>{}</span><span>{:.0f}%</span></div>",
-                    name == menus_.duel_name ? "es-red-wash" : "", i + 1, markup(name),
-                    row.at("wins").get<std::uint64_t>(), row.at("losses").get<std::uint64_t>(),
-                    row.at("winRate").get<double>() * 100);
-            } catch (const nlohmann::json::exception&) {
-                // Ignore malformed rows.
-            }
-        }
-    } else if (!result.is_null() || menus_.duel_list_failed_) {
-        board = empty("Leaderboard unavailable");
-    }
-    const auto update = [&](std::size_t index, const char* id, std::string rml) {
-        if (duel_panel_markup_[index] != rml) {
-            // The 1.5.0 lobby layout dropped the leaderboard section, so a panel can be absent.
-            auto* element = document_->GetElementById(id);
-            if (!element) return;
-            const auto scroll = element->GetScrollTop();
-            element->SetInnerRML(rml);
-            element->SetScrollTop(scroll);
-            duel_panel_markup_[index] = std::move(rml);
-        }
-    };
-    update(0, "panel-lobbies", std::move(lobbies));
-    update(1, "panel-stats", std::move(stats));
-    update(2, "panel-history", std::move(history));
-    update(3, "panel-leaderboard", std::move(board));
 }
 
 void PlayerScreens::update_content()
@@ -805,33 +390,6 @@ void PlayerScreens::update_content()
         update_lobby();
         return;
     }
-    if (screen_ == Screen::online) {
-        update_online();
-        return;
-    }
-    if (screen_ == Screen::duel_lobby) {
-        update_duel_lobby();
-        return;
-    }
-    if (screen_ == Screen::servers) {
-        update_servers();
-        return;
-    }
-    if (screen_ == Screen::online_hud) {
-        std::string status;
-        std::string_view remaining = room_status_;
-        bool first = true;
-        while (!remaining.empty()) {
-            const auto separator = remaining.find(" | ");
-            status += std::format("<span class='{}'>{}</span>",
-                first ? "es-red-wash es-text" : "es-line es-soft", markup(remaining.substr(0, separator)));
-            if (separator == remaining.npos) break;
-            remaining.remove_prefix(separator + 3);
-            first = false;
-        }
-        set_text(document_, "room-status", status);
-        return;
-    }
     if (screen_ == Screen::settings) {
         update_settings();
         return;
@@ -848,44 +406,11 @@ void PlayerScreens::update_content()
         update_creator();
         return;
     }
-    if (screen_ == Screen::duel_setups) {
-        update_duel_setups();
-        return;
-    }
     if (screen_ == Screen::combat_report) {
         update_combat_report();
         return;
     }
-    if (screen_ == Screen::duel_summary) {
-        update_duel_summary();
-        return;
-    }
 
-    if (screen_ == Screen::connecting) {
-        set_text(document_, "drill-name", t("Connecting to room..."));
-        const auto map = menus_.connecting_map.empty() ? menus_.room_request.map
-                                                        : menus_.connecting_map;
-        const auto image = cover(map);
-        auto* art = document_->GetElementById("cover");
-        auto* fallback = document_->GetElementById("cover-fallback");
-        if (art) {
-            if (!image.empty()) {
-                art->SetAttribute("src", image);
-                art->SetProperty("display", "block");
-            } else {
-                art->SetProperty("display", "none");
-            }
-        }
-        if (fallback) {
-            fallback->SetProperty("display", "none");
-        }
-        for (const char* id : {"loading-map", "loading-row", "loading-track"}) {
-            if (auto* element = document_->GetElementById(id)) {
-                element->SetProperty("display", "none");
-            }
-        }
-        return;
-    }
 
     const auto& drill = menus_.selected();
     set_text(document_, "drill-name", markup(drill.name));
@@ -989,7 +514,6 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         if (!document_) {
             throw std::runtime_error("Could not load AimVal's RmlUi screen");
         }
-        if (screen == Screen::drills) initialize_duel_panel();
         document_->AddEventListener("click", this);
         document_->AddEventListener("keydown", this);
         document_->AddEventListener("change", this);
@@ -1009,11 +533,6 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->AddEventListener("mouseover", this);
             document_->AddEventListener("dragstart", this);
             document_->AddEventListener("dragend", this);
-        }
-        if (screen == Screen::duel_lobby) {
-            if (auto* name = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"))) {
-                name->SetValue(menus_.duel_name);
-            }
         }
         document_->Show();
         document_->SetClass("es-ui-performance",
@@ -1056,7 +575,6 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         update_content();
     }
     if (screen == Screen::results && playlist_running_ && !playlist_paused_) update_playlist_results();
-    if (screen == Screen::drills && std::exchange(update_duel_panel_, false)) update_duel_panel();
     if (error_ != menus_.error_) {
         error_ = menus_.error_;
         set_text(document_, "error", markup(error_));
@@ -1067,18 +585,10 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         } else if (screen == Screen::results) {
             if (!playlist_paused_) playlist_running_ = false;
             action_ = MenuAction::leave;
-        } else if (screen == Screen::duel_summary) {
-            menus_.close_duel_summary();
         } else if (screen == Screen::collection) {
             menus_.set_screen(Screen::drills);
-        } else if (screen == Screen::creator || screen == Screen::online) {
-            if (!menus_.connecting && !menus_.party_busy) menus_.set_screen(Screen::drills);
-        } else if (screen == Screen::servers) {
-            if (!menus_.party_busy) menus_.set_screen(Screen::online);
-        } else if (screen == Screen::duel_lobby) {
-            menus_.duel_lobby_action("leave");
-        } else if (screen == Screen::duel_setups) {
-            if (!menus_.connecting) menus_.set_screen(Screen::creator);
+        } else if (screen == Screen::creator) {
+            menus_.set_screen(Screen::drills);
         } else if (screen == Screen::settings) {
             menus_.return_from_settings();
         }
@@ -1171,10 +681,6 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
     if (event.GetId() == Rml::EventId::Change) {
         const bool linebreak = event.GetParameter<bool>("linebreak", false);
         auto* target = event.GetTargetElement();
-        if (screen_ == Screen::drills && target && target->GetId().starts_with("panel-")) {
-            change_duel_panel_control(*target);
-            return;
-        }
         if (handle_lobby_input(target, linebreak)) {
             if (linebreak && target && target->GetTagName() == "input") {
                 suppress_blur_commit_ = true;
@@ -1186,18 +692,6 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
         if (screen_ == Screen::creator && target && target->GetId() == "creator-weapon") {
             creator_["round"]["weapon"] =
                 static_cast<Rml::ElementFormControl*>(target)->GetValue();
-            return;
-        }
-        if (screen_ == Screen::duel_lobby && target && target->GetTagName() == "select") {
-            const auto& id = target->GetId();
-            const auto value = static_cast<Rml::ElementFormControl*>(target)->GetValue();
-            if (id == "party-map") menus_.duel_lobby_settings({{"map", value}});
-            if (id == "party-weapon") menus_.duel_lobby_settings({{"weapon", value}});
-            if (id == "party-scenes" && !value.empty())
-                menus_.duel_lobby_settings({{"scenes", std::stoi(value)}});
-            if (id == "party-bot")
-                menus_.duel_lobby_settings({{"bot", value.empty()
-                    ? nlohmann::json(nullptr) : nlohmann::json(value)}});
             return;
         }
         handle_input_commit(target, !linebreak);
@@ -1274,9 +768,7 @@ void PlayerScreens::handle_keydown(Rml::Event& event)
     }
     if (target && target->GetTagName() == "input") {
         if (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER) {
-            if (screen_ == Screen::drills && target->GetId() == "panel-code") {
-                menus_.duel_lobby_action("join", menus_.duel_panel_code_);
-            } else if (!handle_lobby_input(target, true)) {
+            if (!handle_lobby_input(target, true)) {
                 handle_input_commit(target, false);
             }
             event.StopPropagation();
@@ -1356,14 +848,6 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
         update_ = true;
         return;
     }
-    if (action == "summary-leave" || action == "summary-rematch") {
-        menus_.close_duel_summary(action == "summary-rematch");
-        return;
-    }
-    if (action == "open-duel-history" && index >= 0) {
-        menus_.open_duel_history(static_cast<std::size_t>(index));
-        return;
-    }
     if (action == "creator-map" && event) {
         handle_creator_map(*event);
         return;
@@ -1410,65 +894,6 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
     } else if (action == "collection") {
         menus_.return_to_ = screen_;
         menus_.set_screen(Screen::collection);
-    } else if (action == "online") {
-        menus_.error({});
-        menus_.set_screen(Screen::online);
-    } else if (action == "servers") {
-        menus_.duel_lobby_action("servers");
-    } else if (action == "online-back") {
-        if (!menus_.party_busy) menus_.set_screen(Screen::online);
-    } else if (action == "join-server") {
-        menus_.duel_lobby_action("join", element->GetAttribute<Rml::String>("code", {}));
-    } else if (action == "panel-join") {
-        menus_.duel_lobby_action("join", menus_.duel_panel_code_);
-    } else if (action == "panel-refresh") {
-        menus_.refresh_duel_panel();
-    } else if (action == "panel-host" || action == "panel-solo") {
-        action_ = menus_.launch_panel_duel(action == "panel-solo");
-    } else if (action == "copy-code" || action == "copy-invite") {
-        if (!menus_.party_state.is_null()) menus_.copy_match_code(action == "copy-invite");
-    } else if (action == "party-kick") {
-        menus_.duel_lobby_action("kick");
-    } else if (action == "party-timing") {
-        const auto value = [&](const char* id) {
-            auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById(id));
-            return field ? field->GetValue() : std::string{};
-        };
-        menus_.duel_lobby_timing(value("party-freeze"), value("party-limit"));
-    } else if (action == "leave-party") {
-        menus_.duel_lobby_action("leave");
-    } else if (action == "duel-color") {
-        const int index = element->GetAttribute<int>("index", -1);
-        if (index >= 0 && index <= 7) {
-            menus_.duel_lobby_action("color", std::to_string(index));
-        }
-    } else if (action == "save-name" || action == "ready-party") {
-        auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById("duel-name"));
-        if (field) {
-            menus_.duel_lobby_action(action == "ready-party" ? "ready" : "name", field->GetValue());
-        }
-    } else if (action == "host-pvp" || action == "host-duels" ||
-               action == "host-solo" || action == "join-room") {
-        if (menus_.connecting || menus_.party_busy) return;
-        const auto value = [&](const char* id) {
-            auto* field = dynamic_cast<Rml::ElementFormControl*>(document_->GetElementById(id));
-            return field ? field->GetValue() : std::string{};
-        };
-        if (action == "join-room") {
-            menus_.duel_lobby_action("join", value("room-code"));
-        } else {
-            menus_.room_request = {{}, value("room-map"), action == "host-pvp" ? "pvp" : "duels",
-                                   action == "host-solo" ? value("room-rank") : std::string{},
-                                   action != "host-pvp" ? value("room-weapon") : std::string{}};
-            if (action == "host-duels") {
-                menus_.duel_lobby_action("host");
-            } else {
-                action_ = MenuAction::connect;
-            }
-        }
-    } else if (action == "duel-setups") {
-        menus_.error({});
-        menus_.set_screen(Screen::duel_setups);
     } else if (action == "creator") {
         menus_.return_to_ = screen_;
         menus_.set_screen(Screen::creator);
@@ -1523,7 +948,6 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
     } else if (action == "retry") {
         action_ = MenuAction::start;
     } else if (action == "leave") {
-        if (menus_.connecting || menus_.party_busy) return;
         if (screen_ == Screen::settings || screen_ == Screen::collection) {
             menus_.set_screen(Screen::drills);
         } else {
@@ -1536,8 +960,6 @@ void PlayerScreens::handle_click(Rml::Element* element, Rml::Event* event)
     } else if (handle_collection_action(action, element)) {
         update_ = true;
     } else if (handle_agent_action(action, element)) {
-        update_ = true;
-    } else if (handle_duel_setup_action(action, element, event)) {
         update_ = true;
     } else if (handle_creator_action(action, element)) {
         update_ = true;

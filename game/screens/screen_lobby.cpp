@@ -1546,12 +1546,6 @@ void PlayerScreens::update_lobby()
         set_text(document_, "ml-stats-pan", stats_rml);
     }
 
-    // Duels Slide-over Drawer
-    toggle_hidden(document_->GetElementById("duels"), !lobby_duels_open_);
-    if (auto* btn = document_->GetElementById("btn-duels-drawer")) {
-        btn->SetClass("es-red-wash", lobby_duels_open_);
-    }
-
     sync_lobby_launch_config();
 }
 
@@ -1577,11 +1571,6 @@ bool PlayerScreens::handle_lobby_action(const std::string& action, Rml::Element*
     }
     if (action == "ml-toggle-gun") {
         lobby_menu_ = (lobby_menu_ == "gun") ? "" : "gun";
-        return true;
-    }
-    if (action == "ml-toggle-duels") {
-        lobby_duels_open_ = !lobby_duels_open_;
-        lobby_menu_.clear();
         return true;
     }
     if (action == "ml-map") {
@@ -1860,12 +1849,6 @@ bool PlayerScreens::handle_lobby_keydown(Rml::Event& event)
         }
         if (lobby_stats_open_) {
             lobby_stats_open_ = false;
-            update_ = true;
-            event.StopPropagation();
-            return true;
-        }
-        if (lobby_duels_open_) {
-            lobby_duels_open_ = false;
             update_ = true;
             event.StopPropagation();
             return true;

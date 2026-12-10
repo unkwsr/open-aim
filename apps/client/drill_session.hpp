@@ -3,7 +3,7 @@
 #include "client.hpp"
 #include "drill_audio.hpp"
 #include "av/input/raw_input.hpp"
-#include "av/net/combat_loadout.hpp"
+#include "loadout_rules.hpp"
 #include "av/sim/drill_history.hpp"
 #include "av/sim/lobby_data.hpp"
 #include "av/sim/route_planner.hpp"
@@ -46,7 +46,6 @@ enum class DrillWeaponSlot : int { primary = 0, secondary = 1, melee = 2 };
 
 // port: app/site/local/weapon-loadout.mjs (weaponSlot) @f74986c
 // port: app/site/next/js/Dc2Dm9E6.js:9 (equip keybinds and draw time descriptions) @f74986c
-using DrillLoadoutRules = av::net::PlayerLoadoutRules;
 
 // port: app/site/local/weapon-loadout.mjs (weaponSlot, fromDrill, select) @f74986c
 // The client loadout. Melee is an overlay slot that never replaces either gun.
@@ -262,8 +261,6 @@ public:
              bool predicted = false, std::span<const av::sim::DrillBot> bots = {},
              std::string_view weapon = {}, std::string_view skin = {},
              std::uint32_t shot_id = 0, bool blade_burst = false, int blade_throw_index = 1);
-    void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction,
-                           bool enemy = true);
     void add_remote(const av::sim::PelletResult&, double seconds, std::uint32_t shooter = 0);
     void confirm_hit(av::sim::Vec3 point, bool headshot, double seconds);
     void confirm_hit(av::sim::Vec3 point, av::sim::HitZone zone,

@@ -23,9 +23,8 @@ namespace av { class D3D11Renderer; }
 namespace aimval {
 
 enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
-                    playing, loading, connecting, online, online_hud, duel_setups, duel_lobby,
-                    servers, combat_report, match_overlay, buy_menu, duel_summary };
-enum class MenuAction { none, start, resume, finish, leave, quit, connect };
+                    playing, loading, combat_report, match_overlay, buy_menu };
+enum class MenuAction { none, start, resume, finish, leave, quit };
 enum class MatchOverlayAction {
     none, resume, settings, leave, pause, unpause, change_map, back_to_lobby, end_session,
     skip, flag_stuck, flag_seen, flag_angle, flag_other
@@ -42,13 +41,6 @@ struct MatchOverlayControls {
     std::string map, status;
     std::vector<std::string> available_maps;
     bool operator==(const MatchOverlayControls&) const = default;
-};
-
-struct RoomRequest {
-    std::string code, map, mode, bot, weapon;
-    nlohmann::json preview;
-    std::string ticket;
-    std::string opponent_name;
 };
 
 struct Drill {
@@ -92,10 +84,8 @@ class PlayerScreens;
 
 class Menus {
 public:
-    static void configure_duel_panel(std::wstring lobby, bool capture,
-                                     std::optional<std::array<int, 2>> capture_size);
+    static void configure_menu_size(std::optional<std::array<int, 2>> capture_size);
     static void configure_combat_report_fixture(bool enabled);
-    static void configure_duel_summary_fixture(bool enabled);
     static void configure_lobby_capture(std::string view);
     static std::string_view lobby_capture_view();
     Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
@@ -155,27 +145,11 @@ public:
     }
     const CombatReport& combat_report() const { return combat_report_; }
     void set_combat_report(CombatReport value) { combat_report_ = std::move(value); }
-    void duel_summary(av::sim::DuelSessionSummary value) { duel_summary_ = std::move(value); }
-    void close_duel_summary(bool rematch = false);
-    bool duel_rematch_pending{};
     Screen screen() const { return screen_; }
     bool open() const { return screen_ != Screen::playing; }
     [[nodiscard]] std::string creator_map() const;
     void draw_loading(av::D3D11Renderer&);
-    void draw_connecting(av::D3D11Renderer&);
-    void draw_online_hud(const av::D3D11Renderer&, const std::string& status);
     void draw_combat_report(const av::D3D11Renderer&, const CombatReport&, float opacity);
-    RoomRequest room_request;
-    nlohmann::json party_command, party_state, servers;
-    std::string duel_name{"Player"};
-    int duel_own_color{};
-    int duel_opponent_color{1};
-    void duel_lobby_action(std::string_view action, const std::string& value = {});
-    void refresh_party();
-    void copy_match_code(bool invite = false);
-    bool connecting{};
-    bool party_busy{};
-    std::string connecting_map;
     bool using_rml() const { return use_rml_ && bool(player_screens_); }
     void error(std::string value) { error_ = std::move(value); }
 
@@ -189,13 +163,6 @@ private:
     void settings_page(double fov, bool reflex_available);
     void keybinds();
     const char* map_name(const std::string&) const;
-    void poll_duel_panel();
-    void refresh_duel_panel();
-    MenuAction launch_panel_duel(bool solo);
-    void duel_lobby_settings(nlohmann::json changes);
-    void duel_lobby_timing(std::string_view freeze, std::string_view limit);
-    void draw_duel_lobby_settings();
-    void open_duel_history(std::size_t index);
     void publish_match_overlay();
     void clear_match_messages();
     struct OverlayMessage {
@@ -228,24 +195,7 @@ private:
     unsigned bind_slot_{};
     bool changed_binding_{};
     bool escape_{};
-    std::array<char, 32> room_code_{};
-    std::array<char, 16> party_freeze_{}, party_limit_{};
-    std::string party_timing_key_;
-    std::array<char, 97> duel_name_input_{};
-    int room_rank_{};
-    struct DuelPanelUpdate {
-        nlohmann::json list;
-        std::optional<std::array<av::sim::DuelStats, 2>> stats;
-        std::vector<av::sim::DuelSceneRecord> history;
-    };
-    std::future<DuelPanelUpdate> duel_list_request_;
-    std::chrono::steady_clock::time_point duel_list_at_{};
-    nlohmann::json duel_list_;
-    std::array<av::sim::DuelStats, 2> duel_stats_{};
-    std::vector<av::sim::DuelSceneRecord> duel_history_;
     std::vector<std::pair<std::string, std::vector<std::string>>> duel_weapon_tiers_;
-    bool duel_list_failed_{}, duel_refresh_pending_{}, duel_return_to_drills_{};
-    std::string duel_panel_code_;
     std::string error_;
     DrillResult result_;
     CombatReport combat_report_;
@@ -262,7 +212,6 @@ private:
     mutable std::mutex buy_mutex_;
     std::string buy_weapon_request_;
     std::string current_buy_weapon_{"vandal"};
-    std::optional<av::sim::DuelSessionSummary> duel_summary_;
     DrillLaunchConfig launch_config_;
     std::unique_ptr<PlayerScreens> player_screens_;
     bool lobby_selection_dirty_{};

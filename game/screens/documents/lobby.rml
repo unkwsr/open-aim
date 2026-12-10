@@ -15,10 +15,8 @@
         </div>
         <div class="toolbar">
             <span id="ml-hours" class="ml-hours-pill es-raised es-line es-soft">Played 0 min</span>
-            <button id="btn-duels-drawer" action="ml-toggle-duels" class="es-control">Duels</button>
             <button id="quick-start" action="quick-start" class="es-primary">Quick start</button>
             <button id="nav-creator" action="creator" class="es-control">Creator</button>
-            <button id="nav-online" action="online" class="es-control">Online</button>
             <button id="nav-collection" action="collection" class="es-control">Collection</button>
             <button id="nav-settings" action="settings" class="es-control">Settings</button>
             <button id="nav-updates" action="updates" class="es-control">Updates</button>
@@ -108,43 +106,6 @@
             <div id="ml-stats-pan" class="ml-stats-pan es-chrome es-line"></div>
         </div>
 
-        <div id="duels" class="ml-duels-drawer es-panel es-line hidden">
-            <section class="duel-panel-section">
-                <div class="duel-panel-heading">
-                    <h2>Duels</h2>
-                    <button id="duels-close" action="ml-toggle-duels" class="es-quiet">Close</button>
-                </div>
-                <label for="panel-map">Map</label>
-                <select id="panel-map" class="es-control"></select>
-                <label for="panel-weapon">Weapon</label>
-                <select id="panel-weapon" class="es-control"></select>
-                <label for="panel-bot-rank">Solo bot rank</label>
-                <select id="panel-bot-rank" class="es-control"></select>
-                <div class="duel-panel-actions">
-                    <button action="panel-host" class="es-primary">Host</button>
-                    <button action="panel-solo" class="es-control">Play solo</button>
-                </div>
-            </section>
-            <section class="duel-panel-section">
-                <div class="duel-panel-heading">
-                    <h2>Open lobbies</h2>
-                    <button action="panel-refresh" class="es-quiet">Refresh</button>
-                </div>
-                <div class="duel-panel-actions duel-code-actions">
-                    <input id="panel-code" type="text" class="es-input" maxlength="24"/>
-                    <button action="panel-join" class="es-control">Join</button>
-                </div>
-                <div id="panel-lobbies" class="duel-panel-list"></div>
-            </section>
-            <section class="duel-panel-section">
-                <h2>Duel stats</h2>
-                <div id="panel-stats" class="duel-panel-stats"></div>
-            </section>
-            <section class="duel-panel-section">
-                <h2>Duel history</h2>
-                <div id="panel-history" class="duel-panel-history"></div>
-            </section>
-        </div>
     </div>
 </body>
 </rml>

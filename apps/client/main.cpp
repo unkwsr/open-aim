@@ -57,24 +57,14 @@ Options parse(int argc, wchar_t** argv)
             return argv[i];
         };
 
-        if (flag == L"--join") {
-            const auto code = arg();
-            if (code.size() != 6 || code.find_first_not_of(
-                L"23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz") != code.npos) {
-                throw std::runtime_error("Invalid room code");
-            }
-            result.join_code.emplace();
-            for (const auto character : code) result.join_code->push_back(static_cast<char>(character));
-        } else if (flag == L"--duel-preview") {
-            result.duel_preview = std::filesystem::path(arg());
-        } else if (flag == L"--movement-ruleset") {
+        if (flag == L"--movement-ruleset") {
             const auto value = arg();
             if (value != L"valorant" && value != L"upstream") {
                 throw std::runtime_error("--movement-ruleset must be valorant or upstream");
             }
             result.movement_ruleset = std::string(value.begin(), value.end());
-        } else if (OnlineLaunch::accepts(flag)) {
-            result.online.set(flag, arg());
+        } else if (LookOptions::accepts(flag)) {
+            result.look.set(flag, arg());
         } else if (flag == L"--shot" || flag == L"--bench" || flag == L"--verify-pvs" ||
             flag == L"--free-camera") {
             if (result.map_mode != MapMode::none) {
@@ -139,11 +129,11 @@ Options parse(int argc, wchar_t** argv)
         } else if (flag == L"--valorant-lighting") {
             result.map_video.valorant_lighting = true;
         } else if (flag == L"--no-kayo-tint") {
-            result.online.kayo_tint = false;
+            result.look.kayo_tint = false;
         } else if (flag == L"--kayo-arms" || flag == L"--no-kayo-arms") {
             result.kayo_arms = flag == L"--kayo-arms";
         } else if (flag == L"--upstream-highlight") {
-            result.online.upstream_highlight = true;
+            result.look.upstream_highlight = true;
         } else if (flag == L"--no-skybox") {
             result.map_video.skybox = false;
         } else if (flag == L"--msaa") {
@@ -229,13 +219,6 @@ Options parse(int argc, wchar_t** argv)
                 result.menu_capture = Screen::collection;
             } else if (value == L"creator") {
                 result.menu_capture = Screen::creator;
-            } else if (value == L"online") {
-                result.menu_capture = Screen::online;
-            } else if (value == L"servers") {
-                result.menu_capture = Screen::servers;
-            } else if (value == L"duel-setups") {
-                result.menu_capture = Screen::duel_setups;
-                result.rml_ui = true;
             } else if (value == L"agent-picker" || value == L"agent_picker") {
                 result.menu_capture = Screen::agent_picker;
             } else if (value == L"pause") {
@@ -251,14 +234,8 @@ Options parse(int argc, wchar_t** argv)
             } else if (value == L"loading") {
                 result.menu_capture = Screen::loading;
                 result.rml_ui = true;
-            } else if (value == L"connecting") {
-                result.menu_capture = Screen::connecting;
-                result.rml_ui = true;
             } else if (value == L"combat-report") {
                 result.menu_capture = Screen::combat_report;
-                result.rml_ui = true;
-            } else if (value == L"duel-summary") {
-                result.menu_capture = Screen::duel_summary;
                 result.rml_ui = true;
             } else {
                 throw std::runtime_error("Unknown menu screen");
@@ -364,19 +341,13 @@ Options parse(int argc, wchar_t** argv)
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
     }
-    if (result.shot_size && result.map_mode != MapMode::shot && !result.death_shot &&
-        result.online.solo.map.empty()) {
-        throw std::runtime_error("--shot-size requires --shot, --death-shot or --solo-duel");
+    if (result.shot_size && result.map_mode != MapMode::shot && !result.death_shot) {
+        throw std::runtime_error("--shot-size requires --shot or --death-shot");
     }
     if (result.viewmodel_state) {
-        const bool solo_capture = !result.online.solo.map.empty() && result.output.has_value();
-        if (!solo_capture && (result.viewmodel.empty() ||
-            (result.map_mode != MapMode::shot && result.map_mode != MapMode::free_camera))) {
-            throw std::runtime_error("--state requires --shot/--free-camera and --viewmodel or a solo Duel PNG capture");
-        }
-        if (solo_capture && *result.viewmodel_state != L"idle" &&
-            *result.viewmodel_state != L"fire" && *result.viewmodel_state != L"reload") {
-            throw std::runtime_error("Solo Duel --state must be idle, fire or reload");
+        if (result.viewmodel.empty() ||
+            (result.map_mode != MapMode::shot && result.map_mode != MapMode::free_camera)) {
+            throw std::runtime_error("--state requires --shot/--free-camera and --viewmodel");
         }
         if (*result.viewmodel_state == L"fire" || *result.viewmodel_state == L"alt-fire" ||
             *result.viewmodel_state == L"fire2" || *result.viewmodel_state == L"heavy") {
@@ -466,31 +437,11 @@ Options parse(int argc, wchar_t** argv)
                             result.map_mode == MapMode::verify_pvs)) {
         throw std::runtime_error("--crosshair requires --shot or a windowed session");
     }
-    result.online.validate();
-    const bool solo = !result.online.solo.map.empty();
-    const bool duel_smoke = !result.online.smoke_role.empty();
-    if (duel_smoke) {
-        if (result.join_code || result.duel_preview || solo || result.play_test ||
-            result.menu_capture || result.menu_flow || result.map_mode != MapMode::none) {
-            throw std::runtime_error("--duel-smoke requires its own session");
-        }
-        result.capture = false;
-    }
-    if (solo && (result.join_code || result.duel_preview || result.play_test ||
-                 result.menu_capture || result.menu_flow || result.map_mode != MapMode::none)) {
-        throw std::runtime_error("--solo-duel requires its own session");
-    }
-    if (solo && result.output) {
-        if (result.smoke || result.latency_report || result.weapon_view.seconds < 0) {
-            throw std::runtime_error("Solo Duel PNG capture requires a nonnegative delay and no report flags");
-        }
-        result.capture = false;
-    }
     if (result.death_shot) {
-        if ((!solo && !result.duel_preview && !result.play_test && !result.join_code) || result.smoke ||
+        if (!result.play_test || result.smoke ||
             result.death_shot->extension() != L".png" ||
             result.weapon_view.seconds < 0 || result.weapon_view.seconds >= 2) {
-            throw std::runtime_error("--death-shot requires a PNG path, a Duel or play test, and a delay under 2 seconds");
+            throw std::runtime_error("--death-shot requires a PNG path, a play test, and a delay under 2 seconds");
         }
         result.capture = false;
     }
@@ -499,8 +450,8 @@ Options parse(int argc, wchar_t** argv)
     }
     if (result.host_pipe) {
         if (result.smoke || result.latency_report || result.map_mode != MapMode::none ||
-            result.menu_capture || result.menu_flow || result.play_test || result.join_code ||
-            result.duel_preview || solo || duel_smoke || result.script || result.death_shot) {
+            result.menu_capture || result.menu_flow || result.play_test ||
+            result.script || result.death_shot) {
             throw std::runtime_error("--host-pipe requires its own session");
         }
         // Menus stay constructed (they hold settings and the drill list) but are never drawn.
@@ -517,9 +468,8 @@ Options parse(int argc, wchar_t** argv)
     const bool non_menu_mode = result.smoke || result.latency_report ||
                                result.map_mode != MapMode::none;
     const int menu_argc = argc - static_cast<int>(result.kayo_arms.has_value());
-    result.use_menus = menu_argc == 1 || (menu_argc == 3 && !result.online.lobby.empty()) ||
+    result.use_menus = menu_argc == 1 ||
                        result.menu_capture || result.menu_flow || result.play_test ||
-                       result.join_code || result.duel_preview || solo || duel_smoke ||
                        (result.movement_ruleset && !non_menu_mode);
     if (result.menu_capture || result.menu_flow) {
         result.capture = false;
@@ -579,8 +529,7 @@ Options parse(int argc, wchar_t** argv)
             result.window.monitor = 1;
         }
     }
-    Menus::configure_duel_panel(result.online.lobby,
-        result.menu_capture == Screen::drills && !result.online.lobby.empty(), menu_size);
+    Menus::configure_menu_size(menu_size);
     Menus::configure_lobby_capture(
         (menu_screen_name == L"lobby-picker" || menu_screen_name == L"lobby-stats" ||
          menu_screen_name == L"playlists" || menu_screen_name == L"playlist-edit" ||
@@ -588,7 +537,6 @@ Options parse(int argc, wchar_t** argv)
             ? std::string(menu_screen_name.begin(), menu_screen_name.end())
             : std::string{});
     Menus::configure_combat_report_fixture(result.menu_capture == Screen::combat_report);
-    Menus::configure_duel_summary_fixture(result.menu_capture == Screen::duel_summary);
     return result;
 }
 
@@ -654,10 +602,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         const auto data = root / "data";
         auto settings = aimval::read_settings(data);
         settings.kayo_arms_override = options.kayo_arms;
-        if (!options.online.solo.map.empty() && options.output && options.viewmodel_state) {
-            settings.duel_capture_pose = {options.weapon_view.fire_seconds,
-                                          options.weapon_view.reload_seconds};
-        }
         if (options.map_mode != aimval::MapMode::none &&
             options.map_mode != aimval::MapMode::free_camera) {
             aimval::run_map_offscreen(options, settings, root);
@@ -668,14 +612,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         }
         const auto binds = av::read_json(data / "input" / "default-binds.json");
         if (options.use_menus) {
-            const bool solo = !options.online.solo.map.empty();
             aimval::PlayerSettings defaults;
             defaults.sensitivity = settings.sens;
             defaults.cap = static_cast<int>(settings.cap_fps);
             defaults.binds = binds;
-            if (options.menu_capture || options.menu_flow || options.play_test || options.death_shot ||
-                ((options.join_code || options.duel_preview) && options.smoke) ||
-                (solo && !options.capture) || !options.online.smoke_role.empty()) {
+            if (options.menu_capture || options.menu_flow || options.play_test || options.death_shot) {
                 defaults.volume = 0;
                 if (options.play_test) {
                     defaults.rank = 1;
@@ -705,8 +646,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 options.player = aimval::load_player_settings(options.settings_file, defaults);
                 const auto& player = *options.player;
                 const int count = GetSystemMetrics(SM_CMONITORS);
-                if (!solo && !options.host_pipe &&
-                    ((!options.join_code && !options.duel_preview) || options.capture)) {
+                if (!options.host_pipe) {
                     options.window.monitor = player.monitor <= count ? player.monitor : 1;
                     options.window.borderless = player.borderless;
                 }
@@ -720,8 +660,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
         }
         const auto report = aimval::run(options, settings, binds);
-        if (options.smoke || options.latency_report || options.menu_flow || options.play_test ||
-            !options.online.smoke_role.empty()) {
+        if (options.smoke || options.latency_report || options.menu_flow || options.play_test) {
             std::ofstream output(options.output.value_or(root / "smoke-report.json"));
             output << report.dump(2) << '\n';
             output.close();

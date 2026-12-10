@@ -17,7 +17,6 @@
             <button action="creator-export" class="es-control">Export</button>
             <button action="creator-detailed" class="es-control">Detailed</button>
             <button action="creator-play" class="es-primary">3D preview</button>
-            <button action="duel-setups" class="es-control">Duel setups</button>
             <button action="creator-back" class="es-control">Drills</button>
         </div>
     </div>

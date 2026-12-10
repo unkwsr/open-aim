@@ -586,34 +586,6 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
     }
 }
 
-void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double seconds,
-                                         bool own_prediction, bool enemy)
-{
-    const Vec3 origin{shot.origin[0], shot.origin[1], shot.origin[2]};
-    const Vec3 direction{shot.direction[0], shot.direction[1], shot.direction[2]};
-    const Vec3 impact{shot.impact[0], shot.impact[1], shot.impact[2]};
-    const Vec3 normal{shot.normal[0], shot.normal[1], shot.normal[2]};
-    if (!own_prediction && !shot.contactOnly &&
-        tracer_selected(enemy, enemy ? "enemy:" + std::to_string(shot.shooter)
-                                     : "slot:" + std::to_string(shot.slot), shot.shot)) {
-        const auto look = tracer_settings_.custom
-            ? std::optional{enemy ? tracer_settings_.enemy : tracer_settings_.player} : std::nullopt;
-        const auto end = shot.contact ? impact : origin + direction * (look ? 200.0 : 100.0);
-        add_tracer({next_tracer_id_++, origin, end, seconds, look, enemy ? remote_agent_id : 0});
-    }
-    double born = seconds;
-    if (own_prediction) {
-        std::erase_if(decals_, [&](const DrillDecal& decal) {
-            if (decal.prediction != shot.shot) return false;
-            born = std::min(born, decal.seconds);
-            return true;
-        });
-    }
-    if (shot.contact && glm::dot(normal, normal) > 1e-6) {
-        add_decal({impact, normal}, origin, born);
-    }
-}
-
 void DrillShotEffects::add_remote(const PelletResult& shot, double seconds, std::uint32_t shooter)
 {
     if (tracer_selected(true, "enemy:" + std::to_string(shooter))) {

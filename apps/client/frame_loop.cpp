@@ -19,7 +19,6 @@
 #include "kill_banner.hpp"
 #include "map_offscreen.hpp"
 #include "map_session.hpp"
-#include "online_session.hpp"
 #include "scene_script.hpp"
 
 #include "av/core/clock.hpp"
@@ -120,8 +119,6 @@ struct Frame {
     av::CrosshairInput hud;
     std::vector<av::sim::HitShape> shapes;
     std::vector<av::agents::Instance> agents;
-    // Owns the opponent's skin ids while agents holds views into them.
-    av::net::SlotSkins remote_skins;
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
     std::vector<av::sim::DrillFlashThrow> flash_throws;
@@ -146,11 +143,7 @@ struct Frame {
     double agent_seconds{-1}; // bot-render-pose-v1
     unsigned visible_bots{};
     bool script_target{};
-    std::string room_status;
-    bool room_ready{};
-    std::optional<av::net::Tick> duel_smoke_tick;
     OverlayNetworkStats network_stats;
-    std::optional<av::net::ShotView> remote_view;
     std::vector<std::filesystem::path> script_shots;
 };
 
@@ -428,22 +421,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
     Overlay overlay(renderer, settings.trace_frames);
-    const bool solo = !options.online.solo.map.empty();
-    const bool duel_smoke = !options.online.smoke_role.empty();
-    const bool duel_smoke_host = options.online.smoke_role == L"host";
     std::optional<Menus> menus;
     if (options.use_menus) {
         menus.emplace(renderer, window.handle(), options.settings_file, *options.player,
-                      options.menu_capture.value_or(options.duel_preview ? Screen::duel_setups
-                          : (options.join_code || solo || duel_smoke) ? Screen::online : Screen::drills),
+                      options.menu_capture.value_or(Screen::drills),
                       options.menu_tab,
                       options.rml_ui,
                       options.movement_ruleset);
         if (options.language) {
             menus->set_language(*options.language);
-        }
-        if (options.menu_capture == Screen::connecting) {
-            menus->room_request.map = menus->selected().map;
         }
     }
     if (options.play_test) {
@@ -546,28 +532,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::string active_skin;
     std::optional<DrillSession> drill;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
-    std::optional<OnlineSession> online;
-    std::string loaded_online_weapon;
-    std::optional<av::sim::DrillBodies> online_bodies;
-    std::optional<av::MapCamera> online_wait_camera;
-    std::unique_ptr<av::StaticMap> staged_online_map;
-    std::optional<MapPose> staged_online_pose;
-    std::string staged_online_name;
-    std::uint32_t attempted_online_load = 0;
-    std::future<RoomConnection> connecting;
-    std::future<std::unique_ptr<av::StaticMap>> map_preload;
-    std::string map_preload_name;
-    std::optional<std::uint64_t> connect_started;
-    std::future<nlohmann::json> party_request;
-    std::future<nlohmann::json> party_heartbeat;
-    std::string party_operation;
-    auto next_party_refresh = std::chrono::steady_clock::now();
-    auto next_party_heartbeat = next_party_refresh;
-    bool duel_smoke_begin = duel_smoke;
-    bool duel_smoke_ready = false;
-    std::optional<std::chrono::steady_clock::time_point> duel_smoke_round;
-    std::mutex displayed_mutex;
-    std::optional<av::net::ShotView> displayed;
     std::optional<DrillAudio> audio;
     const bool playback = options.capture && !options.smoke && !options.play_test &&
                           !options.menu_capture && !options.menu_flow && !options.latency_report;
@@ -627,10 +591,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool signaled_play = false, signaled_hit = false, signaled_impact = false;
     bool signaled_flash = false, signaled_kill = false;
     unsigned peak_visible_bots = 0;
-    std::optional<double> capture_started;
-    bool captured = false;
     std::atomic_bool death_captured = false;
-    nlohmann::json duel_smoke_image;
 
     const auto draw = [&](Frame& frame) {
         // settings-forward-v1: same source as player_settings() (defined further down).
@@ -648,11 +609,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         const bool match_overlay_visible = menus && menus->match_overlay_visible();
         const bool buy_menu_visible = menus && menus->buy_menu_visible();
-        // Do not reveal the map until the server has every player's map-ready acknowledgement.
-        if (online && menus && !frame.room_ready) {
-            menus->draw_connecting(renderer);
-            return;
-        }
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
         auto video = options.map_video;
@@ -904,8 +860,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (frame.combat_report && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
-        } else if (!frame.room_status.empty() && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
-            menus->draw_online_hud(renderer, frame.room_status);
         }
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
             kill_banner->draw(renderer.context(), renderer.target(), renderer.width(),
@@ -945,26 +899,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 death_captured = true;
             }
         }
-        if (solo && options.output && !captured && frame.room_ready && frame.network_stats.rtt_ms) {
-            if (!capture_started) capture_started = frame.drill_seconds;
-            if (frame.drill_seconds - *capture_started >= options.weapon_view.seconds) {
-                auto temporary = *options.output;
-                temporary += L".tmp";
-                save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
-                std::filesystem::rename(temporary, *options.output);
-                captured = true;
-            }
-        }
-        if (frame.duel_smoke_tick && duel_smoke_image.is_null()) {
-            const auto output = av::executable_folder() / "duel-smoke.png";
-            auto temporary = output;
-            temporary += L".tmp";
-            save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
-            std::filesystem::rename(temporary, output);
-            duel_smoke_image = {{"file", output.filename().string()}, {"phase", "fight"},
-                                {"tick", *frame.duel_smoke_tick},
-                                {"width", renderer.width()}, {"height", renderer.height()}};
-        }
         for (const auto& shot_path : frame.script_shots) {
             auto temporary = shot_path;
             temporary += L".tmp";
@@ -976,10 +910,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         frame.trace.record(FrameStep::present);
         const bool visible = renderer.present(options.vsync);
         marker(frame, FrameStep::present_end, LatencyMarker::present_end);
-        if (visible && !frame.room_status.empty()) {
-            std::scoped_lock lock(displayed_mutex);
-            displayed = frame.remote_view;
-        }
         if (visible || options.window.hidden) {
             peak_visible_bots = std::max(peak_visible_bots, frame.visible_bots);
             results.add(frame, options.threaded,
@@ -1041,8 +971,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
     };
     const auto active_ui_prefs = [&]() -> UiPreferences {
-        if (options.output && (options.play_test || !options.online.solo.map.empty() ||
-                               !options.online.smoke_role.empty())) {
+        if (options.output && options.play_test) {
             const auto path = ui_preferences_path(*options.output);
             return std::filesystem::exists(path) ? load_ui_preferences(path) : UiPreferences{};
         }
@@ -1366,7 +1295,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     double damage_arc_at{};
     // web-hud-v1: the player's minimap settings from the host's al-display-settings-v1.
     IngameHudData::WebMinimap host_minimap;
-    bool join_pending = options.join_code || options.duel_preview || solo;
     // Map, viewmodel and collision loads take seconds. On the window thread they stop message
     // dispatch, so Windows marks the window "Not responding" after 5 s and tabbing out or
     // clicking freezes it. The work runs on a worker while this thread keeps dispatching messages.
@@ -1390,29 +1318,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     auto reflex_mode = options.reflex; // native-input-settings-v1: the trainer can change it per round
     unsigned background_cap{};
     std::uint64_t next_background_frame{};
-    bool online_in_summary = false;
-    const auto show_duel_summary = [&] {
-        if (options.smoke || duel_smoke || options.play_test || options.death_shot) return false;
-        auto summary = online->take_summary();
-        if (!summary) return false;
-        stop_render_thread();
-        if (audio) {
-            audio->stop_ambience();
-            audio->mixer.stop();
-        }
-        staged_online_map.reset();
-        menus->close_match_overlay();
-        menus->close_buy_menu();
-        menus->duel_summary(std::move(*summary));
-        menus->set_screen(Screen::duel_summary);
-        online_in_summary = true;
-        return true;
-    };
-    const auto online_match_controls = [&] {
-        return MatchOverlayControls{online->host(), online->paused(),
-            online->client().latest().duel.has_value(), online->host(), online->host(),
-            online->map(), online->status()};
-    };
     const auto local_match_controls = [&](std::string status = {}) {
         MatchOverlayControls controls;
         controls.map_picker = true;
@@ -1594,37 +1499,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (host) host->send("hello", {{"protocol", 1}});
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
         if (menus) {
-            if (online_in_summary && menus->screen() != Screen::duel_summary) {
-                online.reset();
-                online_in_summary = false;
-            }
-            if (const auto picked = menus->poll_buy_weapon(); !picked.empty() && online) {
-                online->buy_weapon(picked);
-                first_game_frame = true;
-            }
             const auto request = menus->poll_match_overlay();
             const auto overlay_action = request.action;
             if (overlay_action == MatchOverlayAction::settings) {
                 stop_render_thread();
                 menus->open_match_settings();
-            } else if (overlay_action == MatchOverlayAction::leave && online) {
-                if (online->handles_disconnect()) {
-                    online->finish_match(true);
-                    menus->party_state = nullptr;
-                    continue;
-                }
-                stop_render_thread();
-                const bool preview = online->preview();
-                if (audio) {
-                    audio->stop_ambience();
-                    audio->mixer.stop();
-                }
-                online.reset();
-                staged_online_map.reset();
-                menus->close_match_overlay();
-                menus->set_screen(preview ? Screen::duel_setups : Screen::online);
-                input.drain(false);
-                continue;
             } else if (overlay_action == MatchOverlayAction::leave) {
                 stop_render_thread();
                 if (audio) {
@@ -1640,13 +1519,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 previous_frame_time = av::monotonic_ns();
                 awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
                 first_game_frame = true;
-            } else if (online && online->host() && overlay_action == MatchOverlayAction::pause) {
-                online->pause();
-            } else if (online && online->host() && overlay_action == MatchOverlayAction::unpause) {
-                online->resume();
-            } else if (online && online->host() && overlay_action == MatchOverlayAction::change_map) {
-                online->request_map(request.map);
-            } else if (!online && overlay_action == MatchOverlayAction::change_map) {
+            } else if (overlay_action == MatchOverlayAction::change_map) {
                 const auto allowed = local_match_controls().available_maps;
                 if (!request.map.empty() &&
                     std::ranges::find(allowed, request.map) != allowed.end()) {
@@ -1708,14 +1581,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     }
                 }
-            } else if (online && online->host() && (overlay_action == MatchOverlayAction::back_to_lobby ||
-                                                  overlay_action == MatchOverlayAction::end_session)) {
-                online->finish_match(false);
-            } else if (online && overlay_action == MatchOverlayAction::skip) {
-                online->skip_scene();
-            } else if (online && overlay_action >= MatchOverlayAction::flag_stuck) {
-                online->flag_scene(static_cast<av::net::DuelFlagReason>(
-                    static_cast<unsigned>(overlay_action) - static_cast<unsigned>(MatchOverlayAction::flag_stuck)));
             }
         }
         const bool focused = window.focused();
@@ -1731,12 +1596,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             next_background_frame = 0;
             background_cap = new_background_cap;
         }
-        // Keep the online clock advancing between background presents.
-        const bool pace_online = online && !menu_open && !focused && (background_cap || minimized);
         // native-video-v1: the FPS cap follows the settings (trainer Frame rate or the native menu) live.
         const unsigned live_cap = menus && !options.smoke ? static_cast<unsigned>(std::max(0, player.cap)) : cap;
-        const unsigned loop_cap = focused ? live_cap : pace_online
-            ? std::max<unsigned>(av::net::tickRate, background_cap)
+        const unsigned loop_cap = focused ? live_cap
             : minimized ? 20U : background_cap ? background_cap : live_cap;
         if (!pacing_configured || focused != foreground || loop_cap != pacing_fps) {
             foreground = focused;
@@ -1764,48 +1626,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     Sleep(4);
                     continue;
                 }
-            } else
-            // The map preload worker owns the D3D immediate context while connecting. Keep pumping
-            // messages but leave the connecting screen on screen until the worker returns.
-            if (!menus->connecting) {
-                if (online_in_summary) online->poll_history(menus->settings().profile_directory);
-                if (online && menus->match_settings()) {
-                    const auto now = av::monotonic_ns();
-                    online->step({}, menus->settings(), settings,
-                        static_cast<double>(now - previous_frame_time) / 1e9, {}, false,
-                        audio ? &*audio : nullptr);
-                    previous_frame_time = now;
-                    if (show_duel_summary()) continue;
-                    if (!online->handles_disconnect() &&
-                        online->client().status() == av::net::Client::Status::timedOut) {
-                        stop_render_thread();
-                        online.reset();
-                        staged_online_map.reset();
-                        menus->close_match_overlay();
-                        menus->set_screen(Screen::online);
-                        menus->error("Game server connection timed out");
-                        if (options.smoke || duel_smoke || (solo && !options.capture)) {
-                            throw std::runtime_error("Game server connection timed out");
-                        }
-                        continue;
-                    }
-                }
+            } else {
                 if (!drill) {
                     const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
                     renderer.clear(bg);
                 }
                 action = menus->draw(renderer, settings.fov_16_9, latency.available());
                 update_audio_volume();
-                if (std::exchange(duel_smoke_begin, false)) {
-                    menus->duel_name = duel_smoke_host ? "Install host" : "Install guest";
-                    if (duel_smoke_host) {
-                        menus->room_request = {{}, "ascent", "duels", {}, "vandal"};
-                        menus->duel_lobby_action("host");
-                    } else {
-                        menus->duel_lobby_action("servers");
-                    }
-                }
-                if (menus->screen() == Screen::creator && !drill && !online) {
+                if (menus->screen() == Screen::creator && !drill) {
                     const auto map_id = menus->creator_map();
                     if (map_id != creator_ambience_map) {
                         creator_ambience_map = map_id;
@@ -1821,20 +1649,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 } else if (!creator_ambience_map.empty()) {
                     audio->stop_ambience();
                     creator_ambience_map.clear();
-                }
-                if (std::exchange(join_pending, false)) {
-                    if (solo) {
-                        menus->room_request = options.online.solo;
-                        action = MenuAction::connect;
-                    } else if (options.duel_preview) {
-                        auto setup = av::read_json(*options.duel_preview);
-                        menus->room_request = {{}, setup.at("map").get<std::string>(),
-                            "duels", setup.value("bot", std::string("iron")), "vandal", std::move(setup)};
-                        action = MenuAction::connect;
-                    } else {
-                        menus->set_screen(Screen::online);
-                        menus->duel_lobby_action("join", *options.join_code);
-                    }
                 }
                 if (options.rml_ui && (options.menu_flow || options.play_test) &&
                     !menus->using_rml()) {
@@ -1870,314 +1684,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 (options.menu_capture && ++menu_frames >= options.frames)) {
                 break;
             }
-            if ((online || drill || free_camera) && menus->screen() == Screen::playing &&
+            if ((drill || free_camera) && menus->screen() == Screen::playing &&
                 options.threaded && !render_thread) {
                 awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
                 render_thread.emplace(settings.lag, draw, id - 1);
-            }
-            if (party_request.valid() &&
-                party_request.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-                menus->party_busy = false;
-                try {
-                    auto response = party_request.get();
-                    if (party_operation == "list") {
-                        const auto& rooms = response.at("rooms");
-                        if (menus->servers != rooms) {
-                            menus->servers = rooms;
-                            menus->refresh_party();
-                        }
-                        if (duel_smoke && !duel_smoke_host && !rooms.empty()) {
-                            if (rooms.size() != 1) throw std::runtime_error("Expected one local Duel lobby");
-                            menus->duel_lobby_action("join", rooms.front().at("code").get<std::string>());
-                        }
-                    } else if (party_operation == "leave" || response.value("closed", false)) {
-                        menus->party_state = nullptr;
-                        menus->party_command = nullptr;
-                        menus->set_screen(Screen::online);
-                        menus->error(party_operation == "leave" ? "" : "Duel lobby closed");
-                    } else if (response.value("legacy", false) || response.value("started", false)) {
-                        if (menus->party_command.is_null() || menus->party_command.at("op") != "leave") {
-                            std::string opponent_name;
-                            if (response.contains("players") && response["players"].is_array()) {
-                                for (const auto& player : response.at("players")) {
-                                    const int seat_color = std::clamp(player.value("color", 0), 0, 7);
-                                    if (player.value("you", false)) menus->duel_own_color = seat_color;
-                                    else {
-                                        menus->duel_opponent_color = seat_color;
-                                        opponent_name = player.value("name", std::string{});
-                                    }
-                                }
-                            }
-                            menus->party_command = nullptr;
-                            menus->room_request = {response.at("code").get<std::string>(),
-                                response.value("map", std::string{}),
-                                response.value("mode", std::string{}), {},
-                                response.value("weapon", std::string{})};
-                            menus->room_request.ticket = response.value("ticket", std::string{});
-                            menus->room_request.opponent_name = std::move(opponent_name);
-                            if (response.contains("ticket")) menus->party_state = std::move(response);
-                            action = MenuAction::connect;
-                        }
-                    } else {
-                        for (const auto& player : response.at("players")) {
-                            const int seat_color = std::clamp(player.value("color", 0), 0, 7);
-                            if (player.at("you") == true) {
-                                menus->duel_name = player.at("name").get<std::string>();
-                                menus->duel_own_color = seat_color;
-                            } else {
-                                menus->duel_opponent_color = seat_color;
-                            }
-                        }
-                        if (menus->party_state != response) {
-                            menus->party_state = std::move(response);
-                            if (menus->screen() != Screen::duel_lobby &&
-                                menus->screen() != Screen::duel_summary) {
-                                menus->set_screen(Screen::duel_lobby);
-                            } else {
-                                menus->refresh_party();
-                            }
-                        }
-                        if (duel_smoke && !duel_smoke_ready &&
-                            menus->party_state.at("players").size() == 2) {
-                            menus->duel_lobby_action("ready", menus->duel_name);
-                            duel_smoke_ready = true;
-                        }
-                        if (std::exchange(menus->duel_rematch_pending, false)) {
-                            menus->duel_lobby_action("ready", menus->duel_name);
-                        }
-                    }
-                    if (party_operation != "poll") {
-                        menus->error({});
-                    }
-                } catch (const std::exception& error) {
-                    if (options.smoke || duel_smoke) throw;
-                    if (party_operation == "leave") {
-                        menus->party_state = nullptr;
-                        menus->set_screen(Screen::online);
-                    }
-                    menus->error(error.what());
-                }
-                next_party_refresh = std::chrono::steady_clock::now() +
-                    (menus->screen() == Screen::duel_lobby ? std::chrono::milliseconds(500)
-                                                         : std::chrono::milliseconds(3000));
-            }
-            const auto party_now = std::chrono::steady_clock::now();
-            if (party_heartbeat.valid() && party_heartbeat.wait_for(std::chrono::seconds(0)) ==
-                    std::future_status::ready) {
-                try { (void)party_heartbeat.get(); } catch (const std::exception&) {}
-            }
-            if (party_request.valid() && party_operation == "update" && !party_heartbeat.valid() &&
-                !menus->party_state.is_null() && party_now >= next_party_heartbeat) {
-                nlohmann::json poll{{"op", "poll"}, {"code", menus->party_state.at("code")},
-                                    {"ticket", menus->party_state.at("ticket")}};
-                party_heartbeat = std::async(std::launch::async, duel_lobby_request, root,
-                                             std::move(poll), options.online.lobby);
-                next_party_heartbeat = party_now + std::chrono::seconds(1);
-            }
-            if (!party_request.valid() && !menus->connecting && action != MenuAction::connect) {
-                auto command = std::exchange(menus->party_command, nullptr);
-                if (command.is_null() && std::chrono::steady_clock::now() >= next_party_refresh) {
-                    if ((menus->screen() == Screen::duel_lobby || menus->screen() == Screen::duel_summary)
-                        && !menus->party_state.is_null()) {
-                        command = {{"op", "poll"}, {"code", menus->party_state.at("code")},
-                                   {"ticket", menus->party_state.at("ticket")}};
-                    } else if (menus->screen() == Screen::servers) {
-                        command = {{"op", "list"}};
-                    }
-                }
-                if (!command.is_null()) {
-                    party_operation = command.at("op").get<std::string>();
-                    menus->party_busy = party_operation != "poll" && party_operation != "list";
-                    party_request = std::async(std::launch::async, duel_lobby_request, root,
-                                               std::move(command), options.online.lobby);
-                }
-            }
-            if (action == MenuAction::connect && !connecting.valid()) {
-                menus->connecting = true;
-                menus->connecting_map = menus->room_request.map;
-                menus->error({});
-                menus->draw_connecting(renderer);
-                connect_started = av::monotonic_ns();
-                const auto hinted_map = menus->connecting_map;
-                if (!hinted_map.empty() && (loaded_map != hinted_map || !map)) {
-                    const std::wstring map_id(hinted_map.begin(), hinted_map.end());
-                    map_preload_name = hinted_map;
-                    map_preload = std::async(std::launch::async, [&, map_id] {
-                        return std::make_unique<av::StaticMap>(renderer.device(),
-                            map_pack(root, map_id), map_sky(root));
-                    });
-                }
-                connecting = std::async(std::launch::async, connect_room, root, menus->room_request,
-                                        options.online.lobby);
-            }
-            if (connecting.valid() && connecting.wait_for(std::chrono::seconds(0)) ==
-                                      std::future_status::ready) {
-                try {
-                    auto connection = connecting.get();
-                    if (!connection.token.expires || connection.local) {
-                        const std::wstring map_id(connection.map.begin(), connection.map.end());
-                        const auto pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
-                        drill.reset();
-                        if (audio) audio->stop_ambience();
-                        audio.reset();
-                        free_camera.reset();
-                        viewmodel.reset();
-                        drill_skin_status = {};
-                        slot_viewmodels = {};
-                        map_environment = pose.environment;
-                        online_wait_camera = pose.camera;
-                        loaded_online_weapon = (connection.weapon == "any" || connection.weapon.starts_with("random-"))
-                            ? "vandal" : connection.weapon;
-                        const auto preferences = active_ui_prefs();
-                        const auto weapons = av::sim::WeaponRules::load(
-                            root / "data/rulesets/upstream-weapons.json",
-                            root / "data/rulesets/upstream.json");
-                        const auto loadout_rules = DrillLoadoutRules::load(
-                            root / "data/rulesets/player-loadout.json");
-                        const DrillLoadout loadout(weapons, loadout_rules, loaded_online_weapon);
-                        const auto waited_from = connect_started.value_or(av::monotonic_ns());
-                        load_off_window_thread([&] {
-                            if (map_preload.valid()) {
-                                auto preloaded = map_preload.get();
-                                if (map_preload_name == connection.map) {
-                                    map = std::move(preloaded);
-                                    loaded_map = connection.map;
-                                }
-                            }
-                            if (!map || loaded_map != connection.map) {
-                                map = std::make_unique<av::StaticMap>(renderer.device(),
-                                    map_pack(root, map_id), map_sky(root));
-                                loaded_map = connection.map;
-                            }
-                            if (!drill_draw) drill_draw.emplace(renderer.device(), root);
-                            if (!ability_world_fx) {
-                                try {
-                                    ability_world_fx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("ability world fx off: ") + e.what());
-                                }
-                            }
-                            if (!studio_sky) { // studio-sky-native-v1
-                                try {
-                                    studio_sky.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("studio sky off: ") + e.what());
-                                }
-                            }
-                            if (!agent_world_fx) { // agent-world-fx-v1
-                                try {
-                                    agent_world_fx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("agent world fx off: ") + e.what());
-                                }
-                            }
-                            if (!bladestorm_vfx) { // jett-ult-v1
-                                try {
-                                    bladestorm_vfx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("bladestorm vfx off: ") + e.what());
-                                }
-                            }
-                            if (!tourdeforce_vfx) { // tourdeforce-vfx-v1
-                                try {
-                                    tourdeforce_vfx.emplace(renderer.device());
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("tourdeforce vfx off: ") + e.what());
-                                }
-                            }
-                            if (!contrail_vfx) { // contrail-v1
-                                try {
-                                    contrail_vfx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("contrail vfx off: ") + e.what());
-                                }
-                            }
-                            if (!agent_smoke) {
-                                try {
-                                    agent_smoke.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("agent smoke off: ") + e.what());
-                                }
-                            }
-                            drill_draw->reset(connection.map);
-                            if (!kill_banner) kill_banner.emplace(renderer.device(), root);
-                            if (!online_bodies) {
-                                online_bodies.emplace(av::sim::DrillBodies::load(
-                                    root / "data/rulesets/upstream-drills.json"));
-                            }
-                            preload_slot_viewmodels(
-                                [&](int slot) -> std::string_view { return loadout.weapon(slot); },
-                                [&](int slot) { return loadout.skin_key(slot); },
-                                [&](int slot) { return loadout.viewmodel_weapon(slot); },
-                                -1, preferences);
-                            if (!crosshair) crosshair.emplace(renderer.device(), root, true);
-                        });
-                        if (quit_during_load) break;
-                        av::log(av::LogLevel::info, std::format(
-                            "Room {} ready in {:.0f} ms (map {})", connection.code,
-                            (av::monotonic_ns() - waited_from) / 1'000'000.0, connection.map));
-                        profile = menus->settings().crosshair;
-                        drill_skin = slot_skins[loadout.active()];
-                        viewmodel = slot_viewmodels[loadout.active()];
-                        active_skin = drill_skin.id;
-                        audio.emplace(root, playback, drill_skin.id);
-                        update_audio_volume();
-                        for (int slot = 0; slot < 3; ++slot) {
-                            if (!loadout.weapon(slot).empty()) {
-                                audio->preload(loadout.weapon(slot), slot_skins[slot].id);
-                            }
-                        }
-                        (void)audio->start_ambience(connection.map);
-                        // A cold map can outlast the short join token.
-                        if (!connection.local) {
-                            connecting = std::async(std::launch::async, renew_room_token, root,
-                                                    std::move(connection), options.online.lobby);
-                            continue;
-                        }
-                    }
-                    online.emplace(std::move(connection), root);
-                    online->set_opponent_name(menus->room_request.opponent_name);
-                    online->set_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
-                    attempted_online_load = 0;
-                    staged_online_map.reset();
-                    if (!ingame_hud) {
-                        ingame_hud.emplace(renderer.device(), root);
-                    }
-                    displayed.reset();
-                    if (options.threaded) render_thread.emplace(settings.lag, draw, id - 1);
-                    menus->error({});
-                    menus->set_screen(Screen::playing);
-                    previous_frame_time = av::monotonic_ns();
-                    first_game_frame = true;
-                } catch (const std::exception& error) {
-                    if (options.smoke || duel_smoke || (solo && !options.capture)) throw;
-                    online.reset();
-                    if (map_preload.valid()) {
-                        load_off_window_thread([&] {
-                            try {
-                                (void)map_preload.get();
-                            } catch (const std::exception&) {
-                            }
-                        });
-                    }
-                    if (menus->screen() == Screen::duel_lobby) {
-                        menus->party_state = nullptr;
-                        menus->set_screen(Screen::online);
-                    }
-                    menus->error(error.what());
-                }
-                menus->connecting = false;
-                menus->connecting_map.clear();
-                map_preload_name.clear();
-                connect_started.reset();
-                continue;
             }
             if (action == MenuAction::finish) {
                 if (drill) {
@@ -2497,14 +2007,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         Frame frame{id};
         frame.viewmodel = viewmodel;
-        if (!pace_online && render_thread) {
+        if (render_thread) {
             render_thread->wait_for_slot(id);
-        } else if (!pace_online && !minimized) {
+        } else if (!minimized) {
             renderer.wait_for_frame();
         }
         frame.trace.record(FrameStep::sleep);
         latency.sleep();
-        if (render_thread && !pace_online) {
+        if (render_thread) {
             render_thread->begin(id);
         }
         marker(frame, FrameStep::simulation_start, LatencyMarker::simulation_start);
@@ -2581,7 +2091,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             ((flow_step == 1 && id == 7) || (flow_step == 2 && id == 13));
         // buy-menu-v1 (port: OkAdunfX.js BuyMenuLayer f/v): the buy key opens the shop and freezes
         // the round; a gun click buys and resumes, armor keeps it open, the key closes, Esc pauses.
-        const bool buy_allowed = menus && drill && !online && !options.play_test && !options.script &&
+        const bool buy_allowed = menus && drill && !options.play_test && !options.script &&
             !drill->result().complete && !drill->result().playerDied && menus->selected().buy_menu;
         bool buy_to_pause = false;
         if (buy_open && !buy_allowed) {
@@ -2719,20 +2229,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 input.drain(false);
                 continue;
             }
-            if (online && menus->buy_menu_open()) {
-                menus->close_buy_menu();
-                first_game_frame = true;
-                awaiting_escape_release = true;
-                input.drain(false);
-                continue;
-            }
             if (menus->match_overlay_open()) {
                 menus->close_match_overlay();
                 if (drill) drill->resume();
                 previous_frame_time = av::monotonic_ns();
                 first_game_frame = true;
             } else {
-                menus->set_match_controls(online ? online_match_controls() : local_match_controls());
+                menus->set_match_controls(local_match_controls());
                 menus->open_match_overlay();
             }
             awaiting_escape_release = true;
@@ -2740,7 +2243,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             continue;
         }
         // wall-spray-v1 (web OkAdunfX.js Ct(s,"wallSpray") -> onWallSpray): spray the wall in front.
-        if (drill && menus && !online && !buy_open && !options.play_test &&
+        if (drill && menus && !buy_open && !options.play_test &&
             !drill->result().complete && menus->settings().binds.contains("wallSpray") &&
             std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
                 if (!edge.down) return false;
@@ -2751,7 +2254,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             wall_spray_renderer.press(drill->collision(), drill->camera(settings.fov_16_9, drill->alpha()),
                                       0, audio ? &audio->mixer : nullptr);
         }
-        if (menus && !host && !online && !options.menu_flow && !options.play_test &&
+        if (menus && !host && !options.menu_flow && !options.play_test &&
             !awaiting_agent_release &&
             std::ranges::any_of(sample.edges, [](const av::KeyEdge& edge) {
                 return edge.down && edge.key == 'N';
@@ -2765,33 +2268,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             awaiting_agent_release = true;
             continue;
         }
-        if (menus && online && !menus->match_overlay_open()) {
-            const auto& duel = online->client().latest().duel;
-            const bool can_buy = duel && duel->anyLoadout && duel->phase == av::net::DuelPhase::freeze;
-            if (menus->buy_menu_open() && !can_buy) {
-                menus->close_buy_menu();
-                first_game_frame = true;
-            } else if (can_buy) {
-                const auto& binds = menus->settings().binds;
-                const auto it = binds.find("buyMenu");
-                if (it != binds.end() && it->is_array() &&
-                    std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
-                        return edge.down && std::ranges::any_of(*it, [&](const auto& code) {
-                            return code.is_number_integer() && code.template get<int>() == edge.key;
-                        });
-                    })) {
-                    if (menus->buy_menu_open()) {
-                        menus->close_buy_menu();
-                        first_game_frame = true;
-                    } else {
-                        menus->set_buy_weapon(std::string(online->start_weapon()));
-                        menus->open_buy_menu();
-                    }
-                    input.drain(false);
-                    continue;
-                }
-            }
-        }
         frame.trace.record(FrameStep::apply_look);
         const av::InputSample empty;
         const bool first_game_input = std::exchange(first_game_frame, false);
@@ -2799,7 +2275,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto& game_input = suppress_game_input ? empty : sample;
         if (drill) {
             drill->apply_input(game_input, menus->settings(), settings);
-        } else if (!online) {
+        } else {
             view.apply_look(game_input, settings.yaw_per_count * settings.sens,
                             settings.pitch_limit);
             frame.yaw = view.yaw;
@@ -2929,228 +2405,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
                 }
             }
-        } else if (online) {
-            const auto now = av::monotonic_ns();
-            std::optional<av::net::ShotView> seen;
-            {
-                std::scoped_lock lock(displayed_mutex);
-                seen = displayed;
-            }
-            fired = online->step(game_input, menus->settings(), settings,
-                static_cast<double>(now - previous_frame_time) / 1e9,
-                seen, options.capture && window.focused() && !suppress_game_input,
-                audio ? &*audio : nullptr);
-            frame.drill_seconds = online->seconds();
-            previous_frame_time = now;
-            if (match_overlay) menus->set_match_controls(online_match_controls());
-            if (show_duel_summary()) continue;
-            const auto& client = online->client();
-            if (!online->handles_disconnect() && client.status() == av::net::Client::Status::timedOut) {
-                stop_render_thread();
-                online.reset();
-                staged_online_map.reset();
-                menus->set_screen(Screen::online);
-                menus->error("Game server connection timed out");
-                if (options.smoke || duel_smoke || (solo && !options.capture)) {
-                    throw std::runtime_error("Game server connection timed out");
-                }
-                continue;
-            }
-            if (online->start_weapon() != loaded_online_weapon) {
-                stop_render_thread();
-                const auto preferences = active_ui_prefs();
-                load_off_window_thread([&] {
-                    preload_slot_viewmodels(
-                        [&](int slot) { return online->slot_weapon(slot); },
-                        [&](int slot) { return online->skin_key(slot); },
-                        [&](int slot) { return online->viewmodel_weapon(slot); },
-                        -1, preferences);
-                });
-                if (quit_during_load) break;
-                loaded_online_weapon = online->start_weapon();
-                online->set_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
-                for (int slot = 0; audio && slot < 3; ++slot) {
-                    if (!online->slot_weapon(slot).empty()) {
-                        audio->preload(online->slot_weapon(slot), slot_skins[slot].id);
-                    }
-                }
-                if (options.threaded) {
-                    render_thread.emplace(settings.lag, draw, id - 1);
-                    if (!pace_online) render_thread->begin(id);
-                }
-            }
-            if (staged_online_map && online->map() == staged_online_name) {
-                stop_render_thread();
-                map = std::move(staged_online_map);
-                map_environment = staged_online_pose->environment;
-                online_wait_camera = staged_online_pose->camera;
-                drill_draw->reset(online->map());
-                (void)audio->start_ambience(online->map());
-                {
-                    std::scoped_lock lock(displayed_mutex);
-                    displayed.reset();
-                }
-                if (options.threaded) {
-                    render_thread.emplace(settings.lag, draw, id - 1);
-                    if (!pace_online) render_thread->begin(id);
-                }
-            }
-            if (const auto& duel = client.latest().duel; duel &&
-                duel->phase == av::net::DuelPhase::loading && duel->loadId != attempted_online_load) {
-                attempted_online_load = duel->loadId;
-                staged_online_map.reset();
-                staged_online_name = duel->loadingMap;
-                if (staged_online_name == online->map()) {
-                    online->stage_map(attempted_online_load, staged_online_name, {});
-                } else {
-                    stop_render_thread();
-                    std::shared_ptr<av::net::MovementMap> terrain;
-                    try {
-                        const std::wstring map_id(staged_online_name.begin(), staged_online_name.end());
-                        load_off_window_thread([&] {
-                            terrain = load_online_terrain(root, staged_online_name);
-                            staged_online_pose = map_poses(root / "data", map_id, settings.fov_16_9).front();
-                            staged_online_map = std::make_unique<av::StaticMap>(renderer.device(),
-                                map_pack(root, map_id), map_sky(root));
-                        }, [&] {
-                            const auto update = av::monotonic_ns();
-                            online->step({}, menus->settings(), settings,
-                                static_cast<double>(update - previous_frame_time) / 1e9, {}, false);
-                            previous_frame_time = update;
-                        });
-                        if (quit_during_load) break;
-                        online->stage_map(attempted_online_load, staged_online_name, std::move(terrain));
-                    } catch (const std::exception& error) {
-                        staged_online_map.reset();
-                        online->fail_map_load(attempted_online_load);
-                        av::log(av::LogLevel::warning, error.what());
-                    }
-                    if (options.threaded) render_thread.emplace(settings.lag, draw, id - 1);
-                    continue;
-                }
-            } else if (staged_online_map && (!duel || duel->phase != av::net::DuelPhase::loading)) {
-                staged_online_map.reset();
-                staged_online_name.clear();
-            }
-            if (pace_online) {
-                if (minimized || now < next_background_frame) continue;
-                const auto interval = 1'000'000'000ULL / background_cap;
-                next_background_frame = now - next_background_frame >= interval
-                    ? now + interval : next_background_frame + interval;
-                if (render_thread) {
-                    render_thread->wait_for_slot(id);
-                    render_thread->begin(id);
-                }
-            }
-            const auto& snapshot = client.latest();
-            if (duel_smoke) {
-                const auto time = std::chrono::steady_clock::now();
-                if (duel_smoke_round && time - *duel_smoke_round >= std::chrono::seconds(5)) break;
-                if (snapshot.duel && snapshot.duel->phase == av::net::DuelPhase::fight) {
-                    if (!duel_smoke_round) duel_smoke_round = time;
-                    if (time - *duel_smoke_round >= std::chrono::milliseconds(500)) {
-                        frame.duel_smoke_tick = snapshot.tick;
-                    }
-                }
-            }
-            const auto ready = client.snapshot_count() && (!snapshot.duel ||
-                (snapshot.duel->phase != av::net::DuelPhase::waiting && snapshot.duel->round));
-            frame.room_ready = ready;
-            const double alpha = online->alpha();
-            frame.map_camera = ready ? online->camera(settings.fov_16_9, alpha)
-                                     : *online_wait_camera;
-            frame.room_status = online->status();
-            const auto& network = client.network_stats();
-            frame.network_stats = {network.rttMs, network.packetLossPercent,
-                menus->settings().show_network_rtt, menus->settings().show_packet_loss,
-                online->preview() ? std::string{} : online->code()};
-            frame.weapon = online->weapon_view(alpha);
-            if (snapshot.duel) {
-                frame.weapon.team_tint = options.online.kayo_color
-                    ? *options.online.kayo_color
-                    : (!menus->room_request.bot.empty()
-                        ? menus->settings().duel_color
-                        : menus->duel_own_color);
-                frame.weapon.tint_enabled = options.online.kayo_tint && menus->settings().kayo_tint;
-            }
-            const auto remote = ready ? online->remote_view() : std::nullopt;
-            presentation.emplace(online->presentation(frame.map_camera, remote));
-            if (remote) {
-                frame.remote_view = remote->time;
-                const auto& p = remote->player;
-                const auto yaw = remote->yaw;
-                av::sim::DrillBodies::Shapes storage;
-                const auto shapes = online_bodies->place(av::sim::ActorBody{},
-                    {{p.x, p.y, p.z}, yaw, 1, remote->crouch}, storage);
-                if (!drill_draw->has_agents()) {
-                    frame.shapes.assign(shapes.begin(), shapes.end());
-                }
-                frame.blood_anchors.push_back(
-                    blood_anchor_pose(remote_agent_id, yaw, shapes));
-                {
-                    // The agent rig uses the drill actor's +Z forward convention.
-                    const auto agent_yaw = static_cast<float>(yaw + std::numbers::pi);
-                    const bool is_duel = snapshot.duel.has_value();
-                    const auto remote_weapon = remote->weapon.slot
-                        ? online->remote_slot_weapon(remote->weapon.slot - 1) : online->remote_start_weapon();
-                    frame.remote_skins = online->client().remote_skins();
-                    av::agents::Instance agent{1, snapshot.duel ? snapshot.duel->round : 0,
-                        glm::vec3(p.x, p.y, p.z), agent_yaw, 1.f, float(remote->crouch),
-                        is_duel ? duel_agent_id : std::string_view{},
-                        "stand", remote_weapon};
-                    if (remote->weapon.slot >= 1 && remote->weapon.slot <= 3) {
-                        agent.skin = std::string_view(
-                            frame.remote_skins[remote->weapon.slot - 1]);
-                    }
-                    agent.velocity = {float(remote->velocity.x), float(remote->velocity.y),
-                                      float(remote->velocity.z)};
-                    agent.has_velocity = true;
-                    agent.grounded = remote->grounded;
-                    agent.pitch = static_cast<float>(remote->pitch);
-                    agent.ads = remote->weapon.ads >= 32768;
-                    agent.scoped = remote->weapon.zoom > 0;
-                    agent.firing = remote->weapon.slot != 0 &&
-                        remote->weapon.fireAge <= av::net::fireAgeBias + av::net::tickRate / 10;
-                    agent.reloading = remote->weapon.reload > 0;
-                    agent.equipping = remote->weapon.equip > 0;
-                    // A Duel has one target, so a confirmed hit means this agent was hit.
-                    agent.hit = presentation && presentation->crosshair.hit;
-                    if (is_duel) {
-                        const auto& duel = *snapshot.duel;
-                        agent.dead = (duel.phase == av::net::DuelPhase::death ||
-                                      duel.phase == av::net::DuelPhase::result) &&
-                            duel.result.round == duel.round && duel.result.winner == duel.slot + 1;
-                    }
-                    agent.stock_weapon = remote_weapon;
-                    agent.outline_color = static_cast<unsigned>(
-                        options.online.highlight.value_or(menus->settings().enemy_highlight));
-                    agent.upstream_highlight = options.online.upstream_highlight;
-                    if (is_duel) {
-                        agent.team_tint = options.online.kayo_color
-                            ? *options.online.kayo_color
-                            : (!menus->room_request.bot.empty()
-                                ? (menus->settings().duel_color + 1) % 8
-                                : menus->duel_opponent_color);
-                        agent.tint_enabled = options.online.kayo_tint && menus->settings().kayo_tint;
-                    }
-                    place_agent_head(agent, shapes, *online_bodies);
-                    if (const auto death = online->opponent_death_age()) {
-                        // openVaim 1.5.0 bot-ragdoll-v1: Off removes the body
-                        // at the kill instead of playing the death motion.
-                        if (menus && !menus->settings().bot_ragdoll) {
-                            continue;
-                        }
-                        const auto drop = static_cast<float>(std::clamp(*death / .36, 0., 1.));
-                        agent.death_roll = drop * drop * 1.53f;
-                        agent.outline = false;
-                        agent.weapon = {};
-                        agent.stock_weapon = {};
-                        agent.head = {};
-                        agent.aim_pitch_enabled = false;
-                    }
-                    frame.agents.push_back(agent);
-                }
-            }
         } else {
             frame.weapon = options.weapon_view;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
@@ -3184,9 +2438,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // agent-picker-host-v1; blocked online and in menu flows) plus the buy menu key when
                 // buy-menu-v1 allows it -- the same test as buy_allowed.
                 std::string tag;
-                if (menus && !online && !options.menu_flow && !options.play_test)
+                if (menus && !options.menu_flow && !options.play_test)
                     tag = "N change agent";
-                if (menus && drill && !online && !options.play_test && !options.script &&
+                if (menus && drill && !options.play_test && !options.script &&
                     !drill->result().complete && !drill->result().playerDied &&
                     menus->selected().buy_menu) {
                     if (!tag.empty()) tag += " \xc2\xb7 ";
@@ -3258,14 +2512,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 buy.notice = buy_notice;
                 frame.ingame_hud.buy_menu = std::move(buy);
             }
-            if ((drill && !drill->result().complete) || (online && frame.room_ready && !p.combat_report))
+            if (drill && !drill->result().complete)
                 frame.ingame_hud.shot_graph_mode = menus->settings().shot_graph;
             {
                 const auto& binds = menus->settings().binds;
                 const auto slot_for = [&](std::string_view wid) -> int {
                     for (int s : {0, 1, 2}) {
-                        const auto sw = online ? online->slot_weapon(s)
-                            : drill ? std::string_view(drill->slot_weapon(s)) : std::string_view{};
+                        const auto sw = drill ? std::string_view(drill->slot_weapon(s)) : std::string_view{};
                         if (!sw.empty() && sw == wid) return s;
                     }
                     return -1;
@@ -3359,8 +2612,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const bool started = !death_camera || age < last_death_age;
             if (started) {
                 death_camera = frame.map_camera;
-                death_feet = online ? online->local_feet()
-                    : drill ? drill->local_feet()
+                death_feet = drill ? drill->local_feet()
                     : std::array<float, 3>{frame.map_camera.eye[0],
                                            frame.map_camera.eye[1] - 1.52f,
                                            frame.map_camera.eye[2]};
@@ -3375,9 +2627,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             last_death_age = age;
             frame.death_age = age;
 
-            const double path_age = online
-                ? (online->is_death_paused() ? age : age + online->alpha() * av::sim::tick_seconds)
-                : age;
+            const double path_age = age;
 
             av::InputSample look_sample = game_input;
             if (options.death_shot && !suppress_game_input && !started) {
@@ -3397,8 +2647,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 desired_offset[0] * desired_offset[0] +
                 desired_offset[1] * desired_offset[1] +
                 desired_offset[2] * desired_offset[2]);
-            const av::sim::ProjectileWorld* world = online ? online->camera_world()
-                : drill ? drill->camera_world() : nullptr;
+            const av::sim::ProjectileWorld* world = drill ? drill->camera_world() : nullptr;
 
             float allowed = std::numeric_limits<float>::infinity();
             if (!world) {
@@ -3462,12 +2711,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
             if (drill_draw && drill_draw->has_agents()) {
-                const bool online_duel = online && online->client().latest().duel.has_value();
-                const int own_tint = online_duel ? frame.weapon.team_tint
-                    : (menus ? menus->settings().duel_color
-                             : options.online.kayo_color.value_or(0));
-                const bool own_tint_enabled = online_duel ? frame.weapon.tint_enabled
-                    : (options.online.kayo_tint && (!menus || menus->settings().kayo_tint));
+                const int own_tint = menus ? menus->settings().duel_color
+                                           : options.look.kayo_color.value_or(0);
+                const bool own_tint_enabled = options.look.kayo_tint && (!menus || menus->settings().kayo_tint);
                 av::agents::Instance own{
                     0xFFFFFFF0u,
                     death_born,
@@ -3502,7 +2748,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             last_death_frame_ns = 0;
         }
         if (presentation) frame.fade = static_cast<float>(presentation->fade);
-        if (audio && (drill || online || free_camera)) {
+        if (audio && (drill || free_camera)) {
             const auto forward = av::map_forward(frame.map_camera.yaw,
                                                  frame.map_camera.pitch);
             audio->mixer.listener({frame.map_camera.eye[0], frame.map_camera.eye[1],
@@ -3556,17 +2802,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (render_thread) {
         render_thread->flush();
     }
-    if (solo && options.output && !captured) {
-        throw std::runtime_error("Solo Duel ended before the PNG capture");
-    }
     if (options.death_shot && !death_captured) {
         throw std::runtime_error("Session ended before the death PNG capture");
     }
-    if (duel_smoke && (!duel_smoke_ready || duel_smoke_image.is_null() || !online)) {
-        throw std::runtime_error("Installed Duel smoke ended before the fight");
-    }
     auto report = make_report(results, options, settings, latency, renderer, cap);
-    if (duel_smoke) report["duel_image"] = std::move(duel_smoke_image);
     const bool device_open = audio && audio->mixer.playback_device_open();
     report["background"] = {{"foreground", foreground}, {"cap_fps", background_cap}};
     report["audio"]["playback_device_open"] = device_open;
@@ -3601,18 +2840,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         return entries;
     };
-    if (online) {
-        const auto& client = online->client();
-        report["online"] = {{"code", online->code()}, {"mode", online->mode()},
-                            {"weapon", online->weapon()},
-                            {"viewmodel_skin", drill_skin.id},
-                            {"viewmodel_pack", drill_skin.pack.generic_string()},
-                            {"slot_skins", {slot_skins[0].id, slot_skins[1].id, slot_skins[2].id}},
-                            {"slot_status", slot_status_json()},
-                            {"preview", online->preview()},
-                            {"snapshots", client.snapshot_count()}, {"status", online->status()},
-                            {"round", client.latest().duel ? client.latest().duel->round : 0}};
-    }
     if (drill) {
         const auto& result = drill->result();
         report["drill"] = {{"id", menus->selected().id}, {"map", menus->selected().map},

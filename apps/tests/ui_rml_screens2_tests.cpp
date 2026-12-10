@@ -314,9 +314,6 @@ TEST_CASE("RmlUi loads Settings, Collection and Agent Picker documents and rende
         CHECK(switch_map->GetBox().GetSize(Rml::BoxArea::Border).y == height);
         overlay->Close();
     }
-    verify_doc("ui/screens/duel_summary.rml",
-               {"summary-title", "summary-score", "summary-scenes", "summary-rounds",
-                "summary-leave"});
     verify_doc("ui/screens/creator.rml",
                {"creator-title", "creator-map", "creator-status", "creator-props", "creator-runs"});
 

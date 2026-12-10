@@ -12,7 +12,7 @@ else()
     add_compile_options(-ffp-contract=off)
 endif()
 
-option(AIMVAL_HEADLESS "Build only core, simulation and networking" OFF)
+option(AIMVAL_HEADLESS "Build only core and simulation" OFF)
 
 function(aimval_module name directory)
     add_library(av_${name} STATIC "${directory}/src/module.cpp")
@@ -81,10 +81,6 @@ target_sources(av_sim PRIVATE
     engine/sim/src/studio_copycat.cpp
     engine/sim/src/studio_export.cpp
 )
-aimval_module(net engine/net av_core)
-add_subdirectory(apps/server)
-add_subdirectory(apps/netbot)
-add_subdirectory(apps/bot)
 
 if(NOT AIMVAL_HEADLESS)
     aimval_module(platform engine/platform av_core)
@@ -189,7 +185,7 @@ if(NOT AIMVAL_HEADLESS)
     target_sources(av_ui PRIVATE engine/ui/src/rml_context.cpp engine/ui/src/rml_d3d11.cpp)
     target_compile_definitions(av_ui PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(av_ui PUBLIC RmlUi::RmlUi PRIVATE av_assets d3d11 d3dcompiler)
-    aimval_module(game game av_sim av_ui av_render av_audio av_input av_net av_assets av_core)
+    aimval_module(game game av_sim av_ui av_render av_audio av_input av_assets av_core)
 
     add_subdirectory(apps/installer_common)
     if(AIMVAL_KEEP_LAUNCHER)

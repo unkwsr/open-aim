@@ -181,7 +181,7 @@ TEST_CASE("RmlUi loads all player screen documents, theme tokens and transitions
     CHECK_FALSE(ui.process_message(nullptr, WM_USER, 0, 0));
 }
 
-TEST_CASE("RmlUi S13 lobby lays out two panes, bottom control bar, picker, stats, and duels drawer")
+TEST_CASE("RmlUi S13 lobby lays out two panes, bottom control bar, picker, and stats")
 {
     auto rt = make_target(64, 64);
     av::RmlContext ui(rt.device.Get(), rt.gpu.Get(), stage_ui_data("rml-duel-panel"));
@@ -191,19 +191,9 @@ TEST_CASE("RmlUi S13 lobby lays out two panes, bottom control bar, picker, stats
     auto* side = document->GetElementById("ml-side");
     auto* stage = document->GetElementById("ml-stage");
     auto* list = document->GetElementById("ml-list");
-    auto* panel = document->GetElementById("duels");
-    auto* host = document->QuerySelector("[action='panel-host']");
-    auto* solo = document->QuerySelector("[action='panel-solo']");
-    auto* join = document->QuerySelector("[action='panel-join']");
-    auto* code = document->GetElementById("panel-code");
     REQUIRE(side);
     REQUIRE(stage);
     REQUIRE(list);
-    REQUIRE(panel);
-    REQUIRE(host);
-    REQUIRE(solo);
-    REQUIRE(join);
-    REQUIRE(code);
     REQUIRE(document->GetElementById("ml-picker"));
     REQUIRE(document->GetElementById("ml-stats"));
 
@@ -225,12 +215,6 @@ TEST_CASE("RmlUi S13 lobby lays out two panes, bottom control bar, picker, stats
         CHECK(position(stage).x == 390);
         CHECK(bounds(side).x + bounds(stage).x == size.x);
         CHECK(list->GetScrollHeight() > list->GetClientHeight());
-        panel->SetClass("hidden", false);
-        ui.context().Update();
-        CHECK(bounds(panel).x == 420);
-        CHECK(position(panel).x + bounds(panel).x == size.x);
-        CHECK(bounds(host).y == bounds(solo).y);
-        CHECK(bounds(code).y == bounds(join).y);
     }
 }
 
