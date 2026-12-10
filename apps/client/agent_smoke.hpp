@@ -36,6 +36,11 @@ public:
               unsigned width, unsigned height, const av::MapCamera&, double now,
               std::span<const SmokeNode>);
     void reset();
+    // first-use-warm-v1: load a smoke pack before its first cast (it reads, decodes and uploads).
+    void warm(ID3D11DeviceContext* context, const std::string& agent, const std::string& team)
+    {
+        (void)pack(context, agent, team);
+    }
 
     struct Pack;
     struct Cloud;

@@ -23,6 +23,7 @@
 #include "map_session.hpp"
 #include "scene_script.hpp"
 
+#include "av/audio/ability_cues.hpp"
 #include "av/core/clock.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
@@ -809,6 +810,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     std::vector<SmokeNode> smoke_nodes;
                     const auto& abilities = drill->round().ability_state();
                     if (abilities.agent == av::sim::AgentId::jett && abilities.enabled) {
+                        agent_smoke->warm(renderer.context(), "jett", "enemy"); // first-use-warm-v1
                         for (const auto& zone : abilities.cloudburst.zones) {
                             if (zone.bornTick < 0) continue;
                             SmokeNode node;
@@ -1156,6 +1158,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
         ability_viewmodels[id] = loaded;
         return loaded;
     };
+    // first-use-warm-v1: each gun loads the agent arms (and the ability hand kit) at its
+    // first drawn frame; the melee switch and the first ability cast hitched on that disk load.
+    // Names as DrillSession::weapon_view picks them.
+    const auto warm_agent_parts = [&](av::sim::AgentId agent, int only_slot = -1) {
+        using av::sim::AgentId;
+        const char* arms = agent == AgentId::neon ? "neon-player-arms"
+            : agent == AgentId::chamber ? "chamber-player-arms"
+            : agent == AgentId::reyna ? "reyna-player-arms"
+            : agent == AgentId::iso ? "iso-player-arms"
+            : agent == AgentId::raze ? "raze-player-arms" : "jett-player-arms";
+        const char* kit = agent == AgentId::reyna ? "reyna-kit"
+            : agent == AgentId::iso ? "iso-kit"
+            : agent == AgentId::raze ? "raze-kit"
+            : agent == AgentId::jett ? "jett-kit"
+            : agent == AgentId::neon ? "neon-kit" : "";
+        for (int slot = 0; slot < int(slot_viewmodels.size()); ++slot) {
+            if (only_slot >= 0 && slot != only_slot) continue;
+            if (const auto& held = slot_viewmodels[std::size_t(slot)]) held->preload_agent(arms, kit);
+        }
+        if (only_slot >= 0) return;
+        for (const auto& [id, held] : ability_viewmodels) {
+            if (held) held->preload_agent(arms, kit);
+        }
+    };
     const auto preload_viewmodels = [&](const DrillSession& session) {
         preload_slot_viewmodels(
             [&](int slot) -> std::string_view { return session.slot_weapon(slot); },
@@ -1170,6 +1196,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         } else if (agent == av::sim::AgentId::jett) {
             (void)ability_viewmodel("bladestorm");
         }
+        warm_agent_parts(agent);
     };
     bool record_saved = false;
     const auto show_results = [&](const SessionPresentation::Result& run) {
@@ -2018,6 +2045,25 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
                             }
                         }
+                        {
+                            // first-use-warm-v1: decode the agent's ability sounds now; the first
+                            // cast read and decoded each file from disk on the game thread.
+                            using av::sim::AgentId;
+                            const auto agent = drill->round().ability_state().agent;
+                            const std::string_view folder = agent == AgentId::jett ? "aim-audio/jett/"
+                                : agent == AgentId::neon ? "aim-audio/neon/"
+                                : agent == AgentId::reyna ? "aim-audio/reyna/"
+                                : agent == AgentId::iso ? "aim-audio/iso/"
+                                : agent == AgentId::raze ? "aim-audio/raze-intercept/" : "";
+                            if (!folder.empty()) {
+                                for (const auto& file : av::audio::ability_references()) {
+                                    if (!file.starts_with(folder)) continue;
+                                    if (const auto path = audio->bank().resolve(file)) {
+                                        (void)audio->mixer.preload(*path);
+                                    }
+                                }
+                            }
+                        }
                         host_timings["audioMs"] = std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - audio_stage).count();
                         const auto hud_stage = std::chrono::steady_clock::now();
@@ -2232,6 +2278,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             [&](int s) { return drill->skin_key(s); },
                             [&](int s) { return drill->viewmodel_weapon(s); },
                             -1, preferences, slot);
+                        warm_agent_parts(drill->round().ability_state().agent, slot);
                         drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                         if (audio) audio->preload(drill->slot_weapon(slot), slot_skins[slot].id);
                         const auto bought = std::wstring(buy_hovered.begin(), buy_hovered.end());

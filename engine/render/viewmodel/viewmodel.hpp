@@ -104,6 +104,9 @@ public:
     void prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height);
 
     void prepare(const ViewmodelInput& input);
+    // first-use-warm-v1: load the agent arms and ability hand kit at round start, not at the
+    // first frame that shows them (melee switch, first ability).
+    void preload_agent(std::string_view player_arms, std::string_view ability_kit);
     [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;
     // The routed Collection sight, if this skin has one (av/core/sight.hpp).
     struct SightInfo {

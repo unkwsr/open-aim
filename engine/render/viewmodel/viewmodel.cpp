@@ -3814,6 +3814,16 @@ void Viewmodel::prepare(const ViewmodelInput& input)
     impl_->prepare(input);
 }
 
+void Viewmodel::preload_agent(std::string_view player_arms, std::string_view ability_kit)
+{
+    if (const std::string arms(player_arms); arms != impl_->player_arms_name) {
+        impl_->load_player_arms(arms);
+    }
+    if (!ability_kit.empty()) {
+        (void)impl_->load_agent_kit(ability_kit);
+    }
+}
+
 std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
 {
     return impl_->muzzle_view_pos_;
