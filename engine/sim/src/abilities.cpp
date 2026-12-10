@@ -620,7 +620,8 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
                    [](Vec3, Vec3) { return true; }, state.reHealth, step.events);
         const auto mod = reyna_movement(state, rules, tick);
         step.runSpeedMultiplier = mod.speed;
-        step.accelMultiplier = mod.acceleration;
+        // reyna-dismiss-web-move-v1: the web "game" movement (CnrSARj_.js __aimReynaA -> gunM)
+        // only raises the run speed; mod.acceleration never reaches its ground/air step.
         step.blockFire = reyna_fire_blocked(state, rules, tick);
     } else if (state.agent == AgentId::iso) {
         step_iso(state, rules, tick, input.ePressed, state.reHealth, step.events);

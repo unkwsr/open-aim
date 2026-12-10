@@ -2415,7 +2415,7 @@ struct DrillRound::State {
             }
             const auto mod = reyna_movement(ability, abilityRules, tick);
             abilityStep.runSpeedMultiplier = mod.speed;
-            abilityStep.accelMultiplier = mod.acceleration;
+            // reyna-dismiss-web-move-v1: web "game" movement uses only the speed (via gunM).
             abilityStep.blockFire = reyna_fire_blocked(ability, abilityRules, tick);
         } else if (ability.enabled && ability.agent == AgentId::raze) {
             player.view = move.view;
@@ -2487,8 +2487,6 @@ struct DrillRound::State {
         }
         modifiers.weaponRunSpeed *= abilityStep.runSpeedMultiplier;
         modifiers.accelMultiplier = abilityStep.accelMultiplier;
-        modifiers.hardSpeedCap = ability.enabled && ability.agent == AgentId::reyna
-            && reyna_protected(ability, tick); // reyna-dismiss-cap-v1
         if (razeMods) {
             modifiers.accelMultiplier *= razeMods->accel;
             modifiers.frictionMultiplier = razeMods->friction;
