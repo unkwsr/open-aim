@@ -1171,6 +1171,7 @@ bool DrillSession::buy(const std::string& id)
 void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
     if (death_age_) *death_age_ += elapsed;
+    if (result().complete) after_complete_ += elapsed;
     previous_shots_ = result().shots;
     hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
     aim_spring_.step(static_cast<float>(elapsed));

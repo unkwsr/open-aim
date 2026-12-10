@@ -2338,7 +2338,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.weapon = drill->weapon_view(alpha);
 
             frame.script_target = drill->script_seeing_target();
-            frame.drill_seconds = drill->result().time;
+            frame.drill_seconds = drill->clock();
             // bot-render-pose-v1: AIMVAL_BOT_TICK_POSE=1 restores the tick clock (A/B).
             static const bool bot_tick_time = std::getenv("AIMVAL_BOT_TICK_POSE") != nullptr;
             frame.agent_seconds = bot_tick_time ? -1 : drill->render_seconds(alpha);
