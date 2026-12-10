@@ -1,6 +1,7 @@
 const selected=()=>window.__aimVandalSkin?.startsWith('primordium-vandal');
 let timelines,buffers=new Map(),loading,output,allowed=false,previous=null,inspectAt=null;
 const voices=new Set();let rotation=0;
+const RELOAD_CUE_RATE=(176/60)/2.5;
 function stop(){for(const source of voices){try{source.stop()}catch{}source.disconnect()}voices.clear()}
 export async function warm(audio){
  if(!selected())return;
@@ -11,8 +12,8 @@ export async function warm(audio){
 function play(kind,elapsed){
  stop();if(!output||!timelines)return;
  const {context:ctx,master}=output;
- for(const row of timelines[kind]||[]){const buffer=buffers.get(row.files[rotation++%row.files.length]);if(!buffer)continue;const offset=Math.max(0,elapsed-row.at);if(offset>=buffer.duration)continue;
- const source=ctx.createBufferSource();source.buffer=buffer;/* primordium-reload-quieter-v1: reload -30% (3 Dec 2026) */const gain=ctx.createGain();gain.gain.value=kind==='reload'?.7:1;source.connect(gain);gain.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();gain.disconnect()};source.start(ctx.currentTime+Math.max(0,row.at-elapsed),offset)}
+ for(const row of timelines[kind]||[]){const buffer=buffers.get(row.files[rotation++%row.files.length]);if(!buffer)continue;const cueAt=kind==='reload'?row.at/RELOAD_CUE_RATE:row.at;const offset=Math.max(0,elapsed-cueAt);if(offset>=buffer.duration)continue;
+ const source=ctx.createBufferSource();source.buffer=buffer;/* primordium-reload-quieter-v1: reload -30% (3 Dec 2026) */const gain=ctx.createGain();gain.gain.value=kind==='reload'?.7:1;source.connect(gain);gain.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();gain.disconnect()};source.start(ctx.currentTime+Math.max(0,cueAt-elapsed),offset)}
 }
 export function update(weapon,seconds,equipAt,reloadSince,audio,phase){
  const settings=audio?.settings?.current;

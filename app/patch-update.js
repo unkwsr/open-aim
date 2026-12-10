@@ -11,7 +11,7 @@ const crypto = require("node:crypto");
 const zlib = require("node:zlib");
 const { STAGING, hasPendingPatch, recoverInterruptedPatch } = require("./patch-apply.cjs");
 
-const PACK_PREFIX = "https://github.com/unkwsr/open-aim/releases/download/";
+const { releaseSource } = require("./update-release-source.cjs");
 const MAX_FILES = 200000;
 const MERGE_GAP = 1024 * 1024;      // fetch neighbouring files in one request if the gap is small
 const MAX_RANGE = 64 * 1024 * 1024; // ...but keep one request's body in memory below this
@@ -100,12 +100,13 @@ function groupRanges(entries) {
   return ranges;
 }
 
-async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, onProgress = () => {} } = {}) {
+async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, repository, onProgress = () => {} } = {}) {
+  const prefix = releaseSource(repository).assets;
   const total = entries.reduce((n, f) => n + f.length, 0) || 1;
   let done = 0;
   for (const range of groupRanges(entries)) {
     signal?.throwIfAborted();
-    const url = `${PACK_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
+    const url = `${prefix}${range.tag}/openVaim-pack-${range.part}.bin`;
     let body;
     if (range.end === range.start) body = Buffer.alloc(0);
     else {
@@ -151,7 +152,7 @@ function cleanStaging(installDir, now = Date.now()) {
 
 // Hash, download and stage; returns the plan file for patch-apply.cjs. Throws FallbackError when only the
 // full installer can do this update (different Electron, folder not writable, pack missing, ...).
-async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, onStage = () => {} }) {
+async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, repository, onStage = () => {} }) {
   if (manifest.electron !== electronVersion) throw new FallbackError("This update changes the Electron runtime.");
   const resources = path.join(installDir, "resources");
   if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
@@ -166,7 +167,7 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
     const plan = planPatch(manifest, local);
     onStage("downloading", 0, plan.bytes);
     await downloadFiles(plan.download, path.join(staging, "files"),
-      { fetchImpl, signal, onProgress: p => onStage("downloading", p, plan.bytes) });
+      { fetchImpl, signal, repository, onProgress: p => onStage("downloading", p, plan.bytes) });
     signal?.throwIfAborted();
     // The helper runs outside app.asar, so it is copied out as a plain file.
     fs.writeFileSync(path.join(staging, "patch-apply.cjs"), asarFs.readFileSync(path.join(__dirname, "patch-apply.cjs")));

@@ -43,7 +43,7 @@ function snapshotDir(dir) {
 }
 const big = n => crypto.randomBytes(n);
 
-async function setup(t) {
+async function setup(t, repository = "unkwsr/open-aim") {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aim-patch-test-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const shared = { "site/maps/haven.glb": big(3_000_000), "site/maps/bind.glb": big(2_000_000), "site/sounds/a.ogg": big(100_000),
@@ -59,7 +59,8 @@ async function setup(t) {
   const assets = { "v1.0.0": out1, "v1.0.1": out2 };
   const requests = [];
   const server = http.createServer((req, res) => {
-    const m = /^\/unkwsr\/open-aim\/releases\/download\/(v[\d.]+)\/([\w.-]+)$/.exec(req.url);
+    const prefix = `/${repository}/releases/download/`;
+    const m = req.url.startsWith(prefix) && /^(v[\d.]+)\/([\w.-]+)$/.exec(req.url.slice(prefix.length));
     const file = m && assets[m[1]] && path.join(assets[m[1]], m[2]);
     if (!file || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     const data = fs.readFileSync(file);
@@ -78,11 +79,14 @@ async function setup(t) {
   const installer = Buffer.from("full installer");
   const release = { tag_name: "v1.0.1", draft: false, prerelease: false, assets: [
     { name: "openVaim-Setup.exe", state: "uploaded", size: installer.length, digest: "sha256:" + sha(installer),
-      browser_download_url: "https://github.com/unkwsr/open-aim/releases/download/v1.0.1/openVaim-Setup.exe" },
+      browser_download_url: `https://github.com/${repository}/releases/download/v1.0.1/openVaim-Setup.exe` },
     { name: "openVaim-manifest.json", state: "uploaded", size: manifestBuf.length, digest: "sha256:" + sha(manifestBuf),
-      browser_download_url: "https://github.com/unkwsr/open-aim/releases/download/v1.0.1/openVaim-manifest.json" }] };
+      browser_download_url: `https://github.com/${repository}/releases/download/v1.0.1/openVaim-manifest.json` }] };
   const fetchImpl = async (url, opts) => {
-    if (url.includes("api.github.com")) return new Response(JSON.stringify(release));
+    if (url.includes("api.github.com")) {
+      assert.equal(url, `https://api.github.com/repos/${repository}/releases/latest`);
+      return new Response(JSON.stringify(release));
+    }
     if (url.endsWith("openVaim-Setup.exe")) { requests.push({ name: "openVaim-Setup.exe" }); return new Response(installer); }
     return fetch(url.replace("https://github.com", "http://127.0.0.1:" + port), opts);
   };
@@ -158,12 +162,13 @@ for (const timing of ["before", "after"]) {
   });
 }
 
-test("quick update: only changed files are downloaded, swapped in by the helper in electron.exe", async t => {
-  const s = await setup(t);
+test("quick update from a fork: only changed files are downloaded and swapped by the Electron helper", async t => {
+  const repository = "yamixdev/open-aim";
+  const s = await setup(t, repository);
   const h = helperLauncher(electronExe);
   let quit = 0;
   const updater = createUpdater({ currentVersion: "1.0.0", userData: s.userData, installDirectory: s.install, supported: true,
-    electronVersion, fetchImpl: s.fetchImpl, launchPatch: h.launch, quit: () => quit++ });
+    electronVersion, repository, fetchImpl: s.fetchImpl, launchPatch: h.launch, quit: () => quit++ });
   assert.equal((await updater.check()).status, "available");
   const state = await updater.install();
   assert.equal(state.status, "installing"); assert.equal(state.updateKind, "patch"); assert.equal(quit, 1);

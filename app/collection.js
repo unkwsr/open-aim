@@ -22,8 +22,11 @@
       /* kuronami-sheriff-v1 */ { id: "kuronami-sheriff-white", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "White", swatch: "#e8edf0" },
       { id: "kuronami-sheriff-black-red", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "Black/Red", swatch: "#54272d" },
     ] },
-    { id: "vandal", label: "Vandal", key: "es-vandal-skin", global: "__aimVandalSkin", fallback: "rgx-vandal-yellow", skins: [
+    { id: "vandal", label: "Vandal", key: "es-vandal-skin", global: "__aimVandalSkin", fallback: "default-vandal", skins: [
       { id: "default-vandal", name: "Vandal" },
+      { id: "black-market-vandal", name: "Black Market" },
+      { id: "holo-meridian", name: "Holo Meridian", family: "holo-meridian", variant: "Level 1" },
+      { id: "holo-meridian-level-2", name: "Holo Meridian", family: "holo-meridian", variant: "Level 2", swatchImage: "vandal--holo-meridian-swatch.webp" },
       /* champions-vandal-2021-v1 */{ id: "champions-vandal", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "Normal" },
       { id: "champions-vandal-mvp", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "MVP" },
       { id: "vct-2025-vandal", name: "VCT 2025 Vandal" },
@@ -206,7 +209,7 @@
       <div class="es-col-stage"><img class="es-col-hero" alt="" src="${IMG(w.id, cur.id)}" decoding="async"></div>
       <div class="es-col-info">
         <b>${cur.name}</b>
-        ${fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${fam.map((s) => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
+        ${fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${fam.map((s) => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatchImage ? `<img alt="" src="/aim-ui/collection/${s.swatchImage}" width="14" height="14"> ` : ""}${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
         <button type="button" class="es-col-equip${isOn ? " is-equipped" : ""}" ${isOn ? "disabled" : ""}>${isOn ? "Equipped" : "Equip"}</button>
       </div>
       <div class="es-col-strip">

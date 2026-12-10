@@ -38,19 +38,45 @@ jobs:
       - run: npm test
       - run: npm run prebuild
       - name: Build Windows x64 NSIS installer
-        run: npm exec -- electron-builder --win nsis --x64 --publish never
-      - name: Attach installer to draft release
+        run: npm exec -- electron-builder --win nsis --x64 --publish never "--config.extraMetadata.openVaimReleaseRepository=$env:GITHUB_REPOSITORY"
+      - name: Build quick update assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $filter = '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) | select(any(.assets[]?; .name == "openVaim-manifest.json" and .state == "uploaded")) | .tag_name'
+          $releases = gh api --paginate "repos/$env:GH_REPO/releases?per_page=100" --jq $filter
+          if ($LASTEXITCODE) { throw "Could not list versioned update manifests" }
+          $previous = $releases | Where-Object { $_ -and [version]($_.Substring(1)) -lt [version]$env:VERSION } |
+            Sort-Object { [version]($_.Substring(1)) } -Descending | Select-Object -First 1
+          $baseline = 'none'
+          if ($previous) {
+            $baseline = Join-Path $env:RUNNER_TEMP 'openVaim-previous-manifest.json'
+            gh release download $previous --pattern 'openVaim-manifest.json' --output $baseline --clobber
+            if ($LASTEXITCODE) { throw "Could not download the update manifest for $previous" }
+          }
+          node ../scripts/build-update-pack.mjs --version $env:VERSION --prev $baseline --out dist/update-assets
+          if ($LASTEXITCODE) { throw "Could not build quick update assets" }
+      - name: Attach installer and quick update to draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $tag = "v$env:VERSION"
-          $asset = Get-Item -LiteralPath dist/openVaim-Setup.exe
-          if ($asset.Length -eq 0 -or $asset.Length -ge 2GB) {
-            throw "Installer size is outside GitHub's release asset limits"
+          $assets = @(
+            Get-Item -LiteralPath 'dist/openVaim-Setup.exe', 'dist/update-assets/openVaim-manifest.json'
+            Get-ChildItem -LiteralPath 'dist/update-assets' -Filter 'openVaim-pack-*.bin' -File
+          )
+          $digests = @{}
+          foreach ($asset in $assets) {
+            if ($asset.Length -eq 0 -or $asset.Length -ge 2GB) {
+              throw "Asset $($asset.Name) is outside GitHub's release asset limits"
+            }
+            $digests[$asset.Name] = 'sha256:' + (Get-FileHash -LiteralPath $asset.FullName).Hash.ToLowerInvariant()
           }
-          $digest = 'sha256:' + (Get-FileHash -LiteralPath $asset.FullName).Hash.ToLowerInvariant()
+          $paths = @($assets.FullName)
 
           function Get-TargetRelease {
             $filter = '.[] | select(.tag_name == "{0}")' -f $tag
@@ -74,21 +100,22 @@ jobs:
             if (!$release.draft -or $release.target_commitish -ne $env:GITHUB_SHA) {
               throw "Release $tag is published or points to a different commit. Update the app version for a new build."
             }
-            gh release upload $tag $asset.FullName --clobber
           } else {
-            gh release create $tag $asset.FullName --draft --target $env:GITHUB_SHA --title "openVaim $env:VERSION" --notes "Windows x64 installer built from $env:GITHUB_SHA."
+            gh release create $tag --draft --target $env:GITHUB_SHA --title "openVaim $env:VERSION" --notes "Windows x64 installer and quick update built from $env:GITHUB_SHA."
+            if ($LASTEXITCODE) { throw "Could not create draft $tag" }
           }
-          if ($LASTEXITCODE) { throw "Could not attach the installer to draft $tag" }
+          gh release upload $tag @paths --clobber
+          if ($LASTEXITCODE) { throw "Could not attach the release assets to draft $tag" }
 
           for ($attempt = 0; $attempt -lt 6; $attempt++) {
             $release = Get-TargetRelease
-            $verified = $release.assets | Where-Object {
-              $_.name -eq $asset.Name -and $_.state -eq 'uploaded' -and $_.digest -eq $digest
-            }
-            if ($release.draft -and $verified) {
+            $verified = @($release.assets | Where-Object {
+              $digests.ContainsKey($_.name) -and $_.state -eq 'uploaded' -and $_.digest -eq $digests[$_.name]
+            })
+            if ($release.draft -and $verified.Count -eq $assets.Count) {
               "[Draft release $tag]($($release.html_url))" >> $env:GITHUB_STEP_SUMMARY
               exit 0
             }
             Start-Sleep -Seconds 5
           }
-          throw "Could not verify the draft installer SHA-256 on GitHub"
+          throw "Could not verify every draft release asset SHA-256 on GitHub"

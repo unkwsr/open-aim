@@ -93,3 +93,67 @@
   window.__aimFanAudio=window.__aimMeleeAudio;
   addEventListener('pagehide',stopAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
 })();
+
+// Rifle action times are baked into the mixes generated from actions.json.
+(() => {
+  if (window.__aimVandalAudio) return;
+  const loads = new Map(), buffers = new Map(), starts = new Map(), tails = new WeakMap();
+  let variant = 0;
+  function load(folder) {
+    if (loads.has(folder)) return loads.get(folder);
+    const base = '/media/' + folder + '/';
+    const request = (async () => {
+      const manifest = await fetch(base + 'actions.json');
+      if (!manifest.ok) throw Error('Vandal action manifest HTTP ' + manifest.status);
+      const {actions} = await manifest.json();
+      const context = new OfflineAudioContext(2, 1, 48000);
+      await Promise.all(Object.entries(actions).map(async ([name, action]) => {
+        const response = await fetch(base + action.file);
+        if (!response.ok) throw Error('Vandal action HTTP ' + response.status + ' for ' + action.file);
+        const key = folder + '/' + name;
+        buffers.set(key, await context.decodeAudioData(await response.arrayBuffer()));
+        starts.set(key, action.cues?.[0]?.[0] ?? 0);
+      }));
+    })().catch(error => {
+      console.warn('Vandal audio', folder, error);
+      loads.delete(folder);
+    });
+    loads.set(folder, request);
+    return request;
+  }
+  function buffer(folder, action) { return buffers.get(folder + '/' + action); }
+  function voice(context, master, samples, volume, slot, at) {
+    const source = context.createBufferSource(), gain = context.createGain();
+    source.__aimSlot = slot;
+    source.buffer = samples;
+    gain.gain.value = volume;
+    source.connect(gain);
+    gain.connect(master);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(at);
+    return {source, gain};
+  }
+  function fire(context, master) {
+    const index = variant % 5 + 1;
+    const shot = buffer('holo-meridian', 'fire' + index);
+    if (!shot) { load('holo-meridian'); return false; }
+    variant++;
+    const now = context.currentTime, previous = tails.get(master);
+    const burst = previous && now - previous.at < .18;
+    voice(context, master, shot, burst ? .61 : .76, 'holo-meridian-fire', now);
+    const samples = buffer('holo-meridian', 'tail' + index);
+    if (samples) {
+      if (previous && !previous.ended) {
+        previous.gain.gain.setTargetAtTime(0, now, .025);
+        previous.source.stop(now + .10);
+      }
+      const delay = starts.get('holo-meridian/tail' + index) ?? 0;
+      const tail = voice(context, master, samples, burst ? .34 : .55, 'holo-meridian-tail', now + delay);
+      tail.at = now;
+      tail.source.addEventListener('ended', () => { tail.ended = true; }, {once:true});
+      tails.set(master, tail);
+    }
+    return true;
+  }
+  window.__aimVandalAudio = {load, buffer, fire};
+})();
