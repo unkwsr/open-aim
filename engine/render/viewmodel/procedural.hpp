@@ -22,6 +22,10 @@ struct GunMotionTuning {
     float fire_blend_in{0.0f};
     float fire_blend_out{0.25f};
     float kick_distance{1.0f};
+    // ads-recoil-v1: graph-runtime.mjs gn adsPop and the zoomed shot's adsKickBackDistance (cm).
+    float ads_pop_pitch{0.8f};
+    float ads_pop_yaw{0.8f};
+    float ads_kick_back_cm{0.0f};
 };
 
 // Accepts a sim weapon id, a skin id or a graph stem ("viewmodel" is the Vandal).

@@ -15,10 +15,10 @@ foreach ($path in @("$cmakeBin/cmake.exe", "$ninjaBin/ninja.exe", "$vcpkgDir/vcp
 }
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-$vsArgs = @('-latest', '-version', '[17.0,18.0)', '-products', '*',
+$vsArgs = @('-latest', '-version', '[17.0,19.0)', '-products', '*',
     '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath')
 $vs = & $vswhere @vsArgs
-if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio 2022 C++ build tools are required.' }
+if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio 2022 (17.x) or newer C++ build tools are required.' }
 $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
 $originalPath = $env:PATH
 try {

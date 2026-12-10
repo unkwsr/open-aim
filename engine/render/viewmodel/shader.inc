@@ -12,8 +12,8 @@ cbuffer Model : register(b0) {
     float4 tint;
     float4 material;
     float4 emissive;
-    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha
-    float4 kuronami;  // x: 1 standard steel, 2 black steel, 3 standard water, 4 black water
+    float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha, 3 = alphaMap; y: 1 = gaia blue bark, 2 = crystal; z: displayBrightness; w: albedoFloor
+    float4 kuronami;  // x: 1 std-steel, 2 blk-steel, 3 std-water, 4 blk-water, 5 shf-w-steel, 6 shf-w-water, 7 shf-b-water
     float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
     float4 iridescence;  // mode 1: diffuse offset, contrast, intensity; mode 2: minU, maxU, sheen
@@ -60,7 +60,14 @@ Pixel vs_main(Vertex v) {
     float4x4 skin = bones[v.joints.x] * v.weights.x + bones[v.joints.y] * v.weights.y
         + bones[v.joints.z] * v.weights.z + bones[v.joints.w] * v.weights.w;
     Pixel o;
-    o.p = mul(skin, float4(v.p, 1)).xyz;
+    float3 pos = v.p;
+    if (armMaskInfo.w > .5) {
+        float4 baseView = mul(skin, float4(pos, 1));
+        float dist = length(baseView.xyz) * 100.0;
+        float w = lerp(armTint.x, armTint.y, saturate(dist / max(armTint.z, 1e-4)));
+        pos += normalize(v.n) * w;
+    }
+    o.p = mul(skin, float4(pos, 1)).xyz;
     o.clip = mul(projection, float4(o.p, 1));
     o.n = mul((float3x3)skin, v.n);
     o.t = float4(mul((float3x3)skin, v.tangent.xyz), v.tangent.w);
@@ -188,10 +195,72 @@ float3 kuronami_water(float3 base, float3 aem, float2 uv) {
     return base + crystal * 1.75 * float3(.15, .65, 1.20) + base * .46 + grad * smoke;
 }
 
+float3 apply_kuronami_after_lighting(float3 lit, float3 base_rgb, float kuronami_metal, float2 uv) {
+    if (kuronami.x > .5 && kuronami.x < 1.5) {
+        float3 authoredSteel = pow(max(base_rgb, 0), .72);
+        float silver = smoothstep(.32, .87, kuronami_metal);
+        float blueSteel = smoothstep(.005, .045, base_rgb.b - base_rgb.r);
+        float steelValue = dot(authoredSteel, float3(.2126, .7152, .0722));
+        float3 coolSteel = lerp(authoredSteel, steelValue * float3(.90, 1.02, 1.20), .32);
+        float3 restored = lerp(coolSteel, authoredSteel * 1.06, silver);
+        float coverage = max(.91 * silver, .80 * blueSteel);
+        lit = lerp(lit, max(lit, restored), coverage);
+    } else if (kuronami.x > 1.5 && kuronami.x < 2.5) {
+        float3 authored = pow(max(base_rgb, 0), .64);
+        float silver = smoothstep(.32, .84, kuronami_metal);
+        float value = dot(authored, float3(.2126, .7152, .0722));
+        float3 burgundy = lerp(authored, value * float3(1.05, .97, .97), .46);
+        float trimContrast = lerp(.24, 1.0, smoothstep(.23, .51, value));
+        float3 trim = lerp(authored, value.xxx, .62) * float3(1.26, 1.22, 1.22) * trimContrast;
+        float3 restored = lerp(burgundy, trim, silver);
+        float shadowLift = lerp(.68, 1.0, smoothstep(.025, .24, value));
+        lit = lerp(lit, max(lit, restored), lerp(.76, .96, silver) * shadowLift);
+    } else if (kuronami.x > 2.5 && kuronami.x < 4.5) {
+        float2 wuv = uv + float2(.030, .050) * viewTime.x;
+        lit = kuronami_water(lit, glowMap.Sample(materialSampler, wuv).rgb, uv);
+    } else if (kuronami.x > 4.5 && kuronami.x < 5.5) {
+        float3 silver = pow(max(base_rgb, 0), .78) * float3(1.04, 1.04, 1.06);
+        lit = lerp(lit, max(lit, silver), .78);
+    } else if (kuronami.x > 5.5) {
+        float2 waterUv = frac(uv * .35 + float2(.02, .08) * viewTime.x);
+        float foam = glowMap.Sample(materialSampler, waterUv).r;
+        float vein = smoothstep(.18, .8, foam);
+        float3 glowCol = kuronami.x < 6.5 ? float3(.48, .62, .85) : float3(.06, .10, .16);
+        lit += glowCol * (.22 + vein * .9);
+    }
+    return lit;
+}
+
+float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
+    if (glowMask.y < .5) {
+        return float3(0, 0, 0);
+    }
+    if (glowMask.y < 1.5) {
+        float vein = glow.g;
+        float feather = glowMap.SampleBias(materialSampler, uv, 2.25).g;
+        float core = smoothstep(.025, .60, vein);
+        return float3(.015, .42, 1.06) * core +
+               float3(.012, .14, .47) * max(0.0, feather - vein) * .62;
+    }
+    float rim = pow(1.0 - abs(dot(n, v)), 3.0);
+    float3 halfAngle = normalize(v + normalize(float3(-.55, .84, .76)));
+    float glint = pow(max(0.0, dot(n, halfAngle)), 28.0);
+    return float3(.025, .25, .54) * rim + float3(.55, .77, 1.0) * glint * .34;
+}
+
 float4 ps_main(Pixel i) : SV_Target {
+    if (armMaskInfo.w > .5) {
+        return float4(srgb(emissive.rgb), tint.a);
+    }
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
+    if (glowMask.x > 2.5) {
+        color.a *= iridescenceMask.Sample(materialSampler, i.uv).g;
+    }
     clip(color.a - emissive.w);
-    color.rgb = pow(max(color.rgb, 0), surface.x);
+    color.rgb = glowMask.w + (1.0 - glowMask.w) * pow(max(color.rgb, 0), surface.x);
+    if (glowMask.y > .5 && glowMask.y < 1.5) {
+        color.rgb = pow(max(color.rgb, 0), .75) * float3(1.12, 1.05, .99);
+    }
     float mask = sample_arm_mask(i.uv);
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         color.rgb = lerp(color.rgb, color.rgb * armTint.rgb * 1.4, .45);
@@ -202,6 +271,9 @@ float4 ps_main(Pixel i) : SV_Target {
     if (surface.w > .5) {
         orm = float3(glow.r, orm.g, orm.r);
         glow = color.rgb * glow.g;
+    } else if (kuronami.x > .5) {
+        float ao = kuronami.x > 5.5 ? 1.0 : glow.r;
+        orm = float3(ao, orm.g, orm.r);
     }
     if (iridescence.w > 1.5) {
         color.rgb = saturate(color.rgb + iridescence.z * blend_iridescence_grad(n, i.p));
@@ -260,31 +332,31 @@ float4 ps_main(Pixel i) : SV_Target {
                           sunColor.rgb * (.10 * sunRefl);
         float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * (shadow * .15), luminance),
                              .22, 1);
-        rgb += envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv);
+        rgb += envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
         if (surface.z < .5) {
             if (iridescence.w > 1.5) {
                 glow *= blend_iridescence_grad(n, i.p);
             }
             float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
             float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
-            if (glowMask.x > .5) {
+            if (glowMask.x > .5 && glowMask.x < 2.5) {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
             }
-            rgb += display_emission(emitTint, emitMask);
+            rgb += display_emission(emitTint, emitMask) + gaia_blue_emission(n, v, i.uv, glow);
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
             rgb += armTint.rgb * armRim * .35;
         }
-        if (kuronami.x > 2.5 && kuronami.x < 4.5) {
-            float2 wuv = i.uv + float2(.030, .050) * viewTime.x;
-            rgb = kuronami_water(rgb, glowMap.Sample(materialSampler, wuv).rgb, i.uv);
+        if (kuronami.x > .5) {
+            rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.b, i.uv);
         }
         rgb = aces(rgb);
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
-        return float4(srgb(rgb), color.a);
+        float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+        return float4(srgb(rgb) * brightness, color.a);
     }
     float3 l = normalize(float3(.6, 1, .8));
     float3 h = normalize(l - normalize(i.p));
@@ -310,26 +382,19 @@ float4 ps_main(Pixel i) : SV_Target {
         }
         float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
         float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
-        if (glowMask.x > .5) {
+        if (glowMask.x > .5 && glowMask.x < 2.5) {
             float m = glowMask.x < 1.5 ? glow.g : color.a;
             emitMask = m.xxx;
         }
-        lit += display_emission(emitTint, emitMask);
+        lit += display_emission(emitTint, emitMask) + gaia_blue_emission(n, v, i.uv, glow);
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
         lit += armTint.rgb * armRim * .35;
     }
-    if (kuronami.x > .5 && kuronami.x < 2.5) {
-        float2 wuv = i.uv + float2(.015, .025) * viewTime.x;
-        float crystal = pow(saturate(glowMap.Sample(materialSampler, wuv).b), .66);
-        lit += crystal * (kuronami.x < 1.5 ? float3(.10, .38, .70) : float3(.04, .06, .09));
-    }
-    if (kuronami.x > 2.5 && kuronami.x < 4.5) {
-        float2 wuv = i.uv + float2(.030, .050) * viewTime.x;
-        lit = kuronami_water(lit, glowMap.Sample(materialSampler, wuv).rgb, i.uv);
-    }
-    return float4(srgb(lit), color.a);
+    lit = apply_kuronami_after_lighting(lit, color.rgb, orm.b, i.uv);
+    float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+    return float4(srgb(lit) * brightness, color.a);
 }
 
 float4 ps_emissive(Pixel i) : SV_Target {
@@ -347,10 +412,10 @@ float4 ps_emissive(Pixel i) : SV_Target {
     float3 emitMask = armMaskInfo.y > 0
         ? (armTint.a > 0.5 ? sample_arm_mask(i.uv).xxx : float3(0, 0, 0))
         : glow;
-    if (glowMask.x > .5) {
+    if (glowMask.x > .5 && glowMask.x < 2.5) {
         float m = glowMask.x < 1.5 ? glow.g : color.a;
         emitMask = m.xxx;
     }
-    return float4(emissive.rgb * emitTint * emitMask, 0);
+    return float4(emissive.rgb * emitTint * emitMask + gaia_blue_emission(sample_normal(i), -normalize(i.p), i.uv, glow), 0);
 }
 )HLSL"

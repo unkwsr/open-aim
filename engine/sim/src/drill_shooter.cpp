@@ -100,7 +100,7 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
         if (bot.readyTick < 0 || frame.tick - bot.seenTick > s.sightGraceTicks) {
             const auto reaction = bot.peeked ? behavior.rePeekReaction.value_or(behavior.reaction)
                                              : behavior.reaction;
-            bot.nextFireTick = bot.readyTick = frame.tick + ticks(bot.rng.range(reaction));
+            bot.nextFireTick = bot.readyTick = frame.tick + ticks(bot.rng.range(reaction) * bot.reactScale);
             bot.peeked = true;
         }
         bot.seenTick = frame.tick;

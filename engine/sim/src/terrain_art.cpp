@@ -2,9 +2,11 @@
 #include "terrain_load.hpp"
 
 #include <cstdint>
+#include <future>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <thread>
 
 namespace av::sim {
 
@@ -271,18 +273,59 @@ std::vector<Triangle> remove_buried_art(std::span<const Triangle> pawn,
             return false;
         });
     };
+    const auto workers = std::min<std::size_t>(
+        8, std::max<std::size_t>(1, std::thread::hardware_concurrency()));
+    if (workers <= 1 || art.size() < 8192) {
+        std::vector<Triangle> output;
+        output.reserve(pawn.size() + art.size());
+        for (std::size_t i = 0; i < art.size(); ++i) {
+            if (!surfaces.empty() && surfaces[i] == 0) {
+                continue;
+            }
+            const Face face = to_face(art[i]);
+            const auto& [a, b, c] = face;
+            if (!broad((a + b + c) / 3.0)
+                || (normal(face).y >= minNormal && split(face, 0, true, buried, output) == Piece::keep)) {
+                output.push_back(art[i]);
+            }
+        }
+        return output;
+    }
+    std::vector<std::future<std::vector<Triangle>>> futures;
+    futures.reserve(workers);
+    const std::size_t chunk = (art.size() + workers - 1) / workers;
+    for (std::size_t w = 0; w < workers; ++w) {
+        const std::size_t first = w * chunk;
+        const std::size_t last = std::min(art.size(), first + chunk);
+        if (first >= last) break;
+        futures.push_back(std::async(std::launch::async, [&, first, last] {
+            std::vector<Triangle> part;
+            part.reserve(last - first);
+            for (std::size_t i = first; i < last; ++i) {
+                if (!surfaces.empty() && surfaces[i] == 0) {
+                    continue;
+                }
+                const Face face = to_face(art[i]);
+                const auto& [a, b, c] = face;
+                if (!broad((a + b + c) / 3.0)
+                    || (normal(face).y >= minNormal && split(face, 0, true, buried, part) == Piece::keep)) {
+                    part.push_back(art[i]);
+                }
+            }
+            return part;
+        }));
+    }
+    std::size_t total = 0;
+    std::vector<std::vector<Triangle>> parts;
+    parts.reserve(futures.size());
+    for (auto& f : futures) {
+        parts.push_back(f.get());
+        total += parts.back().size();
+    }
     std::vector<Triangle> output;
-    output.reserve(pawn.size() + art.size());
-    for (std::size_t i = 0; i < art.size(); ++i) {
-        if (!surfaces.empty() && surfaces[i] == 0) {
-            continue;
-        }
-        const Face face = to_face(art[i]);
-        const auto& [a, b, c] = face;
-        if (!broad((a + b + c) / 3.0)
-            || (normal(face).y >= minNormal && split(face, 0, true, buried, output) == Piece::keep)) {
-            output.push_back(art[i]);
-        }
+    output.reserve(pawn.size() + total);
+    for (const auto& part : parts) {
+        output.insert(output.end(), part.begin(), part.end());
     }
     return output;
 }
@@ -351,17 +394,58 @@ std::vector<Triangle> remove_ramp_art(std::span<const Triangle> pawn,
             return false;
         });
     };
-    std::vector<Triangle> output;
-    output.reserve(pawn.size() + art.size());
-    output.insert(output.end(), pawn.begin(), pawn.end());
-    for (const auto& triangle : art) {
-        const Face face = to_face(triangle);
-        const bool nearRamp = grid.visit(bounds(face), [](int, int, const auto& ids) {
-            return !ids.empty();
-        });
-        if (!nearRamp || split(face, 0, false, inSkin, output) == Piece::keep) {
-            output.push_back(triangle);
+    const auto workers = std::min<std::size_t>(
+        8, std::max<std::size_t>(1, std::thread::hardware_concurrency()));
+    if (workers <= 1 || art.size() < 8192) {
+        std::vector<Triangle> output;
+        output.reserve(pawn.size() + art.size());
+        output.insert(output.end(), pawn.begin(), pawn.end());
+        for (const auto& triangle : art) {
+            const Face face = to_face(triangle);
+            const bool nearRamp = grid.visit(bounds(face), [](int, int, const auto& ids) {
+                return !ids.empty();
+            });
+            if (!nearRamp || split(face, 0, false, inSkin, output) == Piece::keep) {
+                output.push_back(triangle);
+            }
         }
+        return output;
+    }
+    std::vector<std::future<std::vector<Triangle>>> futures;
+    futures.reserve(workers);
+    const std::size_t chunk = (art.size() + workers - 1) / workers;
+    for (std::size_t w = 0; w < workers; ++w) {
+        const std::size_t first = w * chunk;
+        const std::size_t last = std::min(art.size(), first + chunk);
+        if (first >= last) break;
+        futures.push_back(std::async(std::launch::async, [&, first, last] {
+            std::vector<Triangle> part;
+            part.reserve(last - first);
+            for (std::size_t i = first; i < last; ++i) {
+                const auto& triangle = art[i];
+                const Face face = to_face(triangle);
+                const bool nearRamp = grid.visit(bounds(face), [](int, int, const auto& ids) {
+                    return !ids.empty();
+                });
+                if (!nearRamp || split(face, 0, false, inSkin, part) == Piece::keep) {
+                    part.push_back(triangle);
+                }
+            }
+            return part;
+        }));
+    }
+    std::size_t total = pawn.size();
+    std::vector<std::vector<Triangle>> parts;
+    parts.reserve(futures.size());
+    for (auto& f : futures) {
+        parts.push_back(f.get());
+        total += parts.back().size();
+    }
+    std::vector<Triangle> output;
+    output.reserve(total);
+    output.insert(output.end(), pawn.begin(), pawn.end());
+    for (const auto& part : parts) {
+        output.insert(output.end(), part.begin(), part.end());
     }
     return output;
 }

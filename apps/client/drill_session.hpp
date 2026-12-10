@@ -12,6 +12,8 @@
 #include "ingame_hud.hpp"
 #include "viewmodel/procedural.hpp"
 
+#include <unordered_map>
+#include <algorithm>
 #include <array>
 #include <map>
 #include <optional>
@@ -21,6 +23,12 @@
 #include <random>
 
 namespace aimval {
+
+// bot-render-pose-v1 (port of aimval ff76063): pose of a drill bot at render time between its last
+// two ticks, like the camera. A jump over `teleport_m` is a respawn and keeps the current pose.
+[[nodiscard]] av::sim::DrillBodies::Pose interpolate_bot_pose(
+    const av::sim::DrillBodies::Pose& previous, const av::sim::DrillBodies::Pose& current,
+    double alpha, double teleport_m = 1.5);
 
 struct DrillSkin {
     std::filesystem::path pack;
@@ -85,25 +93,87 @@ private:
     int active_ = 0;
 };
 
+// Instance id of the one remote player agent in an online match.
+inline constexpr std::uint32_t remote_agent_id = 1;
+
+// studio-surface-native-v1: Studio block look per triangle. scale 0 draws flat color; otherwise
+// the web tile pattern (CnrSARj_.js alSurfacePattern) with seam joints every `scale` m.
+// simple = surfaceStyle "squares" (thin joints, no per-tile shade).
+// style 1 "industrial", 2 "industrial-grid" (web aimIndustrialSurface): concrete with bevelled
+// block edges, which needs the block's center, half size and yaw.
+// style 3 "crates", 4 "crates-floor", 5 "crates-wall" (web studio-crate-surface.mjs).
+struct BlockSurface {
+    av::sim::Vec3 color{.24, .32, .39};
+    av::sim::Vec3 seam{.24, .32, .39};
+    float scale = 0;
+    bool simple = false;
+    int style = 0;
+    av::sim::Vec3 center{};
+    av::sim::Vec3 half{};
+    double yaw = 0;
+};
+
+// studio-crates-native-v1: one Studio box for crate contact shadow (studio-crate-occlusion.mjs):
+// box = center xyz, half height; axis = half x, half z, cos yaw, -sin yaw.
+struct CrateOccluder {
+    std::array<float, 4> box{};
+    std::array<float, 4> axis{};
+};
+
+// studio-light-native-v1: the web's Studio arena lights (BiMsX6Xn.js r0, drills without a map):
+// hemisphere sky light (ground black), a sun that casts block shadows, two fill lights at the
+// sun's back and side, and a bounce light from below. Colors are linear, times intensity.
+// Directions point toward the light.
+struct StudioLight {
+    av::sim::Vec3 sun_direction{0, 1, 0};
+    av::sim::Vec3 sun{};
+    av::sim::Vec3 sky{};
+    av::sim::Vec3 fill_back_direction{0, 1, 0};
+    av::sim::Vec3 fill_back{};
+    av::sim::Vec3 fill_side_direction{0, 1, 0};
+    av::sim::Vec3 fill_side{};
+    av::sim::Vec3 bounce{};
+    // studio-sky-color-v1: environment.skyColor as display color, the background when Sky
+    // background is Original (web: scene.background = new Color(skyColor)).
+    std::optional<av::sim::Vec3> sky_color;
+};
+
 struct DrillTracer {
     std::uint64_t id{};
     av::sim::Vec3 start, end;
     double seconds;
     std::optional<TracerLook> look;
+    // Agent whose third-person muzzle the tracer starts from, 0 for none.
+    std::uint32_t shooter{};
+    // jett-ult-v1: Blade Storm world trail metadata.
+    bool bladestorm{false};
+    bool blade_burst{false};
+    int knife_index{0};
+    // tourdeforce-vfx-v1: Chamber Tour de Force beam tracer.
+    bool tourdeforce{false};
+    // tracer1p-v1: VALORANT's first-person beam (Original tracers). beam_alpha < 0 = not a beam.
+    float beam_alpha{-1};
+    float beam_forward{};
+    // contrail-v1: Operator (1), Marshal (2) and Outlaw (3) contrails, 0 for none.
+    std::uint8_t contrail{};
+    bool contrail_hit{};
 };
 
 struct DrillDecal {
     av::sim::WallImpact impact;
     double seconds;
-    bool predicted = false;
+    double size;
+    std::optional<std::uint32_t> prediction;
     std::optional<av::sim::Vec3> tint;
-    float scale = 1.f;
-    double lifetime = 0.0; // <= 0 keeps decals up to max_decals (default DrillShotEffects behavior).
+    double duration = lifetime;
+
+    static constexpr double lifetime = 2.;
+    [[nodiscard]] float opacity(double now) const;
 };
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (headshot sprite).
 struct DrillHitBurst {
-    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom, cloud_ball, cloud_zone };
+    enum class Kind : std::uint8_t { hit, reyna_orb, reyna_beam, iso_orb, raze_satchel, raze_rocket, raze_boom, cloud_ball, cloud_zone, hold_dot, iso_shield };
     av::sim::Vec3 point;
     unsigned variant;
     double seconds;
@@ -118,6 +188,8 @@ struct DrillBloodImpact {
     std::optional<av::sim::Vec3> direction;
     av::sim::HitZone zone{av::sim::HitZone::head};
     double seconds{};
+    // Actor the blood follows, 0 for a fixed impact.
+    std::uint32_t actor{};
 };
 
 enum class ImpactRoute {
@@ -169,8 +241,6 @@ class DrillShotEffects {
 public:
     DrillShotEffects();
     static constexpr double tracer_lifetime = .10;
-    static constexpr double impact_flash_lifetime = .075;
-    static constexpr std::size_t max_decals = 64;
 
     // The headshot atlas settings come from data/render/hit-fx.json.
     void configure(const nlohmann::json& headshot);
@@ -179,19 +249,26 @@ public:
     void set_hit_bursts(bool enabled) { hit_bursts_ = enabled; }
     void set_tracer_settings(const TracerSettings&);
     void set_ability_vfx(const av::sim::AbilityView& av, const av::sim::AbilityState& as,
-                         const av::sim::CloudburstRules& cb, std::int64_t tick, double seconds);
+                         const av::sim::CloudburstRules& cb, std::int64_t tick, double seconds,
+                         std::optional<av::sim::DrillHoldDot> hold_dot = std::nullopt,
+                         std::span<const av::sim::DrillBot> bots = {},
+                         std::span<const av::sim::Vec3> cc_rockets = {},
+                         std::span<const std::pair<av::sim::Vec3, std::int64_t>> cc_booms = {},
+                         std::span<const av::sim::Vec3> intercept_satchels = {});
     [[nodiscard]] HeadshotEffect headshot_effect() const { return headshot_effect_; }
     void clear();
     void expire(double seconds);
     void add(std::span<const av::sim::PelletResult>, av::sim::ViewAngles, double seconds,
              bool predicted = false, std::span<const av::sim::DrillBot> bots = {},
-             std::string_view weapon = {}, std::string_view skin = {});
+             std::string_view weapon = {}, std::string_view skin = {},
+             std::uint32_t shot_id = 0, bool blade_burst = false, int blade_throw_index = 1);
     void add_authoritative(const av::net::ShotEvent&, double seconds, bool own_prediction,
                            bool enemy = true);
     void add_remote(const av::sim::PelletResult&, double seconds, std::uint32_t shooter = 0);
     void confirm_hit(av::sim::Vec3 point, bool headshot, double seconds);
     void confirm_hit(av::sim::Vec3 point, av::sim::HitZone zone,
-                     std::optional<av::sim::Vec3> direction, bool human, double seconds);
+                     std::optional<av::sim::Vec3> direction, bool human, double seconds,
+                     std::uint32_t actor = 0);
     void damage_from(av::sim::Vec3 origin, double seconds);
     [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
@@ -201,10 +278,17 @@ public:
     [[nodiscard]] std::uint64_t clear_epoch() const { return clear_epoch_; }
 
 private:
+    void sync_bursts();
     bool tracer_selected(bool enemy, std::string key, std::optional<std::uint32_t> seed = {});
     void add_tracer(DrillTracer);
+    void add_decal(const av::sim::WallImpact&, const av::sim::Vec3& origin, double seconds,
+                   std::optional<std::uint32_t> prediction = {});
     TracerSettings tracer_settings_;
     std::unordered_map<std::string, std::uint32_t> tracer_counts_;
+    // tracer1p-v1: rounds left to skip per gun, and the spray shot index for the intensity cycle.
+    std::unordered_map<std::string, int> original_skips_;
+    double last_shot_seconds_{-1e9};
+    int spray_shot_{};
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
     std::vector<DrillHitBurst> bursts_;
@@ -280,10 +364,12 @@ public:
     [[nodiscard]] av::MapCamera camera(double fov, double alpha) const;
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
     [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
+    void jett_neon_hands(av::ViewmodelInput& model, double seconds, double speed, bool grounded) const;
     [[nodiscard]] av::CrosshairInput crosshair(unsigned height) const;
     [[nodiscard]] SessionPresentation presentation() const;
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
+    [[nodiscard]] bool track_enemy_outline() const { return round_.track_enemy_outline(); }
     [[nodiscard]] const av::sim::DrillResult& result() const { return round_.result(); }
     [[nodiscard]] const av::sim::MovementRules& movement() const { return movement_; }
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
@@ -315,13 +401,33 @@ public:
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
     [[nodiscard]] const av::sim::DrillBodies& bodies() const { return bodies_; }
     [[nodiscard]] std::span<const av::sim::DrillBot> bots() const { return round_.bots(); }
+    // bot-render-pose-v1: session time and bot pose at render `alpha`, matching the camera.
+    [[nodiscard]] double render_seconds(double alpha) const
+    {
+        return previous_time_ + std::clamp(alpha, 0.0, 1.0) * (result().time - previous_time_);
+    }
+    [[nodiscard]] av::sim::DrillBodies::Pose bot_draw_pose(const av::sim::DrillBot& bot,
+                                                           double alpha) const;
     [[nodiscard]] std::span<const av::sim::DrillFlashThrow> flash_throws() const
     {
         return round_.flash_throws();
     }
     [[nodiscard]] const av::sim::DrillBlind& blind() const { return round_.blind(); }
     [[nodiscard]] const av::sim::FlashRules& flash_rules() const { return round_.flash_rules(); }
-    [[nodiscard]] std::span<const av::sim::Triangle> blocks() const { return blocks_; }
+    [[nodiscard]] std::span<const av::sim::Triangle> blocks() const
+    {
+        return hidden_blocks_.empty() ? blocks_ : visible_blocks_;
+    }
+    [[nodiscard]] std::span<const CrateOccluder> crate_occluders() const { return crate_occluders_; }
+    // Set only for drills without a map (Studio arenas).
+    [[nodiscard]] const StudioLight* studio_light() const
+    {
+        return studio_light_ ? &*studio_light_ : nullptr;
+    }
+    [[nodiscard]] std::span<const std::optional<BlockSurface>> block_colors() const
+    {
+        return hidden_blocks_.empty() ? block_colors_ : visible_block_colors_;
+    }
     [[nodiscard]] const av::sim::ProjectileWorld* camera_world() const { return &projectiles_; }
     [[nodiscard]] std::array<float, 3> local_feet() const
     {
@@ -371,12 +477,17 @@ private:
     av::sim::MovementRules movement_;
     av::sim::WeaponRules weapons_;
     std::filesystem::path collision_path_;
-    std::vector<av::sim::Triangle> blocks_, projectile_blocks_;
+    std::vector<av::sim::Triangle> blocks_, projectile_blocks_, visible_blocks_;
+    std::vector<std::optional<BlockSurface>> block_colors_, visible_block_colors_;
+    std::vector<CrateOccluder> crate_occluders_;
+    std::optional<StudioLight> studio_light_;
+    std::vector<std::pair<std::size_t, std::size_t>> hidden_blocks_, hidden_proj_blocks_;
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
     AngleAidSettings active_angle_aids(const PlayerSettings&) const;
     bool advance_route_session(bool running);
     AngleAidSettings angle_aids_;
+    bool minimap_bots_gated_ = false;
     bool used_unranked_aids_{};
     std::optional<av::sim::RouteSession> route_session_;
     bool route_session_attempted_{};
@@ -389,6 +500,15 @@ private:
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};
     std::optional<double> inspect_start_;
+    std::uint32_t seen_equip_count_{}; // ability-equip-v1
+    // jett-neon-hands-v1: OkAdunfX.js dash/smoke records (web keeps them between frames too).
+    struct JettHands {
+        double dashAt = -1;
+        char dashDir = 'N';
+        double smokeAt = -1;
+        double smokeReleased = -1;
+    };
+    mutable JettHands jett_hands_;
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
@@ -402,10 +522,18 @@ private:
     double multikill_seconds_{3}, last_kill_time_{-1e9};
     unsigned kill_streak_{};
     av::ViewAngles view_;
+    // iso-duel-hud-native-v1: this session's Kill Contract record (iso-duel-hud.mjs session).
+    struct IsoDuelSession {
+        int w{}, l{}, t{}, streak{}, best{};
+        std::vector<double> kills;
+        std::uint32_t seen_duel{};
+        std::string seen_result;
+    } iso_session_;
     av::sim::DrillInput intent_;
     std::bitset<257> held_;
     double tick_budget_{}, hit_feedback_{}, previous_time_{};
     av::sim::PlayerState previous_;
+    std::unordered_map<std::uint32_t, av::sim::DrillBodies::Pose> previous_bot_poses_;
     av::sim::WeaponState previous_weapon_;
     av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;

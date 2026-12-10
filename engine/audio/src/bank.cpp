@@ -19,6 +19,7 @@ struct Skin {
     std::string_view weapon, id, directory, fire, kill_extension;
     float fire_gain, kill_gain;
     unsigned variants = 1;
+    std::string_view kill_directory = {};
 };
 
 // Upstream app/local-customization.js:31-73,91-157 @ f74986c.
@@ -28,12 +29,23 @@ constexpr Skin skins[] = {
     {"vandal", "champions-vandal", "champions-vandal", "fire", ".mp3", .75f, .65f},
     {"vandal", "primordium-vandal", "primordium-vandal", "fire", ".mp3", .65f, .65f},
     {"vandal", "kuronami-vandal-", "kuronami-vandal-white", "fire", ".mp3", .8f, .65f, 5},
+    {"vandal", "prime-vandal", "prime-vandal", "fire", ".wav", .75f, .65f, 5},
+    {"vandal", "singularity-vandal", "singularity-vandal", "fire", ".wav", .75f, .65f, 5},
+    {"vandal", "rogue-vandal", "rogue-vandal", "fire", ".mp3", .75f, .52f, 5, "rogue-operator"},
+    {"vandal", "evori-vandal-pink", "evori-vandal", "fire", ".wav", .75f, .65f, 5},
+    {"vandal", "solarstride-vandal", "solarstride-vandal", "fire", ".wav", .75f, .65f, 5},
+    {"vandal", "prelude-vandal", "prelude-vandal", "fire", ".mp3", .75f, .65f, 5},
+    {"vandal", "vct-2025-vandal", "vct-2025-vandal", "fire", ".mp3", .75f, .65f, 5},
     {"phantom", "blastx-phantom", "blastx-phantom", "fire", ".mp3", 1, .65f},
     {"phantom", "recon-phantom", "recon-phantom", "", ".mp3", 1, .65f},
     {"phantom", "recon-phantom-red", "recon-phantom", "", ".mp3", 1, .65f},
     {"phantom", "helix-phantom-purple", "helix-phantom-purple", "fire", ".mp3", 1, .65f},
+    {"phantom", "oni-phantom", "oni-phantom", "", ".wav", 1, .65f},
+    {"phantom", "mystbloom-phantom", "mystbloom-phantom", "fire", ".mp3", 1, .65f, 5},
+    {"ghost", "phaseguard-ghost", "phaseguard-ghost", "fire", "", .8f, .65f, 5},
     {"sheriff", "arcane-sheriff", "arcane-sheriff-kills", "", ".mp3", 1, .65f},
     {"sheriff", "singularity-sheriff", "singularity-sheriff", "fire", ".mp3", 1, .65f},
+    {"sheriff", "kuronami-sheriff-", "kuronami-sheriff", "fire", ".mp3", .8f, .65f, 5, "kuronami-vandal-white"},
     {"operator", "rogue-operator", "rogue-operator", "fire", ".mp3", 1.15f, .52f},
     {"guardian", "prime-guardian", "prime-guardian", "fire", ".mp3", 4, .65f},
     {"tourdeforce", "", "tour-de-force", "fire-", "", .85f, 0, 5},
@@ -99,9 +111,16 @@ constexpr std::array rifle_folders{
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
              std::string_view skin_id)
 {
-    return weapon == skin_weapon && !skin_id.empty() &&
-           (id == skin_id || ((skin_id.ends_with('-') || skin_id == "primordium-vandal")
-                              && id.starts_with(skin_id)));
+    if (weapon != skin_weapon || skin_id.empty()) {
+        return false;
+    }
+    if (id == skin_id) {
+        return true;
+    }
+    if (!id.starts_with(skin_id)) {
+        return false;
+    }
+    return skin_id.ends_with('-') || id[skin_id.size()] == '-';
 }
 
 std::optional<Skin> find_skin(const std::vector<LocalSkin>& local, std::string_view weapon,
@@ -153,7 +172,9 @@ std::string fire_path(const Skin& skin, unsigned variant)
 
 std::string kill_path(const Skin& skin, unsigned variant)
 {
-    return media(skin, "kill" + std::to_string(variant + 1) + std::string(skin.kill_extension));
+    const auto dir = skin.kill_directory.empty() ? skin.directory : skin.kill_directory;
+    return "media/" + std::string(dir) + "/kill" + std::to_string(variant + 1) +
+           std::string(skin.kill_extension);
 }
 
 std::string hit_path(bool head, unsigned variant)
@@ -263,7 +284,8 @@ Bank::Bank(const std::filesystem::path& root)
 {
     for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
         layers_.push_back(FileLayers::from_content(dir));
-        layers_.emplace_back(std::vector{pack_root(dir) / "audio"});
+        layers_.emplace_back(std::vector{pack_root(dir) / "audio",
+                                         dir / "assets-local" / "content" / "audio"});
         if (dir == dir.root_path()) {
             break;
         }
@@ -943,7 +965,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         if (weapon.empty() || weapon == "melee" || weapon == "knife") {
             return false;
         }
-        const auto& bank = selected ? *selected : default_kills;
+        // Tour de Force ships no kill set of its own, so it uses the default kill sequence like the web.
+        const auto& bank = selected && !selected->kill_extension.empty() ? *selected : default_kills;
         return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
     }
     if (!preload && action && mix.gain > 0) {

@@ -6,6 +6,7 @@
 #include "av/core/log.hpp"
 #include "agents/ground_shadows.hpp"
 #include "map_data.hpp"
+#include "map_depth_layer.hpp"
 #include "map_pvs.hpp"
 #include "map_vfx.hpp"
 #include "shadow_cascades.hpp"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -30,6 +32,8 @@ using Microsoft::WRL::ComPtr;
 using namespace map_detail;
 using Float3 = std::array<float, 3>;
 using Float4 = std::array<float, 4>;
+
+#include "arena_occlusion.inc"
 
 constexpr const char* shader =
 #include "agents/ground_shadow_shader.inc"
@@ -353,8 +357,10 @@ struct MaterialDraw {
     std::array<ID3D11SamplerState*, 5> valorant_samplers{};
     unsigned blend{};
     unsigned bias{};
+    bool overlay{};
     bool two_sided{};
     bool mask{};
+    bool no_shadow{};
 };
 
 struct LocalConstants {
@@ -390,6 +396,16 @@ struct FrameConstants {
     Float4 sky_tint{1, 1, 1, 0};
     SsaoParams ssao{};
     agents::GroundShadowParams ground_shadows{};
+    // Hemisphere ground color (rgb) and tone mapping exposure (w).
+    Float4 sky_ground{0, 0, 0, 1};
+    // Irradiance SH9 of the approved arena sky environment map (zero on other maps).
+    std::array<Float4, 9> sky_sh{};
+    // Approved arena contact occlusion: footprints (cx, cz, halfX, halfZ), their axes (ux, uz),
+    // arena bounds (x0, x1, z0, z1) and info (footprint count, enabled).
+    std::array<Float4, 24> arena_boxes{};
+    std::array<Float4, 24> arena_axes{};
+    Float4 arena_bounds{};
+    Float4 arena_info{};
 };
 
 Float4 extend(const Float3& rgb, float w = 0)
@@ -405,6 +421,64 @@ Float4 scaled(const Float3& rgb, float factor)
 Float3 scaled3(const Float3& rgb, float factor)
 {
     return {rgb[0] * factor, rgb[1] * factor, rgb[2] * factor};
+}
+
+// The approved arena style keeps scene.environment, a PMREM of a 128x64 sky built from the
+// map's own sky and sun (BiMsX6Xn.js sL/aL): sky tinted 55% to white at the horizon, black
+// below, a sun glow. Standard materials get albedo * (blurred env) from it. Project that sky
+// on SH9 and convolve with the cosine lobe, so the shader returns irradiance E(n).
+std::array<Float4, 9> arena_environment_sh(const Float3& sky, const Float3& sun,
+                                           const Float3& sun_dir)
+{
+    constexpr int width = 128;
+    constexpr int height = 64;
+    constexpr float pi = std::numbers::pi_v<float>;
+    Float3 horizon{};
+    for (int i = 0; i < 3; ++i) horizon[i] = sky[i] + (1 - sky[i]) * .55f;
+    std::array<Float3, 9> sum{};
+    for (int row = 0; row < height; ++row) {
+        const float theta = (row + .5f) / height * pi;
+        const float u = std::cos(theta);
+        Float3 base{};
+        for (int i = 0; i < 3; ++i) {
+            base[i] = u >= 0 ? horizon[i] + (sky[i] - horizon[i]) * std::pow(u, .45f)
+                             : horizon[i] * (1 - std::min(1.0f, -u * 1.6f));
+        }
+        const float solid = (pi / height) * (2 * pi / width) * std::sin(theta);
+        for (int col = 0; col < width; ++col) {
+            const float phi = (col + .5f) / width * pi * 2 - pi;
+            const float x = std::sin(theta) * std::sin(phi);
+            const float y = u;
+            const float z = std::sin(theta) * std::cos(phi);
+            const float g = x * sun_dir[0] + y * sun_dir[1] + z * sun_dir[2];
+            const float angle = std::acos(std::clamp(g, -1.0f, 1.0f));
+            float glow = 0;
+            if (angle < .55f) {
+                const float a = 1 - angle / .55f;
+                glow = 1.4f * a * a;
+                if (angle < .12f) {
+                    const float b = 1 - angle / .12f;
+                    glow += 8 * b * b;
+                }
+            }
+            const std::array<float, 9> basis{
+                .282095f, .488603f * y, .488603f * z, .488603f * x, 1.092548f * x * y,
+                1.092548f * y * z, .315392f * (3 * z * z - 1), 1.092548f * x * z,
+                .546274f * (x * x - y * y)};
+            for (int k = 0; k < 9; ++k) {
+                for (int i = 0; i < 3; ++i) {
+                    sum[k][i] += (base[i] + sun[i] * glow) * basis[k] * solid;
+                }
+            }
+        }
+    }
+    constexpr std::array<float, 9> band{pi, 2 * pi / 3, 2 * pi / 3, 2 * pi / 3, pi / 4,
+                                        pi / 4, pi / 4, pi / 4, pi / 4};
+    std::array<Float4, 9> result{};
+    // Tuned by eye against the web (played 9 Dec): full strength read too bright.
+    constexpr float strength = .6f;
+    for (int k = 0; k < 9; ++k) result[k] = extend(scaled3(sum[k], band[k] * strength));
+    return result;
 }
 
 XMMATRIX camera_view_matrix(const MapCamera& camera)
@@ -642,6 +716,13 @@ struct StaticMap::Impl {
     std::array<ComPtr<ID3D11DepthStencilView>, 3> cascade_dsv;
     ComPtr<ID3D11ShaderResourceView> cascade_view;
     std::optional<ShadowCascade> far_cascade;
+    // The near cascades as last drawn. A frame with the same fit reuses the depth as is.
+    std::array<std::optional<ShadowCascade>, 3> drawn_cascades;
+    void reset_cascades()
+    {
+        far_cascade.reset();
+        drawn_cascades.fill(std::nullopt);
+    }
     Float3 far_eye{};
     std::optional<Float3> cascade_sun;
     std::vector<BoundingBox> cascade_batch_bounds;
@@ -651,7 +732,7 @@ struct StaticMap::Impl {
     unsigned pvs_names{};
     unsigned pvs_missing{};
     ComPtr<ID3D11InputLayout> layout;
-    std::array<std::array<ComPtr<ID3D11RasterizerState>, 2>, 3> raster;
+    std::array<std::array<ComPtr<ID3D11RasterizerState>, 2>, depth_state_count> raster;
     std::array<ComPtr<ID3D11BlendState>, 3> blend;
     std::array<ComPtr<ID3D11DepthStencilState>, 3> depth;
     ComPtr<ID3D11Buffer> vb;
@@ -664,6 +745,8 @@ struct StaticMap::Impl {
     ComPtr<ID3D11ShaderResourceView> sky_texture;
     MapSky sky;
     Samplers samplers;
+    // Approved arena AG_* textures: mipmapped with anisotropy 16, whatever the video setting.
+    std::map<std::pair<UINT, UINT>, ComPtr<ID3D11SamplerState>> arena_samplers;
     unsigned anisotropy{};
     bool valorant_lighting{};
     ID3D11SamplerState* linear_clamp{};
@@ -683,6 +766,11 @@ struct StaticMap::Impl {
     std::vector<std::pair<float, unsigned>> transparent;
     std::unique_ptr<Pvs> pvs;
     Lighting lighting;
+    // Approved arena look (training-arena-style.mjs) for the two Aim Rush maps and Fast Reflex.
+    bool arena{};
+    Float3 arena_ground{};
+    std::array<Float4, 9> arena_sh{};
+    const ArenaOcclusion* arena_occlusion{};
     MapTarget target;
     std::unique_ptr<MapVfxSystem> vfx;
     ComPtr<ID3D11VertexShader> vfx_vs;
@@ -708,6 +796,28 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
     }
     pvs = std::make_unique<Pvs>(pvs_data);
     lighting = read_lighting(map_json(pack, id + ".lights.json"));
+    arena = id == "aimrush1" || id == "aimrush2" || id == "fastreflex";
+    for (const auto& entry : arena_occlusions()) {
+        if (id == entry.id) arena_occlusion = &entry;
+    }
+    if (arena) {
+        arena_sh = arena_environment_sh(lighting.sky.color, lighting.sun.color,
+                                        lighting.sun.direction);
+        // The web hides the map lights and adds one rig: HemisphereLight #e6edf2 / #777568
+        // at 1.8 and four #fff0cf .55 suns around (-16, 26, -10) (one 2.2 sun here).
+        const auto linear = [](unsigned r, unsigned g, unsigned b) {
+            return Float3{srgb_to_linear(r / 255.0f), srgb_to_linear(g / 255.0f),
+                          srgb_to_linear(b / 255.0f)};
+        };
+        const float length = std::sqrt(16.0f * 16 + 26 * 26 + 10 * 10);
+        lighting.sun.direction = {-16 / length, 26 / length, -10 / length};
+        lighting.sun.color = linear(255, 240, 207);
+        lighting.sun.intensity = 2.2f;
+        lighting.sky.color = linear(230, 237, 242);
+        lighting.sky.intensity = 1.8f;
+        lighting.locals.clear();
+        arena_ground = scaled3(linear(119, 117, 104), 1.8f);
+    }
     create_pipeline();
     vfx = std::make_unique<MapVfxSystem>(pack, id);
     if (!vfx->emitters.empty()) {
@@ -764,7 +874,9 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
                 const auto& views = baked_textures.at(batch.atlas);
                 baked = {views[0].Get(), views[1].Get()};
             }
+            const auto salt = static_cast<unsigned>(batch.atlas + 1);
             auto variant = material(source, atlas, baked, bool(layers[0].legacy));
+            variant.bias = depth_state(source.name, source.alpha_mode, salt);
             if (id != "rook") {
                 variant.two_sided = true;
             }
@@ -774,6 +886,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
                 auto visual = material(assets::visual_material(source, extras.at("aimvalVisual")),
                                        atlas, baked, bool(layers[0].legacy), true);
                 visual.two_sided = materials[entry->second].two_sided;
+                visual.bias = variant.bias;
                 visual_lookup.emplace(key, static_cast<unsigned>(materials.size()));
                 materials.push_back(std::move(visual));
             }
@@ -789,7 +902,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         const auto& state = materials[draw_materials[i]];
         const auto& box = batches[i].box;
         const float radius = XMVectorGetX(XMVector3Length(XMLoadFloat3(&box.Extents)));
-        if (state.blend || state.mask || state.bias || radius < pvs_min_radius) {
+        if (state.blend || state.mask || state.overlay || radius < pvs_min_radius) {
             batches[i].pvs_bits.clear();
         }
     }
@@ -804,6 +917,12 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
     data.base_color = src.base_color;
     data.emissive = extend(src.emissive, src.alpha_cutoff);
     data.surface = {src.roughness, src.metallic, src.normal_scale, src.occlusion_strength};
+    // Approved arena materials (training-arena-style.mjs): the crate color is set to
+    // (1.35, 1.15, 1) and the training floor casts no shadow.
+    if (arena && src.name.starts_with("AG_OrangeCrate")) {
+        data.base_color = {1.35f, 1.15f, 1.0f, src.base_color[3]};
+    }
+    draw.no_shadow = arena && src.name.starts_with("AG_TrainingFloor");
     if (atlas) {
         data.lightmap = {atlas->k, atlas->range, atlas->l0, atlas->packed ? 1.0f : 0.0f};
         draw.views[5] = baked[0];
@@ -825,6 +944,22 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
                          {std::cos(slot.rotation), std::sin(slot.rotation),
                           static_cast<float>(slot.uv_set), 0}};
         draw.samplers[i] = sampler(device.Get(), samplers, slot);
+        // training-arena-style.mjs sets map.anisotropy = 16 on AG_* materials; without it
+        // the crate and wall lines shimmer when the view moves.
+        if (arena && src.name.starts_with("AG_") && draw.views[i]) {
+            draw.views[i] = draw.valorant_views[i];
+            D3D11_SAMPLER_DESC desc{};
+            draw.samplers[i]->GetDesc(&desc);
+            auto& state = arena_samplers[{desc.AddressU, desc.AddressV}];
+            if (!state) {
+                desc.Filter = D3D11_FILTER_ANISOTROPIC;
+                desc.MaxAnisotropy = 16;
+                desc.MaxLOD = D3D11_FLOAT32_MAX;
+                require(device->CreateSamplerState(&desc, &state), "Create arena sampler");
+            }
+            draw.samplers[i] = state.Get();
+            draw.valorant_samplers[i] = state.Get();
+        }
     }
     if (draw.views[1] && texture_formats.at(src.normal_texture.texture) ==
                              assets::TextureFormat::bc5) {
@@ -871,14 +1006,8 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
     std::ranges::transform(name, name.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
-    for (const auto part : {"decal", "blueprint", "graffiti", "sticker", "mural", "puddle"}) {
-        if (name.find(part) != std::string::npos) {
-            draw.bias = 2;
-        }
-    }
-    if (src.name.ends_with("__VB") && !draw.bias) {
-        draw.bias = 1;
-    }
+    draw.bias = depth_state(src.name, src.alpha_mode);
+    draw.overlay = draw.bias >= 2 * depth_sub_count;
     draw.two_sided = src.double_sided || draw.mask || draw.blend != 0;
     for (const auto part : {"plant", "tree", "leaf", "leav", "folia", "cloth", "palette"}) {
         draw.two_sided |= name.find(part) != std::string::npos;
@@ -929,8 +1058,11 @@ void StaticMap::Impl::create_pipeline()
             desc.FrontCounterClockwise = true;
             desc.DepthClipEnable = true;
             desc.MultisampleEnable = true;
-            desc.DepthBias = i == 2 ? -16 : i == 1 ? -8 : 0;
-            desc.SlopeScaledDepthBias = i == 2 ? -4.0f : i == 1 ? -2.0f : 0;
+            // See map_depth_layer.hpp: the state index is layer * depth_sub_count + sub step.
+            const int layer = static_cast<int>(i / depth_sub_count);
+            const int step = static_cast<int>(i % depth_sub_count);
+            desc.DepthBias = -(layer * depth_bias_per_layer + step * depth_bias_per_sub);
+            desc.SlopeScaledDepthBias = -depth_slope_per_layer * static_cast<float>(layer);
             require(device->CreateRasterizerState(&desc, &raster[i][side]),
                     "CreateRasterizerState");
         }
@@ -1103,6 +1235,9 @@ void StaticMap::Impl::render_shadow(ID3D11DeviceContext* context, const XMFLOAT4
         }
         const auto material = material_index(i);
         const auto& state = materials[material];
+        if (state.no_shadow) {
+            continue;
+        }
         if (state.mask && material != previous_mask) {
             previous_mask = material;
             ID3D11Buffer* value = state.constants.Get();
@@ -1281,16 +1416,14 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
 {
     auto& m = *impl_;
     MapDrawStats stats;
-    if (profiler) {
-        profiler->begin_frame(context);
-    }
+    const bool owns_profile = profiler && profiler->begin_frame(context);
     if (m.visual_enabled != video.map_vfx) {
         m.visual_enabled = video.map_vfx;
         m.shadow_ready = false;
-        m.far_cascade.reset();
+        m.reset_cascades();
     }
     if (m.anisotropy != video.anisotropy) {
-        m.far_cascade.reset();
+        m.reset_cascades();
         for (auto& [key, state] : m.samplers) {
             auto* previous = state.Get();
             set_texture_filter(m.device.Get(), state, video.anisotropy);
@@ -1349,9 +1482,23 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     XMStoreFloat4x4(&constants.view_projection, view * projection);
     constants.eye = extend(camera.eye);
     constants.sun_direction = extend(m.lighting.sun.direction);
-    constants.sun_color = scaled(m.lighting.sun.color, m.lighting.sun.intensity * environment.key);
-    constants.sky_light = scaled(m.lighting.sky.color, m.lighting.sky.intensity *
-                                 environment.ambient);
+    const float key = m.arena ? 1.0f : environment.key;
+    const float ambient = m.arena ? 1.0f : environment.ambient;
+    constants.sun_color = scaled(m.lighting.sun.color, m.lighting.sun.intensity * key);
+    constants.sky_light = scaled(m.lighting.sky.color, m.lighting.sky.intensity * ambient);
+    // Approved arenas render with ACES at exposure .82; other maps keep 1.
+    constants.sky_ground = extend(m.arena_ground, m.arena ? .82f : 1.0f);
+    constants.sky_sh = m.arena_sh;
+    if (const auto* occlusion = m.arena_occlusion) {
+        const auto count = std::min(occlusion->footprints.size(), constants.arena_boxes.size());
+        for (size_t i = 0; i < count; ++i) {
+            const auto& footprint = occlusion->footprints[i];
+            constants.arena_boxes[i] = footprint.shape;
+            constants.arena_axes[i] = {footprint.axis[0], footprint.axis[1], 0, 0};
+        }
+        constants.arena_bounds = occlusion->bounds;
+        constants.arena_info = {static_cast<float>(count), 1, 0, 0};
+    }
     constants.fog = clear;
     constants.fog[3] = environment.fog ? 1.0f : 0.0f;
     constants.fog_params = {environment.fog_near, environment.fog_far, 0, 0};
@@ -1399,7 +1546,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         const auto light = shadow_light_view(sun);
         if (m.cascade_sun != m.lighting.sun.direction) {
             m.cascade_sun = m.lighting.sun.direction;
-            m.far_cascade.reset();
+            m.reset_cascades();
             m.cascade_batch_bounds.resize(m.batches.size());
             for (std::size_t i = 0; i < m.batches.size(); ++i) {
                 m.batches[i].box.Transform(m.cascade_batch_bounds[i], light);
@@ -1417,9 +1564,14 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             const bool reuse = cache && m.far_cascade &&
                 XMVectorGetX(XMVector3LengthSq(eye - cached_eye)) <= max_eye_shift * max_eye_shift &&
                 m.far_cascade->casters.Contains(cascade.casters) == CONTAINS;
+            // Static casters and an identical fit give identical depth, so skip the redraw.
+            // The fit snaps to texels and changes whenever the camera moves or turns.
+            const auto& drawn = m.drawn_cascades[i];
+            const bool unchanged = !cache && !(m.visual_enabled && m.animated_cutouts) &&
+                drawn && std::memcmp(&drawn->matrix, &cascade.matrix, sizeof cascade.matrix) == 0;
             if (reuse) {
                 cascade = *m.far_cascade;
-            } else {
+            } else if (!unchanged) {
                 if (cache) {
                     // Extra coverage keeps the cached depth and its matrix valid after small turns.
                     cascade = fit_shadow_cascade(i, view, projection, light, m.map_bounds, 4);
@@ -1433,6 +1585,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                     profiler->begin_pass(context, static_cast<MapPass>(
                         static_cast<unsigned>(MapPass::cascade0) + i));
                 }
+                m.drawn_cascades[i] = cascade;
                 m.render_shadow(context, cascade.matrix, m.cascade_dsv[i].Get(), cascade_size,
                                 seconds, &cascade.casters);
                 if (profiler) profiler->end_pass(context);
@@ -1579,6 +1732,17 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
     }
     bind_geometry();
+    // Depth prepass for solid batches, so the lit shader runs about once per pixel. It uses the
+    // same vertex shader and raster states, so depth matches the lit pass, and LESS_EQUAL still
+    // lets the last coplanar draw win. Cutouts stay out because only the lit pass alpha tests.
+    context->OMSetRenderTargets(0, nullptr, m.target.dsv.Get());
+    for (const auto index : m.visible_opaque) {
+        if (!m.materials[m.material_index(index)].mask) {
+            draw_batch(index, true);
+        }
+    }
+    previous = UINT_MAX;
+    context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
     for (const auto index : m.visible_opaque) {
         draw_batch(index, false);
     }
@@ -1617,7 +1781,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     } else {
         context->OMSetRenderTargets(1, &output, nullptr);
     }
-    if (profiler) {
+    if (owns_profile) {
         profiler->end_frame(context);
     }
     return stats;
@@ -1640,8 +1804,10 @@ ViewmodelLighting StaticMap::viewmodel_lighting(const MapCamera& camera,
         return Float3{stored.x, stored.y, stored.z};
     };
     result.sun_direction = to_view_vec(m.lighting.sun.direction, false);
-    result.sun_color = scaled3(m.lighting.sun.color, m.lighting.sun.intensity * environment.key);
-    result.sky_color = scaled3(m.lighting.sky.color, m.lighting.sky.intensity * environment.ambient);
+    const float key = m.arena ? 1.0f : environment.key;
+    const float ambient = m.arena ? 1.0f : environment.ambient;
+    result.sun_color = scaled3(m.lighting.sun.color, m.lighting.sun.intensity * key);
+    result.sky_color = scaled3(m.lighting.sky.color, m.lighting.sky.intensity * ambient);
     result.sky_up = to_view_vec({0.0f, 1.0f, 0.0f}, false);
     XMFLOAT4X4 inv_view{};
     XMStoreFloat4x4(&inv_view, XMMatrixInverse(nullptr, view));
@@ -1678,6 +1844,9 @@ const char* map_pass_name(MapPass pass)
     case MapPass::ssao_depth: return "ssao_depth";
     case MapPass::ssao_ao: return "ssao_ao";
     case MapPass::map_draw: return "map_draw";
+    case MapPass::viewmodel: return "viewmodel";
+    case MapPass::finish: return "finish";
+    case MapPass::ui: return "ui";
     }
     return "unknown";
 }
@@ -1798,16 +1967,16 @@ MapGpuProfiler::MapGpuProfiler(ID3D11Device* device, unsigned history)
 
 MapGpuProfiler::~MapGpuProfiler() = default;
 
-void MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
+bool MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
 {
     auto& m = *impl_;
     if (m.recording >= 0) {
-        return;
+        return false;
     }
     auto& slot = m.slots[m.next_slot];
     if (slot.pending && !m.collect_slot(context, slot, false)) {
         ++m.skipped_frames;
-        return;
+        return false;
     }
     m.recording = static_cast<int>(m.next_slot);
     slot.marks.fill(0);
@@ -1817,6 +1986,7 @@ void MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
     context->Begin(slot.disjoint.Get());
     context->End(slot.stamps[0].Get());
     m.next_slot = (m.next_slot + 1) % m.slots.size();
+    return true;
 }
 
 void MapGpuProfiler::end_frame(ID3D11DeviceContext* context)

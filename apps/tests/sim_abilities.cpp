@@ -931,3 +931,310 @@ TEST_CASE("DrillRound Raze Showstopper rocket kills bot with splash damage")
     CHECK_FALSE(round.ability_state().rzRocket.has_value());
     CHECK(round.result().kills == 1);
 }
+
+TEST_CASE("DrillRound Auto trades spawns bots on idle and after kill")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.extras["seed"] = 42;
+    file.doc.rules.extras["p"] = "normal";
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    SceneActor bot;
+    bot.id = "bot";
+    bot.body.shape = BodyShape::sphere;
+    bot.body.headSize = 1.0;
+    bot.health = 40;
+    file.doc.actors.push_back(bot);
+
+    file.doc.extras["dispatchers"] = nlohmann::json::array({
+        {
+            {"id", "d1"},
+            {"auto", true},
+            {"autoPts", {{{"x", 0.0}, {"y", 1.5}, {"z", -10.0}}}},
+            {"interval", {0.0, 0.0}},
+            {"spawnDelay", {0.0, 0.0}},
+            {"maxAlive", 1},
+            {"routes", {{{"templateId", "bot"}, {"at", {{"x", 0.0}, {"y", 1.5}, {"z", -10.0}}}}}}
+        },
+        {
+            {"id", "d2"},
+            {"auto", true},
+            {"autoPts", {{{"x", 4.0}, {"y", 1.5}, {"z", -10.0}}}},
+            {"interval", {0.0, 0.0}},
+            {"spawnDelay", {0.0, 0.0}},
+            {"maxAlive", 1},
+            {"routes", {{{"templateId", "bot"}, {"at", {{"x", 4.0}, {"y", 1.5}, {"z", -10.0}}}}}}
+        }
+    });
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles);
+
+    // At t=0, auto-trades should NOT spawn immediately (waits 0.6..1.2s).
+    round.step(DrillInput{});
+    CHECK(round.bots().empty());
+
+    // Step up to 2.5 seconds -> initial group spawns.
+    for (int i = 0; i < 320 && round.bots().empty(); ++i) {
+        round.step(DrillInput{});
+    }
+    REQUIRE(!round.bots().empty());
+    const auto firstId = round.bots()[0].id;
+
+    // Kill the first spawned bot.
+    const Vec3 d = round.bots()[0].position - round.pose().eye;
+    DrillInput fire;
+    fire.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+    for (int i = 0; i < 64 && round.result().kills == 0; ++i) {
+        fire.fire = (i % 2) == 0;
+        round.step(fire);
+    }
+    REQUIRE(round.result().kills == 1);
+
+    // Step up to 4 seconds -> auto-trades spawns a trade bot.
+    bool spawnedNew = false;
+    for (int i = 0; i < 512; ++i) {
+        round.step(DrillInput{});
+        for (const auto& b : round.bots()) {
+            if (b.id != firstId) spawnedNew = true;
+        }
+        if (spawnedNew) break;
+    }
+    CHECK(spawnedNew);
+}
+
+TEST_CASE("DrillRound Hold dot pauses timer and spawns until held, then turns green")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.extras["holdDot"] = {
+        {"x", 0.0}, {"y", 1.5}, {"z", -10.0},
+        {"deg", 2.0}, {"ready", 0.2}, {"wait", {0.0, 0.0}},
+        {"green", "short"}
+    };
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    SceneActor bot;
+    bot.id = "bot";
+    bot.body.shape = BodyShape::sphere;
+    bot.body.headSize = 1.0;
+    bot.health = 40;
+    file.doc.actors.push_back(bot);
+
+    SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "bot";
+    spawner.kind = SpawnerKind::fixed;
+    spawner.maxAlive = 1;
+    spawner.position = {0, 1.5, -10};
+    file.doc.spawners.push_back(spawner);
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles);
+
+    // Look away (yaw = 1.0) for 64 ticks -> timer stays at 0, dot is red, no bot spawns.
+    DrillInput away;
+    away.movement.view = {1.0, 0.0};
+    for (int i = 0; i < 64; ++i) {
+        round.step(away);
+    }
+    REQUIRE(round.hold_dot().has_value());
+    CHECK(round.hold_dot()->wait);
+    CHECK_FALSE(round.hold_dot()->go);
+    CHECK(round.result().time == doctest::Approx(0.0));
+    CHECK(round.bots().empty());
+
+    // Look at the dot for 30 ticks (~0.23s > ready 0.2s) -> dot turns green, bot spawns, timer advances.
+    const Vec3 d = Vec3{0.0, 1.5, -10.0} - round.pose().eye;
+    DrillInput aim;
+    aim.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+    for (int i = 0; i < 35; ++i) {
+        round.step(aim);
+    }
+    CHECK_FALSE(round.hold_dot()->wait);
+    CHECK(round.hold_dot()->go);
+    CHECK(round.result().time > 0.0);
+    CHECK_FALSE(round.bots().empty());
+
+    // After 100 ticks (> 96 ticks), green "short" hides the dot.
+    for (int i = 0; i < 100; ++i) {
+        round.step(aim);
+    }
+    CHECK_FALSE(round.hold_dot()->visible);
+}
+
+TEST_CASE("DrillRound Copycat Reyna Dismiss, Iso shield, and Raze rocket")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    // Replay bot at (0, 0, -10):
+    // t=0..0.5s: code 8 (Reyna Dismiss -> intangible)
+    // t=0.5..1.0s: code 10 (Iso Double Tap -> 1-hit shield)
+    // t=0.6s: rz kind=5 (Raze rocket fired)
+    ReplayBehavior replay;
+    replay.hz = 2.0;
+    replay.playback = "once";
+    replay.frames = {
+        0.0, 0.0, -10.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, -10.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, -10.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, -10.0, 0.0, 0.0, 0.0
+    };
+    replay.extras["moves"] = {
+        8.0, 0.0, 0.0, 0.0,
+        10.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0
+    };
+    replay.extras["rz"] = {
+        0.6, 5.0, 0.0, 1.3, -10.0, 0.0, 0.0, 1.0
+    };
+
+    SceneActor bot;
+    bot.id = "cc";
+    bot.body.shape = BodyShape::humanoid;
+    bot.health = 100;
+    Behavior beh;
+    beh.kind = BehaviorKind::replay;
+    beh.data = replay;
+    bot.behaviors.push_back(beh);
+    file.doc.actors.push_back(bot);
+
+    SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "cc";
+    spawner.kind = SpawnerKind::fixed;
+    spawner.maxAlive = 1;
+    spawner.position = {0, 0, -10};
+    file.doc.spawners.push_back(spawner);
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles);
+
+    for (int i = 0; i < 3 && round.bots().empty(); ++i) {
+        round.step(DrillInput{});
+    }
+    REQUIRE(round.bots().size() == 1);
+    CHECK(round.bots()[0].ccDismiss);
+    CHECK_FALSE(round.bots()[0].isoShield);
+
+    // Shooting while bot is in Dismiss (t < 0.5s) should miss/pass through.
+    const Vec3 d = round.bots()[0].position + Vec3{0, 1.4, 0} - round.pose().eye;
+    DrillInput fire;
+    fire.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+    fire.fire = true;
+    round.step(fire);
+    CHECK(round.result().hits == 0);
+    CHECK(round.bots()[0].health == doctest::Approx(100.0));
+
+    // Step past t=0.5s (64 ticks) -> Dismiss ends, Iso shield turns on.
+    for (int i = 0; i < 66; ++i) {
+        round.step(DrillInput{});
+    }
+    CHECK_FALSE(round.bots()[0].ccDismiss);
+    CHECK(round.bots()[0].isoShield);
+
+    // First shot breaks Iso shield with 0 damage.
+    round.step(fire);
+    CHECK_FALSE(round.bots()[0].isoShield);
+    CHECK(round.bots()[0].health == doctest::Approx(100.0));
+
+    // Step until Raze rocket hits the player (damageTaken > 0).
+    for (int i = 0; i < 128 && round.result().damageTaken == 0.0; ++i) {
+        round.step(DrillInput{});
+    }
+    CHECK(round.result().damageTaken > 0.0);
+}
+
+TEST_CASE("DrillRound Special drills: playerAgent, safeSpawn, isoDuel shield/timeout, trackEnemyOutline")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.extras["playerAgent"] = "reyna";
+    file.doc.rules.extras["trackEnemyOutline"] = true;
+    file.doc.rules.extras["isoDuel"] = {{"dropAt", 4.3}, {"timeout", 1.0}, {"botShield", true}};
+
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    SceneActor bot;
+    bot.id = "bot";
+    bot.body.shape = BodyShape::humanoid;
+    bot.health = 100;
+    file.doc.actors.push_back(bot);
+
+    file.doc.extras["dispatchers"] = nlohmann::json::array({
+        {
+            {"id", "d1"},
+            {"interval", {0.0, 0.0}},
+            {"spawnDelay", {0.0, 0.0}},
+            {"maxAlive", 1},
+            {"safeSpawn", {
+                {"min", 12.0},
+                {"sight", false},
+                {"spots", {
+                    {{"x", 0.0}, {"y", 0.0}, {"z", -15.0}},
+                    {{"x", 5.0}, {"y", 0.0}, {"z", -15.0}}
+                }}
+            }},
+            {"routes", {{{"templateId", "bot"}, {"at", {{"x", 0.0}, {"y", 0.0}, {"z", -5.0}}}}}}
+        }
+    });
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles);
+
+    CHECK(round.ability_state().agent == AgentId::reyna);
+    CHECK(round.track_enemy_outline());
+
+    for (int i = 0; i < 3 && round.bots().empty(); ++i) {
+        round.step(DrillInput{});
+    }
+    REQUIRE(round.bots().size() == 1);
+    CHECK(round.bots()[0].position.z == doctest::Approx(-15.0)); // Moved by safeSpawn!
+    CHECK(round.bots()[0].isoShield); // isoDuel botShield!
+
+    // Step 1.1s (> timeout 1.0s) -> duel bot expires.
+    for (int i = 0; i < 145 && round.bots()[0].alive; ++i) {
+        round.step(DrillInput{});
+    }
+    CHECK_FALSE(round.bots()[0].alive);
+}

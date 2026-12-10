@@ -723,6 +723,8 @@ AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
     view.gliding = state.gliding;
     view.bladestormActive = state.bladestormActive;
     view.blades = state.blades;
+    view.bladeThrowIndex = state.bladeThrowIndex > 0 ? state.bladeThrowIndex : 1;
+    view.bladeBurst = state.bladeBurst;
     view.highGear = state.highGear;
     view.sprinting = state.highGear
         && tick - state.highGearAt >= ticks_for(rules.neon.equipSeconds);

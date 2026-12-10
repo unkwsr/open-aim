@@ -375,6 +375,42 @@ std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
     return meshes;
 }
 
+// port: app/site/next/js/CnrSARj_.js (beautified 5272-5350, 5848-5881) @f74986c
+std::optional<glm::vec3> weapon_muzzle(std::span<const Mesh> parts)
+{
+    glm::vec3 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
+    for (const auto& part : parts) {
+        for (const auto& vertex : part.vertices) {
+            low = glm::min(low, vertex.position);
+            high = glm::max(high, vertex.position);
+        }
+    }
+    const auto size = high - low;
+    if (!(size.x >= 0) || std::max({size.x, size.y, size.z}) <= 0) {
+        return std::nullopt;
+    }
+    const int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+    const bool far_high = std::abs(high[axis]) >= std::abs(low[axis]);
+    const float tip = far_high ? high[axis] : low[axis];
+    const float slab = size[axis] * .04f;
+    glm::vec3 sum{};
+    unsigned count = 0;
+    for (const auto& part : parts) {
+        for (const auto& vertex : part.vertices) {
+            if (std::abs(vertex.position[axis] - tip) <= slab) {
+                sum += vertex.position;
+                ++count;
+            }
+        }
+    }
+    if (!count) {
+        return std::nullopt;
+    }
+    auto muzzle = sum / float(count);
+    muzzle[axis] = tip;
+    return muzzle;
+}
+
 // port: app/site/next/js/CnrSARj_.js (beautified 4539-4579) @f74986c
 Pose Rig::sample(const Clip& clip, double seconds) const
 {

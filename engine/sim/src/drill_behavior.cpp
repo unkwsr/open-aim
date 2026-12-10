@@ -825,6 +825,11 @@ void restart_replay(Bot& bot, const ReplayBehavior& replay)
         restart_hunter(bot, replay);
         return;
     }
+    if (replay.live == 3) { // iso-duel-bot-native-v1: aimMirrorInit + isoDuelInit
+        restart_mirror(bot, replay);
+        restart_iso_duel(bot);
+        return;
+    }
     const double length = replay_length(replay);
     const double start = replay.randomStart && length > 0 ? bot.rng.range({0, length}) : 0;
     bot.replayClock = start - std::max(0.0, replay.delay.value_or(0));
@@ -1075,6 +1080,10 @@ void update_bot(Bot& bot, const Frame& frame)
             }
             if (replay->live == 2) {
                 update_hunter(bot, *replay, frame);
+                continue;
+            }
+            if (replay->live == 3) {
+                update_iso_duel(bot, *replay, frame);
                 continue;
             }
             place_replay(bot, *replay);

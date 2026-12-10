@@ -23,9 +23,13 @@ struct CrosshairInput {
     float stretch{1};
     bool ads{};
     bool warden_scope{};
+    bool tour_scope{};
     bool shotgun{};
     bool spectating{};
     bool hit{};
+    // ads-crosshair-follow-v1: screen-fraction shift (OkAdunfX.js translate3d(x*100%, y*100%)).
+    float offset_x{};
+    float offset_y{};
 };
 
 struct CrosshairRect {

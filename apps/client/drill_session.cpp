@@ -10,12 +10,29 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
+#include <format>
 #include <numbers>
 #include <stdexcept>
 #include <glm/geometric.hpp>
 
 namespace aimval {
 namespace {
+
+// contrail-v1: OkAdunfX.js Ir/Zc, contrailBolt (Operator), contrailLever (Marshal),
+// contrailDs (Outlaw). Seconds match contrail_lifetime in contrail_vfx.cpp.
+std::uint8_t contrail_class(std::string_view weapon)
+{
+    if (weapon == "operator") return 1;
+    if (weapon == "marshal") return 2;
+    if (weapon == "outlaw") return 3;
+    return 0;
+}
+
+double contrail_life(std::uint8_t kind)
+{
+    return kind == 1 ? 1.5 : kind ? 1.0 : 0.0;
+}
 
 namespace fs = std::filesystem;
 using namespace av::sim;
@@ -272,15 +289,19 @@ void DrillShotEffects::set_bullet_holes(
 void DrillShotEffects::expire(double seconds)
 {
     std::erase_if(decals_, [seconds](const DrillDecal& decal) {
-        if (decal.predicted) return seconds - decal.seconds >= impact_flash_lifetime;
-        return decal.lifetime > 0.0 && seconds - decal.seconds >= decal.lifetime;
+        return seconds - decal.seconds >= decal.duration;
     });
     std::erase_if(tracers_, [seconds](const DrillTracer& tracer) {
-        return seconds - tracer.seconds >= (tracer.look ? tracer.look->lifetime : tracer_lifetime);
+        const double life = tracer.contrail ? contrail_life(tracer.contrail)
+            : tracer.tourdeforce ? 1.2
+            : tracer.bladestorm ? 0.4
+            : (tracer.look ? tracer.look->lifetime : tracer_lifetime);
+        return seconds - tracer.seconds >= life;
     });
     std::erase_if(bursts_, [this, seconds](const DrillHitBurst& burst) {
         return seconds - burst.seconds >= burst_life_;
     });
+    sync_bursts();
     std::erase_if(blood_impacts_, [seconds](const DrillBloodImpact& impact) {
         return seconds - impact.seconds >= 1.0;
     });
@@ -290,8 +311,11 @@ void DrillShotEffects::clear()
 {
     tracers_.clear();
     tracer_counts_.clear();
+    original_skips_.clear();
+    spray_shot_ = 0;
     decals_.clear();
     bursts_.clear();
+    sync_bursts();
     blood_impacts_.clear();
     damage_.reset();
     clear_epoch_ = next_effects_epoch.fetch_add(1);
@@ -309,7 +333,12 @@ void DrillShotEffects::set_tracer_settings(const TracerSettings& settings)
 void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
                                        const av::sim::AbilityState& as,
                                        const av::sim::CloudburstRules& cb,
-                                       std::int64_t tick, double seconds)
+                                       std::int64_t tick, double seconds,
+                                       std::optional<av::sim::DrillHoldDot> hold_dot,
+                                       std::span<const av::sim::DrillBot> bots,
+                                       std::span<const av::sim::Vec3> cc_rockets,
+                                       std::span<const std::pair<av::sim::Vec3, std::int64_t>> cc_booms,
+                                       std::span<const av::sim::Vec3> intercept_satchels)
 {
     ability_bursts_.clear();
     if (av.agent == av::sim::AgentId::jett) {
@@ -325,14 +354,6 @@ void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
                                        DrillHitBurst::Kind::cloud_zone,
                                        static_cast<float>(cb.radius * scale)});
         }
-    }
-    for (const auto& orb : av.reynaOrbs) {
-        ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
-                                   DrillHitBurst::Kind::reyna_orb, 1.f});
-    }
-    if (av.reynaDevouring) {
-        ability_bursts_.push_back({av.reynaHealPos, 0, seconds, false,
-                                   DrillHitBurst::Kind::reyna_beam, 1.f});
     }
     for (const auto& orb : av.isoOrbs) {
         ability_bursts_.push_back({orb.position, static_cast<unsigned>(orb.id), seconds, false,
@@ -356,9 +377,73 @@ void DrillShotEffects::set_ability_vfx(const av::sim::AbilityView& av,
                                    static_cast<double>(av.razeRocketBoomTick) * av::sim::tick_seconds,
                                    false, DrillHitBurst::Kind::raze_boom, 2.5f});
     }
+    if (hold_dot && hold_dot->visible) {
+        ability_bursts_.push_back({hold_dot->position, 0, seconds, hold_dot->go,
+                                   DrillHitBurst::Kind::hold_dot, static_cast<float>(hold_dot->deg)});
+    }
+    for (const auto& bot : bots) {
+        if (!bot.alive || !bot.visible) continue;
+        if (bot.isoShield) {
+            ability_bursts_.push_back({bot.position + bot.offset + av::sim::Vec3{0.0, 1.0, 0.0},
+                                       bot.id, seconds, false, DrillHitBurst::Kind::iso_shield, 1.0f});
+        }
+        if (bot.ccDismiss) {
+            ability_bursts_.push_back({bot.position + bot.offset + av::sim::Vec3{0.0, 1.0, 0.0},
+                                       bot.id, seconds, false, DrillHitBurst::Kind::reyna_orb, 1.0f});
+        }
+    }
+    for (const auto& pos : cc_rockets) {
+        ability_bursts_.push_back({pos, 0, seconds, false, DrillHitBurst::Kind::raze_rocket, 1.0f});
+    }
+    for (const auto& [pos, boom_tick] : cc_booms) {
+        ability_bursts_.push_back({pos, 0, static_cast<double>(boom_tick) * av::sim::tick_seconds,
+                                   false, DrillHitBurst::Kind::raze_boom, 2.5f});
+    }
+    for (const auto& pos : intercept_satchels) {
+        ability_bursts_.push_back({pos, 0, seconds, false, DrillHitBurst::Kind::raze_satchel, 1.0f});
+    }
+    sync_bursts();
+}
+
+void DrillShotEffects::sync_bursts()
+{
     combined_bursts_ = bursts_;
     combined_bursts_.insert(combined_bursts_.end(), ability_bursts_.begin(), ability_bursts_.end());
 }
+
+namespace {
+// tracer1p-v1: app/site/next/js/OkAdunfX.js qc/v1/Ir (the Original first-person tracer).
+struct BeamClass {
+    float forward;
+    bool cycle; // intensityCycle [1, .1, .02, .02], else [1]
+    int skip;   // roundsBetweenTracers (hip fire)
+};
+
+std::optional<BeamClass> beam_class(std::string_view weapon)
+{
+    if (weapon == "classic") return BeamClass{.1f, false, 0};
+    if (weapon == "phantom" || weapon == "spectre") return BeamClass{.2f, true, 0};
+    if (weapon == "ghost") return BeamClass{1.f, true, 0};
+    if (weapon == "bucky") return BeamClass{.1f, true, 2};
+    if (weapon == "judge") return BeamClass{.1f, true, 1};
+    for (const auto* name : {"ares", "bulldog", "frenzy", "warden", "bandit", "guardian", "odin",
+                             "headhunter", "sheriff", "shorty", "stinger", "vandal"}) {
+        if (weapon == name) return BeamClass{.1f, true, 0};
+    }
+    return std::nullopt; // Operator, Marshal, Outlaw use contrails.
+}
+
+
+// OkAdunfX.js E1: startAlpha [.8, 1] picked by a hash of the shot seed.
+float beam_start_alpha(std::uint32_t seed)
+{
+    std::uint32_t n = seed * 2654435761u ^ 2135587861u;
+    n = (n ^ (n >> 15)) * 2246822507u;
+    n = (n ^ (n >> 13)) * 3266489909u;
+    n ^= n >> 16;
+    return .8f + .2f * static_cast<float>(n / 4294967296.0);
+}
+} // namespace
 
 bool DrillShotEffects::tracer_selected(bool enemy, std::string key,
                                       std::optional<std::uint32_t> seed)
@@ -381,9 +466,28 @@ void DrillShotEffects::add_tracer(DrillTracer tracer)
     tracers_.push_back(std::move(tracer));
 }
 
+float DrillDecal::opacity(double now) const
+{
+    return static_cast<float>(std::clamp((duration - (now - seconds)) / .25, 0., 1.));
+}
+
+void DrillShotEffects::add_decal(const WallImpact& impact, const Vec3& origin, double seconds,
+                                 std::optional<std::uint32_t> prediction)
+{
+    if (bullet_holes_ == "off") {
+        return;
+    }
+    const double distance = glm::length(impact.point - origin);
+    const double size = .22 * std::lerp(1., 2.5, std::clamp((distance - 7.) / 30., 0., 1.))
+        * static_cast<double>(bullet_hole_scale_);
+    const double duration = bullet_hole_seconds_ > 0.0 ? bullet_hole_seconds_ : DrillDecal::lifetime;
+    decals_.push_back({impact, seconds, size, prediction, bullet_hole_tint_, duration});
+}
+
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
                            bool predicted, std::span<const DrillBot> bots,
-                           std::string_view weapon, std::string_view skin)
+                           std::string_view weapon, std::string_view skin, std::uint32_t shot_id,
+                           bool blade_burst, int blade_throw_index)
 {
     const Vec3 right{std::cos(aim.yaw), 0, -std::sin(aim.yaw)};
     const auto view = av::map_forward(float(aim.yaw), float(aim.pitch));
@@ -400,30 +504,76 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
                 human = bot->body->shape == BodyShape::humanoid;
             }
         }
-        confirm_hit(hit.point, *hit.zone, direction, human, seconds);
+        confirm_hit(hit.point, *hit.zone, direction, human, seconds, *hit.actor);
     };
-    const bool draw_tracer = !pellets.empty() && tracer_selected(false, std::string(weapon));
+    const bool is_bladestorm = weapon == "bladestorm";
+    const bool is_tour = weapon == "tourdeforce";
+    const bool draw_tracer = !pellets.empty() &&
+        (is_bladestorm || is_tour || tracer_selected(false, std::string(weapon)));
     std::optional<TracerLook> look;
-    if (draw_tracer && tracer_settings_.custom) {
-        look = weapon == "tourdeforce" ? TracerLook{true, "#ffd52a", 2.5, .045, 30, .18}
-                                        : tracer_settings_.player_look(skin);
+    if (draw_tracer && tracer_settings_.custom && !is_bladestorm && !is_tour) {
+        look = tracer_settings_.player_look(skin);
     }
+    // tracer1p-v1: Original tracers draw VALORANT's first-person beam. The web picks the
+    // brightness from floor(recoil stability) % 4; native has no stability value, so the shot
+    // index in the current spray stands in for it (a pause over .35 s starts a new spray).
+    std::optional<BeamClass> beam;
+    float beam_intensity = 1;
+    bool skip_tracer = false;
+    if (!is_bladestorm && !is_tour && !pellets.empty()) {
+        spray_shot_ = seconds - last_shot_seconds_ < .35 ? spray_shot_ + 1 : 0;
+        last_shot_seconds_ = seconds;
+    }
+    if (draw_tracer && !look && !is_bladestorm && !is_tour) {
+        beam = beam_class(weapon);
+        if (beam && beam->skip > 0) {
+            auto& left = original_skips_[std::string(weapon)];
+            if (left > 0) {
+                --left;
+                skip_tracer = true;
+            } else {
+                left = beam->skip;
+            }
+        }
+        if (beam && beam->cycle) {
+            constexpr std::array cycle{1.f, .1f, .02f, .02f};
+            beam_intensity = cycle[static_cast<std::size_t>(spray_shot_) % cycle.size()];
+        }
+    }
+    const auto tick = static_cast<std::uint32_t>(std::llround(seconds / av::sim::tick_seconds));
+    int pellet_idx = 0;
     for (const auto& pellet : pellets) {
         const auto offset = forward * .42 + right * .17 - up * .18;
+        const auto contrail = draw_tracer && !look && !is_bladestorm && !is_tour
+            ? contrail_class(weapon) : std::uint8_t{0};
+        // B1.add: a contrail that misses runs 200 m.
         const auto end = pellet.first ? pellet.first->point
-            : pellet.origin + pellet.direction * (look ? 200.0 : std::min(pellet.range, 100.0));
+            : pellet.origin + pellet.direction *
+                  (look || contrail ? 200.0 : std::min(pellet.range, 100.0));
         // Keep the start on the player's side of surfaces hit at point-blank range.
         const auto scale = std::min(1.0, glm::length(end - pellet.origin) / .6);
-        if (draw_tracer)
-            add_tracer({next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look});
-        if (bullet_holes_ != "off") {
-            for (const auto& impact : pellet.holes) {
-                if (decals_.size() == max_decals) {
-                    decals_.erase(decals_.begin());
-                }
-                decals_.push_back({impact, seconds, predicted, bullet_hole_tint_,
-                                   bullet_hole_scale_, bullet_hole_seconds_});
+        if (draw_tracer && !skip_tracer) {
+            DrillTracer tr{next_tracer_id_++, pellet.origin + offset * scale, end, seconds, look};
+            if (is_bladestorm) {
+                tr.bladestorm = true;
+                tr.blade_burst = blade_burst;
+                tr.knife_index = blade_burst ? std::clamp(pellet_idx, 0, 4)
+                                             : std::clamp(5 - blade_throw_index, 0, 4);
+            } else if (is_tour) {
+                tr.tourdeforce = true;
+            } else if (contrail) {
+                tr.contrail = contrail;
+                tr.contrail_hit = pellet.first.has_value();
+            } else if (beam) {
+                tr.beam_alpha = beam_start_alpha(tick * 64 + pellet_idx) * beam_intensity;
+                tr.beam_forward = beam->forward;
             }
+            add_tracer(std::move(tr));
+        }
+        ++pellet_idx;
+        for (const auto& impact : pellet.holes) {
+            add_decal(impact, pellets.front().origin, seconds, predicted ? std::optional{shot_id}
+                                                                         : std::nullopt);
         }
         if (!predicted && pellet.first) {
             spawn_hit(*pellet.first, pellet.direction);
@@ -449,13 +599,18 @@ void DrillShotEffects::add_authoritative(const av::net::ShotEvent& shot, double 
         const auto look = tracer_settings_.custom
             ? std::optional{enemy ? tracer_settings_.enemy : tracer_settings_.player} : std::nullopt;
         const auto end = shot.contact ? impact : origin + direction * (look ? 200.0 : 100.0);
-        add_tracer({0, origin, end, seconds, look});
+        add_tracer({next_tracer_id_++, origin, end, seconds, look, enemy ? remote_agent_id : 0});
     }
-    if (bullet_holes_ != "off" && shot.contact && glm::dot(normal, normal) > 1e-6) {
-        if (decals_.size() == max_decals) decals_.erase(decals_.begin());
-        // The predicted spark already covered the immediate flash when this is our shot.
-        decals_.push_back({{impact, normal}, seconds - (own_prediction ? impact_flash_lifetime : 0),
-                           false, bullet_hole_tint_, bullet_hole_scale_, bullet_hole_seconds_});
+    double born = seconds;
+    if (own_prediction) {
+        std::erase_if(decals_, [&](const DrillDecal& decal) {
+            if (decal.prediction != shot.shot) return false;
+            born = std::min(born, decal.seconds);
+            return true;
+        });
+    }
+    if (shot.contact && glm::dot(normal, normal) > 1e-6) {
+        add_decal({impact, normal}, origin, born);
     }
 }
 
@@ -465,14 +620,7 @@ void DrillShotEffects::add_remote(const PelletResult& shot, double seconds, std:
         const auto look = tracer_settings_.custom ? std::optional{tracer_settings_.enemy} : std::nullopt;
         const auto end = shot.first ? shot.first->point :
             shot.origin + shot.direction * (look ? 200.0 : std::min(shot.range, 100.0));
-        add_tracer({0, shot.origin, end, seconds, look});
-    }
-    if (bullet_holes_ != "off") {
-        for (const auto& contact : shot.holes) {
-            if (decals_.size() == max_decals) decals_.erase(decals_.begin());
-            decals_.push_back({contact, seconds, false, bullet_hole_tint_,
-                               bullet_hole_scale_, bullet_hole_seconds_});
-        }
+        add_tracer({next_tracer_id_++, shot.origin, end, seconds, look, shooter});
     }
 }
 
@@ -494,7 +642,7 @@ void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
 }
 
 void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3> direction,
-                                   bool human, double seconds)
+                                   bool human, double seconds, std::uint32_t actor)
 {
     if (!hit_bursts_) return;
     const ImpactRoute route = route_impact_effect(headshot_effect_, zone, human);
@@ -503,7 +651,7 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
         if (blood_impacts_.size() >= 128) {
             blood_impacts_.erase(blood_impacts_.begin());
         }
-        blood_impacts_.push_back({next_blood_impact_id_++, point, direction, zone, seconds});
+        blood_impacts_.push_back({next_blood_impact_id_++, point, direction, zone, seconds, actor});
         return;
     }
     const bool headshot = route == ImpactRoute::headshot_flipbook;
@@ -517,6 +665,89 @@ void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3>
         bursts_.erase(bursts_.begin());
     }
     bursts_.push_back({point, index, seconds, headshot});
+    sync_bursts();
+}
+
+std::optional<av::sim::Vec3> parse_block_hex_color(std::string_view hex)
+{
+    if (hex.size() != 7 || hex.front() != '#') return std::nullopt;
+    auto digit = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
+    };
+    int v[6]{};
+    for (int i = 0; i < 6; ++i) {
+        v[i] = digit(hex[i + 1]);
+        if (v[i] < 0) return std::nullopt;
+    }
+    return av::sim::Vec3{(v[0] * 16 + v[1]) / 255.0,
+                         (v[2] * 16 + v[3]) / 255.0,
+                         (v[4] * 16 + v[5]) / 255.0};
+}
+
+// floor-marks-native-v1: visual triangles for non-collidable, non-transparent blocks (Studio paint/arrow/wall marks).
+void append_visual_mark_blocks(const av::sim::SceneDoc& doc, std::vector<av::sim::Triangle>& out,
+                               std::vector<std::optional<BlockSurface>>& colors)
+{
+    colors.resize(out.size(), std::nullopt);
+    constexpr double pi = 3.14159265358979323846;
+    for (const auto& block : doc.blocks) {
+        if (block.collidable || block.transparent.value_or(false)) {
+            continue;
+        }
+        std::optional<av::sim::Vec3> mark_color;
+        if (const auto it = block.extras.find("surfaceColor");
+            it != block.extras.end() && it->is_string()) {
+            mark_color = parse_block_hex_color(it->get_ref<const std::string&>());
+        }
+        if (!mark_color) {
+            mark_color = parse_block_hex_color(block.color);
+        }
+        const av::sim::Vec3 position{block.position.x, block.position.y, block.position.z};
+        const av::sim::Vec3 half{block.size.x * 0.5, block.size.y * 0.5, block.size.z * 0.5};
+        const double sine = std::sin(block.rotationY);
+        const double cosine = std::cos(block.rotationY);
+        const auto vertex = [&](av::sim::Vec3 p) -> glm::vec3 {
+            return position + av::sim::Vec3(p.x * cosine + p.z * sine, p.y, p.z * cosine - p.x * sine);
+        };
+        const auto push_tri = [&](const av::sim::Triangle& tri) {
+            out.push_back(tri);
+            colors.push_back(mark_color ? std::optional<BlockSurface>(BlockSurface{
+                                              .color = *mark_color, .seam = *mark_color})
+                                        : std::nullopt);
+        };
+        const auto face = [&](av::sim::Vec3 a, av::sim::Vec3 b, av::sim::Vec3 c, av::sim::Vec3 d) {
+            push_tri({vertex(a), vertex(b), vertex(c)});
+            push_tri({vertex(a), vertex(c), vertex(d)});
+        };
+        if (block.shape == av::sim::BlockShape::box) {
+            if (half.x <= 0 || half.y <= 0 || half.z <= 0) continue;
+            const double a = -half.x, b = half.x, c = -half.y, d = half.y, e = -half.z, f = half.z;
+            face({b,c,e}, {b,d,e}, {b,d,f}, {b,c,f});
+            face({a,c,e}, {a,c,f}, {a,d,f}, {a,d,e});
+            face({a,d,e}, {a,d,f}, {b,d,f}, {b,d,e});
+            face({a,c,e}, {b,c,e}, {b,c,f}, {a,c,f});
+            face({a,c,f}, {b,c,f}, {b,d,f}, {a,d,f});
+            face({a,c,e}, {a,d,e}, {b,d,e}, {b,c,e});
+        } else if (block.shape == av::sim::BlockShape::cylinder) {
+            const double radius = std::min(half.x, half.z);
+            if (radius <= 0 || half.y <= 0) continue;
+            constexpr int segments = 16;
+            for (int i = 0; i < segments; ++i) {
+                const double a = 2.0 * pi * static_cast<double>(i) / segments;
+                const double b = 2.0 * pi * static_cast<double>(i + 1) / segments;
+                const av::sim::Vec3 low_a{radius * std::cos(a), -half.y, radius * std::sin(a)};
+                const av::sim::Vec3 low_b{radius * std::cos(b), -half.y, radius * std::sin(b)};
+                const av::sim::Vec3 high_a{low_a.x, half.y, low_a.z};
+                const av::sim::Vec3 high_b{low_b.x, half.y, low_b.z};
+                face(low_a, low_b, high_b, high_a);
+                push_tri({vertex({0, half.y, 0}), vertex(high_a), vertex(high_b)});
+                push_tri({vertex({0, -half.y, 0}), vertex(low_b), vertex(low_a)});
+            }
+        }
+    }
 }
 
 struct DrillSession::InitState {
@@ -631,6 +862,117 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
+    // transparent-walls-v1 (aimval 8850798): transparent drill walls keep pawn collision but are
+    // never drawn (and get no head-wall lines). Their triangles collapse in place so the
+    // per-triangle colour and drop-block ranges keep their indices.
+    {
+        std::size_t offset = 0;
+        av::sim::SceneDoc single;
+        single.blocks.resize(1);
+        block_colors_.assign(blocks_.size(), std::nullopt);
+        for (const auto& block : drill_.doc.blocks) {
+            if (!block.collidable) continue;
+            single.blocks[0] = block;
+            const auto count = av::sim::drill_blocks(single, false).size();
+            // studio-surface-native-v1: the block's own color and tile joints (web block material).
+            if (const auto color = parse_block_hex_color(block.color)) {
+                BlockSurface look{.color = *color, .seam = *color};
+                if (block.surface) {
+                    look.seam = block.surfaceSeam
+                        ? parse_block_hex_color(*block.surfaceSeam).value_or(*color * .6)
+                        : *color * .6;
+                    look.scale = static_cast<float>(std::max(.05, block.surfaceScale.value_or(1.2)));
+                    const auto style = block.surfaceStyle.value_or("");
+                    look.simple = style == "squares";
+                    // studio-industrial-native-v1, studio-crates-native-v1
+                    const int kind = style == "industrial-grid" ? 2
+                        : style.starts_with("industrial")       ? 1
+                        : style == "crates-floor"               ? 4
+                        : style == "crates-wall"                ? 5
+                        : style.starts_with("crates")           ? 3
+                                                                : 0;
+                    if (kind) {
+                        look.style = kind;
+                        look.center = {block.position.x, block.position.y, block.position.z};
+                        look.half = av::sim::Vec3{block.size.x, block.size.y, block.size.z} * .5;
+                        look.yaw = block.rotationY;
+                    }
+                }
+                for (std::size_t i = offset; i < offset + count && i < block_colors_.size(); ++i) {
+                    block_colors_[i] = look;
+                }
+            }
+            if (block.transparent.value_or(false)) {
+                for (std::size_t i = offset; i < offset + count && i < blocks_.size(); ++i) {
+                    blocks_[i] = {blocks_[i][0], blocks_[i][0], blocks_[i][0]};
+                }
+            }
+            offset += count;
+        }
+    }
+    append_visual_mark_blocks(drill_.doc, blocks_, block_colors_);
+    // studio-light-native-v1: port of BiMsX6Xn.js r0 for drills without a map. Constants: sky
+    // light #f9fcff x .93, sun #ffe3c6 x 2.24 from azimuth 30 deg, elevation 60 deg, fills at
+    // the sun azimuth + 180 deg (elevation .44, sky color, x .3) and + 90 deg (.26, #b9c6d4,
+    // x .15), bounce #b0a08c from below x .12. Legacy lighting scales ambient 1.55, key 2.2.
+    if (!drill_.doc.environment.map || drill_.doc.environment.map->empty()) {
+        const auto& env = drill_.doc.environment;
+        const auto linear = [](const std::string& hex, av::sim::Vec3 fallback) {
+            const auto c = parse_block_hex_color(hex).value_or(fallback);
+            const auto one = [](double v) {
+                return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4);
+            };
+            return av::sim::Vec3{one(c.x), one(c.y), one(c.z)};
+        };
+        const double ambient = env.ambientIntensity * (env.legacy_lighting() ? 1.55 : 1.0);
+        const double key = env.keyLightIntensity * (env.legacy_lighting() ? 2.2 : 1.0);
+        const double sun_power = 2.24 * key;
+        const auto sky = linear(env.skyLightColor.value_or("#f9fcff"), {1, 1, 1});
+        StudioLight light;
+        constexpr double pi = 3.14159265358979323846;
+        av::sim::Vec3 dir{std::sin(pi / 6) * std::cos(pi / 3), std::sin(pi / 3),
+                          std::cos(pi / 6) * std::cos(pi / 3)};
+        if (env.sunDirection) dir = {env.sunDirection->x, env.sunDirection->y, env.sunDirection->z};
+        if (glm::length(dir) < 1e-6) dir = {0, 1, 0};
+        light.sun_direction = glm::normalize(dir);
+        light.sun = linear(env.sunColor.value_or("#ffe3c6"), {1, 1, 1}) * sun_power;
+        light.sky = sky * (.93 * ambient);
+        const double azimuth = std::atan2(light.sun_direction.x, light.sun_direction.z);
+        const auto toward = [&](double turn, double elevation) {
+            const double s = azimuth + turn, c = std::cos(elevation);
+            return av::sim::Vec3{std::sin(s) * c, std::sin(elevation), std::cos(s) * c};
+        };
+        light.fill_back_direction = toward(pi, .44);
+        light.fill_back = sky * (sun_power * .3);
+        light.fill_side_direction = toward(pi / 2, .26);
+        light.fill_side = linear("#b9c6d4", {1, 1, 1}) * (sun_power * .15);
+        light.bounce = linear(env.bounceColor.value_or("#b0a08c"), {1, 1, 1}) *
+                       (sun_power * env.bounceIntensity.value_or(.12));
+        light.sky_color = parse_block_hex_color(env.skyColor);
+        studio_light_ = light;
+    }
+    // studio-crates-native-v1: contact shadow boxes, as updateCrateOcclusion picks them: large
+    // floors and walls first, then the nearest to the player spawn, at most 128.
+    if (std::ranges::any_of(drill_.doc.blocks, [](const auto& b) {
+            return b.surface && b.surfaceStyle.value_or("").starts_with("crates");
+        })) {
+        const auto& spawn = drill_.doc.playerSpawn.position;
+        std::vector<std::pair<double, CrateOccluder>> ranked;
+        for (const auto& b : drill_.doc.blocks) {
+            if (b.shape != av::sim::BlockShape::box || b.transparent.value_or(false)) continue;
+            if (b.size.x <= 0 || b.size.y <= 0 || b.size.z <= 0) continue;
+            const double hx = b.size.x / 2, hz = b.size.z / 2;
+            const double dx = b.position.x - spawn.x, dz = b.position.z - spawn.z;
+            const double rank = hx > 8 || hz > 8 ? -1e9 : dx * dx + dz * dz;
+            ranked.push_back({rank, CrateOccluder{
+                {float(b.position.x), float(b.position.y), float(b.position.z), float(b.size.y / 2)},
+                {float(hx), float(hz), float(std::cos(b.rotationY)), float(-std::sin(b.rotationY))}}});
+        }
+        std::ranges::stable_sort(ranked, {}, &std::pair<double, CrateOccluder>::first);
+        for (std::size_t i = 0; i < ranked.size() && i < 128; ++i) {
+            crate_occluders_.push_back(ranked[i].second);
+        }
+    }
     if (const auto file = root / "data/render/hit-fx.json"; fs::is_regular_file(file)) {
         const auto fx = av::read_json(file);
         if (const auto it = fx.find("headshot"); it != fx.end()) {
@@ -676,6 +1018,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     viewmodel_visible_ = player.viewmodel_visible; // OkAdunfX.js:853 !viewModel -> hide viewmodel
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     angle_aids_ = active_angle_aids(player);
+    minimap_bots_gated_ = player.minimap_bots_configured;
     used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
@@ -793,17 +1136,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         ads_held_ = ads;
         zoom2_held_ = zoom2;
     }
-    auto zoom = weapon_sensitivity(gun, definition, player.ads, player.scope);
-    if (intent_.zoom) {
-        if (*intent_.zoom <= 0) {
-            zoom = 1;
-        } else if (gun.tick + 1 > gun.zoomUnlockTick && !definition.levels.empty()) {
-            const auto idx = static_cast<std::size_t>(
-                std::clamp(*intent_.zoom, 1, static_cast<int>(definition.levels.size())) - 1);
-            const auto& level = definition.levels[idx];
-            zoom = (level.scoped ? player.scope : player.ads) / level.magnification;
-        }
-    }
+    const auto zoom = look_sensitivity(gun, definition, intent_.zoom, player.ads, player.scope);
     view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
                      settings.pitch_limit, zoom, player.invert_mouse_y);
     aim_spring_.configure(weapon().id);
@@ -843,6 +1176,7 @@ bool DrillSession::buy(const std::string& id)
     round_.equip(selection->weapon, selection->state, selection->readySeconds);
     equip_start_ = result().time;
     equip_ready_ = equip_start_ + selection->readySeconds;
+    seen_equip_count_ = round_.equip_count();
     return true;
 }
 
@@ -867,6 +1201,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 equip_start_ = result().time;
                 equip_ready_ = equip_start_ + selection->readySeconds;
                 inspect_start_.reset();
+                seen_equip_count_ = round_.equip_count();
+            } else if (round_.equip_count() != seen_equip_count_) {
+                // ability-equip-v2: the slot key of the slot already held (3 with the knife out under
+                // Headhunter) only puts the ability gun away; the returning gun still draws from the start.
+                seen_equip_count_ = round_.equip_count();
+                equip_start_ = result().time;
+                equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
             }
         }
         auto input = intent_;
@@ -891,6 +1232,14 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             inspect_gun.adsAmount <= 0 && inspect_gun.tick >= inspect_gun.equipReadyTick)
             audio->gun_inspect(weapon().id);
         intent_.zoom.reset();
+        // ads-after-draw-v2: port OkAdunfX.js setEquipZoomBlocked + CnrSARj_.js gP. ADS is blocked
+        // for the weapon's ready time only; a held ADS (hold mode) applies the tick it unblocks.
+        const bool drawing = result().time < equip_ready_;
+        if (drawing && ads_held_ && intent_.zoom.value_or(0) > 0) {
+            input.zoom = 0;
+        } else {
+            intent_.zoom.reset();
+        }
         if (release_fire_) {
             release_fire_ = false;
         } else {
@@ -899,15 +1248,86 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         previous_ = round_.player();
         previous_weapon_ = round_.weapon_state();
         previous_time_ = result().time;
+        previous_bot_poses_.clear();
+        for (const auto& bot : round_.bots()) {
+            previous_bot_poses_.emplace(bot.id, av::sim::bot_pose(bot));
+        }
         const auto kills = result().kills;
         round_.step(input);
+        // iso-duel-result-native-v1: each new duel after the first puts you back at the spawn,
+        // facing the spawn's way (CnrSARj_.js isoDuelStart); the result goes on the session record.
+        if (const auto duel = round_.iso_duel()) {
+            auto& rec = iso_session_;
+            if (duel->duels != rec.seen_duel) {
+                if (rec.seen_duel > 0) {
+                    view_.yaw = drill_.doc.playerSpawn.yaw / radians;
+                    view_.pitch = 0;
+                    last_spring_yaw_ = view_.yaw;
+                    last_spring_pitch_ = view_.pitch;
+                }
+                rec.seen_duel = duel->duels;
+                rec.seen_result.clear();
+            }
+            if (!duel->result.empty() && rec.seen_result.empty()) {
+                rec.seen_result = duel->result;
+                if (duel->result == "win") {
+                    ++rec.w;
+                    ++rec.streak;
+                    if (const double k = duel->resultAt - duel->dropAt; k >= 0) rec.kills.push_back(k);
+                } else {
+                    duel->result == "loss" ? ++rec.l : ++rec.t;
+                    rec.streak = 0;
+                }
+                rec.best = std::max(rec.best, rec.streak);
+            }
+        }
+        // ability-equip-v1: ability guns (Chamber Headhunter / Tour de Force, Blade Storm) and putting
+        // them away swap the gun inside the sim (equipCount); restart the equip clip like a slot switch.
+        if (round_.equip_count() != seen_equip_count_) {
+            seen_equip_count_ = round_.equip_count();
+            equip_start_ = result().time;
+            equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
+        }
+        if (round_.has_drop_blocks()) {
+            auto hidden = round_.hidden_block_ranges();
+            if (hidden != hidden_blocks_) {
+                hidden_blocks_ = std::move(hidden);
+                visible_blocks_.clear();
+                visible_block_colors_.clear();
+                if (!hidden_blocks_.empty()) {
+                    visible_blocks_.reserve(blocks_.size());
+                    visible_block_colors_.reserve(block_colors_.size());
+                    for (std::size_t i = 0; i < blocks_.size(); ++i) {
+                        const bool skip = std::ranges::any_of(hidden_blocks_, [&](const auto& r) {
+                            return i >= r.first && i < r.second;
+                        });
+                        if (!skip) {
+                            visible_blocks_.push_back(blocks_[i]);
+                            if (i < block_colors_.size()) {
+                                visible_block_colors_.push_back(block_colors_[i]);
+                            }
+                        }
+                    }
+                }
+            }
+            auto hidden_proj = round_.hidden_projectile_block_ranges();
+            if (hidden_proj != hidden_proj_blocks_) {
+                hidden_proj_blocks_ = std::move(hidden_proj);
+                projectiles_.set_block_range_enabled(0, projectile_blocks_.size(), true);
+                for (const auto& r : hidden_proj_blocks_) {
+                    projectiles_.set_block_range_enabled(r.first, r.second, false);
+                }
+            }
+        }
         if (!previous_.grounded && round_.player().grounded) {
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
         }
         if (const auto pellets = round_.pellets(); !pellets.empty()) {
+            const auto av = round_.abilities();
             shot_effects_.add(pellets, round_.player().view, result().time, false, round_.bots(),
                               weapon().id, weapon().id == loadout_.active_weapon()
-                                  ? std::string_view{tracer_skins_[loadout_.active()]} : std::string_view{});
+                                  ? std::string_view{tracer_skins_[loadout_.active()]} : std::string_view{},
+                              0, av.bladeBurst, av.bladeThrowIndex);
         }
         const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
             auto [entry, inserted] = combat_participants_.try_emplace(id);
@@ -988,9 +1408,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
     }
     shot_effects_.expire(result().time);
+    const auto cc_rockets = round_.copycat_rockets();
+    const auto cc_booms = round_.copycat_booms();
+    const auto satchels = round_.intercept_satchels();
     shot_effects_.set_ability_vfx(round_.abilities(), round_.ability_state(),
                                   round_.cloudburst_rules(),
-                                  static_cast<std::int64_t>(round_.tick()), result().time);
+                                  static_cast<std::int64_t>(round_.tick()), result().time,
+                                  round_.hold_dot(), round_.bots(), cc_rockets, cc_booms, satchels);
 }
 
 double DrillSession::alpha() const
@@ -998,6 +1422,36 @@ double DrillSession::alpha() const
     return std::clamp(tick_budget_ < 0 ? 1.0 + tick_budget_ / tick_seconds
                                        : tick_budget_ / tick_seconds,
                       0.0, 1.0);
+}
+
+// bot-render-pose-v1: port of aimval ff76063.
+av::sim::DrillBodies::Pose interpolate_bot_pose(const av::sim::DrillBodies::Pose& previous,
+                                                const av::sim::DrillBodies::Pose& current,
+                                                double alpha, double teleport_m)
+{
+    const double t = std::clamp(alpha, 0.0, 1.0);
+    const auto delta = current.position - previous.position;
+    if (glm::dot(delta, delta) > teleport_m * teleport_m) return current;
+    auto pose = current;
+    pose.position = previous.position + delta * t;
+    pose.yaw = previous.yaw + std::remainder(current.yaw - previous.yaw, 2 * std::numbers::pi) * t;
+    pose.crouch = std::lerp(previous.crouch, current.crouch, t);
+    pose.pitch = std::lerp(previous.pitch, current.pitch, t);
+    if (current.walkTime >= previous.walkTime) {
+        pose.walkTime = std::lerp(previous.walkTime, current.walkTime, t);
+    }
+    return pose;
+}
+
+av::sim::DrillBodies::Pose DrillSession::bot_draw_pose(const av::sim::DrillBot& bot,
+                                                       double alpha) const
+{
+    const auto current = av::sim::bot_pose(bot);
+    // AIMVAL_BOT_TICK_POSE=1 draws bots at the tick pose again (A/B).
+    static const bool tick_pose = std::getenv("AIMVAL_BOT_TICK_POSE") != nullptr;
+    const auto previous = previous_bot_poses_.find(bot.id);
+    if (tick_pose || previous == previous_bot_poses_.end()) return current;
+    return interpolate_bot_pose(previous->second, current, alpha);
 }
 
 av::MapCamera DrillSession::camera(double fov) const
@@ -1055,6 +1509,10 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
     view.fire_burst_span = static_cast<float>((shots.last_tick - shots.first_tick) * tick_seconds);
     view.fire_burst_index = shots.index;
     view.fire_heavy = shots.heavy;
+    view.muzzle_zoomed = shots.zoomed; // muzzle-port-v1
+    view.muzzle_spread = shots.spread_degrees;
+    view.muzzle_firing_error = shots.firing_degrees;
+    view.fire_recovery_seconds = shots.recovery_seconds; // ads-recoil-v1
     const double rate = current.zoomLevel > 0 ? weapon.zoomFireRate : weapon.fireRate;
     view.fire_interval_seconds = shots.interval_ticks > 0
         ? static_cast<float>(shots.interval_ticks * tick_seconds)
@@ -1080,6 +1538,16 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.fov_horizontal = viewmodel_fov_;
     const double seconds = std::lerp(previous_time_, result().time, interp);
     const auto av = round_.abilities();
+    // agent-arms-v1: port DXHU7cEs.js ao() playerArms pick. Raze/Iso/Reyna/Chamber/Neon wear their
+    // own arms; every other round wears Jett's (web default es-player-model = jett).
+    switch (av.agent) {
+    case av::sim::AgentId::neon: model.player_arms = "neon-player-arms"; break;
+    case av::sim::AgentId::chamber: model.player_arms = "chamber-player-arms"; break;
+    case av::sim::AgentId::reyna: model.player_arms = "reyna-player-arms"; break;
+    case av::sim::AgentId::iso: model.player_arms = "iso-player-arms"; break;
+    case av::sim::AgentId::raze: model.player_arms = "raze-player-arms"; break;
+    default: model.player_arms = "jett-player-arms"; break;
+    }
     // agent-kits-v1: port DXHU7cEs.js __aimReynaClip / __aimIsoClip / __aimRazeClip.
     if (av.agent == av::sim::AgentId::reyna) {
         constexpr double inSec = 0.08, outSec = 0.15;
@@ -1152,6 +1620,9 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
             }
         }
     }
+    model.bladestorm_knives = av.blades;
+    model.bladestorm_throw_index = av.bladeThrowIndex;
+    model.bladestorm_burst = av.bladeBurst;
     model.hidden = !viewmodel_visible_ || (model.ability_kit.empty()
         && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy));
     model.seconds = static_cast<float>(seconds);
@@ -1188,17 +1659,150 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         -std::lerp(previous_weapon_.shotRecoil.yaw, gun.shotRecoil.yaw, interp) / radians);
     model.recoil_pitch = static_cast<float>(
         std::lerp(previous_weapon_.shotRecoil.pitch, gun.shotRecoil.pitch, interp) / radians);
+    // ads-recoil-v1: ads-session.mjs hands camRecoilYawDeg = -camRecoilYaw like recoilYawDeg.
+    model.cam_recoil_yaw = static_cast<float>(
+        -std::lerp(previous_weapon_.cameraRecoil.yaw, gun.cameraRecoil.yaw, interp) / radians);
+    model.cam_recoil_pitch = static_cast<float>(
+        std::lerp(previous_weapon_.cameraRecoil.pitch, gun.cameraRecoil.pitch, interp) / radians);
+    model.view_pitch = static_cast<float>(view_.pitch);
+    model.world_fov_ratio = static_cast<float>(1.0 / std::max(1e-3, std::lerp(
+        previous_weapon_.zoomMagnification, gun.zoomMagnification, interp)));
     const auto& spray = gun.zoomLevel > 0 ? gun.zoom : gun.hip;
     const auto& spread = spray.spread;
     const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;
     model.firing_error = static_cast<float>(std::lerp(spread.start, spread.target, progress));
-    if (gun.zoomLevel > 0) {
+    if (weapon().id == "headhunter") {
+        // OkAdunfX.js:289631: Headhunter ADS scales viewModelFov by (1 - 0.44286 * ads).
+        model.fov_horizontal *= (1.f - 0.44286f * model.ads);
+    } else if (gun.zoomLevel > 0) {
         const auto fov = weapon().levels.at(gun.zoomLevel - 1).viewmodelFovDegrees;
+        // ads-session.mjs viewFov: the setting scales by fov1PDegrees / 70 (BiMsX6Xn.js defaultViewFov).
         if (fov > 0) {
-            model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
+            model.fov_horizontal *= std::lerp(1.f, float(fov) / 70.f, model.ads);
         }
     }
+    jett_neon_hands(model, seconds, std::hypot(vel.x, vel.z), current_player.grounded);
     return model;
+}
+
+// jett-neon-hands-v1: port of DXHU7cEs.js aV (Jett kit clip pick) + __aimNeonClip, with the
+// dash/smoke records from OkAdunfX.js k(). Clip lengths are the jett-kit / neon-kit anim lengths.
+void DrillSession::jett_neon_hands(av::ViewmodelInput& model, double seconds, double speed,
+                                   bool grounded) const
+{
+    using av::sim::tick_seconds;
+    const auto& st = round_.ability_state();
+    const double now = result().time;
+    const auto loop = [](double t, double len) { return std::fmod(std::max(0.0, t), len); };
+    if (st.agent == av::sim::AgentId::jett && st.enabled) {
+        auto& J = jett_hands_;
+        if (st.tailwindPhase == 3) {
+            const double at = static_cast<double>(st.tailwindSince) * tick_seconds;
+            if (std::abs(J.dashAt - at) > 1e-6) {
+                const double yaw = view_.yaw * radians;
+                const double n = -st.tailwindDirX * std::sin(yaw) - st.tailwindDirZ * std::cos(yaw);
+                const double e = st.tailwindDirX * std::cos(yaw) - st.tailwindDirZ * std::sin(yaw);
+                J.dashAt = at;
+                J.dashDir = std::abs(n) >= std::abs(e) ? (n >= 0 ? 'N' : 'S') : (e >= 0 ? 'E' : 'W');
+            }
+        }
+        const auto& cb = st.cloudburst;
+        if (cb.phase == 1) {
+            const double at = static_cast<double>(cb.since) * tick_seconds;
+            if (std::abs(J.smokeAt - at) > 1e-6) {
+                J.smokeAt = at;
+                J.smokeReleased = -1;
+            }
+        }
+        if (J.smokeAt >= 0 && J.smokeReleased < 0 && (!cb.bending || cb.phase == 2)) {
+            J.smokeReleased = now;
+        }
+        if (J.dashAt > now) J.dashAt = -1;
+        if (J.smokeAt > now) J.smokeAt = -1;
+
+        const auto weight = [](double a, double b, double in, double out) {
+            return (in > 0 ? std::min(1.0, a / in) : 1.0)
+                * (b > 0 ? (out > 0 ? std::max(0.0, 1.0 - b / out) : 0.0) : 1.0);
+        };
+        struct Pick { double at; const char* clip; double time; double weight; };
+        std::optional<Pick> pick;
+        const double updraftAt = st.updraftAt >= 0 ? static_cast<double>(st.updraftAt) * tick_seconds : -1;
+        if (updraftAt >= 0) {
+            constexpr double len = 0.8333333;
+            const double t = seconds - updraftAt;
+            if (t >= 0 && t < len) pick = Pick{updraftAt, "updraft", t, 1.0};
+        }
+        if (J.dashAt >= 0) {
+            const double len = J.dashDir == 'W' ? 0.8 : J.dashDir == 'E' ? 0.63333 : 0.61667;
+            static constexpr const char* names[] = {"dashN", "dashS", "dashE", "dashW"};
+            const char* name = names[J.dashDir == 'N' ? 0 : J.dashDir == 'S' ? 1 : J.dashDir == 'E' ? 2 : 3];
+            const double t = seconds - J.dashAt;
+            if (t >= 0 && t < len + 0.05) {
+                pick = Pick{J.dashAt, name, std::min(t, len), weight(t, t - len, 0, 0.05)};
+            }
+        }
+        if (J.smokeAt >= 0 && (!pick || J.smokeAt > pick->at)) {
+            constexpr double intro = 0.15, loopLen = 1.0, outro = 0.5;
+            const double h = seconds - J.smokeAt;
+            const double introEnd = J.smokeAt + intro;
+            const double release = std::max(introEnd, J.smokeReleased >= 0 ? J.smokeReleased : 1e300);
+            const double end = release + outro;
+            if (h >= 0 && seconds < end) {
+                pick = seconds < introEnd ? Pick{J.smokeAt, "smokeIntro", h, 1.0}
+                    : seconds < release ? Pick{J.smokeAt, "smokeLoop", loop(seconds - introEnd, loopLen), 1.0}
+                    : Pick{J.smokeAt, "smokeOutro", seconds - release, 1.0};
+            }
+        }
+        if (pick) {
+            // A shot or weapon draw after the cast ends the hand clip once it is "ready".
+            const double ready = pick->at == updraftAt ? 0.6 : pick->at == J.dashAt ? 0.45 : 0.4;
+            double action = equip_start_;
+            if (model.fire_seconds >= 0) action = std::max(action, seconds - model.fire_seconds);
+            if (!(action > pick->at && seconds - pick->at >= ready)) {
+                model.ability_kit = "jett-kit";
+                model.ability_clip = pick->clip;
+                model.ability_clip_time = static_cast<float>(pick->time);
+                model.ability_clip_weight = static_cast<float>(std::clamp(pick->weight, 0.0, 1.0));
+            }
+        }
+    } else if (st.agent == av::sim::AgentId::neon && st.enabled) {
+        // __aimNeonClip. Not ported: sprintAdd (additive layer) and the 0.1 s clip crossfade.
+        constexpr double equipLen = 1.05026, idleLen = 1.98347, walkLen = 0.85031, jumpLen = 2.48344,
+                         landLen = 0.81699, crouchLen = 0.51717, unequip = 0.2;
+        const double equipAt = static_cast<double>(st.highGearAt) * tick_seconds;
+        const double jumpAt = st.jumpAt >= 0 ? static_cast<double>(st.jumpAt) * tick_seconds : -1;
+        const double landAt = st.landAt >= 0 ? static_cast<double>(st.landAt) * tick_seconds : -1;
+        const double crouchAt = st.crouchAt >= 0 ? static_cast<double>(st.crouchAt) * tick_seconds : -1;
+        const auto pose = [&](const char*& clip, double& time) {
+            const double t = seconds - equipAt;
+            if (t < equipLen) { clip = "equip"; time = t; return; }
+            if (!grounded && jumpAt >= 0) { clip = "jump"; time = std::min(jumpLen, std::max(0.0, seconds - jumpAt)); return; }
+            if (landAt >= 0 && seconds - landAt < landLen && !(jumpAt > landAt)) {
+                clip = "land"; time = std::max(0.0, seconds - landAt); return;
+            }
+            if (st.crouchHeld && crouchAt >= 0) {
+                clip = "crouchIn"; time = std::min(crouchLen, std::max(0.0, seconds - crouchAt)); return;
+            }
+            const bool moving = speed > 1;
+            clip = moving ? "walk" : "idle";
+            time = loop(t - equipLen, moving ? walkLen : idleLen);
+        };
+        const char* clip = nullptr;
+        double time = 0, w = 0;
+        if (st.highGear) {
+            if (seconds >= equipAt) { pose(clip, time); w = 1; }
+        } else {
+            const double awayAt = static_cast<double>(st.highGearAwayAt) * tick_seconds;
+            const double t = seconds - awayAt;
+            if (awayAt >= equipAt && t >= 0 && t < unequip) { pose(clip, time); w = 1 - t / unequip; }
+        }
+        if (clip) {
+            model.ability_kit = "neon-kit";
+            model.ability_clip = clip;
+            model.ability_clip_time = static_cast<float>(time);
+            model.ability_clip_weight = static_cast<float>(w);
+        }
+    }
 }
 
 double DrillSession::equip_seconds() const
@@ -1214,6 +1818,7 @@ static av::CrosshairInput weapon_crosshair(const WeaponDefinition& weapon, const
     crosshair.ads = level > 0;
     crosshair.scope = crosshair.ads && weapon.levels.at(level - 1).scoped ? 1.f : 0.f;
     crosshair.warden_scope = crosshair.scope > 0 && weapon.id == "warden";
+    crosshair.tour_scope = crosshair.scope > 0 && weapon.id == "tourdeforce";
     const auto pixels = [height](double angle) {
         return static_cast<float>(height * std::tan(angle * radians));
     };
@@ -1302,6 +1907,7 @@ bool DrillSession::advance_route_session(bool running)
 void DrillSession::advance_angle_aids(const PlayerSettings& player, bool running)
 {
     angle_aids_ = active_angle_aids(player);
+    minimap_bots_gated_ = player.minimap_bots_configured;
     (void)advance_route_session(running);
 }
 
@@ -1532,6 +2138,39 @@ SessionPresentation DrillSession::presentation() const
     const double dur = df.doc.rules.duration;
     h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
     h.waves = r.wave_state();
+    if (const auto duel = r.iso_duel()) { // iso-duel-hud-native-v1 (iso-duel-hud.mjs update)
+        const auto& rec = iso_session_;
+        IngameHudData::IsoDuelHud d;
+        const bool pre = duel->t < duel->dropAt;
+        const bool done = !duel->result.empty();
+        d.label = done ? "" : pre ? "COVERS DROP" : "DUEL";
+        d.clock = done ? "" : std::format("{:.1f}", pre ? duel->dropAt - duel->t
+                                                         : std::max(0.0, duel->timeout - duel->t));
+        std::string avg = "-";
+        if (!rec.kills.empty()) {
+            double sum = 0;
+            for (const double k : rec.kills) sum += k;
+            avg = std::format("{:.2f} s", sum / double(rec.kills.size()));
+        }
+        d.score = std::format("W {} \xc2\xb7 L {}{} \xc2\xb7 STREAK {} \xc2\xb7 BEST {} \xc2\xb7 AVG KILL {}",
+            rec.w, rec.l, rec.t ? std::format(" \xc2\xb7 T {}", rec.t) : std::string{}, rec.streak, rec.best, avg);
+        if (duel->result == "win") {
+            d.banner = "win";
+            d.title = "WIN";
+            d.sub = std::format("{:.2f} s after the drop \xc2\xb7 next duel...",
+                                std::max(0.0, duel->resultAt - duel->dropAt));
+        } else if (duel->result == "loss") {
+            d.banner = "loss";
+            d.title = "DEAD";
+            d.sub = "next duel...";
+        } else if (duel->result == "timeout") {
+            d.banner = "timeout";
+            d.title = "TIME";
+            d.sub = "both die at 13 s \xc2\xb7 next duel...";
+        }
+        h.iso_duel = std::move(d);
+        h.waves.reset(); // the wave chip is hidden on this card (iso-duel-hud-v2)
+    }
     h.left_score = static_cast<int>(r.result().kills);
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)
@@ -1625,7 +2264,7 @@ SessionPresentation DrillSession::presentation() const
         h.raze_ult_seconds = av.razeUltSeconds;
         h.raze_satchel_active = av.razeSatchelActive;
     }
-    const bool show_minimap_bots = drill_.item.type != DrillType::aim || angle_aids_.minimap_bots;
+    const bool show_minimap_bots = !minimap_bots_gated_ || drill_.item.type != DrillType::aim || angle_aids_.minimap_bots;
     if (show_minimap_bots) {
         const bool show_minimap_order = route_session_ && route_session_->ready() &&
             angle_aids_.kill_order && !result().complete && !result().playerDied;

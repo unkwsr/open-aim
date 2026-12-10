@@ -69,7 +69,9 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
 
     make_weapon("vandal", "Vandal", "default-vandal", {
         {"default-vandal", "Vandal", "", "", ""},
-        {"champions-vandal", "Champions 2021 Vandal", "", "", ""},
+        {"champions-vandal", "Champions 2021 Vandal", "champions-vandal", "Normal", ""},
+        {"champions-vandal-mvp", "Champions 2021 Vandal", "champions-vandal", "MVP", ""},
+        {"vct-2025-vandal", "VCT 2025 Vandal", "", "", ""},
         {"rgx-vandal-yellow", "RGX 11z Pro Vandal", "rgx", "Yellow", "#f2c200"},
         {"rgx-vandal-blue", "RGX 11z Pro Vandal", "rgx", "Blue", "#2f7bff"},
         {"gaia-vandal-orange", "Gaia's Vengeance Vandal", "gaia", "Orange", "#e2551d"},
@@ -79,10 +81,26 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"primordium-vandal-cobalt", "Primordium Vandal", "primordium", "Cobalt", "#3e64d8"},
         {"kuronami-vandal-standard", "Kuronami Vandal", "kuronami-vandal", "Standard", "#306a93"},
         {"kuronami-vandal-black-red", "Kuronami Vandal", "kuronami-vandal", "Black", "#8f343b"},
+        {"prime-vandal", "Prime Vandal", "prime-vandal", "Standard", "#4f5dff"},
+        {"prime-vandal-orange", "Prime Vandal", "prime-vandal", "Orange", "#e86a33"},
+        {"prime-vandal-blue", "Prime Vandal", "prime-vandal", "Blue", "#3fff99"},
+        {"prime-vandal-yellow", "Prime Vandal", "prime-vandal", "Yellow", "#f4d654"},
+        {"singularity-vandal", "Singularity Vandal", "", "", ""},
+        {"rogue-vandal-white", "Rogue Vandal", "rogue-vandal", "White", "#e9eef2"},
+        {"rogue-vandal", "Rogue Vandal", "rogue-vandal", "Standard", "#26282c"},
+        {"evori-vandal-pink", "Evori Dreamwings Vandal", "evori-vandal", "Pink", "#f0a6d8"},
+        {"solarstride-vandal-blue", "Solarstride Vandal", "solarstride-vandal", "Blue", "#4b55c8"},
+        {"solarstride-vandal-purple", "Solarstride Vandal", "solarstride-vandal", "Purple", "#d8338f"},
+        {"prelude-vandal", "Prelude to Chaos Vandal", "prelude-vandal", "Purple", "#b502ff"},
     });
     make_weapon("phantom", "Phantom", "default", {
         {"default", "Phantom", "", "", ""},
         {"blastx-phantom", "BlastX Phantom", "", "", ""},
+        {"oni-phantom", "Oni Phantom", "", "", ""},
+        {"mystbloom-phantom", "Mystbloom Phantom", "mystbloom-phantom", "Pink", "#e86fb4"},
+        {"mystbloom-phantom-blue", "Mystbloom Phantom", "mystbloom-phantom", "Blue", "#4f8ff7"},
+        {"mystbloom-phantom-orange", "Mystbloom Phantom", "mystbloom-phantom", "Orange", "#f08a3c"},
+        {"mystbloom-phantom-purple", "Mystbloom Phantom", "mystbloom-phantom", "Purple", "#9d62e8"},
         {"recon-phantom", "Recon Phantom", "recon", "Base", "#d9cfb4"},
         {"recon-phantom-red", "Recon Phantom", "recon", "Red Camo", "#b8303a"},
         {"helix-phantom-purple", "Helix Phantom", "", "", ""},
@@ -91,6 +109,8 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"default", "Sheriff", "", "", ""},
         {"singularity-sheriff", "Singularity Sheriff", "", "", ""},
         {"arcane-sheriff", "Arcane Sheriff", "", "", ""},
+        {"kuronami-sheriff-white", "Kuronami Sheriff", "kuronami-sheriff", "White", "#e8edf0"},
+        {"kuronami-sheriff-black-red", "Kuronami Sheriff", "kuronami-sheriff", "Black/Red", "#54272d"},
     });
     make_weapon("guardian", "Guardian", "default", {
         {"default", "Guardian", "", "", ""},
@@ -103,6 +123,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
     make_weapon("ghost", "Ghost", "default", {
         {"default", "Ghost", "", "", ""},
         {"smite-ghost", "Smite Ghost", "", "", ""},
+        {"phaseguard-ghost", "Phaseguard Ghost", "", "", ""},
     });
 
     WeaponCollection melee{"melee", "Melee", "default", {}};
@@ -132,6 +153,35 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         add_skin(melee, {base_id, "VCT 2026 Sigil", "vct-2026-sigil", label, swatch});
         add_skin(melee, {base_id + "-mvp", "VCT 2026 Sigil", "vct-2026-sigil",
                          std::string(label) + " MVP", ""});
+    }
+    const std::array<std::array<const char*, 3>, 5> karambits2025{{
+        {"standard", "Standard", "#d7c295"},
+        {"cn", "CN", "#a72c64"},
+        {"pacific", "Pacific", "#1ea7b8"},
+        {"americas", "Americas", "#c2402a"},
+        {"emea", "EMEA", "#87a06a"},
+    }};
+    for (const auto& [color, label, swatch] : karambits2025) {
+        const std::string base_id = std::string("vct-2025-karambit-") + color;
+        add_skin(melee, {base_id, "VCT 2025 Karambit", "vct-2025-karambit", label, swatch});
+        add_skin(melee, {base_id + "-mvp", "VCT 2025 Karambit", "vct-2025-karambit",
+                         std::string(label) + " MVP", ""});
+    }
+    for (const auto& item : {
+             SkinItem{"prime-kunai", "Prime Kunai", "prime-kunai", "Blue", "#4f63ff"},
+             SkinItem{"prime-kunai-orange", "Prime Kunai", "prime-kunai", "Orange", "#ff6a1f"},
+             SkinItem{"prime-kunai-cyan", "Prime Kunai", "prime-kunai", "Cyan", "#17e3b0"},
+             SkinItem{"prime-kunai-yellow", "Prime Kunai", "prime-kunai", "Yellow", "#ffc21a"},
+         }) {
+        add_skin(melee, item);
+    }
+    for (const auto& item : {
+             SkinItem{"phaseguard-splitter", "Phaseguard Splitter", "phaseguard-splitter", "Orange", "#ff6817"},
+             SkinItem{"phaseguard-splitter-blue", "Phaseguard Splitter", "phaseguard-splitter", "Blue", "#2160ff"},
+             SkinItem{"phaseguard-splitter-black", "Phaseguard Splitter", "phaseguard-splitter", "Black", "#44bf2f"},
+             SkinItem{"phaseguard-splitter-gold", "Phaseguard Splitter", "phaseguard-splitter", "Gold", "#d99414"},
+         }) {
+        add_skin(melee, item);
     }
     // port: open-aim app/collection.js:100-103 (naru-kami-v1) @91eb5be
     for (const auto& item : {

@@ -391,6 +391,17 @@ TEST_CASE("Warden and Bandit match extracted upstream stats, damage, cadence, re
     CHECK(wardenAds.zoomLevel == 1);
     CHECK(weapon_movement_ratio(wardenAds, warden) == doctest::Approx(0.76));
     CHECK(weapon_sensitivity(wardenAds, warden, 1.2, 0.75) == doctest::Approx(0.75 / 2.0));
+    // The look scale follows the zoom the player just asked for, not the next sim tick.
+    const auto wardenHip = equip_weapon(warden);
+    CHECK(weapon_sensitivity(wardenHip, warden, 1.2, 0.75) == 1);
+    CHECK(look_sensitivity(wardenHip, warden, 1, 1.2, 0.75) == doctest::Approx(0.75 / 2.0));
+    CHECK(look_sensitivity(wardenHip, warden, std::nullopt, 1.2, 0.75) == 1);
+    CHECK(look_sensitivity(wardenAds, warden, 0, 1.2, 0.75) == 1);
+    CHECK(look_sensitivity(wardenAds, warden, std::nullopt, 1.2, 0.75) ==
+          doctest::Approx(0.75 / 2.0));
+    auto wardenLocked = wardenHip;
+    wardenLocked.zoomUnlockTick = wardenLocked.tick + 10;
+    CHECK(look_sensitivity(wardenLocked, warden, 1, 1.2, 0.75) == 1);
     input.fire = true;
     const auto wardenScopedShot = step_weapon(wardenAds, warden, input, player, {}, random);
     REQUIRE(wardenScopedShot);

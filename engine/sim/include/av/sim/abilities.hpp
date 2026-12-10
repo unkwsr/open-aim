@@ -301,6 +301,7 @@ struct AbilityState {
     bool bladestormActive = false;
     int blades = 5;
     bool bladeBurst = false;
+    int bladeThrowIndex = 0;
 
     // Neon.
     bool highGear = false;
@@ -437,6 +438,8 @@ struct AbilityView {
     bool gliding = false;
     bool bladestormActive = false;
     int blades = 0;
+    int bladeThrowIndex = 1;
+    bool bladeBurst = false;
     bool highGear = false;
     bool sprinting = false;
     bool sliding = false;

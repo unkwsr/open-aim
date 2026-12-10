@@ -56,6 +56,8 @@ public:
 
     [[nodiscard]] bool available() const;
     void reset();
+    // World muzzle of an agent's third-person weapon as of the last draw, when it was drawn.
+    [[nodiscard]] std::optional<glm::vec3> muzzle(unsigned id) const;
     void set_map(std::string_view id);
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const MapCamera&, const MapEnvironment&,

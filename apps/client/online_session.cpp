@@ -944,7 +944,9 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
     if (active && !local_dead) {
         view_.apply_look(sample, settings.yaw_per_count * player.sensitivity,
             settings.pitch_limit,
-            av::sim::weapon_sensitivity(gun_, loadout_.weapon(), player.ads, player.scope));
+            av::sim::look_sensitivity(gun_, loadout_.weapon(), desired_zoom_, player.ads,
+                                      player.scope),
+            player.invert_mouse_y);
         aim_spring_.configure(weapon());
         if (last_spring_yaw_ && last_spring_pitch_) {
             // Upstream feeds the spring -yaw (AdsSession yawDeg): a turn to the right is negative.
@@ -1021,7 +1023,7 @@ bool OnlineSession::step(const av::InputSample& sample, const PlayerSettings& pl
             const auto resolved = av::sim::resolve_weapon_shot(connection_.terrain->projectiles,
                 weapons_, loadout_.weapon(), *predicted_shot_, {});
             shot_effects_.add(resolved.pellets, state.view, seconds(), true, {},
-                              loadout_.weapon().id, tracer_skins_[active_slot()]);
+                              loadout_.weapon().id, tracer_skins_[active_slot()], predicted_shot_id_);
             predicted_ids_[predicted_shot_id_ % predicted_ids_.size()] = predicted_shot_id_;
         }
         if (gun_.reloadEndTick || (predicted_shot_ && loadout_.weapon().unscopeAfterShot))
@@ -1222,7 +1224,7 @@ void OnlineSession::combat_feedback(DrillAudio* audio)
                     ? std::optional<av::sim::Vec3>(glm::normalize(delta))
                     : std::nullopt;
                 confirmed_hit_until_ = seconds() + .16;
-                shot_effects_.confirm_hit(point, zone, dir, true, seconds());
+                shot_effects_.confirm_hit(point, zone, dir, true, seconds(), remote_agent_id);
                 if (audio && (hit_audio_shot_ != hit->shot || (head && !hit_audio_head_))) {
                     audio->confirm_hit(weapon(), head);
                     hit_audio_shot_ = hit->shot;
@@ -1364,7 +1366,8 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     model.native_graph_frame = !model.is_melee;
     if (gun_.zoomLevel > 0) {
         const auto fov = definition.levels.at(gun_.zoomLevel - 1).viewmodelFovDegrees;
-        if (fov > 0) model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
+        // ads-session.mjs viewFov: the setting scales by fov1PDegrees / 70 (BiMsX6Xn.js defaultViewFov).
+        if (fov > 0) model.fov_horizontal *= std::lerp(1.f, float(fov) / 70.f, model.ads);
     }
     set_viewmodel_fire(model, previous_gun_, gun_, interp, definition);
     if (gun_.reloadEndTick) {
@@ -1390,6 +1393,14 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
         -std::lerp(previous_gun_.shotRecoil.yaw, gun_.shotRecoil.yaw, interp) / radians);
     model.recoil_pitch = static_cast<float>(
         std::lerp(previous_gun_.shotRecoil.pitch, gun_.shotRecoil.pitch, interp) / radians);
+    // ads-recoil-v1: ads-session.mjs hands camRecoilYawDeg = -camRecoilYaw like recoilYawDeg.
+    model.cam_recoil_yaw = static_cast<float>(
+        -std::lerp(previous_gun_.cameraRecoil.yaw, gun_.cameraRecoil.yaw, interp) / radians);
+    model.cam_recoil_pitch = static_cast<float>(
+        std::lerp(previous_gun_.cameraRecoil.pitch, gun_.cameraRecoil.pitch, interp) / radians);
+    model.view_pitch = static_cast<float>(view_.pitch);
+    model.world_fov_ratio = static_cast<float>(1.0 / std::max(1e-3, std::lerp(
+        previous_gun_.zoomMagnification, gun_.zoomMagnification, interp)));
     const auto& spray = gun_.zoomLevel > 0 ? gun_.zoom : gun_.hip;
     const auto& spread = spray.spread;
     const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;

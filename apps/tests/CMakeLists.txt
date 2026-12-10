@@ -6,6 +6,7 @@ add_executable(aimval_tests
     sim_movement.cpp
     sim_trace.cpp
     sim_weapons.cpp
+    sim_head_hitbox_tests.cpp
     sim_weapon_trace.cpp
     sim_weapon_benchmark.cpp
     sim_scene_doc_tests.cpp
@@ -60,6 +61,7 @@ if(NOT AIMVAL_HEADLESS)
         render_free_camera_tests.cpp
         render_pvs_tests.cpp
         render_agent_tests.cpp
+        render_agent_combat_tests.cpp
         render_viewmodel_tests.cpp
         render_viewmodel_crosshair_tests.cpp
         render_vfx_tests.cpp
@@ -74,7 +76,8 @@ if(NOT AIMVAL_HEADLESS)
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
         creator_map_tests.cpp ../../game/screens/creator_detailed.cpp player_data_tests.cpp)
     target_sources(aimval_tests PRIVATE mode_presentation_tests.cpp ../client/online_session.cpp
-        ../client/ingame_hud.cpp death_camera_tests.cpp ../client/death_camera.cpp
+        ../client/ingame_hud.cpp ../client/ability_screen_fx.cpp ../client/agent_world_fx.cpp ../client/raze_vfx.cpp ../client/bladestorm_vfx.cpp ../client/tourdeforce_vfx.cpp ../client/ability_world_fx.cpp
+        death_camera_tests.cpp ../client/death_camera.cpp
         ../client/duel_announcer.cpp)
     target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32 winhttp)
 endif()

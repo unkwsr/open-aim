@@ -168,6 +168,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "viewmodel_fov", value.viewmodel_fov);
     if (!(value.viewmodel_fov >= 60.f && value.viewmodel_fov <= 130.f)) value.viewmodel_fov = 70.f;
     read(doc, "invert_mouse_y", value.invert_mouse_y);
+    read(doc, "raw_input_buffer", value.raw_input_buffer);
     read(doc, "default_to_walk", value.default_to_walk);
     read(doc, "viewmodel_visible", value.viewmodel_visible);
     read(doc, "bullet_holes", value.bullet_holes);
@@ -389,6 +390,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"left_handed", value.left_handed},
         {"viewmodel_fov", value.viewmodel_fov},
         {"invert_mouse_y", value.invert_mouse_y},
+        {"raw_input_buffer", value.raw_input_buffer},
         {"default_to_walk", value.default_to_walk},
         {"viewmodel_visible", value.viewmodel_visible},
         {"bullet_holes", value.bullet_holes},

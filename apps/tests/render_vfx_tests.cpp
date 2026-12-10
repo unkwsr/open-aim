@@ -1,4 +1,6 @@
 #include "vfx/descriptor.hpp"
+#include "../client/ability_world_fx.hpp"
+#include "../client/agent_world_fx.hpp"
 
 #include "av/core/json.hpp"
 #include "av/assets/image.hpp"
@@ -582,4 +584,118 @@ TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
             context->Unmap(staging.Get(), 0);
         }
     }
+}
+
+TEST_CASE("AgentWorldFx renders Reyna soul orb, devour beam, and dismiss screen tint")
+{
+    using Microsoft::WRL::ComPtr;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    aimval::AgentWorldFx fx(device.Get(), root);
+
+    constexpr unsigned w = 320, h = 180;
+    D3D11_TEXTURE2D_DESC td{w, h, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                            D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> rt, stg;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &stg)));
+
+    D3D11_TEXTURE2D_DESC dd{w, h, 1, 1, DXGI_FORMAT_D24_UNORM_S8_UINT, {1, 0},
+                            D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
+    ComPtr<ID3D11Texture2D> dt;
+    ComPtr<ID3D11DepthStencilView> dsv;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&dd, nullptr, &dt)));
+    REQUIRE(SUCCEEDED(device->CreateDepthStencilView(dt.Get(), nullptr, &dsv)));
+
+    const auto count_nonblack = [&]() {
+        context->CopyResource(stg.Get(), rt.Get());
+        D3D11_MAPPED_SUBRESOURCE m{};
+        REQUIRE(SUCCEEDED(context->Map(stg.Get(), 0, D3D11_MAP_READ, 0, &m)));
+        const auto* px = static_cast<const unsigned char*>(m.pData);
+        int lit = 0;
+        for (unsigned y = 0; y < h; ++y) {
+            for (unsigned x = 0; x < w; ++x) {
+                const auto* p = px + y * m.RowPitch + x * 4;
+                if (p[0] > 4 || p[1] > 4 || p[2] > 4) ++lit;
+            }
+        }
+        context->Unmap(stg.Get(), 0);
+        return lit;
+    };
+
+    av::MapCamera cam{};
+    cam.eye = {0.f, 1.6f, 0.f};
+    cam.yaw = 0.f;
+    cam.pitch = 0.f;
+    cam.fov_16_9 = 103.f;
+
+    av::sim::AbilityState st{};
+    st.agent = av::sim::AgentId::reyna;
+    st.enabled = true;
+    st.reOrbs.push_back({1, {0.0, 1.5, -3.0}, 512});
+    st.reHealActive = true;
+    st.reHealPos = {0.0, 1.5, -3.0};
+    st.reHealUntil = 512;
+    st.reDevourAt = 100;
+    st.reDismissAt = 100;
+    st.reDismissUntil = 300;
+
+    constexpr float clear[4]{0.f, 0.f, 0.f, 1.f};
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 1.0, 128, st, {});
+    CHECK(count_nonblack() > 100);
+
+    // Verify Devour beam renders on its own even when round seconds != tick * tick_seconds.
+    av::sim::AbilityState beam_only{};
+    beam_only.agent = av::sim::AgentId::reyna;
+    beam_only.enabled = true;
+    beam_only.reHealActive = true;
+    beam_only.reHealPos = {0.0, 1.5, -3.0};
+    beam_only.reHealUntil = 1000;
+    beam_only.reDevourAt = 500;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 520, beam_only, {});
+    CHECK(count_nonblack() > 50);
+
+    // Verify Iso orb + shield screen edge shader renders cleanly.
+    av::sim::AbilityState iso{};
+    iso.agent = av::sim::AgentId::iso;
+    iso.enabled = true;
+    iso.isoOrbs.push_back({2, {0.0, 1.5, -3.0}, 1000});
+    iso.isoShield = true;
+    iso.isoShieldAt = 500;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 510, iso, {});
+    CHECK(count_nonblack() > 100);
+
+    // Verify Jett Cloudburst smoke zone + flying ball renders cleanly.
+    aimval::AbilityWorldFx jett_fx(device.Get(), root);
+    av::sim::AbilityState jett{};
+    jett.agent = av::sim::AgentId::jett;
+    jett.enabled = true;
+    jett.cloudburst.phase = 2;
+    jett.cloudburst.since = 500;
+    jett.cloudburst.position = {0.5, 1.6, -2.5};
+    jett.cloudburst.zones[0] = {{0.0, 1.5, -5.0}, 450};
+    av::sim::CloudburstRules cb_rules{};
+    cb_rules.radius = 3.35;
+    cb_rules.lifeTicks = 320;
+    cb_rules.telegraphTicks = 96;
+    cb_rules.expandTicks = 77;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    jett_fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 510, jett, cb_rules);
+    CHECK(count_nonblack() > 100);
 }

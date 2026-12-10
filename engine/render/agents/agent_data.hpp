@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
+#include <span>
 
 namespace av::agents {
 
@@ -34,6 +35,11 @@ struct Mesh {
     bool double_sided{};
     std::optional<glm::mat4> head_effect;
 };
+
+// The barrel tip of a third-person weapon in weapon bone space: the centre of the vertices at the
+// end of the longest axis that lies farthest from the grip origin. Empty for a weapon without a
+// barrel, such as the melee knife.
+[[nodiscard]] std::optional<glm::vec3> weapon_muzzle(std::span<const Mesh> parts);
 
 struct Joint {
     glm::vec3 translation{};

@@ -1,0 +1,12 @@
+{
+  "size": [1280, 720],
+  "steps": [
+    { "at": 1.0, "look": { "yaw": 35.0, "pitch": -2.0 } },
+    { "at": 1.30, "press": "fire" },
+    { "at": 1.315, "shot": "a-hip-15ms" },
+    { "at": 1.345, "shot": "b-hip-45ms" },
+    { "at": 1.6, "hold": "fire", "for": 0.6 },
+    { "at": 2.1, "shot": "c-spray" },
+    { "at": 2.6, "end": true }
+  ]
+}

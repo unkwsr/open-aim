@@ -90,10 +90,32 @@ float4 warden_scoped(float2 p) {
     return over(behind, float4(ink, alpha)) * opacity;
 }
 
+// port: app/sniper-scopes.js:35-48 (drawTourScope, tick)
+float4 tour_scoped(float2 p) {
+    float opacity = smoothstep(0, 1, scope);
+    float zoomScale = 1 + .12 * (1 - opacity);
+    float sightHeight = center.y * 2 * zoomScale;
+    float sightWidth = sightHeight * (1600.0 / 900.0) * stretch;
+    float2 uv = p / float2(sightWidth, sightHeight) + .5;
+    float4 tex = 0;
+    if (textured && all(uv >= 0) && all(uv <= 1))
+        tex = housing.SampleLevel(scopeSampler, uv, 0);
+    float horizontalReach = sightWidth * .335;
+    float verticalReach = sightHeight * .32;
+    float halfWidth = max(.75, sightHeight / 900.0) * .5;
+    float lineAlpha = 0;
+    if (abs(p.x) <= horizontalReach && abs(p.y) <= halfWidth + .5)
+        lineAlpha = max(lineAlpha, 1 - smoothstep(max(0.0, halfWidth - .5), halfWidth + .5, abs(p.y)));
+    if (abs(p.y) <= verticalReach && abs(p.x) <= halfWidth + .5)
+        lineAlpha = max(lineAlpha, 1 - smoothstep(max(0.0, halfWidth - .5), halfWidth + .5, abs(p.x)));
+    float4 behind = float4(tex.rgb * tex.a, tex.a);
+    return over(behind, float4(1.0, 198.0 / 255.0, 69.0 / 255.0, lineAlpha * .65)) * opacity;
+}
+
 float4 ps_main(float4 position : SV_Position) : SV_Target {
     float2 p = position.xy - center;
     float4 result = scope > 0
-        ? (scopeStyle == 1 ? warden_scoped(p) : scoped(p))
+        ? (scopeStyle == 2 ? tour_scoped(p) : scopeStyle == 1 ? warden_scoped(p) : scoped(p))
         : float4(0, 0, 0, 0);
     if (spreadRadius > 0) {
         float distanceToRing = abs(length(p / float2(stretch, 1)) - spreadRadius);

@@ -53,6 +53,13 @@ struct ViewmodelInput {
     float recoil_yaw{};
     float recoil_pitch{};
     float firing_error{};
+    // ads-recoil-v1 (graph-runtime.mjs advance): camera recoil (deg, yaw sign as recoil_yaw), view
+    // pitch (deg), tan(worldFov/2)/tan(defaultFov/2) and the shot's recovery seconds.
+    float cam_recoil_yaw{};
+    float cam_recoil_pitch{};
+    float view_pitch{};
+    float world_fov_ratio{1};
+    float fire_recovery_seconds{};
     float run_speed{5.4f};
     bool zoomable{true};
     bool is_melee{};
@@ -74,6 +81,19 @@ struct ViewmodelInput {
     std::string ability_clip;
     float ability_clip_time{0.f};
     float ability_clip_weight{0.f};
+    // agent-arms-v1: 1P arms of the round's agent ("jett-player-arms", "reyna-player-arms", ...).
+    // Empty = the weapon pack's own arms.
+    std::string player_arms;
+    // muzzle-port-v1 (aimval 43c1487): openVaim muzzle particles.
+    float muzzle_spread{};
+    float muzzle_firing_error{};
+    std::optional<bool> muzzle_zoomed;
+    MapCamera world_camera{};
+    bool fixed_fire_pose{false};
+    // jett-ult-v1: Blade Storm throw state from AbilityView.
+    int bladestorm_knives{5};
+    int bladestorm_throw_index{1};
+    bool bladestorm_burst{false};
 };
 
 class Viewmodel {
@@ -94,6 +114,9 @@ public:
         bool visible{};
     };
     [[nodiscard]] std::optional<SightInfo> sight_info() const;
+    // ads-crosshair-follow-v1: adsReticleQ forward direction in view space (-z ahead).
+    [[nodiscard]] std::optional<std::array<float, 3>> ads_reticle_direction() const;
+    [[nodiscard]] std::optional<std::array<float, 3>> knife_marker_view_position(unsigned index) const;
     [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);

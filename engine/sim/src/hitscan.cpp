@@ -110,12 +110,22 @@ std::vector<TargetCrossing> target_crossings(Vec3 origin, Vec3 direction, double
         }
         double distance = infinity;
         HitZone zone = HitZone::body;
+        bool head = false;
         for (const auto& shape : target.shapes) {
             const auto hit = ray_hit_shape(origin, direction, shape);
-            if (hit && *hit < distance && *hit <= range) {
-                distance = *hit;
-                zone = shape.zone;
+            if (hit && *hit <= range) {
+                head |= shape.zone == HitZone::head;
+                if (*hit < distance) {
+                    distance = *hit;
+                    zone = shape.zone;
+                }
             }
+        }
+        // Valorant scores a ray that crosses the head or neck volume as a headshot even when the
+        // chest capsule in front is met first, which gives about 1/8 of a head height of margin
+        // below the chin. The crossing distance stays the first contact for walls and pierce.
+        if (head) {
+            zone = HitZone::head;
         }
         if (distance < infinity) {
             hits.push_back({distance, target.id, zone, target.passThrough});

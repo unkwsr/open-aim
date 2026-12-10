@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -588,6 +589,140 @@ void exclude_corrode_grass(std::unordered_set<std::string>& excluded)
     }
 }
 
+struct FileStamp {
+    std::uint64_t size = 0;
+    std::int64_t mtime = std::numeric_limits<std::int64_t>::min();
+    bool ok = false;
+};
+
+FileStamp file_stamp(const fs::path& path)
+{
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec) || ec) {
+        return {};
+    }
+    const auto size = fs::file_size(path, ec);
+    if (ec) {
+        return {};
+    }
+    const auto time = fs::last_write_time(path, ec);
+    if (ec) {
+        return {};
+    }
+    return {size, static_cast<std::int64_t>(time.time_since_epoch().count()), true};
+}
+
+struct TerrainCacheHeader {
+    std::uint32_t magic = 0x31545641u; // "AVT1"
+    std::uint32_t version = 1;
+    std::uint64_t docHash = 0;
+    std::uint64_t colSize = 0;
+    std::int64_t colTime = 0;
+    std::uint64_t glbSize = 0;
+    std::int64_t glbTime = 0;
+    std::uint64_t ropesSize = 0;
+    std::int64_t ropesTime = 0;
+    std::uint64_t surfacesSize = 0;
+    std::int64_t surfacesTime = 0;
+    std::uint64_t triCount = 0;
+    std::uint64_t surfCount = 0;
+};
+
+std::uint64_t hash_terrain_doc(const json& doc)
+{
+    std::uint64_t h = 14695981039346656037ull;
+    const auto mix = [&](std::string_view sv) {
+        for (unsigned char c : sv) {
+            h ^= c;
+            h *= 1099511628211ull;
+        }
+        h ^= 0xffu;
+        h *= 1099511628211ull;
+    };
+    mix(doc.at("map").get_ref<const std::string&>());
+    if (const auto it = doc.find("noCollision"); it != doc.end() && it->is_array()) {
+        for (const auto& name : *it) {
+            if (name.is_string()) {
+                mix(name.get_ref<const std::string&>());
+            }
+        }
+    }
+    if (const auto sets = doc.find("sets"); sets != doc.end() && sets->is_object()) {
+        if (const auto proj = sets->find("projectile"); proj != sets->end() && proj->is_object()) {
+            const auto count = proj->value("count", std::size_t{0});
+            mix(std::to_string(count));
+        }
+    }
+    return h;
+}
+
+bool read_terrain_cache(const fs::path& cachePath, const TerrainCacheHeader& expected,
+                        TerrainArt& out)
+{
+    std::ifstream in(cachePath, std::ios::binary);
+    if (!in) {
+        return false;
+    }
+    TerrainCacheHeader hdr{};
+    in.read(reinterpret_cast<char*>(&hdr), sizeof(hdr));
+    if (!in || hdr.magic != expected.magic || hdr.version != expected.version
+        || hdr.docHash != expected.docHash
+        || hdr.colSize != expected.colSize || hdr.colTime != expected.colTime
+        || hdr.glbSize != expected.glbSize || hdr.glbTime != expected.glbTime
+        || hdr.ropesSize != expected.ropesSize || hdr.ropesTime != expected.ropesTime
+        || hdr.surfacesSize != expected.surfacesSize || hdr.surfacesTime != expected.surfacesTime
+        || hdr.triCount > 20'000'000ull
+        || (hdr.surfCount != 0 && hdr.surfCount != hdr.triCount)) {
+        return false;
+    }
+    out.triangles.resize(static_cast<std::size_t>(hdr.triCount));
+    out.surfaces.resize(static_cast<std::size_t>(hdr.surfCount));
+    if (!out.triangles.empty()) {
+        in.read(reinterpret_cast<char*>(out.triangles.data()),
+                static_cast<std::streamsize>(out.triangles.size() * sizeof(Triangle)));
+    }
+    if (!out.surfaces.empty()) {
+        in.read(reinterpret_cast<char*>(out.surfaces.data()),
+                static_cast<std::streamsize>(out.surfaces.size()));
+    }
+    return static_cast<bool>(in);
+}
+
+void write_terrain_cache(const fs::path& cachePath, TerrainCacheHeader hdr,
+                         const TerrainArt& art)
+{
+    hdr.triCount = art.triangles.size();
+    hdr.surfCount = art.surfaces.size();
+    auto tmpPath = cachePath;
+    tmpPath += ".tmp";
+    std::error_code ec;
+    {
+        std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return;
+        }
+        out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
+        if (!art.triangles.empty()) {
+            out.write(reinterpret_cast<const char*>(art.triangles.data()),
+                      static_cast<std::streamsize>(art.triangles.size() * sizeof(Triangle)));
+        }
+        if (!art.surfaces.empty()) {
+            out.write(reinterpret_cast<const char*>(art.surfaces.data()),
+                      static_cast<std::streamsize>(art.surfaces.size()));
+        }
+        out.flush();
+        if (!out) {
+            out.close();
+            fs::remove(tmpPath, ec);
+            return;
+        }
+    }
+    fs::rename(tmpPath, cachePath, ec);
+    if (ec) {
+        fs::remove(tmpPath, ec);
+    }
+}
+
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 41533-41542, 43016-43046) @f74986c
@@ -605,6 +740,29 @@ TerrainArt load_terrain_art(const fs::path& file, const json& doc)
     ropes += ".ropes.json";
     auto surfaces = stem;
     surfaces += ".surfaces.json";
+    auto cachePath = stem;
+    cachePath += ".terrain.bin";
+    const auto colStamp = file_stamp(file);
+    const auto glbStamp = file_stamp(glb);
+    const auto ropesStamp = file_stamp(ropes);
+    const auto surfacesStamp = file_stamp(surfaces);
+    TerrainCacheHeader expectedHeader{};
+    const bool canCache = colStamp.ok && glbStamp.ok;
+    if (canCache) {
+        expectedHeader.docHash = hash_terrain_doc(doc);
+        expectedHeader.colSize = colStamp.size;
+        expectedHeader.colTime = colStamp.mtime;
+        expectedHeader.glbSize = glbStamp.size;
+        expectedHeader.glbTime = glbStamp.mtime;
+        expectedHeader.ropesSize = ropesStamp.ok ? ropesStamp.size : 0;
+        expectedHeader.ropesTime = ropesStamp.mtime;
+        expectedHeader.surfacesSize = surfacesStamp.ok ? surfacesStamp.size : 0;
+        expectedHeader.surfacesTime = surfacesStamp.mtime;
+        TerrainArt cached;
+        if (read_terrain_cache(cachePath, expectedHeader, cached)) {
+            return cached;
+        }
+    }
     const auto names = doc.value("noCollision", std::vector<std::string>{});
     std::unordered_set<std::string> excluded(names.begin(), names.end());
     if (doc.at("map") == "rook") {
@@ -663,6 +821,9 @@ TerrainArt load_terrain_art(const fs::path& file, const json& doc)
         } catch (const json::exception&) {
         } catch (const std::runtime_error&) {
         }
+    }
+    if (canCache) {
+        write_terrain_cache(cachePath, expectedHeader, result);
     }
     return result;
 }

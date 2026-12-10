@@ -351,12 +351,23 @@ TEST_CASE("Playfix wall impact normals and round-scoped effects follow a resolve
     CHECK(effects.tracers().empty());
     REQUIRE(effects.decals().size() == 1);
 
-    for (std::size_t i = 0; i < DrillShotEffects::max_decals; ++i) {
-        effects.add(std::span(&pellet, 1), {}, 2. + i);
-        effects.expire(2. + i);
+    // The reference keeps every unexpired hole, including pellet-heavy bursts.
+    for (std::size_t i = 0; i < 128; ++i) {
+        effects.add(std::span(&pellet, 1), {}, 2.);
     }
-    REQUIRE(effects.decals().size() == DrillShotEffects::max_decals);
-    CHECK(effects.decals().front().seconds == 2.);
+    REQUIRE(effects.decals().size() == 129);
+    CHECK(effects.decals().front().size == doctest::Approx(.22));
+    CHECK(effects.decals().front().opacity(2.75) == 1.f);
+    CHECK(effects.decals().front().opacity(2.875) == .5f);
+    effects.expire(3.);
+    REQUIRE(effects.decals().size() == 128);
+    effects.expire(4.);
+    CHECK(effects.decals().empty());
+    auto distant = pellet;
+    distant.holes.front().point = distant.origin + Vec3{0, 0, -45};
+    effects.add(std::span(&distant, 1), {}, 4.);
+    REQUIRE(effects.decals().size() == 1);
+    CHECK(effects.decals().front().size == doctest::Approx(.55));
     CHECK(DrillShotEffects{}.decals().empty());
 }
 
@@ -426,17 +437,19 @@ TEST_CASE("Playfix offscreen arena renders the fresh shot and keeps the dark imp
     const auto before = render({}, {}, 0, "arena-before.ppm");
     const auto fresh = render(effects.tracers(), effects.decals(), session.result().time,
                               "arena-fresh.ppm");
-    const auto flash = render({}, effects.decals(), session.result().time, nullptr);
+    const auto impact = render({}, effects.decals(), session.result().time, nullptr);
     session.advance(.2, nullptr);
     const auto persistent = render(effects.tracers(), effects.decals(), session.result().time,
                                    "arena-persistent.ppm");
     REQUIRE(effects.tracers().empty());
     CHECK(std::ranges::count_if(fresh, [&, i = std::size_t{}](auto channel) mutable {
-        return channel > flash[i++] + 30;
+        return channel > impact[i++] + 30;
     }) > 10);
     CHECK(std::ranges::count_if(persistent, [&, i = std::size_t{}](auto channel) mutable {
         return channel + 10 < before[i++];
     }) > 0);
+    const auto faded = render({}, effects.decals(), session.result().time + 2., nullptr);
+    CHECK(faded == before);
 }
 
 TEST_CASE("Playfix presets produce distinct static crosses and a small dot")
@@ -1801,4 +1814,112 @@ TEST_CASE("Map worlds: restarting on the same map reuses the loaded collision (r
     MESSAGE("jam map worlds: first " << firstMs << " ms, same map again " << secondMs << " ms");
     CHECK(second.collision.triangle_count() == first.collision.triangle_count());
     CHECK(secondMs * 3 < firstMs);
+}
+
+TEST_CASE("Map worlds: first load breakdown (first-load-v1)")
+{
+    const auto file = source.parent_path() / "original/app/site/aim-maps/jam.collision.json";
+    if (!fs::is_regular_file(file)) {
+        MESSAGE("Skipping map worlds breakdown test without original/ map files");
+        return;
+    }
+    const auto ms = [](auto fn) {
+        const auto start = std::chrono::steady_clock::now();
+        fn();
+        return std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+    };
+    double jsonMs = 0, noArtColMs = 0, artColMs = 0, projMs = 0;
+    std::size_t tris = 0;
+    jsonMs = ms([&] { (void)av::read_json(file); });
+    noArtColMs = ms([&] { (void)av::sim::CollisionWorld::load(file, {}); });
+    artColMs = ms([&] {
+        auto c = av::sim::CollisionWorld::load_map(file, {});
+        tris = c.triangle_count();
+    });
+    projMs = ms([&] { (void)av::sim::ProjectileWorld::load_map(file, {}); });
+    MESSAGE("jam breakdown: read_json=" << jsonMs << " ms, col(noArt)=" << noArtColMs
+            << " ms, col(withArt)=" << artColMs << " ms (tris=" << tris
+            << "), proj(withArt)=" << projMs << " ms");
+    CHECK(tris > 0);
+}
+
+TEST_CASE("Iso ult dropAt walls disappear from collision and shots at dropAt")
+{
+    av::sim::DrillFile file;
+    file.doc.playerSpawn = {0.0, 0.0, 0.0};
+    file.doc.rules.duration = 20.0;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.extras["isoDuel"] = {{"dropAt", 0.5}, {"timeout", 13.0}, {"botShield", false}};
+
+    av::sim::SceneBlock floor;
+    floor.id = "floor";
+    floor.shape = av::sim::BlockShape::box;
+    floor.position = {0.0, -0.5, 0.0};
+    floor.size = {40.0, 1.0, 40.0};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+
+    av::sim::SceneBlock cover;
+    cover.id = "cover";
+    cover.shape = av::sim::BlockShape::box;
+    cover.position = {0.0, 1.5, -5.0};
+    cover.size = {4.0, 3.0, 0.5};
+    cover.collidable = true;
+    cover.extras["dropAt"] = 0.5;
+    file.doc.blocks.push_back(cover);
+
+    av::sim::SceneActor actor;
+    actor.id = "bot";
+    actor.health = 150.0;
+    actor.body.shape = av::sim::BodyShape::humanoid;
+    actor.behaviors.push_back(av::sim::Behavior{av::sim::BehaviorKind::respawn,
+        av::sim::RespawnBehavior{{0.5, 0.5}, "never"}});
+    file.doc.actors.push_back(actor);
+
+    av::sim::SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "bot";
+    spawner.position = {0.0, 0.0, -10.0};
+    file.doc.spawners.push_back(spawner);
+
+    const auto rulesDir = source / "data/rulesets";
+    const auto bodies = av::sim::DrillBodies::load(rulesDir / "upstream-drills.json");
+    const auto movement = av::sim::MovementRules::load(rulesDir / "upstream.json");
+    const auto weapons = av::sim::WeaponRules::load(
+        rulesDir / "upstream-weapons.json", rulesDir / "upstream.json");
+    const auto colBlocks = av::sim::drill_blocks(file.doc, false);
+    const auto projBlocks = av::sim::drill_blocks(file.doc, true);
+    const av::sim::CollisionWorld collision(colBlocks);
+    std::vector<av::sim::ProjectileTriangle> projTris;
+    projTris.reserve(projBlocks.size());
+    for (const auto& t : projBlocks) projTris.push_back({t, av::sim::ShotSurface::impenetrable});
+    const av::sim::ProjectileWorld projectiles(projTris);
+    av::sim::DrillRound round(std::move(file), rulesDir / "upstream-drills.json", bodies,
+                               movement, weapons, collision, projectiles,
+                               {.seed = 1u, .botGround = &projectiles});
+
+    // Before 0.5 s: cover blocks shots to the bot at z = -10.
+    av::sim::DrillInput input{};
+    input.fire = true;
+    round.step(input);
+    CHECK(round.result().shots == 1);
+    CHECK(round.result().hits == 0);
+    CHECK(round.hidden_block_ranges().empty());
+
+    // Step past 0.5 s (65 ticks @ 128 Hz).
+    input.fire = false;
+    for (int i = 0; i < 70; ++i) {
+        round.step(input);
+    }
+    REQUIRE(!round.hidden_block_ranges().empty());
+
+    // Wait for vandal fire recovery and fire again: cover is gone, shot hits the bot.
+    for (int i = 0; i < 20; ++i) {
+        round.step(input);
+    }
+    input.fire = true;
+    round.step(input);
+    CHECK(round.result().shots == 2);
+    CHECK(round.result().hits == 1);
 }

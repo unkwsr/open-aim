@@ -4,6 +4,7 @@
 #include "terrain_load.hpp"
 
 #include <algorithm>
+#include <future>
 #include <numeric>
 #include <stdexcept>
 
@@ -147,6 +148,7 @@ ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
     if (triangles.size() > std::numeric_limits<std::uint32_t>::max() / 2) {
         throw std::invalid_argument("Projectile BVH exceeds 32-bit capacity");
     }
+    triangles_.reserve(triangles.size());
     for (const auto& triangle : triangles) {
         if (triangle.surface == ShotSurface::ignored) {
             continue;
@@ -162,7 +164,70 @@ ProjectileWorld::ProjectileWorld(std::span<const ProjectileTriangle> triangles)
     order_.resize(triangles_.size());
     std::iota(order_.begin(), order_.end(), 0u);
     if (!order_.empty()) {
-        build(0, static_cast<std::uint32_t>(order_.size()));
+        nodes_.reserve(triangles_.size() / 2 + 1);
+        std::vector<Vec3> centroids;
+        centroids.reserve(triangles_.size());
+        for (const auto& tri : triangles_) {
+            centroids.push_back((Vec3(tri.vertices[0]) + Vec3(tri.vertices[1])
+                                 + Vec3(tri.vertices[2])) / 3.0);
+        }
+        auto build_bvh = [&](auto&& self, std::vector<Node>& out, std::uint32_t first,
+                             std::uint32_t last, int depth) -> void {
+            Node node{triangles_[order_[first]].vertices[0],
+                      triangles_[order_[first]].vertices[0], first, last, 0};
+            for (auto i = first; i < last; ++i) {
+                for (const Vec3 point : triangles_[order_[i]].vertices) {
+                    for (int axis = 0; axis < 3; ++axis) {
+                        node.low[axis] = std::min(node.low[axis], point[axis]);
+                        node.high[axis] = std::max(node.high[axis], point[axis]);
+                    }
+                }
+            }
+            const auto nodeIndex = out.size();
+            out.push_back(node);
+            if (last - first <= 4) {
+                return;
+            }
+            const Vec3 width = node.high - node.low;
+            const int axis = width.x > width.y ? (width.x > width.z ? 0 : 2)
+                                              : (width.y > width.z ? 1 : 2);
+            const double midpoint = (node.low[axis] + node.high[axis]) / 2;
+            const auto middle = std::partition(order_.begin() + first, order_.begin() + last,
+                [&](std::uint32_t id) {
+                    return centroids[id][axis] < midpoint;
+                });
+            auto split = static_cast<std::uint32_t>(middle - order_.begin());
+            if (split == first || split == last) {
+                split = first + (last - first) / 2;
+            }
+            if (depth < 3 && last - first >= 65536) {
+                std::vector<Node> leftNodes;
+                std::vector<Node> rightNodes;
+                leftNodes.reserve((split - first) / 2 + 1);
+                rightNodes.reserve((last - split) / 2 + 1);
+                auto fut = std::async(std::launch::async, [&] {
+                    self(self, rightNodes, split, last, depth + 1);
+                });
+                self(self, leftNodes, first, split, depth + 1);
+                fut.get();
+                const auto leftBase = static_cast<std::uint32_t>(out.size());
+                for (auto& n : leftNodes) {
+                    if (n.right != 0) n.right += leftBase;
+                }
+                out.insert(out.end(), leftNodes.begin(), leftNodes.end());
+                const auto rightBase = static_cast<std::uint32_t>(out.size());
+                out[nodeIndex].right = rightBase;
+                for (auto& n : rightNodes) {
+                    if (n.right != 0) n.right += rightBase;
+                }
+                out.insert(out.end(), rightNodes.begin(), rightNodes.end());
+            } else {
+                self(self, out, first, split, depth + 1);
+                out[nodeIndex].right = static_cast<std::uint32_t>(out.size());
+                self(self, out, split, last, depth + 1);
+            }
+        };
+        build_bvh(build_bvh, nodes_, 0, static_cast<std::uint32_t>(order_.size()), 0);
     }
 }
 
@@ -292,6 +357,9 @@ std::vector<SurfaceCrossing> ProjectileWorld::crossings(Vec3 origin, Vec3 direct
         } else {
             for (auto i = node.first; i < node.last; ++i) {
                 const auto id = order_[i];
+                if (!disabled_.empty() && disabled_[id]) {
+                    continue;
+                }
                 if (auto hit = intersect_triangle(origin, direction, limit, triangles_[id], id)) {
                     result.push_back(*hit);
                 }
@@ -331,6 +399,9 @@ std::optional<ProjectileHit> ProjectileWorld::raycast_solid(
         } else {
             for (auto i = node.first; i < node.last; ++i) {
                 const auto id = order_[i];
+                if (!disabled_.empty() && disabled_[id]) {
+                    continue;
+                }
                 const auto& tri = triangles_[id];
                 if (tri.isVolume) {
                     continue;
@@ -372,11 +443,15 @@ bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
             pending[size++] = node.right;
         } else {
             for (auto i = node.first; i < node.last; ++i) {
-                const auto& tri = triangles_[order_[i]];
+                const auto id = order_[i];
+                if (!disabled_.empty() && disabled_[id]) {
+                    continue;
+                }
+                const auto& tri = triangles_[id];
                 if (tri.isVolume) {
                     continue;
                 }
-                if (intersect_triangle(from, direction, limit, tri, order_[i])) {
+                if (intersect_triangle(from, direction, limit, tri, id)) {
                     return false;
                 }
             }
@@ -422,6 +497,22 @@ std::optional<SurfaceCrossing> ProjectileWorld::first_sight_hit(Vec3 origin, Vec
         }
     }
     return best;
+}
+
+void ProjectileWorld::set_block_range_enabled(std::size_t first, std::size_t end, bool enabled)
+{
+    end = std::min(end, triangles_.size());
+    if (first >= end) {
+        return;
+    }
+    if (!enabled && disabled_.empty()) {
+        disabled_.assign(triangles_.size(), 0);
+    }
+    if (!disabled_.empty()) {
+        std::fill(disabled_.begin() + static_cast<std::ptrdiff_t>(first),
+                  disabled_.begin() + static_cast<std::ptrdiff_t>(end),
+                  static_cast<std::uint8_t>(enabled ? 0 : 1));
+    }
 }
 
 }

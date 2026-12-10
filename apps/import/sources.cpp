@@ -412,9 +412,41 @@ Inputs Sources::viewmodel(const std::string& id) const
     Inputs inputs;
     append(inputs, require(dir + id + ".json"));
     // port: app/site/next/js/DXHU7cEs.js:22 (Naru Kami chromas share naru-kami.bin and .equip) @91eb5be
+    const bool is_kuronami_vandal =
+        id == "kuronami-vandal-standard" || id == "kuronami-vandal-purple" ||
+        id == "kuronami-vandal-white" || id == "kuronami-vandal-black-red";
+    const bool is_sigil_2026 = id.starts_with("vct-2026-sigil-");
+    const bool is_sigil_2025 = id.starts_with("vct-2025-karambit-");
+    const bool is_splitter = id.starts_with("phaseguard-splitter");
+    const bool is_prime_kunai = id.starts_with("prime-kunai");
+    const bool is_mystbloom = id.starts_with("mystbloom-phantom");
     auto bin = resolve(dir + id + ".bin");
     if (!bin && av::melee::is_naru_kami(id)) {
         bin = resolve(dir + "naru-kami.bin");
+    }
+    if (!bin && id == "gaia-vandal-blue") {
+        bin = resolve(dir + "gaia-vandal-white.bin");
+    }
+    if (!bin && is_kuronami_vandal) {
+        bin = resolve(dir + "kuronami-vandal-white.bin");
+    }
+    if (!bin && is_sigil_2026) {
+        bin = resolve(dir + "vct-2026-sigil.bin");
+    }
+    if (!bin && is_sigil_2025) {
+        bin = resolve(dir + "vct-2025-karambit.bin");
+    }
+    if (!bin && is_splitter) {
+        bin = resolve(dir + "phaseguard-splitter.bin");
+    }
+    if (!bin && is_prime_kunai) {
+        bin = resolve(dir + "prime-kunai.bin");
+    }
+    if (!bin && is_mystbloom) {
+        bin = resolve(dir + "mystbloom-phantom.bin");
+    }
+    if (!bin && id == "champions-vandal-mvp") {
+        bin = resolve(dir + "champions-vandal.bin");
     }
     append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
@@ -422,10 +454,24 @@ Inputs Sources::viewmodel(const std::string& id) const
             append(inputs, require(dir + name));
         }
     }
-    if (av::melee::is_naru_kami(id) && id != "naru-kami") {
+    if ((av::melee::is_naru_kami(id) && id != "naru-kami") ||
+        (is_kuronami_vandal && id != "kuronami-vandal-white" && id != "kuronami-vandal-black-red") ||
+        is_sigil_2026 || is_sigil_2025 ||
+        (is_splitter && id != "phaseguard-splitter") ||
+        (is_prime_kunai && id != "prime-kunai") ||
+        (is_mystbloom && id != "mystbloom-phantom") ||
+        id == "champions-vandal-mvp") {
+        const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
+            : is_sigil_2026 ? "vct-2026-sigil"
+            : is_sigil_2025 ? "vct-2025-karambit"
+            : is_splitter ? "phaseguard-splitter"
+            : is_prime_kunai ? "prime-kunai"
+            : is_mystbloom ? "mystbloom-phantom"
+            : id == "champions-vandal-mvp" ? "champions-vandal"
+            : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {
             if (!resolve(dir + id + extension)) {
-                if (auto source = resolve(dir + "naru-kami" + extension)) {
+                if (auto source = resolve(dir + fallback_stem + extension)) {
                     append(inputs, std::move(*source), dir + id + extension);
                 }
             }
@@ -453,6 +499,13 @@ Inputs Sources::viewmodel(const std::string& id) const
         const auto normalized = fs::path(name).lexically_normal().generic_string();
         append(inputs, require(normalized), {},
                is_image(ref) ? std::optional{usage_for(ref)} : std::nullopt);
+    }
+    if ((is_sigil_2026 || is_sigil_2025) && id.ends_with("-mvp")) {
+        for (const auto* tex : {"vct-2026-sigil-outline-smoke.png", "vct-2026-sigil-outline-scroll.png"}) {
+            if (auto src = resolve(dir + tex)) {
+                append(inputs, std::move(*src), {}, ImageUsage::linear);
+            }
+        }
     }
     return inputs;
 }

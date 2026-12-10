@@ -73,6 +73,16 @@ const { nativeHitboxAttachments } = await import(
 );
 const attachments = nativeHitboxAttachments.map(({ bone, kind, centerCm, quaternion }) =>
   ({ bone, kind, centerCm, quaternion }));
+// Valorant counts a hit on the Neck body as a head hit: a shot about 1/8 of a head height below the
+// chin still scores a headshot. The physics asset has no zones and upstream tags the Neck shape as
+// body, so tag it head and swap it with the last shape. Indices 10 to 12 stay the skull shapes,
+// which code that wants the first head shape relies on. Shape i belongs to attachments[i].
+const neck = attachments.findIndex(attachment => attachment.bone === "Neck");
+const last = shapes.length - 1;
+if (neck < 0 || neck >= last) throw new Error("Could not locate the Neck hitbox");
+shapes[neck].zone = "head";
+[shapes[neck], shapes[last]] = [shapes[last], shapes[neck]];
+[attachments[neck], attachments[last]] = [attachments[last], attachments[neck]];
 const upstreamCommit = execFileSync("git", ["-C", upstream, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
 const require = createRequire(import.meta.url);

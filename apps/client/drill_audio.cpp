@@ -629,9 +629,28 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     using av::sim::HitZone;
     const auto& result = round.result();
     const auto& weapon = round.weapon();
+    // A host round reuses this DrillAudio, but its result counters start again at zero. Drop the
+    // previous round's counts so the first shots and kills of the new round are heard.
+    if (result.shots < shots_ || result.kills < kills_) {
+        shots_ = 0;
+        kills_ = 0;
+    }
     ability_step(round.ability_state(), round.abilities(), round.ability_events(), round.tick(),
                  result.shots > shots_, alternate, static_cast<unsigned>(round.pellets().size()));
     neon_foley(round.ability_state(), round.abilities(), round.player(), round.tick());
+    // bot-shield-break-audio-v1: copycat-audio.mjs:57, iso/shield-break at the bot (+1 m) when its shield goes
+    // 1 -> 0 while it lives (level .5). Covers the Kill Contract duel bot and Iso copycats.
+    for (const auto& bot : round.bots()) {
+        auto& seen = bot_shields_[bot.id];
+        if (seen.born != bot.bornTick) seen = {bot.bornTick, bot.isoShield};
+        if (seen.shield && !bot.isoShield && bot.alive) {
+            const auto p = bot.position + bot.offset;
+            const AbilitySpatial spatial{glm::vec3(float(p.x), float(p.y) + 1.f, float(p.z)), false};
+            play_ability(35, .5f, 0, av::audio::VoiceGroup::remote_action, false, &spatial,
+                         av::audio::Cue::enemy);
+        }
+        seen.shield = bot.isoShield;
+    }
     const bool neon_foley_active = round.ability_state().enabled &&
         round.ability_state().agent == av::sim::AgentId::neon &&
         round.ability_state().highGear;

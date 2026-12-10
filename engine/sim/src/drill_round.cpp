@@ -6,6 +6,9 @@
 #include <av/sim/drill_shuffle.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <unordered_set>
 #include <av/core/json.hpp>
 #include <glm/geometric.hpp>
 
@@ -120,6 +123,8 @@ struct DrillRound::State {
     const DrillBodies& bodies;
     const MovementRules& movement;
     const WeaponRules& weapons;
+    std::optional<CollisionWorld> ownedCollision;
+    std::optional<ProjectileWorld> ownedProjectiles;
     const CollisionWorld& collision;
     const ProjectileWorld& projectiles;
     const ProjectileWorld& botGround;
@@ -210,12 +215,192 @@ struct DrillRound::State {
     MirrorHistory mirrorHistory;
     HunterSharedState hunterState;
 
+    // auto-trades-native-v1 (port: app/site/local/auto-trades.mjs)
+    struct AutoTradesState {
+        struct Entry {
+            std::size_t index = 0;
+            std::vector<Vec3> pts;
+        };
+        struct Queued {
+            std::size_t index = 0;
+            double kpX = 0, kpZ = 0;
+            double t0 = 0;
+            bool back = false;
+            bool punish = false;
+        };
+        std::vector<Entry> entries;
+        std::int64_t seen = -1;
+        std::vector<std::string> recent;
+        double idleAt = -1;
+        std::vector<double> ttk;
+        std::vector<Queued> q;
+        std::uint32_t rng = 1;
+        double next_rand()
+        {
+            rng = rng + 0x6d2b79f5u;
+            std::uint32_t t = (rng ^ (rng >> 15)) * (1u | rng);
+            t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
+            return static_cast<double>(t ^ (t >> 14)) / 4294967296.0;
+        }
+    };
+    AutoTradesState autoTrades;
+
+    // hold-dot-native-v1 (port: app/site/local/hold-dot.mjs, hold-dot-display.mjs)
+    struct HoldDotState {
+        enum class Phase { hold, extra, lead };
+        enum class Green { always, bot, short_ };
+        Vec3 pos{};
+        double deg = 1.5;
+        double ready = 0.2;
+        double lead = 0.0;
+        bool keep = false;
+        double waitMin = 0.0;
+        double waitMax = 0.0;
+        bool every = false;
+        Green green = Green::always;
+        Random rng;
+        bool wait = true;
+        Phase phase = Phase::hold;
+        bool on = false;
+        double inside = 0.0;
+        double outside = 0.0;
+        double extra = 0.0;
+        double left = 0.0;
+        std::int64_t base = 0;
+        std::int64_t off = 0;
+        std::optional<std::int64_t> freeTick;
+        std::optional<std::int64_t> seenTick;
+        double roll()
+        {
+            if (waitMax <= waitMin) return waitMin;
+            return rng.range({waitMin, waitMax});
+        }
+    };
+    std::optional<HoldDotState> holdDot;
+
+    // copycat-reyna-iso-native-v1 (port: BiMsX6Xn.js aimReplayIso, CnrSARj_.js aimCcGhost, copycat-raze.mjs)
+    struct CopycatState {
+        std::uint64_t bornTick = 0;
+        bool parsed = false;
+        std::vector<double> isoCasts;
+        int isoN = -1;
+        double isoLastTime = -1e9;
+        bool isoShield = false;
+        bool dismiss = false;
+        struct RzAct { double t; int kind; }; // 1=throw, 2=equip/back, 3=away, 4=fire, 5=jEquip, 6=jAway, 7=jAtk, 8=jSmoke
+        struct RzFire { double t; Vec3 from, dir; };
+        struct RzKnife { double t; Vec3 dir; int count; bool fan; };
+        std::vector<RzAct> rzActs;
+        std::vector<RzFire> rzFires;
+        std::vector<RzKnife> rzKnives;
+        int rzSeen = 0;
+        int jkSeen = 0;
+        bool rocketActive = false;
+        Vec3 rocketPos{}, rocketDir{};
+        double rocketAge = 0.0;
+        std::int64_t rocketBorn = -1;
+        std::optional<Vec3> boomPos;
+        std::int64_t boomTick = -1;
+    };
+    std::unordered_map<std::uint32_t, CopycatState> copycats;
+
+    // safeSpawn / sight (port: BiMsX6Xn.js aimSafeSpawn)
+    struct SafeSpawnConfig {
+        std::vector<Vec3> spots;
+        double minDist = 12.0;
+        bool sight = true;
+    };
+    std::unordered_map<std::string, SafeSpawnConfig> safeSpawns;
+
+    // raze-intercept-double-satchel (port: app/site/local/raze-intercept.mjs)
+    struct RazeInterceptState {
+        struct Satchel {
+            Vec3 from{}, to{}, pos{};
+            double throwT = 0.0, stickT = 0.0, boomT = 0.0;
+            bool thrown = false, done = false;
+        };
+        struct Run {
+            std::string wall, style, quality, shot;
+            double seconds = 0.0, fireAt = 0.0, see = 0.5;
+            std::vector<double> f;
+            bool mirror = false;
+            std::vector<Satchel> packs;
+        };
+        std::string templateId;
+        std::vector<Run> runs;
+        bool active = false;
+        int attempt = 0;
+        std::uint32_t actorId = 0;
+        std::uint64_t bornTick = 0;
+        std::int64_t startTick = 0;
+        int holdState = 0; // 0=wait, 1=hold, 2=free, 3=left
+        double holdInside = 0.0, holdOutside = 0.0;
+        std::int64_t freeTick = -1;
+        std::vector<std::string> recentWalls;
+        std::vector<std::size_t> usedRuns;
+        std::size_t runIdx = 0;
+        double delay = 0.0, launchT = 0.0, lastBoomT = 0.0, fireAt = 0.0, seconds = 0.0;
+        bool fired = false, rocketActive = false, finished = false, redo = false;
+        Vec3 rocketPos{}, rocketDir{};
+        double rocketAge = 0.0;
+        std::int64_t rocketBorn = -1;
+        std::optional<Vec3> boomPos;
+        std::int64_t boomTick = -1;
+        std::vector<Satchel> packs;
+    };
+    std::optional<RazeInterceptState> razeIntercept;
+
+    // iso-ult-kill-contract (port: app/site/local/iso-duel-bot.mjs)
+    struct IsoDuelState {
+        bool enabled = false;
+        double dropAt = 4.3;
+        double timeout = 13.0;
+        bool botShield = false;
+        std::uint64_t bornTick = 0;
+        std::string plan;
+        double dir = 1.0;
+        double at = -1.0;
+        double phEnd = -1.0;
+        std::string ph = "init";
+        double vx = 0.0, vz = 0.0;
+        int dk = -1;
+        std::vector<Vec3> covers;
+        Vec3 playerCover{};
+        bool hasPlayerCover = false;
+        // iso-duel-result-native-v1 (CnrSARj_.js __isoRes): this duel's result and the duel count.
+        std::string result;
+        double resultAt = 0.0;
+        std::uint32_t duels = 0;
+    };
+    IsoDuelState isoDuel;
+
+    struct DropBlockRange {
+        std::size_t first = 0;
+        std::size_t end = 0;
+        double dropAt = 0.0;
+        bool active = true;
+    };
+    std::vector<DropBlockRange> dropCollisionRanges;
+    std::vector<DropBlockRange> dropProjectileRanges;
+
+    static bool has_drop_block(const SceneDoc& doc)
+    {
+        return std::ranges::any_of(doc.blocks, [](const SceneBlock& b) {
+            const auto it = b.extras.find("dropAt");
+            return it != b.extras.end() && it->is_number();
+        });
+    }
+
     State(DrillFile file, const std::filesystem::path& drillRules,
           const DrillBodies& bodyRules, const MovementRules& movementRules,
           const WeaponRules& weaponRules, const CollisionWorld& pawn,
           const ProjectileWorld& bullets, const DrillOptions& options)
-        : bodies(bodyRules), movement(movementRules), weapons(weaponRules), collision(pawn),
-          projectiles(bullets), botGround(options.botGround ? *options.botGround : bullets),
+        : bodies(bodyRules), movement(movementRules), weapons(weaponRules),
+          ownedCollision(has_drop_block(file.doc) ? std::optional(pawn) : std::nullopt),
+          ownedProjectiles(has_drop_block(file.doc) ? std::optional(bullets) : std::nullopt),
+          collision(ownedCollision ? *ownedCollision : pawn),
+          projectiles(ownedProjectiles ? *ownedProjectiles : bullets),
+          botGround(options.botGround ? *options.botGround : bullets),
           drill(std::move(file)),
           rules(av::read_json(drillRules)),
           abilityRules(AbilityRules::load(
@@ -225,7 +410,9 @@ struct DrillRound::State {
     {
         tuning = settings(rules, movementRules.document());
         const auto scene = drill.doc.rules;
+        const auto playerAgentStr = scene.extras.value("playerAgent", std::string{});
         const auto chosen = scene.agent ? agent_from_string(*scene.agent)
+            : !playerAgentStr.empty() ? agent_from_string(playerAgentStr)
             : options.agent.value_or(AgentId::jett);
         ability.agent = chosen == AgentId::none ? AgentId::jett : chosen;
         // port: app/site/local/jett-kit.mjs, neon-kit.mjs, chamber-kit.mjs @f74986c
@@ -260,6 +447,105 @@ struct DrillRound::State {
         const Random round{seed(options)};
         spawners = make_spawners(drill.doc, round);
         dispatchers = make_dispatchers(drill.doc, round);
+        if (const auto it = drill.doc.extras.find("dispatchers");
+            it != drill.doc.extras.end() && it->is_array()) {
+            const std::int64_t docSeed = drill.doc.rules.extras.value("seed", std::int64_t{0});
+            autoTrades.rng = static_cast<std::uint32_t>(
+                docSeed != 0 ? docSeed : static_cast<std::int64_t>(seed(options)));
+            for (const auto& node : *it) {
+                if (!node.is_object() || !node.value("auto", false)) continue;
+                const auto id = node.value("id", std::string{});
+                const auto d = std::ranges::find(dispatchers, id, &Dispatcher::id);
+                if (d == dispatchers.end()) continue;
+                d->gate.afterKill = {"__auto_trade_never__"};
+                d->gate.killSeen = 0;
+                d->gate.initialized = true;
+                AutoTradesState::Entry entry;
+                entry.index = static_cast<std::size_t>(std::distance(dispatchers.begin(), d));
+                if (const auto pts = node.find("autoPts"); pts != node.end() && pts->is_array()) {
+                    for (const auto& p : *pts) {
+                        if (p.is_object()) {
+                            entry.pts.push_back(
+                                {p.value("x", 0.0), p.value("y", 0.0), p.value("z", 0.0)});
+                        }
+                    }
+                }
+                autoTrades.entries.push_back(std::move(entry));
+            }
+            for (const auto& node : *it) {
+                if (!node.is_object() || !node.contains("safeSpawn") || !node["safeSpawn"].is_object()) continue;
+                const auto& ss = node["safeSpawn"];
+                if (!ss.contains("spots") || !ss["spots"].is_array() || ss["spots"].empty()) continue;
+                SafeSpawnConfig cfg;
+                cfg.minDist = ss.value("min", 12.0);
+                cfg.sight = ss.value("sight", true);
+                for (const auto& sp : ss["spots"]) {
+                    if (sp.is_object()) {
+                        cfg.spots.push_back({sp.value("x", 0.0), sp.value("y", 0.0), sp.value("z", 0.0)});
+                    }
+                }
+                if (!cfg.spots.empty()) {
+                    safeSpawns[node.value("id", std::string{})] = std::move(cfg);
+                }
+            }
+        }
+        if (const auto it = drill.doc.rules.extras.find("razeIntercept");
+            it != drill.doc.rules.extras.end() && it->is_object()
+            && it->contains("runs") && (*it)["runs"].is_array() && !(*it)["runs"].empty()) {
+            RazeInterceptState ri;
+            ri.active = true;
+            ri.templateId = it->value("templateId", std::string{});
+            for (const auto& r : (*it)["runs"]) {
+                if (!r.is_object() || !r.contains("f") || !r["f"].is_array()) continue;
+                for (int mirror = 0; mirror <= 1; ++mirror) {
+                    RazeInterceptState::Run run;
+                    run.wall = (mirror ? "R" : "L") + r.value("wall", std::string("L1")).substr(1);
+                    run.style = r.value("style", std::string("cancel"));
+                    run.quality = r.value("quality", std::string("perfect"));
+                    run.seconds = r.value("seconds", 4.5);
+                    run.fireAt = r.value("fireAt", 3.5);
+                    double boom = 0.0;
+                    if (r.contains("events") && r["events"].is_array()) {
+                        for (const auto& ev : r["events"]) {
+                            const auto kind = ev.value("kind", std::string{});
+                            const double t = ev.value("t", 0.0);
+                            const auto& pos = ev.contains("position") ? ev["position"] : nlohmann::json::object();
+                            const double m = mirror ? -1.0 : 1.0;
+                            const Vec3 p{m * pos.value("x", 0.0), pos.value("y", 0.0), pos.value("z", 0.0)};
+                            if (kind == "razeSatchelThrow") {
+                                RazeInterceptState::Satchel sat;
+                                sat.throwT = t;
+                                sat.from = p;
+                                run.packs.push_back(sat);
+                            } else if (kind == "razeSatchelStick" && !run.packs.empty()) {
+                                run.packs.back().stickT = t;
+                                run.packs.back().to = p;
+                            } else if (kind == "razeSatchelBoom" && !run.packs.empty()) {
+                                run.packs.back().boomT = t;
+                                run.packs.back().to = p;
+                                if (run.packs.back().stickT <= 0.0) run.packs.back().stickT = t;
+                                boom = t;
+                            }
+                        }
+                    }
+                    const double d = r.contains("see") ? r.value("see", 0.5) : (run.fireAt - boom);
+                    run.see = d;
+                    run.shot = d < 0.55 ? "fast" : (d < 0.95 ? "mid" : "slow");
+                    run.f = r["f"].get<std::vector<double>>();
+                    run.mirror = (mirror == 1);
+                    ri.runs.push_back(std::move(run));
+                }
+            }
+            if (!ri.runs.empty()) razeIntercept = std::move(ri);
+        }
+        if (const auto it = drill.doc.rules.extras.find("isoDuel");
+            it != drill.doc.rules.extras.end() && it->is_object()) {
+            isoDuel.enabled = true;
+            isoDuel.dropAt = it->value("dropAt", 4.3);
+            isoDuel.timeout = it->value("timeout", 13.0);
+            isoDuel.botShield = it->value("botShield", false);
+        }
+        init_drop_blocks();
         if (const auto it = drill.doc.extras.find("waves"); it != drill.doc.extras.end()
             && it->is_object() && it->contains("plans") && (*it)["plans"].is_array()) {
             waves.emplace();
@@ -273,6 +559,29 @@ struct DrillRound::State {
             waves->over = waves->plans.empty();
         }
         result.targetsTotal = targets_total(drill.doc, dispatchers);
+        if (const auto it = drill.doc.rules.extras.find("holdDot");
+            it != drill.doc.rules.extras.end() && it->is_object()
+            && it->contains("x") && it->contains("y") && it->contains("z")
+            && (*it)["x"].is_number() && (*it)["y"].is_number() && (*it)["z"].is_number()) {
+            HoldDotState hd;
+            hd.pos = {(*it)["x"].get<double>(), (*it)["y"].get<double>(), (*it)["z"].get<double>()};
+            hd.deg = std::clamp(it->value("deg", 1.5), 0.3, 10.0);
+            hd.ready = std::clamp(it->value("ready", 0.2), 0.0, 5.0);
+            hd.lead = std::clamp(it->value("lead", 0.0), 0.0, 3.0);
+            hd.keep = it->value("keep", false);
+            if (it->contains("wait") && (*it)["wait"].is_array() && (*it)["wait"].size() >= 2
+                && (*it)["wait"][0].is_number() && (*it)["wait"][1].is_number()) {
+                hd.waitMin = std::clamp((*it)["wait"][0].get<double>(), 0.0, 10.0);
+                hd.waitMax = std::max(hd.waitMin, std::clamp((*it)["wait"][1].get<double>(), 0.0, 10.0));
+            }
+            hd.every = it->value("every", false);
+            const auto g = it->value("green", std::string("always"));
+            hd.green = g == "bot" ? HoldDotState::Green::bot
+                : (g == "short" ? HoldDotState::Green::short_ : HoldDotState::Green::always);
+            hd.rng = round.fork(0x48444F54u);
+            hd.extra = hd.roll();
+            holdDot = std::move(hd);
+        }
         propSmokes = make_prop_smokes(drill.doc, rules);
         sceneSmokeCount = propSmokes.size();
         botSmokes = !propSmokes.empty()
@@ -416,6 +725,9 @@ struct DrillRound::State {
         abilityWeaponId = id;
         ability.bladestormActive = id == abilityRules.jett.bladestormWeapon;
         ability.chamberActive = !ability.bladestormActive;
+        if (ability.bladestormActive) {
+            ability.bladeBurst = false;
+        }
         abilityEvents.push_back({AbilityEventType::swap,
             ability.bladestormActive ? AbilitySlot::x
                 : id == abilityRules.chamber.headhunterWeapon ? AbilitySlot::q : AbilitySlot::x,
@@ -535,7 +847,7 @@ struct DrillRound::State {
         targets.clear();
         for (std::size_t i = 0; i < actors.size(); ++i) {
             const auto& bot = actors[i].view;
-            if (!bot.visible || !bot.alive) {
+            if (!bot.visible || !bot.alive || bot.ccDismiss) {
                 continue;
             }
             if (presentedTick == tick) {
@@ -736,6 +1048,212 @@ struct DrillRound::State {
         w.nextAt = frame.elapsed + (hi > lo ? w.rng.range({lo, hi}) : lo);
     }
 
+    void step_auto_trades(const Frame& frame)
+    {
+        if (autoTrades.entries.empty()) return;
+        struct PressCfg {
+            std::array<double, 3> n;
+            int cap;
+            std::array<double, 2> win;
+            double dbl, idle, behind;
+        };
+        static constexpr PressCfg kEasy{{0.65, 0.3, 0.05}, 2, {0.45, 1.1}, 0.08, 1.2, 2.0};
+        static constexpr PressCfg kNormal{{0.4, 0.4, 0.2}, 3, {0.3, 0.85}, 0.15, 0.9, 1.5};
+        static constexpr PressCfg kHard{{0.25, 0.45, 0.3}, 4, {0.18, 0.6}, 0.25, 0.6, 0.8};
+        const auto p = drill.doc.rules.extras.value("p", std::string("normal"));
+        const PressCfg& cfg = p == "easy" ? kEasy : (p == "hard" ? kHard : kNormal);
+        constexpr double kLate = 0.12;
+        constexpr double kDeg = 180.0 / std::numbers::pi;
+        const double now = frame.elapsed;
+        const Vec3 eye = frame.eye;
+        const Vec3 feet = player.position;
+
+        std::unordered_set<std::string_view> aliveBy;
+        std::unordered_set<std::string_view> autoIds;
+        for (const auto& e : autoTrades.entries) autoIds.insert(dispatchers[e.index].id);
+        int others = 0;
+        for (const auto& a : actors) {
+            if (!a.view.alive) continue;
+            aliveBy.insert(a.view.spawnerId);
+            if (!autoIds.contains(a.view.spawnerId)) ++others;
+        }
+        const auto out = [&]() {
+            int count = others;
+            for (const auto& e : autoTrades.entries) {
+                const auto& d = dispatchers[e.index];
+                if (aliveBy.contains(d.id) || d.gate.killWait.has_value()) ++count;
+            }
+            return count;
+        };
+
+        std::optional<Vec3> killAt;
+        std::int64_t killTick = -1;
+        std::int64_t maxTick = autoTrades.seen;
+        for (const auto& a : actors) {
+            if (a.killedTick < 0 || a.killedTick <= autoTrades.seen) continue;
+            if (a.killedTick > maxTick) maxTick = a.killedTick;
+            if (!killAt || a.killedTick >= killTick) {
+                killTick = a.killedTick;
+                killAt = a.view.position + a.view.offset;
+            }
+            if (a.killedTick >= static_cast<std::int64_t>(a.view.bornTick)) {
+                autoTrades.ttk.push_back(
+                    static_cast<double>(a.killedTick - static_cast<std::int64_t>(a.view.bornTick))
+                    * tick_seconds);
+                if (autoTrades.ttk.size() > 6) autoTrades.ttk.erase(autoTrades.ttk.begin());
+            }
+        }
+        autoTrades.seen = maxTick;
+
+        std::erase_if(autoTrades.q, [&](AutoTradesState::Queued& e) {
+            auto& d = dispatchers[e.index];
+            if (!d.gate.killWait || aliveBy.contains(d.id)) return true;
+            const double moved = std::hypot(feet.x - e.kpX, feet.z - e.kpZ);
+            if (!e.back && moved > 1.2) {
+                e.back = true;
+                *d.gate.killWait += 0.25 + autoTrades.next_rand() * 0.35;
+            } else if (!e.punish && !e.back && moved < 0.35 && now - e.t0 > 0.2
+                       && *d.gate.killWait - now > 0.2) {
+                e.punish = true;
+                *d.gate.killWait -= 0.12;
+            }
+            return false;
+        });
+
+        const auto pick_count = [&]() {
+            double r = autoTrades.next_rand();
+            for (int i = 0; i < 3; ++i) {
+                if ((r -= cfg.n[i]) <= 0.0) return i + 1;
+            }
+            return 1;
+        };
+
+        const auto send = [&](int count, std::optional<Vec3> kAt) {
+            if (count <= 0) return;
+            const double fwdX = -std::sin(player.view.yaw);
+            const double fwdZ = -std::cos(player.view.yaw);
+            std::vector<std::size_t> freeEntries;
+            for (std::size_t i = 0; i < autoTrades.entries.size(); ++i) {
+                const auto& d = dispatchers[autoTrades.entries[i].index];
+                if (!aliveBy.contains(d.id) && !d.gate.killWait.has_value()) {
+                    freeEntries.push_back(i);
+                }
+            }
+            std::vector<std::size_t> chosen;
+            const auto score = [&](std::size_t ei) {
+                const auto& entry = autoTrades.entries[ei];
+                const auto& d = dispatchers[entry.index];
+                double s = 0.0;
+                if (!entry.pts.empty()) {
+                    const bool anySees = std::ranges::any_of(entry.pts, [&](Vec3 pt) {
+                        return projectiles.sight_clear(pt, eye);
+                    });
+                    s += anySees ? 3.0 : -1.0;
+                    const Vec3 pt = entry.pts[0];
+                    const double dx = pt.x - eye.x;
+                    const double dz = pt.z - eye.z;
+                    double len = std::hypot(dx, dz);
+                    if (len == 0.0) len = 1.0;
+                    const double ang = std::acos(std::clamp((dx * fwdX + dz * fwdZ) / len, -1.0, 1.0)) * kDeg;
+                    if (ang < 15.0) s -= 2.0;
+                    else if (ang <= 95.0) s += 1.5;
+                    else if (ang > 130.0) s -= cfg.behind;
+                    if (kAt) {
+                        s += 2.0 * std::max(0.0, 1.0 - std::hypot(pt.x - kAt->x, pt.z - kAt->z) / 25.0);
+                    }
+                    const double a1 = std::atan2(dx, dz);
+                    for (const auto ci : chosen) {
+                        const auto& cpts = autoTrades.entries[ci].pts;
+                        if (cpts.empty()) continue;
+                        const double a2 = std::atan2(cpts[0].x - eye.x, cpts[0].z - eye.z);
+                        if (std::abs(std::atan2(std::sin(a1 - a2), std::cos(a1 - a2))) * kDeg < 20.0) {
+                            s -= 2.5;
+                        }
+                    }
+                }
+                const auto it = std::ranges::find(autoTrades.recent, d.id);
+                if (it != autoTrades.recent.end()) {
+                    const auto idx = std::distance(autoTrades.recent.begin(), it);
+                    if (idx == 0) s -= 3.0;
+                    else if (idx == 1) s -= 2.0;
+                    else if (idx <= 3) s -= 1.0;
+                }
+                return s;
+            };
+            for (int i = 0; i < count && !freeEntries.empty(); ++i) {
+                std::vector<double> scores;
+                scores.reserve(freeEntries.size());
+                double top = -1e9;
+                for (const auto ei : freeEntries) {
+                    const double sc = score(ei);
+                    scores.push_back(sc);
+                    top = std::max(top, sc);
+                }
+                std::vector<double> weights;
+                weights.reserve(scores.size());
+                double sum = 0.0;
+                for (const double sc : scores) {
+                    const double wt = std::exp((sc - top) * 0.9);
+                    weights.push_back(wt);
+                    sum += wt;
+                }
+                double pick = autoTrades.next_rand() * sum;
+                std::size_t k = 0;
+                while (k + 1 < weights.size() && (pick -= weights[k]) > 0.0) ++k;
+                chosen.push_back(freeEntries[k]);
+                freeEntries.erase(freeEntries.begin() + static_cast<std::ptrdiff_t>(k));
+            }
+            double ttk = 0.7;
+            if (autoTrades.ttk.size() >= 3) {
+                double sum = 0.0;
+                for (const double v : autoTrades.ttk) sum += v;
+                ttk = sum / static_cast<double>(autoTrades.ttk.size());
+            }
+            const double speed = ttk < 0.45 ? 0.85 : (ttk > 1.1 ? 1.15 : 1.0);
+            double at = now;
+            for (std::size_t i = 0; i < chosen.size(); ++i) {
+                const auto& entry = autoTrades.entries[chosen[i]];
+                if (i == 0) {
+                    double d = (cfg.win[0] + (cfg.win[1] - cfg.win[0])
+                        * (autoTrades.next_rand() + autoTrades.next_rand()) * 0.5) * speed;
+                    if (kAt && !entry.pts.empty()) {
+                        const double dist = std::hypot(entry.pts[0].x - kAt->x, entry.pts[0].z - kAt->z);
+                        d *= dist < 8.0 ? 0.85 : (dist > 25.0 ? 1.15 : 1.0);
+                    }
+                    at = now + (kAt ? d : autoTrades.next_rand() * 0.3);
+                } else {
+                    at += autoTrades.next_rand() < cfg.dbl
+                        ? autoTrades.next_rand() * 0.08
+                        : 0.15 + autoTrades.next_rand() * 0.45;
+                }
+                double when = at;
+                if (i + 1 == chosen.size() && autoTrades.next_rand() < kLate) {
+                    when = now + 1.8 + autoTrades.next_rand() * 1.2;
+                }
+                auto& d = dispatchers[entry.index];
+                d.gate.killWait = when;
+                autoTrades.q.push_back({entry.index, feet.x, feet.z, now, false, false});
+                autoTrades.recent.insert(autoTrades.recent.begin(), d.id);
+                if (autoTrades.recent.size() > 6) autoTrades.recent.resize(6);
+            }
+        };
+
+        if (killAt) {
+            autoTrades.idleAt = -1;
+            send(std::min(pick_count(), cfg.cap - out()), killAt);
+        } else if (out() == 0) {
+            if (autoTrades.idleAt < 0) {
+                autoTrades.idleAt = now + (tick <= 1 ? 0.6 + autoTrades.next_rand() * 0.6
+                                                     : cfg.idle + autoTrades.next_rand() * 0.6);
+            } else if (now >= autoTrades.idleAt) {
+                autoTrades.idleAt = -1;
+                send(std::max(1, std::min(pick_count(), cfg.cap)), std::nullopt);
+            }
+        } else {
+            autoTrades.idleAt = -1;
+        }
+    }
+
     // port: app/site/next/js/CnrSARj_.js (beautified 2653-2678) @f74986c
     void player_shot(const WeaponShot& shot)
     {
@@ -767,10 +1285,27 @@ struct DrillRound::State {
                             * hit.wallMultiplier;
                     }
                 }
-                hits.push_back({*hit.actor, *hit.zone, dealt});
                 if (bot == actors.end() || !bot->view.alive || invincible) {
+                    if (bot != actors.end() && bot->view.isoShield) {
+                        bot->view.isoShield = false;
+                        if (const auto cc = copycats.find(bot->view.id); cc != copycats.end()) {
+                            cc->second.isoShield = false;
+                        }
+                        hits.push_back({*hit.actor, *hit.zone, 0.0});
+                        return;
+                    }
+                    hits.push_back({*hit.actor, *hit.zone, dealt});
                     return;
                 }
+                if (bot->view.isoShield && dealt > 0.0) {
+                    bot->view.isoShield = false;
+                    if (const auto cc = copycats.find(bot->view.id); cc != copycats.end()) {
+                        cc->second.isoShield = false;
+                    }
+                    hits.push_back({*hit.actor, *hit.zone, 0.0});
+                    return;
+                }
+                hits.push_back({*hit.actor, *hit.zone, dealt});
                 bot->view.health -= dealt;
                 if (bot->view.health <= 0) {
                     killed(*bot);
@@ -1000,6 +1535,701 @@ struct DrillRound::State {
         }
     }
 
+    bool step_hold_dot(Vec3 eye)
+    {
+        if (!holdDot) return false;
+        auto& s = *holdDot;
+        constexpr double kGrace = 0.15;
+        constexpr double kDeg = 180.0 / std::numbers::pi;
+        const bool present = std::ranges::any_of(actors, [](const Bot& a) {
+            return a.view.alive && !a.relocate;
+        });
+        if (!s.wait) {
+            if (present && !s.seenTick) s.seenTick = tick;
+            if (!s.every || present || !s.seenTick) return false;
+            s.wait = true;
+            s.phase = HoldDotState::Phase::hold;
+            s.inside = 0.0;
+            s.outside = 0.0;
+            s.left = 0.0;
+            s.base = tick - 1 - s.off;
+            s.extra = s.roll();
+            s.seenTick.reset();
+            s.freeTick.reset();
+        }
+        const double dx = s.pos.x - eye.x;
+        const double dz = s.pos.z - eye.z;
+        const double yawDiff = std::atan2(-dx, -dz) - player.view.yaw;
+        const double pitchDiff = std::atan2(s.pos.y - eye.y, std::hypot(dx, dz)) - player.view.pitch;
+        const double wrappedYaw = std::atan2(std::sin(yawDiff), std::cos(yawDiff));
+        const double offDeg = std::hypot(wrappedYaw, pitchDiff) * kDeg;
+        s.on = offDeg <= s.deg;
+        s.inside = s.on ? s.inside + tick_seconds : 0.0;
+        s.outside = s.on ? 0.0 : s.outside + tick_seconds;
+        s.off = tick - s.base;
+        if (s.phase == HoldDotState::Phase::lead) {
+            s.left -= tick_seconds;
+            if (s.left <= 1e-9) s.wait = false;
+            return s.wait;
+        }
+        if (s.phase == HoldDotState::Phase::hold) {
+            if (s.inside >= s.ready) {
+                s.phase = HoldDotState::Phase::extra;
+                s.left = s.extra;
+            }
+        } else if (s.keep && s.outside > kGrace) {
+            s.phase = HoldDotState::Phase::hold;
+            s.inside = 0.0;
+            s.extra = s.roll();
+        } else {
+            s.left -= tick_seconds;
+        }
+        if (s.phase == HoldDotState::Phase::extra && s.left <= 1e-9) {
+            s.freeTick = tick;
+            if (s.lead > 0.0) {
+                s.phase = HoldDotState::Phase::lead;
+                s.left = s.lead;
+            } else {
+                s.wait = false;
+            }
+        }
+        return s.wait;
+    }
+
+    void apply_safe_spawn(Bot& bot, Vec3 eye)
+    {
+        const auto it = safeSpawns.find(std::string(bot.view.spawnerId));
+        if (it == safeSpawns.end() || it->second.spots.empty()) return;
+        const auto& S = it->second;
+        struct Cand {
+            Vec3 p{};
+            double dx = 0, dz = 0, d = 0, gap = 99.0;
+            std::optional<bool> seen;
+        };
+        std::vector<Cand> rate;
+        rate.reserve(S.spots.size());
+        for (const auto& p : S.spots) {
+            Cand c;
+            c.p = p;
+            c.dx = p.x - eye.x;
+            c.dz = p.z - eye.z;
+            c.d = std::hypot(c.dx, c.dz);
+            for (const auto& o : actors) {
+                if (&o == &bot || !o.view.alive) continue;
+                c.gap = std::min(c.gap, std::hypot(o.view.position.x - p.x, o.view.position.z - p.z));
+            }
+            rate.push_back(c);
+        }
+        const auto seen_at = [&](Cand& q) {
+            if (q.seen) return *q.seen;
+            if (!S.sight) { q.seen = false; return false; }
+            static constexpr std::array<std::array<double, 3>, 6> parts{{
+                {0.0, 1.62, 0.0}, {0.0, 1.05, 0.0}, {0.38, 1.35, 0.0},
+                {-0.38, 1.35, 0.0}, {0.0, 0.35, 0.3}, {0.0, 0.35, -0.3}
+            }};
+            const double dd = q.d > 0.0 ? q.d : 1.0;
+            const double sx = -q.dz / dd, sz = q.dx / dd;
+            bool s = false;
+            for (const auto& [w, h, f] : parts) {
+                const Vec3 target{q.p.x + sx * w + (q.dx / dd) * f, q.p.y + h, q.p.z + sz * w + (q.dz / dd) * f};
+                if (projectiles.sight_clear(eye, target)) { s = true; break; }
+            }
+            q.seen = s;
+            return s;
+        };
+        std::vector<std::size_t> order(rate.size());
+        for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            std::swap(order[i], order[i + bot.rng.index(order.size() - i)]);
+        }
+        std::optional<std::size_t> chosen;
+        for (const auto idx : order) {
+            if (rate[idx].gap >= 4.0 && rate[idx].d >= S.minDist && !seen_at(rate[idx])) { chosen = idx; break; }
+        }
+        if (!chosen) {
+            for (const auto idx : order) {
+                if (rate[idx].gap >= 2.0 && rate[idx].d >= S.minDist && !seen_at(rate[idx])) { chosen = idx; break; }
+            }
+        }
+        if (!chosen) {
+            double bestD = -1.0;
+            for (std::size_t i = 0; i < rate.size(); ++i) {
+                if (rate[i].gap >= 2.0 && !seen_at(rate[i]) && rate[i].d > bestD) { bestD = rate[i].d; chosen = i; }
+            }
+        }
+        if (!chosen) {
+            double bestD = -1.0;
+            for (std::size_t i = 0; i < rate.size(); ++i) {
+                if (rate[i].gap >= 2.0 && rate[i].d > bestD) { bestD = rate[i].d; chosen = i; }
+            }
+        }
+        if (!chosen) {
+            double bestD = -1.0;
+            for (std::size_t i = 0; i < rate.size(); ++i) {
+                if (rate[i].d > bestD) { bestD = rate[i].d; chosen = i; }
+            }
+        }
+        if (chosen) {
+            bot.view.position = rate[*chosen].p;
+            bot.view.home = rate[*chosen].p;
+        }
+    }
+
+    void step_raze_intercept(Vec3 eye)
+    {
+        if (!razeIntercept || !razeIntercept->active) return;
+        auto& s = *razeIntercept;
+        Bot* actor = nullptr;
+        for (auto& b : actors) {
+            if (b.view.alive && b.view.templateId == s.templateId) { actor = &b; break; }
+        }
+        if (actor && (s.actorId != actor->view.id || s.bornTick != actor->view.bornTick || s.redo)) {
+            const bool redo = s.redo && s.actorId == actor->view.id && s.bornTick == actor->view.bornTick;
+            s.redo = false;
+            if (!redo) ++s.attempt;
+            s.actorId = actor->view.id;
+            s.bornTick = actor->view.bornTick;
+            s.startTick = tick;
+            s.holdState = redo ? 3 : 0;
+            s.holdInside = 0.0;
+            s.holdOutside = 0.0;
+            s.freeTick = -1;
+            s.fired = false;
+            s.rocketActive = false;
+            s.finished = false;
+            std::vector<std::size_t> pool;
+            for (std::size_t i = 0; i < s.runs.size(); ++i) {
+                if (std::ranges::find(s.recentWalls, s.runs[i].wall) == s.recentWalls.end()) pool.push_back(i);
+            }
+            if (pool.empty()) {
+                for (std::size_t i = 0; i < s.runs.size(); ++i) pool.push_back(i);
+            }
+            s.runIdx = pool[actor->rng.index(pool.size())];
+            const auto& run = s.runs[s.runIdx];
+            s.recentWalls.push_back(run.wall);
+            if (s.recentWalls.size() > 3) s.recentWalls.erase(s.recentWalls.begin());
+            s.delay = actor->rng.range({0.0, 0.9}) - 0.25;
+            s.fireAt = run.fireAt + s.delay;
+            s.seconds = run.seconds + s.delay;
+            s.packs = run.packs;
+            for (auto& p : s.packs) { p.throwT += s.delay; p.stickT += s.delay; p.boomT += s.delay; }
+            s.launchT = s.packs.empty() ? 1.0 : s.packs.front().boomT;
+            s.lastBoomT = s.packs.empty() ? 1.5 : s.packs.back().boomT;
+            if (run.f.size() >= 5) {
+                const double m = run.mirror ? -1.0 : 1.0;
+                actor->view.position = {m * run.f[0] / 100.0, 0.0, run.f[2] / 100.0};
+                actor->view.offset = {0.0, 0.0, 0.0};
+                actor->view.yaw = std::numbers::pi;
+            }
+            if (!redo) {
+                health = tuning.health;
+                ability.reCharges = abilityRules.reyna.devourCharges;
+                ability.reOrbs.clear();
+                ability.reDismissUntil = -1;
+                ability.reRecoveryUntil = -1;
+                ability.reOverheal = 0.0;
+            }
+        }
+        if (actor && !s.finished && s.holdState != 2) {
+            constexpr double kDeg = 180.0 / std::numbers::pi;
+            const double dx = 0.0 - player.position.x, dz = -23.2 - player.position.z;
+            const double yawD = std::atan2(-dx, -dz) - player.view.yaw;
+            const double pitchD = std::atan2(3.0 - eye.y, std::hypot(dx, dz)) - player.view.pitch;
+            const double off = std::hypot(std::atan2(std::sin(yawD), std::cos(yawD)), pitchD) * kDeg;
+            const bool on = off <= 1.5;
+            s.holdInside = on ? s.holdInside + tick_seconds : 0.0;
+            s.holdOutside = on ? 0.0 : s.holdOutside + tick_seconds;
+            if (s.holdState == 0 || s.holdState == 3) {
+                s.startTick = tick;
+                if (s.holdInside >= 0.2) s.holdState = 1;
+            } else if (static_cast<double>(tick - s.startTick) * tick_seconds
+                       >= std::max(s.launchT - 0.3, s.fireAt - s.runs[s.runIdx].see - 0.5)) {
+                s.holdState = 2;
+                s.freeTick = tick;
+            } else if (s.holdOutside > 0.15) {
+                s.redo = true;
+            }
+        }
+        const double t = static_cast<double>(tick - s.startTick) * tick_seconds;
+        if (actor && !s.finished) {
+            const auto& run = s.runs[s.runIdx];
+            const std::size_t n = run.f.size() / 5;
+            if (n > 0) {
+                const double x = std::clamp((t - s.delay) * 32.0, 0.0, static_cast<double>(n - 1));
+                const std::size_t i = static_cast<std::size_t>(x);
+                const std::size_t j = std::min(n - 1, i + 1);
+                const double u = x - static_cast<double>(i);
+                const double m = run.mirror ? -1.0 : 1.0;
+                const Vec3 pos{
+                    m * (run.f[i * 5] + (run.f[j * 5] - run.f[i * 5]) * u) / 100.0,
+                    (run.f[i * 5 + 1] + (run.f[j * 5 + 1] - run.f[i * 5 + 1]) * u) / 100.0,
+                    (run.f[i * 5 + 2] + (run.f[j * 5 + 2] - run.f[i * 5 + 2]) * u) / 100.0
+                };
+                actor->view.position = pos;
+                actor->view.offset = {0.0, 0.0, 0.0};
+                actor->view.airPhase = run.f[i * 5 + 4] > 0.5 ? 1 : 0;
+                actor->view.yaw = std::atan2(player.position.x - pos.x, player.position.z - pos.z);
+            }
+            for (auto& pack : s.packs) {
+                if (!pack.thrown && t >= pack.throwT) { pack.thrown = true; pack.pos = pack.from; }
+                if (pack.thrown && !pack.done) {
+                    const double dur = std::max(0.01, pack.stickT - pack.throwT);
+                    const double u = std::clamp((t - pack.throwT) / dur, 0.0, 1.0);
+                    pack.pos = pack.from + (pack.to - pack.from) * u;
+                    pack.pos.y += 0.5 * 17.5 * dur * dur * u * (1.0 - u);
+                    if (t >= pack.boomT) {
+                        pack.done = true;
+                        pack.pos = pack.to;
+                        s.boomPos = pack.to;
+                        s.boomTick = tick;
+                    }
+                }
+            }
+            if (t >= s.fireAt && !s.fired) {
+                s.fired = true;
+                const Vec3 pos = actor->view.position;
+                Vec3 toward{player.position.x - pos.x, 0.0, player.position.z - pos.z};
+                const double tLen = glm::length(toward);
+                if (tLen > 1e-6) toward /= tLen;
+                const Vec3 from{pos.x + toward.x * 0.75, pos.y + 1.3, pos.z + toward.z * 0.75};
+                Vec3 dir{player.position.x - from.x, player.position.y + 0.12 - from.y, player.position.z - from.z};
+                const double dLen = glm::length(dir);
+                if (dLen > 1e-6) dir /= dLen;
+                s.rocketActive = true;
+                s.rocketPos = from;
+                s.rocketDir = dir;
+                s.rocketAge = 0.0;
+                s.rocketBorn = tick;
+            }
+            if (t >= s.seconds && !s.rocketActive && !s.fired) {
+                s.finished = true;
+                actor->view.alive = actor->view.visible = false;
+                actor->expiredTick = tick;
+            }
+        } else if (!actor && !s.finished) {
+            s.finished = true; // Killed!
+        }
+        if (s.rocketActive && tick > s.rocketBorn) {
+            const auto& rz = abilityRules.raze;
+            const double d = raze_rocket_speed(rz, s.rocketAge + tick_seconds * 0.5) * tick_seconds;
+            const Vec3 old = s.rocketPos;
+            const Vec3 dir = s.rocketDir;
+            std::optional<double> hit;
+            for (const auto& c : projectiles.crossings(old, dir, d)) {
+                if (c.entering && c.surface != ShotSurface::ignored && c.surface != ShotSurface::free) {
+                    hit = c.distance;
+                    break;
+                }
+            }
+            if (!(ability.enabled && ability.agent == AgentId::reyna && reyna_protected(ability, tick))) {
+                const Vec3 c{player.position.x, player.position.y + 0.9, player.position.z};
+                const double cl = std::clamp(glm::dot(c - old, dir), 0.0, d);
+                if (glm::length(old + dir * cl - c) < 0.4 && (!hit || cl < *hit)) hit = cl;
+            }
+            s.rocketPos = old + dir * hit.value_or(d);
+            s.rocketAge += tick_seconds;
+            if (hit || s.rocketAge >= rz.rocketLife) {
+                const Vec3 boom = s.rocketPos;
+                const Vec3 center{player.position.x, player.position.y + 0.9, player.position.z};
+                const double distance = glm::length(boom - center);
+                const Vec3 delta = center - boom;
+                const double L = glm::length(delta);
+                bool wall = false;
+                if (L > 0.1) {
+                    for (const auto& c : projectiles.crossings(boom + (delta / L) * 0.08, delta / L, std::max(0.0, L - 0.15))) {
+                        if (c.entering && c.surface != ShotSurface::ignored && c.surface != ShotSurface::free) {
+                            wall = true;
+                            break;
+                        }
+                    }
+                }
+                double raw = 0.0;
+                if (distance <= rz.rocketRadius && !wall) {
+                    const double u = rz.rocketRadius > rz.rocketInner
+                        ? std::clamp((distance - rz.rocketInner) / (rz.rocketRadius - rz.rocketInner), 0.0, 1.0)
+                        : 0.0;
+                    raw = rz.rocketMax + (rz.rocketMin - rz.rocketMax) * u;
+                }
+                const double dealt = take_damage(raw);
+                if (dealt > 0.0) result.damageTaken += dealt;
+                s.boomPos = boom;
+                s.boomTick = tick;
+                s.rocketActive = false;
+                s.finished = true;
+                if (actor && actor->view.alive) {
+                    actor->view.alive = actor->view.visible = false;
+                    actor->expiredTick = tick;
+                }
+            }
+        }
+    }
+
+    void init_drop_blocks()
+    {
+        const bool anyDrop = std::ranges::any_of(drill.doc.blocks, [](const SceneBlock& b) {
+            const auto it = b.extras.find("dropAt");
+            return it != b.extras.end() && it->is_number();
+        });
+        if (!anyDrop) return;
+        const auto collect = [&](bool proj, std::vector<DropBlockRange>& out) {
+            std::size_t offset = 0;
+            SceneDoc single;
+            single.blocks.resize(1);
+            for (const auto& b : drill.doc.blocks) {
+                single.blocks[0] = b;
+                const auto count = drill_blocks(single, proj).size();
+                if (const auto it = b.extras.find("dropAt"); it != b.extras.end() && it->is_number()) {
+                    if (count > 0) {
+                        out.push_back({offset, offset + count, it->get<double>(), true});
+                    }
+                }
+                offset += count;
+            }
+        };
+        collect(false, dropCollisionRanges);
+        collect(true, dropProjectileRanges);
+    }
+
+    double iso_duel_elapsed() const
+    {
+        std::uint64_t born = isoDuel.bornTick;
+        for (const auto& bot : actors) {
+            if (bot.view.alive) {
+                born = bot.view.bornTick;
+                break;
+            }
+        }
+        return born > 0 && tick >= static_cast<std::int64_t>(born)
+            ? static_cast<double>(tick - static_cast<std::int64_t>(born)) * tick_seconds
+            : 0.0;
+    }
+
+    void step_drop_blocks()
+    {
+        if (dropCollisionRanges.empty() && dropProjectileRanges.empty()) return;
+        const double el = isoDuel.enabled ? iso_duel_elapsed()
+                                           : static_cast<double>(tick) * tick_seconds;
+        if (ownedCollision) {
+            for (auto& r : dropCollisionRanges) {
+                const bool want = el < r.dropAt;
+                if (want != r.active) {
+                    r.active = want;
+                    ownedCollision->set_block_range_enabled(r.first, r.end, want);
+                }
+            }
+        }
+        if (ownedProjectiles) {
+            for (auto& r : dropProjectileRanges) {
+                const bool want = el < r.dropAt;
+                if (want != r.active) {
+                    r.active = want;
+                    ownedProjectiles->set_block_range_enabled(r.first, r.end, want);
+                }
+            }
+        }
+    }
+
+    void step_iso_duel()
+    {
+        if (!isoDuel.enabled) return;
+        for (auto& bot : actors) {
+            if (!bot.view.alive) continue;
+            if (isoDuel.bornTick != bot.view.bornTick) {
+                // a new duel: the bot's spawn starts the clock (iso-duel-v2)
+                isoDuel.bornTick = bot.view.bornTick;
+                isoDuel.result.clear();
+                isoDuel.resultAt = 0.0;
+                ++isoDuel.duels;
+                if (isoDuel.botShield) bot.view.isoShield = true;
+                // back to the spawn for every duel after the first (the wave refills health)
+                if (tick > 2) {
+                    respawn_player();
+                }
+            }
+        }
+        // iso-duel-result-native-v1: win (the bot died), loss (you died), timeout (both die at 13 s);
+        // the bot leaves on a loss or a timeout, so the next wave starts the next duel.
+        if (!isoDuel.result.empty() || isoDuel.bornTick == 0) return;
+        Bot* duelBot = nullptr;
+        for (auto& bot : actors) {
+            if (bot.view.bornTick == isoDuel.bornTick) {
+                duelBot = &bot;
+                break;
+            }
+        }
+        if (!duelBot) return;
+        const double el = static_cast<double>(tick - static_cast<std::int64_t>(isoDuel.bornTick)) * tick_seconds;
+        if (!duelBot->view.alive && duelBot->killedTick >= static_cast<std::int64_t>(isoDuel.bornTick)) {
+            isoDuel.result = "win";
+        } else if (health <= 0.0) {
+            isoDuel.result = "loss";
+        } else if (isoDuel.timeout > 0.0 && el >= isoDuel.timeout) {
+            isoDuel.result = "timeout";
+        }
+        if (isoDuel.result.empty()) return;
+        isoDuel.resultAt = el;
+        if (isoDuel.result != "win" && duelBot->view.alive) {
+            duelBot->view.alive = duelBot->view.visible = false;
+            duelBot->expiredTick = tick;
+        }
+    }
+
+    void step_copycats(const Frame&)
+    {
+        const auto ray = [this](Vec3 from, Vec3 dir, double len) -> std::optional<double> {
+            for (const auto& c : projectiles.crossings(from, dir, len)) {
+                if (c.entering && c.surface != ShotSurface::ignored && c.surface != ShotSurface::free) {
+                    return c.distance;
+                }
+            }
+            return std::nullopt;
+        };
+        const auto deal_player = [&](double raw) {
+            if (raw <= 0.0) return;
+            const double dealt = take_damage(raw);
+            if (dealt > 0.0) {
+                result.damageTaken += dealt;
+                if (health <= 0.0 && drill.doc.rules.playerDeath == "endRound") {
+                    result.playerDied = result.complete = true;
+                }
+            }
+        };
+
+        for (auto& bot : actors) {
+            const ReplayBehavior* replay = nullptr;
+            for (const auto& b : bot.actor->behaviors) {
+                if (const auto* r = b.as<ReplayBehavior>(); r && r->live.value_or(0) == 0) {
+                    replay = r;
+                    break;
+                }
+            }
+            if (!replay) {
+                bot.view.ccDismiss = false;
+                // duel-shield-keep-v1: the Kill Contract duel bot owns its shield (step_iso_duel); only copycats clear it here.
+                if (!isoDuel.enabled) bot.view.isoShield = false;
+                continue;
+            }
+            auto& cc = copycats[bot.view.id];
+            if (!cc.parsed || cc.bornTick != bot.view.bornTick) {
+                cc = CopycatState{};
+                cc.bornTick = bot.view.bornTick;
+                cc.parsed = true;
+                if (const auto it = replay->extras.find("moves");
+                    it != replay->extras.end() && it->is_array()) {
+                    const double hz = replay->hz > 0.0 ? replay->hz : 128.0;
+                    const std::size_t F = it->size() / 4;
+                    for (std::size_t f = 0; f < F; ++f) {
+                        const int code = static_cast<int>(std::llround((*it)[f * 4].get<double>()));
+                        if (code != 10) continue;
+                        const double age = (*it)[f * 4 + 1].get<double>();
+                        const bool isNew = f == 0
+                            || static_cast<int>(std::llround((*it)[(f - 1) * 4].get<double>())) != 10
+                            || age < (*it)[(f - 1) * 4 + 1].get<double>();
+                        if (isNew) {
+                            cc.isoCasts.push_back(static_cast<double>(f) / hz - age);
+                        }
+                    }
+                }
+                if (const auto it = replay->extras.find("rz");
+                    it != replay->extras.end() && it->is_array()) {
+                    const auto& R = *it;
+                    for (std::size_t i = 0; i + 7 < R.size(); i += 8) {
+                        const double t = R[i].get<double>();
+                        const int k = static_cast<int>(std::llround(R[i + 1].get<double>()));
+                        if (k == 1) cc.rzActs.push_back({t, 1});
+                        else if (k == 4) cc.rzActs.push_back({t, 2});
+                        else if (k == 7) cc.rzActs.push_back({t, 3});
+                        else if (k == 8) cc.rzActs.push_back({t, 5});
+                        else if (k == 11) cc.rzActs.push_back({t, 6});
+                        else if (k == 12) cc.rzActs.push_back({t, 8});
+                        else if (k == 9) {
+                            cc.rzActs.push_back({t, 7});
+                            cc.rzKnives.push_back({t, {R[i + 2].get<double>(), R[i + 3].get<double>(), R[i + 4].get<double>()},
+                                                   std::clamp(static_cast<int>(R[i + 5].get<double>()), 1, 5),
+                                                   R[i + 6].get<double>() == 1.0});
+                        } else if (k == 5) {
+                            cc.rzActs.push_back({t, 4});
+                            cc.rzFires.push_back({t,
+                                {R[i + 2].get<double>(), R[i + 3].get<double>(), R[i + 4].get<double>()},
+                                {R[i + 5].get<double>(), R[i + 6].get<double>(), R[i + 7].get<double>()}});
+                        }
+                    }
+                    std::ranges::sort(cc.rzActs, {}, &CopycatState::RzAct::t);
+                }
+            }
+
+            if (!bot.view.alive) {
+                bot.view.ccDismiss = false;
+                bot.view.isoShield = false;
+            } else {
+                const double length = replay->hz > 0.0 && replay->frames.size() >= 6
+                    ? std::max(0.0, (static_cast<double>(replay->frames.size() / 6) - 1.0) / replay->hz)
+                    : 0.0;
+                double time = std::max(0.0, bot.replayPrevious);
+                if (length <= 0.0) time = 0.0;
+                else if (replay->playback == "pingpong") {
+                    time = std::fmod(time, 2.0 * length);
+                    if (time > length) time = 2.0 * length - time;
+                } else if (replay->playback == "once") {
+                    time = std::min(time, length);
+                } else {
+                    time = std::fmod(time, length);
+                }
+
+                // moves: code 8 = Reyna Dismiss (intangible), code 10 = Iso Double Tap shield (12s)
+                bool dismiss = false;
+                if (const auto it = replay->extras.find("moves");
+                    it != replay->extras.end() && it->is_array() && it->size() >= 4) {
+                    const double hz = replay->hz > 0.0 ? replay->hz : 128.0;
+                    const std::size_t F = it->size() / 4;
+                    const std::size_t a = std::min(F - 1, static_cast<std::size_t>(time * hz));
+                    const std::size_t b = std::min(F - 1, a + 1);
+                    const double ta = static_cast<double>(a) / hz;
+                    const double tb = static_cast<double>(b) / hz;
+                    const double t0 = tb - (*it)[b * 4 + 1].get<double>();
+                    const std::size_t idx = (b > a && t0 > ta + 1e-4 && time >= t0 - 0.002) ? b : a;
+                    const int ms = static_cast<int>(std::llround((*it)[idx * 4].get<double>()));
+                    dismiss = (ms == 8);
+                }
+                bot.view.ccDismiss = dismiss;
+                cc.dismiss = dismiss;
+
+                if (!cc.isoCasts.empty()) {
+                    if (time < cc.isoLastTime - 1e-6) cc.isoN = -1;
+                    cc.isoLastTime = time;
+                    int activeCast = -1;
+                    for (int j = 0; j < static_cast<int>(cc.isoCasts.size()); ++j) {
+                        if (cc.isoCasts[j] <= time + 1e-6) activeCast = j;
+                    }
+                    if (activeCast >= 0 && time - cc.isoCasts[activeCast] < 12.0) {
+                        if (cc.isoN != activeCast) {
+                            cc.isoN = activeCast;
+                            cc.isoShield = true;
+                        }
+                    } else {
+                        cc.isoShield = false;
+                    }
+                    bot.view.isoShield = cc.isoShield;
+                }
+
+                // track.rz: Raze rockets & Jett Blade Storm knives + hands-busy fire suppression
+                if (!cc.rzActs.empty()) {
+                    bool launcher = false, knives = false;
+                    double throwT = -1e9, fireT = -1e9, smokeT = -1e9;
+                    for (const auto& act : cc.rzActs) {
+                        if (act.t > time) break;
+                        if (act.kind == 5) knives = true;
+                        else if (act.kind == 6) knives = false;
+                        else if (act.kind == 8) smokeT = act.t;
+                        else if (act.kind == 1) { throwT = act.t; launcher = false; }
+                        else if (act.kind == 2) launcher = true;
+                        else if (act.kind == 3) launcher = false;
+                        else if (act.kind == 4) fireT = act.t;
+                    }
+                    const double ft = time - fireT;
+                    if (ft >= 0.0 && ft >= 0.7) launcher = false;
+                    const bool busy = launcher || (time - throwT < 0.735)
+                        || (ft >= 0.0 && ft < 1.3) || knives || (time - smokeT < 0.5);
+                    if (busy) bot.replayFire = false;
+                }
+
+                int rzFires = 0;
+                for (const auto& f : cc.rzFires) if (f.t <= time + 1e-6) ++rzFires;
+                if (rzFires < cc.rzSeen) cc.rzSeen = rzFires;
+                if (rzFires > cc.rzSeen && bot.view.visible && !cc.rocketActive) {
+                    cc.rzSeen = rzFires;
+                    const Vec3 pos = bot.view.position + bot.view.offset;
+                    Vec3 toward{player.position.x - pos.x, 0.0, player.position.z - pos.z};
+                    const double tLen = glm::length(toward);
+                    if (tLen > 1e-6) toward /= tLen;
+                    const Vec3 from{pos.x + toward.x * 0.75, pos.y + 1.3, pos.z + toward.z * 0.75};
+                    Vec3 dir{player.position.x - from.x, player.position.y + 0.12 - from.y, player.position.z - from.z};
+                    const double dLen = glm::length(dir);
+                    if (dLen > 1e-6) dir /= dLen;
+                    cc.rocketActive = true;
+                    cc.rocketPos = from;
+                    cc.rocketDir = dir;
+                    cc.rocketAge = 0.0;
+                    cc.rocketBorn = tick;
+                } else if (rzFires > cc.rzSeen) {
+                    cc.rzSeen = rzFires;
+                }
+
+                int jKnives = 0;
+                for (const auto& kn : cc.rzKnives) if (kn.t <= time + 1e-6) ++jKnives;
+                if (jKnives < cc.jkSeen) cc.jkSeen = jKnives;
+                for (int i = cc.jkSeen; i < jKnives && i < static_cast<int>(cc.rzKnives.size()); ++i) {
+                    if (!bot.view.visible) continue;
+                    const auto& kn = cc.rzKnives[i];
+                    const Vec3 from = bot.view.position + bot.view.offset + Vec3{0.0, 1.55, 0.0};
+                    const int n0 = kn.fan ? kn.count : 1;
+                    for (int j = 0; j < n0; ++j) {
+                        const double ang = (static_cast<double>(j) - static_cast<double>(n0 - 1) * 0.5)
+                            * 3.0 * (std::numbers::pi / 180.0);
+                        const double c = std::cos(ang), sn = std::sin(ang);
+                        Vec3 dir{kn.dir.x * c - kn.dir.z * sn, kn.dir.y, kn.dir.x * sn + kn.dir.z * c};
+                        const double dLen = glm::length(dir);
+                        if (dLen > 1e-6) dir /= dLen;
+                        const double reach = ray(from, dir, 60.0).value_or(60.0);
+                        const double hor = std::max(1e-6, std::hypot(dir.x, dir.z));
+                        const double along = (player.position.x - from.x) * dir.x + (player.position.z - from.z) * dir.z;
+                        const double tt = std::clamp(along / (hor * hor), 0.0, reach);
+                        const Vec3 pt = from + dir * tt;
+                        const double off = std::hypot(pt.x - player.position.x, pt.z - player.position.z);
+                        const double h = pt.y - player.position.y;
+                        if (off < 0.38 && h > 0.05 && h < 1.9
+                            && !(ability.enabled && ability.agent == AgentId::reyna && reyna_protected(ability, tick))) {
+                            deal_player(h > 1.5 ? 150.0 : 50.0);
+                        }
+                    }
+                }
+                cc.jkSeen = jKnives;
+            }
+
+            // Step active copycat rocket even if bot died after firing it.
+            if (cc.rocketActive && tick > cc.rocketBorn) {
+                const auto& rz = abilityRules.raze;
+                const double speed = raze_rocket_speed(rz, cc.rocketAge + tick_seconds * 0.5);
+                const double d = speed * tick_seconds;
+                const Vec3 old = cc.rocketPos;
+                const Vec3 dir = cc.rocketDir;
+                std::optional<double> hit = ray(old, dir, d);
+                if (!(ability.enabled && ability.agent == AgentId::reyna && reyna_protected(ability, tick))) {
+                    const Vec3 c{player.position.x, player.position.y + 0.9, player.position.z};
+                    const Vec3 v = c - old;
+                    const double along = glm::dot(v, dir);
+                    const double cl = std::clamp(along, 0.0, d);
+                    const double dist = glm::length(old + dir * cl - c);
+                    if (dist < 0.4 && (!hit || cl < *hit)) {
+                        hit = cl;
+                    }
+                }
+                const double k = hit.value_or(d);
+                cc.rocketPos = old + dir * k;
+                cc.rocketAge += tick_seconds;
+                if (hit || cc.rocketAge >= rz.rocketLife) {
+                    const Vec3 boom = cc.rocketPos;
+                    const Vec3 center{player.position.x, player.position.y + 0.9, player.position.z};
+                    const double distance = glm::length(boom - center);
+                    const Vec3 delta = center - boom;
+                    const double L = glm::length(delta);
+                    const bool wall = L > 0.1 && ray(boom + (delta / L) * 0.08, delta / L, std::max(0.0, L - 0.15)).has_value();
+                    double raw = 0.0;
+                    if (distance <= rz.rocketRadius && !wall) {
+                        const double u = rz.rocketRadius > rz.rocketInner
+                            ? std::clamp((distance - rz.rocketInner) / (rz.rocketRadius - rz.rocketInner), 0.0, 1.0)
+                            : 0.0;
+                        raw = rz.rocketMax + (rz.rocketMin - rz.rocketMax) * u;
+                    }
+                    deal_player(raw);
+                    cc.boomPos = boom;
+                    cc.boomTick = tick;
+                    cc.rocketActive = false;
+                }
+            }
+        }
+    }
+
     // port: app/site/next/js/CnrSARj_.js (beautified 61100-61240) @f74986c
     // A flash pops when its detonation tick arrives. The line from the eye to the boom is
     // blocked by walls and smokes; the blind then depends on the player's view angles.
@@ -1203,7 +2433,7 @@ struct DrillRound::State {
             };
             const auto hurtFn = [this](Vec3 from, double radius, double inner, double maxDmg, double minDmg) {
                 for (auto& bot : actors) {
-                    if (!bot.view.alive) continue;
+                    if (!bot.view.alive || bot.view.ccDismiss) continue;
                     const Vec3 feet = bot.view.position + bot.view.offset;
                     const double seg = abilityRules.raze.capsuleHalf - abilityRules.raze.capsuleRadius;
                     const double cy = feet.y + abilityRules.raze.capsuleHalf;
@@ -1214,6 +2444,13 @@ struct DrillRound::State {
                     const double u = radius > inner ? std::clamp((d - inner) / (radius - inner), 0.0, 1.0) : 0.0;
                     const double dmg = maxDmg + (minDmg - maxDmg) * u;
                     if (dmg <= 0) continue;
+                    if (bot.view.isoShield) {
+                        bot.view.isoShield = false;
+                        if (const auto cc = copycats.find(bot.view.id); cc != copycats.end()) {
+                            cc->second.isoShield = false;
+                        }
+                        continue;
+                    }
                     bot.view.health -= dmg;
                     if (bot.view.health <= 0) {
                         killed(bot);
@@ -1324,7 +2561,11 @@ struct DrillRound::State {
         }
         const bool hasSmokes = botSmokes || propSmokes.size() > sceneSmokeCount;
         mirrorHistory.write(player, tick);
-        Frame frame{tick, tick * tick_seconds, eye, tuning, collision,
+        const bool holdWaiting = step_hold_dot(eye);
+        const double drillElapsed = holdDot
+            ? static_cast<double>(tick - holdDot->off) * tick_seconds
+            : tick * tick_seconds;
+        Frame frame{tick, drillElapsed, eye, tuning, collision,
                     projectiles, botGround, weapons, {}, hasSmokes, propSmokes,
                     &mirrorHistory, player.view.yaw, &hunterState};
 
@@ -1335,61 +2576,70 @@ struct DrillRound::State {
         flashes.clear();
         flashThrows.clear();
         resolved.pellets.clear();
-        step_waves(frame);
-        std::vector<std::string> armedWaves;
-        if (waves && waves->live && !waves->over) {
-            auto& entries = waves->entries;
-            const auto alive = [&](std::string_view id) {
-                return std::ranges::any_of(actors, [&](const Bot& b) {
-                    return b.view.alive && b.view.spawnerId == id;
-                });
-            };
-            for (auto& e : entries) {
-                if (!e.armed) continue;
-                const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
-                if (d == dispatchers.end() || d->gate.afterKill.empty() || d->tradeDispatcher.empty()
-                    || d->gate.killWait) continue;
-                const auto target = std::ranges::find(entries, d->tradeDispatcher, &WaveState::Entry::id);
-                if (target == entries.end() || target->armed || target->pending || alive(target->id)
-                    || alive(e.id)) continue;
-                const bool unseenKill = std::ranges::any_of(actors, [&](const Bot& b) {
-                    return b.killedTick > d->gate.killSeen && std::ranges::find(
-                        d->gate.afterKill, b.view.templateId) != d->gate.afterKill.end();
-                });
-                if (!unseenKill) e.armed = false;
-            }
-            const bool pending = std::ranges::any_of(entries, [](const auto& e) { return e.pending; });
-            const bool anyAlive = std::ranges::any_of(entries, [&](const auto& e) { return alive(e.id); });
-            if (!pending && !anyAlive) {
-                Dispatcher* first = nullptr;
-                Dispatcher* fresh = nullptr;
-                bool stuck = true;
-                for (const auto& e : entries) {
+        if (!holdWaiting) {
+            step_auto_trades(frame);
+            step_waves(frame);
+            std::vector<std::string> armedWaves;
+            if (waves && waves->live && !waves->over) {
+                auto& entries = waves->entries;
+                const auto alive = [&](std::string_view id) {
+                    return std::ranges::any_of(actors, [&](const Bot& b) {
+                        return b.view.alive && b.view.spawnerId == id;
+                    });
+                };
+                for (auto& e : entries) {
                     if (!e.armed) continue;
                     const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
-                    if (d == dispatchers.end() || d->gate.afterKill.empty() || d->gate.killWait
-                        || std::ranges::any_of(actors, [&](const Bot& b) {
-                            return std::ranges::find(d->gate.afterKill, b.view.templateId)
-                                != d->gate.afterKill.end() && (b.view.alive || b.killedTick > d->gate.killSeen);
-                        })) { stuck = false; break; }
-                    if (!first) first = &*d;
-                    if (!fresh && !e.came) fresh = &*d;
+                    if (d == dispatchers.end() || d->gate.afterKill.empty() || d->tradeDispatcher.empty()
+                        || d->gate.killWait) continue;
+                    const auto target = std::ranges::find(entries, d->tradeDispatcher, &WaveState::Entry::id);
+                    if (target == entries.end() || target->armed || target->pending || alive(target->id)
+                        || alive(e.id)) continue;
+                    const bool unseenKill = std::ranges::any_of(actors, [&](const Bot& b) {
+                        return b.killedTick > d->gate.killSeen && std::ranges::find(
+                            d->gate.afterKill, b.view.templateId) != d->gate.afterKill.end();
+                    });
+                    if (!unseenKill) e.armed = false;
                 }
-                if (stuck && (fresh || first)) (fresh ? fresh : first)->gate.killWait = frame.elapsed;
+                const bool pending = std::ranges::any_of(entries, [](const auto& e) { return e.pending; });
+                const bool anyAlive = std::ranges::any_of(entries, [&](const auto& e) { return alive(e.id); });
+                if (!pending && !anyAlive) {
+                    Dispatcher* first = nullptr;
+                    Dispatcher* fresh = nullptr;
+                    bool stuck = true;
+                    for (const auto& e : entries) {
+                        if (!e.armed) continue;
+                        const auto d = std::ranges::find(dispatchers, e.id, &Dispatcher::id);
+                        if (d == dispatchers.end() || d->gate.afterKill.empty() || d->gate.killWait
+                            || std::ranges::any_of(actors, [&](const Bot& b) {
+                                return std::ranges::find(d->gate.afterKill, b.view.templateId)
+                                    != d->gate.afterKill.end() && (b.view.alive || b.killedTick > d->gate.killSeen);
+                            })) { stuck = false; break; }
+                        if (!first) first = &*d;
+                        if (!fresh && !e.came) fresh = &*d;
+                    }
+                    if (stuck && (fresh || first)) (fresh ? fresh : first)->gate.killWait = frame.elapsed;
+                }
+                for (const auto& e : entries) if (e.armed) armedWaves.push_back(e.id);
             }
-            for (const auto& e : entries) if (e.armed) armedWaves.push_back(e.id);
-        }
-        std::vector<int> emitted;
-        emitted.reserve(dispatchers.size());
-        for (const auto& d : dispatchers) emitted.push_back(d.emitted);
-        spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame, armedWaves);
-        if (waves && waves->live) {
-            for (std::size_t i = 0; i < dispatchers.size(); ++i) {
-                if (!dispatchers[i].wave || dispatchers[i].emitted == emitted[i]) continue;
-                const auto e = std::ranges::find(waves->entries, dispatchers[i].id, &WaveState::Entry::id);
-                if (e != waves->entries.end()) {
-                    e->came = true;
-                    if (--e->left <= 0) e->armed = false;
+            std::vector<int> emitted;
+            emitted.reserve(dispatchers.size());
+            for (const auto& d : dispatchers) emitted.push_back(d.emitted);
+            spawn_bots(actors, spawners, dispatchers, lastId, spawns, frame, armedWaves);
+            if (!safeSpawns.empty()) {
+                for (const auto& sp : spawns) {
+                    const auto it = std::ranges::find_if(actors, [&](const Bot& b) { return b.view.id == sp.id; });
+                    if (it != actors.end()) apply_safe_spawn(*it, eye);
+                }
+            }
+            if (waves && waves->live) {
+                for (std::size_t i = 0; i < dispatchers.size(); ++i) {
+                    if (!dispatchers[i].wave || dispatchers[i].emitted == emitted[i]) continue;
+                    const auto e = std::ranges::find(waves->entries, dispatchers[i].id, &WaveState::Entry::id);
+                    if (e != waves->entries.end()) {
+                        e->came = true;
+                        if (--e->left <= 0) e->armed = false;
+                    }
                 }
             }
         }
@@ -1398,6 +2648,10 @@ struct DrillRound::State {
         for (auto& bot : actors) {
             update_bot(bot, frame);
         }
+        step_copycats(frame);
+        step_raze_intercept(eye);
+        step_iso_duel();
+        step_drop_blocks();
         resolve_flashes(frame, eye, projectiles);
         // port: app/site/next/js/CnrSARj_.js leave-after-v1 @91eb5be, after flash resolution
         // and before the expired events.
@@ -1470,6 +2724,15 @@ struct DrillRound::State {
             }
         }
         if (shot) {
+            if (ability.bladestormActive) {
+                // jett-ult-v1: port CnrSARj_.js YD (bsLastThrow, bsLastBurst).
+                const int beforeBlades = ability.blades > 0
+                    ? ability.blades : abilityRules.jett.bladestormKnives;
+                ability.bladeThrowIndex = abilityRules.jett.unlimited
+                    ? (ability.bladeThrowIndex % 5) + 1
+                    : std::clamp(6 - beforeBlades, 1, 5);
+                ability.bladeBurst = shot->knifeBurst;
+            }
             hunterState.playerShotTick = tick;
             player_shot(*shot);
         }
@@ -1491,6 +2754,9 @@ struct DrillRound::State {
             }
         } else if (ability.bladestormActive && !abilityRules.jett.unlimited) {
             ability.blades = gun.magazine;
+            if (ability.blades <= 0) {
+                end_ability_weapon();
+            }
         }
         if (ability.enabled && ability.agent == AgentId::iso) {
             std::vector<IsoShotRay> isoShots;
@@ -1636,6 +2902,87 @@ std::optional<DrillWaves> DrillRound::wave_state() const
     result.round = std::max(0, w.started - 1) / size + 1;
     result.first = w.started == 0;
     return result;
+}
+std::optional<DrillHoldDot> DrillRound::hold_dot() const
+{
+    if (state_->razeIntercept && state_->razeIntercept->active) {
+        const auto& s = *state_->razeIntercept;
+        const bool free = (s.holdState == 2);
+        const std::int64_t since = s.freeTick >= 0 ? state_->tick - s.freeTick : 0;
+        const bool visible = !free || since <= 96;
+        return DrillHoldDot{{0.0, 3.0, -23.2}, 1.5, !free, free, visible};
+    }
+    if (!state_->holdDot) return std::nullopt;
+    const auto& s = *state_->holdDot;
+    const bool free = !s.wait || s.phase == State::HoldDotState::Phase::lead;
+    const std::int64_t since = s.freeTick ? state_->tick - *s.freeTick : 0;
+    const bool visible = !free
+        || (s.green == State::HoldDotState::Green::always ? true
+            : s.green == State::HoldDotState::Green::bot ? (!s.seenTick && since <= 1280)
+            : (since <= 96));
+    return DrillHoldDot{s.pos, s.deg, s.wait, free, visible};
+}
+std::vector<Vec3> DrillRound::copycat_rockets() const
+{
+    std::vector<Vec3> out;
+    for (const auto& [id, cc] : state_->copycats) {
+        if (cc.rocketActive) out.push_back(cc.rocketPos);
+    }
+    if (state_->razeIntercept && state_->razeIntercept->rocketActive) {
+        out.push_back(state_->razeIntercept->rocketPos);
+    }
+    return out;
+}
+std::vector<std::pair<Vec3, std::int64_t>> DrillRound::copycat_booms() const
+{
+    std::vector<std::pair<Vec3, std::int64_t>> out;
+    for (const auto& [id, cc] : state_->copycats) {
+        if (cc.boomPos && cc.boomTick >= 0) out.emplace_back(*cc.boomPos, cc.boomTick);
+    }
+    if (state_->razeIntercept && state_->razeIntercept->boomPos && state_->razeIntercept->boomTick >= 0) {
+        out.emplace_back(*state_->razeIntercept->boomPos, state_->razeIntercept->boomTick);
+    }
+    return out;
+}
+std::vector<Vec3> DrillRound::intercept_satchels() const
+{
+    std::vector<Vec3> out;
+    if (state_->razeIntercept) {
+        for (const auto& p : state_->razeIntercept->packs) {
+            if (p.thrown && !p.done) out.push_back(p.pos);
+        }
+    }
+    return out;
+}
+bool DrillRound::track_enemy_outline() const
+{
+    return state_->drill.doc.rules.extras.value("trackEnemyOutline", false);
+}
+std::optional<DrillIsoDuel> DrillRound::iso_duel() const
+{
+    if (!state_->isoDuel.enabled) return std::nullopt;
+    const auto& d = state_->isoDuel;
+    return DrillIsoDuel{state_->iso_duel_elapsed(), d.dropAt, d.timeout, d.result, d.resultAt, d.duels};
+}
+bool DrillRound::has_drop_blocks() const
+{
+    return !state_->dropCollisionRanges.empty() || !state_->dropProjectileRanges.empty();
+}
+std::vector<std::pair<std::size_t, std::size_t>> DrillRound::hidden_block_ranges() const
+{
+    std::vector<std::pair<std::size_t, std::size_t>> out;
+    for (const auto& r : state_->dropCollisionRanges) {
+        if (!r.active) out.emplace_back(r.first, r.end);
+    }
+    return out;
+}
+std::vector<std::pair<std::size_t, std::size_t>> DrillRound::hidden_projectile_block_ranges() const
+{
+    std::vector<std::pair<std::size_t, std::size_t>> out;
+    for (const auto& r : state_->dropProjectileRanges) {
+        if (!r.active) out.emplace_back(r.first, r.end);
+    }
+    return out;
 }
 std::span<const DrillBot> DrillRound::bots() const { return state_->views; }
 std::span<const DrillSpawn> DrillRound::spawns() const { return state_->spawns; }

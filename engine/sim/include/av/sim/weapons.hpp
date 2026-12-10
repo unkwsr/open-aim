@@ -130,6 +130,13 @@ struct WeaponShotBurst {
     std::int64_t interval_ticks{};
     unsigned index{};
     bool heavy{};
+    // muzzle-port-v1 (aimval 43c1487): shot-time ADS and spread pick the muzzle flash system.
+    bool zoomed{};
+    float spread_degrees{};
+    float firing_degrees{};
+    // ads-recoil-v1: graph-runtime.mjs lastShotRecovery = u(gun.recovery, shadow progress target),
+    // the hip model's recovery seconds at the shot. Visual only.
+    float recovery_seconds{};
 };
 
 struct MeleeEvent {
@@ -225,6 +232,11 @@ void update_weapon_zoom(WeaponState& state, const WeaponDefinition& weapon,
                         std::optional<int> level = {});
 [[nodiscard]] double weapon_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
                                         double adsMultiplier = 1, double scopedMultiplier = 1);
+// Look scale for this frame. A zoom level the player has just asked for counts from the frame
+// the key is read, not from the next sim tick (upstream applies it on the input frame).
+[[nodiscard]] double look_sensitivity(const WeaponState& state, const WeaponDefinition& weapon,
+                                      std::optional<int> requestedZoom,
+                                      double adsMultiplier = 1, double scopedMultiplier = 1);
 [[nodiscard]] double weapon_movement_ratio(const WeaponState& state,
                                            const WeaponDefinition& weapon);
 // Step after movement, once per sim tick. The caller supplies the post-movement eye pose.

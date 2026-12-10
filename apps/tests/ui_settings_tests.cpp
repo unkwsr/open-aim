@@ -530,6 +530,24 @@ TEST_CASE("Performance counter keeps upstream modes and persists")
     CHECK(load_player_settings(path, {}).performance_counter == 1);
 }
 
+TEST_CASE("Raw input buffer setting defaults off and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "raw-input-buffer/settings.json";
+    fs::create_directories(path.parent_path());
+
+    std::ofstream(path) << "{}";
+    CHECK_FALSE(load_player_settings(path, {}).raw_input_buffer);
+
+    PlayerSettings settings;
+    settings.raw_input_buffer = true;
+    save_player_settings(path, settings);
+    CHECK(load_player_settings(path, {}).raw_input_buffer);
+    CHECK(av::read_json(path).at("raw_input_buffer") == true);
+
+    std::ofstream(path) << R"({"raw_input_buffer":"bogus"})";
+    CHECK_FALSE(load_player_settings(path, {}).raw_input_buffer);
+}
+
 TEST_CASE("S14a video settings round-trip with legacy defaults")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-s14a/settings.json";

@@ -34,6 +34,9 @@ public:
     };
 
     static constexpr std::size_t shapeCount = 22;
+    // The skull shapes sit on the Head bone. The Neck shape is also a head zone but is not part
+    // of the skull, so the rendered head aligns to the skull only.
+    [[nodiscard]] bool is_skull(std::size_t shape) const { return skull_[shape]; }
     using Shapes = std::array<HitShape, shapeCount>;
 
     [[nodiscard]] std::span<const HitShape> place(const ActorBody& body, const Pose& pose,
@@ -67,6 +70,7 @@ private:
 
     Shapes shapes_{};
     std::array<Attachment, shapeCount> attachments_{};
+    std::array<bool, shapeCount> skull_{};
     std::vector<int> parents_;
     std::vector<std::uint16_t> animated_;
     std::vector<Joint> bind_;

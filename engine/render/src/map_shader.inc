@@ -23,6 +23,12 @@ cbuffer Frame : register(b0) {
     float4 skyTint;
     SsaoParams ssaoParams;
     AgentShadowParams agentShadows;
+    float4 skyGround;
+    float4 skySH[9];
+    float4 arenaBoxes[24];
+    float4 arenaAxes[24];
+    float4 arenaBounds;
+    float4 arenaInfo;
 };
 
 struct Mapping {
@@ -125,6 +131,35 @@ float3 aces(float3 color) {
     float3 b = color * (color * .983729 + .4329510) + .238081;
     return saturate(mul(float3x3(1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605,
                                  -.00327, -.07276, 1.07602), a / b));
+}
+
+// Hemisphere ambient: ground color below, sky above (ground is black on most maps).
+// Approved arenas add their sky environment map as SH9 irradiance (zero elsewhere).
+float3 hemisphere(float3 n) {
+    float3 env = skySH[0].rgb * .282095 +
+        (skySH[1].rgb * n.y + skySH[2].rgb * n.z + skySH[3].rgb * n.x) * .488603 +
+        (skySH[4].rgb * n.x * n.y + skySH[5].rgb * n.y * n.z + skySH[7].rgb * n.x * n.z) * 1.092548 +
+        skySH[6].rgb * (.315392 * (3 * n.z * n.z - 1)) + skySH[8].rgb * (.546274 * (n.x * n.x - n.y * n.y));
+    return lerp(skyGround.rgb, skyLight.rgb, .5 + .5 * n.y) + max(env, 0);
+}
+
+// openVaim training-arena-style.mjs arenaOcclusion: contact shading near the arena's boxes
+// and walls, applied to indirect diffuse only. 1 on every other map.
+float arena_occlusion(float3 world) {
+    if (arenaInfo.y <= 0) return 1;
+    float ao = 1;
+    float nearGround = exp(-max(world.y, 0) * 3);
+    [loop] for (uint j = 0; j < (uint)arenaInfo.x; ++j) {
+        float2 p = world.xz - arenaBoxes[j].xy;
+        float2 u = arenaAxes[j].xy;
+        float2 q = abs(float2(dot(p, u), dot(p, float2(-u.y, u.x)))) - arenaBoxes[j].zw;
+        float d = length(max(q, 0));
+        ao *= 1 - .32 * exp(-d * 3.1) * nearGround;
+    }
+    float edge = min(min(abs(world.x - arenaBounds.x), abs(world.x - arenaBounds.y)),
+                     min(abs(world.z - arenaBounds.z), abs(world.z - arenaBounds.w)));
+    ao *= 1 - .24 * exp(-edge * 2.8) * nearGround;
+    return max(ao, .42);
 }
 
 float3 srgb(float3 rgb) {
@@ -239,7 +274,7 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
     float3 view = toEye * rsqrt(max(dot(toEye, toEye), 1e-8));
     float ndv = saturate(dot(normal, view));
     float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, normal) :
-        skyLight.rgb * (.5 + .5 * normal.y);
+        hemisphere(normal) * arena_occlusion(input.world);
     float3 rgb = diffuseColor * (light * ao / pi);
     rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
            sunColor.rgb * sun_shadow(input.world, input.depth, geometric);
@@ -346,7 +381,7 @@ float4 shade(Pixel input, bool front, bool masked) {
                 diffuse += lerp(.04, color.rgb, rm.y) * spec;
             }
         }
-        float3 ambient = skyLight.rgb * (.5 + .5 * normal.y);
+        float3 ambient = hemisphere(normal) * arena_occlusion(input.world);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
         float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
         rgb = diffuse * lit;
@@ -363,7 +398,8 @@ float4 shade(Pixel input, bool front, bool masked) {
     }
     float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams) *
                        agent_ground_visibility(input.world, geometric, agentShadows);
-    rgb = aces(rgb * visibility + glow);
+    float exposure = skyGround.w > 0 ? skyGround.w : 1;
+    rgb = aces((rgb * visibility + glow) * exposure);
     if (valorant) {
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));

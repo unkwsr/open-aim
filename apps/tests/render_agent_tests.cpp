@@ -171,8 +171,9 @@ TEST_CASE("agent idle and crouch head roots match drill head volumes")
         av::sim::DrillBodies::Shapes buffer;
         const auto shapes = bodies.place(body, {{}, 0, 1, crouch}, buffer);
         std::vector<HeadCapsule> caps;
-        for (const auto& shape : shapes) {
-            if (shape.zone == av::sim::HitZone::head) {
+        for (std::size_t i = 0; i < shapes.size(); ++i) {
+            const auto& shape = shapes[i];
+            if (shape.zone == av::sim::HitZone::head && bodies.is_skull(i)) {
                 const auto axis = shape.orientation * av::sim::Vec3(0, 1, 0);
                 caps.push_back({glm::vec3(shape.center), glm::vec3(axis),
                                 float(shape.radius), float(shape.halfLength)});
@@ -187,8 +188,9 @@ TEST_CASE("agent idle and crouch head roots match drill head volumes")
                 rig.align_head(model, matrices, caps);
                 const auto head = glm::vec3((model * matrices[rig.head()])[3]);
                 float error = 10;
-                for (const auto& shape : shapes) {
-                    if (shape.zone == av::sim::HitZone::head) {
+                for (std::size_t i = 0; i < shapes.size(); ++i) {
+                    const auto& shape = shapes[i];
+                    if (shape.zone == av::sim::HitZone::head && bodies.is_skull(i)) {
                         auto offset = glm::inverse(shape.orientation) *
                             (glm::dvec3(head) - shape.center);
                         offset.y -= std::clamp(offset.y, -shape.halfLength, shape.halfLength);
@@ -842,4 +844,36 @@ TEST_CASE("KAY/O face supports separate flipbooks for ADS fire and hides on deat
     CHECK(step_face_state(runtime, config, 0, 1, true, true, false, false) == FaceState::ads_fire);
     CHECK(step_face_state(runtime, config, 1, 1, false, true, false, false) == FaceState::fire);
     CHECK(step_face_state(runtime, config, 2, 1, false, false, false, true) == FaceState::death);
+}
+
+TEST_CASE("Third-person weapon muzzle sits at the barrel tip, well away from the neck")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto content = av::pack_root(AV_TEST_SOURCE_ROOT) / "agents";
+    if (!fs::is_regular_file(content / "rig.pack") ||
+        !fs::is_regular_file(content / "weapon-vandal.pack")) {
+        MESSAGE("Muzzle check requires aimval_import --agents");
+        return;
+    }
+    const Rig rig(content / "rig.pack");
+    const auto parts = rig.weapon(content / "weapon-vandal.pack");
+    const auto muzzle = weapon_muzzle(parts);
+    REQUIRE(muzzle);
+
+    const auto pose = rig.pose(rig.clip("stand", true, false), 0., 0.f);
+    std::array<glm::mat4, max_bones> matrices{};
+    rig.matrices(pose, matrices);
+    const auto model = stage({}, 0, 1, pose.ground);
+    const auto world = glm::vec3(model * matrices[rig.weapon_bone()] * glm::vec4(*muzzle, 1));
+    const auto grip = glm::vec3((model * matrices[rig.weapon_bone()])[3]);
+    const auto neck = glm::vec3((model * matrices[rig.head()])[3]);
+    INFO("muzzle ", world.x, " ", world.y, " ", world.z, " grip ", grip.x, " ", grip.y, " ", grip.z,
+         " head ", neck.x, " ", neck.y, " ", neck.z);
+    // A Vandal barrel tip is 0.4 to 1.0 m from the grip and at least 0.4 m from the head joint.
+    CHECK(glm::distance(world, grip) > .4f);
+    CHECK(glm::distance(world, grip) < 1.0f);
+    CHECK(glm::distance(world, neck) > .4f);
+    // Actor space is +Z forward: the muzzle is in front of the body.
+    CHECK(world.z > .3f);
 }

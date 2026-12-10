@@ -267,7 +267,8 @@ struct Renderer::Data {
     Data(ID3D11Device*, fs::path);
     Model& model(ID3D11DeviceContext*, std::string_view look);
     std::span<const Model> gun(ID3D11DeviceContext*, std::string_view weapon,
-                               std::string_view stock_weapon, std::string_view skin);
+                               std::string_view stock_weapon, std::string_view skin,
+                               std::optional<glm::vec3>* muzzle = nullptr);
 
     fs::path folder;
     fs::path root;
@@ -304,6 +305,8 @@ struct Renderer::Data {
     std::map<std::string, Model, std::less<>> models;
     std::map<std::string, Model, std::less<>> face_models;
     std::map<std::string, std::vector<Model>, std::less<>> guns;
+    std::map<std::string, std::optional<glm::vec3>, std::less<>> gun_muzzles;
+    std::map<unsigned, glm::vec3> muzzles;
     std::set<std::string, std::less<>> looks;
     std::set<std::string, std::less<>> weapons;
     std::unordered_map<unsigned, Animation> animations;
@@ -433,7 +436,8 @@ Model& Renderer::Data::model(ID3D11DeviceContext* context, std::string_view look
 }
 
 std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::string_view weapon,
-                                           std::string_view stock_weapon, std::string_view skin)
+                                           std::string_view stock_weapon, std::string_view skin,
+                                           std::optional<glm::vec3>* muzzle)
 {
     const auto resolved = resolve_skin_pack(weapons, skin, weapon, stock_weapon);
     const auto stock = resolve_weapon_pack(weapons, stock_weapon, weapon);
@@ -442,7 +446,9 @@ std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::st
         auto [entry, inserted] = guns.try_emplace(std::string(id));
         if (inserted) {
             try {
-                for (auto& mesh : rig.weapon(folder / ("weapon-" + std::string(id) + ".pack"))) {
+                auto meshes = rig.weapon(folder / ("weapon-" + std::string(id) + ".pack"));
+                gun_muzzles[std::string(id)] = weapon_muzzle(meshes);
+                for (auto& mesh : meshes) {
                     entry->second.push_back(upload(device.Get(), context, std::move(mesh)));
                 }
             } catch (const std::exception& error) {
@@ -451,7 +457,10 @@ std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::st
                         "Could not load 3P weapon " + std::string(id) + ": " + error.what());
             }
         }
-        if (!entry->second.empty()) return entry->second;
+        if (!entry->second.empty()) {
+            if (muzzle) *muzzle = gun_muzzles[std::string(id)];
+            return entry->second;
+        }
     }
     return {};
 }
@@ -541,7 +550,15 @@ void Renderer::reset()
 {
     if (data_) {
         data_->animations.clear();
+        data_->muzzles.clear();
     }
+}
+
+std::optional<glm::vec3> Renderer::muzzle(unsigned id) const
+{
+    if (!data_) return std::nullopt;
+    const auto it = data_->muzzles.find(id);
+    return it == data_->muzzles.end() ? std::nullopt : std::optional(it->second);
 }
 
 void Renderer::set_map(std::string_view id)
@@ -575,6 +592,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         return;
     }
     auto& d = *data_;
+    d.muzzles.clear();
     if (d.anisotropy != anisotropy) {
         set_texture_filter(d.device.Get(), d.sampler, anisotropy);
         set_texture_filter(d.device.Get(), d.gun_sampler, anisotropy);
@@ -785,8 +803,13 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
                 context->PSSetShader(d.ps.Get(), nullptr, 0);
             }
         }
-        const auto gun = d.gun(context, bot.weapon, bot.stock_weapon, bot.skin);
+        std::optional<glm::vec3> gun_muzzle;
+        const auto gun = d.gun(context, bot.weapon, bot.stock_weapon, bot.skin, &gun_muzzle);
         if (!gun.empty()) {
+            if (gun_muzzle && !bot.dead) {
+                d.muzzles[bot.id] = glm::vec3(d.actor.model * joints[d.rig.weapon_bone()] *
+                                              glm::vec4(*gun_muzzle, 1));
+            }
             d.actor.bones = joints;
             d.actor.outline_rgb = {0, 0, 0, 0};
             d.actor.team_tint = {0, 0, 0, 0};

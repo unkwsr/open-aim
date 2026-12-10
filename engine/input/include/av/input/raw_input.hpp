@@ -33,10 +33,14 @@ public:
     void on_window_message(UINT message, WPARAM state,
                            decltype(&ClipCursor) apply = ClipCursor) noexcept;
     void update(const RECT* bounds,
-                decltype(&ClipCursor) apply = ClipCursor) noexcept;
+                decltype(&ClipCursor) apply = ClipCursor,
+                decltype(&GetClipCursor) query = GetClipCursor) noexcept;
 
 private:
     RECT bounds_{};
+    // The clip Windows reported right after ours was applied. Another program that lifts or
+    // changes the clip makes the current one differ, and the next update puts ours back.
+    RECT held_{};
     bool clipped_{};
 };
 }
@@ -49,6 +53,13 @@ public:
     RawInput& operator=(const RawInput&) = delete;
 
     const InputSample& drain(bool capture);
+
+    // VALORANT's Raw Input Buffer setting (patch 3.07). On reads every pending report with
+    // GetRawInputBuffer, off reads one WM_INPUT message at a time with GetRawInputData. Both
+    // empty the whole queue once per drain, so the counts and when they are read are the same.
+    void set_buffered(bool buffered) noexcept { buffered_ = buffered; }
+    [[nodiscard]] bool buffered() const noexcept { return buffered_; }
+
     void begin_sample();
     void consume(std::span<const std::byte> bytes, unsigned count, std::int64_t qpc);
 
@@ -63,6 +74,8 @@ private:
     static LRESULT CALLBACK window_message(HWND window, UINT message, WPARAM state,
                                            LPARAM data, UINT_PTR id, DWORD_PTR self);
     void set_capture(bool capture);
+    void drain_buffered();
+    void drain_messages();
     void edge(unsigned key, bool down, std::int64_t qpc);
 
     const Window* window_;
@@ -74,6 +87,7 @@ private:
     MouseRetimer retimer_;
     unsigned hidden_{};
     bool captured_{};
+    bool buffered_{false};
 };
 
 class ViewAngles {

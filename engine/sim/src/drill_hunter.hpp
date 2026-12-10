@@ -47,6 +47,9 @@ struct HunterH2Mem {
 };
 
 struct HunterSharedState {
+    // iso-duel-bot-native-v1: the player's state the web keeps on `me` (me.isoDuelLast, me.isoRunRecent).
+    std::string isoDuelLast;
+    std::vector<int> isoRunRecent;
     std::unordered_map<std::string, HunterNavGrid> grids;
     std::unordered_map<const Bot*, HunterBotPos> positions;
     std::unordered_map<std::string, HunterH2Mem> h2Mem;
@@ -99,6 +102,35 @@ struct HunterBotState {
     bool hasJt = false;
     std::int64_t jn = 0;
     double cr = 0.0;
+};
+
+// iso-duel-bot-native-v1 (port: app/site/local/iso-duel-bot.mjs): Kill Contract duel bot (replay live 3).
+struct IsoDuelBotState {
+    std::string ph = "init";
+    std::string plan;
+    std::string next;
+    int see = 0;
+    std::int64_t seeAt = -1;
+    double vx = 0.0;
+    double vz = 0.0;
+    double vy = 0.0;
+    int dk = -1;
+    std::int64_t phEnd = -1;
+    int dir = 1;
+    double fx = std::numeric_limits<double>::quiet_NaN();
+    double fz = std::numeric_limits<double>::quiet_NaN();
+    double hp = 0.0;
+    int sh = 0;
+    int jig = 0;
+    double at = -1.0;
+    int cr = 0;
+    double ca = 0.0;
+    std::int64_t upAt = -1;
+    double po = 0.0;
+    int open = 0;
+    int run = -1;
+    double mir = 1.0;
+    bool air = false;
 };
 
 struct HunterH2State {
@@ -187,6 +219,8 @@ bool aim_h2_stuck(HunterH2State& h, double dist, std::int64_t tick, double dt);
 bool aim_h2_aimed_at(glm::dvec3 eye, double yaw, double x, double z);
 
 void restart_hunter(Bot& bot, const ReplayBehavior& replay);
+void restart_iso_duel(Bot& bot);
+void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame);
 void update_hunter(Bot& bot, const ReplayBehavior& replay, const Frame& frame);
 
 } // namespace av::sim::drill_detail

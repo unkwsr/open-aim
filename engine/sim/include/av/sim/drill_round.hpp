@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <nlohmann/json.hpp>
+#include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace av::sim {
@@ -32,6 +34,9 @@ struct DrillBot {
     bool hasWalkVelocity = false;
     int airPhase = 0;
     double airTime = 0;
+    // copycat-reyna-iso-native-v1
+    bool ccDismiss = false;
+    bool isoShield = false;
 };
 
 [[nodiscard]] inline DrillBodies::Pose bot_pose(const DrillBot& bot)
@@ -281,6 +286,25 @@ struct DrillWaves {
     bool first = true;
 };
 
+// iso-arena-native-v1: Kill Contract duel clock (web snapshot.isoDuel t / dropAt).
+struct DrillIsoDuel {
+    double t = 0.0;      // seconds since the duel bot spawned
+    double dropAt = 4.3; // covers drop at this duel time
+    double timeout = 13.0;
+    std::string result;  // "", "win", "loss" or "timeout" (iso-duel-result-native-v1)
+    double resultAt = 0.0;
+    std::uint32_t duels = 0; // duels started so far
+};
+
+// hold-dot-native-v1 (port: app/site/local/hold-dot.mjs, hold-dot-display.mjs)
+struct DrillHoldDot {
+    Vec3 position{};
+    double deg = 1.5;
+    bool wait = true;
+    bool go = false;
+    bool visible = true;
+};
+
 struct DrillOptions {
     std::optional<std::uint32_t> seed;
     std::optional<std::string> rank;
@@ -315,6 +339,15 @@ public:
     // Per-shot data for the results screen; lives are complete only after the round ends.
     [[nodiscard]] const DrillRecord& record() const;
     [[nodiscard]] std::optional<DrillWaves> wave_state() const;
+    [[nodiscard]] std::optional<DrillHoldDot> hold_dot() const;
+    [[nodiscard]] std::optional<DrillIsoDuel> iso_duel() const; // iso-arena-native-v1
+    [[nodiscard]] std::vector<Vec3> copycat_rockets() const;
+    [[nodiscard]] std::vector<std::pair<Vec3, std::int64_t>> copycat_booms() const;
+    [[nodiscard]] std::vector<Vec3> intercept_satchels() const;
+    [[nodiscard]] bool track_enemy_outline() const;
+    [[nodiscard]] bool has_drop_blocks() const;
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> hidden_block_ranges() const;
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> hidden_projectile_block_ranges() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;

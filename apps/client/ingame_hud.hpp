@@ -2,6 +2,7 @@
 
 #include "player_settings.hpp"
 #include "shot_error_graph.hpp"
+#include "ability_screen_fx.hpp"
 #include "angle_aids.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -211,6 +212,17 @@ struct IngameHudData {
 
     double timer_seconds{};
     std::optional<av::sim::DrillWaves> waves;
+    // iso-duel-hud-native-v1 (port: app/site/local/iso-duel-hud.mjs): the Kill Contract duel's
+    // countdown, session score and result banner; replaces the wave chip on that card.
+    struct IsoDuelHud {
+        std::string label;   // "COVERS DROP", "DUEL" or "" once the duel has a result
+        std::string clock;
+        std::string score;
+        std::string banner;  // "", "win", "loss" or "timeout"
+        std::string title;
+        std::string sub;
+    };
+    std::optional<IsoDuelHud> iso_duel;
     int left_score{};
     int right_score{};
     bool show_scores{};
@@ -233,6 +245,9 @@ struct IngameHudData {
     // agent-kits-v1: Raze Blast Pack / Showstopper HUD state.
     float raze_ult_seconds{};
     bool raze_satchel_active{};
+
+    // screen-fx-v1 (brief 7): 2D ability screen effects, drawn under the HUD.
+    AbilityScreenFxInput screen_fx;
 
     // Top to bottom: melee, secondary, primary (empty slots omitted).
     std::vector<WeaponSlotHud> weapons;

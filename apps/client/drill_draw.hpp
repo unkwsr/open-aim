@@ -9,6 +9,7 @@
 #include "impact_emitters.hpp"
 
 #include <array>
+#include <map>
 #include <optional>
 #include <unordered_map>
 
@@ -28,6 +29,8 @@ class DrillDraw {
 public:
     DrillDraw(ID3D11Device*, const std::filesystem::path& root);
     [[nodiscard]] bool has_agents() const { return agents_.available(); }
+    // iso-arena-native-v1: the depth buffer draw() used when it was given none (Studio drills).
+    [[nodiscard]] ID3D11DepthStencilView* depth_view() const { return arena_depth_.Get(); }
     void reset(std::string_view map)
     {
         agents_.reset();
@@ -36,9 +39,16 @@ public:
         cloud_trail_.clear();
         clear_blood_emitters();
     }
+    // Tracers with a shooter agent start at that agent's third-person muzzle.
     void resolve_tracers(std::span<DrillTracer> tracers, const av::MapCamera& camera,
                          float viewmodel_fov_degrees,
-                         const std::optional<std::array<float, 3>>& muzzle_view);
+                         const std::optional<std::array<float, 3>>& muzzle_view,
+                         std::span<const std::optional<std::array<float, 3>>> knife_views = {});
+    // Poses of the actors that can be hit this frame, so their blood follows them.
+    void set_blood_anchors(std::span<const BloodAnchorPose> poses)
+    {
+        blood_anchors_.assign(poses.begin(), poses.end());
+    }
     const av::agents::GroundShadows& prepare_agent_shadows(
         ID3D11DeviceContext*, av::AgentShadowMode, std::span<const av::agents::Instance>,
         const av::MapCamera&);
@@ -56,7 +66,12 @@ public:
               std::uint64_t effects_epoch = 0,
               std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
               std::span<const CloudburstVisual> clouds = {},
-              bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt);
+              bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt,
+              std::span<const std::optional<BlockSurface>> block_colors = {},
+              // bot-render-pose-v1: clock for agent animation (render time). Negative = `seconds`.
+              double agent_seconds = -1,
+              std::span<const CrateOccluder> crate_occluders = {},
+              const StudioLight* studio_light = nullptr);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
@@ -68,9 +83,10 @@ private:
     void draw_geometry(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                        unsigned width, unsigned height, const av::MapCamera&, bool effects,
                        bool ssao = false);
-    void draw_bursts(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
-                     unsigned width, unsigned height, const av::MapCamera&, double seconds,
-                     std::span<const DrillHitBurst>);
+    void draw_impact_sprites(ID3D11DeviceContext*, ID3D11RenderTargetView*,
+                             ID3D11DepthStencilView*, unsigned width, unsigned height,
+                             const av::MapCamera&, double seconds, std::span<const DrillDecal>,
+                             std::span<const DrillHitBurst>);
     void clear_blood_emitters();
     void update_blood_emitters(double seconds, const av::MapCamera&,
                                std::span<const DrillBloodImpact>, std::uint64_t effects_epoch);
@@ -82,14 +98,22 @@ private:
     struct Vertex {
         std::array<float, 3> position;
         std::array<float, 4> color;
+        // studio-surface-native-v1: rgb seam color, w tile size in m (0 flat, < 0 squares).
+        std::array<float, 4> surface{};
+        // studio-industrial-native-v1: xyz position in the block (m), w style; xyz half size,
+        // w 1 = Studio-lit block (studio-light-native-v1).
+        std::array<float, 4> local{};
+        std::array<float, 4> half{};
     };
     struct SpriteVertex {
         std::array<float, 3> position;
         std::array<float, 2> uv;
+        float opacity{1.f};
     };
     struct SpriteConstants {
         std::array<std::array<float, 4>, 4> camera;
         std::array<float, 4> uv;
+        std::array<float, 4> tint{1, 1, 1, 0};
     };
     struct EmitterBatchVertex {
         float corner[2];
@@ -127,7 +151,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> flash_depth_;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> raster_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> decal_raster_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> decal_texture_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> effect_blend_;
+    // tracer1p-v1: Original tracer beams, tone mapped on the CPU and blended premultiplied
+    // (the web's tone pass: One, OneMinusSrcAlpha), drawn after the other effects.
+    Microsoft::WRL::ComPtr<ID3D11BlendState> beam_blend_;
+    std::vector<Vertex> beam_mesh_;
+    std::size_t beam_begin_ = static_cast<std::size_t>(-1);
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> effect_depth_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertices_, transform_;
     Microsoft::WRL::ComPtr<ID3D11VertexShader> cloud_vs_;
@@ -139,6 +170,23 @@ private:
     unsigned cloud_vertex_count_{};
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> arena_depth_;
     std::vector<Vertex> mesh_;
+    // studio-crates-native-v1: CRATE and WALL label textures, label sampler, contact boxes.
+    std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, 2> crate_labels_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> crate_sampler_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> crate_constants_, crate_boxes_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crate_box_view_;
+    std::vector<CrateOccluder> crate_uploaded_;
+    // studio-light-native-v1: Studio sun light constants and the block shadow map.
+    Microsoft::WRL::ComPtr<ID3D11Buffer> light_constants_;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> shadow_vs_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> shadow_dsv_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadow_srv_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> shadow_sampler_;
+    const StudioLight* studio_light_ = nullptr;
+    std::size_t shadow_vertices_ = 0;
+    std::vector<std::array<float, 3>> shadow_key_;
+    bool shadow_ready_ = false;
+    unsigned crate_count_ = 0;
     std::unordered_map<std::uint64_t, av::sim::Vec3> resolved_tracers_;
     std::vector<av::sim::Vec3> cloud_trail_;
     unsigned vertex_capacity_{}, arena_width_{}, arena_height_{};
@@ -160,6 +208,12 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> emitter_indices_, emitter_constants_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> emitter_blend_;
     EmitterBatchSet blood_headshot_, blood_body_, blood_leg_;
+    struct BloodAnchorLast {
+        av::sim::Vec3 origin;
+        double yaw;
+    };
+    std::vector<BloodAnchorPose> blood_anchors_;
+    std::map<std::uint64_t, BloodAnchorLast> blood_anchor_last_;
     std::vector<DrillHitBurst> fallback_bursts_, merged_bursts_;
     std::mt19937 fallback_random_{1};
     int fallback_previous_burst_{-1};

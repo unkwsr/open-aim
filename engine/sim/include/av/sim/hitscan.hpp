@@ -55,6 +55,7 @@ public:
     // pre-aim tracker's Cr(...) (OkAdunfX.js, ls(e.projectile, ..., If=150, sightSkip)).
     [[nodiscard]] std::optional<SurfaceCrossing> first_sight_hit(Vec3 origin, Vec3 direction,
                                                                  double limit) const;
+    void set_block_range_enabled(std::size_t first, std::size_t end, bool enabled);
 
 private:
     friend DrillMapWorlds load_drill_map_worlds_uncached(
@@ -71,6 +72,7 @@ private:
     std::vector<ProjectileTriangle> triangles_;
     std::vector<std::uint32_t> order_;
     std::vector<Node> nodes_;
+    std::vector<std::uint8_t> disabled_;
 };
 
 enum class HitShapeKind { sphere, capsule, box };

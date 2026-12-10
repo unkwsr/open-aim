@@ -310,12 +310,17 @@ TEST_CASE("Map without visual sidecar preserves the pre-section 6 WARP pixels")
         return map.draw(context.Get(), target.Get(), size, size, camera, {}, video, false)
             .shadow_passes;
     };
-    CHECK(passes(0) == 2);
+    (void)passes(0);
+    // An unchanged view reuses every cascade; any move refits and redraws the near two.
+    CHECK(passes(0) == 0);
     CHECK(passes(.5f) == 2);
     CHECK(passes(1.5f) == 3);
-    CHECK(passes(1.5f) == 2);
+    CHECK(passes(1.5f) == 0);
+    CHECK(passes(2.f) == 2);
     video.cache_far_shadow = false;
-    CHECK(passes(1.5f) == 3);
+    CHECK(passes(2.f) == 1);
+    CHECK(passes(2.f) == 0);
+    CHECK(passes(3.f) == 3);
 }
 
 TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap")
