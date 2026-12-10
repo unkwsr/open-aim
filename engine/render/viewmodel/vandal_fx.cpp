@@ -10,6 +10,7 @@
 #include <d3dcompiler.h>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -133,6 +134,25 @@ float4 ps_main(Pixel i) : SV_Target {
         float pulse = 0.85 + 0.15 * sin(t * 2.0);
         c = lerp(color_b.rgb, color_a.rgb, smoothstep(0.2, 0.85, r)) * disc *
             (0.45 + 0.8 * swirl) * pulse * color_a.a * (1.0 + 0.6 * heat);
+    } else if (kind == 7) {
+        // Champions 2024 Blade turbine rays (champions-blade-vfx.mjs:48-50)
+        float uvx = i.uv.x;
+        float taper = pow(max(0.0, 1.0 - uvx), 1.7);
+        float pulse = 0.65 + 0.35 * sin(t * 2.4);
+        a = taper * (0.13 * pulse + 0.24 * extra.x);
+        c = lerp(float3(0.65, 0.16, 1.0), float3(1.0, 0.65, 0.12), uvx);
+    } else if (kind == 8) {
+        // Champions 2024 Blade purple aura (champions-blade-vfx.mjs:71-73)
+        float wave = 0.7 + 0.3 * sin(i.uv.y * 31.0 - t * 3.0);
+        float core = exp(-pow((i.uv.x - 0.25) * 12.0, 2.0));
+        float fade = pow(max(0.0, 1.0 - i.uv.x), 1.7) * smoothstep(0.0, 0.2, i.uv.x);
+        c = lerp(float3(0.65, 0.025, 1.1), float3(1.8, 0.65, 0.035), core);
+        a = fade * (0.5 + 0.15 * wave + 0.2 * extra.x);
+    } else if (kind == 9) {
+        // Prime Kunai mesh (prime-kunai.mjs:97-101, 141-142)
+        float4 tex = tex0.Sample(wrap_sampler, i.uv);
+        c = color_a.rgb * tex.rgb;
+        a = tex.g * color_a.a;
     }
 
     if (params.w < 0.5) {
@@ -163,7 +183,8 @@ struct GpuMesh {
 };
 
 struct DrawPart {
-    int kind{}; // 0 beam, 1 sprite, 2 mesh, 3 solarstride middle, 4 chamber, 5 prelude line, 6 prelude ring
+    int kind{}; // 0..6 vandal, 7 blade rays, 8 blade aura, 9 prime kunai
+    std::string bone{"Root"};
     glm::mat4 local{1};
     glm::vec4 color_a{1};
     glm::vec4 color_b{0};
@@ -173,6 +194,8 @@ struct DrawPart {
     bool use_quad{};
     bool depth_test{true};
     bool is_chamber{};
+    bool is_soft{};
+    bool is_blade_fx{};
 };
 
 void require(HRESULT status, const char* action)
@@ -295,6 +318,33 @@ ComPtr<ID3D11ShaderResourceView> make_radial_texture(ID3D11Device* device, float
     return upload_rgba8(device, size, size, pixels.data(), false);
 }
 
+ComPtr<ID3D11ShaderResourceView> make_soft_texture(ID3D11Device* device)
+{
+    constexpr unsigned size = 64;
+    constexpr float pi = std::numbers::pi_v<float>;
+    std::array<std::uint8_t, size * size * 4> pixels{};
+    for (unsigned y = 0; y < size; ++y) {
+        for (unsigned x = 0; x < size; ++x) {
+            const float sx = std::sin(pi * (static_cast<float>(x) + 0.5f) / 64.f);
+            const float sy = std::sin(pi * (static_cast<float>(y) + 0.5f) / 64.f);
+            const float v = sx * sx * sy * sy;
+            const auto b = static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.f, 1.f) * 255.f));
+            const std::size_t idx = (std::size_t{y} * size + x) * 4;
+            pixels[idx + 0] = pixels[idx + 1] = pixels[idx + 2] = b;
+            pixels[idx + 3] = 255;
+        }
+    }
+    return upload_rgba8(device, size, size, pixels.data(), false);
+}
+
+int find_bone_idx(std::span<const std::string> names, std::string_view target)
+{
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (names[i] == target) return static_cast<int>(i);
+    }
+    return -1;
+}
+
 const assets::PackedBlob* find_blob(const assets::Pack& pack, std::string_view name)
 {
     const auto it = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
@@ -327,6 +377,7 @@ struct VandalFx::Impl {
     std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> textures;
     ComPtr<ID3D11ShaderResourceView> white_tex;
     ComPtr<ID3D11ShaderResourceView> radial_tex;
+    ComPtr<ID3D11ShaderResourceView> soft_tex;
     GpuMesh sprite_quad;
     ComPtr<ID3D11Buffer> constants;
     ComPtr<ID3D11SamplerState> wrap_sampler;
@@ -338,25 +389,60 @@ struct VandalFx::Impl {
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11InputLayout> layout;
 
-    ID3D11ShaderResourceView* tex_for(const std::string& name, bool is_sprite) const
+    ID3D11ShaderResourceView* tex_for(const DrawPart& part) const
     {
-        if (name.empty()) return is_sprite ? radial_tex.Get() : white_tex.Get();
-        const auto it = textures.find(name);
-        return it != textures.end() ? it->second.Get() : (is_sprite ? radial_tex.Get() : white_tex.Get());
+        if (part.texture.empty()) {
+            if (part.is_soft) return soft_tex.Get();
+            return part.use_quad ? radial_tex.Get() : white_tex.Get();
+        }
+        const auto it = textures.find(part.texture);
+        if (it != textures.end()) return it->second.Get();
+        return part.use_quad ? radial_tex.Get() : white_tex.Get();
     }
 };
 
 VandalFx::VandalFx(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 VandalFx::~VandalFx() = default;
 
+float VandalFx::champions_blade_activity(const VandalFxFrame& frame)
+{
+    if (!frame.visible) return 0.f;
+    float intensity = 0.f;
+    if (frame.equip_seconds >= 0.f && frame.equip_seconds < 1.27f) {
+        intensity = std::sin(std::numbers::pi_v<float> * frame.equip_seconds / 1.27f) * 0.65f;
+    }
+    if (frame.inspect_seconds >= 0.f &&
+        (frame.fire_seconds < 0.f || frame.inspect_seconds <= frame.fire_seconds)) {
+        constexpr float life = 5.333333f;
+        if (frame.inspect_seconds < life) {
+            intensity = std::max(intensity,
+                std::sin(std::numbers::pi_v<float> * frame.inspect_seconds / life) * 0.55f);
+        }
+    } else if (frame.fire_seconds >= 0.f) {
+        const float life = frame.melee_heavy ? 1.f : 0.65f;
+        if (frame.fire_seconds < life) {
+            intensity = std::max(intensity,
+                std::sin(std::numbers::pi_v<float> * frame.fire_seconds / life));
+        }
+    }
+    return intensity;
+}
+
 std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::Pack& pack,
-                                           const json& manifest)
+                                           const json& manifest,
+                                           std::span<const std::byte> payload,
+                                           const glm::mat4& root_inverse)
 {
     const bool has_rogue = manifest.contains("rogueLaser") && manifest["rogueLaser"].is_object();
     const bool has_solar = manifest.contains("solarstrideFx") && manifest["solarstrideFx"].is_object();
-    const bool is_prelude = manifest.contains("skin") && manifest["skin"].is_object() &&
-        manifest["skin"].value("id", std::string{}) == "prelude-vandal";
-    if (!device || (!has_rogue && !has_solar && !is_prelude)) {
+    const bool has_prime_kunai = manifest.contains("primeKunai") && manifest["primeKunai"].is_object();
+    const auto skin_id = manifest.contains("skin") && manifest["skin"].is_object()
+        ? manifest["skin"].value("id", std::string{})
+        : std::string{};
+    const bool is_prelude = skin_id == "prelude-vandal";
+    const bool is_champions_blade = skin_id == "champions-2024-blade" &&
+        (!manifest["skin"].contains("bladeVfx") || manifest["skin"]["bladeVfx"] != false);
+    if (!device || (!has_rogue && !has_solar && !is_prelude && !is_champions_blade && !has_prime_kunai)) {
         return nullptr;
     }
 
@@ -485,9 +571,9 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
 
         constexpr float half_pi = std::numbers::pi_v<float> * 0.5f;
         const auto rot_xyz = [](float rx, float ry, float rz) {
-            return glm::rotate(glm::mat4{1}, rz, {0, 0, 1}) *
+            return glm::rotate(glm::mat4{1}, rx, {1, 0, 0}) *
                    glm::rotate(glm::mat4{1}, ry, {0, 1, 0}) *
-                   glm::rotate(glm::mat4{1}, rx, {1, 0, 0});
+                   glm::rotate(glm::mat4{1}, rz, {0, 0, 1});
         };
 
         DrawPart line;
@@ -514,6 +600,164 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
         }
     }
 
+    if (is_champions_blade) {
+        // 12 turbine rays on Turbine bone (champions-blade-vfx.mjs:41-52)
+        {
+            std::vector<Vertex> rv;
+            std::vector<std::uint16_t> ri;
+            for (int i = 0; i < 12; ++i) {
+                const float angle = static_cast<float>(i) * std::numbers::pi_v<float> / 6.f;
+                const float c = std::cos(angle), s = std::sin(angle);
+                const float r0 = 2.2f, r1 = 5.6f, width = 0.16f;
+                const auto base = static_cast<std::uint16_t>(rv.size());
+                rv.push_back({{c * r0 + s * width, s * r0 - c * width, 0.16f}, {0.f, 1.f}});
+                rv.push_back({{c * r1, s * r1, 0.16f}, {1.f, 0.5f}});
+                rv.push_back({{c * r0 - s * width, s * r0 + c * width, 0.16f}, {0.f, 0.f}});
+                ri.insert(ri.end(), {base, static_cast<std::uint16_t>(base + 1),
+                                     static_cast<std::uint16_t>(base + 2)});
+            }
+            DrawPart rays;
+            rays.kind = 7;
+            rays.bone = "Turbine";
+            rays.is_blade_fx = true;
+            rays.mesh = upload_mesh(device, rv, ri);
+            impl->parts.push_back(std::move(rays));
+        }
+        // Contour purple aura on Root bone (champions-blade-vfx.mjs:56-75)
+        if (!payload.empty() && manifest.contains("gun") && manifest.contains("offsets") &&
+            manifest["offsets"].contains("gun.mesh")) {
+            const auto& gspec = manifest["gun"];
+            const auto off_arr = manifest["offsets"]["gun.mesh"].get<std::array<std::size_t, 2>>();
+            const auto count = gspec.at("verts").get<std::size_t>();
+            if (off_arr[0] + count * 12 <= payload.size() && gspec.contains("groups")) {
+                const auto* pos_ptr = reinterpret_cast<const glm::vec3*>(payload.data() + off_arr[0]);
+                const std::size_t idx_off = off_arr[0] + count * (12 + 12 + 8 + 4 + 4);
+                const auto tris = gspec.at("tris").get<std::size_t>();
+                if (idx_off + tris * 6 <= payload.size()) {
+                    const auto* idx_ptr = reinterpret_cast<const std::uint16_t*>(payload.data() + idx_off);
+                    std::vector<std::array<float, 2>> pts;
+                    for (const auto& grp : gspec["groups"]) {
+                        if (grp.value("materialIndex", -1) != 2) continue;
+                        const auto start = grp.at("start").get<std::size_t>();
+                        const auto gcnt = grp.at("count").get<std::size_t>();
+                        for (std::size_t k = start; k < start + gcnt && k < tris * 3; ++k) {
+                            const auto vi = idx_ptr[k];
+                            if (vi < count) pts.push_back({pos_ptr[vi].x, pos_ptr[vi].z});
+                        }
+                    }
+                    if (pts.size() >= 3) {
+                        std::sort(pts.begin(), pts.end(), [](const auto& a, const auto& b) {
+                            return a[0] != b[0] ? a[0] < b[0] : a[1] < b[1];
+                        });
+                        const auto cross2 = [](const auto& a, const auto& b, const auto& c) {
+                            return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                        };
+                        const auto half_hull = [&](const auto& seq) {
+                            std::vector<std::array<float, 2>> h;
+                            for (const auto& p : seq) {
+                                while (h.size() > 1 && cross2(h[h.size() - 2], h.back(), p) <= 0.001f) {
+                                    h.pop_back();
+                                }
+                                h.push_back(p);
+                            }
+                            return h;
+                        };
+                        auto lower = half_hull(pts);
+                        std::reverse(pts.begin(), pts.end());
+                        auto upper = half_hull(pts);
+                        std::vector<std::array<float, 2>> hull;
+                        if (!lower.empty()) hull.insert(hull.end(), lower.begin(), lower.end() - 1);
+                        if (!upper.empty()) hull.insert(hull.end(), upper.begin(), upper.end() - 1);
+                        if (hull.size() >= 3) {
+                            std::vector<Vertex> av;
+                            std::vector<std::uint16_t> ai;
+                            const std::size_t n = hull.size();
+                            for (std::size_t i = 0; i < n; ++i) {
+                                const auto& prev = hull[(i + n - 1) % n];
+                                const auto& cur = hull[i];
+                                const auto& next = hull[(i + 1) % n];
+                                float ax = cur[1] - prev[1], az = prev[0] - cur[0];
+                                float bx = next[1] - cur[1], bz = cur[0] - next[0];
+                                const float al = std::hypot(ax, az), bl = std::hypot(bx, bz);
+                                if (al > 1e-6f) { ax /= al; az /= al; }
+                                if (bl > 1e-6f) { bx /= bl; bz /= bl; }
+                                float nx = ax + bx, nz = az + bz;
+                                const float nl = std::hypot(nx, nz);
+                                if (nl > 1e-6f) { nx /= nl; nz /= nl; }
+                                const float miter = 1.f / std::max(0.5f, nx * bx + nz * bz);
+                                for (const auto [dist, u] : {std::pair{-0.2f, 0.f}, {0.04f, 0.25f}, {0.95f, 1.f}}) {
+                                    const glm::vec4 pt{cur[0] + nx * dist * miter, 0.f,
+                                                       cur[1] + nz * dist * miter, 1.f};
+                                    const glm::vec3 lp = glm::vec3(root_inverse * pt);
+                                    av.push_back({lp, {u, 1.f - cur[1] / 100.f}});
+                                }
+                                const auto a = static_cast<std::uint16_t>(i * 3);
+                                const auto b = static_cast<std::uint16_t>(((i + 1) % n) * 3);
+                                for (std::uint16_t strip = 0; strip < 2; ++strip) {
+                                    ai.insert(ai.end(), {
+                                        static_cast<std::uint16_t>(a + strip),
+                                        static_cast<std::uint16_t>(b + strip),
+                                        static_cast<std::uint16_t>(a + strip + 1),
+                                        static_cast<std::uint16_t>(b + strip),
+                                        static_cast<std::uint16_t>(b + strip + 1),
+                                        static_cast<std::uint16_t>(a + strip + 1),
+                                    });
+                                }
+                            }
+                            DrawPart aura;
+                            aura.kind = 8;
+                            aura.bone = "Root";
+                            aura.is_blade_fx = true;
+                            aura.mesh = upload_mesh(device, av, ai);
+                            impl->parts.push_back(std::move(aura));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (has_prime_kunai) {
+        const auto& spec = manifest["primeKunai"];
+        const auto fx_stem = spec.value("fx", std::string{});
+        const auto chroma = spec.value("chroma", std::string{"standard"});
+        const auto* jblob = find_blob(pack, "aim-viewmodel/" + fx_stem + ".json");
+        const auto* bblob = find_blob(pack, "aim-viewmodel/" + fx_stem + ".bin");
+        if (jblob && bblob) {
+            const auto fx_doc = json::parse(jblob->bytes.begin(), jblob->bytes.end());
+            const auto& sets = fx_doc.at("sets");
+            if (sets.contains("idle")) {
+                for (const auto& part : sets.at("idle")) {
+                    if (part.value("owner", std::string{"weapon"}) != "weapon") continue;
+                    const auto& cols = part.at("color");
+                    const auto& col_arr = cols.contains(chroma) ? cols.at(chroma) : cols.at("standard");
+                    const glm::vec3 col = vec3_from(col_arr);
+                    const bool is_soft = part.value("soft", false);
+                    const float op = 0.55f * (is_soft ? 0.5f : 1.f);
+                    const auto soff = vec3_from(part.at("spawnOffset"));
+                    const auto sq = part.at("spawnRotation").get<std::array<float, 4>>();
+                    const auto pos = vec3_from(part.at("position"));
+                    const glm::quat rot{sq[3], sq[0], sq[1], sq[2]};
+                    DrawPart kp;
+                    kp.kind = 9;
+                    kp.bone = part.value("attach", std::string{"Root"});
+                    kp.local = glm::translate(glm::mat4{1}, soff) * glm::mat4_cast(rot) *
+                               glm::translate(glm::mat4{1}, pos);
+                    kp.color_a = {col, op};
+                    kp.is_soft = is_soft;
+                    if (part.contains("texture") && part["texture"].is_string()) {
+                        kp.texture = part["texture"].get<std::string>();
+                    }
+                    kp.mesh = load_bin_mesh(device, bblob->bytes,
+                        part.at("offset").get<std::size_t>(),
+                        part.at("verts").get<std::size_t>(),
+                        part.at("indices").get<std::size_t>());
+                    impl->parts.push_back(std::move(kp));
+                }
+            }
+        }
+    }
+
     if (impl->parts.empty()) {
         return nullptr;
     }
@@ -521,6 +765,7 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
     const std::array<std::uint8_t, 4> white{255, 255, 255, 255};
     impl->white_tex = upload_rgba8(device, 1, 1, white.data(), true);
     impl->radial_tex = make_radial_texture(device, 0.55f);
+    impl->soft_tex = make_soft_texture(device);
 
     for (const auto& img : pack.images) {
         if (!img.name.starts_with("aim-viewmodel/") || img.texture.mips.empty()) continue;
@@ -602,6 +847,7 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     auto& s = *impl_;
     const float out_srgb = is_srgb_target(target) ? 1.f : 0.f;
     const float heat = frame.fire_seconds >= 0.f ? std::exp(-frame.fire_seconds / 0.35f) : 0.f;
+    const float blade_act = champions_blade_activity(frame);
     const float chamber_alpha = (0.75f + 0.15f * std::sin(frame.seconds * 2.4f) + 0.3f * heat) *
         (1.f - std::clamp(frame.ads * 2.f, 0.f, 1.f));
 
@@ -616,7 +862,11 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     context->PSSetSamplers(0, 1, s.wrap_sampler.GetAddressOf());
 
     for (const auto& part : s.parts) {
-        const glm::mat4 world = frame.root_world * part.local;
+        const int bi = find_bone_idx(frame.gun_names, part.bone);
+        const glm::mat4 bone_w = bi >= 0 && static_cast<std::size_t>(bi) < frame.gun_world.size()
+            ? frame.gun_mount * frame.gun_world[static_cast<std::size_t>(bi)]
+            : frame.gun_mount;
+        const glm::mat4 world = bone_w * part.local;
         Constants cb{};
         cb.world = world;
         cb.projection = frame.projection;
@@ -627,7 +877,9 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         cb.color_b = part.color_b;
         cb.params = {static_cast<float>(part.kind), frame.seconds, heat, out_srgb};
         cb.extra = part.extra;
-        if (part.use_quad && !part.is_chamber) {
+        if (part.is_blade_fx) {
+            cb.extra.x = blade_act;
+        } else if (part.use_quad && !part.is_chamber) {
             const float sx = glm::length(glm::vec3{world[0]});
             const float sy = glm::length(glm::vec3{world[1]});
             cb.extra.x *= sx;
@@ -636,7 +888,7 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         context->UpdateSubresource(s.constants.Get(), 0, nullptr, &cb, 0, 0);
         context->OMSetDepthStencilState(part.depth_test ? s.depth_test_state.Get()
                                                         : s.depth_none_state.Get(), 0);
-        ID3D11ShaderResourceView* tex = s.tex_for(part.texture, part.use_quad);
+        ID3D11ShaderResourceView* tex = s.tex_for(part);
         context->PSSetShaderResources(0, 1, &tex);
 
         const auto& gm = part.use_quad ? s.sprite_quad : part.mesh;

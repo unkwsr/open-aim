@@ -410,7 +410,6 @@ Inputs Sources::viewmodel(const std::string& id) const
 {
     const std::string dir = "aim-viewmodel/";
     Inputs inputs;
-    append(inputs, require(dir + id + ".json"));
     // port: app/site/next/js/DXHU7cEs.js:22 (Naru Kami chromas share naru-kami.bin and .equip) @91eb5be
     const bool is_kuronami_vandal =
         id == "kuronami-vandal-standard" || id == "kuronami-vandal-purple" ||
@@ -420,6 +419,11 @@ Inputs Sources::viewmodel(const std::string& id) const
     const bool is_splitter = id.starts_with("phaseguard-splitter");
     const bool is_prime_kunai = id.starts_with("prime-kunai");
     const bool is_mystbloom = id.starts_with("mystbloom-phantom");
+    const bool is_champions_karambit_mvp = id == "champions-2021-karambit-mvp";
+    const auto vm_json_path = is_champions_karambit_mvp
+        ? require(dir + "champions-2021-karambit.json")
+        : require(dir + id + ".json");
+    append(inputs, vm_json_path, dir + id + ".json");
     auto bin = resolve(dir + id + ".bin");
     if (!bin && av::melee::is_naru_kami(id)) {
         bin = resolve(dir + "naru-kami.bin");
@@ -448,6 +452,9 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && id == "champions-vandal-mvp") {
         bin = resolve(dir + "champions-vandal.bin");
     }
+    if (!bin && is_champions_karambit_mvp) {
+        bin = resolve(dir + "champions-2021-karambit.bin");
+    }
     append(inputs, bin ? std::move(*bin) : require(dir + id + ".bin"), dir + id + ".bin");
     for (const auto& name : names("aim-viewmodel")) {
         if (name.starts_with(id + ".") && (name.ends_with(".json") || name.ends_with(".bin"))) {
@@ -460,7 +467,8 @@ Inputs Sources::viewmodel(const std::string& id) const
         (is_splitter && id != "phaseguard-splitter") ||
         (is_prime_kunai && id != "prime-kunai") ||
         (is_mystbloom && id != "mystbloom-phantom") ||
-        id == "champions-vandal-mvp") {
+        id == "champions-vandal-mvp" ||
+        is_champions_karambit_mvp) {
         const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
             : is_sigil_2026 ? "vct-2026-sigil"
             : is_sigil_2025 ? "vct-2025-karambit"
@@ -468,6 +476,7 @@ Inputs Sources::viewmodel(const std::string& id) const
             : is_prime_kunai ? "prime-kunai"
             : is_mystbloom ? "mystbloom-phantom"
             : id == "champions-vandal-mvp" ? "champions-vandal"
+            : is_champions_karambit_mvp ? "champions-2021-karambit"
             : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {
             if (!resolve(dir + id + extension)) {
@@ -488,7 +497,7 @@ Inputs Sources::viewmodel(const std::string& id) const
         }
     }
     {
-        const auto vm_json = read_json(require(dir + id + ".json").path);
+        const auto vm_json = read_json(vm_json_path.path);
         if (av::melee::is_naru_kami(id) && vm_json.contains("naruKami") && vm_json["naruKami"].is_object()) {
             const auto fx_stem = vm_json["naruKami"].value("fx", std::string{});
             if (!fx_stem.empty()) {
@@ -532,9 +541,19 @@ Inputs Sources::viewmodel(const std::string& id) const
                 }
             }
         }
-        if (id == "prelude-vandal") {
+        if (id == "prelude-vandal" || id == "soulstrife" || id == "soulstrife-jettview") {
             if (auto source = resolve(dir + "solarstride-fx-t-noise-1-003.png")) {
                 append(inputs, std::move(*source), {}, ImageUsage::color);
+            }
+        }
+        if (vm_json.contains("primeKunai") && vm_json["primeKunai"].is_object()) {
+            const auto fx_stem = vm_json["primeKunai"].value("fx", std::string{});
+            if (!fx_stem.empty()) {
+                for (const auto* extension : {".json", ".bin"}) {
+                    if (auto source = resolve(dir + fx_stem + extension)) {
+                        append(inputs, std::move(*source));
+                    }
+                }
             }
         }
     }

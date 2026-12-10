@@ -2368,7 +2368,10 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
     gun_root_bone = gun.index("Root");
-    vandal_fx = VandalFx::create(gpu, pack, manifest);
+    const glm::mat4 root_inv = gun_root_bone >= 0 && static_cast<std::size_t>(gun_root_bone) < gun.inverse.size()
+        ? gun.inverse[static_cast<std::size_t>(gun_root_bone)]
+        : glm::mat4{1};
+    vandal_fx = VandalFx::create(gpu, pack, manifest, payload, root_inv);
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
     if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
@@ -2454,6 +2457,31 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             m.untoned = true;
         }
     }
+    if (id_sv.starts_with("soulstrife")) {
+        const auto& noise_tex = texture("solarstride-fx-t-noise-1-003.png", true, {255, 255, 255, 255});
+        for (auto& m : gun_materials) {
+            m.values.w = 0.2f;
+            m.values.z = std::max(m.values.z * 0.9f, 0.35f);
+            if (m.emissive.x > 0.f || m.emissive.y > 0.f || m.emissive.z > 0.f) {
+                m.glow_mask.y = 3.f;
+                m.textures[4] = noise_tex.legacy.Get();
+                m.valorant_textures[4] = noise_tex.enhanced();
+            }
+        }
+    }
+    if (id_sv == "champions-2024-blade") {
+        for (std::size_t i = 0; i < gun_materials.size() && i < 4; ++i) {
+            if (i == 1) {
+                gun_materials[i].tint *= glm::vec4{0.44f, 0.44f, 0.44f, 1.f};
+                gun_materials[i].surface.y = 0.65f;
+                gun_materials[i].glow_mask.y = 5.f;
+            } else if (i == 2) {
+                gun_materials[i].glow_mask.y = 4.f;
+            } else {
+                gun_materials[i].glow_mask.y = 6.f;
+            }
+        }
+    }
     if (id_sv == "evori-vandal-pink" &&
         has_blob(pack, "aim-viewmodel/evori-familiar.json") &&
         has_blob(pack, "aim-viewmodel/evori-familiar.bin")) {
@@ -2531,6 +2559,43 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             }
             meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
         }
+    }
+    if (id_sv == "champions-2021-karambit-mvp" &&
+        gun_spec.contains("aura") && gun_spec.at("aura").is_object() &&
+        manifest.at("offsets").contains("gunAura.mesh")) {
+        const auto& aura = gun_spec.at("aura");
+        const auto vcount = aura.at("verts").get<std::size_t>();
+        const auto icount = aura.at("indices").get<std::size_t>();
+        auto data = section(manifest, payload, "gunAura.mesh");
+        const auto pos = take<glm::vec3>(data, vcount);
+        const auto nrm = take<glm::vec3>(data, vcount);
+        const auto idx = take<std::uint16_t>(data, icount);
+        std::vector<Vertex> verts;
+        verts.reserve(vcount);
+        for (std::size_t i = 0; i < vcount; ++i) {
+            verts.push_back({pos[i], nrm[i], {0.f, 0.f}, {0, 0, 0, 0}, {255, 0, 0, 0}});
+        }
+        const auto col = aura.at("color").get<std::array<float, 3>>();
+        const float near_w = aura.value("near", 0.09f);
+        const float far_w = aura.value("far", 0.15f);
+        const float dist = aura.value("distance", 80.f);
+        Mesh aura_mesh;
+        aura_mesh.vertices = buffer(gpu, static_cast<unsigned>(verts.size() * sizeof(Vertex)),
+                                    D3D11_BIND_VERTEX_BUFFER, verts.data());
+        aura_mesh.indices = buffer(gpu, static_cast<unsigned>(idx.size() * sizeof(std::uint16_t)),
+                                   D3D11_BIND_INDEX_BUFFER, idx.data());
+        for (const auto [w_scale, opacity] : {std::pair{3.6f, 0.12f}, {2.2f, 0.23f}, {1.f, 0.84f}}) {
+            Material m;
+            m.champions_outline = true;
+            m.back_cull = true;
+            m.transparent = true;
+            m.additive = true;
+            m.tint = {0.f, 0.f, 0.f, opacity};
+            m.emissive = {col[0], col[1], col[2], 0.f};
+            m.outline_params = {near_w * w_scale, far_w * w_scale, dist, 1.f};
+            aura_mesh.groups.push_back({0, static_cast<unsigned>(idx.size()), std::move(m)});
+        }
+        meshes.push_back(std::move(aura_mesh));
     }
     if (gun_spec.contains("sigilOutline") && gun_spec.at("sigilOutline").is_object() &&
         manifest.at("offsets").contains("gunAura.mesh")) {
@@ -3572,6 +3637,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         c21.last_time = seconds;
         champs_state_val = {inspect_val, c21.mvp ? 1.f : 0.f, 0.f, c21.beat};
     }
+    if (vandal_fx) {
+        const VandalFxFrame vf{cb.projection, gun_mount, gun.names, gw,
+                               input.seconds, input.equip_seconds, input.inspect_seconds,
+                               input.fire_seconds, input.melee_heavy, input.ads, !input.hidden};
+        champs_state_val.z = VandalFx::champions_blade_activity(vf);
+    }
     const auto sample_midas = [](const std::vector<Material::MidasKey>& keys, float t) -> float {
         if (keys.empty()) return 0.f;
         if (t <= keys.front().time) return keys.front().value;
@@ -3946,11 +4017,10 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         naru_fx->draw(context, target, fx_frame);
     }
     if (vandal_fx && !arms_only && !input.hidden) {
-        const glm::mat4 root_w = gun_root_bone >= 0 && static_cast<std::size_t>(gun_root_bone) < gw.size()
-            ? gun_mount * gw[static_cast<std::size_t>(gun_root_bone)]
-            : gun_mount;
         vandal_fx->draw(context, target, depth.Get(),
-                        {cb.projection, root_w, input.seconds, input.fire_seconds, input.ads, true});
+                        {cb.projection, gun_mount, gun.names, gw,
+                         input.seconds, input.equip_seconds, input.inspect_seconds,
+                         input.fire_seconds, input.melee_heavy, input.ads, true});
     }
     if (hh_sight && is_headhunter && pose.hh_sight_fade > 1e-4f) {
         hh_sight->draw(context, target, w, h, cb.projection, pose.hh_sight_fade);

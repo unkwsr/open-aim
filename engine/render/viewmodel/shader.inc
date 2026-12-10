@@ -247,7 +247,7 @@ float3 apply_kuronami_after_lighting(float3 lit, float3 base_rgb, float kuronami
 }
 
 float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
-    if (glowMask.y < .5) {
+    if (glowMask.y < .5 || glowMask.y > 2.5) {
         return float3(0, 0, 0);
     }
     if (glowMask.y < 1.5) {
@@ -261,6 +261,38 @@ float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
     float3 halfAngle = normalize(v + normalize(float3(-.55, .84, .76)));
     float glint = pow(max(0.0, dot(n, halfAngle)), 28.0);
     return float3(.025, .25, .54) * rim + float3(.55, .77, 1.0) * glint * .34;
+}
+
+float3 soulstrife_emission(float3 n, float3 v, float2 uv, float3 baseEmit) {
+    float n1 = iridescenceMask.Sample(materialSampler, uv * 1.6 + float2(0.0, -viewTime.x * 0.05)).r;
+    float n2 = iridescenceMask.Sample(materialSampler, uv * 3.2 + float2(viewTime.x * 0.035, -viewTime.x * 0.09)).r;
+    float smoke = smoothstep(0.4, 0.95, n1 * 0.6 + n2 * 0.4);
+    float pulse = 0.85 + 0.15 * sin(viewTime.x * 1.6);
+    float edge = dot(baseEmit, float3(0.333, 0.333, 0.333));
+    float rim = pow(1.0 - abs(dot(n, v)), 3.0);
+    return float3(0.78, 0.86, 1.0) * 1.8 * (edge * (0.45 + 0.9 * smoke) * pulse + rim * (0.35 + smoke) * 0.18);
+}
+
+float3 apply_champions_blade(float3 outRgb, float3 localPos) {
+    if (glowMask.y > 3.5 && glowMask.y < 4.5) {
+        float2 p = localPos.xz;
+        float flow = 0.5 + 0.5 * sin(p.y * 0.16 + sin(p.x * 0.7 - viewTime.x * 0.8) * 1.8 - viewTime.x * 1.1);
+        float fine = pow(0.5 + 0.5 * sin(p.y * 0.8 + p.x * 0.5 - viewTime.x * 2.0), 10.0);
+        float3 purple = lerp(float3(0.025, 0.002, 0.085), float3(0.13, 0.008, 0.32), flow)
+                      + float3(0.12, 0.015, 0.22) * fine;
+        float bandPos = 76.0 + sin(viewTime.x * 0.65) * 3.0;
+        float band = 1.0 - smoothstep(1.0, 5.5, abs(p.y + p.x * 0.65 - bandPos));
+        float hot = 1.0 - smoothstep(0.15, 1.1, abs(p.y + p.x * 0.65 - bandPos));
+        return (lerp(purple, float3(1.6, 0.28, 0.012), band) + float3(1.3, 0.8, 0.15) * hot)
+             * (1.0 + 0.18 * champsState.z);
+    }
+    if (glowMask.y > 4.5 && glowMask.y < 5.5) {
+        return outRgb * 0.36;
+    }
+    if (glowMask.y > 5.5 && glowMask.y < 6.5) {
+        return float3(1.35, 0.48, 0.025) * (1.0 + 0.12 * sin(localPos.z * 0.12 - viewTime.x * 1.4) + 0.2 * champsState.z);
+    }
+    return outRgb;
 }
 
 float3 champions_source_emission(Pixel i, inout float3 colorRgb, inout float roughness, inout float metalness, float3 n, float3 v, float3 glow) {
@@ -450,7 +482,11 @@ float4 ps_main(Pixel i) : SV_Target {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
             }
-            float3 dEmit = display_emission(emitTint, emitMask) * midasBodyScale + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
+            float3 baseEmit = display_emission(emitTint, emitMask) * midasBodyScale;
+            if (glowMask.y > 2.5 && glowMask.y < 3.5) {
+                baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
+            }
+            float3 dEmit = baseEmit + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
             rgb += dEmit;
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
@@ -460,6 +496,7 @@ float4 ps_main(Pixel i) : SV_Target {
         if (kuronami.x > .5) {
             rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.b, i.uv);
         }
+        rgb = apply_champions_blade(rgb, i.localPos);
         if (champsRef.w < .5) {
             rgb = aces(rgb);
             float gray = dot(rgb, luminance);
@@ -496,13 +533,18 @@ float4 ps_main(Pixel i) : SV_Target {
             float m = glowMask.x < 1.5 ? glow.g : color.a;
             emitMask = m.xxx;
         }
-        lit += display_emission(emitTint, emitMask) * midasBodyScale + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
+        float3 baseEmit = display_emission(emitTint, emitMask) * midasBodyScale;
+        if (glowMask.y > 2.5 && glowMask.y < 3.5) {
+            baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
+        }
+        lit += baseEmit + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
         lit += armTint.rgb * armRim * .35;
     }
     lit = apply_kuronami_after_lighting(lit, color.rgb, orm.b, i.uv);
+    lit = apply_champions_blade(lit, i.localPos);
     float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
     return float4(srgb(lit) * brightness, color.a);
 }
@@ -532,6 +574,10 @@ float4 ps_emissive(Pixel i) : SV_Target {
         float m = glowMask.x < 1.5 ? glow.g : color.a;
         emitMask = m.xxx;
     }
-    return float4(emissive.rgb * emitTint * emitMask + gaia_blue_emission(n, v, i.uv, glow), 0);
+    float3 baseEmit = emissive.rgb * emitTint * emitMask;
+    if (glowMask.y > 2.5 && glowMask.y < 3.5) {
+        baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
+    }
+    return float4(baseEmit + gaia_blue_emission(n, v, i.uv, glow), 0);
 }
 )HLSL"

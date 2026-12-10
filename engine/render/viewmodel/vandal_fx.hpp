@@ -3,6 +3,7 @@
 #include <glm/mat4x4.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <string>
@@ -20,9 +21,14 @@ namespace av {
 
 struct VandalFxFrame {
     glm::mat4 projection{1};
-    glm::mat4 root_world{1};
+    glm::mat4 gun_mount{1};
+    std::span<const std::string> gun_names;
+    std::span<const glm::mat4> gun_world;
     float seconds{};
+    float equip_seconds{-1.f};
+    float inspect_seconds{-1.f};
     float fire_seconds{-1.f};
+    bool melee_heavy{};
     float ads{};
     bool visible{true};
 };
@@ -30,7 +36,9 @@ struct VandalFxFrame {
 class VandalFx {
 public:
     static std::unique_ptr<VandalFx> create(ID3D11Device* device, const assets::Pack& pack,
-                                            const nlohmann::json& manifest);
+                                            const nlohmann::json& manifest,
+                                            std::span<const std::byte> payload = {},
+                                            const glm::mat4& root_inverse = glm::mat4{1});
     ~VandalFx();
 
     VandalFx(const VandalFx&) = delete;
@@ -38,6 +46,8 @@ public:
 
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               ID3D11DepthStencilView* depth, const VandalFxFrame& frame);
+
+    static float champions_blade_activity(const VandalFxFrame& frame);
 
 private:
     struct Impl;
