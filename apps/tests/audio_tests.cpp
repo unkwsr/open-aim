@@ -79,6 +79,7 @@ TEST_CASE("Skin action folders match upstream")
     CHECK(Bank::rifle_folder("phantom", "blastx-phantom") == "blastx-phantom");
     CHECK(Bank::rifle_folder("operator", "rogue-operator") == "rogue-operator");
     CHECK(Bank::rifle_folder("sheriff", "") == "");
+    CHECK(Bank::rifle_folder("sheriff", "kuronami-sheriff-white") == "kuronami-sheriff");
     CHECK(Bank::melee_pack("orange-butterfly") == "blackmarket-butterfly");
     CHECK(Bank::melee_pack("half-life-crowbar") == "prime-axe");
     Bank bank(test::root);

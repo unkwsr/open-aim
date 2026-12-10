@@ -105,7 +105,8 @@ constexpr std::array rifle_folders{
     "primordium-vandal", "kuronami-vandal-white", "prime-vandal", "rogue-vandal",
     "evori-vandal", "solarstride-vandal", "vct-2025-vandal", "singularity-vandal",
     "prelude-vandal", "default-phantom", "blastx-phantom", "oni-phantom",
-    "helix-phantom-purple", "recon-phantom", "default-operator", "rogue-operator"
+    "helix-phantom-purple", "recon-phantom", "default-operator", "rogue-operator",
+    "kuronami-sheriff"
 };
 
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
@@ -584,6 +585,7 @@ std::vector<std::string> Bank::references() const
             refs.insert("media/" + std::string(folder) + "/" + action + ".wav");
         }
     }
+    refs.insert("media/kuronami-sheriff/inspect.wav");
     for (const auto* name : {"equip", "inspect", "attack1", "attack1-recovery", "attack2-rightclick"})
         refs.insert(std::string("media/blackmarket-butterfly/") + name + ".wav");
     for (const auto* name : {"equip", "attack1", "attack2", "attack3"})
@@ -717,6 +719,9 @@ std::string Bank::rifle_folder(std::string_view weapon, std::string_view skin)
         return skin.starts_with("recon-phantom") ? "recon-phantom" : "default-phantom";
     }
     if (weapon == "operator") return skin == "rogue-operator" ? "rogue-operator" : "default-operator";
+    // kuronami-sheriff-actions-v1: app/local-customization.js updateKuronamiSheriff plays
+    // media/kuronami-sheriff/{equip,reload,inspect}.wav at .8 for every kuronami-sheriff- skin.
+    if (weapon == "sheriff") return skin.starts_with("kuronami-sheriff-") ? "kuronami-sheriff" : "";
     if (weapon != "vandal") return {};
     if (skin == "champions-vandal" || skin == "champions-vandal-mvp") return "champions-vandal";
     for (const auto& [prefix, folder] : std::array{
@@ -991,6 +996,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         if (selected && selected->id == "primordium-vandal")
             for (const auto& variants : primordium_inspect_)
                 if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
+        if (weapon == "sheriff" && skin.starts_with("kuronami-sheriff-"))
+            played |= emit({"media/kuronami-sheriff/inspect.wav", .8f});
         if (weapon == "vandal" && (skin == "champions-vandal" || skin == "champions-vandal-mvp")) {
             played |= emit({"media/champions-vandal/inspect.wav", .75f});
             played |= emit({"media/champions-vandal/inspect-music.wav", .32f});
