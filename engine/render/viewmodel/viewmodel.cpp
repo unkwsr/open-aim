@@ -9,6 +9,7 @@
 #include "rig.hpp"
 #include "vandal_fx.hpp"
 #include "kogitsune_sim.hpp"
+#include "reaver_fx.hpp"
 #include "vfx/system.hpp"
 
 #include "av/assets/image.hpp"
@@ -1825,6 +1826,7 @@ struct Viewmodel::Impl {
     std::unique_ptr<NaruKamiFx> naru_fx;
     std::unique_ptr<VandalFx> vandal_fx;
     std::unique_ptr<KogitsuneSim> kogitsune_sim;
+    std::unique_ptr<ReaverFx> reaver_fx;
     int gun_root_bone{-1};
     struct EvoriFamiliar {
         Rig rig;
@@ -2511,6 +2513,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         : glm::mat4{1};
     vandal_fx = VandalFx::create(gpu, pack, manifest, payload, root_inv);
     kogitsune_sim = KogitsuneSim::create(gpu, pack, manifest);
+    reaver_fx = ReaverFx::create(gpu, pack, manifest);
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
     if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
@@ -4359,6 +4362,18 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                              input.seconds, input.equip_seconds, input.reload_seconds,
                              input.inspect_seconds, input.fire_seconds,
                              static_cast<int>(input.melee_combo), input.melee_heavy, input.is_melee, true});
+    }
+    if (reaver_fx && !arms_only && !input.hidden) {
+        const bool use_kayo_arms = kayo_arms && input.kayo_arms_enabled &&
+            input.team_tint >= 0 && !kaw.empty();
+        const auto& arms_rig_ref = use_kayo_arms ? kayo_arms->rig : arms;
+        const auto& arms_world_ref = use_kayo_arms ? kaw : aw;
+        reaver_fx->draw(context, target, depth.Get(),
+                        {cb.projection, mount, gun_mount, gun.names, gw,
+                         arms_rig_ref.names, arms_world_ref,
+                         input.seconds, input.equip_seconds,
+                         input.inspect_seconds, input.fire_seconds,
+                         static_cast<int>(input.melee_combo), input.melee_heavy, true});
     }
     if (hh_sight && is_headhunter && pose.hh_sight_fade > 1e-4f) {
         hh_sight->draw(context, target, w, h, cb.projection, pose.hh_sight_fade);
