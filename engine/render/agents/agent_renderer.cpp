@@ -266,6 +266,7 @@ ComPtr<ID3D11ShaderResourceView> effect_image(ID3D11Device* device, const fs::pa
 struct Renderer::Data {
     Data(ID3D11Device*, fs::path);
     Model& model(ID3D11DeviceContext*, std::string_view look);
+    Animation& animation(const Instance&);
     std::span<const Model> gun(ID3D11DeviceContext*, std::string_view weapon,
                                std::string_view stock_weapon, std::string_view skin,
                                std::optional<glm::vec3>* muzzle = nullptr);
@@ -318,7 +319,22 @@ struct Renderer::Data {
     };
     std::vector<PreparedXray> xray_cache;
     ActorConstants actor{};
+    // bot-ragdoll-v1: app/site/local/bot-death-clips.json, loaded on first use.
+    std::optional<nlohmann::json> death_pack;
+    bool death_pack_tried{};
 };
+
+namespace {
+
+// A dying body keeps its own animation state, apart from a bot respawned under the same id.
+constexpr unsigned corpse_key = 0x80000000u;
+
+unsigned animation_key(const Instance& bot)
+{
+    return bot.death_seconds >= 0 ? bot.id | corpse_key : bot.id;
+}
+
+}
 
 Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     : folder(std::move(pack_folder)), rig(folder / "rig.pack"), device(gpu)
@@ -400,6 +416,23 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     require(gpu->CreateBlendState(&blend_desc, &face_blend), "Create agent face blend");
     scene_cb = buffer(gpu, sizeof(SceneConstants), D3D11_BIND_CONSTANT_BUFFER);
     actor_cb = buffer(gpu, sizeof(ActorConstants), D3D11_BIND_CONSTANT_BUFFER);
+}
+
+Animation& Renderer::Data::animation(const Instance& bot)
+{
+    const auto key = animation_key(bot);
+    auto [entry, created] = animations.try_emplace(key);
+    if (created) {
+        entry->second.gait.at = -1;
+        if (key != bot.id) {
+            // The dying body starts from the live model's last pose (aimPoseFadeBegin).
+            const auto live = animations.find(bot.id);
+            if (live != animations.end() && live->second.born == bot.born) {
+                entry->second = live->second;
+            }
+        }
+    }
+    return entry->second;
 }
 
 // port: app/site/next/js/CnrSARj_.js (beautified 5162-5203) @f74986c
@@ -561,6 +594,82 @@ std::optional<glm::vec3> Renderer::muzzle(unsigned id) const
     return it == data_->muzzles.end() ? std::nullopt : std::optional(it->second);
 }
 
+// port: app/site/local/bot-ragdoll.mjs (loadPack, pickDeathClip, clipKey)
+std::optional<DeathClip> Renderer::death_clip(std::string_view region, std::string_view side,
+                                              double damage)
+{
+    if (!data_) {
+        return std::nullopt;
+    }
+    auto& d = *data_;
+    if (!d.death_pack_tried) {
+        d.death_pack_tried = true;
+        std::vector<fs::path> candidates;
+        if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+            candidates.push_back(fs::path(upstream) / "app" / "site" / "local" / "bot-death-clips.json");
+        }
+        for (auto dir = d.root; !dir.empty(); dir = dir.parent_path()) {
+            candidates.push_back(dir / "original" / "app" / "site" / "local" / "bot-death-clips.json");
+            if (dir == dir.root_path()) {
+                break;
+            }
+        }
+        for (const auto& file : candidates) {
+            std::error_code error;
+            if (!fs::is_regular_file(file, error)) {
+                continue;
+            }
+            try {
+                d.death_pack = read_json(file);
+            } catch (const std::exception& e) {
+                av::log(av::LogLevel::warning, std::string("Bot death clips: ") + e.what());
+            }
+            break;
+        }
+    }
+    if (!d.death_pack) {
+        return std::nullopt;
+    }
+    const auto& pack = *d.death_pack;
+    const auto& clips = pack.at("clips");
+    // BaseDeathReactions, Normal category (the other rows are explosions / falls / special cases)
+    const nlohmann::json* best = nullptr;
+    const nlohmann::json* first = nullptr;
+    for (const auto& row : pack.at("rules")) {
+        if (row.value("category", "") != "Normal" || row.value("region", "") != region ||
+            row.value("dir", "") != side || !clips.contains(row.value("clip", ""))) {
+            continue;
+        }
+        if (!first) {
+            first = &row;
+        }
+        const double min_damage = row.value("minDamage", 0.0);
+        if (damage >= min_damage && (!best || min_damage >= best->value("minDamage", 0.0))) {
+            best = &row;
+        }
+    }
+    const auto* chosen = best ? best : first;
+    const std::string id = chosen ? chosen->value("clip", "") : std::string("BodyN_Small");
+    if (!clips.contains(id)) {
+        return std::nullopt;
+    }
+    const auto& clip = clips.at(id);
+    DeathClip result{"death" + id};
+    try {
+        // patch-bot-ragdoll.cjs register: ground -.02 for every death clip.
+        d.rig.add_clip(result.key, clip, -.02f);
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning, "Bot death clip " + id + ": " + e.what());
+        return std::nullopt;
+    }
+    const double frames = clip.at("frames").get<double>();
+    const double duration = clip.at("duration").get<double>();
+    result.hold = std::max(0.0, (frames - 1) / frames * duration - 1e-4);
+    result.settle = clip.contains("settle") && clip.at("settle").is_number()
+        ? clip.at("settle").get<double>() : duration;
+    return result;
+}
+
 void Renderer::set_map(std::string_view id)
 {
     if (!data_) {
@@ -644,8 +753,17 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     const auto prepare_actor = [&](const Instance& bot, Animation& animation, const Model*& out_model,
                                    ActorConstants& out_actor,
                                    std::array<glm::mat4, max_bones>& out_joints) -> bool {
-        auto clip = advance(animation, bot, seconds, d.rig,
-                            resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon));
+        const bool dying = bot.death_seconds >= 0;
+        std::string clip;
+        if (dying) {
+            // bot-ragdoll-v1: jQ(mesh, sec, key) with no crouch and no aim pitch.
+            clip = std::string(bot.death_clip);
+            animation.gait.clock = bot.death_seconds;
+            animation.gait.at = seconds;
+        } else {
+            clip = advance(animation, bot, seconds, d.rig,
+                           resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon));
+        }
         // port: app/site/next/js/CnrSARj_.js (beautified 6388-6389, 6722-6744) @f74986c
         const BoundingSphere bounds{{bot.position.x, bot.position.y + bot.scale, bot.position.z},
                                     2 * bot.scale};
@@ -658,7 +776,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         out_actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
         out_joints = {};
         d.rig.matrices(pose, out_joints);
-        if (bot.aim_pitch_enabled) {
+        if (bot.aim_pitch_enabled && !dying) {
             d.rig.apply_pitch(out_joints, bot.pitch);
         }
         d.rig.align_head(out_actor.model, out_joints, bot.head);
@@ -704,11 +822,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             if (!bot.xray) {
                 continue;
             }
-            auto [entry, created] = d.animations.try_emplace(bot.id);
-            auto& animation = entry->second;
-            if (created) {
-                animation.gait.at = -1;
-            }
+            auto& animation = d.animation(bot);
             Data::PreparedXray cached;
             cached.index = i;
             if (!prepare_actor(bot, animation, cached.model, cached.actor, cached.joints)) {
@@ -737,16 +851,12 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             d.actor = it->actor;
             joints = it->joints;
         } else {
-            auto [entry, created] = d.animations.try_emplace(bot.id);
-            auto& anim = entry->second;
-            if (created) {
-                anim.gait.at = -1;
-            }
+            auto& anim = d.animation(bot);
             if (!prepare_actor(bot, anim, model_ptr, d.actor, joints)) {
                 continue;
             }
         }
-        auto& animation = d.animations.at(bot.id);
+        auto& animation = d.animations.at(animation_key(bot));
         const auto& model = *model_ptr;
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
@@ -805,7 +915,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         }
         std::optional<glm::vec3> gun_muzzle;
         const auto gun = d.gun(context, bot.weapon, bot.stock_weapon, bot.skin, &gun_muzzle);
-        if (!gun.empty()) {
+        // bot-ragdoll-v1: the death clip hides the gun (NotifyState_HideEquippable).
+        if (!gun.empty() && bot.death_seconds < 0) {
             if (gun_muzzle && !bot.dead) {
                 d.muzzles[bot.id] = glm::vec3(d.actor.model * joints[d.rig.weapon_bone()] *
                                               glm::vec4(*gun_muzzle, 1));
