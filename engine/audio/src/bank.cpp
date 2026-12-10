@@ -106,6 +106,7 @@ constexpr std::array melee_packs{
     // PR 43/44 (app/fan-audio.js extPack)
     "melee-kogitsune", "melee-prime-karambit", "melee-prime-karambit-lv1",
     "melee-reaver-karambit", "melee-reaver-karambit-lv1", "melee-holoflare",
+    "melee-phaseguard-splitter",
 };
 
 constexpr std::array rifle_folders{
@@ -708,6 +709,7 @@ std::string Bank::melee_pack(std::string_view skin)
     if (skin.starts_with("reaver-karambit"))
         return skin == "reaver-karambit-lv1" ? "melee-reaver-karambit-lv1" : "melee-reaver-karambit";
     if (skin == "holoflare") return "melee-holoflare";
+    if (skin.starts_with("phaseguard-splitter")) return "melee-phaseguard-splitter";
     if (skin == "xenohunter-knife") {
         return "melee-xenohunter";
     }
